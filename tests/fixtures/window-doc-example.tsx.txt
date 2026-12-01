@@ -1,0 +1,31 @@
+// @vitest-environment jsdom
+import { testClient, testWindowPort } from "@matter/testing";
+import { act, Suspense } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, test } from "vitest";
+import { ItemGone, List } from "../src/service.js";
+import ui from "../ui/index.js";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+test("clicking Remove calls List.remove and shows its failure", async () => {
+  const run = testWindowPort();
+  run.set(List.state, {
+    items: [{ id: "one", title: "One item", done: false, at: "2026-01-01T00:00:00.000Z" }],
+  });
+  run.fail(List.remove, new ItemGone());
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const win = run.window(
+    <Suspense>
+      <ui.View client={testClient()} />
+    </Suspense>,
+  );
+  await act(async () => root.render(win.element));
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('[aria-label="Remove One item"]')?.click(),
+  );
+  expect(run.callsOf(List.remove)).toEqual([{ id: "one" }]);
+  expect(container.textContent).toContain("This item is no longer in the list.");
+  await act(async () => root.unmount());
+});

@@ -1,0 +1,11 @@
+{
+  "id": "frozen",
+  "title": "Frozen",
+  "version": "1.0.0",
+  "kit": "2026.11.10.01",
+  "description": "Keeps notes: a package built once and kept, which every Matter with its runtime must still run.",
+  "window": {
+    "width": 400,
+    "height": 300
+  }
+}

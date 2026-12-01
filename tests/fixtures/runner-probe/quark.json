@@ -1,0 +1,7 @@
+{
+  "id": "runner-probe",
+  "title": "Runner probe",
+  "version": "1.0.0",
+  "kit": "2026.11.30.05",
+  "description": "Exercises test runner cards and web surfaces."
+}

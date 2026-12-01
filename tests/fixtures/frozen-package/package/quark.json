@@ -1,0 +1,92 @@
+{
+  "id": "frozen",
+  "title": "Frozen",
+  "version": "1.0.0",
+  "services": {
+    "frozen.notes": {
+      "add": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "engines": {
+        "input": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    }
+  },
+  "kit": "2026.11.10.01",
+  "builtWith": "2026.11.23.14",
+  "backend": {
+    "entry": "matter/backend.mjs"
+  },
+  "renderer": "matter/ui.js",
+  "window": {
+    "width": 400,
+    "height": 300
+  },
+  "icon": "matter/icon.svg",
+  "skills": [
+    {
+      "name": "frozen-notes",
+      "description": "Adding notes to Frozen, the quark Matter's tests keep built."
+    }
+  ],
+  "views": {
+    "list": {
+      "title": "Notes",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    }
+  },
+  "settingRows": [],
+  "commands": [],
+  "description": "Keeps notes: a package built once and kept, which every Matter with its runtime must still run.",
+  "operations": [
+    {
+      "name": "matter_frozen_add",
+      "title": "Add a note",
+      "description": "Adds a note after confirmation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "effect": "write",
+      "service": "frozen.notes",
+      "member": "add"
+    }
+  ],
+  "runtime": "14 effect@4.1.2 react@19.3.1 react-dom@19.3.1 abi150"
+}

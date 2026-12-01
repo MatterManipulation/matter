@@ -1,0 +1,226 @@
+/* ━━ Schedules: a row, as Settings → Schedules and a conversation's clock
+   list it, and the one dialog that edits a schedule ━━ */
+
+.schedule-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.schedule-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+}
+.schedule-row + .schedule-row {
+  border-top: 1px solid var(--matter-border-subtle);
+}
+/* In the clock's list the panel is its card: the rows keep to its edges. */
+.conversation-schedules-panel .schedule-row {
+  padding: 8px 2px;
+}
+.schedule-row-words {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+/* The message on one line, cut short. */
+.schedule-row-message {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--matter-text-strong);
+  font: 500 13px var(--matter-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.schedule-row:not([data-on]) .schedule-row-message {
+  color: var(--matter-text-secondary);
+}
+.schedule-row-when {
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+}
+/* Why the last run didn't go. */
+.schedule-row-problem {
+  color: var(--matter-danger);
+  font: 12px / 1.45 var(--matter-font);
+}
+/* The conversation it writes to: its icon and name, a press away. */
+.schedule-row-conversation {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+  cursor: pointer;
+}
+.schedule-row-conversation span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.schedule-row-conversation:hover {
+  color: var(--matter-accent);
+}
+.schedule-row-conversation:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 2px;
+}
+.schedule-row-conversation .matter-nav-icon {
+  width: 14px;
+  height: 14px;
+}
+.schedule-row-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+/* "…": a round as tall as the switch, its menu under it. */
+.schedule-row-more-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--matter-radius-pill);
+  background: transparent;
+  color: var(--matter-text-secondary);
+  cursor: pointer;
+}
+.schedule-row-more-button:hover,
+.schedule-row-more-button[aria-expanded="true"] {
+  background: var(--matter-raised);
+  color: var(--matter-text);
+}
+.schedule-row-more-button:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.schedule-row-more-button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.schedule-row-more-button svg {
+  width: 14px;
+  height: 14px;
+}
+.schedule-list-note {
+  margin: 0;
+  color: var(--matter-text-secondary);
+}
+.schedule-list-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ── The dialog: a column of fields, each under its label ── */
+.schedule-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.schedule-editor-title {
+  margin: 0;
+  color: var(--matter-text-strong);
+  font: 600 16px var(--matter-font);
+}
+.schedule-editor-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.schedule-editor .matter-field-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.schedule-editor textarea.matter-field {
+  resize: vertical;
+}
+/* A date and its time, side by side where they fit. */
+.schedule-editor-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.schedule-editor-pair > .matter-field-row {
+  flex-basis: 150px;
+}
+.schedule-editor-time.matter-field {
+  width: 112px;
+}
+.schedule-editor input[type="date"].matter-field {
+  width: 150px;
+}
+.schedule-editor-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.schedule-editor-days button {
+  min-width: 0;
+  height: 30px;
+  padding: 0 4px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-pill);
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+  cursor: pointer;
+}
+.schedule-editor-days button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--matter-accent) 60%, transparent);
+  background: var(--matter-accent-glow);
+  color: var(--matter-text-strong);
+}
+.schedule-editor-days button:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 1px;
+}
+/* "Run every [3] hours", on one line. */
+.schedule-editor-every {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--matter-text);
+  font: 13px var(--matter-font);
+}
+.schedule-editor-every .matter-field {
+  width: 72px;
+}
+.schedule-editor-enabled {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.schedule-editor-to {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+}
+.schedule-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

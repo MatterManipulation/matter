@@ -1,0 +1,20 @@
+{
+  "head": "f64120fafb319cfd857720f750c9da357ee0ef4e",
+  "shared": {
+    "vendor/chunk-OLRRO6Q7.js": 1461,
+    "vendor/chunk-OOJM4CTU.js": 638,
+    "vendor/chunk-PCITV7NL.js": 4268,
+    "vendor/chunk-VYLCNH4S.js": 8248,
+    "vendor/earendil-works-chord-context.js": 416,
+    "vendor/earendil-works-chord.js": 96545,
+    "vendor/matter-ui-chunks/chunk-4DEVENVL.js": 33978,
+    "vendor/matter-ui-chunks/chunk-IYI2TCF4.js": 1928,
+    "vendor/matter-ui-chunks/chunk-T2OFZ2NC.js": 69473,
+    "vendor/matter-ui.js": 864585,
+    "vendor/react-dom-client.js": 209812,
+    "vendor/react-dom.js": 749,
+    "vendor/react-jsx-runtime.js": 916,
+    "vendor/react.js": 1698,
+    "vendor/zod.js": 465218
+  }
+}

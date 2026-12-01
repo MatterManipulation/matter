@@ -1,0 +1,518 @@
+/* ━━ Settings → Connections: this computer, each computer's card, each
+   phone's row, the address or command to copy, and the sheets that pair ━━ */
+
+/* Its rows keep their shape at every width: the words at the start, the
+   switch, Connect and "…", or Remove at the end, where Settings' narrow card would stack
+   them; the words wrap, or a name truncates, beside the control instead. */
+:is(.connections-this, .connections-computers, .connections-phones) .matter-setting {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+/* A name keeps to one line and ends in "…" where it doesn't fit, its whole
+   name in its tooltip. */
+.connections-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.connections-computers .matter-setting-name,
+.connections-phones .matter-setting-name {
+  overflow-wrap: normal;
+}
+/* A computer is one row, a line between computers. Its Connect and "…"
+   stay side by side on its name's line when its line wraps under it. */
+.connections-computer > .matter-setting,
+.connections-this-computer > .matter-setting {
+  align-items: start;
+}
+.connections-computer .matter-setting-control {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.connections-computer + .connections-computer {
+  border-top: 1px solid var(--matter-border-subtle);
+}
+/* Its line lines up with its name, past its icon (28 px and the name's 8 px
+   gap), and so does the line under it that says it can open this computer,
+   as close as that line is to the name. */
+:is(.connections-computer, .connections-this-computer)
+  > .matter-setting
+  > .matter-setting-label
+  > .matter-setting-description,
+.connections-computer > .matter-setting > .matter-setting-note {
+  padding-inline-start: 36px;
+}
+.connections-computer > .matter-setting {
+  row-gap: 4px;
+}
+/* Its icon: its glyph (or initials where no icon is known) on its own colour,
+   the theme's accent turned round the wheel by its ID, as a tint with the
+   foreground in the full colour, so it reads in light themes and dark alike.
+   A relative colour's `h` is a number, so the turn is given in degrees with
+   no unit: an angle there makes the colour invalid, and the icon loses its tint. */
+.connections-icon {
+  --connections-colour: oklch(from var(--matter-accent) l c calc(h + var(--connections-turn)));
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--matter-radius-small);
+  background: color-mix(in oklch, var(--connections-colour) 22%, transparent);
+  color: var(--connections-colour);
+  font: 600 11px / 1 var(--matter-font);
+  letter-spacing: 0.02em;
+}
+.connections-icon > .matter-icon {
+  width: 16px;
+  height: 16px;
+}
+.connections-icon-field {
+  flex: none;
+}
+.connections-icon-button {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  anchor-name: --matter-menu;
+  transition: background-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.connections-icon-button:hover,
+.connections-icon-button[aria-expanded="true"] {
+  background: color-mix(in oklch, var(--connections-colour) 32%, transparent);
+}
+.connections-icon-button:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+/* The tile sits at the row's start, so its picker anchors from its left edge. */
+.connections-icon-field > .matter-menu {
+  left: anchor(left);
+  right: auto;
+  min-width: 192px;
+}
+.connections-icon-option {
+  grid-template-columns: 12px 14px minmax(0, 1fr) auto;
+  align-items: center;
+}
+.connections-icon-default {
+  margin-inline-start: 12px;
+  color: var(--matter-text-faint);
+  font-size: 11px;
+}
+.connections-rename-field {
+  flex: 1;
+  min-width: 0;
+  max-width: 260px;
+}
+/* A computer turned off here: its name dimmed in every theme, as its line
+   says why. */
+.connections-off {
+  opacity: 0.6;
+}
+
+/* An address or command breaks between its words, and inside one (after a
+   dot, else anywhere) only when that word alone is wider than the line, never
+   at a hyphen of its own; it keeps its copy button with its end. */
+.devices-copyable-word {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.devices-copyable-end {
+  white-space: nowrap;
+}
+/* The command a refusal gives, under its line, in the text's own colour. */
+.devices-command {
+  display: block;
+  margin-top: 4px;
+  color: var(--matter-text);
+  font: 12px / 1.5 var(--matter-font-mono);
+}
+/* What can be pressed while a step is left or after a refusal: quiet text
+   actions on one line under the row's words, wrapping as words do, their
+   words in line with the row's (a link's own padding drawn out). */
+.devices-set-up {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin: 2px 0 0 -6px;
+}
+/* Quiet until reached, and no taller than its line, so the row keeps its
+   height with or without it. */
+.devices-copy-button {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: -3px 0 -3px 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text-faint);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.devices-copy-button .matter-icon {
+  width: 13px;
+  height: 13px;
+}
+.devices-copy-button:hover {
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+.devices-copy-button:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.devices-copy-button[data-copied] {
+  color: var(--matter-ok);
+}
+
+/* A phone's Remove waits quietly at its row's end, and takes the danger colour only
+   once the pointer or the keyboard is on it. */
+.matter-button.connections-revoke[data-variant="ghost"] {
+  border-color: transparent;
+}
+.matter-button.connections-revoke[data-variant="ghost"]:is(:hover, :focus-visible):not(
+  :disabled,
+  [aria-disabled="true"]
+) {
+  border-color: color-mix(in srgb, var(--matter-danger) 55%, transparent);
+  background: color-mix(in srgb, var(--matter-danger) 10%, transparent);
+  color: var(--matter-danger);
+}
+
+/* One axis: every part centred under the title. */
+.pairing-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.pairing-sheet-title {
+  margin: 0;
+  color: var(--matter-text-strong);
+  font: 600 16px var(--matter-font);
+}
+.pairing-sheet-link-part {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  transition: opacity var(--matter-motion-quick) var(--matter-ease-out);
+}
+/* Its five minutes are over: still there, faded, so nothing jumps. */
+.pairing-sheet-link-part[data-ended] {
+  opacity: 0.2;
+  user-select: none;
+}
+/* Dark squares on a white tile in every theme, as a QR code is defined:
+   some cameras don't read one the other way round. */
+.pairing-code {
+  width: min(232px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  background: #fff;
+  color: #000;
+}
+.pairing-sheet-link {
+  max-width: 100%;
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font: 11px / 1.5 var(--matter-font-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.pairing-sheet-line {
+  min-block-size: 1lh;
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+  font-variant-numeric: tabular-nums;
+}
+.pairing-sheet-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+/* One width, so "Copied" in place of "Copy link" moves nothing. */
+.pairing-sheet-actions .matter-button {
+  min-width: 96px;
+  justify-content: center;
+}
+
+/* ━━ Add a computer's sheet, which takes the other computer's pairing link ━━ */
+/* The phone's one line while it has no network, over every row. */
+.computers-offline {
+  margin: 0 0 8px;
+  color: var(--matter-text-secondary);
+  font: 13px / 1.4 var(--matter-font);
+}
+/* What the Computers card is for, quiet at the top of its card. */
+.connections-lead {
+  margin: 0;
+  padding: 12px 14px 0;
+  color: var(--matter-text-secondary);
+  font: 13px / 1.4 var(--matter-font);
+}
+/* Remote access's address, on its own line under what the row does. */
+.devices-address {
+  display: block;
+  margin-top: 2px;
+}
+.computers-none {
+  margin: 0;
+  padding: 12px 14px;
+  color: var(--matter-text-secondary);
+  font: 13px / 1.4 var(--matter-font);
+}
+.computers-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.computers-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-self: stretch;
+  text-align: start;
+}
+.computers-form .pairing-sheet-line {
+  text-align: center;
+}
+/* The person's own computers found on their Tailscale network, above the
+   link's field: a quiet heading, then one row each, its name and Add. */
+.computers-found {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: stretch;
+  text-align: start;
+}
+.computers-found-title {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font: 500 12px / 1.4 var(--matter-font);
+}
+.computers-found-none {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font: 13px / 1.4 var(--matter-font);
+}
+.computers-found-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.computers-found-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--matter-border-subtle);
+}
+.computers-found-name {
+  overflow: hidden;
+  color: var(--matter-text-strong);
+  font: 13px / 1.4 var(--matter-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Matter's own chooser: one computer's folder, its path, its rows. One
+   height while it is open, about eleven rows of a folder: an empty folder, a
+   failure or a note takes room from the rows, so no control moves. */
+.chooser-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  height: min(564px, calc(100dvh - 32px));
+}
+.chooser-sheet > :not(.chooser-rows) {
+  flex: none;
+}
+.chooser-path,
+.chooser-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+/* Saving: the file's name over Cancel and Save. */
+.chooser-save {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chooser-path > :first-child {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.chooser-tools > .matter-field {
+  flex: 1 1 96px;
+  min-width: 0;
+}
+/* Its switch says what it does beside it, as a row's does. */
+.chooser-hidden {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--matter-text-secondary);
+  font: 13px var(--matter-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chooser-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+}
+.chooser-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 0;
+  background: none;
+  color: var(--matter-text);
+  font: 13px / 1.4 var(--matter-font);
+  text-align: start;
+  cursor: pointer;
+}
+.chooser-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chooser-row:hover,
+.chooser-row[aria-pressed="true"],
+.chooser-row[aria-current="true"] {
+  background: var(--matter-hover);
+}
+.chooser-row:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+@media (pointer: coarse) {
+  .chooser-row {
+    min-height: 44px;
+  }
+}
+.chooser-empty {
+  padding: 12px 10px;
+  color: var(--matter-text-secondary);
+  font: 13px / 1.4 var(--matter-font);
+}
+
+/* Matter's sheet for a file of a computer the person isn't at: its name and
+   close control over what shows it. A frame takes most of the view; a file
+   no frame draws is its size and Save a copy. */
+.file-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.file-sheet-head > h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-sheet[data-kind="frame"] {
+  max-width: min(960px, calc(100% - 32px));
+  height: 85dvh;
+  overflow: hidden;
+}
+.file-sheet-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-window);
+}
+/* One line kept while its size is read, so nothing moves as it comes. */
+.file-sheet-size {
+  min-height: 1.4em;
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font: 13px / 1.4 var(--matter-font);
+}
+
+/* The code to compare, as the other computer's card shows it. */
+.computers-code {
+  color: var(--matter-text-strong);
+  font: 600 28px / 1.2 var(--matter-font-mono);
+  letter-spacing: 0.2em;
+}
+
+/* A device's quiet line holds one line: its state first, and the address
+   after it while there is room. Where there isn't, the address wraps to a
+   second line the box never shows, and the line's tooltip says it. */
+.devices-line {
+  display: flex;
+  flex-wrap: wrap;
+  height: 1.45em;
+  overflow: hidden;
+}
+.devices-line-state {
+  white-space: nowrap;
+}
+.devices-line-from {
+  flex: none;
+  white-space: pre;
+}
+/* A phone's narrowest pane: the state keeps all its words, on two lines if
+   it must, and the address is in the tooltip alone. */
+.connections-phones {
+  container-type: inline-size;
+}
+@container (width < 360px) {
+  .devices-line {
+    height: auto;
+  }
+  .devices-line-state {
+    white-space: normal;
+  }
+  .devices-line-from {
+    display: none;
+  }
+}
+/* The person's link, still good with no sheet of this page showing it:
+   one quiet line where the list begins, End it in the line's own words, and
+   a refusal of End it under it. */
+.devices-link-left {
+  margin: 0 14px;
+}
+.devices-link-left-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 4px;
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+  font-variant-numeric: tabular-nums;
+}

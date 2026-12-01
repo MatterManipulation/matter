@@ -1,0 +1,141 @@
+/* A quark's web surface (`WebSurface`, src/sdk/web-surface.tsx): the place a
+   page shows in, and Matter's page drawn over it (`web-pages-engine.ts`). */
+.matter-web-surface {
+  position: relative;
+  display: flex;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  /* A page that draws no background of its own shows what is behind it: the
+     surface's fill, glass or solid, or one its quark gives in CSS. */
+  background: var(--matter-window);
+}
+/* The stop passes the focus on to the page at once: it draws no ring. */
+.matter-web-surface:focus {
+  outline: none;
+}
+/* Where the page shows instead, and Show here. */
+.matter-web-surface-elsewhere {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  /* Wrapped in a narrow place, the words and Show here stay together. */
+  align-content: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px;
+  color: var(--matter-text-secondary);
+}
+.matter-web-surface-elsewhere > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A page's frame: over the slot showing it, between that window's glass and
+   what the window draws over its pages. Their layer has no box and makes no
+   stacking context, so each frame stacks among the windows. */
+.matter-web-page {
+  position: fixed;
+  display: flex;
+  overflow: hidden;
+}
+.matter-web-page-guest {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+/* Clear: what it says is the quark's to draw over it. */
+.matter-web-page-cover,
+.matter-web-page-over,
+.matter-web-surface-over {
+  position: absolute;
+  inset: 0;
+}
+.matter-web-page-cover {
+  outline: none;
+}
+.matter-web-page-cover[hidden] {
+  display: none;
+}
+/* What a place draws over the page takes the pointer; the rest of the box
+   leaves it to the page, or its cover. */
+.matter-web-page-over,
+.matter-web-surface-over {
+  pointer-events: none;
+}
+.matter-web-surface-over > * {
+  pointer-events: auto;
+}
+/* Over the page while it is recorded: Matter's, above what its place draws,
+   never taking the pointer. */
+.matter-web-page-recording {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 7px;
+  border-radius: var(--matter-radius-pill);
+  background: color-mix(in oklch, var(--matter-window) 88%, transparent);
+  box-shadow: 0 1px 6px var(--matter-shadow-color);
+  color: var(--matter-text-strong);
+  font: 600 11px / 16px var(--matter-font);
+  pointer-events: none;
+}
+.matter-web-page-recording::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--matter-danger);
+}
+.matter-web-page-recording[hidden] {
+  display: none;
+}
+/* Where Tab lands as it leaves the page, to go on from the page's slot. */
+.matter-web-page-edge {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+/* The person's own view of another computer's `localhost` (`LoopbackView`,
+   src/sdk/loopback-view.tsx): one quiet line saying whose address it is, and
+   the page under it, inline. */
+.matter-loopback {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--matter-window);
+}
+.matter-loopback-caption {
+  margin: 0;
+  padding: 4px 12px;
+  overflow: hidden;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid var(--matter-border-subtle);
+}
+.matter-loopback-page {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+}
+/* Why the page isn't there, with Try again under it. */
+.matter-loopback-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+}

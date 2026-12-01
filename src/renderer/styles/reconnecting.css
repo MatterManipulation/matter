@@ -1,0 +1,35 @@
+/* A page with no preload that lost Matter (`src/renderer/come-back.ts`):
+   what was on screen, its dialogs too, stays, dimmed and with its controls
+   off (`inert`), under one quiet line, until the page loads again. The line
+   sits at the foot of the screen, where no window has its title bar and
+   buttons at any width, above the minimized windows' tray (24 px), on a
+   ground of its own, so nothing of the page shows through it. */
+body[data-matter-away] > :not(.matter-reconnecting) {
+  opacity: 0.6;
+  transition: opacity var(--matter-motion-arrive) var(--matter-ease-out);
+}
+.matter-reconnecting {
+  position: fixed;
+  bottom: calc(40px + var(--safe-bottom));
+  left: 50%;
+  z-index: 2147483647;
+  width: max-content;
+  max-width: calc(100vw - 32px - var(--safe-left) - var(--safe-right));
+  margin: 0;
+  padding: 8px 16px;
+  transform: translateX(-50%);
+  text-align: center;
+  text-wrap: balance;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-large);
+  background: var(--matter-raised);
+  box-shadow: var(--matter-shadow-raised);
+  color: var(--matter-text);
+  font: 13px / 1.4 var(--matter-font);
+}
+/* What a person can check, once Matter has been out of reach a while: a
+   sentence of its own after the waiting line's words and dots. */
+.matter-reconnecting-check {
+  display: block;
+  color: var(--matter-text-secondary);
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- On a phone the page runs under the system's bars (compact.css keeps clear of them) and shrinks above the keyboard, so the composer stays in sight. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <!-- Its content policy comes with each serve, written for the origins it is served with (`servedRoutes`). -->
+    <title>Matter</title>
+    <script type="importmap">"__IMPORT_MAP__"</script>
+    <!-- The first frame's background, before anything else draws: the theme this device last showed, as Matter's painter keeps it under "matter:first-look" (`rememberFirstLook`, src/renderer/first-look.ts), and before it has shown any, the system's scheme, dark being Matter's dark (the default theme's, put in by the build). The start line's grey follows the same scheme. Inline, so nothing is fetched before the first paint; the page's policy allows it by its hash, as it does the import map (`pagePolicy`, src/contract/page-files.ts). It holds no "<": the server finds it by its tag. -->
+    <script id="matter-first-look" vite-ignore>
+      try {
+        const kept = JSON.parse(localStorage.getItem("matter:first-look") ?? "null");
+        // Exactly what the painter keeps, a theme's backdrop, which every
+        // palette holds as #rrggbb (`parsePalette`); anything else paints nothing.
+        const colour = /^#[0-9a-f]{6}$/i;
+        if (
+          kept &&
+          typeof kept.background === "string" &&
+          colour.test(kept.background) &&
+          (kept.scheme === "light" || kept.scheme === "dark")
+        ) {
+          document.documentElement.style.backgroundColor = kept.background;
+          document.documentElement.style.colorScheme = kept.scheme;
+        }
+      } catch {
+        // Nothing kept, or no storage here: the system's scheme paints first.
+      }
+    </script>
+    <!-- Drawn before Matter's styles load: Matter's waiting line (`WaitingLine`), its words and its stepping dots, at the waiting line's size (`waiting-size.css`, which the build puts here), in the system colour of the theme's mode over the window's own background, where the frame's first line draws it and a phone's conversation will (under the 48 px head and the system's bar, at the line's 24 px inset), so the frame takes it over in place. Its dots are `.matter-working` (form-primitives.css) in CSS alone, with a keyframe of their own. A page that ends draws in its own look (`src/renderer/startup.ts`), and nothing else of Matter's shows. -->
+    <style>
+      /* __WAITING_SIZE__ */
+      body { margin: 0; }
+      :root { color-scheme: light dark; }
+      @media (prefers-color-scheme: dark) { html:not([data-mode]) { background: __MATTER_DARK__; } }
+      .matter-startup { color: GrayText; font: var(--matter-waiting-size)/1.5 system-ui, sans-serif; text-align: center; margin: 0; padding: calc(72px + var(--matter-inset-top, env(safe-area-inset-top, 0px))) 24px 24px; }
+      .matter-startup > span { display: inline-flex; gap: 3px; margin-left: 6px; vertical-align: middle; }
+      .matter-startup i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.3; animation: matter-startup 1s steps(1, end) infinite; }
+      .matter-startup i:nth-child(2) { animation-delay: 0.333s; }
+      .matter-startup i:nth-child(3) { animation-delay: 0.667s; }
+      @keyframes matter-startup { 0%, 66% { opacity: 0.3; } 33% { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .matter-startup i { animation: none; opacity: 0.6; } }
+      body[data-matter-ended] > :not(#root) { display: none; }
+    </style>
+  </head>
+  <body><div id="root"><div class="matter-startup" role="status">Starting Matter<span aria-hidden="true"><i></i><i></i><i></i></span></div></div><script type="module" src="./main.tsx"></script></body>
+</html>

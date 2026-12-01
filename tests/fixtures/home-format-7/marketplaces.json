@@ -1,0 +1,9 @@
+[
+  {
+    "url": "https://example.com/community/marketplace.git",
+    "ref": "main"
+  },
+  {
+    "url": "git@example.com:team/quarks.git"
+  }
+]

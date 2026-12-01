@@ -1,0 +1,10 @@
+{
+  "origin": {
+    "kind": "resume",
+    "session": "/home/person/.matter/agent/pi/sessions/pi-session-1.jsonl"
+  },
+  "choices": {
+    "model": "provider/model-a"
+  },
+  "seen": "entry-41"
+}

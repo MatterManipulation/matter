@@ -1,0 +1,14 @@
+{
+  "name": "@matter/testing",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "description": "For a quark's own tests: build its folder with the installed Matter's kit and run it in a real quark host.",
+  "exports": {
+    ".": {
+      "types": "./api.ts",
+      "default": "./dist/index.mjs"
+    }
+  }
+}

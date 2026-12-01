@@ -1,0 +1,88 @@
+[
+  {
+    "method": "item/started",
+    "params": {
+      "item": {
+        "type": "agentMessage",
+        "id": "call_1798ae1293114c79933319a2b5937302",
+        "text": "Button colour\n- Blue\n- Green",
+        "phase": "final_answer",
+        "memoryCitation": null,
+        "delivery": "async",
+        "questions": [
+          {
+            "title": "Button colour",
+            "options": ["Blue", "Green"]
+          }
+        ],
+        "startedAtMs": 1794738525612,
+        "completedAtMs": null
+      },
+      "threadId": "thread",
+      "turnId": "native-turn",
+      "startedAtMs": 1794738525612
+    }
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "agentMessage",
+        "id": "call_1798ae1293114c79933319a2b5937302",
+        "text": "Button colour\n- Blue\n- Green",
+        "phase": "final_answer",
+        "memoryCitation": null,
+        "delivery": "async",
+        "questions": [
+          {
+            "title": "Button colour",
+            "options": ["Blue", "Green"]
+          }
+        ],
+        "startedAtMs": 1794738525612,
+        "completedAtMs": 1794738525612
+      },
+      "threadId": "thread",
+      "turnId": "native-turn",
+      "completedAtMs": 1794738525612
+    }
+  },
+  {
+    "method": "item/started",
+    "params": {
+      "item": {
+        "type": "agentMessage",
+        "id": "msg_09bd27de57a1cd3f016af9895e251487d2af95d66ae1b28111",
+        "text": "",
+        "phase": "final_answer",
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "startedAtMs": 1794738526223,
+        "completedAtMs": null
+      },
+      "threadId": "thread",
+      "turnId": "native-turn",
+      "startedAtMs": 1794738526223
+    }
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "agentMessage",
+        "id": "msg_09bd27de57a1cd3f016af9895e251487d2af95d66ae1b28111",
+        "text": "",
+        "phase": "final_answer",
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "startedAtMs": 1794738526223,
+        "completedAtMs": 1794738526287
+      },
+      "threadId": "thread",
+      "turnId": "native-turn",
+      "completedAtMs": 1794738526287
+    }
+  }
+]

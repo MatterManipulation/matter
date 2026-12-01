@@ -1,0 +1,5 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`installed method tools retain annotations and their answers through Matter > fixture result bytes 1`] = `"{"content":[{"type":"text","text":"{\\"content\\":[{\\"type\\":\\"text\\",\\"text\\":\\"{\\\\\\"ok\\\\\\":false,\\\\\\"code\\\\\\":\\\\\\"DECLINED\\\\\\",\\\\\\"userNote\\\\\\":\\\\\\"Later\\\\\\"}\\"},{\\"type\\":\\"image\\",\\"data\\":\\"eA==\\",\\"mimeType\\":\\"image/png\\"}]}"}]}"`;
+
+exports[`installed method tools retain annotations and their answers through Matter > fixture tool catalog bytes 1`] = `"[{"name":"matter_fixture_get","title":"Read fixture","description":"Read fixture","inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":{"readOnlyHint":true,"openWorldHint":false}}]"`;

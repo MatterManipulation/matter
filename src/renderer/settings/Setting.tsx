@@ -1,0 +1,238 @@
+import { SettingRow, SettingsAdvanced } from "@matter/ui";
+import { ComputerAwayContext } from "@matter/ui/host";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import type { AgentEngine } from "../../sdk/agents.ts";
+import { AwayHeaderBadge } from "../AwayWindow.tsx";
+import { useConnection } from "../shell/connection.tsx";
+import { useKeyless } from "../use-media.ts";
+import {
+  advancedOn,
+  type Setting as CatalogSetting,
+  isUnknown,
+  pageLabel,
+  type SettingId,
+  type SettingsPage,
+  type SettingValues,
+  settingOf,
+} from "./catalog.ts";
+
+/** What Settings' rows read: the values that have defaults, how they change
+ * (Restore defaults), and the row a search picked, a number new for each pick. */
+export interface SettingsState {
+  values: SettingValues;
+  /** Saves each store whose value `next` changes. */
+  apply(next: SettingValues): void;
+  found: { setting: SettingId | AgentEngine; at: number } | undefined;
+}
+
+/** What a row whose value can't be read says, pointing to Restore defaults
+ * from another page than its own. */
+const unknownNote = (setting: CatalogSetting) =>
+  setting.page === settingOf("restore").page
+    ? "Matter couldn't read this setting."
+    : `Matter couldn't read this setting. Restore defaults on ${pageLabel(settingOf("restore").page)} puts it back.`;
+
+export const SettingsStateContext = createContext<SettingsState | null>(null);
+
+/**
+ * One of Matter's settings as a row, by the name the catalog gives it.
+ * `children` is its control, or a function given the setting's name to label
+ * the control with. `description` overrides the catalog’s short effect line;
+ * `note` is what the person must know now. One whose value
+ * can't be read says so in place of its control: Restore defaults is the way back.
+ */
+export function Setting({
+  id,
+  name,
+  icon,
+  description,
+  note,
+  stacked,
+  children,
+}: {
+  id: SettingId;
+  name?: string;
+  icon?: ReactNode;
+  description?: ReactNode;
+  note?: ReactNode;
+  stacked?: boolean;
+  children?: ReactNode | ((name: string) => ReactNode);
+}) {
+  const state = useContext(SettingsStateContext);
+  const found = useFound(id);
+  const setting = settingOf(id);
+  const unknown = state ? isUnknown(setting, state.values) : false;
+  return (
+    <SettingRow
+      name={name ?? setting.name}
+      icon={icon}
+      description={description ?? setting.help}
+      note={unknown ? unknownNote(setting) : note}
+      found={found}
+      stacked={stacked}
+    >
+      {unknown ? null : typeof children === "function" ? children(setting.name) : children}
+    </SettingRow>
+  );
+}
+
+/** A search's pick of `id`, a number new for each pick, for a setting drawn
+ * as more than its own row. */
+export function useFound(id: SettingId): number | undefined {
+  const found = useContext(SettingsStateContext)?.found;
+  return found?.setting === id ? found.at : undefined;
+}
+
+/** A part of a page that a search finds as it finds a row, as Shortcuts is of
+ * General and Commands is of About: picked, it comes into view, its title
+ * focused. `title` overrides the catalog's default heading (e.g. naming
+ * another computer). */
+export function SettingsPart({
+  id,
+  title: heading,
+  children,
+}: {
+  id: SettingId;
+  title?: string;
+  children: ReactNode;
+}) {
+  const found = useFound(id);
+  const keyless = useKeyless();
+  const title = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (found === undefined) return;
+    title.current?.scrollIntoView?.({ block: "start" });
+    title.current?.focus();
+  }, [found]);
+  const { name, keys } = settingOf(id);
+  const label = heading ?? name;
+  // Only about keys, it is left out where no keyboard is likely.
+  if (keyless && keys) return null;
+  return (
+    <section className="settings-part" aria-label={label}>
+      <h3 ref={title} tabIndex={-1} className="matter-settings-card-title">
+        {label}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** A page's Advanced fold, with as many rows as the catalog folds there,
+ * opened by a search that picks one of them. */
+export function Advanced({ page, children }: { page: SettingsPage; children: ReactNode }) {
+  const state = useContext(SettingsStateContext);
+  const folded = advancedOn(page);
+  const found = state?.found;
+  const reveal =
+    found && folded.some((setting) => setting.id === found.setting) ? found.at : undefined;
+  return <SettingsAdvanced reveal={reveal}>{children}</SettingsAdvanced>;
+}
+
+/** Where the page's head keeps its actions, for the page to put them there:
+ * null while the head is still drawing, undefined outside Settings' pane. */
+const PageActionsContext = createContext<HTMLElement | null | undefined>(undefined);
+
+/** Whose the pages drawn here are, as Settings says it: the device's; one
+ * computer's; or the device's with a part of one computer's (General, whose
+ * version is the computer's, held on its own by `HeldWhileAway`). */
+export type PageOwner = "device" | "computer" | "mixed";
+export const PageOwnerContext = createContext<PageOwner>("device");
+
+/** A part of a page that is its computer's, held while that computer is
+ * away at the gate a window's acts wait at (`ComputerAwayContext`). */
+export function HeldWhileAway({ children }: { children: ReactNode }) {
+  const away = useContext(ComputerAwayContext);
+  return (
+    <fieldset className="settings-held" disabled={away}>
+      {children}
+    </fieldset>
+  );
+}
+
+/**
+ * A page of Settings: a head that says where the person is and holds the
+ * page's own actions at its end, over the page, which scrolls under it.
+ * `parent` is the page this one is part of, as Quarks is of a quark's page:
+ * named before it in the head, a press away.
+ */
+export function SettingsPane({
+  heading,
+  parent,
+  computer,
+  children,
+}: {
+  heading: ReactNode;
+  parent?: { label: string; onOpen(): void };
+  /** After the title, on a page of one computer's: which, and the control
+   * that changes it (`SettingsComputer`). */
+  computer?: ReactNode;
+  children: ReactNode;
+}) {
+  const [actions, setActions] = useState<HTMLElement | null>(null);
+  // A computer's page while that computer is away: the line a window shows
+  // under its head, and its controls held at the gate a window's acts wait
+  // at (`ComputerAwayContext`); the chooser and the rail stay live. Always
+  // drawn so for a computer's page, so going away and back keeps what it holds.
+  const owner = useContext(PageOwnerContext);
+  const ofComputer = owner === "computer";
+  const away = useContext(ComputerAwayContext);
+  const connection = useConnection();
+  const head = (
+    <header className="settings-head">
+      {parent && (
+        <>
+          <button type="button" className="settings-head-parent" onClick={parent.onOpen}>
+            {parent.label}
+          </button>
+          <span className="settings-head-separator" aria-hidden="true">
+            /
+          </span>
+        </>
+      )}
+      {/* Focused when a pick in the sidebar, lying over the page, shows it. */}
+      <h2 className="settings-pane-title" tabIndex={-1}>
+        {heading}
+      </h2>
+      {computer}
+      {owner !== "device" && connection && (
+        <AwayHeaderBadge computer={connection.computer.id} namesComputer={Boolean(computer)} />
+      )}
+      {ofComputer ? (
+        <fieldset ref={setActions} className="settings-head-actions" disabled={away} />
+      ) : (
+        <div ref={setActions} className="settings-head-actions" />
+      )}
+    </header>
+  );
+  return (
+    <div className="settings-pane">
+      {head}
+      <PageActionsContext.Provider value={actions}>
+        {ofComputer ? (
+          <fieldset className="settings-content" disabled={away}>
+            {children}
+          </fieldset>
+        ) : (
+          <div className="settings-content">{children}</div>
+        )}
+      </PageActionsContext.Provider>
+    </div>
+  );
+}
+
+/** The page's own actions, drawn at the end of its head: Restore defaults,
+ * Add an agent, New schedule. A page drawn without a head keeps them on it. */
+export function PageActions({ children }: { children: ReactNode }) {
+  const place = useContext(PageActionsContext);
+  if (place === undefined) return children;
+  return place ? createPortal(children, place) : null;
+}

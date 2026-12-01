@@ -1,0 +1,47 @@
+{
+  "origin": {
+    "conversation": {
+      "kind": "matter"
+    },
+    "call": "call-origin",
+    "folder": "/home/person/work"
+  },
+  "name": "Studio",
+  "engine": "claude",
+  "asked": "asks",
+  "bound": "asks",
+  "read": {
+    "run": 1,
+    "at": 2
+  },
+  "answer": {
+    "text": "Started helper on Workstation.",
+    "failed": false
+  },
+  "told": [
+    {
+      "id": "told-1",
+      "kind": "ended",
+      "state": "done",
+      "endedAt": 1762150004000,
+      "line": "Checks passed.",
+      "message": {
+        "text": "Checks passed."
+      }
+    }
+  ],
+  "root": {
+    "description": "Run remote checks",
+    "runs": {
+      "engine": "claude",
+      "model": "standard",
+      "access": "asks"
+    },
+    "summary": "Checks passed.",
+    "state": "done",
+    "startedAt": 1762150001000,
+    "endedAt": 1762150004000
+  },
+  "endTold": true,
+  "taken": "told-1"
+}

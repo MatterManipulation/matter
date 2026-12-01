@@ -1,0 +1,19 @@
+{
+  "theme": "tokyo-night",
+  "font": "instrument-sans",
+  "shape": "square",
+  "density": "compact",
+  "glass": {
+    "blur": 12,
+    "brightness": 1.1,
+    "saturation": 1.4,
+    "density": 0.6
+  },
+  "backdrop": {
+    "quark": "deep-time",
+    "name": "Nebula"
+  },
+  "mark": {
+    "size": "large"
+  }
+}

@@ -1,0 +1,65 @@
+/* A quark's view drawn outside its window, a call's card or a held gluon:
+   the quark's own drawing in a frame, as tall as it needs up to a cap, then
+   scrolling, in the font its windows have; the same frame while it waits;
+   or why it can't show. What holds it gives the way to the quark's window. */
+.quark-slot-view {
+  max-height: 420px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: 6px;
+  background: var(--matter-window);
+  color: var(--matter-text);
+  font: 13px / 1.5 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+/* Its wait is the one waiting line, at the frame's own inset. */
+.quark-slot-view > .matter-list-state {
+  padding: 0;
+  text-align: start;
+}
+/* The frame's inset is the view's edge: its first and last lines add none. */
+.quark-slot-content > :first-child {
+  margin-top: 0;
+}
+.quark-slot-content > :last-child {
+  margin-bottom: 0;
+}
+.quark-slot-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+}
+
+.quark-gluon {
+  display: contents;
+}
+
+/* A drawer's holder owns the size; only the owner's view scrolls its content. */
+.quark-gluon[data-fill],
+.quark-gluon[data-fill] > .quark-slot-view,
+.quark-gluon[data-fill] > .quark-slot-view > .quark-slot-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.quark-gluon[data-fill] {
+  height: 100%;
+  overflow: hidden;
+}
+.quark-gluon[data-fill] > .quark-slot-view {
+  flex: 1;
+  max-height: none;
+  overflow: hidden;
+}
+/* Drawn, the owner's view meets the frame's edge; a wait keeps its inset. */
+.quark-gluon[data-fill] > .quark-slot-view:not([role="status"]) {
+  padding: 0;
+}
+.quark-gluon[data-fill] > .quark-slot-view > .quark-slot-content {
+  flex: 1;
+}

@@ -1,0 +1,23 @@
+---
+import { QuarkShelf } from "../components/Quarks.tsx";
+import Frame from "../layouts/Frame.astro";
+import "../../../src/renderer/styles/conversation.css";
+import "../../../src/renderer/styles/marketplace.css";
+import "../styles/landing.css";
+---
+
+<Frame title="Quarks" description="The quarks in Matter's official marketplace, each ready to install by asking Matter's agent." part="quarks">
+  <main id="main" class="landing page-quarks">
+    <header class="site-window chapter-text page-head">
+      <h1>Quarks</h1>
+      <p>Copy one for your agent, or install it from Matter's Marketplace window.</p>
+      <a class="chapter-link" href="/docs/make/sharing">Your own marketplace</a>
+    </header>
+    <div class="site-window shelf">
+      <header class="site-window-head">Marketplace</header>
+      <div class="shelf-body">
+        <QuarkShelf client:load searchable />
+      </div>
+    </div>
+  </main>
+</Frame>

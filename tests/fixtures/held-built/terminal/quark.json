@@ -1,0 +1,8 @@
+{
+  "id": "terminal",
+  "title": "Terminal",
+  "version": "1.0.0",
+  "kit": "2026.11.20.12",
+  "description": "Offers its terminals as gluons, each saying whether the person is at its computer.",
+  "window": { "width": 600, "height": 400 }
+}

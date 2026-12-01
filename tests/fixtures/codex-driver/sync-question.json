@@ -1,0 +1,38 @@
+{
+  "request": {
+    "method": "item/tool/requestUserInput",
+    "params": {
+      "threadId": "thread",
+      "turnId": "native-turn",
+      "itemId": "call_40cbdca593834a15873e80646388f098",
+      "questions": [
+        {
+          "id": "button_colour",
+          "header": "Button colour",
+          "question": "Which colour should the button use?",
+          "isOther": true,
+          "isSecret": false,
+          "options": [
+            {
+              "label": "Blue (Recommended)",
+              "description": "Use blue for the button."
+            },
+            {
+              "label": "Green",
+              "description": "Use green for the button."
+            }
+          ]
+        }
+      ],
+      "isBlocking": true,
+      "autoResolutionMs": null
+    }
+  },
+  "answer": {
+    "answers": {
+      "button_colour": {
+        "answers": ["Blue (Recommended)"]
+      }
+    }
+  }
+}

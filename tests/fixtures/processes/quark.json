@@ -1,0 +1,7 @@
+{
+  "id": "processes",
+  "title": "Processes probe",
+  "version": "0.1.0",
+  "kit": "2026.11.08.21",
+  "description": "Matter's process service tests."
+}

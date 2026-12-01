@@ -1,0 +1,11 @@
+{
+  "call": "call-sub",
+  "description": "Verify fixture files",
+  "access": "read",
+  "chosenMode": "default",
+  "copy": {
+    "id": "copy-1",
+    "folder": "/home/person/work/copy-1",
+    "label": "verify-fixtures"
+  }
+}

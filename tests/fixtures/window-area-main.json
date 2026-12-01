@@ -1,0 +1,60 @@
+{
+  "open": ["settings", "quark:a", "quark:a#2", "quark:b"],
+  "active": "quark:a",
+  "recent": ["settings", "quark:a#2", "quark:b", "quark:a"],
+  "minimized": ["quark:b"],
+  "zoomed": "quark:a",
+  "order": [],
+  "quarks": {
+    "quark:a": {
+      "quarkId": "a",
+      "number": 1
+    },
+    "quark:a#2": {
+      "quarkId": "a",
+      "number": 2
+    },
+    "quark:b": {
+      "quarkId": "b",
+      "number": 1
+    }
+  },
+  "geometry": {
+    "quark:closed": {
+      "x": 12,
+      "y": 40,
+      "width": 480,
+      "height": 320
+    }
+  },
+  "places": {
+    "quark:closed": {
+      "view": "place",
+      "params": {
+        "name": "kept"
+      }
+    },
+    "quark:a": {
+      "view": "place",
+      "params": {
+        "name": "north"
+      }
+    }
+  },
+  "arrangement": "columns",
+  "ratios": {
+    "tiles": 0.58,
+    "stack": 0.5,
+    "columns": 0.4,
+    "threeColumnsLeft": 0.3333333333333333,
+    "threeColumnsRight": 0.6666666666666666,
+    "gridColumns": 0.5,
+    "gridLeft": 0.5,
+    "gridRight": 0.5
+  },
+  "collapsed": ["settings"],
+  "sidebarWidths": {
+    "quark:closed": 220,
+    "quark:a": 260
+  }
+}

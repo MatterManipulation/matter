@@ -1,0 +1,19 @@
+{
+  "version": "1.5.0",
+  "advertised": {
+    "options": [
+      {
+        "id": "model",
+        "name": "Model",
+        "current": "provider/model-a",
+        "values": [
+          {
+            "value": "provider/model-a",
+            "name": "Model A"
+          }
+        ],
+        "default": "provider/model-a"
+      }
+    ]
+  }
+}

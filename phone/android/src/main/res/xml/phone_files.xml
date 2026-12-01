@@ -1,0 +1,4 @@
+<paths>
+    <cache-path name="outgoing" path="outgoing/" />
+    <cache-path name="captures" path="captures/" />
+</paths>

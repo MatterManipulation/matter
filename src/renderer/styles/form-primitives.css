@@ -1,0 +1,1431 @@
+/* ━━ Dialogs: a scrim over the window and a panel centred on it ━━ */
+.matter-modal-backdrop {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: fixed;
+  z-index: 2000;
+  inset: 0;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  backdrop-filter: blur(4px);
+  background: color-mix(in srgb, var(--matter-shadow-color) 50%, transparent);
+}
+/* The scrim's click-outside button fills it, unseen; the panel stacks above. */
+.matter-dialog-backdrop-btn {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: default;
+}
+.matter-modal-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  margin: 0 16px;
+  padding: 20px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius);
+  background: var(--matter-window);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-over);
+}
+.matter-modal-content--narrow {
+  max-width: 400px;
+}
+.matter-modal-content--medium {
+  gap: 10px;
+  max-width: 460px;
+  max-height: 85dvh;
+  padding: 16px;
+  overflow-y: auto;
+}
+/* A quark's dialog is a sheet: it covers its own window's body alone. */
+.matter-modal-backdrop--sheet {
+  position: absolute;
+  padding-top: 0;
+}
+.matter-modal-backdrop--sheet > .matter-modal-content--medium {
+  max-height: calc(100% - 32px);
+}
+
+/* A confirmation is this same modal, not a dialog of its own. Focus starts on
+   the safe answer unless a name must be typed to confirm. */
+.matter-confirm-modal {
+  gap: 14px;
+  max-width: 480px;
+  padding: 20px 22px 18px;
+  /* Its title and answers stay in view however short the window it covers:
+     only its body scrolls. */
+  overflow: hidden;
+}
+.matter-confirm-title,
+.matter-confirm-actions {
+  flex: none;
+}
+.matter-confirm-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 0;
+  color: var(--matter-text);
+  font-family: var(--matter-font);
+  font-size: 15px;
+  font-weight: 600;
+}
+.matter-confirm-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  color: var(--matter-text-secondary);
+  font-family: var(--matter-font);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.matter-confirm-type-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+}
+.matter-confirm-type-hint {
+  color: var(--matter-text-secondary);
+  font-family: var(--matter-font);
+  font-size: 12px;
+}
+.matter-confirm-type-code {
+  padding: 1px 5px;
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-raised);
+  color: var(--matter-text);
+  font-family: var(--matter-font-mono);
+  font-size: 12px;
+}
+.matter-confirm-type-input {
+  font-family: var(--matter-font-mono);
+  font-size: 13px;
+}
+.matter-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.matter-confirm-action[data-destructive]:not(:disabled) {
+  border-color: var(--matter-danger);
+  background: var(--matter-danger);
+  color: var(--matter-sunken);
+}
+
+/* ━━ Fields ━━
+   A label over its control; several rows share a form row evenly. */
+.matter-field-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* A field's name: words in the text face, never capitals. */
+.matter-field-label {
+  display: block;
+  color: var(--matter-text-secondary);
+  font: 500 12px / 1.4 var(--matter-font);
+}
+/* A field's hint, under it, in Matter's hint text whatever the page around
+   it sets; it adds no box, so what a quark passes lays out as before. */
+.matter-field-hint {
+  display: contents;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.4 var(--matter-font);
+}
+
+/* The one text control for <input> and <textarea>. Its data
+   attributes: size="sm" for dense forms, mono for code, invalid for an edge
+   in the danger colour, bg="surface" when it sits on a card, no-resize to pin
+   a textarea's size. */
+.matter-field {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-small);
+  outline: none;
+  background: var(--matter-sunken);
+  color: var(--matter-text);
+  font-family: var(--matter-font);
+  font-size: 12px;
+}
+.matter-field[data-size="sm"] {
+  padding: 5px 8px;
+  border-radius: var(--matter-radius-small);
+  font-size: 11px;
+}
+.matter-field[data-no-resize] {
+  resize: none;
+}
+.matter-field[data-mono] {
+  font-family: var(--matter-font-mono);
+}
+.matter-field[data-invalid] {
+  border-color: var(--matter-danger);
+}
+.matter-field[data-bg="surface"] {
+  background: var(--matter-window);
+}
+.matter-field:disabled {
+  opacity: 0.6;
+}
+
+/* The one search box: its magnifier, the field and, once something is
+   typed, a clear button, one piece that takes the text fields' ring. */
+.matter-search {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 4px 0 9px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+  background: color-mix(in srgb, var(--matter-text) 4%, transparent);
+  color: var(--matter-text-secondary);
+}
+.matter-search:focus-within {
+  box-shadow: var(--matter-focus-ring);
+}
+/* Quiet, at a sidebar's head: no box until it is pointed at, focused or holds text. */
+.matter-search[data-variant="quiet"]:not(:focus-within, [data-filled]) {
+  border-color: transparent;
+  background: none;
+}
+.matter-search[data-variant="quiet"]:hover:not(:focus-within, [data-filled]) {
+  background: var(--matter-hover);
+}
+.matter-search > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.matter-search > input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--matter-text);
+  font: 13px var(--matter-font);
+}
+.matter-search > input:focus {
+  box-shadow: none;
+}
+.matter-search > input::placeholder {
+  color: var(--matter-text-faint);
+}
+/* The clear button is Matter's own, never the browser's. */
+.matter-search > input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.matter-search-clear {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text-faint);
+  cursor: pointer;
+}
+.matter-search-clear > svg {
+  width: 12px;
+  height: 12px;
+}
+.matter-search-clear:hover {
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+.matter-search-clear:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+
+/* ━━ Buttons ━━
+   One button for every page. Bare, it is the quiet secondary: a raised face
+   with a border and dimmed text. data-variant picks primary, ghost, danger
+   or link; data-size shrinks it to sm or xs; data-active marks a toggle that
+   is on; data-fill lets it take the free space of its row. Button and menu
+   triggers share their size metrics: the text face, a step heavier. */
+.matter-button,
+.matter-menu-button {
+  padding: 5px 14px;
+  font: 500 12.5px var(--matter-font);
+}
+.matter-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-raised);
+  color: var(--matter-text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--matter-motion-quick) var(--matter-ease-out),
+    border-color var(--matter-motion-quick) var(--matter-ease-out),
+    color var(--matter-motion-quick) var(--matter-ease-out),
+    scale 80ms var(--matter-ease-out);
+}
+/* A filled button's top edge catches a little light, as glass's does. */
+.matter-button:is([data-variant="primary"], [data-active]) {
+  border-color: var(--matter-accent);
+  background: var(--matter-accent);
+  color: var(--matter-on-accent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--matter-on-accent) 18%, transparent);
+}
+.matter-button[data-fill] {
+  flex: 1;
+}
+.matter-button[data-variant="ghost"],
+.matter-pill[data-variant="ghost"] {
+  background: transparent;
+}
+/* Without this, a ghost toggle that is on keeps the ghost's clear background
+   (later in the file than the active fill) but takes the fill's on-accent
+   text, which vanishes against the window. */
+.matter-button[data-variant="ghost"][data-active] {
+  border-color: color-mix(in srgb, var(--matter-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--matter-accent) 10%, transparent);
+  color: var(--matter-accent);
+}
+.matter-button[data-variant="danger"] {
+  border-color: color-mix(in srgb, var(--matter-danger) 30%, transparent);
+  background: transparent;
+  color: var(--matter-danger);
+}
+.matter-button[data-variant="link"] {
+  padding: 4px 6px;
+  border: none;
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font-weight: 500;
+  text-decoration: underline;
+}
+/* Small is a shorter button, not smaller words: one size and weight of text
+   for every button, as T3 Code's. */
+.matter-button[data-size="sm"],
+.matter-menu-button[data-size="sm"] {
+  padding: 3px 10px;
+  /* Said again for a menu's button, which is a field too and would take a
+     small field's smaller text. */
+  font-size: 12.5px;
+}
+.matter-button[data-size="xs"],
+.matter-menu-button[data-size="xs"] {
+  padding: 2px 6px;
+  font-size: 11px;
+}
+/* An icon before the label, or alone in a square of the button's size. */
+.matter-button-icon {
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.matter-button-icon > svg {
+  width: 100%;
+  height: 100%;
+}
+/* An icon alone is quiet, as a head's, a foot's or a row's end's: no border
+   and no face, its ink dim until pointed at, a tint under the pointer, the
+   ring on keyboard focus. Primary, danger and a toggle that is on keep their look. */
+.matter-button[data-icon-only] {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.matter-button[data-icon-only]:not(
+  [data-variant="primary"],
+  [data-variant="danger"],
+  [data-active]
+) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--matter-text-secondary);
+}
+.matter-button[data-icon-only]:not(
+  [data-variant="primary"],
+  [data-variant="danger"],
+  [data-active]
+):hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+.matter-button[data-icon-only][data-size="sm"] {
+  width: 24px;
+  height: 24px;
+}
+.matter-button[data-icon-only][data-size="xs"] {
+  width: 20px;
+  height: 20px;
+}
+.matter-button[data-icon-only] .matter-button-icon {
+  width: 16px;
+  height: 16px;
+}
+.matter-button[data-icon-only][data-size="sm"] .matter-button-icon {
+  width: 14px;
+  height: 14px;
+}
+.matter-button[data-icon-only][data-size="xs"] .matter-button-icon {
+  width: 12px;
+  height: 12px;
+}
+/* Under the pointer each look takes a step toward the text: the quiet one
+   lifts its words and edge, a filled one deepens, ghost and danger tint. */
+.matter-button:not([data-variant], [data-active], [data-icon-only]):hover:not(
+  :disabled,
+  [aria-disabled="true"]
+) {
+  border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+  background: color-mix(in srgb, var(--matter-text) 5%, var(--matter-raised));
+  color: var(--matter-text);
+}
+.matter-button:is([data-variant="primary"], [data-active]):not([data-variant="ghost"]):hover:not(
+  :disabled,
+  [aria-disabled="true"]
+) {
+  border-color: color-mix(in srgb, var(--matter-accent) 86%, var(--matter-text-strong));
+  background: color-mix(in srgb, var(--matter-accent) 86%, var(--matter-text-strong));
+}
+.matter-button[data-variant="ghost"]:not([data-active], [data-icon-only]):hover:not(
+  :disabled,
+  [aria-disabled="true"]
+) {
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+.matter-button[data-variant="danger"]:hover:not(:disabled, [aria-disabled="true"]) {
+  border-color: color-mix(in srgb, var(--matter-danger) 55%, transparent);
+  background: color-mix(in srgb, var(--matter-danger) 10%, transparent);
+}
+.matter-button[data-variant="link"]:hover:not(:disabled, [aria-disabled="true"]) {
+  color: var(--matter-text);
+}
+/* Pressed, it gives a little under the finger. */
+.matter-button:active:not(:disabled, [aria-disabled="true"]) {
+  scale: 0.97;
+}
+.matter-button:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+/* Busy, a button that keeps its focus says so with aria-disabled. */
+.matter-button:disabled,
+.matter-button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ━━ Status ━━
+   A failed state is a filled dot, never a close glyph. Success and attention
+   keep their ✓ and ! in their tone's colour. data-size is xs, sm or
+   lg; data-glow adds a halo; data-pulse blinks it while work runs. Each
+   tone sets --matter-status-color, which the dot, the glyph and the halo
+   all draw with. */
+.matter-status-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--matter-status-color, var(--matter-text-secondary));
+}
+.matter-status-dot[data-size="xs"] {
+  width: 4px;
+  height: 4px;
+}
+.matter-status-dot[data-size="sm"] {
+  width: 5px;
+  height: 5px;
+}
+.matter-status-dot[data-size="lg"] {
+  width: 8px;
+  height: 8px;
+}
+.matter-status-dot[data-tone="ok"] {
+  --matter-status-color: var(--matter-ok);
+}
+.matter-status-dot[data-tone="warn"] {
+  --matter-status-color: var(--matter-warn);
+}
+.matter-status-dot[data-tone="danger"] {
+  --matter-status-color: var(--matter-danger);
+}
+.matter-status-dot[data-tone="dim"] {
+  --matter-status-color: var(--matter-text-faint);
+}
+.matter-status-dot[data-glow] {
+  box-shadow: 0 0 6px var(--matter-status-color, currentColor);
+}
+/* The blink steps a couple of times a second on its own layer: only opacity
+   changes, so nothing around it repaints. */
+@keyframes pulse-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+.matter-status-dot[data-pulse] {
+  will-change: opacity;
+  animation: pulse-dot 1.4s steps(2) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .matter-status-dot[data-pulse] {
+    animation: none;
+  }
+}
+
+/* Something running: three dots, one step every third of a second. Steps, not
+   a smooth animation, so the window repaints a few times a second at most;
+   it exists only while something runs. The startup line in index.html draws
+   the same dots before this file loads, with its own copy of this keyframe. */
+.matter-working {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.matter-working i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.3;
+  animation: matter-working 1s steps(1, end) infinite;
+}
+.matter-working i:nth-child(2) {
+  animation-delay: 0.333s;
+}
+.matter-working i:nth-child(3) {
+  animation-delay: 0.667s;
+}
+@keyframes matter-working {
+  0%,
+  66% {
+    opacity: 0.3;
+  }
+  33% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .matter-working i {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+.matter-status-dot:is([data-tone="ok"], [data-tone="warn"]) {
+  display: inline-grid;
+  place-items: center;
+  min-width: 10px;
+  width: auto;
+  height: auto;
+  background: none;
+  color: var(--matter-status-color);
+  font: 700 10px / 1 var(--matter-font-mono);
+}
+.matter-status-dot[data-tone]:is([data-size="xs"], [data-size="sm"]) {
+  font-size: 9px;
+}
+.matter-status-dot[data-tone][data-size="lg"] {
+  font-size: 12px;
+}
+.matter-status-dot[data-tone="ok"]::before {
+  content: "✓";
+}
+.matter-status-dot[data-tone="warn"]::before {
+  content: "!";
+}
+.matter-status-dot:is([data-tone="ok"], [data-tone="warn"])[data-glow] {
+  text-shadow: 0 0 6px var(--matter-status-color);
+  box-shadow: none;
+}
+
+/* ━━ Segmented choice ━━
+   A fieldset of radios drawn as a row of pills. Each radio is invisible but
+   still focusable; its label shows the focus and the choice. */
+.matter-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.matter-segmented label {
+  /* The radio sits inside the label, so focusing it scrolls the label into
+     view wherever the page is. */
+  position: relative;
+  padding: 6px 12px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-pill);
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+  cursor: pointer;
+  transition:
+    background-color var(--matter-motion-quick) var(--matter-ease-out),
+    border-color var(--matter-motion-quick) var(--matter-ease-out),
+    color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.matter-segmented input {
+  pointer-events: none;
+  position: absolute;
+  opacity: 0;
+}
+.matter-segmented label:hover {
+  border-color: var(--matter-text-faint);
+  color: var(--matter-text);
+}
+.matter-segmented label:has(:checked) {
+  border-color: var(--matter-accent);
+  background: color-mix(in srgb, var(--matter-accent) 14%, transparent);
+  color: var(--matter-text-strong);
+}
+.matter-segmented label:has(:focus-visible) {
+  box-shadow: var(--matter-focus-ring);
+}
+.matter-segmented:disabled label {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* ━━ Menu: one choice among a few, in Matter's popover ━━ */
+.matter-menu {
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  /* As wide as its longest choice, so a description reads on one line. */
+  width: max-content;
+  min-width: 200px;
+  max-width: min(360px, calc(100vw - 32px));
+  max-height: min(440px, 70dvh);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--matter-glass-edge);
+  border-radius: var(--matter-radius-large);
+  background: var(--matter-window);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
+  font: 12.5px var(--matter-font);
+  animation: matter-menu-in var(--matter-motion-arrive) var(--matter-ease-out);
+}
+/* A menu unfolds from its button: it fades in as its far edge is revealed.
+   Only opacity and a clip move, so where it is measured (menu-placement.ts)
+   is where it lands. Opened above its button, it unfolds upward. */
+@keyframes matter-menu-in {
+  from {
+    opacity: 0;
+    clip-path: var(--matter-menu-unfold, inset(-48px -48px 55% -48px));
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(-48px);
+  }
+}
+.matter-menu[data-side="above"] {
+  --matter-menu-unfold: inset(55% -48px -48px -48px);
+}
+/* Each its check, its name, and the line under it when it has one. */
+.matter-menu-item {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: baseline;
+  gap: 1px 8px;
+  padding: 5px 10px 5px 7px;
+  border: 0;
+  border-radius: var(--matter-radius);
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.matter-menu-item:hover,
+.matter-menu-item:focus-visible {
+  outline: none;
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+.matter-menu-item:is([aria-selected="true"], [aria-checked="true"]) {
+  color: var(--matter-text);
+}
+.matter-menu-item[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+.matter-menu-check {
+  display: grid;
+  place-items: center;
+  color: var(--matter-accent);
+}
+.matter-menu-check > .matter-icon {
+  width: 12px;
+  height: 12px;
+}
+/* A long name is cut short; the option's title holds all of it. */
+.matter-menu-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The choice as itself, before its name: a theme's colours. */
+.matter-menu-look {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: 8px;
+  vertical-align: -1px;
+}
+/* A group of options, each as wide as the menu, as options outside one are. */
+.matter-menu > [role="group"] {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+/* A group's heading, over its options. */
+.matter-menu-group {
+  display: block;
+  padding: 8px 10px 3px 25px;
+  color: var(--matter-text-faint);
+  font: 500 11px var(--matter-font);
+}
+[role="group"] + [role="group"] > .matter-menu-group {
+  margin-top: 2px;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.matter-menu-description {
+  grid-column: 2;
+  color: var(--matter-text-faint);
+  font-size: 11px;
+  line-height: 1.4;
+}
+/* A setting's menu: its value on a field-like button, the menu under it,
+   flipped above or across where that keeps it inside the window. */
+.matter-menu-field {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  anchor-scope: --matter-menu;
+}
+.matter-menu-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+  cursor: pointer;
+  anchor-name: --matter-menu;
+}
+/* A button drawn as a field takes the text fields' ring. */
+.matter-menu-button:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.matter-menu-button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+}
+.matter-menu-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.matter-menu-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.matter-menu-chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--matter-text-faint);
+}
+.matter-menu-button:hover:not(:disabled) .matter-menu-chevron {
+  color: var(--matter-text-secondary);
+}
+/* Fixed, it is placed in the window (whose glass contains it) rather than
+   clipped by the page that scrolls; the anchor keeps it by its button. Where
+   neither side of the button has room, as a long name in a narrow window, it
+   keeps the window's 8 px edges, its names cut short with each whole in its
+   title. */
+.matter-menu-field > .matter-menu {
+  position: fixed;
+  position-anchor: --matter-menu;
+  top: anchor(bottom);
+  right: anchor(right);
+  min-width: anchor-size(width);
+  max-width: none;
+  /* A nested glass card contains fixed boxes too: measure against the
+     viewport first, then keepPlaced caps the menu to its window. */
+  max-height: min(320px, calc(100dvh - 16px));
+  margin: 4px 0;
+}
+/* Where there is more room above, as placeMenu (src/ui/menu-placement.ts)
+   chooses: it also keeps it inside the window, sideways and in height. */
+.matter-menu-field > .matter-menu[data-side="above"] {
+  top: auto;
+  bottom: anchor(top);
+}
+
+/* ━━ Settings: a card of rows, each a setting's words and its control ━━ */
+.matter-settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+/* Settings' one heading for a group, on every page, Matter's and quarks':
+   one size, weight and colour, in line with its rows' words, with an icon
+   where its group has one. */
+.matter-settings-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 14px;
+  outline: none;
+  color: var(--matter-text);
+  font: 600 15px var(--matter-font);
+}
+.matter-settings-card-title .matter-quark-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+/* A group's one action at its title's end, on the title's line. */
+.matter-settings-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.matter-settings-card-head > .matter-settings-card-title {
+  flex: 1 1 auto;
+}
+/* A heading that leads to its group's own page reads as the heading it is,
+   underlined when pointed at. */
+.matter-settings-heading-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.matter-settings-heading-link:hover {
+  text-decoration: underline;
+}
+.matter-settings-heading-link:focus-visible {
+  border-radius: var(--matter-radius-small);
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+/* A group of a card's rows under a quiet label, as Shortcuts' are by owner. */
+.matter-settings-subgroup + .matter-settings-subgroup,
+.matter-setting + .matter-settings-subgroup {
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.matter-settings-subgroup-title {
+  display: block;
+  padding: 10px 14px 0;
+  color: var(--matter-text-faint);
+  font: 500 11px var(--matter-font);
+}
+.matter-settings-rows {
+  container: settings-rows / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-sunken) 35%, transparent);
+}
+/* Rows and the Advanced fold inside one card share its border. */
+.matter-settings-rows .matter-settings-rows {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.matter-setting {
+  position: relative;
+  display: grid;
+  /* The words keep a floor the control can't take, so a wide control wraps
+     inside its end rather than crushing the name. */
+  grid-template-columns: minmax(min(8.5rem, 100%), 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+  min-height: 52px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  outline: none;
+}
+/* Keyboard focus, and the row a pick landed on while it keeps the focus. */
+.matter-setting:is(:focus-visible, [aria-current="true"]) {
+  box-shadow: inset 0 0 0 1px var(--matter-accent);
+}
+.matter-setting + .matter-setting {
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.matter-setting-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--matter-text-strong);
+  font: 500 13px var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.matter-setting-label {
+  min-width: 0;
+}
+/* A name on its own has no empty control or second grid row beneath it. */
+.matter-setting:not(:has(> .matter-setting-control)) {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+.matter-setting-description {
+  margin-top: 4px;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+  text-wrap: pretty;
+}
+/* What the person must know now stays inside its row, under its name. */
+.matter-setting-note {
+  grid-column: 1 / -1;
+  min-width: 0;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.matter-setting-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.matter-setting-control .matter-field {
+  width: auto;
+  max-width: 100%;
+}
+.matter-setting-control > .matter-problem {
+  flex-basis: 100%;
+}
+/* A row keeps its words at its start and its control at its end, so the
+   controls run in one column down the page. Only a card too narrow for both
+   (under 22rem, as at a 360 window) stacks, and then every row of it does,
+   switches and menus included: never one stacked and the next beside. */
+@container settings-rows (width < 22rem) {
+  .matter-setting {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 12px;
+  }
+  .matter-setting-control {
+    justify-content: flex-start;
+  }
+  /* Its button now leads the row, so its menu opens from the button's start,
+     over the row's free end rather than over its words. */
+  .matter-setting .matter-menu-field > .matter-menu {
+    right: auto;
+    left: anchor(left);
+  }
+}
+/* Only a control that always needs the whole row opts into this. */
+.matter-setting[data-stacked] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.matter-setting[data-stacked] .matter-setting-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.matter-setting[data-stacked] .matter-setting-control > .matter-button {
+  justify-self: start;
+}
+.matter-setting[data-stacked] .matter-menu-field > .matter-menu {
+  right: auto;
+  left: anchor(left);
+}
+/* The row a search picked: a glow that rises and settles, once. */
+.matter-setting-found {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--matter-accent);
+  background: var(--matter-accent-glow);
+  opacity: 0;
+  pointer-events: none;
+  animation: matter-setting-found 1.8s ease-out;
+}
+@keyframes matter-setting-found {
+  12% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .matter-setting-found {
+    animation: none;
+    opacity: 1;
+    background: none;
+  }
+}
+.matter-settings-advanced {
+  min-width: 0;
+}
+.matter-settings-advanced > .matter-settings-rows[hidden] {
+  display: none;
+}
+.matter-settings-advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+  text-align: left;
+  cursor: pointer;
+}
+.matter-settings-advanced-toggle:hover {
+  color: var(--matter-text);
+}
+.matter-settings-advanced-toggle:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: -2px;
+}
+.matter-settings-advanced-chevron {
+  width: 12px;
+  height: 12px;
+  transition: transform var(--matter-motion-arrive) var(--matter-ease-move);
+}
+.matter-settings-advanced-toggle[aria-expanded="true"] .matter-settings-advanced-chevron {
+  transform: rotate(90deg);
+}
+/* ━━ Switch: on or off at once ━━
+   Off, a quiet track with a dim knob; on, the accent with a knob in its ink.
+   The knob slides across, and under a press it stretches toward where it
+   goes. Corners follow the shape: a round knob in a pill, or squares. */
+.matter-switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  border-radius: var(--matter-radius-pill);
+  outline: none;
+  background: var(--matter-border);
+  cursor: pointer;
+  transition: background-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.matter-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--matter-radius-pill);
+  background: var(--matter-text-secondary);
+  transform-origin: left center;
+  transition:
+    translate var(--matter-motion-arrive) var(--matter-ease-out),
+    scale 100ms var(--matter-ease-out),
+    background-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.matter-switch:hover:not(:disabled, [aria-disabled="true"], [aria-checked="true"]) {
+  background: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+}
+.matter-switch[aria-checked="true"] {
+  background: var(--matter-accent);
+}
+.matter-switch[aria-checked="true"]::after {
+  translate: 14px 0;
+  transform-origin: right center;
+  /* The accent's ink, which every theme keeps readable on it, eased toward
+     the accent so it sits on the track rather than cutting a hole in it. */
+  background: color-mix(in srgb, var(--matter-on-accent) 82%, var(--matter-accent));
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--matter-shadow-color) 30%, transparent);
+}
+.matter-switch:active:not(:disabled, [aria-disabled="true"])::after {
+  scale: 1.2 1;
+}
+.matter-switch:focus-visible {
+  box-shadow: var(--matter-focus-ring);
+}
+.matter-switch:disabled,
+.matter-switch[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.matter-setting-control .matter-switch {
+  margin-left: 0;
+}
+/* ━━ Pills ━━
+   A small rounded label: a chip, tag or badge. data-size is xs or md;
+   data-variant tints it accent, success, danger, warn or clears it (ghost);
+   data-uppercase sets it in spaced capitals. The three plain tones share one
+   recipe through --matter-pill-tone. */
+.matter-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-raised);
+  color: var(--matter-text-secondary);
+  white-space: nowrap;
+  font-family: var(--matter-font);
+  font-size: 11px;
+  font-weight: 500;
+}
+.matter-pill[data-size="xs"] {
+  padding: 1px 5px;
+  font-size: 9px;
+}
+.matter-pill[data-size="md"] {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+.matter-pill[data-variant="accent"] {
+  --matter-pill-tone: var(--matter-accent);
+}
+.matter-pill[data-variant="success"] {
+  --matter-pill-tone: var(--matter-ok);
+}
+.matter-pill[data-variant="danger"] {
+  --matter-pill-tone: var(--matter-danger);
+}
+.matter-pill:is([data-variant="accent"], [data-variant="success"], [data-variant="danger"]) {
+  border-color: color-mix(in srgb, var(--matter-pill-tone) 20%, transparent);
+  background: color-mix(in srgb, var(--matter-pill-tone) 10%, transparent);
+  color: var(--matter-pill-tone);
+}
+.matter-pill[data-variant="warn"] {
+  border-color: var(--matter-warn);
+  background: color-mix(in srgb, var(--matter-warn) 12%, transparent);
+  color: var(--matter-warn);
+}
+.matter-pill[data-uppercase] {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* ━━ A bridge's confirmation: the facts to decide on, one per row ━━ */
+.confirm-rows-summary {
+  margin: 0 0 10px;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.confirm-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  margin: 0;
+}
+.confirm-row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  gap: 16px;
+  padding: 5px 0;
+  border-top: 1px solid var(--matter-border-subtle);
+  font-size: 12px;
+}
+.confirm-row-label,
+.confirm-details-label,
+.confirm-note-label {
+  color: var(--matter-text-faint);
+  font-family: var(--matter-font);
+  font-size: 11px;
+}
+.confirm-row-label,
+.confirm-row-value {
+  min-width: 0;
+  margin: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.confirm-row-value {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  color: var(--matter-text);
+  font-family: var(--matter-font);
+}
+.confirm-row[data-warn] .confirm-row-value {
+  color: var(--matter-warn);
+}
+/* Supporting prose read before deciding, such as release notes. */
+.confirm-details {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+/* A confirmation's change: its diffs scroll inside the dialog, which stays a gate. */
+.confirm-diffs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 320px;
+  margin-top: 8px;
+}
+.confirm-details-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  max-height: 240px;
+  margin-top: 8px;
+  padding-right: 4px;
+}
+/* Matter's card turning an allowed action on: the call in one line with its
+ * Details beside it, what stays on, and the answers. Everything above the
+ * answers scrolls in the one box it has (`.confirm-rows`); the answers never
+ * scroll away. */
+.confirm-form[data-turns-on] {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.confirm-form[data-turns-on] .confirm-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.confirm-call {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  color: var(--matter-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.confirm-call-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.confirm-details-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--matter-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.confirm-details-toggle:hover {
+  color: var(--matter-text);
+}
+.confirm-asks-first {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+}
+.confirm-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 4px 12px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+  font-size: 12px;
+}
+.confirm-field {
+  display: contents;
+}
+.confirm-field-name {
+  min-width: 0;
+  color: var(--matter-text-secondary);
+  overflow-wrap: anywhere;
+}
+.confirm-field-value {
+  min-width: 0;
+  margin: 0;
+  color: var(--matter-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.confirm-stays-on-lead {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.confirm-stays-on-list {
+  display: flex;
+  flex-direction: column;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.confirm-stays-on-tool {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--matter-text);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.confirm-stays-on-title {
+  min-width: 0;
+}
+.confirm-stays-on-asks {
+  flex: none;
+  color: var(--matter-text-secondary);
+  font-size: 11.5px;
+}
+/* Beside the answers while there is room for a few words, else above them:
+ * the two answers always stay on one row. */
+.confirm-remembered {
+  flex: 1 1 150px;
+  min-width: 0;
+  color: var(--matter-text-secondary);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.confirm-details-item {
+  border-left: 2px solid color-mix(in srgb, var(--matter-accent) 45%, transparent);
+  padding-left: 10px;
+}
+.confirm-details-item:not(:has(.confirm-details-title, .confirm-details-code)) {
+  border-left: 0;
+  padding-left: 0;
+}
+.confirm-details-title {
+  margin: 0 0 3px;
+  color: var(--matter-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.confirm-details-body {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+.confirm-details-code {
+  overflow: auto;
+  max-height: 260px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-window);
+  color: var(--matter-text);
+  font: 11px / 1.5 var(--matter-font-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.confirm-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.confirm-note-input {
+  min-height: 34px;
+  padding: 6px 8px;
+  resize: vertical;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-raised);
+  color: var(--matter-text);
+  font-family: inherit;
+  font-size: 12px;
+}
+.confirm-note-input:focus {
+  border-color: var(--matter-accent);
+  outline: none;
+}
+.confirm-note-status {
+  margin: 6px 0 0;
+  color: var(--matter-text-secondary);
+  font-family: var(--matter-font);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+.confirm-note-status[data-error="true"] {
+  color: var(--matter-warn);
+}
+
+/* ━━ Range ━━ */
+.matter-range {
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--matter-accent);
+  background: transparent;
+  cursor: pointer;
+}
+.matter-range:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.matter-range:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* What a page on another device shows where a control acts only on the
+   computer: a short sentence, which wraps where its row is narrow. */
+.matter-on-the-computer {
+  color: var(--matter-text-secondary);
+  font: 12px / 1.4 var(--matter-font);
+  text-wrap: balance;
+}

@@ -1,0 +1,81 @@
+{
+  "id": "frozen",
+  "title": "Frozen",
+  "version": "1.0.0",
+  "services": {
+    "frozen.notes": {
+      "add": {
+        "input": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["text"]
+        }
+      }
+    }
+  },
+  "kit": "2026.11.06.01",
+  "backend": {
+    "entry": "matter/backend.mjs"
+  },
+  "renderer": "matter/ui.js",
+  "window": {
+    "title": "Frozen",
+    "width": 400,
+    "height": 300
+  },
+  "icon": "matter/icon.svg",
+  "skills": [
+    {
+      "name": "frozen-notes",
+      "description": "Adding notes to Frozen, the quark Matter's tests keep built."
+    }
+  ],
+  "views": {
+    "list": {
+      "title": "Notes",
+      "params": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    }
+  },
+  "description": "Keeps notes: a package built once and kept, which every Matter with its runtime must still run.",
+  "operations": [
+    {
+      "name": "matter_frozen_add",
+      "title": "Add a note",
+      "description": "Adds `text` as a note once the person agrees, and answers every note.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": ["text"]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "effect": "write",
+      "service": "frozen.agent",
+      "member": "add"
+    }
+  ],
+  "runtime": "3 @earendil-works/chord@1.0.4+722d3eb21107 react@19.3.1 react-dom@19.3.1 zod@4.6.7 abi150"
+}

@@ -1,0 +1,40 @@
+{
+  "$comment": "Effect's diagnostics Matter refuses, in its own code and in every quark's: the kit's quark check reads this file (src/sdk/build/type-check.ts), and Matter's tsconfig.json extends it. Tests may fail untyped: a failure there is the test's. Unstable API notices are off: Matter and its quarks intentionally use Effect's pinned unstable modules.",
+  "compilerOptions": {
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "includeSuggestionsInTsc": false,
+        "diagnosticSeverity": {
+          "floatingEffect": "error",
+          "missingEffectContext": "error",
+          "missingEffectError": "error",
+          "missingReturnYieldStar": "error",
+          "runEffectInsideEffect": "error",
+          "globalTimersInEffect": "error",
+          "duplicatePackage": "error",
+          "globalErrorInEffectFailure": "error",
+          "anyUnknownInErrorContext": "error",
+          "unknownInEffectCatch": "error",
+          "globalJsonInEffect": "error",
+          "schemaSyncInEffect": "error",
+          "unstableApiUsage": "off"
+        },
+        "overrides": [
+          {
+            "include": ["test/**/*.ts", "test/**/*.tsx", "tests/**/*.ts", "tests/**/*.tsx"],
+            "options": {
+              "diagnosticSeverity": {
+                "globalErrorInEffectFailure": "off",
+                "anyUnknownInErrorContext": "off",
+                "unknownInEffectCatch": "off",
+                "globalJsonInEffect": "off",
+                "schemaSyncInEffect": "off"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

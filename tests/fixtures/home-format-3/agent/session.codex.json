@@ -1,0 +1,10 @@
+{
+  "choices": {},
+  "seen": null,
+  "fork": {
+    "session": "session-xyz",
+    "at": "turn-3",
+    "ephemeral": true
+  },
+  "compactFirst": true
+}

@@ -1,0 +1,16 @@
+// Electron's error box blocks main until it is answered, so no quit reaches
+// Matter meanwhile (on Linux GTK's own loop runs it in place of Chromium's).
+// Matter says what it must in `failureBox` (src/shell/failure-box.ts) instead.
+// Refused however it is reached by name: `dialog.showErrorBox`, called or
+// passed, `dialog["showErrorBox"]`, and destructured, renamed or not. A name
+// made only as Matter runs (`dialog[key]`) isn't caught.
+language js
+
+or {
+  `$box.showErrorBox`,
+  `$box[$name]` where { $name <: r"[\"'`]showErrorBox[\"'`]" },
+  JsObjectBindingPatternShorthandProperty() as $short where { $short <: contains `showErrorBox` },
+  JsObjectBindingPatternProperty() as $named where { $named <: contains r"showErrorBox" }
+} as $call where {
+  register_diagnostic(span=$call, message="Electron's error box holds Matter until it is answered; use failureBox (src/shell/failure-box.ts).")
+}

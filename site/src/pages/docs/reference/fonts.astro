@@ -1,0 +1,10 @@
+---
+import { FontCards } from "../../../components/FontCards.tsx";
+import DocsPage from "../../../layouts/DocsPage.astro";
+import { FONT_ENTRIES } from "../../../lib/reference.ts";
+---
+
+<DocsPage url="/docs/reference/fonts">
+  <p>Preview Matter's included font pairings for text, titles and code on this site.</p>
+  <FontCards client:visible fonts={FONT_ENTRIES} />
+</DocsPage>

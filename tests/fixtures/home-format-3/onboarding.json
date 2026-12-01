@@ -1,0 +1,9 @@
+{
+  "step": "done",
+  "hints": {
+    "menu": true,
+    "names": true,
+    "trade": true
+  },
+  "greeted": true
+}

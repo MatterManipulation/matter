@@ -1,0 +1,28 @@
+/* Colors come from the theme's roles, so the quark looks native in every theme. */
+.watch {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+}
+.watch-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.watch-note {
+  flex: 1;
+  color: var(--matter-text-secondary);
+}
+.watch-checks {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.watch-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}

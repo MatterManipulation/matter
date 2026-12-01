@@ -1,0 +1,15 @@
+.DS_Store
+node_modules/
+dist/
+artifacts/
+.env
+.env.*
+output/playwright/
+.superpowers/
+.matter-build/
+release/
+site/.astro/
+site/.wrangler/
+
+# The previous kit generated .matter/ui.ts in each quark; older checkouts still hold it.
+.matter/

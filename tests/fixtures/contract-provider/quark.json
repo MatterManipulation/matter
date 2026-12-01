@@ -1,0 +1,13 @@
+{
+  "id": "contract-provider",
+  "title": "contract-provider",
+  "version": "0.1.0",
+  "kit": "2026.11.30.05",
+  "description": "Host contract routing fixture.",
+  "permissions": [
+    {
+      "id": "count",
+      "title": "Count"
+    }
+  ]
+}

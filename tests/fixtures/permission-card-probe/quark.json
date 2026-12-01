@@ -1,0 +1,31 @@
+{
+  "id": "permission-card-probe",
+  "title": "Notes",
+  "version": "1",
+  "kit": "2026.11.30.05",
+  "description": "Matter's card turning an allowed action on: its boundary fixture.",
+  "settingsPages": [
+    {
+      "id": "account",
+      "title": "Account"
+    }
+  ],
+  "permissions": [
+    {
+      "id": "edit",
+      "title": "Change your notes"
+    },
+    {
+      "id": "share",
+      "title": "Share your notes"
+    },
+    {
+      "id": "post",
+      "title": "Post your notes"
+    },
+    {
+      "id": "act",
+      "title": "Let agents act"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "type": "function_call",
+  "name": "request_user_input_async",
+  "arguments": "{\"questions\":[{\"title\":\"Which colour should I use?\",\"options\":[\"Blue\",\"Green\"]}]}",
+  "call_id": "async-question"
+}

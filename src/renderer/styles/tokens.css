@@ -1,0 +1,148 @@
+/* ── Appearance ──
+   Color roles (--matter-window, --matter-text, --matter-accent, …) are set on
+   <html> from the active theme by src/renderer/appearance.ts before the first
+   paint; nothing here defines a color. It also sets the fonts, from the
+   catalogue in src/sdk/fonts.ts, so the stacks here are only what shows before
+   that. The attributes below turn the shape choice into radii. */
+:root {
+  --matter-selection: color-mix(in srgb, var(--matter-text) 10%, transparent);
+  --matter-accent-glow: color-mix(in srgb, var(--matter-accent) 15%, transparent);
+  --matter-font: -apple-system, BlinkMacSystemFont, sans-serif;
+  --matter-font-display: var(--matter-font);
+  --matter-font-mono: "Symbols Nerd Font Mono", "SF Mono", "Cascadia Code", monospace;
+  --matter-radius: 8px;
+  --matter-radius-small: 4px;
+  /* A menu's or popover's panel: its items' --matter-radius inside 4 px of padding. */
+  --matter-radius-large: 12px;
+  --matter-radius-pill: 999px;
+  --matter-scrollbar: 6px;
+  /* System bar and display-cutout insets: Android's shell sets
+     --matter-inset-* on :root so WebView 118+ never drops or double-counts
+     them; iOS and mobile browsers fall through to env(safe-area-inset-*). */
+  --safe-top: var(--matter-inset-top, env(safe-area-inset-top, 0px));
+  --safe-right: var(--matter-inset-right, env(safe-area-inset-right, 0px));
+  --safe-bottom: var(--matter-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-left: var(--matter-inset-left, env(safe-area-inset-left, 0px));
+}
+:root[data-shape="square"] {
+  --matter-radius: 0px;
+  --matter-radius-small: 0px;
+  --matter-radius-large: 0px;
+  --matter-radius-pill: 0px;
+}
+
+/* ── Motion ──
+   One set for everything that moves. A state's colour changes in quick; a
+   small thing (a menu, a tooltip, a card) arrives in arrive and leaves in
+   leave; a window moves in move. What arrives eases out, what leaves eases
+   in, what moves in place eases both ways, and nothing overshoots. Under
+   reduced motion every motion is still: its end, at once. */
+:root {
+  --matter-motion-quick: 120ms;
+  --matter-motion-arrive: 160ms;
+  --matter-motion-leave: 120ms;
+  --matter-motion-move: 220ms;
+  --matter-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --matter-ease-in: cubic-bezier(0.5, 0, 0.75, 0.4);
+  --matter-ease-move: cubic-bezier(0.4, 0, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --matter-motion-arrive: 0ms;
+    --matter-motion-leave: 0ms;
+    --matter-motion-move: 0ms;
+  }
+}
+
+/* ── Depth, states and focus ──
+   Three heights: small for a tooltip or chip, raised for a menu or popover,
+   over for a window, a dialog or a card. A pointed-at row or quiet button
+   takes the hover tint, a pressed one the press tint; keyboard focus is one
+   ring in the accent, a hair outside the control so it reads on a filled one. */
+:root {
+  --matter-shadow-small: 0 2px 8px color-mix(in srgb, var(--matter-shadow-color) 22%, transparent);
+  --matter-shadow-raised: 0 12px 32px
+    color-mix(in srgb, var(--matter-shadow-color) 40%, transparent);
+  --matter-shadow-over: 0 24px 60px color-mix(in srgb, var(--matter-shadow-color) 45%, transparent);
+  /* The top edge of glass and of a filled button, catching a little light. */
+  --matter-edge-light: inset 0 1px 0 color-mix(in srgb, var(--matter-text-strong) 9%, transparent);
+  --matter-hover: color-mix(in srgb, var(--matter-text) 8%, transparent);
+  --matter-press: color-mix(in srgb, var(--matter-text) 12%, transparent);
+  --matter-focus-ring:
+    0 0 0 1px var(--matter-window),
+    0 0 0 3px color-mix(in srgb, var(--matter-accent) 75%, transparent);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* A window's or page's body holding the focus for what replaced the button
+   pressed in it (holdFocus): the body is no control, so it draws no ring. */
+[data-focus-held]:focus {
+  outline: none;
+}
+
+/* A conversation scrolled past its top pulls nothing of the page's: no reload. */
+html {
+  overscroll-behavior: none;
+}
+
+body {
+  margin: 0;
+  font-family: var(--matter-font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--matter-backdrop);
+  color: var(--matter-text);
+}
+
+/* Frames clip rather than hide: a hidden overflow can still be scrolled, and the
+   browser scrolls it to show whatever takes focus, sliding the frame's contents
+   out of sight. Only a page's own scroller moves. */
+#root {
+  overflow: clip;
+  width: 100vw;
+  height: 100dvh;
+}
+
+/* ── Scrollbars ── */
+::-webkit-scrollbar {
+  width: var(--matter-scrollbar);
+  height: var(--matter-scrollbar);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border-radius: var(--matter-radius-pill);
+  background: var(--matter-border);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--matter-text-faint);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Lengths, so a menu placed by script reads them as px (`screenBounds`). */
+@property --safe-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --safe-right {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --safe-bottom {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --safe-left {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}

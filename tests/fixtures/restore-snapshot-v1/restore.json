@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "createdBy": "2026.12.01.00",
+  "note": "golden v1 snapshot",
+  "homeJson": {
+    "base64": "ewogICJmb3JtYXQiOiA3Cn0K",
+    "mode": 384
+  },
+  "roots": [
+    {
+      "path": "created-by-migration.json",
+      "kind": "absent"
+    },
+    {
+      "path": "view-preferences.json",
+      "kind": "file",
+      "sha256": "4a24fc43c880df4b40c9e6ce324d36ecd26161aa62156e3057582db38054ed7a",
+      "size": 46,
+      "mode": 384
+    },
+    {
+      "path": "nested-tree",
+      "kind": "directory",
+      "mode": 448,
+      "directories": [
+        {
+          "path": "empty-dir",
+          "mode": 448
+        },
+        {
+          "path": "sub",
+          "mode": 448
+        },
+        {
+          "path": "sub/deep-empty",
+          "mode": 448
+        }
+      ],
+      "files": [
+        {
+          "path": "hello.txt",
+          "sha256": "94ae0920bfa96823843d3e6c4fe01d2ab96ff25f40257f928915bb0b350ccb7f",
+          "size": 21,
+          "mode": 384
+        },
+        {
+          "path": "sub/empty.txt",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0,
+          "mode": 420
+        }
+      ]
+    }
+  ]
+}

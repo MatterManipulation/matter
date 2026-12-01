@@ -1,0 +1,293 @@
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import type { ReactNode } from "react";
+import { toast } from "sonner";
+import type { ThemePalette } from "../sdk/appearance.ts";
+import type { DesktopBridge } from "../sdk/desktop.ts";
+import type { DictationState } from "../sdk/dictation.ts";
+import type { paletteActs, useCommands } from "./Commands.tsx";
+import type { PlacedState } from "./connections.ts";
+import type { useMarkCards } from "./MarkCards.tsx";
+import { MatterMenu } from "./MatterMenu.tsx";
+import { updateOffers } from "./MatterUpdates.tsx";
+import { headline, markHeading, matterStatus, setupNeeds } from "./matter-status.tsx";
+import { Nucleus, type NucleusControl } from "./Nucleus.tsx";
+import type { useFirstOpen } from "./onboarding/use-first-open.ts";
+import { PublishedPaletteView } from "./palette/Palette.tsx";
+import type { useQuarkRuntimes } from "./QuarkLoaders.tsx";
+import type { OpensOn } from "./shell/settings.ts";
+import { SHOWN_NOW } from "./shell/settings.ts";
+import type { stageWindows } from "./stage-windows.ts";
+import type { useUpdates } from "./Updates.tsx";
+import { updatesLine } from "./UpdatesCard.tsx";
+import type { underTheMark } from "./under-the-mark.ts";
+import type { useAskMatter, useConversationOpens } from "./use-matter-conversation.ts";
+import type { usePersonOpens } from "./use-person-opens.ts";
+import type { useTitleRow } from "./use-title-row.ts";
+import { personOpenedAtom, type useWindowArea } from "./use-window-area.ts";
+import type { useWaitingAsks } from "./WaitingCard.tsx";
+import { farAskOf, type WaitingItem } from "./waiting.ts";
+import { rearranged, type WindowId } from "./window-area.ts";
+import { planOneAtATime } from "./window-requests.ts";
+
+/**
+ * Matter's mark and its menu: the galaxy that says what Matter is doing
+ * (an agent at work, something waiting, a notification, trouble, updates),
+ * Matter's status as the menu heads it, and the menu's quarks, layouts,
+ * conversations and, compact, home with its windows and search.
+ */
+export function WorkspaceMark({
+  palette,
+  first: { firstOpen, onboarding, markHidden, workspaceShows },
+  agentsWork,
+  waitingAsks: { waiting, dialog },
+  dialogItems,
+  card,
+  visible,
+  drawnFront,
+  frameState,
+  quarkRuntimes: { runtimes, quarks },
+  own,
+  startAgain,
+  atHere,
+  updates: {
+    updates,
+    updatesWaiting,
+    matterUpdates,
+    applying,
+    updateActions,
+    reviewUpdates,
+    updatable,
+  },
+  cards: { unseen, openNotification },
+  windows: {
+    area,
+    change: changeArea,
+    open,
+    layout,
+    windowed,
+    openQuarkWindow,
+    raise: raiseWindow,
+    close: closeWindow,
+  },
+  names: { title, titleParts },
+  opens: { openedForPerson, showQuark, openSettings, openForPerson },
+  conversation: { openConversation, showConversation, conversations },
+  asking: { askMatter, askToFix },
+  commands: { command, setFinding },
+  searchBox,
+  runFound,
+  mark,
+  compact,
+  coarse,
+  nucleusControl,
+  dictation,
+  voice,
+  registry,
+}: {
+  palette: ThemePalette;
+  first: ReturnType<typeof useFirstOpen>;
+  /** Whether any computer's agent works now, Matter's own or a quark's. */
+  agentsWork: boolean;
+  waitingAsks: ReturnType<typeof useWaitingAsks>;
+  /** What the waiting dialog shows (`cardItems`). */
+  dialogItems: readonly WaitingItem[];
+  /** The card that hangs from the mark (`underTheMark`). */
+  card: ReturnType<typeof underTheMark>;
+  /** The open windows drawn. */
+  visible: readonly WindowId[];
+  /** The window drawn on top of those on screen. */
+  drawnFront: WindowId | null;
+  /** Matter's state as the frame draws it. */
+  frameState: PlacedState;
+  quarkRuntimes: ReturnType<typeof useQuarkRuntimes>;
+  /** The page's own computer's bridge, if it has one. */
+  own: DesktopBridge | undefined;
+  /** Start again for a quark of this computer's. */
+  startAgain: Parameters<typeof matterStatus>[4];
+  atHere: OpensOn;
+  updates: ReturnType<typeof useUpdates>;
+  cards: ReturnType<typeof useMarkCards>;
+  windows: ReturnType<typeof useWindowArea>;
+  names: ReturnType<typeof stageWindows>;
+  opens: ReturnType<typeof usePersonOpens>;
+  conversation: ReturnType<typeof useConversationOpens>;
+  asking: ReturnType<typeof useAskMatter>;
+  commands: ReturnType<typeof useCommands>;
+  searchBox: ReturnType<typeof paletteActs>["searchBox"];
+  runFound: ReturnType<typeof paletteActs>["runFound"];
+  /** Where the mark sits in the title row. */
+  mark: ReturnType<ReturnType<typeof useTitleRow>["withFit"]>["mark"];
+  compact: boolean;
+  /** Whether the page is used under a finger. */
+  coarse: boolean;
+  nucleusControl: React.RefObject<NucleusControl | null>;
+  dictation: DictationState;
+  /** Dictation's level as it listens. */
+  voice(): number;
+  registry: AtomRegistry.AtomRegistry;
+}): ReactNode {
+  // Any agent at work on any computer, Matter's own or one of a quark's: the
+  // galaxy is a black hole.
+  const working = firstOpen.preparing || agentsWork;
+  // Something waits for the person: the galaxy is a pulsar, once the first open is over.
+  const asking = waiting.length > 0 && onboarding.step === "done";
+  const restartQuarks = () =>
+    void own?.quarks.restart().then((change) => {
+      if (!change.ok) toast.error(change.problem.message);
+    });
+  const summary = matterStatus(
+    frameState,
+    runtimes,
+    restartQuarks,
+    showQuark,
+    startAgain,
+    (problem) => askToFix(problem, atHere),
+    {
+      offered: updatable,
+      review: reviewUpdates,
+    },
+  );
+  const needs = setupNeeds(quarks);
+  const health = headline(summary, needs);
+  const newest = unseen.at(-1);
+  const heading = markHeading(health, waiting[0], newest);
+  return (
+    <Nucleus
+      palette={palette}
+      label={
+        heading.attention || summary.tone === "active"
+          ? `Matter: ${heading.line}`
+          : updates > 0
+            ? `Matter: ${updatesLine(updates)}`
+            : "Matter"
+      }
+      updates={updates > 0}
+      working={working}
+      waiting={asking}
+      notified={unseen.length > 0}
+      trouble={health.attention ? (health.tone === "danger" ? "danger" : "warn") : undefined}
+      place={mark}
+      fills={compact}
+      finger={coarse}
+      control={nucleusControl}
+      // Where home is the root, whether it shows is kept with the windows.
+      {...(compact
+        ? {
+            kept: {
+              shown: area.home,
+              keep: (home: boolean) =>
+                changeArea((current) => (current.home === home ? current : { ...current, home })),
+            },
+          }
+        : {})}
+      hidden={markHidden}
+      menu={workspaceShows}
+      // The empty screen's menu steps aside for a card hanging from the mark, in its place.
+      empty={visible.length === 0 && card.kind === "none"}
+      command={command}
+      onType={(letter) => {
+        setFinding({ initial: letter });
+      }}
+      dictation={
+        dictation.card.kind === "listening" || dictation.card.kind === "writing"
+          ? dictation.card.kind
+          : undefined
+      }
+      voice={voice}
+    >
+      {(close) => (
+        <MatterMenu
+          onSearch={() => {
+            setFinding({ initial: "" });
+          }}
+          summary={summary}
+          heading={heading}
+          needs={needs}
+          open={(quarkId) => open.some((id) => area.quarks[id]?.quarkId === quarkId)}
+          arrangement={layout}
+          onArrangement={(value) => changeArea((current) => rearranged(current, value))}
+          // A tile brings its quark's window forward, wherever that window
+          // is and on whichever computer, at any width (`planOneAtATime`).
+          onQuark={(quarkId) =>
+            openedForPerson(openQuarkWindow({ action: "open", quark: quarkId }, planOneAtATime))
+          }
+          // What a tile says it opens is where its press lands: the same plan.
+          tileOn={(quarkId) => {
+            const plan = planOneAtATime(
+              area,
+              { action: "open", quark: quarkId },
+              { layout: area.arrangement, quarks: windowed },
+            );
+            return plan.ok ? plan.quark.computer : undefined;
+          }}
+          onSetUp={(quarkId, tab, row) => showQuark(quarkId, tab, row)}
+          onSettings={openSettings}
+          onMarketplace={() => openForPerson("marketplace")}
+          onConversation={() => openConversation(SHOWN_NOW)}
+          onActiveConversation={showConversation}
+          // Its asks are on the card: the press brings the card up at the oldest.
+          onFarAsk={(root, computer) => {
+            const item = farAskOf(dialogItems, root, computer);
+            if (item) dialog.pick(item.id);
+          }}
+          conversationName={(conversation) => {
+            if (conversation.kind === "matter") return "Matter";
+            const id = open.find((id) => conversations.drawsIn(id, conversation));
+            return id && titleParts(id).place ? title(id) : undefined;
+          }}
+          onAddQuarks={() => askMatter(SHOWN_NOW)}
+          {...(waiting.length
+            ? {
+                onWaiting: () => (dialogItems.length ? dialog.show() : openConversation(SHOWN_NOW)),
+              }
+            : {})}
+          {...(heading.lead === "notification" && newest
+            ? { onNotification: () => openNotification.current(newest) }
+            : {})}
+          updates={updates}
+          onUpdates={() => reviewUpdates(updatesWaiting.map((quark) => quark.id))}
+          matterUpdates={updateOffers(matterUpdates, applying, updateActions)}
+          close={close}
+          home={
+            compact
+              ? {
+                  windows: open.map((id) => ({
+                    id,
+                    title: titleParts(id),
+                    front: id === drawnFront,
+                    computer: area.computers[id],
+                  })),
+                  onWindow: (id) => {
+                    const shown = open.find((each) => each === id);
+                    if (!shown) return;
+                    raiseWindow(shown);
+                    registry.set(personOpenedAtom, shown);
+                  },
+                  onClose: (id) => {
+                    const shown = open.find((each) => each === id);
+                    if (shown) closeWindow(shown);
+                  },
+                  search: (
+                    <PublishedPaletteView
+                      {...searchBox}
+                      dock={{
+                        onAsk: (words) => {
+                          close();
+                          askMatter(SHOWN_NOW, words);
+                        },
+                      }}
+                      onRun={(entry, action) => {
+                        close();
+                        runFound(entry, action);
+                      }}
+                      onClose={close}
+                    />
+                  ),
+                }
+              : undefined
+          }
+        />
+      )}
+    </Nucleus>
+  );
+}

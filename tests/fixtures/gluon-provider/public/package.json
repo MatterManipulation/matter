@@ -1,0 +1,10 @@
+{
+  "name": "@matter/gluon-provider",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "matterQuark": "gluon-provider",
+  "exports": {
+    "./shelf": "./shelf.ts"
+  }
+}

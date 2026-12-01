@@ -1,0 +1,95 @@
+# Matter's own packages. Quarks live in their own repositories and install on
+# their own against the installed Matter's kit.
+packages:
+  - src/sdk
+  - src/ui
+  - src/testing
+# Matter's packages at the root's node_modules, where a folder with no dev kit
+# of its own (an agent's workshop quark) builds against them.
+publicHoistPattern:
+  - "@matter/*"
+# package.json's engines: the Node that Electron carries, whose module hooks
+# also resolve require.resolve; an older one fails the quark-process tests.
+engineStrict: true
+allowBuilds:
+  electron: true
+  esbuild: true
+  # Its prebuilt binary for each platform loads first; the build would compile one.
+  better-sqlite3: false
+  protobufjs: false
+  # electron-builder's Squirrel installer; Matter's Windows installer is NSIS.
+  electron-winstaller: false
+  # Its prebuilt package for each platform carries the binary; the script would build one.
+  koffi: false
+  # Its package carries a prebuilt binary for each platform; the script would build one.
+  node-pty: false
+  # Wrangler's runtime: its package for each platform carries the binary; the script would fetch one.
+  workerd: false
+# Versions an override shares with a dependency: package.json names them as catalog:.
+catalog:
+  katex: 0.19.1
+overrides:
+  # PostCSS, under Vite, still allows 1.2.1, whose source maps can stall the event loop.
+  source-map-js: 1.2.2
+  # remark-math's micromark extension still allows KaTeX 0.16, where existing
+  # prototype pollution can bypass the trust option. Its HTML renderer, the one
+  # part that loads KaTeX, takes Matter's own.
+  micromark-extension-math>katex: "catalog:"
+  # electron-builder pins @electron/universal 2, which allows only minimatch 9,
+  # and itself allows 10: both have the globparts DoS that 11.0.1 fixes, and
+  # 11 up to 11.0.6 has another (GHSA-cf2h-pxjq-68xw). They call minimatch and
+  # Minimatch, which 11 keeps.
+  minimatch@>=9.0.0 <11.0.7: 11.0.9
+  # The MCP SDK and its node server still allow Hono 4.13.13, which has five
+  # advisories in its mount, routers, csrf, form validator and css helper;
+  # 4.13.16 fixes them.
+  hono: 4.13.16
+  # cross-spawn before 7.1.0 lets a batch file's arguments run commands on
+  # Windows (GHSA-ghv9-86vm-4v8m); the MCP SDK, the Claude SDK and
+  # electron-builder still allow 7.0.6.
+  cross-spawn@>=7.0.0 <7.1.0: 7.1.2
+  # ws before 8.23.0 answers every ping without bound, which can exhaust
+  # memory (GHSA-37g9-w4hg-h9qr); Effect's Node platform and Wrangler's
+  # Miniflare still allow 8.22.
+  ws@>=8.0.0 <8.23.0: 8.23.1
+auditConfig:
+  ignoreGhsas:
+    # sprintf-js, through @electron/get's proxy support when packaging: no
+    # release fixes it, and it needs a format string an attacker writes, which
+    # packaging never takes.
+    - GHSA-hp3w-g68c-fv3c
+    # tar 7: sixteen advisories fixed only in tar 8, a new API that npm,
+    # electron-builder and node-gyp have not moved to. Ten are about unpacking
+    # to disk (links that leave the folder, a stall, memory). Matter's own
+    # code unpacks one archive that way while it runs, its update, and only
+    # after its bytes matched the hash in the signed list
+    # (src/updates/check.ts). Packaging unpacks electron-builder's own
+    # downloads and the kit it just made. The npm Matter ships to install a
+    # quark's packages carries a tar 7 of its own, which this audit does not
+    # see and no npm release replaces: it unpacks what the quark's
+    # package-lock.json names, as npm does everywhere, once the person has
+    # taken the quark.
+    - GHSA-3wwj-8j6r-q339
+    - GHSA-4pf9-5fpx-xmr6
+    - GHSA-6wwr-g865-f46r
+    - GHSA-gvrf-jx37-rjv5
+    - GHSA-hqgx-p3r3-2cfg
+    - GHSA-jmj2-9c5q-vw73
+    - GHSA-mhqm-9wj8-w7r4
+    - GHSA-98v3-7xjr-fg83
+    - GHSA-25mm-r35j-6hgm
+    - GHSA-7c32-79xj-j3jp
+    # Five are about how an entry's name, link or size is read. What Matter's
+    # own code reads entry by entry (a quark's files from Matter's site or a
+    # Git address, Claude's SDK) it writes itself: plain files only, each at a
+    # path it checked, kept only when their Git tree or hash is the one the
+    # install names (src/installer/quark-files.ts).
+    - GHSA-mpg7-vg3p-wc3m
+    - GHSA-rgjp-p5j7-w36x
+    - GHSA-wpwg-r92p-fjjh
+    - GHSA-ffhw-4r4q-5cwv
+    - GHSA-qv2w-fc3h-pm27
+    # A zstd archive on a Node without zstd, which Matter never runs on.
+    - GHSA-72fp-85cc-g945
+patchedDependencies:
+  node-pty@1.2.0-beta.18: patches/node-pty@1.2.0-beta.18.patch

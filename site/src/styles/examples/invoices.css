@@ -1,0 +1,93 @@
+/* Invoices: the month's drafts, each from the hours another quark logged. */
+.invoices-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+.invoices-send {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.invoices-total {
+  color: var(--matter-text-strong);
+  font: 600 20px var(--matter-font-display);
+  font-variant-numeric: tabular-nums;
+}
+.invoices-list {
+  margin: 10px 0;
+}
+.invoices-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 96px auto;
+  gap: 14px;
+  align-items: center;
+  padding: 8px 4px;
+}
+.invoices-client {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.invoices-client .ex-quiet {
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.invoices-name {
+  color: var(--matter-text-strong);
+}
+.invoices-hours,
+.invoices-amount {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.invoices-amount {
+  color: var(--matter-text-strong);
+}
+.invoices-from {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+}
+.invoices-earlier {
+  margin-bottom: 4px;
+}
+.invoices-earlier li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 96px auto;
+  gap: 14px;
+  align-items: center;
+  padding: 6px 4px;
+  font-size: 14px;
+}
+.invoices-from + .ex-label {
+  margin-top: 14px;
+}
+/* The month of hours the drafts came from: another quark's item, held here. */
+.invoices-held {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-pill);
+  color: var(--matter-text);
+}
+
+@media (max-width: 560px) {
+  .invoices-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .invoices-earlier li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .invoices-hours,
+  .invoices-list .matter-pill,
+  .invoices-earlier .ex-quiet {
+    display: none;
+  }
+}

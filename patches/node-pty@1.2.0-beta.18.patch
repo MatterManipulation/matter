@@ -1,0 +1,165 @@
+diff --git a/lib/terminal.js b/lib/terminal.js
+index 5b6aa1b08cbaefa9705faab36b9b16ad0e9aee05..f756fd1d341d877f5185c79588898a51d038e4fa 100644
+--- a/lib/terminal.js
++++ b/lib/terminal.js
+@@ -72,7 +72,8 @@ var Terminal = /** @class */ (function () {
+         enumerable: false,
+         configurable: true
+     });
+-    Terminal.prototype.write = function (data) {
++    // `callback` hears once the PTY has taken `data`, or the write failed.
++    Terminal.prototype.write = function (data, callback) {
+         if (this.handleFlowControl) {
+             // PAUSE/RESUME messages are not forwarded to the pty
+             if (data === this._flowControlPause) {
+@@ -85,7 +86,7 @@ var Terminal = /** @class */ (function () {
+             }
+         }
+         // everything else goes to the real pty
+-        this._write(data);
++        this._write(data, callback);
+     };
+     Terminal.prototype._forwardEvents = function () {
+         var _this = this;
+diff --git a/lib/unixTerminal.js b/lib/unixTerminal.js
+index 73c08344febe76de4feb9b69f194d50751167816..d5ac6faa0667db27ef74d0e3d89d2326963df7b7 100644
+--- a/lib/unixTerminal.js
++++ b/lib/unixTerminal.js
+@@ -75,15 +75,33 @@ var UnixTerminal = /** @class */ (function (_super) {
+                 // From macOS High Sierra 10.13.2 sometimes the socket never gets
+                 // closed. A timeout is applied here to avoid the terminal never being
+                 // destroyed when this occurs.
+-                var timeout_1 = setTimeout(function () {
+-                    timeout_1 = null;
+-                    // Destroying the socket now will cause the close event to fire
+-                    _this._socket.destroy();
+-                }, DESTROY_SOCKET_TIMEOUT_MS);
+-                _this.once('close', function () {
++                // A paused socket still holds the program's last output in the
++                // kernel: the wait for a socket that never closes runs only
++                // while it reads, so none of that output is lost.
++                var timeout_1 = null;
++                var arm_1 = function () {
++                    if (timeout_1 !== null || _this._socket.isPaused()) {
++                        return;
++                    }
++                    timeout_1 = setTimeout(function () {
++                        timeout_1 = null;
++                        // Destroying the socket now will cause the close event to fire
++                        _this._socket.destroy();
++                    }, DESTROY_SOCKET_TIMEOUT_MS);
++                };
++                var disarm_1 = function () {
+                     if (timeout_1 !== null) {
+                         clearTimeout(timeout_1);
++                        timeout_1 = null;
+                     }
++                };
++                _this._socket.on('resume', arm_1);
++                _this._socket.on('pause', disarm_1);
++                arm_1();
++                _this.once('close', function () {
++                    disarm_1();
++                    _this._socket.off('resume', arm_1);
++                    _this._socket.off('pause', disarm_1);
+                     _this.emit('exit', code, signal);
+                 });
+                 return;
+@@ -154,8 +172,8 @@ var UnixTerminal = /** @class */ (function (_super) {
+         enumerable: false,
+         configurable: true
+     });
+-    UnixTerminal.prototype._write = function (data) {
+-        this._writeStream.write(data);
++    UnixTerminal.prototype._write = function (data, callback) {
++        this._writeStream.write(data, callback);
+     };
+     Object.defineProperty(UnixTerminal.prototype, "fd", {
+         /* Accessors */
+@@ -297,14 +315,19 @@ var CustomWriteStream = /** @class */ (function () {
+         clearImmediate(this._writeImmediate);
+         this._writeImmediate = undefined;
+     };
+-    CustomWriteStream.prototype.write = function (data) {
++    CustomWriteStream.prototype.write = function (data, callback) {
+         // Writes are put in a queue and processed asynchronously in order to handle
+         // backpressure from the kernel buffer.
+         var buffer = typeof data === 'string'
+             ? Buffer.from(data, this._encoding)
+             : Buffer.from(data);
+-        if (buffer.byteLength !== 0) {
+-            this._writeQueue.push({ buffer: buffer, offset: 0 });
++        if (buffer.byteLength === 0) {
++            if (callback) {
++                setImmediate(callback);
++            }
++        }
++        else {
++            this._writeQueue.push({ buffer: buffer, offset: 0, callback: callback });
+             if (this._writeQueue.length === 1) {
+                 this._processWriteQueue();
+             }
+@@ -329,7 +352,10 @@ var CustomWriteStream = /** @class */ (function () {
+                 }
+                 else {
+                     // Stop processing immediately on unexpected error and log
+-                    _this._writeQueue.length = 0;
++                    var failed = _this._writeQueue.splice(0);
++                    failed.forEach(function (each) { if (each.callback) {
++                        each.callback(err);
++                    } });
+                     console.error('Unhandled pty write error', err);
+                 }
+                 return;
+@@ -337,6 +363,9 @@ var CustomWriteStream = /** @class */ (function () {
+             task.offset += written;
+             if (task.offset >= task.buffer.byteLength) {
+                 _this._writeQueue.shift();
++                if (task.callback) {
++                    task.callback();
++                }
+             }
+             // Since there is more room in the kernel buffer, we can continue to write
+             // until we hit EAGAIN or exhaust the queue.
+diff --git a/lib/windowsPtyAgent.js b/lib/windowsPtyAgent.js
+index 81d885b51f22f2e1d3b05798b6b4b20a41a777a1..254a8534bc7e3220ad430eb2a7780e7e4aa0f13e 100644
+--- a/lib/windowsPtyAgent.js
++++ b/lib/windowsPtyAgent.js
+@@ -258,6 +258,10 @@ var WindowsPtyAgent = /** @class */ (function () {
+         if (!this._useConptyDll) {
+             this._flushDataAndCleanUp();
+             this._outSocket.on('data', function () { return _this._flushDataAndCleanUp(); });
++            // Paused, what the console wrote waits to be read: the wait for
++            // more runs only while it reads.
++            this._outSocket.on('resume', function () { return _this._flushDataAndCleanUp(); });
++            this._outSocket.on('pause', function () { return _this._flushDataAndCleanUp(); });
+         }
+     };
+     WindowsPtyAgent.prototype._flushDataAndCleanUp = function () {
+@@ -267,6 +271,10 @@ var WindowsPtyAgent = /** @class */ (function () {
+         }
+         if (this._closeTimeout) {
+             clearTimeout(this._closeTimeout);
++            this._closeTimeout = undefined;
++        }
++        if (this._outSocket.isPaused()) {
++            return;
+         }
+         this._closeTimeout = setTimeout(function () { return _this._cleanUpProcess(); }, FLUSH_DATA_INTERVAL);
+     };
+diff --git a/lib/windowsTerminal.js b/lib/windowsTerminal.js
+index a87b02b81c9e8b3fafcee34e67a9fa739a2d1417..fc898858b9a3a33067e483253af4a7ac7d076e2b 100644
+--- a/lib/windowsTerminal.js
++++ b/lib/windowsTerminal.js
+@@ -116,8 +116,9 @@ var WindowsTerminal = /** @class */ (function (_super) {
+         _this._forwardEvents();
+         return _this;
+     }
+-    WindowsTerminal.prototype._write = function (data) {
+-        this._defer(this._doWrite, data);
++    WindowsTerminal.prototype._write = function (data, callback) {
++        var _this = this;
++        this._deferNoArgs(function () { _this._agent.inSocket.write(data, callback); });
+     };
+     WindowsTerminal.prototype._doWrite = function (data) {
+         this._agent.inSocket.write(data);

@@ -1,0 +1,69 @@
+name: Quark
+
+# A quark repository's check on its pull requests, called by the
+# .github/workflows/check.yml every quark carries (templates/quark-repository/
+# lays it into a new one): Matter's main built into a kit on a GitHub-hosted
+# Linux runner, then the quark's install, type check, tests, Biome and build
+# on that kit (scripts/ci/quark.sh, which runs the same way on a computer).
+# Read-only permissions and no secrets: safe for pull requests from forks.
+# This file's path is what every quark's caller names, and it takes no inputs:
+# a rename or a new required input breaks them all (tests/quark-workflow.test.ts).
+# A published quark carries the contracts it uses, so no provider is fetched.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the quark
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: quark
+          persist-credentials: false
+
+      - name: Checkout Matter
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: MatterManipulation/matter
+          ref: main
+          path: matter
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: matter/package.json
+          cache: true
+          cache_dependency_path: matter/pnpm-lock.yaml
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: matter/.node-version
+          package-manager-cache: false
+
+      - name: Electron cache path
+        run: |
+          {
+            echo "ELECTRON_CACHE=$RUNNER_TEMP/electron"
+            echo "electron_config_cache=$RUNNER_TEMP/electron"
+          } >> "$GITHUB_ENV"
+
+      - name: Electron cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/electron
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('matter/pnpm-lock.yaml') }}
+
+      - name: Linux packages
+        run: bash matter/scripts/linux-deps.sh
+
+      - name: Check the quark
+        run: bash matter/scripts/ci/quark.sh quark

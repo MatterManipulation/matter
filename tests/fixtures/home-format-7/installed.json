@@ -1,0 +1,221 @@
+{
+  "greeter": {
+    "hash": "f1d5c8e98057a27beaa0100676c1ce58626967a4aab621125e7bd455ed98224d",
+    "manifest": {
+      "id": "greeter",
+      "title": "Greeter",
+      "version": "1.0.0",
+      "kit": "2026.11.29.21",
+      "backend": {
+        "entry": "matter/backend.mjs"
+      },
+      "renderer": "matter/ui.js",
+      "styles": [
+        "matter/ui.css"
+      ],
+      "window": {
+        "width": 600,
+        "height": 400
+      },
+      "views": {
+        "main": {
+          "title": "Greeter",
+          "params": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        }
+      },
+      "icon": "matter/icon.svg",
+      "description": "greeter documentation",
+      "operations": []
+    },
+    "source": {
+      "kind": "matter"
+    },
+    "enabled": true,
+    "installation": "127b6f5f-babf-4b1a-a385-62c4633637f1"
+  },
+  "mail": {
+    "hash": "9a4dd8492317b5c109521a08e3a6ba467f5974e81ae36b830bcfaea18a988fa3",
+    "manifest": {
+      "id": "mail",
+      "title": "Mail",
+      "version": "1.0.0",
+      "kit": "2026.11.29.21",
+      "backend": {
+        "entry": "matter/backend.mjs"
+      },
+      "renderer": "matter/ui.js",
+      "styles": [
+        "matter/ui.css"
+      ],
+      "window": {
+        "width": 600,
+        "height": 400
+      },
+      "views": {
+        "main": {
+          "title": "Mail",
+          "params": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        }
+      },
+      "icon": "matter/icon.svg",
+      "description": "mail documentation",
+      "operations": []
+    },
+    "source": {
+      "kind": "git",
+      "url": "https://github.com/MatterManipulation/quark-mail.git",
+      "list": {
+        "url": "https://github.com/MatterManipulation/quarks.git"
+      },
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "tree": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "enabled": true,
+    "installation": "3423d3c1-bfec-4652-b8c4-5e9ab3d14962"
+  },
+  "board": {
+    "hash": "4c3b2a109f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4",
+    "manifest": {
+      "id": "board",
+      "title": "Board",
+      "version": "1.2.0",
+      "kit": "2026.11.29.21",
+      "backend": {
+        "entry": "matter/backend.mjs"
+      },
+      "renderer": "matter/ui.js",
+      "styles": [
+        "matter/ui.css"
+      ],
+      "window": {
+        "width": 720,
+        "height": 480
+      },
+      "views": {
+        "main": {
+          "title": "Board",
+          "params": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        }
+      },
+      "icon": "matter/icon.svg",
+      "description": "board documentation",
+      "operations": []
+    },
+    "source": {
+      "kind": "git",
+      "url": "https://example.com/community/board-quark.git",
+      "path": "quarks/board",
+      "list": {
+        "url": "https://example.com/community/marketplace.git",
+        "ref": "main"
+      },
+      "commit": "1234567890abcdef1234567890abcdef12345678",
+      "tree": "abcdef0123456789abcdef0123456789abcdef01"
+    },
+    "enabled": true,
+    "installation": "5d6f8c1e-2b3a-4c5d-9e8f-0a1b2c3d4e5f"
+  },
+  "tracker": {
+    "hash": "7a6b5c4d3e2f1098a7b6c5d4e3f20198a7b6c5d4e3f20198a7b6c5d4e3f20198",
+    "manifest": {
+      "id": "tracker",
+      "title": "Tracker",
+      "version": "0.9.0",
+      "kit": "2026.11.29.21",
+      "backend": {
+        "entry": "matter/backend.mjs"
+      },
+      "renderer": "matter/ui.js",
+      "styles": [
+        "matter/ui.css"
+      ],
+      "window": {
+        "width": 640,
+        "height": 420
+      },
+      "views": {
+        "main": {
+          "title": "Tracker",
+          "params": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        }
+      },
+      "icon": "matter/icon.svg",
+      "description": "tracker documentation",
+      "operations": []
+    },
+    "source": {
+      "kind": "git",
+      "url": "https://example.com/team/tracker.git",
+      "ref": "main",
+      "commit": "fedcba9876543210fedcba9876543210fedcba98",
+      "tree": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "enabled": false,
+    "installation": "8b9c0d1e-2f3a-4b5c-8d9e-0f1a2b3c4d5e"
+  },
+  "notes": {
+    "hash": "22ea86169c3dd6a8bf9c6a4d4b7b69c0aaee01042e6dac702f7bbbef29cd80d5",
+    "manifest": {
+      "id": "notes",
+      "title": "Notes",
+      "version": "1.0.0",
+      "kit": "2026.11.29.21",
+      "backend": {
+        "entry": "matter/backend.mjs"
+      },
+      "renderer": "matter/ui.js",
+      "styles": [
+        "matter/ui.css"
+      ],
+      "window": {
+        "width": 600,
+        "height": 400
+      },
+      "views": {
+        "main": {
+          "title": "Notes",
+          "params": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        }
+      },
+      "icon": "matter/icon.svg",
+      "description": "notes documentation",
+      "operations": []
+    },
+    "source": {
+      "kind": "folder",
+      "path": "/home/person/quarks/notes",
+      "upstream": {
+        "url": "https://github.com/MatterManipulation/quark-notes.git",
+        "list": {
+          "url": "https://github.com/MatterManipulation/quarks.git"
+        },
+        "commit": "0123456789abcdef0123456789abcdef01234567",
+        "tree": "89abcdef0123456789abcdef0123456789abcdef",
+        "version": "1.2.0",
+        "title": "Notes"
+      }
+    },
+    "enabled": true,
+    "installation": "62e1e420-6f8d-4b62-b74b-f870faa91ba3"
+  }
+}

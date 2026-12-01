@@ -1,0 +1,129 @@
+:root {
+  --app-status-height: 24px;
+}
+
+.matter-stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--matter-backdrop);
+}
+/* The chosen background's layer (backgrounds.tsx): the quark that draws it
+   places its own art inside. */
+.matter-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.matter-workspace {
+  inset: 0;
+  position: fixed;
+  pointer-events: none;
+}
+
+.matter-workspace > * {
+  pointer-events: auto;
+}
+
+.matter-unavailable {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--matter-text-faint);
+  text-align: center;
+  font: 12.5px / 1.6 var(--matter-font);
+}
+
+.matter-unavailable strong {
+  color: var(--matter-text-strong);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.matter-unavailable small {
+  display: block;
+  max-width: 420px;
+  margin-top: 8px;
+  color: var(--matter-text-secondary);
+  font-size: inherit;
+}
+
+.matter-unavailable-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.matter-window-tray {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+/* Each window put away is a chip: its icon and its name, a tint under the
+   pointer, the accent ring on keyboard focus. */
+.matter-window-tray button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 180px;
+  height: 18px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  outline: none;
+  background: transparent;
+  color: var(--matter-text-secondary);
+  cursor: pointer;
+  font: 11px var(--matter-font);
+  transition:
+    background-color var(--matter-motion-quick) var(--matter-ease-out),
+    color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.matter-window-tray button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.matter-window-tray :is(.matter-nav-icon, .matter-quark-icon) {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.matter-window-tray button:hover {
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+.matter-window-tray button:focus-visible {
+  box-shadow: var(--matter-focus-ring);
+}
+
+.matter-quark-contribution {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* A Controller draws nowhere of its own: its mark holds no box. */
+.matter-quark-controller {
+  display: contents;
+}
+
+.matter-settings-contribution {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  min-width: 0;
+  gap: 16px;
+}

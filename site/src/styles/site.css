@@ -1,0 +1,467 @@
+/* The site draws with the app's own surfaces: its tokens, buttons, glass, the
+   mark and the backdrop. What only the site lays out is here and in the
+   files beside it. */
+@import "../../../src/renderer/styles/tokens.css";
+@import "../../../src/renderer/styles/form-primitives.css";
+@import "../../../src/renderer/styles/glass.css";
+@import "../../../src/renderer/styles/nucleus.css";
+@import "../../../src/renderer/matter.css";
+@import "./parts.css";
+
+:root {
+  /* The glass the site's windows are: Matter's, a little denser for reading. */
+  --matter-glass-density: 82%;
+  --matter-glass-blur: 14px;
+  --matter-glass-saturation: 1.2;
+  --matter-glass-brightness: 1;
+  --site-row: 52px;
+  --site-gap: 8px;
+  --site-edge: clamp(8px, 2vw, 24px);
+  --site-wide: 1480px;
+  --site-ink: var(--matter-text);
+  --site-quiet: var(--matter-text-secondary);
+  --site-faint: var(--matter-text-faint);
+  --site-rule: var(--matter-border-subtle);
+  --site-focus: var(--matter-accent);
+  --site-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* A light theme's faintest text reads below 4.5:1 on the site's glass, so the site's faint words
+   take the secondary text there. */
+:root[data-mode="light"] {
+  --site-faint: var(--matter-text-secondary);
+}
+
+html {
+  /* The words' halos reach past the page's sides; clipped here, a phone's page stays its width. */
+  overflow-x: clip;
+  background: var(--matter-backdrop);
+  scroll-padding-top: calc(var(--site-row) + 24px);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  min-height: 100vh;
+  font-size: 16px;
+  line-height: 1.6;
+  background: transparent;
+  color: var(--site-ink);
+  overflow-x: clip;
+}
+::selection {
+  background: color-mix(in srgb, var(--matter-accent) 32%, transparent);
+  color: var(--matter-text-strong);
+}
+a {
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: 2px;
+}
+img,
+svg {
+  max-width: 100%;
+}
+
+/* The sky stays put while the page moves over it. */
+.site-stage {
+  z-index: 0;
+}
+
+.site-skip {
+  position: fixed;
+  z-index: 500;
+  top: 8px;
+  left: 8px;
+  padding: 8px 14px;
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-accent);
+  color: var(--matter-on-accent);
+  font-size: 14px;
+  text-decoration: none;
+  translate: 0 -200%;
+}
+.site-skip:focus-visible {
+  translate: 0;
+}
+
+/* ── The title row ──
+   Clear over the sky at the top of a page; glass once the page moves under
+   it. The mark hangs from its middle (nucleus.css places it). */
+.site-row {
+  position: sticky;
+  z-index: 390;
+  top: 0;
+  height: var(--site-row);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 var(--site-edge);
+  border-bottom: 1px solid transparent;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+:root[data-scrolled] .site-row {
+  background: color-mix(in srgb, var(--matter-backdrop) 72%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+  border-bottom-color: var(--matter-glass-edge);
+}
+.site-wordmark {
+  font: 600 19px / 1 var(--matter-font-display);
+  letter-spacing: -0.01em;
+  color: var(--matter-text-strong);
+  text-decoration: none;
+}
+.site-row-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+.site-row-links > a:not(.matter-button) {
+  padding: 6px 10px;
+  border-radius: var(--matter-radius-small);
+  color: var(--site-quiet);
+  text-decoration: none;
+  transition: color 0.12s ease;
+}
+.site-row-links > a:not(.matter-button):hover,
+.site-row-links > a[aria-current="page"] {
+  color: var(--matter-text-strong);
+}
+.site-row-links > a[aria-current="page"] {
+  text-decoration: underline;
+  text-decoration-color: var(--matter-accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 8px;
+}
+.site-row-get {
+  margin-left: 8px;
+}
+
+/* Matter's buttons at the site's size: the app's are set for dense windows. */
+.matter-button:is(.site-row-get, .site-button) {
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--matter-radius);
+}
+.matter-button.site-button[data-size="large"] {
+  min-height: 46px;
+  padding: 11px 22px;
+  font-size: 15px;
+}
+.matter-button.site-button:not([data-variant="primary"]) {
+  color: var(--matter-text);
+  background: color-mix(in srgb, var(--matter-raised) 70%, transparent);
+}
+
+/* ── The mark's menu: the site's appearance ── */
+.site-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nucleus-panel:has(.site-menu) {
+  width: min(360px, calc(100vw - 24px));
+  left: calc(50% - min(180px, calc(50vw - 12px)));
+  max-height: min(78vh, 640px);
+}
+.site-menu-label {
+  margin: 8px 8px 4px;
+  color: var(--site-faint);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.site-menu-label:first-child {
+  margin-top: 4px;
+}
+.site-menu-themes,
+.site-menu-fonts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+}
+.site-menu-theme,
+.site-menu-font {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.site-menu [aria-checked="true"] {
+  background: color-mix(in srgb, var(--matter-accent) 16%, transparent);
+  color: var(--matter-text-strong);
+}
+.site-swatch {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 2px solid;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--matter-border-subtle);
+}
+
+/* ── Windows: every block of content is glass over the sky ── */
+.site-window {
+  position: relative;
+  background: var(--matter-glass);
+  -webkit-backdrop-filter: blur(var(--matter-glass-blur)) saturate(var(--matter-glass-saturation))
+    brightness(var(--matter-glass-brightness));
+  backdrop-filter: blur(var(--matter-glass-blur)) saturate(var(--matter-glass-saturation))
+    brightness(var(--matter-glass-brightness));
+  border: 1px solid var(--matter-glass-edge);
+  border-radius: var(--matter-radius-window);
+  /* Tiled, as Matter's own: the inset edge alone; only what floats casts a shadow. */
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--matter-text-strong) 9%, transparent);
+}
+/* For long reading the glass is nearly solid: the sky stays at the edges.
+   The glass colour is worked out where it is set, so it is set again here. */
+.site-window[data-reading] {
+  --matter-glass: color-mix(in srgb, var(--matter-window) 94%, transparent);
+}
+.site-window-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--matter-border-subtle);
+  color: var(--site-faint);
+  font-size: 12.5px;
+}
+
+/* ── The foot of every page ── */
+.site-foot {
+  position: relative;
+  z-index: 1;
+  text-shadow:
+    0 0 14px var(--matter-backdrop),
+    0 0 4px var(--matter-backdrop);
+  max-width: var(--site-wide);
+  margin: 0 auto;
+  padding: 48px var(--site-edge) 40px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--site-faint);
+  font-size: 13.5px;
+}
+.site-foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.site-foot a {
+  color: var(--site-quiet);
+  text-decoration: none;
+}
+.site-foot a:hover {
+  color: var(--matter-text-strong);
+}
+
+/* On a phone the row keeps search and a menu of the rest. */
+.site-row-more {
+  display: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--matter-radius);
+  background: transparent;
+  color: var(--matter-text);
+  cursor: pointer;
+}
+.site-row-more svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.site-more {
+  inset: calc(var(--site-row) + 6px) 8px auto auto;
+  margin: 0;
+  min-width: 200px;
+  padding: 6px;
+  color: var(--matter-text);
+}
+.site-more:popover-open {
+  display: grid;
+  animation: site-drop 0.16s var(--site-ease);
+}
+.site-more a {
+  padding: 12px 14px;
+  border-radius: var(--matter-radius-small);
+  font-size: 16px;
+  text-decoration: none;
+}
+.site-more a:hover {
+  background: color-mix(in srgb, var(--matter-text) 8%, transparent);
+}
+
+/* ── Search ── */
+.site-search-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin-left: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-window) 55%, transparent);
+  color: var(--site-faint);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+.site-search-open:hover {
+  border-color: var(--matter-border);
+  color: var(--site-quiet);
+}
+.site-search-open svg,
+.site-search-field svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.site-search {
+  width: min(640px, calc(100vw - 24px));
+  max-height: min(70vh, 560px);
+  margin: calc(var(--site-row) + 24px) auto auto;
+  padding: 0;
+  color: var(--matter-text);
+  background: color-mix(in srgb, var(--matter-window) 92%, transparent);
+  overflow: hidden;
+}
+.site-search[open] {
+  display: flex;
+  flex-direction: column;
+  animation: site-drop 0.16s var(--site-ease);
+}
+.site-search::backdrop {
+  background: color-mix(in srgb, var(--matter-backdrop) 55%, transparent);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+.site-search-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--matter-border-subtle);
+  color: var(--site-faint);
+}
+.site-search-field input {
+  flex: 1;
+  min-width: 0;
+  height: 56px;
+  border: 0;
+  background: transparent;
+  color: var(--matter-text-strong);
+  font: inherit;
+  font-size: 17px;
+  outline: none;
+}
+.site-search-field input::-webkit-search-cancel-button {
+  display: none;
+}
+.site-search-note {
+  margin: 0;
+  padding: 18px;
+  color: var(--site-quiet);
+  font-size: 14px;
+}
+.site-search-results {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+}
+.site-search-results a {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: var(--matter-radius);
+  text-decoration: none;
+}
+.site-search-results [aria-selected="true"] a {
+  background: color-mix(in srgb, var(--matter-accent) 13%, transparent);
+}
+.site-search-title {
+  color: var(--matter-text-strong);
+  font-weight: 600;
+  font-size: 15px;
+}
+.site-search-excerpt {
+  color: var(--site-quiet);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.site-search-excerpt mark {
+  background: none;
+  color: var(--matter-accent);
+  font-weight: 600;
+}
+
+@keyframes site-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.99);
+  }
+}
+
+/* Up to 860 px the links would reach the mark at the row's middle and cover each other. */
+@media (max-width: 860px) {
+  :root[data-scrolled] .site-row {
+    background: color-mix(in srgb, var(--matter-backdrop) 92%, transparent);
+  }
+  .site-row-links > a,
+  .site-search-open span {
+    display: none;
+  }
+  .site-search-open {
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    margin-left: 0;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    color: var(--matter-text);
+  }
+  .site-row-more {
+    display: grid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-search[open],
+  .site-more:popover-open {
+    animation: none;
+  }
+  .site-row {
+    transition: none;
+  }
+}
+.site-menu fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

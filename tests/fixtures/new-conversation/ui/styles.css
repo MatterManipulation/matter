@@ -1,0 +1,14 @@
+.new-conversation-example {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px;
+  min-height: 0;
+}
+.new-conversation-example h1 {
+  margin: auto 0 0;
+  font: 600 18px var(--matter-font);
+  color: var(--matter-text-strong);
+}

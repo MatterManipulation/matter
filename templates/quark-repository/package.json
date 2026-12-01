@@ -1,0 +1,20 @@
+{
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A quark for Matter.",
+  "scripts": {
+    "typecheck": "matter-quark check",
+    "test": "matter-quark test",
+    "check": "biome check .",
+    "validate": "npm run typecheck && npm test && npm run check"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.6"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "fsevents": false,
+    "koffi": false
+  }
+}

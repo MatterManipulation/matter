@@ -1,0 +1,1 @@
+A quark for Matter. Add `<Matter home>/bin` to PATH, `npm install`, then `npm run validate`. To try it, run `matter-quark dev` while Matter is open: it installs the quark, and again on each change. `AGENTS.md` points to the contract and development guide.

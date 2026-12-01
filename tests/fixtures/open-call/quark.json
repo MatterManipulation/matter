@@ -1,0 +1,11 @@
+{
+  "id": "open-call",
+  "title": "Open call",
+  "version": "1.0.0",
+  "kit": "2026.11.30.05",
+  "window": {
+    "width": 400,
+    "height": 300
+  },
+  "description": "Tests cancellation while a window request waits for its caller."
+}

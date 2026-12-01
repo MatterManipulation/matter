@@ -1,0 +1,297 @@
+/* ── A quark's Overview, Allowed actions and Tools tabs, the list of every
+   allowed action, and a quark's setup card ──
+   Cards of rows, as every Settings page. Text comes from the manifest and is
+   shown as written. */
+
+.quark-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+/* A tab of a quark's page: its parts one rhythm apart. */
+.quark-tab {
+  gap: 16px;
+}
+.quark-tab > :is(.quark-notice, .allowed-all) {
+  margin: 0;
+}
+.quark-column > :first-child {
+  margin-top: 0;
+}
+/* Its description, one quiet line over the page, in line with the rows' words. */
+.quark-lead {
+  margin: 0;
+  padding-inline: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--matter-text-secondary);
+  text-wrap: pretty;
+}
+.quark-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--matter-text);
+}
+/* A changed quark's notice has its line under the button. */
+.quark-notice-line {
+  flex-basis: 100%;
+  color: var(--matter-text-secondary);
+}
+.quark-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  color: var(--matter-accent);
+  cursor: pointer;
+}
+.quark-link:hover {
+  text-decoration: underline;
+}
+.quark-text {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--matter-text-secondary);
+  text-wrap: pretty;
+}
+.quark-text:last-child {
+  margin-bottom: 0;
+}
+.quark-text strong,
+.quark-text code {
+  color: var(--matter-text);
+}
+/* Where a quark came from, cut short in a narrow card; the row says it whole on hover. */
+.quark-from {
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+/* Its Settings tab: Matter's rows, then its own pages, each after the first
+   under its title as a part of a page is. */
+.quark-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.quark-settings-page:has(> .matter-settings-card-title) {
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* Tools under an allowed action: its name over them, whether it is on at the end. */
+.quark-tools-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-inline-end: 14px;
+}
+.quark-tools-head > .matter-settings-card-title {
+  min-width: 0;
+}
+
+/* Its guides: a row each, its title, opening its words in place. */
+.quark-guide + .quark-guide {
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.quark-guide-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--matter-text-strong);
+  font: 500 13px var(--matter-font);
+  text-align: left;
+  cursor: pointer;
+}
+.quark-guide-toggle:hover {
+  background: var(--matter-hover);
+}
+.quark-guide:first-child .quark-guide-toggle {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+.quark-guide-toggle:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--matter-accent);
+}
+.quark-guide-chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--matter-text-faint);
+  transition: transform var(--matter-motion-arrive) var(--matter-ease-move);
+}
+.quark-guide-toggle[aria-expanded="true"] .quark-guide-chevron {
+  transform: rotate(90deg);
+}
+.quark-guide-body {
+  padding: 0 14px 12px;
+}
+
+/* What a quark without a window told the person, each dismissed here. */
+.quark-notifications {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.quark-notification {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  color: var(--matter-text);
+}
+.quark-notification + .quark-notification {
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.quark-notification p {
+  margin: 4px 0 0;
+  color: var(--matter-text-secondary);
+  line-height: 1.5;
+}
+
+/* What a quark without a window told the person, on a card of its own. */
+.quark-card {
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-sunken) 35%, transparent);
+}
+/* What an allowed action needs before it can be turned on, under its name. */
+.quark-permission-need {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--matter-warn);
+}
+/* ── A quark's own window: its view, under a card while a settings page needs setup ── */
+.quark-window {
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.quark-setup-card {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  margin: 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--matter-warn) 45%, transparent);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-warn) 7%, transparent);
+}
+.quark-setup-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--matter-text);
+}
+.quark-setup-text span {
+  font-size: 12px;
+  color: var(--matter-text-secondary);
+}
+.quark-setup-card > :last-child {
+  margin-left: auto;
+}
+
+/* ── A quark's own log: search and level above, the lines below, newest last ── */
+/* The log fills the page, its lines scrolling inside it. */
+.quark-page-body:has(> .quark-log) {
+  flex: 1;
+  min-height: 0;
+}
+.quark-log {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.quark-log-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.quark-log-filters .matter-search {
+  flex: 1;
+  min-width: 0;
+}
+.quark-log-lines {
+  flex: 1;
+  min-height: 160px;
+  overflow-y: auto;
+  padding: 6px 0;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-sunken);
+  font: 11px / 1.55 var(--matter-font-mono);
+}
+.quark-log-line {
+  display: grid;
+  grid-template-columns: auto 3.6em 1fr;
+  gap: 10px;
+  padding: 1px 10px;
+  color: var(--matter-text-secondary);
+}
+.quark-log-line time {
+  color: var(--matter-text-faint);
+}
+.quark-log-level {
+  color: var(--matter-text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.quark-log-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.quark-log-line[data-level="warn"] .quark-log-level,
+.quark-log-line[data-level="warn"] .quark-log-text {
+  color: var(--matter-warn);
+}
+.quark-log-line[data-level="error"] .quark-log-level,
+.quark-log-line[data-level="error"] .quark-log-text {
+  color: var(--matter-danger);
+}
+.quark-log-none {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--matter-text-faint);
+}
+/* Settings → Allowed actions: sections a page's rhythm apart. */
+.allowed-page {
+  gap: 24px;
+}
+.allowed-apps-problem {
+  margin: 12px 14px;
+}
+.allowed-quark-off {
+  margin: 4px 14px 0;
+  font-size: 12px;
+  color: var(--matter-text-faint);
+}
+.allowed-all {
+  margin: 14px 0 0;
+  font-size: 13px;
+}

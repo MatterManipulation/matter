@@ -1,0 +1,462 @@
+/* ── Waiting for you: one glass card hanging from Matter's mark, one item in
+     full; when more than one waits, the line that says who asks ends with
+     where this one is and Previous and Next. Agent work leaves the window
+     usable; a person's confirmation uses the dialog scrim. Its parts stand
+     a step apart, and the answers a step and a half. ── */
+.waiting-card {
+  --waiting-step: 12px;
+  --waiting-inset: 16px;
+  position: fixed;
+  z-index: 405;
+  /* Clear of the system's bars and cut-outs where it has them (nothing on a
+     desktop), whether it hangs in the page or over it (a confirmation's portal). */
+  top: calc(var(--waiting-top) + var(--safe-top));
+  --card-width: min(440px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
+  left: clamp(
+    calc(12px + var(--safe-left)),
+    var(--mark-hang-left, calc((100vw - var(--card-width)) / 2)),
+    calc(100vw - 12px - var(--safe-right) - var(--card-width))
+  );
+  width: var(--card-width);
+  max-height: calc(100dvh - var(--waiting-top) - 16px - var(--safe-top) - var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--matter-text);
+  animation: waiting-drop var(--matter-motion-arrive) var(--matter-ease-out);
+}
+
+/* A note a quark sent while Matter was in front hangs in the same place, a
+   few seconds, unless something waits there already. */
+.notification-card {
+  position: fixed;
+  z-index: 405;
+  top: calc(var(--waiting-top) + var(--safe-top));
+  --card-width: min(380px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
+  left: clamp(
+    calc(12px + var(--safe-left)),
+    var(--mark-hang-left, calc((100vw - var(--card-width)) / 2)),
+    calc(100vw - 12px - var(--safe-right) - var(--card-width))
+  );
+  width: var(--card-width);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  color: var(--matter-text);
+  animation: waiting-drop var(--matter-motion-arrive) var(--matter-ease-out);
+}
+
+/* The installs no window shows hang there too, as the person waits on them:
+   a row a quark, its name before and its state after, and under a failed
+   one what it means and what to do; many scroll in the card. */
+.install-card {
+  max-height: calc(100dvh - var(--waiting-top) - 16px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
+}
+/* Installs that only report cover no window: one line in the title row,
+   beside the mark and clear of the system's buttons, whole on hover. The card opens under the mark while the focus
+   is in the line, as a click puts it, or in the card. */
+.install-notice-line {
+  position: fixed;
+  z-index: 60;
+  top: calc(var(--mark-middle) - 12px);
+  right: calc(50% + var(--mark-half) + 14px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(50% - var(--mark-half) - 14px - max(env(titlebar-area-x, 0px), 80px));
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--matter-window) 70%, transparent);
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* In the title row it stands beside the mark, which places it. */
+.title-row-beside .install-notice-line {
+  position: static;
+  width: max-content;
+  min-width: var(--title-row-chip-min);
+  max-width: 100%;
+}
+.install-notice-line > :first-child {
+  flex: none;
+}
+.install-notice-line > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The pure row budget chooses words or the sign, independent of viewport size. */
+.title-row-beside:not([data-words]) .install-notice-line {
+  justify-content: center;
+  padding: 0;
+}
+.title-row-beside:not([data-words]) .install-notice-line > span:last-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.install-notice-line:hover,
+.install-notice:focus-within .install-notice-line {
+  border-color: var(--matter-border);
+  color: var(--matter-text);
+}
+.install-notice-line:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 1px;
+}
+.install-notice[data-reports]:not(:focus-within) > .install-card,
+.install-notice[data-reports][data-held] > .install-card {
+  display: none;
+}
+/* Its title, and Update all beside it when several rows offer their update. */
+.install-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.install-card-title {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--matter-text-faint);
+}
+.install-card-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.install-card-row {
+  display: grid;
+  /* A dot and a ✕ are different widths: one column holds either, centred,
+     so the names line up. */
+  grid-template-columns: 12px 1fr auto auto;
+  justify-items: start;
+  align-items: center;
+  column-gap: 10px;
+  font-size: 13px;
+}
+.install-card-row > :first-child {
+  justify-self: center;
+}
+.install-card-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--matter-text);
+}
+.install-card-state {
+  font-size: 12px;
+  color: var(--matter-text-secondary);
+}
+.install-card-reason,
+.install-card-actions {
+  grid-column: 2 / -1;
+}
+.install-card-reason {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--matter-text-secondary);
+}
+.install-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+.install-card-more {
+  margin: 0;
+  font-size: 12px;
+  color: var(--matter-text-faint);
+}
+
+/* While a dialog is open, both show over its scrim (form-primitives.css), and
+   the dialog leaves them usable (Modal.tsx): what one asks may be what that
+   dialog waits on. */
+body:has(> .matter-modal-backdrop) > :is(.waiting-card, .notification-card) {
+  z-index: 2001;
+}
+/* The install card, only status, hides while a dialog shows: one over all
+   of Matter, such as the review its Update opens, or a window's, which sits
+   in that window's layer under the cards. It comes back as the dialog closes.
+   A dialog in a window that is hidden, minimized or behind another tab, stays
+   mounted there and hides nothing. */
+body:has(.matter-modal-backdrop:not([hidden] *)) .install-notice {
+  display: none;
+}
+
+/* Who asks, when, and where this one is among those waiting: one line, its
+   whole words on hover. Who asks and its computer are never cut: where the
+   line runs out of room for them they wrap between their words. The
+   conversation fills what is left and ends in "…"; where fewer than a few
+   of its letters would show, it takes the next line. */
+.waiting-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--matter-text-faint);
+}
+.waiting-asker {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.waiting-asker-head {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.waiting-asker-about {
+  flex: 1 1 0;
+  min-width: 4em;
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+.waiting-when {
+  flex: none;
+  white-space: nowrap;
+  font: 11.5px var(--matter-font);
+}
+.waiting-steps {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding-left: 8px;
+}
+.waiting-position {
+  margin-right: 4px;
+  white-space: nowrap;
+  font: 11px var(--matter-font-mono);
+  color: var(--matter-text-secondary);
+}
+.waiting-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  font-size: 11px;
+}
+
+.waiting-detail {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--waiting-step);
+  padding: var(--waiting-inset);
+  overflow-y: auto;
+  outline: none;
+}
+.waiting-title {
+  margin: 0;
+  font: 600 15px / 1.35 var(--matter-font);
+  color: var(--matter-text);
+  text-wrap: balance;
+}
+.waiting-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--matter-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+@keyframes waiting-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waiting-card,
+  .notification-card {
+    animation: none;
+  }
+}
+
+/* Inside the card, a request takes its steps: the question, what it says
+   and its rows, the note, and the answers each stand apart, the answers a
+   step and a half. A conversation draws the same forms closer; a question
+   keeps its own rhythm, its rows close under it as T3 Code's are. */
+.waiting-detail .confirm-form {
+  gap: var(--waiting-step);
+}
+.waiting-detail .confirm-rows-summary {
+  margin-bottom: var(--waiting-step);
+}
+.waiting-detail .confirm-row {
+  padding: 8px 0;
+}
+.waiting-detail :is(.confirm-answers, .question-actions) {
+  padding-top: calc(var(--waiting-step) / 2);
+}
+
+/* What a conversation out of sight asks: one line, whose it is (named
+   once, the conversation's title cut only at its end) over what it asks,
+   and Open beside them, which goes to that conversation. */
+.waiting-line {
+  --waiting-line-width: min(420px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  width: var(--waiting-line-width);
+  padding: 10px 8px 10px 14px;
+  /* One chip placed by the mark's box, wherever the mark sits: centred
+     under it, kept 12 px inside the window. */
+  position-anchor: --matter-mark;
+  right: auto;
+  left: clamp(
+    calc(12px + var(--safe-left)),
+    calc(anchor(center, 50vw) - var(--waiting-line-width) / 2),
+    calc(100vw - 12px - var(--safe-right) - var(--waiting-line-width))
+  );
+  margin-inline: 0;
+}
+.waiting-line-ask code {
+  font: inherit;
+  font-family: var(--matter-font-mono);
+}
+.waiting-line > .conversation-matter-sign,
+.waiting-line > .matter-quark-icon,
+.waiting-line > .waiting-glyph {
+  flex: none;
+}
+.waiting-line-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.waiting-line-who {
+  display: flex;
+  min-width: 0;
+  color: var(--matter-text);
+  font: 500 12.5px var(--matter-font);
+  white-space: nowrap;
+}
+.waiting-line-who > :first-child {
+  flex: none;
+}
+.waiting-line-who > :only-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.waiting-line-who > :last-child:not(:first-child) {
+  min-width: 0;
+  margin-left: 0.3em;
+  overflow: hidden;
+  color: var(--matter-text-secondary);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+.waiting-line-ask {
+  overflow: hidden;
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A finished turn has room to say what finished, beneath its owner. */
+.notification-card:where([data-kind="finished"]) .waiting-line-ask {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.waiting-line > .waiting-steps {
+  flex: none;
+}
+
+/* In the row a waiting conversation is a chip; Open is its sign and words. */
+.title-row-beside .waiting-line {
+  position: static;
+  width: max-content;
+  min-width: var(--title-row-chip-min);
+  max-width: 100%;
+  height: 24px;
+  gap: 4px;
+  padding: 0 4px 0 0;
+  border-radius: 12px;
+  animation: none;
+}
+.waiting-line-open {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.waiting-line-open > :first-child {
+  flex: none;
+}
+.title-row-beside .waiting-line-ask {
+  display: inline;
+  margin-left: 6px;
+}
+.title-row-beside .waiting-line-text {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.title-row-beside:not([data-words]) .waiting-line {
+  padding: 0;
+}
+.title-row-beside:not([data-words]) .waiting-line-open {
+  justify-content: center;
+  padding: 0;
+}
+.title-row-beside:not([data-words])
+  .waiting-line
+  :is(.waiting-line-text, .waiting-steps, .waiting-line-later) {
+  display: none;
+}
+
+.title-row-beside .waiting-line-who {
+  display: inline;
+}
+
+/* Matter's card turning an action on scrolls in its own box, its answers
+   under it: the card itself never scrolls. */
+.waiting-detail:has(.confirm-form[data-turns-on]) {
+  overflow: hidden;
+}
+/* Narrow, its asker takes a row of its own over when it asked and the
+   others waiting, rather than a word a line beside them. */
+@media (max-width: 480px) {
+  .waiting-detail:has(.confirm-form[data-turns-on]) .waiting-who {
+    flex-wrap: wrap;
+  }
+  .waiting-detail:has(.confirm-form[data-turns-on]) .waiting-asker {
+    flex-basis: calc(100% - 32px);
+  }
+}

@@ -1,0 +1,17 @@
+---
+import { Code } from "astro:components";
+import { ThemeCards } from "../../../components/ThemeCards.tsx";
+import DocsPage from "../../../layouts/DocsPage.astro";
+import { THEMES } from "../../../lib/appearance.ts";
+import { THEME_EXAMPLE, THEME_KEYS } from "../../../lib/reference.ts";
+---
+
+<DocsPage url="/docs/reference/themes" headings={[{ depth: 2, slug: "every-theme", text: "Every theme" }, { depth: 2, slug: "a-themes-file", text: "A theme's file" }]}>
+  <p>Choose a theme to preview it on this site.</p>
+  <p><a href="/docs/use/appearance">Appearance</a> covers choosing one in Matter and making your own.</p>
+  <h2 id="every-theme">Every theme</h2>
+  <ThemeCards client:visible themes={THEMES.map(({ id, name, palette }) => ({ id, name, palette }))} />
+  <h2 id="a-themes-file">A theme's file</h2>
+  <p>A theme is one file, <code>colors.toml</code>, that sets <code>mode</code> (<code>dark</code> or <code>light</code>) and {THEME_KEYS.length} colours: {THEME_KEYS.map((key, index) => <><code>{key}</code>{index < THEME_KEYS.length - 1 ? ", " : ""}</>)}. Every colour a surface or a quark uses is worked out from these (see <a href="/docs/reference/colour-roles">Colour roles</a>). This is Matter's own:</p>
+  <Code code={THEME_EXAMPLE.trim()} lang="toml" theme="css-variables" />
+</DocsPage>

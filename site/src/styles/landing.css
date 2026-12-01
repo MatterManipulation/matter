@@ -1,0 +1,438 @@
+/* ── The landing: a few plain statements over the sky, each with one picture
+   of what it says, and Matter itself where it shows best. ── */
+.landing {
+  position: relative;
+  z-index: 1;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--site-edge);
+}
+
+/* Where words sit on the sky, the sky dims a little behind them, so they read
+   over its brightest stretches; a faint halo does the rest. */
+.hero,
+.statement,
+.beat-words {
+  position: relative;
+  isolation: isolate;
+  text-shadow: 0 0 10px var(--matter-backdrop);
+}
+.hero::before,
+.statement::before,
+.beat-words::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -12% -14%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--matter-backdrop) 72%, transparent),
+    color-mix(in srgb, var(--matter-backdrop) 40%, transparent) 60%,
+    transparent
+  );
+  pointer-events: none;
+}
+:is(.hero, .statement) .matter-button {
+  text-shadow: none;
+}
+
+.hero {
+  padding: clamp(72px, 16vh, 168px) 0 0;
+  text-align: center;
+}
+/* Matter's dust about its name, from the galaxy above: it never takes room or a click. */
+.hero-dust {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.hero-title {
+  margin: 0;
+  color: var(--matter-text-strong);
+  font: 600 clamp(72px, 10vw, 144px) / 0.95 var(--matter-font-display);
+  letter-spacing: -0.035em;
+}
+.hero-line {
+  margin: 12px 0 0;
+  color: var(--matter-text-secondary);
+  font: 500 clamp(22px, 2.4vw, 32px) / 1.2 var(--matter-font-display);
+  letter-spacing: -0.01em;
+}
+.hero-what {
+  max-width: 26em;
+  margin: 28px auto 0;
+  color: var(--matter-text);
+  font-size: clamp(18px, 1.5vw, 21px);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.hero-get {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 32px;
+}
+.hero-builds {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+  color: var(--matter-text-faint);
+  font-size: 13.5px;
+}
+.hero-builds a {
+  color: var(--matter-text-secondary);
+}
+.hero-accounts {
+  max-width: 38em;
+  margin: 12px auto 0;
+  color: var(--matter-text-secondary);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+/* A statement: a line to read in one breath, and at most two to explain it. */
+.statement {
+  max-width: 40rem;
+  margin: clamp(120px, 22vh, 220px) auto 0;
+  text-align: center;
+}
+.statement h2,
+.beat-words h2 {
+  margin: 0;
+  color: var(--matter-text-strong);
+  font: 600 clamp(34px, 4.4vw, 60px) / 1.06 var(--matter-font-display);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.statement p,
+.beat-words p {
+  max-width: 34em;
+  margin: 18px auto 0;
+  color: var(--matter-text);
+  font-size: clamp(17px, 1.35vw, 19.5px);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.chapter-link {
+  display: inline-block;
+  margin-top: 18px;
+  color: var(--matter-text-strong);
+  font-size: 15px;
+  font-weight: 550;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--matter-accent) 60%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+.chapter-link::after {
+  content: " →";
+  display: inline-block;
+  margin-left: 2px;
+  text-decoration: none;
+  transition: translate 0.15s var(--site-ease);
+}
+.chapter-link:hover::after {
+  translate: 3px 0;
+}
+
+/* ── The story: quarks, gluons, Matter. On a wide screen the beats scroll past
+   one drawing that holds its place and follows them; on a narrow one each beat
+   has its own. ── */
+.story {
+  margin-top: clamp(96px, 16vh, 180px);
+}
+.beat {
+  padding: 40px 0;
+  text-align: center;
+}
+.beat-words h2 {
+  font-size: clamp(44px, 6vw, 84px);
+}
+@media (min-width: 1000px) {
+  .beat {
+    text-align: left;
+  }
+  .beat-words p {
+    margin-left: 0;
+  }
+}
+.particles {
+  display: block;
+  width: 100%;
+  aspect-ratio: 160 / 100;
+}
+/* The drawings take their room before they are painted, so nothing moves. */
+.beat-art,
+.story-sticky {
+  position: relative;
+  isolation: isolate;
+}
+/* The sky dims a little behind a drawing, as it does behind words, so the background's own art
+   doesn't tangle with it. */
+.beat-art::before,
+.story-sticky::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--matter-backdrop) 70%, transparent),
+    color-mix(in srgb, var(--matter-backdrop) 35%, transparent) 65%,
+    transparent
+  );
+  pointer-events: none;
+}
+.beat-art {
+  max-width: 420px;
+  aspect-ratio: 160 / 100;
+  margin: 0 auto 20px;
+}
+.story-art {
+  display: none;
+}
+
+@media (min-width: 1000px) {
+  /* The drawing sits close beside its words: the picture of what they say. */
+  .story {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+    gap: 8px;
+  }
+  .beat {
+    min-height: 70vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .beat-art {
+    display: none;
+  }
+  .story-art {
+    display: block;
+  }
+  /* A screen tall and held in place, the drawing at its middle. */
+  .story-sticky {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+  }
+  .story-sticky > * {
+    width: 100%;
+  }
+}
+
+/* ── Quarks to start with, as Matter's marketplace window shows them ── */
+.shelf-chapter {
+  display: grid;
+  justify-items: center;
+  gap: 32px;
+}
+
+.shelf-chapter .chapter-link {
+  margin-top: 0;
+}
+
+/* ── Open, Make it yours, Get Matter: the statement, then what it offers ── */
+.open,
+.look,
+.get {
+  display: grid;
+  gap: 32px;
+}
+.open .statement,
+.look .statement,
+.get .statement {
+  margin-bottom: 8px;
+}
+.island {
+  display: grid;
+}
+
+/* ── The workspace: Matter's conversation and the quark it made ──
+   Drawn in the browser (Matter's conversation reads the clock), in room kept
+   for it so nothing below moves when it appears. */
+.workspace {
+  --desk-height: 452px;
+  min-height: calc(var(--desk-height) + 58px);
+  margin: 0;
+}
+.desk-pick {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+.desk-pick .matter-segmented {
+  justify-content: center;
+  gap: 6px;
+}
+.desk-pick .matter-segmented label {
+  padding: 7px 16px;
+  background: color-mix(in srgb, var(--matter-window) 70%, transparent);
+  font-size: 14px;
+  backdrop-filter: blur(8px);
+}
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--site-gap);
+  height: var(--desk-height);
+}
+.desk-window {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.desk-head {
+  flex: none;
+  gap: 8px;
+  color: var(--matter-text-secondary);
+  font-weight: 550;
+}
+.desk-icon {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.desk-transcript {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 20px 22px 20px;
+  font-size: 15.5px;
+}
+/* An example has no time of its own. */
+.desk .conversation-time {
+  display: none;
+}
+
+/* ── The marketplace, as Matter's window lists it ── */
+.shelf {
+  display: flex;
+  flex-direction: column;
+}
+.shelf-body {
+  flex: 1;
+  padding: 16px;
+}
+.shelf .marketplace-shelf {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--site-gap);
+}
+@media (max-width: 640px) {
+  .shelf .marketplace-shelf {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── What Matter's agent runs on, picked as in Matter ── */
+.engines {
+  justify-self: center;
+  width: min(100%, 520px);
+  margin: 0;
+}
+.engines .engine-picker {
+  padding: 18px;
+}
+.engines .engine-card {
+  display: block;
+}
+
+@media (max-width: 900px) {
+  .workspace {
+    --desk-height: 500px;
+    min-height: calc(var(--desk-height) + 360px + 100px);
+  }
+  .desk {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--desk-height) 352px;
+    height: auto;
+  }
+  /* What the request made, first; then the conversation that made it. */
+  .desk-quark {
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 560px) {
+  .hero {
+    padding: 28px 0 24px;
+  }
+  .hero-title {
+    font-size: 56px;
+  }
+  .hero-what {
+    margin-top: 16px;
+    font-size: 16.5px;
+  }
+  .chapter-text {
+    padding: 22px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chapter-link::after {
+    transition: none;
+  }
+}
+
+/* ── Pages of their own: the quarks, and an address with nothing at it ── */
+.chapter-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 28px 30px 26px;
+}
+.chapter-text p {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--matter-text);
+  font-size: 16.5px;
+  line-height: 1.6;
+}
+.page-head {
+  margin: clamp(32px, 6vw, 72px) 0 var(--site-gap);
+}
+.page-missing .page-head {
+  margin: 0;
+  padding: clamp(28px, 4vw, 44px);
+}
+.page-head h1 {
+  margin: 0 0 16px;
+  color: var(--matter-text-strong);
+  font: 600 clamp(40px, 5vw, 64px) / 1.04 var(--matter-font-display);
+  letter-spacing: -0.025em;
+}
+.page-head p {
+  max-width: 40em;
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.6;
+}
+.page-missing {
+  min-height: calc(100svh - var(--site-row) - 120px);
+  display: grid;
+  align-content: center;
+}
+.page-missing-ways {
+  display: flex;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+/* ── The parts above where the landing places them ── */
+.ask .workspace {
+  margin-top: 48px;
+}
+.shelf-chapter .shelf {
+  justify-self: stretch;
+}

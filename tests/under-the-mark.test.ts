@@ -1,0 +1,50 @@
+import { expect, test } from "vitest";
+import type { UnwatchedInstalls } from "../src/renderer/InstallCard.tsx";
+import { type MarkFacts, underTheMark } from "../src/renderer/under-the-mark.ts";
+import type { FinishedCard } from "../src/sdk/desktop.ts";
+import type { UnseenNotification } from "../src/sdk/notifications.ts";
+
+const reporting: UnwatchedInstalls = {
+  pass: false,
+  tools: false,
+  building: [{ id: "b1", quark: "board", title: "Board", step: "building", by: "agent" }],
+  waiting: 0,
+  failed: [],
+  updatable: [],
+} as unknown as UnwatchedInstalls;
+const failing: UnwatchedInstalls = {
+  ...reporting,
+  failed: [{ id: "f1", quark: "board", title: "Board", reason: "It broke.", by: "agent" }],
+} as unknown as UnwatchedInstalls;
+const notification = { id: "n1" } as UnseenNotification;
+const finished = { id: "t1" } as FinishedCard;
+const none: MarkFacts = {
+  shows: true,
+  waiting: false,
+  installs: undefined,
+  installsStepAside: false,
+  notification: null,
+  finished: null,
+};
+const kind = (facts: Partial<MarkFacts>) => underTheMark({ ...none, ...facts }).kind;
+
+test("one card hangs from the mark, the first of waiting, a failed install, a notification, a finished turn, installs that only report", () => {
+  const all: Partial<MarkFacts> = {
+    waiting: true,
+    installs: failing,
+    notification,
+    finished,
+  };
+  expect(kind(all)).toBe("waiting");
+  expect(kind({ ...all, waiting: false })).toBe("failedInstall");
+  expect(kind({ ...all, waiting: false, installs: reporting })).toBe("notification");
+  expect(kind({ finished, installs: reporting })).toBe("finished");
+  expect(kind({ installs: reporting })).toBe("installing");
+  expect(kind({})).toBe("none");
+});
+
+test("nothing hangs while the first open has the screen, and installs step aside while Matter's agent is asked to fix them", () => {
+  expect(kind({ shows: false, waiting: true, notification })).toBe("none");
+  expect(kind({ installs: failing, installsStepAside: true, notification })).toBe("notification");
+  expect(kind({ installs: reporting, installsStepAside: true })).toBe("none");
+});

@@ -1,0 +1,8 @@
+/* Matter's glyphs (Icon, src/ui/icons.tsx): 14 px, in the colour of the words
+   about them, unless their place says otherwise. The grid, the stroke and any
+   part filled in are the glyph's own: no rule sets their fill or stroke. */
+.matter-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}

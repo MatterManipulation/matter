@@ -1,0 +1,1488 @@
+/* ━━ Settings rail: the settings window's own navigation, in its sidebar ━━ */
+.settings-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.settings-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 8px;
+}
+.settings-rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* A group's quiet words over its pages, in line with their names. */
+.settings-rail-group-title {
+  padding: 0 10px 4px;
+  color: var(--matter-text-faint);
+  font: 500 11px var(--matter-font);
+}
+/* ━━ Search, at the top of the sidebar: it stays in view while the sidebar
+   scrolls, and what it found lists under it, over the navigation ━━ */
+.settings-search {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 14px 12px 0;
+}
+/* Compact, it is in the window's dock, what it found listed over that. */
+.matter-dock .settings-search {
+  position: static;
+  z-index: auto;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+.settings-hits {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: min(320px, 60dvh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, var(--matter-accent) 35%, transparent);
+  border-radius: var(--matter-radius);
+  background: var(--matter-raised);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--matter-shadow-color) 40%, transparent);
+}
+.settings-hit {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text);
+  font: 12px var(--matter-font);
+  text-align: left;
+  cursor: pointer;
+}
+.settings-hit:hover {
+  background: color-mix(in srgb, var(--matter-text) 6%, transparent);
+}
+.settings-hit[aria-selected="true"] {
+  background: color-mix(in srgb, var(--matter-accent) 16%, transparent);
+}
+.settings-hit-name {
+  overflow-wrap: anywhere;
+}
+.settings-hit-where {
+  color: var(--matter-text-faint);
+  font-size: 11px;
+}
+/* The accent's tint under the chosen hit takes more than a text role's floor
+   allows for (appearance.ts): there the line is in the text colour. */
+.settings-hit[aria-selected="true"] .settings-hit-where {
+  color: var(--matter-text);
+}
+.settings-hits-none {
+  padding: 8px 10px;
+  color: var(--matter-text-faint);
+  font: 12px var(--matter-font);
+}
+/* As many rows as there is room for over the dock, whole ones where the page can say so. */
+.matter-dock .settings-hits {
+  /* A row of 44 px and the 1 between two; its edge and padding are 10. */
+  --row: 45px;
+  --room: calc(
+    100dvh -
+    var(--window-header-height) -
+    var(--compact-bottom) -
+    var(--dock-band) -
+    21px
+  );
+  inset: auto 0 calc(100% + 8px);
+  box-sizing: border-box;
+  max-height: calc(clamp(var(--row), var(--room), 7 * var(--row)) + 9px);
+}
+@supports (height: round(down, 1px, 1px)) {
+  .matter-dock .settings-hits {
+    max-height: calc(round(down, clamp(var(--row), var(--room), 7 * var(--row)), var(--row)) + 9px);
+  }
+}
+.matter-dock .settings-hit {
+  box-sizing: border-box;
+  justify-content: center;
+  height: 44px;
+  padding-block: 0;
+}
+.matter-dock :is(.settings-hit-name, .settings-hit-where) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-restore-list {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--matter-text);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.settings-restore-list span {
+  color: var(--matter-text-faint);
+}
+.connect-agents {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.settings-rail-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font-family: var(--matter-font);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.settings-rail-button:hover {
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+/* A quark that is off, quieter, until pointed at or open. */
+.settings-rail-button[data-off]:not(:hover, [data-active]) {
+  color: var(--matter-text-faint);
+}
+/* Selection has a fill and an edge even when the theme uses its text as its accent. */
+.settings-rail-button[data-active],
+.settings-rail-button[data-active]:hover {
+  background: var(--matter-selection);
+  color: var(--matter-text-strong);
+  box-shadow: inset 2px 0 var(--matter-accent);
+}
+.settings-rail-button:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.settings-rail-button:active {
+  transform: scale(0.96);
+}
+.settings-rail-button-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.settings-rail-button .matter-nav-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--rail-icon, var(--matter-text-faint));
+  transition: color var(--matter-motion-quick) var(--matter-ease-out);
+}
+/* Pointed at or open, a page's icon takes its name's colour. */
+.settings-rail-button:is(:hover, [data-active]) {
+  --rail-icon: currentColor;
+}
+/* A quark that needs attention shows its dot at the end of its entry. */
+.settings-rail-button .matter-status-dot {
+  margin-left: auto;
+}
+
+/* ━━ The page beside the rail ━━ */
+/* More of a page below than the window shows: its foot fades, as a
+   conversation fades before its box, and the fade goes over the page's last
+   stretch as it is scrolled to the end. A page that fits doesn't scroll, so
+   its timeline is inactive and nothing fades. The scrollbar stays whole. A
+   quark's page is drawn in the same pane. */
+@property --settings-more {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes settings-more {
+  from {
+    --settings-more: 48px;
+  }
+  to {
+    --settings-more: 0px;
+  }
+}
+/* One narrow column, a name and its control one glance apart, centred in a
+   wider pane so a wide window sits balanced. */
+.settings-content > * {
+  min-width: 0;
+}
+.settings-content {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 680px);
+  justify-content: center;
+  align-content: start;
+  gap: 24px;
+  min-width: 0;
+  /* Narrow, the sides give a row's words their room: 16px at 360. */
+  padding: 20px clamp(16px, 5%, 24px) 40px;
+  overflow-y: auto;
+  mask-image:
+    linear-gradient(to bottom, #000 calc(100% - var(--settings-more)), transparent),
+    linear-gradient(#000, #000);
+  mask-size:
+    100% 100%,
+    var(--matter-scrollbar) 100%;
+  mask-position:
+    0 0,
+    right top;
+  mask-repeat: no-repeat;
+  animation: settings-more linear both;
+  animation-timeline: scroll(self);
+  animation-range: calc(100% - 48px) 100%;
+}
+
+/* A page picked comes in as itself: its parts settle where they stay, and
+   what arrives on it later (a notice, a loaded list) comes in the same way. */
+.settings-content > * {
+  animation: settings-page-in var(--matter-motion-arrive) var(--matter-ease-out) backwards;
+}
+@keyframes settings-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+/* A computer's page holds its controls in a fieldset (disabled while that
+   computer is away): it draws as the page and the head's actions do. */
+fieldset.settings-content,
+fieldset.settings-head-actions {
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+}
+fieldset.settings-head-actions {
+  padding: 0;
+}
+/* A computer's part of a page of the device's: no box of its own. */
+.settings-held {
+  display: contents;
+}
+
+/* ── A page: its head, then the page, which scrolls under it ── */
+.settings-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.settings-pane > .settings-content {
+  min-height: 0;
+}
+/* Where the person is, and the page's own actions at its end, on one line
+   over the page: the same place on every page. */
+.settings-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px clamp(16px, 5%, 24px);
+  border-bottom: 1px solid var(--matter-border-subtle);
+}
+/* The computer a computer's page is drawn for, after its title, as a
+   window's title names its computer: quiet, and a button. Where the head is
+   short, it gives way first, its name keeping its first letters, while the
+   page's title stays whole (the one rule of a head: what the window is
+   stays, what it shows gives way first, then where it is). */
+.settings-computer {
+  flex: 0 1000 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin-inline-start: -4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  outline: none;
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font: 600 14px var(--matter-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.settings-computer > svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.settings-computer-name {
+  min-width: 3em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.settings-computer:hover,
+.settings-computer[aria-expanded="true"] {
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+.settings-computer:focus-visible {
+  box-shadow: var(--matter-focus-ring);
+}
+.settings-pane-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  outline: none;
+  color: var(--matter-text-strong);
+  font: 600 14px var(--matter-font);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.settings-pane-title .matter-quark-icon,
+.settings-pane-title .matter-nav-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+/* The page this one is part of, a press away. */
+.settings-head-parent {
+  flex: none;
+  padding: 2px 4px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font: 14px var(--matter-font);
+  cursor: pointer;
+}
+.settings-head-parent:hover {
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+.settings-head-parent:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.settings-head-separator {
+  flex: none;
+  color: var(--matter-text-faint);
+  font: 14px var(--matter-font);
+}
+.settings-head-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+/* The page's actions are quiet words with their icon, tinted when pointed at. */
+.settings-head-actions .matter-button[data-variant="ghost"] {
+  border-color: transparent;
+  color: var(--matter-text-secondary);
+}
+/* A part of a page, as Shortcuts is of General: its card under its heading. */
+.settings-part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* A page or tab with nothing on it yet, as Schedules and a quark's Log: a
+   quiet card where the list will be, its line in the muted colour. */
+.settings-empty {
+  padding: 14px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-sunken) 35%, transparent);
+  color: var(--matter-text-strong);
+  font: 500 13px var(--matter-font);
+}
+.settings-empty p {
+  margin: 0;
+}
+.settings-empty-line {
+  color: var(--matter-text-secondary);
+  font: 400 12px / 1.45 var(--matter-font);
+}
+.settings-empty-line:not(:first-child) {
+  margin-top: 4px;
+}
+/* A row's quiet way somewhere else, at its end: "Needs Read your terminals". */
+.settings-content .matter-button.settings-quiet-link[data-variant="link"] {
+  min-height: 0;
+  padding-inline: 0;
+  color: var(--matter-text-secondary);
+  font-weight: 400;
+  text-align: end;
+  text-decoration: none;
+  white-space: normal;
+}
+.settings-content .matter-button.settings-quiet-link[data-variant="link"]:hover {
+  color: var(--matter-text);
+  text-decoration: underline;
+}
+.settings-pane-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+}
+
+/* ── A page's tabs: Appearance's and each quark's ── */
+.settings-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  /* A scrolling grid item has no automatic minimum. Give the strip its
+     intrinsic height so a tall tab body cannot squeeze its text and padding. */
+  height: max-content;
+  gap: 0;
+  border-bottom: 1px solid var(--matter-border-subtle);
+}
+.settings-tab {
+  flex: none;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 7px 9px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  font-family: var(--matter-font);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--matter-text-secondary);
+  cursor: pointer;
+}
+.settings-tab:hover {
+  color: var(--matter-text);
+}
+.settings-tab[aria-selected="true"] {
+  color: var(--matter-accent);
+  border-bottom-color: var(--matter-accent);
+}
+
+/* ── A quark's page: its settings pages, docs and agent tools as tabs ── */
+.quark-page-body {
+  container: quark-page / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ── Settings field group: a heading over its parts ── */
+.settings-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ── Appearance ── */
+.appearance-hint {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+}
+.appearance-hint {
+  margin-top: 6px;
+}
+.connect-agent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.connect-agent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--matter-text);
+}
+.settings-notice {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--matter-danger) 45%, transparent);
+  border-radius: var(--matter-radius-small);
+  color: var(--matter-danger);
+  font-size: 12px;
+}
+/* A theme as itself in its menu: its five colours on its own background. */
+.appearance-swatch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px 3px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+  background: var(--swatch-bg);
+}
+.appearance-swatch i {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+/* In a narrow card the theme's button names it alone; its menu still shows each swatch. */
+@container settings-rows (width < 30rem) {
+  .matter-setting-control .matter-menu-button .matter-menu-look {
+    display: none;
+  }
+}
+
+/* ── Quarks ── */
+.quarks-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+/* The updates waiting, over the list. */
+.quarks-updates {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius);
+  color: var(--matter-text);
+  font-size: 12px;
+}
+/* The card that takes them together: a long list scrolls in the card's body
+   (form-primitives.css), its title and answers staying in view. */
+.updates-card-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.updates-card-row {
+  display: grid;
+  /* The tick's place is as wide in every row, so names line up with or without one. */
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--matter-border-subtle);
+  font-size: 13px;
+  color: var(--matter-text);
+}
+.updates-card-row:last-child {
+  border-bottom: 0;
+}
+.updates-card-pick {
+  display: contents;
+}
+.updates-card-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.updates-card-version {
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+}
+.updates-card-note {
+  grid-column: 2 / -1;
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+}
+.updates-card-reason {
+  margin: 0 0 8px;
+  color: var(--matter-warn);
+  font-size: 12px;
+}
+.updates-card-note[data-warn] {
+  color: var(--matter-warn);
+}
+.updates-card-note[data-danger] {
+  color: var(--matter-danger);
+}
+/* Rows with nothing to tick: the name starts the row. */
+.updates-card-row[data-plain] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.updates-card-row[data-plain] .updates-card-note {
+  grid-column: 1 / -1;
+}
+.quarks-building {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius);
+}
+.quarks-building p {
+  flex: 1;
+  margin: 0;
+  color: var(--matter-text);
+  font-size: 12px;
+}
+.quarks-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+}
+.quarks-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.quarks-row .matter-nav-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--matter-text-secondary);
+}
+.quarks-row + .quarks-row {
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.quarks-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.quarks-title {
+  color: var(--matter-text-strong);
+  font-size: 13px;
+}
+/* The list shows the start of each description; the quark's page has all of it. */
+.quarks-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.quarks-summary,
+.quarks-empty {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+}
+.quarks-problem {
+  margin: 0;
+  color: var(--matter-danger);
+  font-size: 12px;
+}
+.quarks-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+/* The list's head: its search, then making a quark and installing one from a folder. */
+.quarks-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.quarks-head > .quarks-search {
+  flex: 1;
+  margin-right: 6px;
+}
+.quarks-trust {
+  margin-top: 10px;
+}
+/* The remove card's choice to delete the data too, above where that data is. */
+.quarks-remove-data {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--matter-text);
+}
+/* The button that shows a folder of Matter's home. */
+.data-folder {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+  font-size: 12px;
+}
+.quarks-remove-data + .data-folder {
+  margin: 4px 0 0 24px;
+}
+/* A running quark's row opens its page; the action stays a separate button. */
+.quarks-open {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+button.quarks-open {
+  cursor: pointer;
+}
+button.quarks-open:hover .quarks-title {
+  color: var(--matter-accent);
+}
+.quarks-chevron {
+  box-sizing: content-box;
+  margin-left: auto;
+  padding: 0 6px;
+  color: var(--matter-text-faint);
+}
+
+/* ── Glass ── */
+.appearance-glass {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px 18px;
+}
+.appearance-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+}
+.appearance-slider > span {
+  display: flex;
+  justify-content: space-between;
+}
+.appearance-slider b {
+  color: var(--matter-text);
+  font-weight: 600;
+}
+.appearance-mark-size {
+  width: 150px;
+}
+
+/* ── Matter: its version and update ── */
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 26px;
+}
+.settings-row-progress {
+  flex: 0 1 160px;
+  min-width: 80px;
+  accent-color: var(--matter-accent);
+}
+.settings-row-note {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+}
+.settings-version {
+  color: var(--matter-text-secondary);
+  font: 13px var(--matter-font);
+}
+/* An update's line in the version's card: a row among its rows. */
+.settings-update-row {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--matter-border-subtle);
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+}
+/* Where the update stands, its progress or its own button beside it; Check
+   for updates keeps the row's end. */
+.settings-update-line {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ── Agent ── */
+.settings-engine-standing {
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+/* An engine's row reads down its start: whose account, then which program,
+   each on one line. The program line gives way first, cut in its middle
+   ("0.169.0 · ~/.npm-glo…/bin/codex"), whole in its title; a failure wraps. */
+.settings-engine-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* `pre`, not `nowrap`: its two parts are flex items, which drop a space at
+   their edge, and a cut at a space read "macOSand Linux". */
+.settings-engine-program {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  color: var(--matter-text-faint);
+  white-space: pre;
+}
+.settings-engine-program-line {
+  display: flex;
+  min-width: 0;
+}
+.settings-engine-program-line > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.settings-engine-program-line > :last-child {
+  flex: none;
+}
+/* What is said of the program follows the line whole, or wraps by words onto
+   a line of its own: never cut mid-word. */
+.settings-engine-program-after {
+  min-width: 0;
+  white-space: pre-wrap;
+}
+/* What failed is a sentence to read whole: it wraps, never cut. */
+.settings-engine-program[data-problem] {
+  color: var(--matter-danger);
+  white-space: normal;
+}
+.settings-engine-program[data-problem] .settings-engine-program-line > :first-child {
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+/* Every engine keeps the same header, account and status rows. The status
+   uses the full width even when the controls fill a narrow header. */
+.matter-setting:has(.settings-engine-line) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 0;
+  border-top: 1px solid transparent;
+}
+.matter-setting + .matter-setting:has(.settings-engine-line) {
+  border-top-color: var(--matter-border-subtle);
+}
+.matter-setting:has(.settings-engine-line) > .matter-setting-label {
+  display: contents;
+}
+.matter-setting:has(.settings-engine-line) .matter-setting-name {
+  grid-column: 1;
+  grid-row: 1;
+  min-height: 28px;
+  white-space: nowrap;
+}
+.matter-setting:has(.settings-engine-line) .matter-setting-description {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+}
+.matter-setting:has(.settings-engine-line) > .matter-setting-control {
+  grid-column: 2;
+  grid-row: 1;
+  flex-wrap: nowrap;
+}
+/* What holds for every engine, said once over their rows. */
+.settings-engine-unread {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+}
+.settings-engine-unread > p {
+  flex: 1 1 12rem;
+  margin: 0;
+}
+.settings-engine-unread-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+.settings-engine-account {
+  max-width: min(12rem, 40cqi);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+}
+
+.settings-content :is(.matter-button, .matter-menu-button)[data-size="sm"] {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+/* A model's menu on the Agent page holds one width whatever models have
+   arrived, so the page doesn't move when they do, and never more than its row. */
+.settings-fallback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 276px;
+  max-width: 100%;
+}
+/* Under its words (Quick answers), its menus start where the words do. */
+.matter-setting[data-stacked] .settings-fallback {
+  justify-content: flex-start;
+}
+.settings-fallback > .matter-field {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+/* What a card's rows share, said once above them. */
+.settings-card-line {
+  margin: 0;
+  padding: 10px 14px 0;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+}
+/* Adding an agent is the last row of its list. */
+/* Add an agent sits under the list it adds to, its words in line with the rows'. */
+.settings-add-agent {
+  align-self: flex-start;
+  justify-self: start;
+  margin: -6px 0 0 6px;
+}
+
+/* Its two lines are kept while empty, so the list stays put as it comes and
+   goes: the instruction while recording wraps to two in a narrow window. */
+/* Where a row's thing stands, beside its action: "On this computer". */
+.settings-state {
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+}
+/* Keys that can't be changed, as a shortcut's button shows them. */
+.shortcut-keys {
+  padding: 3px 8px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+}
+.shortcut-twice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+}
+/* A command without keys: its button reads "None", quietly, until pointed at. */
+.matter-button.shortcut-unset[data-variant="ghost"] {
+  border-color: transparent;
+  color: var(--matter-text-faint);
+}
+.shortcuts-status {
+  margin: 0;
+  padding-inline: 14px;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+}
+/* Saying nothing, it takes no room; it stays, so what it says next is heard. */
+.shortcuts-status:empty {
+  margin-top: -8px;
+}
+.shortcuts-taken {
+  color: var(--matter-warn);
+}
+.shortcuts-taken .matter-button {
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+/* The person’s answers are ordinary settings fields. */
+.you-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.you-read {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.5 var(--matter-font);
+}
+.you-page .matter-field {
+  width: 240px;
+}
+
+/* Form and menu labels inside Settings use the same text face as its rows. */
+.settings-content :is(.matter-field-label, .matter-menu-group) {
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.settings-content .quark-log-level {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.quark-setting-multiline {
+  field-sizing: content;
+  min-height: calc(1lh + 18px);
+  max-height: calc(8lh + 18px);
+  overflow-y: auto;
+  line-height: 1.5;
+}
+
+/* ━━ About ━━ */
+.about-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+}
+.about-identity-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.about-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--matter-text-strong);
+}
+.about-name {
+  color: var(--matter-text-strong);
+  font: 600 15px / 1.3 var(--matter-font);
+}
+.about-alpha-promise {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.5 var(--matter-font);
+}
+.about-update-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.about-update-note-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+/* Quiet clickable rows for links and sub-views (replaces a column of framed buttons). */
+.about-link-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--matter-text);
+  font: 13px / 1.35 var(--matter-font);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.about-link-row:hover:not(:disabled) {
+  background: var(--matter-hover);
+}
+.about-link-row:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--matter-accent);
+}
+.about-link-row:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.about-link-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.about-link-title {
+  color: var(--matter-text);
+  font: 500 13px / 1.35 var(--matter-font);
+}
+.about-link-desc {
+  color: var(--matter-text-secondary);
+  font: 12px / 1.4 var(--matter-font);
+}
+.about-link-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--matter-text-faint);
+}
+.about-link-row:hover:not(:disabled) .about-link-icon {
+  color: var(--matter-text-secondary);
+}
+
+/* Terminal commands card: command name + plain status first, path quiet underneath. */
+.about-command-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  min-width: 0;
+}
+.about-command-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  min-width: 0;
+}
+.about-command-name {
+  color: var(--matter-text-strong);
+  font: 500 13px / 1.35 var(--matter-font-mono);
+}
+.about-command-status {
+  color: var(--matter-text-secondary);
+  font: 12.5px / 1.35 var(--matter-font);
+}
+.about-command-status[data-status="notOnPath"],
+.about-command-status[data-status="shadowed"] {
+  color: var(--matter-warn);
+  font-weight: 500;
+}
+.about-command-path {
+  color: var(--matter-text-faint);
+  font: 11.5px / 1.45 var(--matter-font-mono);
+  overflow-wrap: anywhere;
+}
+.about-identity + .matter-setting,
+.settings-held + .about-link-row,
+.about-link-row + .about-link-row,
+.about-command-row + .about-command-row,
+.about-identity + .settings-held > .matter-setting {
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.about-inline-code {
+  font: 11.5px / 1.4 var(--matter-font-mono);
+  overflow-wrap: anywhere;
+}
+.about-card-note {
+  margin: 0;
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--matter-border-subtle);
+  color: var(--matter-text-secondary);
+  font: 12px / 1.5 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.about-remedy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.about-remedy > .matter-button[data-variant="link"] {
+  padding-inline: 0;
+}
+.about-state-row {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 10px 14px;
+}
+.about-error-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+/* Privacy card: one lead sentence, one disclosure bar, grouped host list inside. */
+.about-privacy-lead {
+  margin: 0;
+  padding: 12px 14px;
+  color: var(--matter-text);
+  font: 12.5px / 1.5 var(--matter-font);
+}
+.about-disclosure {
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.about-disclosure-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding-inline-end: 10px;
+}
+.about-disclosure-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font: 500 12.5px / 1.3 var(--matter-font);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.about-disclosure-toggle:hover {
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+.about-disclosure-toggle:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--matter-accent);
+}
+.about-privacy-link {
+  flex: none;
+  gap: 4px;
+}
+.about-inline-icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.about-chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--matter-text-faint);
+  transition: transform var(--matter-motion-quick) var(--matter-ease-out);
+}
+.about-disclosure-toggle[aria-expanded="true"] > .about-chevron,
+.about-licence-trigger[aria-expanded="true"] > .about-chevron {
+  transform: rotate(90deg);
+}
+.about-disclosure-body {
+  padding: 4px 14px 14px;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.about-when-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.about-when-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.about-when-heading {
+  margin: 0;
+  color: var(--matter-text-strong);
+  font: 600 12px / 1.4 var(--matter-font);
+}
+.about-when-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 16px;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.5 var(--matter-font);
+}
+.about-host-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-inline-start: 6px;
+  vertical-align: baseline;
+}
+.about-host-tag {
+  padding: 0 5px;
+  border-radius: var(--matter-radius-small);
+  background: color-mix(in srgb, var(--matter-text) 6%, transparent);
+  color: var(--matter-text-faint);
+  font: 11px / 1.45 var(--matter-font-mono);
+  overflow-wrap: anywhere;
+}
+.about-site-note {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--matter-border-subtle);
+  color: var(--matter-text-faint);
+  font: 11.5px / 1.5 var(--matter-font);
+}
+
+/* Open-source licences sub-view. */
+.about-licences-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.about-licences-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.about-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  padding: 2px 6px 2px 2px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font: 500 12.5px / 1.3 var(--matter-font);
+  cursor: pointer;
+}
+.about-back-link:hover {
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+.about-back-link:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.about-back-icon {
+  width: 14px;
+  height: 14px;
+}
+.about-licences-heading {
+  margin: 0;
+  color: var(--matter-text-strong);
+  font: 600 15px / 1.3 var(--matter-font);
+}
+.about-licence-count {
+  padding-inline-end: 14px;
+  color: var(--matter-text-faint);
+  font: 12px / 1.3 var(--matter-font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.about-licence-search {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--matter-border-subtle);
+}
+.about-licence-row + .about-licence-row {
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.about-licence-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--matter-text);
+  font: 13px / 1.35 var(--matter-font);
+  text-align: left;
+  cursor: pointer;
+}
+.about-licence-trigger:hover {
+  background: var(--matter-hover);
+}
+.about-licence-trigger:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--matter-accent);
+}
+.about-pkg-title {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.about-pkg-name {
+  color: var(--matter-text-strong);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.about-pkg-version {
+  color: var(--matter-text-faint);
+  font: 11.5px / 1.3 var(--matter-font-mono);
+}
+.about-pkg-licence {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.3 var(--matter-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@container settings-rows (width < 22rem) {
+  .about-licence-trigger {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .about-pkg-licence {
+    flex: 0 0 100%;
+    max-width: none;
+    padding-inline-start: 22px;
+    white-space: normal;
+  }
+}
+.about-licence-panel {
+  padding: 4px 14px 14px 36px;
+  min-width: 0;
+}
+@container settings-rows (width < 22rem) {
+  .about-licence-panel {
+    padding-inline-start: 14px;
+  }
+}
+.about-licence-source {
+  margin-bottom: 6px;
+}
+.about-licence-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+/* Keeps the licence's own line breaks and wraps a line too long for the
+ * pane, a URL included, so a narrow pane never scrolls sideways. */
+.about-licence-text {
+  width: 100%;
+  margin: 0;
+  padding-bottom: 2px;
+  color: var(--matter-text-secondary);
+  font: 11.5px / 1.5 var(--matter-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.about-licence-text[data-clamped="true"] {
+  max-height: 280px;
+  overflow-y: hidden;
+  mask-image: linear-gradient(to bottom, #000 78%, transparent 100%);
+}
+.about-show-all {
+  padding-inline: 0;
+}

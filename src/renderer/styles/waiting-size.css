@@ -1,0 +1,14 @@
+/* The waiting line's size, one rule for the page's start line (index.html's
+   head, which the build gives this file to before Matter's styles load) and
+   Matter's waiting line (`WaitingLine`, a list's loading tone): the desktop's
+   11 px, and 13 px where the page is compact, as a phone's is (`isCompact`,
+   window-layout.ts: two windows' least widths don't fit across, or it is
+   short under a finger; a test holds the two to one another). */
+:root {
+  --matter-waiting-size: 11px;
+}
+@media (max-width: 671.98px), (pointer: coarse) and (max-height: 599.98px) {
+  :root {
+    --matter-waiting-size: 13px;
+  }
+}

@@ -1,0 +1,176 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.6/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!.claude",
+      "!**/dist",
+      "!**/.matter-build",
+      "!node_modules",
+      "!artifacts",
+      "!release",
+      "!src/renderer/canvas.css",
+      "!output",
+      "!.superpowers",
+      "!templates/quark-repository",
+      "!tests/fixtures/home-format-*",
+      "!tests/fixtures/restore-snapshot-v1",
+      "!tests/fixtures/frozen-package/package",
+      "!**/*.svg",
+      "!phone/**/bridge.js"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double"
+    }
+  },
+  "markdown": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "domains": { "react": "recommended" },
+    "rules": {
+      "preset": "recommended",
+      "a11y": {
+        "noLabelWithoutControl": {
+          "level": "error",
+          "options": {
+            "inputComponents": [
+              "RenameField",
+              "TextField",
+              "TextAreaField",
+              "RangeField",
+              "SearchField",
+              "MenuField",
+              "Switch"
+            ]
+          }
+        }
+      },
+      "correctness": {
+        "useExhaustiveDependencies": {
+          "level": "on",
+          "options": {
+            "reportUnnecessaryDependencies": false
+          }
+        }
+      },
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "effect": "Import Effect by module, never from its barrel: import * as Schema from \"effect/Schema\". The barrel is 315 KB where a module is tens, and the shell shares Effect with windows by module."
+            }
+          }
+        }
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["tests/**"],
+      "linter": { "rules": { "correctness": { "noComponentHookFactories": "off" } } }
+    },
+    {
+      "includes": ["site/**/*.astro"],
+      "linter": {
+        "rules": {
+          "correctness": { "noUnusedImports": "off", "noUnusedVariables": "off" }
+        }
+      }
+    },
+    {
+      "includes": ["src/**"],
+      "plugins": ["./src/shell/no-blocking-box.js.grit"]
+    },
+    {
+      "includes": ["src/ui/**", "templates/*/ui/**", "templates/examples/*/ui/**"],
+      "plugins": ["./src/sdk/lint/no-color-literals.js.grit"]
+    },
+    {
+      "includes": ["src/renderer/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "effect": "Import Effect by module, never from its barrel: import * as Schema from \"effect/Schema\". The barrel is 315 KB where a module is tens, and the shell shares Effect with windows by module."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "**/ui/**",
+                      "!@matter/ui/host",
+                      "!**/ui/QuarkIcon.tsx",
+                      "!**/ui/icons.tsx",
+                      "!**/ui/focus-back.ts",
+                      "!**/ui/tab-stops.ts",
+                      "!**/ui/conversation/marks.tsx",
+                      "!**/ui/conversation/options-codes.ts",
+                      "!**/ui/waiting.tsx",
+                      "!**/ui/shown-wait.ts",
+                      "!**/ui/copy.ts",
+                      "!**/ui/conversation/flow.ts",
+                      "!**/ui/conversation/tool-steps.ts",
+                      "!**/ui/conversation/asked-what.ts",
+                      "!**/ui/conversation/unknown-outcome.ts",
+                      "!**/ui/conversation/window-store.ts",
+                      "!**/ui/conversation/QuestionForm.tsx",
+                      "!**/ui/conversation/ConfirmationForm.tsx",
+                      "!**/ui/conversation/Diff.tsx",
+                      "!**/ui/conversation/ApprovalOptions.tsx",
+                      "!**/ui/conversation/ApprovalCard.tsx",
+                      "!**/ui/conversation/draft-attachments.tsx",
+                      "!**/ui/conversation/Transcript.tsx",
+                      "!**/ui/conversation/Switches.tsx",
+                      "!**/ui/conversation/message-draft.ts",
+                      "!**/ui/conversation/branches.ts",
+                      "!**/ui/on-screen.ts",
+                      "!**/ui/gluons/host.ts"
+                    ],
+                    "message": "Matter's window takes src/ui through @matter/ui: the shell's bundle keeps @matter/ui as the one module every quark window shares, and a path import makes a second copy whose contexts and stores aren't the shared ones. A file with no state and no context of its own, or a pure helper by name, may be listed in biome.json."
+                  },
+                  {
+                    "group": ["**/ui/conversation/Transcript.tsx"],
+                    "importNamePattern": "(KIND_GLYPH)",
+                    "invertImportNamePattern": true,
+                    "message": "Matter's window takes src/ui through @matter/ui: the shell's bundle keeps @matter/ui as the one module every quark window shares, and a path import makes a second copy whose contexts and stores aren't the shared ones. A file with no state and no context of its own, or a pure helper by name, may be listed in biome.json."
+                  },
+                  {
+                    "group": ["**/ui/conversation/Switches.tsx"],
+                    "importNamePattern": "(ChoiceFeedback|useChoice|switchesNeedPerson|AccessSwitch)",
+                    "invertImportNamePattern": true,
+                    "message": "Matter's window takes src/ui through @matter/ui: the shell's bundle keeps @matter/ui as the one module every quark window shares, and a path import makes a second copy whose contexts and stores aren't the shared ones. A file with no state and no context of its own, or a pure helper by name, may be listed in biome.json."
+                  },
+                  {
+                    "group": ["**/ui/gluons/host.ts"],
+                    "importNamePattern": "(GluonHost|GluonQuark|GluonShowing|GluonFound)",
+                    "invertImportNamePattern": true,
+                    "message": "Matter's window takes src/ui through @matter/ui: the shell's bundle keeps @matter/ui as the one module every quark window shares, and a path import makes a second copy whose contexts and stores aren't the shared ones. A file with no state and no context of its own, or a pure helper by name, may be listed in biome.json."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

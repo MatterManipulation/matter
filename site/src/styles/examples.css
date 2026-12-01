@@ -1,0 +1,55 @@
+@import "./examples/shop.css";
+@import "./examples/invoices.css";
+@import "./examples/dinners.css";
+@import "./examples/bookings.css";
+@import "./examples/reviews.css";
+@import "./examples/photos.css";
+@import "./examples/scenes.css";
+
+/* ── The landing's example quarks: what each request built, drawn as its
+   window would be, in the theme's own roles ── */
+.ex {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 16px 18px;
+  color: var(--matter-text);
+  font-size: 14.5px;
+}
+/* Lowest specificity, so each list's own spacing wins. */
+:where(.ex) ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ex-label {
+  margin: 4px 4px 4px;
+  color: var(--matter-text-faint);
+  font: 600 11px var(--matter-font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.ex-title {
+  color: var(--matter-text-strong);
+  font: 600 16px var(--matter-font-display);
+}
+.ex-quiet {
+  color: var(--matter-text-faint);
+}
+.ex-mono {
+  font-family: var(--matter-font-mono);
+  font-size: 12.5px;
+}
+/* Rows in a list part with a hairline. */
+:where(.ex-rows > li + li) {
+  border-top: 1px solid var(--matter-border-subtle);
+}
+
+@media (max-width: 560px) {
+  .ex {
+    padding: 14px;
+    font-size: 14px;
+  }
+}

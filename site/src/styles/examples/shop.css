@@ -1,0 +1,99 @@
+/* Shop: each product against its reorder level, and Friday's order by supplier. */
+.shop-head,
+.shop-order {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+.shop-products {
+  margin: 8px 0 16px;
+}
+.shop-products li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) 88px auto;
+  gap: 14px;
+  align-items: center;
+  padding: 7px 4px;
+  font-size: 14px;
+}
+.shop-product,
+.shop-supplier {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-product .ex-quiet,
+.shop-supplier {
+  font-size: 12.5px;
+}
+.shop-name {
+  color: var(--matter-text-strong);
+}
+/* The bar's middle is the reorder level: under it, the product goes on the order. */
+.shop-level {
+  position: relative;
+  height: 6px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--matter-text) 9%, transparent);
+}
+.shop-level > span:first-child {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--matter-ok);
+}
+.shop-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 50%;
+  width: 1px;
+  background: var(--matter-text-faint);
+}
+.shop-left {
+  font-size: 13.5px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.shop-products [data-low] .shop-level > span:first-child {
+  background: var(--matter-warn);
+}
+.shop-products [data-low] .shop-left {
+  color: var(--matter-warn);
+}
+.shop-suppliers {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 0 4px;
+  font-size: 13.5px;
+}
+.shop-suppliers li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 14px;
+}
+.shop-from {
+  color: var(--matter-text-secondary);
+}
+.shop-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+
+@media (max-width: 560px) {
+  .shop-products li {
+    grid-template-columns: minmax(0, 1fr) 56px auto;
+    gap: 10px;
+  }
+  .shop-supplier {
+    display: none;
+  }
+  .shop-suppliers li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}

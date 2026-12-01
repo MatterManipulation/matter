@@ -1,0 +1,107 @@
+/* Bookings: the days ahead, each appointment with its reminder: texted, when
+   it goes, or why it can't. */
+.ex-bookings .bookings-day {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 12px;
+  padding: 6px 0;
+}
+.ex-bookings .bookings-day + .bookings-day {
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.ex-bookings .bookings-date {
+  margin: 0;
+  padding: 9px 4px 0;
+  color: var(--matter-text-faint);
+  font: 600 12.5px var(--matter-font);
+}
+.ex-bookings [data-next] .bookings-date {
+  color: var(--matter-accent);
+}
+.ex-bookings .bookings-appointment {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) 196px;
+  gap: 12px;
+  align-items: center;
+  padding: 5px 4px;
+}
+.ex-bookings .bookings-time {
+  align-self: start;
+  padding-top: 1px;
+  color: var(--matter-text-strong);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.ex-bookings .bookings-who {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.3;
+}
+.ex-bookings .bookings-client {
+  overflow: hidden;
+  color: var(--matter-text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ex-bookings .bookings-service {
+  overflow: hidden;
+  color: var(--matter-text-faint);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ex-bookings .bookings-reminder {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--matter-text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ex-bookings .bookings-reminder[data-state="missing"] {
+  color: var(--matter-text-strong);
+}
+.ex-bookings .bookings-reminder .matter-button {
+  margin-left: 3px;
+}
+/* What hasn't gone yet: a ring where a sent one has its dot. */
+.ex-bookings .bookings-ring {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--matter-text-faint);
+  border-radius: 50%;
+}
+
+@media (max-width: 560px) {
+  .ex-bookings .bookings-day {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 2px 0;
+  }
+  .ex-bookings .bookings-date {
+    padding: 6px 4px 0;
+  }
+  /* The reminder under the client, in the service's place. */
+  .ex-bookings .bookings-appointment {
+    grid-template-columns: 46px minmax(0, 1fr);
+    grid-template-areas: "time who" "time reminder";
+    row-gap: 2px;
+    padding: 3px 4px;
+  }
+  .ex-bookings .bookings-time {
+    grid-area: time;
+  }
+  .ex-bookings .bookings-who {
+    grid-area: who;
+  }
+  .ex-bookings .bookings-reminder {
+    grid-area: reminder;
+    font-size: 12.5px;
+  }
+  .ex-bookings .bookings-service {
+    display: none;
+  }
+}

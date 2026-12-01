@@ -1,0 +1,297 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { type ReactNode, useEffect } from "react";
+import type { Appearance } from "../sdk/appearance.ts";
+import type { DesktopBridge, ShownConversation } from "../sdk/desktop.ts";
+import { IPC_FAILURE } from "../sdk/ipc-failure.ts";
+import { preference } from "../sdk/preferences.ts";
+import { downLine } from "../sdk/quark-standing.ts";
+import { downloadPage, MATTER_SITE } from "../updates/site.ts";
+import { AgentSettings } from "./AgentSettings.tsx";
+import { AllowedActionsPage, quarkActions } from "./AllowedActions.tsx";
+import { AppearancePanel } from "./AppearancePanel.tsx";
+import { AwayWindow, NoComputerWindow } from "./AwayWindow.tsx";
+import type { BackgroundCatalogue } from "./backgrounds.tsx";
+import { aboutOf, updatesOf } from "./bridges.ts";
+import { commandKey } from "./command-key.ts";
+import { type Connection, connectionOf, NO_PLACED_STATE } from "./connections.ts";
+import { DictationSettings } from "./dictation/DictationSettings.tsx";
+import { OVERVIEW_TAB, toastError } from "./QuarkPage.tsx";
+import { QuarksPanel } from "./QuarksPanel.tsx";
+import { useSeenQuark } from "./SeenQuarks.tsx";
+import { SettingsView } from "./SettingsView.tsx";
+import { AboutSettings } from "./settings/AboutSettings.tsx";
+import { ChatSettings } from "./settings/ChatSettings.tsx";
+import { ConnectionsPage } from "./settings/connections/ConnectionsPage.tsx";
+import { GeneralSettings } from "./settings/GeneralSettings.tsx";
+import { SchedulesSettings } from "./settings/SchedulesSettings.tsx";
+import { SettingsPart } from "./settings/Setting.tsx";
+import { ShortcutsSettings } from "./settings/ShortcutsSettings.tsx";
+import { NOWHERE } from "./shell/connection.tsx";
+import { dictationAtom, updatesAtom } from "./shell/facts.ts";
+import { shownStateAtom } from "./shell/matter-state.ts";
+import { personAtom } from "./shell/person.ts";
+import { viewPreferencesAtom } from "./shell/preferences.ts";
+import { connectionsAtom, deviceAtom } from "./shell/registry.tsx";
+import {
+  type OpensOn,
+  openSettingsAtom,
+  SHOWN_NOW,
+  settingsChosenAtom,
+  settingsComputerAtom,
+  settingsTargetAtom,
+} from "./shell/settings.ts";
+import { playSound } from "./sounds.ts";
+import { YouSettings } from "./YouSettings.tsx";
+
+/** What a computer's act refuses while Settings has no computer. */
+const NOT_CONNECTED = { [IPC_FAILURE]: true, message: "No computer is connected." } as const;
+
+/** What Settings takes from Matter's page: what the page holds itself. */
+interface SettingsProps {
+  /** Settings' window is on screen. */
+  shown: boolean;
+  appearance: Appearance;
+  changeAppearance(next: Appearance, live?: boolean): void;
+  /** Paints a look without saving it, as Appearance's menus show their
+   * choices; null paints the saved one again. */
+  previewAppearance(next: Appearance | null): void;
+  backgrounds: BackgroundCatalogue;
+  /** Plays its computer's first open again: none on a device with no
+   * computer of its own, which has no first open. */
+  replayOnboarding?: (() => void) | undefined;
+  /** Asks Matter's conversation on the computer asked to fix `problem`. */
+  askToFix(problem: string, on: OpensOn): void;
+  /** Opens Matter's conversation on the computer asked, `draft` in its box. */
+  askMatter(on: OpensOn, draft?: string): void;
+  /** Matter's update: whether it is being taken, and how to take it. */
+  /** With no `apply` in a page on another device. */
+  updating: { applying: boolean; apply?: () => void; download(): void };
+  /** Opens a conversation on `computer`, as a schedule's row does. */
+  showConversation(conversation: ShownConversation, computer: string): void;
+}
+
+/**
+ * Matter's Settings window, at one computer (`settingsComputerAtom`): the
+ * one it fell to is kept as chosen, so no page changes computer under the
+ * person. Its pages, sheets and forms are that computer's, made anew when
+ * another is chosen: nothing typed for one computer reaches another. They
+ * are drawn in that computer's scope (`scope`) while the page holds it.
+ */
+export function SettingsWindow({
+  scope,
+  ...props
+}: SettingsProps & {
+  /** What a computer's parts are drawn in: its connection reaches them. */
+  scope(connection: Connection, part: ReactNode): ReactNode;
+}) {
+  const on = useAtomValue(settingsComputerAtom);
+  const chosen = useAtomValue(settingsChosenAtom);
+  const choose = useAtomSet(settingsChosenAtom);
+  useEffect(() => {
+    if (on !== null && on !== chosen) choose(on);
+  }, [on, chosen, choose]);
+  const held = useAtomValue(connectionsAtom);
+  const connection = (on === null ? undefined : connectionOf(held, on)) ?? null;
+  const pages = (
+    <SettingsPages key={on ?? NOWHERE} computer={on} connection={connection} {...props} />
+  );
+  return connection ? scope(connection, pages) : pages;
+}
+
+/**
+ * Settings' pages, each reading what it shows from the page's atoms. The
+ * device's (`DEVICE_PAGES`) are drawn from the device; every other is one
+ * computer's (`computer`), drawn through its connection, and says where that
+ * computer stands, with what to check, while the page doesn't hold it.
+ */
+function SettingsPages({
+  computer: on,
+  connection,
+  shown,
+  appearance,
+  changeAppearance,
+  previewAppearance,
+  backgrounds,
+  replayOnboarding,
+  askToFix,
+  askMatter,
+  updating,
+  showConversation,
+}: SettingsProps & {
+  /** The computer whose pages these are, by its ID: none with none to draw them for. */
+  computer: string | null;
+  /** Its connection, its facts and acts go through: none while it is away. */
+  connection: Connection | null;
+}) {
+  const device = useAtomValue(deviceAtom);
+  const computer = on ?? NOWHERE;
+  const person = useAtomValue(personAtom(computer));
+  const here = useAtomValue(connectionsAtom).here;
+  /** Whether these are the page's own computer's pages, which alone take its update. */
+  const own = here === connection;
+  // Appearance is the device's: on a computer, its own quarks bring its themes.
+  const hereState = AsyncResult.getOrElse(
+    useAtomValue(shownStateAtom(here?.computer.id ?? NOWHERE)),
+    () => null,
+  );
+  // What its pages ask of Matter, and the pages they open, are the computer's they are for.
+  const at: OpensOn = on === null ? SHOWN_NOW : { computer: on };
+  const askOn = (draft?: string) => askMatter(at, draft);
+  const read = AsyncResult.getOrElse(useAtomValue(shownStateAtom(computer)), () => null);
+  const dictation = useAtomValue(dictationAtom);
+  const view = useAtomValue(viewPreferencesAtom);
+  const matterUpdates = useAtomValue(updatesAtom(computer));
+  const settingsTarget = useAtomValue(settingsTargetAtom);
+  useSeenQuark("quark" in settingsTarget ? settingsTarget.quark : undefined);
+  const navigateSettings = useAtomSet(settingsTargetAtom);
+  const showSettings = useAtomSet(openSettingsAtom);
+  // A computer's state is a moment away: Settings waits for it.
+  const state = connection ? read : NO_PLACED_STATE;
+  if (!state || !device) return null;
+  const bridge = connection?.matter;
+  const agentBridge = connection?.agent;
+  /** In place of a page of the computer's while the page doesn't hold it:
+   * where it stands and what to check, or that none is connected. */
+  const away = on === null ? <NoComputerWindow /> : <AwayWindow computer={on} />;
+  /** A page of the computer's: drawn while Settings holds its connection. */
+  const ofComputer = (page: (bridge: DesktopBridge) => ReactNode) => (bridge ? page(bridge) : away);
+  const quarks = state.quarks.filter((quark) => quark.enabled);
+  const showQuark = (quarkId: string, tab?: string, row?: string) =>
+    showSettings({ target: { quark: quarkId, tab, row }, on: at });
+  const openExternal = (url: string) => void device.openExternal(url);
+  /** The allowed actions, which only Matter's window changes, for the person. */
+  const setSeeWindows = (on: boolean) => void bridge?.windows.setSeeWindows(on).catch(toastError);
+  // A refusal is said in its row, or in a toast once its row is gone (`useAllowedChanges`).
+  const setPermission = async (
+    installation: string,
+    revision: string,
+    permission: string,
+    on: boolean,
+  ) => bridge?.setPermission(installation, revision, permission, on);
+  return (
+    <SettingsView
+      shown={shown}
+      computer={computer}
+      connection={connection}
+      away={away}
+      appearance={appearance}
+      changeAppearance={changeAppearance}
+      onAsk={askOn}
+      onAskToFix={(problem) => askToFix(problem, at)}
+      panels={{
+        general: (
+          <GeneralSettings onSound={() => playSound("finished")}>
+            <SettingsPart id="shortcuts">
+              <ShortcutsSettings
+                command={commandKey(device.platform)}
+                available={view !== undefined}
+                found={
+                  "page" in settingsTarget && settingsTarget.command
+                    ? { key: settingsTarget.command, at: settingsTarget.at ?? 0 }
+                    : undefined
+                }
+              />
+            </SettingsPart>
+          </GeneralSettings>
+        ),
+        chat: <ChatSettings command={commandKey(device.platform)} codes={person.codes} />,
+        schedules: ofComputer(() => (
+          <SchedulesSettings
+            quarks={state.quarks}
+            clock={{ format: preference(view ?? {}, "timeFormat") }}
+            // A schedule's conversation is on the computer that keeps it.
+            onOpen={(conversation) => showConversation(conversation, computer)}
+          />
+        )),
+        you: ofComputer(() => <YouSettings />),
+        appearance: (
+          <AppearancePanel
+            backgrounds={backgrounds}
+            quarks={hereState?.quarks ?? []}
+            // The quarks that bring the device's themes are its own computer's.
+            onOpenQuark={(id) =>
+              showSettings({
+                target: { quark: id, tab: OVERVIEW_TAB },
+                on: here ? { computer: here.computer.id } : SHOWN_NOW,
+              })
+            }
+            onQuarkEnabled={(id, enabled) =>
+              here ? here.matter.quarks.setEnabled(id, enabled) : Promise.reject(NOT_CONNECTED)
+            }
+            onChange={changeAppearance}
+            onPreview={previewAppearance}
+            {...(replayOnboarding ? { onReplay: replayOnboarding } : {})}
+          />
+        ),
+        agent: ofComputer((bridge) => (
+          <AgentSettings openExternal={openExternal} connectCommands={bridge.connectCommands} />
+        )),
+        dictation: ofComputer((bridge) => (
+          <DictationSettings
+            bridge={bridge.dictation}
+            state={dictation}
+            platform={device.platform}
+          />
+        )),
+        connections: (
+          <ConnectionsPage
+            roster={device.computers}
+            at={{ computer: on, devices: bridge?.devices, away }}
+            openExternal={openExternal}
+            onAsk={askOn}
+          />
+        ),
+        allowed: ofComputer(() => (
+          <AllowedActionsPage
+            seeWindows={state.permissions.seeWindows}
+            onSeeWindows={setSeeWindows}
+            {...(agentBridge ? { apps: agentBridge.apps } : {})}
+            quarks={quarkActions(state.quarks, state.permissions.installations)}
+            onPermission={setPermission}
+            onOpenQuark={showQuark}
+            onQuarks={() => navigateSettings({ page: "quarks" })}
+          />
+        )),
+        quarks: ofComputer((bridge) => (
+          <QuarksPanel
+            quarks={bridge.quarks}
+            openable={state.quarks.map((quark) => quark.manifest.id)}
+            down={Object.fromEntries(
+              quarks.flatMap((quark) => {
+                const line = downLine(quark);
+                return line ? [[quark.manifest.id, line]] : [];
+              }),
+            )}
+            onOpen={showQuark}
+            onAsk={askOn}
+            openExternal={openExternal}
+            reviewUpdates={"page" in settingsTarget ? settingsTarget.updates : undefined}
+            onReviewingUpdates={() => navigateSettings({ page: "quarks" })}
+          />
+        )),
+        about: ofComputer((matter) => (
+          <AboutSettings
+            updates={matterUpdates}
+            applying={updating.applying}
+            onCheck={() =>
+              updatesOf(matter)
+                .check()
+                .catch((cause) => void toastError(cause))
+            }
+            // Taking an update restarts Matter: only its own window does.
+            {...(updating.apply && own ? { onApply: updating.apply } : {})}
+            // Another computer's download page opens here, as any link does.
+            onDownload={own ? updating.download : () => openExternal(downloadPage(MATTER_SITE))}
+            about={aboutOf(matter)}
+            inApp={device.inApp}
+            own={own}
+            computerName={connection?.computer.name}
+            openExternal={openExternal}
+            onAsk={askOn}
+          />
+        )),
+      }}
+    />
+  );
+}

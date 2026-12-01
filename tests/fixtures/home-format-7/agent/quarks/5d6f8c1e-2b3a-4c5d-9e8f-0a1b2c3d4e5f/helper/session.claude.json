@@ -1,0 +1,10 @@
+{
+  "origin": {
+    "kind": "resume",
+    "session": "quark-session-1"
+  },
+  "choices": {
+    "model": "standard"
+  },
+  "seen": "turn-q1"
+}

@@ -1,0 +1,167 @@
+/* ━━ Action menu: what can be done to a thing, in Matter's own menu ━━
+   (src/ui/action-menu.tsx). A ground a step up from the window, one hairline
+   edge, rows at a control's height and size, quiet words, one lit row. */
+
+/* Its menus, the first and its submenu, side by side in its window's layer. */
+.matter-action-menus {
+  display: contents;
+}
+/* Over a dialog in the same layer (`.matter-modal-backdrop`, 2000): a menu
+   opened from the window's head while its sheet is open, or from inside that
+   sheet, draws over the sheet's dim and takes its own presses. */
+.matter-action-menu {
+  position: fixed;
+  z-index: 2001;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 180px;
+  max-width: 320px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--matter-glass-edge);
+  border-radius: var(--matter-radius-large);
+  /* A step up from the window in every theme: never the window's own colour. */
+  background: color-mix(in srgb, var(--matter-text) 4%, var(--matter-raised));
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
+  color: var(--matter-text);
+  font: 12.5px var(--matter-font);
+  pointer-events: auto;
+  user-select: none;
+  animation: matter-action-in var(--matter-motion-arrive) var(--matter-ease-out);
+}
+.matter-action-menu:focus {
+  outline: none;
+}
+/* It fades in as it unfolds from where it opened; only opacity and a clip
+   move, so where it was measured is where it lands. */
+@keyframes matter-action-in {
+  from {
+    opacity: 0;
+    clip-path: var(--matter-action-unfold, inset(0 0 60% 0 round var(--matter-radius-large)));
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 round var(--matter-radius-large));
+  }
+}
+.matter-action-menu[data-side="above"] {
+  --matter-action-unfold: inset(60% 0 0 0 round var(--matter-radius-large));
+}
+.matter-action-menu[data-side="after"] {
+  --matter-action-unfold: inset(0 60% 0 0 round var(--matter-radius-large));
+}
+.matter-action-menu[data-side="before"] {
+  --matter-action-unfold: inset(0 0 0 60% round var(--matter-radius-large));
+}
+.matter-action-group {
+  display: flex;
+  flex-direction: column;
+}
+/* Between two groups, one hairline. */
+.matter-action-rule {
+  flex: none;
+  height: 0;
+  margin: 4px 6px;
+  border: 0;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+/* A row: its sign, its words, its keys or its chevron. */
+.matter-action {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--matter-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: default;
+}
+/* With a second line, its sign and keys keep to its first. */
+.matter-action:has(.matter-action-detail) {
+  align-items: flex-start;
+  padding-block: 6px;
+}
+.matter-action:has(.matter-action-detail) > :is(.matter-action-sign, .matter-action-keys) {
+  margin-block-start: 1px;
+}
+.matter-action-sign {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--matter-text-faint);
+}
+.matter-action-sign > .matter-icon {
+  width: 14px;
+  height: 14px;
+}
+.matter-action-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.matter-action-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A second line wraps within the menu's width rather than lose its end. */
+.matter-action-detail {
+  max-width: 240px;
+  color: var(--matter-text-faint);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.matter-action-keys {
+  flex: none;
+  margin-inline-start: 12px;
+  color: var(--matter-text-faint);
+  font: 11.5px var(--matter-font);
+}
+.matter-action-chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-inline-end: -2px;
+  color: var(--matter-text-faint);
+}
+/* The one row under the pointer or the keys, and a submenu's row while it is open. */
+.matter-action:is(:focus, [aria-expanded="true"]) {
+  outline: none;
+  background: var(--matter-hover);
+  color: var(--matter-text-strong);
+}
+.matter-action:is(:focus, [aria-expanded="true"]) .matter-action-sign {
+  color: var(--matter-text);
+}
+.matter-action[data-danger],
+.matter-action[data-danger] .matter-action-sign {
+  color: var(--matter-danger);
+}
+.matter-action[data-danger]:focus {
+  background: color-mix(in srgb, var(--matter-danger) 12%, transparent);
+}
+.matter-action[aria-disabled="true"] {
+  color: var(--matter-text-faint);
+}
+.matter-action[aria-disabled="true"] .matter-action-label {
+  opacity: 0.7;
+}
+
+/* A view's lead acts and its "…" (`WindowActions`), where the view puts them. */
+.matter-window-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}

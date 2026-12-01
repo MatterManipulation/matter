@@ -1,0 +1,669 @@
+/* ━━ Floating window ━━
+   aria-current marks the window in front. */
+.floating-window {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  min-width: min(320px, 100vw);
+  max-width: 100vw;
+  min-height: min(240px, 100dvh);
+  max-height: 100dvh;
+  /* Clipped rather than hidden, for the reason given at #root in tokens.css. */
+  overflow: clip;
+  container-type: inline-size;
+  container-name: window-header;
+  transition:
+    background-color var(--matter-motion-quick) var(--matter-ease-out),
+    border-color var(--matter-motion-quick) var(--matter-ease-out),
+    box-shadow var(--matter-motion-quick) var(--matter-ease-out);
+}
+.floating-window[hidden] {
+  display: none;
+}
+/* A window's glass and the layer over its web pages, grouped without a box or
+   a stacking context of its own, so a page stacks between the two. */
+.floating-window-place {
+  display: contents;
+}
+/* What is drawn over the window's web pages: its sheets and resize handles.
+   Only they take the pointer; the rest goes to the page or glass beneath. */
+.floating-window-over {
+  position: fixed;
+  pointer-events: none;
+}
+.floating-window-over[hidden] {
+  display: none;
+}
+/* The window's body: inside its border, under its header. */
+.floating-window-sheets {
+  position: absolute;
+  inset: calc(var(--window-header-height) + 1px) 1px 1px;
+  overflow: clip;
+  border-radius: 0 0 calc(var(--matter-radius-window) - 1px) calc(var(--matter-radius-window) - 1px);
+}
+.floating-window-sheets > *,
+.floating-window-handle {
+  pointer-events: auto;
+}
+/* A window on its way to the tray: its outline, flying into its chip, under
+   the bar it lands in. */
+.window-ghost {
+  position: fixed;
+  z-index: 250;
+  transform-origin: 0 0;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-window) 85%, transparent);
+  box-shadow: var(--matter-shadow-raised);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.floating-window[data-managed] {
+  min-width: 0;
+  min-height: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .floating-window {
+    transition: none;
+  }
+}
+
+/* ── Header ── */
+.floating-window-header {
+  position: relative;
+  border-color: inherit;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  user-select: none;
+}
+/* Native buttons stand apart from the pane's controls and have a square
+   corner behind them. Only an in-row header reaching their end has this. */
+.floating-window[data-system-end] {
+  border-top-right-radius: 0;
+}
+.floating-window[data-system-end] > .floating-window-header::after {
+  content: "";
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  right: var(--window-system-line);
+  width: 0;
+  border-right: 1px solid;
+  border-color: inherit;
+  pointer-events: none;
+}
+.floating-window-titles {
+  flex: 1;
+  align-self: stretch;
+  display: flex;
+  min-width: 0;
+}
+.floating-window-tab {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+.floating-window-drag {
+  flex: 1;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: move;
+}
+.floating-window[data-tiled] .floating-window-drag {
+  cursor: default;
+}
+/* A header in the title row is the window's title bar too, as a browser's
+   tab bar is: its empty part moves Matter's window and a double-click zooms
+   it. Its title or tab moves this window, so it takes only its words' room,
+   and what can be pressed takes the press. */
+.floating-window-header[data-title-row] {
+  -webkit-app-region: drag;
+  /* Clear of what the row holds at its ends (`headerInsets`). */
+  padding-inline-start: max(var(--window-header-start), var(--header-row-start, 0px));
+  padding-inline-end: max(var(--window-header-end), var(--header-row-end, 0px));
+}
+.floating-window-header[data-title-row] :is(button, [role="tab"], input) {
+  -webkit-app-region: no-drag;
+}
+.floating-window-header[data-title-row] .floating-window-drag {
+  flex: 0 1 auto;
+}
+.floating-window-title {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--matter-text-secondary);
+  font-family: var(--matter-font-display);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* A title's quark stays whole; where it is cut for width, its place gives way. */
+.window-title-quark {
+  flex: none;
+  white-space: pre;
+}
+.window-title-place {
+  min-width: 0;
+  padding-left: 0.2em;
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+/* The computer whose Matter conversation the window shows, where several are
+   connected: the end of its title, quiet, and the one part of it that is a
+   button, opening the computers' menu; the words before it still move the
+   window. */
+.window-title-computer {
+  flex: none;
+  align-self: center;
+  /* Whole while the words before it keep a few letters of the place. */
+  min-width: 0;
+  max-width: calc(100% - 5em);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  padding: 0 4px 0 0;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  outline: none;
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font-family: var(--matter-font-display);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: pre;
+  cursor: pointer;
+}
+.window-title-computer > svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.window-title-computer-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.window-title-computer:hover,
+.window-title-computer[aria-expanded="true"] {
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+.window-title-computer:focus-visible {
+  box-shadow: var(--matter-focus-ring);
+}
+/* With the computer's name or inline away badge after it, the title takes only its words' room. */
+.floating-window-tab:is(:has(> .window-title-computer), :has(> .away-chrome-slot))
+  .floating-window-drag {
+  flex: 0 1 auto;
+}
+/* A quark's window says its computer as words. Where several computers run
+   the quark, the computer and the place tell its windows apart. One
+   rule, in a tab as in a head: what the window is stays whole (its quark),
+   what it shows gives way first (its place), then where it is (its
+   computer's name, ending in an ellipsis). */
+.window-title-on {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+.floating-window-tab:is(:has(> .window-title-computer), :has(.window-title-on))
+  :is(.window-group-tab-label, .floating-window-title) {
+  display: flex;
+}
+.window-title-on {
+  color: var(--matter-text-secondary);
+}
+/* A tab's words that say its computer: the quark at its whole width, then
+   the place and the computer together, from nothing to their whole, so the
+   tab is never narrower than its icon and its quark. Of those two, the place
+   goes first. */
+.floating-window-tab .window-group-tab-label:has(> .window-title-rest) {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: max-content minmax(0, max-content);
+}
+.window-title-rest {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+}
+.window-title-rest > .window-title-place {
+  flex: 0 1000 auto;
+}
+/* Every dot between a title's parts: a little room each side, as the
+   display font sets its spaces tight. */
+.window-title-dot {
+  padding: 0 0.2em;
+}
+/* The room after the quark's dot is the place's, so a quark cut short ends
+   in its ellipsis apart from the place. */
+.window-title-quark > .window-title-dot {
+  padding-right: 0;
+}
+.floating-window[aria-current="true"] .floating-window-title {
+  color: var(--matter-text);
+}
+/* Beside Matter's conversation's computer's button, the words keep their own room. */
+.floating-window-titles:not(.window-group-tabs)
+  .floating-window-tab:has(> .window-title-computer)
+  .floating-window-drag {
+  flex: 0 1000 auto;
+  min-width: min-content;
+}
+/* A window's head alone (never a tab, whose room doesn't depend on being in
+   front) that says its computer: its words reserve their own quark's name, whole, and the place's first letters,
+   and no more (a grid of the quark's own width and the rest's, from 3em to
+   its whole where it has a place). The place gives way first, down to that;
+   then the computer's name. Nothing is cut that has room. */
+.floating-window-titles:not(.window-group-tabs)
+  .floating-window-tab[data-selected]:has(.window-title-on)
+  .floating-window-drag {
+  flex: 0 1 auto;
+  min-width: min-content;
+}
+.floating-window-titles:not(.window-group-tabs)
+  .floating-window-tab[data-selected]
+  :is(.floating-window-title, .window-group-tab-label):has(> .window-title-rest) {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: max-content minmax(0, max-content);
+  min-width: min-content;
+}
+.floating-window-titles:not(.window-group-tabs)
+  .floating-window-tab[data-selected]
+  :is(.floating-window-title, .window-group-tab-label):has(
+    > .window-title-rest > .window-title-place
+  ) {
+  grid-template-columns: max-content minmax(3em, max-content);
+}
+.floating-window-titles:not(.window-group-tabs) .window-title-rest > .window-title-place {
+  min-width: 3em;
+}
+.floating-window-titles:not(.window-group-tabs)
+  .floating-window-tab:has(> .window-title-computer)
+  :is(.floating-window-title, .window-group-tab-label) {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: max-content;
+  min-width: min-content;
+}
+.floating-window-titles .window-title-computer {
+  flex: 0 1 auto;
+  /* Its dot and chevron at least, its menu holding the name whole. */
+  min-width: 2.25em;
+  max-width: none;
+}
+
+/* ── Controls ── */
+.floating-window-control {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--matter-radius-small);
+  outline: none;
+  background: transparent;
+  color: var(--matter-text-secondary);
+  line-height: 1;
+  cursor: pointer;
+}
+/* Off a Mac a window's own buttons lead its header, apart from what follows. */
+.floating-window-own {
+  flex-shrink: 0;
+  display: flex;
+  gap: 2px;
+  margin: 0 10px 0 -6px;
+}
+.floating-window-own + :is(.floating-window-sidebar, .floating-window-back) {
+  margin-left: 0;
+}
+/* The small window's top-left corner is its grip: Close keeps clear of it. */
+.floating-window[data-mini] .floating-window-own {
+  margin-left: 0;
+}
+/* The sidebar's control and the back arrow lead the header, before the title. */
+.floating-window-sidebar,
+.floating-window-back {
+  margin: 0 4px 0 -6px;
+}
+:is(.floating-window-sidebar, .floating-window-back) + .floating-window-back {
+  margin-left: -4px;
+}
+/* The view's own actions sit after the title, apart from the window's. */
+.floating-window-action:last-of-type {
+  margin-right: 6px;
+}
+.floating-window-action-icon {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+}
+.floating-window-action-icon > svg {
+  width: 100%;
+  height: 100%;
+}
+.floating-window-control[aria-pressed="true"] {
+  background: var(--matter-accent-glow);
+  color: var(--matter-accent);
+}
+/* At work, Matter's dots in the glyph's place. */
+.floating-window-action-icon > .matter-working {
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin: 0;
+}
+.floating-window-control:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+.floating-window-control[aria-expanded="true"] {
+  background: var(--matter-accent-glow);
+  color: var(--matter-accent);
+}
+/* After the plain hover, which matches with the same specificity. */
+.floating-window-control--close:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--matter-danger) 12%, transparent);
+  color: var(--matter-danger);
+}
+.floating-window-control:focus-visible {
+  box-shadow: var(--matter-focus-ring);
+}
+.floating-window-drag:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 1px;
+}
+.floating-window-control:is(:disabled, [aria-disabled="true"]) {
+  cursor: default;
+}
+/* Beside a pane's tabs: the room of a control another of its windows holds
+   there, so the tabs stand where they are whichever is in front. */
+.floating-window-control--empty {
+  visibility: hidden;
+}
+
+.floating-window-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-height: 0;
+  overflow: clip;
+}
+
+/* ── Resize handles: edges stop short of the corners, which have their own ── */
+.floating-window-handle {
+  position: absolute;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.floating-window-handle--corner {
+  width: 12px;
+  height: 12px;
+}
+.floating-window-handle--n {
+  inset: 0 12px auto;
+  height: 6px;
+  cursor: ns-resize;
+}
+.floating-window-handle--s {
+  inset: auto 12px 0;
+  height: 6px;
+  cursor: ns-resize;
+}
+.floating-window-handle--w {
+  inset: 12px auto 12px 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+.floating-window-handle--e {
+  inset: 12px 0 12px auto;
+  width: 6px;
+  cursor: ew-resize;
+}
+.floating-window-handle--nw {
+  inset: 0 auto auto 0;
+  cursor: nwse-resize;
+}
+.floating-window-handle--ne {
+  inset: 0 0 auto auto;
+  cursor: nesw-resize;
+}
+.floating-window-handle--sw {
+  inset: auto auto 0 0;
+  cursor: nesw-resize;
+}
+/* The one visible grip: two short diagonal strokes. */
+.floating-window-handle--se {
+  inset: auto 0 0 auto;
+  background-image: linear-gradient(
+    135deg,
+    transparent 0 9px,
+    var(--matter-text-secondary) 9px 10px,
+    transparent 10px 12px,
+    var(--matter-text-secondary) 12px 13px,
+    transparent 13px
+  );
+  opacity: 0.3;
+  cursor: nwse-resize;
+}
+.floating-window[aria-current="true"] + .floating-window-over .floating-window-handle--se {
+  opacity: 0.6;
+}
+/* The small window's grip is its top-left corner, the way it grows, drawn
+   just inside its rounded glass. */
+.floating-window[data-mini] + .floating-window-over .floating-window-handle--nw {
+  background-image: linear-gradient(
+    315deg,
+    transparent 0 5px,
+    var(--matter-text-secondary) 5px 6px,
+    transparent 6px 8px,
+    var(--matter-text-secondary) 8px 9px,
+    transparent 9px
+  );
+  opacity: 0.3;
+}
+.floating-window[data-mini][aria-current="true"]
+  + .floating-window-over
+  .floating-window-handle--nw {
+  opacity: 0.6;
+}
+
+/* An agent records this window: a steady outline, and its title row says so,
+   with Stop, both within the recording itself. */
+.floating-window[data-recording] {
+  outline: 2px solid var(--matter-accent);
+  outline-offset: -1px;
+}
+.floating-window-recording {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  margin: 0 2px 0 8px;
+  color: var(--matter-accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.floating-window-recording::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.floating-window-control.floating-window-recording-stop {
+  width: auto;
+  margin-right: 6px;
+  padding: 0 6px;
+  color: var(--matter-text);
+  font: inherit;
+  font-size: 12px;
+}
+
+/* Beside a pane's tabs it lies over the end of their strip, taking none of
+   its room (nor the gap before it): the tabs stay where they are. When an
+   away status badge is also shown in the header, recording sits in flow so
+   nothing ever overlays tabs or collides with the status badge. */
+.floating-window-recording-over {
+  position: relative;
+  align-self: stretch;
+  width: 0;
+  margin-left: -2px;
+}
+.floating-window-recording-over > div {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  background: var(--matter-solid-window, var(--matter-window));
+}
+.floating-window-header:has(.away-chrome-slot) .floating-window-recording-over {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: auto;
+  margin-left: 0;
+}
+.floating-window-header:has(.away-chrome-slot) .floating-window-recording-over > div {
+  position: static;
+  background: transparent;
+}
+
+/* Narrow desktop header give-way order:
+   1. Other (unselected) tabs truncate first in .window-group-tabs.
+   2. When away + (tabs or recording) <= 660px (or any header <= 480px):
+      recording shrinks to its dot + Stop, and Try now moves into the away popover.
+   3. When away + (tabs or recording) <= 540px (or any header <= 380px):
+      away status badge shrinks to its dot (full words in tooltip & popover,
+      Try now inside popover).
+   4. Active tab title and window controls always stay visible, zero overlap. */
+@container window-header (max-width: 660px) {
+  .floating-window-header:has(.away-chrome-slot):has(.window-group-tabs, .floating-window-recording)
+    .floating-window-recording {
+    gap: 0;
+    margin: 0 2px 0 4px;
+  }
+  .floating-window-header:has(.away-chrome-slot):has(.window-group-tabs, .floating-window-recording)
+    .floating-window-recording-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .floating-window-header:has(.away-chrome-slot):has(.window-group-tabs, .floating-window-recording)
+    .floating-window-recording-stop {
+    margin-right: 2px;
+  }
+  .floating-window-header:has(.away-chrome-slot):has(.window-group-tabs, .floating-window-recording)
+    .away-chrome-try {
+    display: none;
+  }
+  .floating-window-header:has(.away-chrome-slot):has(.window-group-tabs, .floating-window-recording)
+    .away-chrome-popover-actions {
+    display: flex;
+  }
+}
+@container window-header (max-width: 540px) {
+  .floating-window-header:has(.away-chrome-slot):has(.window-group-tabs, .floating-window-recording)
+    .away-chrome-slot {
+    margin-inline-start: 2px;
+  }
+  .floating-window-header:has(.away-chrome-slot):has(.window-group-tabs, .floating-window-recording)
+    .away-chrome-badge {
+    gap: 0;
+    padding: 0 6px;
+  }
+  .floating-window-header:has(.away-chrome-slot):has(.window-group-tabs, .floating-window-recording)
+    :is(.away-chrome-label, .away-chrome-spans-text) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .floating-window-header:has(.away-chrome-slot):has(.window-group-tabs, .floating-window-recording)
+    .away-chrome-help {
+    display: none;
+  }
+}
+@container window-header (max-width: 480px) {
+  .floating-window-header .floating-window-recording {
+    gap: 0;
+    margin: 0 2px 0 4px;
+  }
+  .floating-window-header .floating-window-recording-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .floating-window-header .floating-window-recording-stop {
+    margin-right: 2px;
+  }
+  .floating-window-header .away-chrome-try {
+    display: none;
+  }
+  .floating-window-header .away-chrome-popover-actions {
+    display: flex;
+  }
+}
+@container window-header (max-width: 380px) {
+  .floating-window-header .away-chrome-slot {
+    margin-inline-start: 4px;
+  }
+  .floating-window-header .away-chrome-badge {
+    gap: 0;
+    padding: 0 6px;
+  }
+  .floating-window-header :is(.away-chrome-label, .away-chrome-spans-text) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .floating-window-header .away-chrome-help {
+    display: none;
+  }
+}
+
+/* An agent just took a screenshot of this window. */
+.floating-window[data-flash] {
+  outline: 3px solid var(--matter-accent);
+  outline-offset: -1px;
+  animation: matter-window-flash 0.6s steps(3, end) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .floating-window[data-flash] {
+    animation: none;
+  }
+}

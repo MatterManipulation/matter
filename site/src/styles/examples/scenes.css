@@ -1,0 +1,267 @@
+/* Scenes: the scene in its viewport, models shaded flat by the key light with
+   the saved views' cameras in it, and its objects and views beside it. */
+.ex.ex-scenes {
+  flex-direction: row;
+  gap: 14px;
+}
+.ex-scenes .scenes-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+  background: var(--matter-sunken);
+}
+.ex-scenes .scenes-viewport > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ex-scenes .scenes-tools {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+}
+.ex-scenes .scenes-tools .matter-segmented label {
+  padding: 3px 10px;
+  background: color-mix(in srgb, var(--matter-window) 80%, transparent);
+  font-size: 11.5px;
+}
+
+/* The floor, faded into the distance, and its x and z axes. */
+.ex-scenes .scenes-floor line {
+  stroke: var(--matter-border);
+  stroke-width: 0.8;
+}
+.ex-scenes .scenes-floor [data-axis="x"] {
+  stroke: color-mix(in srgb, var(--matter-hue-5) 70%, transparent);
+}
+.ex-scenes .scenes-floor [data-axis="z"] {
+  stroke: color-mix(in srgb, var(--matter-hue-6) 70%, transparent);
+}
+.ex-scenes linearGradient stop {
+  stop-color: var(--matter-sunken);
+}
+
+/* Each face takes its model's ink, lighter or darker as it faces the light. */
+.ex-scenes .scenes-models polygon {
+  fill: var(--paint);
+  stroke: var(--paint);
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+}
+.ex-scenes .scenes-models [data-selected] {
+  stroke: color-mix(in srgb, var(--matter-accent) 80%, var(--paint));
+  stroke-width: 0.9;
+}
+.ex-scenes [data-shade="lit"] {
+  --paint: color-mix(in srgb, var(--ink) 68%, #fff);
+}
+.ex-scenes [data-shade="mid"] {
+  --paint: var(--ink);
+}
+.ex-scenes [data-shade="dark"] {
+  --paint: color-mix(in srgb, var(--ink) 58%, #000);
+}
+.ex-scenes [data-ink="fabric"] {
+  --ink: var(--matter-hue-1);
+}
+.ex-scenes [data-ink="wood"] {
+  --ink: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--matter-hue-2) 55%, var(--matter-hue-5)) 72%,
+    #000
+  );
+}
+.ex-scenes [data-ink="panel"] {
+  --ink: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--matter-hue-2) 55%, var(--matter-hue-5)) 45%,
+    #000
+  );
+}
+.ex-scenes [data-ink="metal"] {
+  --ink: color-mix(in srgb, color-mix(in srgb, var(--matter-hue-6) 15%, #fff) 55%, #000);
+}
+.ex-scenes [data-ink="shade"] {
+  --ink: color-mix(in srgb, var(--matter-hue-2) 60%, #fff);
+}
+.ex-scenes [data-ink="rug"] {
+  --ink: color-mix(in srgb, var(--matter-hue-5) 42%, var(--matter-sunken));
+}
+.ex-scenes [data-ink="book-1"] {
+  --ink: var(--matter-hue-1);
+}
+.ex-scenes [data-ink="book-2"] {
+  --ink: var(--matter-hue-2);
+}
+.ex-scenes [data-ink="book-3"] {
+  --ink: var(--matter-hue-3);
+}
+.ex-scenes [data-ink="book-4"] {
+  --ink: var(--matter-hue-4);
+}
+.ex-scenes [data-ink="book-5"] {
+  --ink: var(--matter-hue-5);
+}
+.ex-scenes [data-ink="book-6"] {
+  --ink: var(--matter-hue-6);
+}
+
+/* The key light, where it hangs over the floor. */
+.ex-scenes .scenes-light {
+  fill: var(--matter-hue-2);
+  stroke: var(--matter-hue-2);
+  stroke-linecap: round;
+}
+.ex-scenes .scenes-light line {
+  stroke-width: 1.5;
+}
+.ex-scenes .scenes-light .scenes-light-drop {
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.6;
+}
+.ex-scenes .scenes-camera {
+  fill: none;
+  stroke: var(--matter-text-secondary);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+.ex-scenes .scenes-camera .scenes-camera-top {
+  fill: var(--matter-text-secondary);
+}
+.ex-scenes .scenes-handles g {
+  fill: var(--matter-sunken);
+  stroke: var(--matter-sunken);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ex-scenes .scenes-handles [data-axis] {
+  stroke-width: 2;
+}
+.ex-scenes .scenes-handles [data-axis] polygon {
+  stroke-width: 1;
+}
+.ex-scenes .scenes-handles [data-axis="x"] {
+  fill: var(--matter-hue-5);
+  stroke: var(--matter-hue-5);
+}
+.ex-scenes .scenes-handles [data-axis="y"] {
+  fill: var(--matter-hue-3);
+  stroke: var(--matter-hue-3);
+}
+.ex-scenes .scenes-handles [data-axis="z"] {
+  fill: var(--matter-hue-6);
+  stroke: var(--matter-hue-6);
+}
+
+.ex-scenes .scenes-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 188px;
+}
+.ex-scenes .scenes-side .ex-label {
+  margin: 0 6px 4px;
+}
+.ex-scenes .scenes-views ul {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.ex-scenes .scenes-views li {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  align-items: center;
+  padding: 0 6px;
+  font-size: 13.5px;
+}
+.ex-scenes .scenes-views svg {
+  grid-row: span 2;
+  width: 54px;
+  height: 36px;
+  border-radius: 3px;
+  background: var(--matter-sunken);
+}
+.ex-scenes .scenes-view-name {
+  overflow: hidden;
+  align-self: end;
+  color: var(--matter-text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ex-scenes .scenes-views .ex-quiet {
+  align-self: start;
+  font-size: 12px;
+}
+.ex-scenes .scenes-objects {
+  margin-bottom: 14px;
+}
+.ex-scenes .scenes-objects li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: var(--matter-radius-small);
+  font-size: 13.5px;
+}
+.ex-scenes .scenes-objects svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--matter-text-faint);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.ex-scenes .scenes-objects [data-selected] {
+  background: color-mix(in srgb, var(--matter-accent) 14%, transparent);
+  color: var(--matter-text-strong);
+}
+.ex-scenes .scenes-objects [data-selected] svg {
+  stroke: var(--matter-accent);
+}
+.ex-scenes .scenes-side .matter-button {
+  align-self: flex-start;
+  margin: auto 6px 0;
+}
+
+@media (max-width: 560px) {
+  .ex.ex-scenes {
+    flex-direction: column;
+  }
+  .ex-scenes .scenes-viewport {
+    flex: none;
+    height: 262px;
+  }
+  /* The objects are in the viewport to see; the views stand in a row. */
+  .ex-scenes .scenes-objects {
+    display: none;
+  }
+  .ex-scenes .scenes-side {
+    flex: 1;
+    width: auto;
+  }
+  .ex-scenes .scenes-views ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    padding: 0 6px;
+  }
+  .ex-scenes .scenes-views li {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0;
+  }
+  .ex-scenes .scenes-views svg {
+    grid-row: auto;
+    width: 100%;
+    height: auto;
+    margin-bottom: 5px;
+    aspect-ratio: 3 / 2;
+  }
+}

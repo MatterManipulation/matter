@@ -1,0 +1,18 @@
+{
+  "version": "1.2.0",
+  "advertised": {
+    "options": [
+      {
+        "id": "model",
+        "name": "Model",
+        "current": "default",
+        "values": [
+          {
+            "value": "default",
+            "name": "Default"
+          }
+        ]
+      }
+    ]
+  }
+}

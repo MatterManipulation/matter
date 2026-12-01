@@ -1,0 +1,141 @@
+/* SidebarLayout gives Matter and quark windows the same side panels. */
+.matter-sidebar-layout {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--matter-sidebar-width) minmax(0, 1fr) var(--matter-end-panel-space);
+  transition: grid-template-columns var(--matter-motion-arrive) var(--matter-ease-move);
+}
+.matter-sidebar-layout[data-collapsed] {
+  grid-template-columns: 0 minmax(0, 1fr) var(--matter-end-panel-space);
+}
+/* Put away with a rail, it is the rail's own width. */
+.matter-sidebar-layout[data-railed] {
+  grid-template-columns: max-content minmax(0, 1fr) var(--matter-end-panel-space);
+}
+/* Following the pointer, it doesn't ease after it. */
+.matter-sidebar-layout:has(.matter-sidebar-edge[data-resizing]) {
+  transition: none;
+}
+.matter-sidebar {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  /* The sides and the page are one ground, the window's, set apart by one
+     quiet line: the chosen row says where the person is, not a slab. */
+  border-right: 1px solid var(--matter-border-subtle);
+}
+/* A side that takes the focus from the page it covers, as a drawer or a panel
+   over it, is no control: it draws no ring, as a held body doesn't. */
+.matter-sidebar:focus,
+.matter-end-panel:focus {
+  outline: none;
+}
+/* Its content keeps its width while it slides, so nothing rewraps. */
+.matter-sidebar-inner {
+  width: var(--matter-sidebar-width);
+  height: 100%;
+  overflow-y: auto;
+}
+.matter-sidebar-layout[data-railed] .matter-sidebar-inner {
+  width: auto;
+}
+.matter-sidebar-layout[data-collapsed] .matter-sidebar {
+  border-right-color: transparent;
+  visibility: hidden;
+  transition: visibility 0s var(--matter-motion-arrive);
+}
+/* Opening, it is drawn as its width says from its first frame, shut or
+   open, and nothing eases into that (`data-settling`, SidebarLayout). */
+.matter-sidebar-layout[data-settling],
+.matter-sidebar-layout[data-settling] .matter-sidebar {
+  transition: none;
+}
+/* Each in its own column, so a panel lying over the others leaves theirs. */
+.matter-sidebar-main {
+  grid-column: 2;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.matter-sidebar-main > * {
+  flex: 1;
+  min-height: 0;
+}
+/* Its edge, dragged or moved with the arrow keys: a line on the border that
+   lights up under the pointer, as the tiled windows' dividers do. */
+.matter-sidebar-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--matter-sidebar-width) - 3px);
+  width: 6px;
+  margin: 0;
+  border: 0;
+  outline-offset: -1px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.matter-sidebar-edge[data-side="end"] {
+  left: auto;
+  right: calc(var(--matter-end-panel-width) - 3px);
+}
+.matter-sidebar-edge::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  background: transparent;
+  transition: background-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.matter-sidebar-edge:is(:hover, :focus-visible)::after,
+.matter-sidebar-layout:has(.matter-sidebar-edge[data-resizing]) .matter-sidebar-edge::after {
+  background: var(--matter-accent);
+}
+
+.matter-end-panel {
+  grid-column: 3;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border-left: 1px solid var(--matter-border-subtle);
+}
+/* The panel is the scroller, but on a compact page (dock.css). */
+.matter-end-panel-inner {
+  display: contents;
+}
+.matter-end-panel[hidden] {
+  display: none;
+}
+/* Lying over the page, a side is a raised drawer that casts its shadow there. */
+.matter-sidebar-layout[data-start-overlay] {
+  grid-template-columns: 0 minmax(0, 1fr) var(--matter-end-panel-space);
+}
+.matter-sidebar-layout[data-start-overlay] .matter-sidebar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  width: var(--matter-sidebar-width);
+  background: var(--matter-raised);
+  box-shadow: var(--matter-shadow-raised);
+}
+.matter-sidebar-layout[data-end-overlay] .matter-end-panel {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: var(--matter-end-panel-width);
+  box-sizing: border-box;
+  background: var(--matter-raised);
+  box-shadow: var(--matter-shadow-raised);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .matter-sidebar-layout,
+  .matter-sidebar-layout[data-collapsed] .matter-sidebar,
+  .matter-sidebar-edge::after {
+    transition: none;
+  }
+}

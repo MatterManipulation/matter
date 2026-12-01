@@ -1,0 +1,25 @@
+# Check out every text file with LF on every system so hashes, golden
+# fixtures, and Biome checks match across Linux, macOS, and Windows.
+* text=auto eol=lf
+
+# Windows batch scripts need CRLF (phone/android/.gitattributes sets gradlew.bat too).
+*.bat text eol=crlf
+
+# Binary kinds present in the repository.
+*.png binary
+*.icns binary
+*.woff2 binary
+*.ttf binary
+*.wav binary
+*.gz binary
+*.jar binary
+*.bin binary
+
+# Content-addressed golden snapshot blobs whose exact bytes match their SHA-256 names.
+tests/fixtures/restore-snapshot-v1/blobs/** binary
+
+# Logs that every lane adds to: keep both sides of a merge. An entry one side
+# deleted or reworded can come back, so read the result.
+CHANGELOG.md merge=union
+docs/decisions.md merge=union
+src/sdk/KIT-CHANGES.md merge=union

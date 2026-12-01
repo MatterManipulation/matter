@@ -1,0 +1,141 @@
+---
+// A docs page: three windows tiled over the sky, as Matter tiles its own. The
+// navigation, the page, and what is on it.
+import type { MarkdownHeading } from "astro";
+import { docsPages, pageAt } from "../lib/docs-pages.ts";
+import { NAV } from "../lib/nav.ts";
+import Frame from "./Frame.astro";
+import "../styles/docs.css";
+import "../styles/prose.css";
+
+interface Props {
+  url: string;
+  headings?: readonly MarkdownHeading[];
+}
+/** The docs' own front page, which leads into the first section. */
+// The home's summary is only its description: the doors under the title say it.
+const HOME = {
+  title: "Matter's docs",
+  summary: "Using Matter, making quarks for it, and connecting your own agent.",
+  section: "Docs",
+};
+const { url, headings = [] } = Astro.props;
+const all = await docsPages();
+const { page, previous, next } =
+  url === "/docs" ? { page: HOME, previous: undefined, next: all[0] } : await pageAt(url);
+const outline = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
+const sections = NAV.map(({ title }) => ({
+  title,
+  pages: all.filter((each) => each.section === title),
+}));
+const markdown = `${url}.md`;
+---
+
+<Frame title={page.title} description={page.summary} part="docs">
+  <div class="docs">
+    <nav class="docs-nav site-window" id="docs-nav" popover aria-label="Docs">
+      <div class="docs-nav-close">
+        <span>Contents</span>
+        <button type="button" popovertarget="docs-nav" popovertargetaction="hide">Close</button>
+      </div>
+      <div class="docs-nav-scroll">
+        <a class="docs-nav-home" href="/docs" aria-current={url === "/docs" ? "page" : undefined}>Overview</a>
+        {sections.map((section) => (
+          <section class="docs-nav-section">
+            <h2>{section.title}</h2>
+            <ul>
+              {section.pages.map((each) => (
+                <li>
+                  <a href={each.url} aria-current={each.url === url ? "page" : undefined}>{each.title}</a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      <script is:inline>
+        // Each docs page is a page load of its own, so the contents would open
+        // at their top: they keep where the reader had scrolled them, set before
+        // the first paint, and else bring the current page into view.
+        (() => {
+          const key = "matter-site-docs-nav";
+          const list = document.currentScript.previousElementSibling;
+          try {
+            const saved = sessionStorage.getItem(key);
+            if (saved !== null) list.scrollTop = Number(saved);
+          } catch {}
+          const here = list.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+          const box = list.getBoundingClientRect();
+          if (here && (here.top < box.top || here.bottom > box.bottom))
+            list.scrollTop += here.top - box.top - (box.height - here.height) / 2;
+          addEventListener("pagehide", () => {
+            try {
+              sessionStorage.setItem(key, String(list.scrollTop));
+            } catch {}
+          });
+        })();
+      </script>
+    </nav>
+    <main class="docs-page site-window" id="main" data-reading data-wide={outline.length > 2 ? undefined : ""}>
+      <div class="site-window-head docs-page-head" data-pagefind-ignore>
+        <button class="docs-contents" type="button" popovertarget="docs-nav">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2" /><path d="M6 2.5v11" /></svg>
+          Contents
+        </button>
+        <span class="docs-crumb">{page.section}</span>
+        {url !== "/docs" && (
+          <span class="docs-actions">
+            <button class="docs-action" type="button" data-copy-page={markdown}>Copy page</button>
+            <a class="docs-action" href={markdown}>Markdown</a>
+          </span>
+        )}
+      </div>
+      <div class="docs-body">
+        <header class="docs-title">
+          <h1 data-pagefind-meta="title">{page.title}</h1>
+          {url !== "/docs" && <p class="docs-summary">{page.summary}</p>}
+          {outline.length > 2 && (
+            <details class="docs-outline-fold" data-pagefind-ignore>
+              <summary>On this page</summary>
+              <ul>
+                {outline.map((heading) => (
+                  <li data-depth={heading.depth}><a href={`#${heading.slug}`}>{heading.text}</a></li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </header>
+        <article class="prose" data-pagefind-body>
+          <slot />
+        </article>
+        <nav class="docs-turn" aria-label="Previous and next" data-pagefind-ignore>
+          {previous ? (
+            <a class="docs-turn-link" href={previous.url} rel="prev">
+              <span>Previous</span>
+              {previous.title}
+            </a>
+          ) : <span />}
+          {next && (
+            <a class="docs-turn-link" data-next href={next.url} rel="next">
+              <span>Next</span>
+              {next.title}
+            </a>
+          )}
+        </nav>
+      </div>
+    </main>
+    {outline.length > 2 && (
+      <aside class="docs-outline site-window" aria-label="On this page" data-pagefind-ignore>
+        <p class="docs-outline-title">On this page</p>
+        <ul>
+          {outline.map((heading) => (
+            <li data-depth={heading.depth}><a href={`#${heading.slug}`}>{heading.text}</a></li>
+          ))}
+        </ul>
+      </aside>
+    )}
+  </div>
+  <script>
+    import "../lib/docs-client.ts";
+  </script>
+</Frame>

@@ -1,0 +1,404 @@
+/* ── The docs: three windows tiled over the sky ──
+   The navigation and the outline stay in sight; the page scrolls between
+   them. Narrower, the outline folds into the page's head; narrower still, the
+   navigation becomes a sheet opened from the page's head. */
+.docs {
+  position: relative;
+  z-index: 1;
+  max-width: var(--site-wide);
+  margin: 0 auto;
+  padding: 16px var(--site-edge) 0;
+  display: grid;
+  grid-template-columns: 268px minmax(0, 1fr) 236px;
+  gap: var(--site-gap);
+  align-items: start;
+}
+
+.docs-nav {
+  /* the popover's own box, undone where the navigation is a window */
+  inset: auto;
+  position: sticky;
+  top: calc(var(--site-row) + 16px);
+  max-height: calc(100vh - var(--site-row) - 32px);
+  display: flex;
+  flex-direction: column;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--matter-text);
+}
+/* The sheet's own head on a phone: what it is, and a way to put it away. */
+.docs-nav-close {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 6px 20px;
+  border-bottom: 1px solid var(--matter-border-subtle);
+  color: var(--matter-text-faint);
+  font-size: 13px;
+}
+.docs-nav-close button {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.docs-nav-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 10px 20px;
+}
+.docs-nav a {
+  display: block;
+  padding: 5px 10px;
+  border-radius: var(--matter-radius-small);
+  color: var(--site-quiet);
+  font-size: 14px;
+  line-height: 1.4;
+  text-decoration: none;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+.docs-nav a:hover {
+  background: color-mix(in srgb, var(--matter-text) 7%, transparent);
+  color: var(--matter-text-strong);
+}
+.docs-nav a[aria-current="page"] {
+  background: color-mix(in srgb, var(--matter-accent) 15%, transparent);
+  color: var(--matter-text-strong);
+  font-weight: 550;
+}
+.docs-nav-home {
+  margin-bottom: 6px;
+}
+.docs-nav-section + .docs-nav-section {
+  margin-top: 14px;
+}
+.docs-nav-section h2 {
+  margin: 0 10px 4px;
+  color: var(--site-faint);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.docs-nav ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.docs-page {
+  min-width: 0;
+}
+/* A page with no outline beside it takes that room too, so no column stands empty. */
+@media (min-width: 961px) {
+  .docs-page[data-wide] {
+    grid-column: 2 / -1;
+  }
+}
+.docs-page-head {
+  border-radius: var(--matter-radius-window) var(--matter-radius-window) 0 0;
+}
+.docs-contents {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text);
+  font: inherit;
+  cursor: pointer;
+}
+.docs-contents svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.docs-crumb {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.docs-actions {
+  display: flex;
+  gap: 2px;
+}
+.docs-action {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--site-quiet);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.docs-action:hover {
+  background: color-mix(in srgb, var(--matter-text) 8%, transparent);
+  color: var(--matter-text-strong);
+}
+.docs-body {
+  padding: clamp(28px, 4.2vw, 60px) clamp(20px, 5vw, 76px) 44px;
+}
+.docs-title h1 {
+  margin: 0 0 14px;
+  color: var(--matter-text-strong);
+  font: 600 clamp(32px, 3.6vw, 46px) / 1.08 var(--matter-font-display);
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+.docs-summary {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--site-quiet);
+  font-size: 18.5px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.docs-outline-fold {
+  display: none;
+  margin-top: 24px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+  font-size: 14px;
+}
+.docs-outline-fold summary {
+  padding: 9px 14px;
+  color: var(--site-quiet);
+  cursor: pointer;
+}
+.docs-outline-fold ul {
+  margin: 0;
+  padding: 0 14px 12px;
+  list-style: none;
+}
+.docs-outline-fold a {
+  display: block;
+  padding: 3px 0;
+  color: var(--site-quiet);
+  text-decoration: none;
+}
+.docs-outline-fold [data-depth="3"] a {
+  padding-left: 14px;
+}
+
+.docs-outline {
+  position: sticky;
+  top: calc(var(--site-row) + 16px);
+  max-height: calc(100vh - var(--site-row) - 32px);
+  overflow-y: auto;
+  padding: 16px 12px 18px;
+  font-size: 13px;
+}
+.docs-outline-title {
+  margin: 0 8px 8px;
+  color: var(--site-faint);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.docs-outline ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: disjoint subtrees: .docs-outline vs .docs-outline-fold; each has a plain and a depth rule, so no order keeps both whole */
+.docs-outline a {
+  display: block;
+  padding: 4px 8px 4px 10px;
+  border-left: 2px solid transparent;
+  color: var(--site-quiet);
+  line-height: 1.4;
+  text-decoration: none;
+}
+.docs-outline [data-depth="3"] a {
+  padding-left: 22px;
+}
+.docs-outline a:hover {
+  color: var(--matter-text-strong);
+}
+.docs-outline a[aria-current] {
+  border-left-color: var(--matter-accent);
+  color: var(--matter-text-strong);
+}
+
+.docs-turn {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  max-width: 70ch;
+  margin-top: 72px;
+}
+.docs-turn-link {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+  color: var(--matter-text-strong);
+  font-weight: 550;
+  text-decoration: none;
+  transition: border-color 0.12s ease;
+}
+.docs-turn-link span {
+  color: var(--site-faint);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.docs-turn-link[data-next] {
+  grid-column: 2;
+  text-align: right;
+}
+.docs-turn-link:hover {
+  border-color: var(--matter-accent);
+}
+
+@media (max-width: 1240px) {
+  .docs {
+    grid-template-columns: 252px minmax(0, 1fr);
+  }
+  .docs-outline {
+    display: none;
+  }
+  .docs-outline-fold {
+    display: block;
+  }
+}
+
+@media (max-width: 960px) {
+  .docs {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 8px;
+  }
+  .docs-contents {
+    display: inline-flex;
+  }
+  .docs-nav:not(:popover-open) {
+    display: none;
+  }
+  .docs-nav:popover-open {
+    position: fixed;
+    inset: calc(var(--site-row) + 6px) auto auto 8px;
+    width: min(340px, calc(100vw - 16px));
+    max-height: calc(100dvh - var(--site-row) - 14px);
+    animation: docs-sheet 0.18s var(--site-ease);
+  }
+  .docs-nav:popover-open .docs-nav-close {
+    display: flex;
+  }
+  .docs-nav::backdrop {
+    background: color-mix(in srgb, var(--matter-backdrop) 60%, transparent);
+  }
+}
+
+@media (max-width: 560px) {
+  .docs-body {
+    padding: 26px 20px 36px;
+  }
+  .docs-title h1 {
+    font-size: 32px;
+  }
+  .docs-summary {
+    font-size: 17px;
+  }
+  .docs-turn {
+    grid-template-columns: 1fr;
+  }
+  .docs-turn-link[data-next] {
+    grid-column: 1;
+  }
+  .docs-action[href] {
+    display: none;
+  }
+}
+
+@keyframes docs-sheet {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .docs-nav:popover-open {
+    animation: none;
+  }
+}
+
+/* ── The docs' front page: three ways in, then every page with its line ── */
+.docs-index h2 {
+  margin-top: 2em;
+}
+.docs-index dl {
+  margin: 0;
+}
+.docs-index dl > div {
+  padding: 10px 0;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+/* biome-ignore lint/style/noDescendingSpecificity: disjoint subtrees: .docs-index vs the outlines; it would have to sit between each outline's plain and depth rules */
+.docs-index dt a {
+  font-weight: 600;
+  text-decoration: none;
+}
+.docs-index dt a:hover {
+  text-decoration: underline;
+}
+.docs-index dd {
+  margin: 2px 0 0;
+  color: var(--matter-text-secondary);
+  font-size: 15px;
+}
+.prose .docs-doors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--site-gap);
+  margin: 0 0 3em;
+  padding: 0;
+  list-style: none;
+}
+.prose .docs-doors li {
+  margin: 0;
+  padding: 0;
+}
+.prose .docs-doors a {
+  display: grid;
+  gap: 6px;
+  height: 100%;
+  padding: 16px 18px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-raised) 60%, transparent);
+  text-decoration: none;
+  transition: border-color 0.12s ease;
+}
+.prose .docs-doors a:hover {
+  border-color: var(--matter-accent);
+}
+.docs-door-title {
+  color: var(--matter-text-strong);
+  font: 600 17px / 1.3 var(--matter-font-display);
+}
+.docs-door-line {
+  color: var(--matter-text-secondary);
+  font-size: 14.5px;
+  line-height: 1.5;
+}

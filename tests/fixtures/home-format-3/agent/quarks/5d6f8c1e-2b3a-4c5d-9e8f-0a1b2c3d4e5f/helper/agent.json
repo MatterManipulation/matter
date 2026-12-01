@@ -1,0 +1,12 @@
+{
+  "name": "Helper",
+  "engine": "codex",
+  "folder": "/Users/someone/work",
+  "choices": {
+    "model": "gpt-6.1"
+  },
+  "instructions": "Help with mail.",
+  "place": "Inbox",
+  "access": "read",
+  "id": "0123456789abcdef0123456789abcdef"
+}

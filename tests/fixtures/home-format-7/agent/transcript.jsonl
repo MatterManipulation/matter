@@ -1,0 +1,33 @@
+{"kind":"fork","id":"f1","at":1762149999000,"from":{"conversation":{"kind":"matter"},"turn":"t0","title":"Release check"},"summary":true}
+{"kind":"user","id":"u1","at":1762150000000,"text":"Check the release checklist.","delivery":{"state":"accepted","turn":"t1"}}
+{"kind":"start","id":"s1","at":1762150000500,"turn":"t1","engine":"claude"}
+{"kind":"thought","id":"th1","at":1762150000800,"turn":"t1","text":"Reviewing the checklist items.","engine":"claude"}
+{"kind":"plan","id":"plan:t1","at":1762150000900,"turn":"t1","steps":[{"content":"Read checklist","status":"completed"},{"content":"Inspect issue card","status":"in_progress"}],"engine":"claude"}
+{"kind":"tool","id":"call-1","at":1762150001000,"turn":"t1","title":"Read checklist","status":"completed","toolKind":"read","output":"All items checked.","engine":"claude"}
+{"kind":"answer","id":"ans-1","at":1762150001500,"turn":"t1","call":"call-1","askedAt":1762150001100,"decision":"allow_once","engine":"claude"}
+{"kind":"tool","id":"call-sub","at":1762150002000,"turn":"t1","title":"Subagent check","status":"completed","engine":"claude","subagent":{"helper":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","description":"Verify fixture files","runs":{"engine":"codex","model":"fast","access":"read"},"summary":"All fixture files match.","state":"done","startedAt":1762150002100,"endedAt":1762150004000}}
+{"kind":"tool","id":"call-card","at":1762150002500,"turn":"t1","title":"Show issue","status":"completed","toolKind":"read","engine":"claude","card":{"quark":{"id":"board","title":"Board"},"view":"issue","title":"Issue","revision":"4c3b2a109f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4","caller":{"kind":"matter-agent","address":"matter"},"call":"matter-call-1","data":{"input":{"id":"ISS-1"},"result":{"id":"ISS-1","state":"open"}}}}
+{"kind":"card","id":"card:matter-call-2","at":1762150002700,"turn":"t1","owner":{"id":"board","title":"Board"},"tool":"matter_board_show_issue","card":{"quark":{"id":"board","title":"Board"},"view":"issue","title":"Issue","revision":"4c3b2a109f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4","caller":{"kind":"matter-agent","address":"matter"},"call":"matter-call-2","data":{"input":{"id":"ISS-2"},"result":{"id":"ISS-2","state":"done"}}},"engine":"claude"}
+{"kind":"proposal","id":"proposal:session-abc:p1","at":1762150003000,"turn":"t1","text":"1. Freeze format 7.\n2. Run the full suite.","state":"implemented","engine":"claude"}
+{"kind":"page","id":"pg1","at":1762150003500,"turn":"t1","html":"<!doctype html><html><body><p>Checklist summary</p></body></html>","height":160,"engine":"claude","title":"Summary"}
+{"kind":"compaction","id":"cmp1","at":1762150004500,"turn":"t1","state":"done","trigger":"auto","before":120000,"after":28000,"engine":"claude"}
+{"kind":"agent","id":"a1","at":1762150005000,"turn":"t1","text":"The checklist is complete.","engine":"claude","final":true}
+{"kind":"turn","id":"t1","at":1762150005500,"usage":{"totalTokens":1540,"inputTokens":1200,"outputTokens":340},"engine":"claude","outcome":"completed","checkpoint":{"engine":"claude","session":"session-abc","at":"msg-1","context":1540}}
+{"kind":"switch","id":"sw1","at":1762150008000,"from":"claude","to":"codex"}
+{"kind":"asked","id":"human-answer","at":1762150010000,"turn":null,"askedAt":1762150009000,"reply":{"kind":"answered","answers":[{"question":"Which target?","chose":["Linux"]}]},"engine":"codex"}
+{"kind":"asked","id":"caller-answer","at":1762150011000,"turn":null,"askedAt":1762150010500,"reply":{"kind":"answered","answers":[{"question":"Which target?","chose":["macOS"]}]},"answeredBy":"claude","engine":"codex"}
+{"kind":"matter","id":"quark-message","at":1762150012000,"text":"The build finished.","quark":{"id":"board","title":"Board"},"delivery":{"state":"accepted","turn":"t2"},"engine":"codex"}
+{"kind":"start","id":"s2","at":1762150012100,"turn":"t2","engine":"codex"}
+{"kind":"turn","id":"t2","at":1762150015000,"engine":"codex","outcome":"interrupted","cutOff":true}
+{"kind":"start","id":"s3","at":1762150015500,"turn":"t3","engine":"codex"}
+{"kind":"turn","id":"t3","at":1762150015800,"engine":"codex","outcome":"cancelled","sentNow":true}
+{"kind":"start","id":"s4","at":1762150016000,"turn":"t4","engine":"claude"}
+{"kind":"turn","id":"t4","at":1762150016500,"reason":"Claude's usage limit is reached","engine":"claude","outcome":"failed","cause":{"kind":"usageLimit","resetsAt":1762153600000}}
+{"kind":"user","id":"u2","at":1762150017000,"text":"Run the follow-up check.","delivery":{"state":"queued","position":[1]}}
+{"kind":"note","id":"n1","at":1762150017500,"text":"Switched engine.","tone":"info"}
+{"kind":"user","id":"u-returning","at":1762150018000,"text":"Hold that edit.","delivery":{"state":"returning"}}
+{"kind":"user","id":"u-dropped","at":1762150018500,"text":"Never mind.","delivery":{"state":"dropped"}}
+{"kind":"user","id":"u-rejected","at":1762150019000,"text":"Retry this step.","delivery":{"state":"rejected","reason":"The session couldn't start."}}
+{"kind":"matter","id":"m-carried","at":1762150019500,"text":"Subagent finished.","delivery":{"state":"carried"}}
+{"kind":"user","id":"u-unknown","at":1762150020000,"text":"Continue after restart.","delivery":{"state":"unknown","turn":"t4","steered":true}}
+{"kind":"user","id":"u-sending","at":1762150020500,"text":"Check the final status.","delivery":{"state":"sending","turn":"t5"}}

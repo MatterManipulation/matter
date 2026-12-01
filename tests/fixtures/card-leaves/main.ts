@@ -1,0 +1,78 @@
+import { dirname, join } from "node:path";
+import { app, BrowserWindow } from "electron";
+
+// Where a row of the conversation is on screen, and where the message box's
+// dock begins: before the card goes, as it goes, after a row came and went at
+// the end, and after the agent's next words.
+const MEASURE = `(() => {
+  const row = (text) => [...document.querySelectorAll(".conversation-content [data-row]")]
+    .find((each) => each.textContent.includes(text));
+  const top = (text) => row(text)?.getBoundingClientRect().top ?? null;
+  const bottom = (text) => row(text)?.getBoundingClientRect().bottom ?? null;
+  return {
+    answer: top("Answer 29."),
+    question: top("Question 29"),
+    next: bottom("Three files."),
+    dock: document.querySelector(".conversation-dock").getBoundingClientRect().top,
+    card: !!document.querySelector(".conversation-pending"),
+    room: document.querySelector(".conversation-room").offsetHeight,
+    top: document.querySelector(".conversation-transcript").scrollTop,
+  };
+})()`;
+
+async function main() {
+  app.setPath("userData", join(dirname(process.argv.at(-1) ?? ""), "profile"));
+  await app.whenReady();
+  const window = new BrowserWindow({
+    width: 900,
+    height: 700,
+    show: true,
+    webPreferences: { contextIsolation: true, sandbox: true },
+  });
+  window.webContents.on("console-message", (event) => {
+    process.stderr.write(`${event.message}\n`);
+  });
+  try {
+    await window.loadFile(process.argv.at(-1) ?? "");
+    const page = window.webContents;
+    await page.insertCSS("* { animation: none !important; transition: none !important; }");
+    const frame = () => page.executeJavaScript("new Promise(requestAnimationFrame)");
+    const frames = async (count: number) => {
+      for (let at = 0; at < count; at++) await frame();
+    };
+    const press = (name: string) =>
+      page.executeJavaScript(
+        `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(name)}).click()`,
+      );
+    await frames(10);
+    const asked = await page.executeJavaScript(MEASURE);
+    await press("Answer");
+    // The frame the card goes in, as drawn, and once all has settled.
+    await frame();
+    const gone = await page.executeJavaScript(MEASURE);
+    await frames(30);
+    const settled = await page.executeJavaScript(MEASURE);
+    await press("Flicker");
+    await frames(30);
+    const flickered = await page.executeJavaScript(MEASURE);
+    // The person scrolls down as far as the room left under the kept row goes.
+    await page.executeJavaScript(
+      `(() => { const view = document.querySelector(".conversation-transcript"); view.scrollTop = view.scrollHeight; })()`,
+    );
+    await frames(30);
+    const down = await page.executeJavaScript(MEASURE);
+    await press("More");
+    await frames(60);
+    const more = await page.executeJavaScript(MEASURE);
+    process.stdout.write(
+      `LAYOUT ${JSON.stringify({ asked, gone, settled, flickered, down, more })}\n`,
+    );
+  } catch (error) {
+    process.stderr.write(`${String(error)}\n`);
+    process.exitCode = 1;
+  } finally {
+    window.destroy();
+    app.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
+  }
+}
+void main();

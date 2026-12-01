@@ -1,0 +1,7 @@
+{
+  "id": "agents-probe",
+  "title": "Agents probe",
+  "version": "1.0.0",
+  "kit": "2026.11.09.23",
+  "description": "Exercises a quark's agents and fork service."
+}

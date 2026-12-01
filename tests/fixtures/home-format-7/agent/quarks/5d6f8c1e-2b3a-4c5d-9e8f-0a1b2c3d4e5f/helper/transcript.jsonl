@@ -1,0 +1,4 @@
+{"kind":"user","id":"u-q1","at":1700000200000,"text":"Summarize unread mail.","delivery":{"state":"accepted","turn":"turn-q1"}}
+{"kind":"start","id":"s-q1","at":1700000200100,"turn":"turn-q1","engine":"claude"}
+{"kind":"agent","id":"a-q1","at":1700000200200,"turn":"turn-q1","text":"Two messages waiting.","engine":"claude"}
+{"kind":"turn","id":"turn-q1","at":1700000200300,"engine":"claude","outcome":"completed"}

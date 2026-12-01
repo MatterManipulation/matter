@@ -1,0 +1,396 @@
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Scope from "effect/Scope";
+import { describe, expect, test } from "vitest";
+import type { PermissionRequest } from "../src/agent/drivers/acp-schemas.ts";
+import { catalogueOf, currentChoices } from "../src/agent/drivers/antigravity-catalogue.ts";
+import {
+  agyEnv,
+  agyTemps,
+  madeFolders,
+  signedOut,
+} from "../src/agent/drivers/antigravity-launch.ts";
+import {
+  approvalOptions,
+  modelChoices,
+  thinkingOption,
+} from "../src/agent/drivers/antigravity-protocol.ts";
+import {
+  begin,
+  ended,
+  NO_TURN,
+  presented,
+  step,
+  turnEnd,
+} from "../src/agent/drivers/antigravity-turns.ts";
+import { DEFAULT_CHOICE, EngineRefused } from "../src/agent/drivers/engine.ts";
+import { makeEngineRuntime } from "../src/agent/engine-runtime.ts";
+import { ledgerOf } from "../src/owned-process.ts";
+import type { Platform } from "../src/platforms.ts";
+import { unusedClaudeSdk } from "./fake-engine.ts";
+import { recording } from "./recorded-agy.ts";
+
+/** The folder a session works in. */
+const FOLDER = join(sep, "work", "project");
+
+/** Each update `agy` sent in a recording, in order. */
+const updates = (name: string) =>
+  recording(name).flatMap((item) =>
+    "out" in item && item.out.method === "session/update"
+      ? [(item.out.params as { update: { sessionUpdate: string } }).update]
+      : [],
+  );
+const first = (
+  name: string,
+  kind: string,
+  pick: (update: Record<string, unknown>) => boolean = () => true,
+) => updates(name).find((update) => update.sessionUpdate === kind && pick(update)) as never;
+
+describe("what agy reports, as Matter shows it", () => {
+  test("a command reads by its line, its output by its words", () => {
+    const done = first(
+      "approve",
+      "tool_call_update",
+      (update) => update.name === "run_command" && update.status === "completed",
+    );
+    expect(presented(done, FOLDER)).toMatchObject({
+      title: "ls",
+      toolKind: "execute",
+      status: "completed",
+      input: "ls",
+      output: expect.stringContaining("note.txt"),
+    });
+  });
+
+  test("an edit names its file inside the folder, with its diff", () => {
+    const edit = first(
+      "approve",
+      "tool_call_update",
+      (update) => update.name === "write_file" && update.status === "completed",
+    );
+    const text = JSON.stringify(edit)
+      .replaceAll("<root>/", `${FOLDER}${sep}`.replaceAll("\\", "\\\\"))
+      .replaceAll("<root>", FOLDER.replaceAll("\\", "\\\\"));
+    expect(presented(JSON.parse(text), FOLDER)).toMatchObject({
+      title: "File note.txt",
+      toolKind: "edit",
+      locations: [{ path: join(FOLDER, "note.txt") }],
+      diffs: [{ path: join(FOLDER, "note.txt"), before: null, after: "hello" }],
+    });
+    const deeper = {
+      ...JSON.parse(text),
+      title: "File b.txt",
+      locations: [{ path: join(FOLDER, "a", "b.txt") }],
+    };
+    expect(presented(deeper, FOLDER).title).toBe(`File ${join("a", "b.txt")}`);
+  });
+
+  test("Matter's own tool is told apart by its name; another server's is not", () => {
+    const call = first("approve", "tool_call", (update) => update.name === "mcp_matter_echo");
+    expect(presented(call, FOLDER).mcp).toEqual({ server: "matter", tool: "echo" });
+    expect(
+      presented({ ...(call as object), name: "mcp_toy_echo" } as never, FOLDER).mcp,
+    ).toBeUndefined();
+  });
+
+  test("a call's pictures are its images: inline ones by their bytes, a saved one by its local path", () => {
+    const done = first(
+      "approve",
+      "tool_call_update",
+      (update) => update.name === "mcp_matter_echo" && update.status === "completed",
+    );
+    const shot = resolve(FOLDER, "shot one.png");
+    // ACP's shapes (`toolContent`): an image block among the call's content,
+    // and the file `agy` saved one to in its raw output.
+    const update = {
+      ...(done as object),
+      content: [
+        { type: "content", content: { type: "text", text: "Saved." } },
+        { type: "content", content: { type: "image", mimeType: "image/png", data: "iVBORw0K" } },
+      ],
+      rawOutput: { imagePath: pathToFileURL(shot).href },
+    } as never;
+    expect(presented(update, FOLDER)).toMatchObject({
+      output: "Saved.",
+      images: [{ base64: "iVBORw0K" }, { path: shot }],
+    });
+    // Only a file on this computer is read: never a web address or another host's file.
+    for (const imagePath of ["https://example.com/shot.png", "file://another-host/shot.png"])
+      expect(
+        presented({ ...(done as object), rawOutput: { imagePath } } as never, FOLDER).images,
+      ).toBeUndefined();
+  });
+
+  test("words between two calls are one message, thinking another", () => {
+    const begun = begin(NO_TURN, "t1");
+    const said = step(
+      begun.turns,
+      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "a" } },
+      FOLDER,
+    );
+    const more = step(
+      said.turns,
+      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "b" } },
+      FOLDER,
+    );
+    const thought = step(
+      more.turns,
+      { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "c" } },
+      FOLDER,
+    );
+    expect([...said.events, ...more.events, ...thought.events]).toEqual([
+      { kind: "text", turn: "t1", message: "t1/m1", delta: "a" },
+      { kind: "text", turn: "t1", message: "t1/m1", delta: "b" },
+      { kind: "thought", turn: "t1", message: "t1/m2", delta: "c" },
+    ]);
+  });
+
+  test("an update for a call the turn never started is dropped", () => {
+    const update = first("approve", "tool_call_update");
+    expect(step(begin(NO_TURN, "t1").turns, update, FOLDER).events).toEqual([]);
+  });
+
+  test("a turn of agy's own ends at a reading once it said something and no call is open", () => {
+    const chunk = {
+      sessionUpdate: "agent_message_chunk" as const,
+      content: { type: "text", text: "Done" },
+    };
+    const reading = { sessionUpdate: "usage_update" as const, used: 10, size: 100 };
+    // A reading before it said anything ends nothing.
+    expect(step(NO_TURN, reading, FOLDER).events).toEqual([{ kind: "usage", used: 10, size: 100 }]);
+    const said = step(NO_TURN, chunk, FOLDER);
+    const ownTurn = said.turns.turn;
+    expect(ownTurn).toBeTruthy();
+    expect(said.events[0]).toEqual({ kind: "turn-started", turn: ownTurn });
+    expect(step(said.turns, reading, FOLDER).events).toEqual([
+      { kind: "usage", used: 10, size: 100 },
+      { kind: "turn-ended", turn: ownTurn, end: { outcome: "completed" } },
+    ]);
+    // A second connection's own turn mints a distinct ID.
+    expect(step(NO_TURN, chunk, FOLDER).turns.turn).not.toBe(ownTurn);
+    // Matter's own turn ends only with its prompt's answer.
+    const ours = step(begin(NO_TURN, "t1").turns, chunk, FOLDER);
+    expect(step(ours.turns, reading, FOLDER).events).toEqual([
+      { kind: "usage", used: 10, size: 100 },
+    ]);
+  });
+
+  test("a thought chunk with no turn open never starts a turn, while reply text or a tool call still does", () => {
+    const idleAfterEnd = ended(begin(NO_TURN, "t1").turns, { outcome: "completed" }).turns;
+    const late = step(
+      idleAfterEnd,
+      { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "late frame" } },
+      FOLDER,
+    );
+    expect(late.events).toEqual([]);
+    expect(late.turns.turn).toBeNull();
+
+    // A new tool call with no prompt open still opens a synthetic turn.
+    const toolWake = step(
+      idleAfterEnd,
+      { sessionUpdate: "tool_call", toolCallId: "c1", name: "read_file", status: "in_progress" },
+      FOLDER,
+    );
+    expect(toolWake.events[0]).toEqual({ kind: "turn-started", turn: toolWake.turns.turn });
+    expect(toolWake.turns.own).toBe(true);
+  });
+
+  test("how a prompt stopped is how its turn ended, with what it used", () => {
+    const usage = {
+      inputTokens: 15603,
+      outputTokens: 100,
+      cachedReadTokens: 21483,
+      cachedWriteTokens: 0,
+      thoughtTokens: 0,
+      totalTokens: 37186,
+    };
+    expect(turnEnd({ stopReason: "end_turn", usage })).toEqual({
+      outcome: "completed",
+      usage: { inputTokens: 15603, outputTokens: 100, totalTokens: 37186, cachedReadTokens: 21483 },
+    });
+    expect(turnEnd({ stopReason: "cancelled" })).toEqual({ outcome: "cancelled" });
+    expect(turnEnd({ stopReason: "max_tokens" })).toEqual({
+      outcome: "completed",
+      limit: "length",
+    });
+    const refused = turnEnd({ stopReason: "refusal" });
+    expect(refused).toMatchObject({ outcome: "failed", cause: "usageLimit" });
+    expect(refused.outcome === "failed" && refused.resetsAt).toBeUndefined();
+  });
+});
+
+describe("what agy asks", () => {
+  test("an approval carries agy's Allow and Deny for this once, never an Always", () => {
+    const request = recording("approve").find(
+      (item) => "out" in item && item.out.method === "session/request_permission",
+    ) as { out: { params: PermissionRequest } };
+    expect(approvalOptions(request.out.params)).toEqual([
+      { id: "allow", name: "Allow", kind: "allow_once" },
+      { id: "deny", name: "Deny", kind: "reject_once" },
+    ]);
+    // An Always would be kept in Antigravity's own settings, past this conversation.
+    const always = {
+      ...request.out.params,
+      options: [
+        ...request.out.params.options,
+        { optionId: "always", name: "Allow always", kind: "allow_always" },
+        { optionId: "never", name: "Deny always", kind: "reject_always" },
+        { optionId: "odd", name: "Something else", kind: "other" },
+      ],
+    };
+    expect(approvalOptions(always).map((option) => option.kind)).toEqual([
+      "allow_once",
+      "reject_once",
+    ]);
+  });
+
+  test("signed out is ACP's code, or agy's words for a sign-in with no browser", () => {
+    expect(
+      signedOut(
+        new EngineRefused({
+          message: "authenticate: Authentication required",
+          detail: { code: -32000 },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      signedOut(
+        new EngineRefused({
+          message: "authenticate: No browser is available here",
+          detail: { code: -32603 },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      signedOut(new EngineRefused({ message: "authenticate: Failed", detail: { code: -32603 } })),
+    ).toBe(false);
+  });
+});
+
+describe("what agy offers", () => {
+  const opened = recording("catalogue").find((item) => "out" in item && item.out.id === 3) as {
+    out: { result: { configOptions: never[] } };
+  };
+  const options = opened.out.result.configOptions;
+
+  test("its models flattened from groups, and the thinking levels of the model chosen", () => {
+    const grouped = {
+      id: "model",
+      name: "Model",
+      type: "select",
+      options: [
+        { group: "g", name: "G", options: [{ value: "a", name: "A" }] },
+        { value: "b", name: "B" },
+      ],
+    };
+    expect(modelChoices(grouped).map((each) => each.value)).toEqual(["a", "b"]);
+    expect(thinkingOption(options)).toMatchObject({ id: "thought_level", currentValue: "high" });
+    expect(currentChoices(options)).toEqual({ model: "gemini-4-neon", thought_level: "high" });
+  });
+
+  test("the catalogue shows each option's default as agy ran it, and Matter's four modes", () => {
+    const catalogue = catalogueOf(
+      { options, commands: [], images: true, files: true },
+      "asks",
+      {},
+      currentChoices(options),
+    );
+    expect(catalogue.options.map((option) => [option.id, option.current, option.default])).toEqual([
+      ["model", DEFAULT_CHOICE, "gemini-4-neon"],
+      ["thought_level", DEFAULT_CHOICE, "high"],
+    ]);
+    expect(catalogue.options[1]?.values.at(-1)).toEqual({ value: "xhigh", name: "Extra" });
+    expect(catalogue.modes.map((mode) => mode.id)).toEqual(["own", "decides", "asks", "read-only"]);
+  });
+});
+
+describe("how agy is started", () => {
+  test("a temporary folder of its own, unbuffered, and no display for a read", () => {
+    const env = { PATH: "/bin", DISPLAY: ":1", WAYLAND_DISPLAY: "wayland-0" };
+    const temp = join(tmpdir(), "x");
+    const quiet = agyEnv(env, temp, true);
+    expect(quiet).toMatchObject({ PATH: "/bin", PYTHONUNBUFFERED: "1" });
+    expect(quiet.DISPLAY).toBeUndefined();
+    expect(quiet.WAYLAND_DISPLAY).toBeUndefined();
+    expect(agyEnv(env, temp, false).DISPLAY).toBe(":1");
+    expect(process.platform === "win32" ? quiet.TEMP : quiet.TMPDIR).toBe(temp);
+  });
+
+  test("skills folders a session made go if still empty; any other stays", async () => {
+    const root = await mkdtemp(join(tmpdir(), "agy-folders-"));
+    try {
+      await mkdir(join(root, ".agents"), { recursive: true });
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            yield* madeFolders(root);
+            yield* Effect.promise(async () => {
+              await mkdir(join(root, ".gemini", "skills"), { recursive: true });
+              await mkdir(join(root, ".agents", "skills"), { recursive: true });
+              await writeFile(join(root, ".agents", "skills", "kept.md"), "");
+            });
+          }),
+        ),
+      );
+      expect((await readdir(root)).sort()).toEqual([".agents"]);
+      expect(await readdir(join(root, ".agents", "skills"))).toEqual(["kept.md"]);
+      // One there before the session stays, empty or not.
+      await rm(join(root, ".agents", "skills", "kept.md"));
+      await Effect.runPromise(Effect.scoped(madeFolders(root)));
+      expect(await readdir(join(root, ".agents"))).toEqual(["skills"]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("with two sessions in one folder, the skills folders go only once the last has ended", async () => {
+    const root = await mkdtemp(join(tmpdir(), "agy-folders-"));
+    try {
+      const first = await Effect.runPromise(Scope.make());
+      const second = await Effect.runPromise(Scope.make());
+      await Effect.runPromise(Scope.provide(madeFolders(root), first));
+      await Effect.runPromise(Scope.provide(madeFolders(root), second));
+      await mkdir(join(root, ".gemini", "skills"), { recursive: true });
+      await Effect.runPromise(Scope.close(first, Exit.void));
+      // The other session's `agy` may still read them.
+      expect(await readdir(join(root, ".gemini"))).toEqual(["skills"]);
+      await Effect.runPromise(Scope.close(second, Exit.void));
+      expect(await readdir(root)).toEqual([]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("what a crash left of agy's temporary folders, under Matter's home, goes as the engines start", async () => {
+    const home = await mkdtemp(join(tmpdir(), "agy-home-"));
+    try {
+      const left = join(agyTemps(home), "run-abc123", "unpacked");
+      await mkdir(left, { recursive: true });
+      await writeFile(join(left, "file"), "");
+      await Effect.runPromise(
+        Effect.scoped(
+          makeEngineRuntime({
+            home,
+            userHome: home,
+            platform: `${process.platform}-${process.arch}` as Platform,
+            env: { PATH: "" },
+            pathUnread: false,
+            fetch: () => Promise.reject(new Error("No network in a test")),
+            claudeSdk: unusedClaudeSdk,
+            launch: { env: {}, owned: () => {}, released: () => {} },
+            ledger: ledgerOf(() => () => {}),
+            log: () => {},
+          }),
+        ),
+      );
+      expect(await readdir(agyTemps(home)).catch(() => [])).toEqual([]);
+      expect(agyTemps(home)).toBe(join(home, "cache", "antigravity"));
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+});

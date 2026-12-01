@@ -1,0 +1,56 @@
+---
+title: Requests and allowed actions
+summary: Answer what waits for you and choose what agents may do as you.
+---
+
+![A request's path: an agent or a quark asks, Matter shows a card, you answer, and the asker hears](figure:request-path)
+
+## What asks you
+
+| Who | Asks before |
+| --- | --- |
+| A quark | An action such as a deploy, and the first time it wants to notify you. |
+| Matter | An agent installs a quark from Git or onto another computer, replaces, switches or removes a quark, adds or removes a marketplace or a schedule, asks for a quark's secret, calls a tool behind an undecided allowed action for the first time, changes Remote access, pairs a device, or removes or updates a paired computer. |
+| An agent | It uses a tool, in a [mode that asks](/docs/use/agent#what-it-may-do). It may also ask you a question. |
+| An app from your MCP servers | A call that changes something, unless the conversation works on its own or you chose **Always allow …'s app**. In **Plan**, it can't change anything. |
+
+## The waiting card
+
+An agent's requests wait in a panel over its message box, one at a time. Its step says **Waiting**. Out of sight, a card below the mark names the command, file or question, with **Open** to go there. Until you've answered them all, the mark [beats as a pulsar](/docs/use/desktop#the-mark).
+
+Other requests show on that card. With several waiting, it shows one at a time, oldest first, with **1 of 2** and arrows.
+
+| Control | Does |
+| --- | --- |
+| The request's own button, such as **Install** | Says yes to what the card shows. |
+| **Decline** | Says no. **Add a note for the agent** tells it what to do instead, and the button becomes **Decline with note**. |
+| The arrows beside **1 of 2**, or Left and Right | Show the request before or after. |
+| **Later**, or Escape | Puts the card away. **Answer** in Matter's menu brings it back. |
+| **Cancel**, or Escape | Says no to a request you started yourself, such as with a button in a quark's window. |
+
+Enter does not press a destructive action's button. A request waits until you answer it, whatever asked stops, or Matter's window reloads. When Matter isn't in front, it [draws you back](/docs/use/notifications#when-matter-isnt-in-front).
+
+## Allowed actions
+
+**Settings → Allowed actions** lists what agents may do as you, such as deploying, sending or spending. Each quark's actions start off. The first time an agent calls a tool behind an undecided action, Matter asks you on its own card (**Turn on “…” for …?**) before any of the quark's code runs: **Turn on and do this** turns it on and runs that call (**Turn on**, for a tool that asks you itself, whose own question follows), while **Keep off** keeps it off so agents can't ask for it again. You can change any switch here or on the quark's own page, and an enabled quark's name beside its icon opens its Settings page.
+
+While one is on, a key shows under each message box. It opens the same switches where you are, and each acts at once. **Open in Settings** at the foot of that list opens this page.
+
+| Section | Holds |
+| --- | --- |
+| **Matter** | **Let agents see Matter's windows**. |
+| **MCP apps allowed without asking** | The servers you chose **Always allow …'s app** for. **Ask each time** takes that back. |
+| Each quark | Its actions, each starting off. They go off again when an agent replaces the quark with one from somewhere else. |
+
+An action that needs the quark set up says what's missing, with a link to set it up. A quark that's off still lists its actions: turn it on in **Quarks** to allow them.
+
+### Let agents see Matter's windows
+
+The one allowed action that starts on. With it on, agents can take pictures of what's on screen, Settings included, and the window flashes each time. Agents can open and close quarks' windows either way.
+
+## Who can answer
+
+You answer confirmations and change allowed actions in Matter itself. An agent may answer [its own subagent's question](/docs/use/agent#see-a-subagents-work); confirmations stay yours.
+
+> [!WARNING]
+> An installed quark is code that runs as you. Its windows run in the same place as the waiting card, so a quark's code could answer requests. Install only quarks you trust.

@@ -1,0 +1,17 @@
+---
+import DocsPage from "../../../layouts/DocsPage.astro";
+import { PLATFORM_ENGINES, PLATFORM_ROWS } from "../../../lib/reference.ts";
+---
+
+<DocsPage url="/docs/reference/platforms">
+  <p>Matter is built for each of these. <a href="/docs/start/install">Install</a> covers getting it onto each one.</p>
+  <table>
+    <thead><tr><th>System</th><th>Chip</th><th>Download</th></tr></thead>
+    <tbody>
+      {PLATFORM_ROWS.map((row) => (
+        <tr><td>{row.system}</td><td>{row.chip}</td><td>{row.files.map((file, index) => <>{index > 0 && ", "}<code>{file}</code></>)}</td></tr>
+      ))}
+    </tbody>
+  </table>
+  <p>{PLATFORM_ENGINES}</p>
+</DocsPage>

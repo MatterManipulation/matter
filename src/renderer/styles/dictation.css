@@ -1,0 +1,159 @@
+/* ── Dictation ──
+   The card at the focused field, and the ring round that field while
+   dictation listens and writes. Both float over every window. */
+.dictation-card {
+  position: fixed;
+  z-index: 410;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--matter-radius);
+  color: var(--matter-text);
+  font-size: 13px;
+  animation: dictation-arrive var(--matter-motion-arrive) var(--matter-ease-out);
+}
+.dictation-card[data-busy] {
+  pointer-events: none;
+}
+.dictation-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+.dictation-title {
+  margin: 0;
+  flex: 1;
+  font-weight: 600;
+  color: var(--matter-text-strong);
+}
+.dictation-body {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+}
+.dictation-sep {
+  color: var(--matter-text-faint);
+}
+.dictation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.dictation-close {
+  margin-left: auto;
+}
+
+/* Recording: a red dot that breathes while the microphone is open. */
+.dictation-recording {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--matter-danger);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--matter-danger) 50%, transparent);
+  animation: dictation-breathe 1.6s ease-in-out infinite;
+}
+.dictation-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 18px;
+}
+.dictation-meter > span {
+  --level: 0.15;
+  width: 3px;
+  height: 18px;
+  border-radius: var(--matter-radius-pill);
+  background: var(--matter-accent);
+  transform: scaleY(var(--level));
+  transform-origin: center;
+}
+.dictation-left {
+  color: var(--matter-warn);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.dictation-quiet {
+  margin: 0;
+  color: var(--matter-warn);
+  font-size: 12px;
+}
+
+/* The field being dictated into. */
+.dictation-field-ring {
+  position: fixed;
+  z-index: 409;
+  pointer-events: none;
+  border: 2px solid var(--matter-danger);
+  border-radius: calc(var(--matter-radius) + 3px);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--matter-danger) 18%, transparent);
+}
+.dictation-field-ring[data-writing] {
+  border-color: var(--matter-accent);
+  box-shadow: 0 0 0 4px var(--matter-accent-glow);
+}
+
+.dictation-heard {
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 4.8em;
+  overflow: auto;
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-sunken);
+  color: var(--matter-text);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* The words so far while it listens: what the field will get when it writes. */
+.dictation-so-far {
+  color: var(--matter-text-secondary);
+  font-style: italic;
+}
+
+.dictation-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dictation-progress-track {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--matter-radius-pill);
+  background: var(--matter-sunken);
+  overflow: hidden;
+}
+.dictation-progress-fill {
+  height: 100%;
+  background: var(--matter-accent);
+  transition: width 240ms linear;
+}
+.dictation-progress-label {
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes dictation-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes dictation-breathe {
+  50% {
+    box-shadow: 0 0 0 5px transparent;
+    opacity: 0.75;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dictation-card,
+  .dictation-recording {
+    animation: none;
+  }
+  .dictation-progress-fill {
+    transition: none;
+  }
+}

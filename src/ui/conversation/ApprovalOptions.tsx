@@ -1,0 +1,269 @@
+// Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/web/src/components/chat/ComposerPendingApprovalActions.tsx
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { DECLINE_NOTE_MAX } from "../../sdk/agent-controls.ts";
+import type { ConversationAddress } from "../../sdk/conversations.ts";
+import { useFingerAnswer } from "../hand.ts";
+import { Icon } from "../icons.tsx";
+import { usePopoverMenu } from "../menu.tsx";
+import { Button } from "../primitives.tsx";
+import { Tooltip } from "../Tooltip.tsx";
+import { optionRoles } from "./asked-what.ts";
+import { enterSends, NO_KEYS } from "./composing.ts";
+import { useConversationComputer } from "./host.ts";
+import { lostLine, useLostAnswer } from "./lost-answers.ts";
+import type { ConversationApproval as ApprovalView } from "./types.ts";
+import { useFinger } from "./use-finger.ts";
+
+/** How long the answers of an item shown without the person picking it wait. */
+const HOLD_MS = 600;
+
+/** Whether an item's answers take a click yet: at once when the person picked
+ * it, a moment after it showed otherwise, and a moment again after it moved
+ * to another `place` (what stands before it changed), so a click meant for
+ * what was there before can't answer it. What calls it is keyed by its
+ * item's ID, so each item waits a moment of its own. */
+export function useArmed(held: boolean, place = ""): boolean {
+  /** The place it last waited its moment in. */
+  const [waited, setWaited] = useState<string>();
+  useEffect(() => {
+    if (waited === place) return;
+    const timer = setTimeout(() => setWaited(place), HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [waited, place]);
+  return waited === place || !held;
+}
+
+/** Keeps Enter, pressed for something else, from taking a dangerous answer. */
+export const noEnter = (danger: boolean) => (event: KeyboardEvent) => {
+  if (danger && event.key === "Enter") event.preventDefault();
+};
+
+/**
+ * The engine's options for an approval, at the end of its row: Decline,
+ * quiet, then Allow, the one filled button. What else the engine offers and
+ * declining with a reason share "…"; a lone extra is a quiet button beside
+ * Decline. One answer goes at a time:
+ * the options wait for it, and come back, saying so, when it didn't reach
+ * the agent; one that did takes the approval away. Allowing a deletion, or
+ * what the engine asks no single key allow (`defaultToNo`), never takes an
+ * Enter meant for something else. `armed` false holds them, as a request
+ * that just appeared does. The reason's field takes the row: Enter sends, with words or
+ * without, Escape or Back returns to the options.
+ */
+export function ApprovalOptions({
+  approval,
+  about,
+  answer,
+  armed = true,
+  aside,
+  conversation,
+}: {
+  approval: ApprovalView;
+  /** The conversation whose agent asks it, on the computer it is drawn for:
+   * an answer lost on the way there says so (`sendAnswer`). */
+  conversation?: ConversationAddress | undefined;
+  /** The ID of the element saying what is asked: each option's name ends
+   * with it, so no two requests' options are named alike. */
+  about: string;
+  answer(option: string, note?: string): Promise<boolean>;
+  armed?: boolean;
+  /** What starts the row, before the options. */
+  aside?: ReactNode;
+}) {
+  const named = useId();
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const [declining, setDeclining] = useState(false);
+  const finger = useFinger();
+  const touch = useFingerAnswer();
+  const [note, setNote] = useState("");
+  // A second click can land before `sending` disables the buttons.
+  const answering = useRef(false);
+  const reason = useRef<HTMLInputElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const [backToMore, setBackToMore] = useState(false);
+  const held = sending || !armed;
+  const menu = usePopoverMenu(held);
+  const { allow, decline, more: rest } = optionRoles(approval.options);
+  // The one way an answer goes, its buttons and the note's Enter alike: none
+  // while it is held (a card just shown, its computer away).
+  const pick = async (option: string, why?: string) => {
+    if (answering.current || !armed) return;
+    answering.current = true;
+    const went = touch.press();
+    setSending(true);
+    setFailed(undefined);
+    // One that went with its computer's socket says so, kept above the card (`sendAnswer`).
+    if (await answer(option, why).catch(() => false)) return went();
+    answering.current = false;
+    setSending(false);
+    setFailed("The answer didn't reach the agent.");
+  };
+  const lost = useLostAnswer(
+    useConversationComputer(),
+    conversation && { owner: conversation, kind: "approval", id: approval.id },
+  );
+  const sent = lost?.sent.kind === "approval" ? lost.sent.option : undefined;
+  const lostSent = approval.options.find((each) => each.id === sent)?.name;
+  const careful = approval.toolKind === "delete" || approval.defaultToNo === true;
+  // The field takes the focus as it opens; closed, its trigger has it again.
+  useEffect(() => {
+    if (declining) reason.current?.focus();
+  }, [declining]);
+  useEffect(() => {
+    if (declining || !backToMore) return;
+    more.current?.focus();
+    setBackToMore(false);
+  }, [declining, backToMore]);
+  const back = () => {
+    setDeclining(false);
+    setBackToMore(true);
+  };
+  const button = (id: string, label: string, props: Parameters<typeof Button>[0]) => (
+    <Button
+      size="sm"
+      id={`${named}-${id}`}
+      aria-labelledby={`${named}-${id} ${about}`}
+      disabled={held}
+      {...props}
+    >
+      {label}
+    </Button>
+  );
+  const item = (label: string, act: () => void) => (
+    <button
+      key={label}
+      type="button"
+      role="menuitem"
+      className="matter-menu-item"
+      onClick={() => {
+        menu.close();
+        act();
+      }}
+    >
+      <span className="matter-menu-check" aria-hidden="true" />
+      <span className="matter-menu-name">{label}</span>
+    </button>
+  );
+  const offers = [
+    ...rest.map((option) => ({
+      label: option.name,
+      run: () => void pick(option.id),
+      allows: option.kind === "allow_once" || option.kind === "allow_always",
+    })),
+    ...(decline
+      ? [{ label: "Decline and say why…", run: () => setDeclining(true), allows: false }]
+      : []),
+  ];
+  const only = offers.length === 1 ? offers[0] : undefined;
+  return (
+    <>
+      {declining && decline ? (
+        <div
+          className="matter-conversation conversation-approval-options conversation-decline"
+          {...touch.capture}
+        >
+          <span id={`${named}-reason`} hidden>
+            Reason to {decline.name.toLowerCase()}
+          </span>
+          <input
+            ref={reason}
+            className="matter-field conversation-decline-field"
+            data-size="sm"
+            aria-labelledby={`${named}-reason ${about}`}
+            placeholder="Why, or what to do instead (optional)"
+            enterKeyHint={finger ? "done" : "send"}
+            maxLength={DECLINE_NOTE_MAX}
+            value={note}
+            disabled={sending}
+            onChange={(event) => setNote(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+              if (event.key === "Enter") {
+                event.preventDefault();
+                // Under a finger the button sends; Return sends nothing by the thumb.
+                if (enterSends(NO_KEYS, note, "enter", finger))
+                  void pick(decline.id, note.trim() || undefined);
+              } else if (event.key === "Escape") {
+                // The field closes, not what holds it.
+                event.preventDefault();
+                back();
+              }
+            }}
+          />
+          {button("back", "Back", { variant: "ghost", disabled: sending, onClick: back })}
+          {button("send", decline.name, {
+            onClick: () => void pick(decline.id, note.trim() || undefined),
+          })}
+        </div>
+      ) : (
+        <div className="matter-conversation conversation-approval-options" {...touch.capture}>
+          {aside}
+          <span className="conversation-approval-buttons">
+            {decline &&
+              button("decline", decline.name, {
+                variant: "ghost",
+                onClick: () => void pick(decline.id),
+              })}
+            {only &&
+              button("more", only.label, {
+                ref: more,
+                variant: "ghost",
+                onKeyDown: noEnter(careful && only.allows),
+                onClick: only.run,
+              })}
+            {allow &&
+              button("allow", allow.kind === "allow_once" ? "Allow" : allow.name, {
+                variant: "primary",
+                onKeyDown: noEnter(careful),
+                onClick: () => void pick(allow.id),
+              })}
+            {offers.length > 1 && (
+              <span ref={menu.wrap} className="matter-menu-field">
+                <Tooltip label="More choices">
+                  <button
+                    ref={(element) => {
+                      menu.trigger.current = element;
+                      more.current = element;
+                    }}
+                    type="button"
+                    className="matter-menu-button conversation-approval-more"
+                    id={`${named}-more`}
+                    aria-label="More choices"
+                    aria-haspopup="menu"
+                    aria-expanded={menu.open}
+                    disabled={held}
+                    onClick={() => menu.setOpen(!menu.open)}
+                  >
+                    <Icon name="more" />
+                  </button>
+                </Tooltip>
+                {menu.open && (
+                  <div
+                    role="menu"
+                    aria-label="More choices"
+                    className="matter-menu"
+                    onKeyDown={menu.onKeyDown}
+                  >
+                    {offers.map((offer) => item(offer.label, offer.run))}
+                  </div>
+                )}
+              </span>
+            )}
+          </span>
+        </div>
+      )}
+      {lost && !sending ? (
+        <p className="confirm-note-status" data-error="true" role="status">
+          {lostLine(lost, lostSent)}
+        </p>
+      ) : (
+        failed && (
+          <p className="confirm-note-status" data-error="true" role="alert">
+            {failed}
+          </p>
+        )
+      )}
+    </>
+  );
+}

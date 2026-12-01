@@ -1,0 +1,6 @@
+{
+  "notify": "both",
+  "otherConversations": true,
+  "timeFormat": "24h",
+  "resume": false
+}

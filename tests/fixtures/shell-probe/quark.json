@@ -1,0 +1,8 @@
+{
+  "id": "shell-probe",
+  "title": "Shell probe",
+  "version": "1.0.0",
+  "kit": "2026.11.10.12",
+  "window": { "width": 400, "height": 300 },
+  "description": "Serves Matter's Shell hook, showing what it was asked to run."
+}

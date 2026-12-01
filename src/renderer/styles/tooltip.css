@@ -1,0 +1,44 @@
+.matter-tooltip {
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding: 6px 9px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-raised);
+  color: var(--matter-text);
+  box-shadow: var(--matter-shadow-small);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  animation: matter-tooltip-in var(--matter-motion-arrive) var(--matter-ease-out);
+}
+/* It comes a few pixels out of its control. Moving on to a neighbour while
+   one shows, the next is there at once. */
+@keyframes matter-tooltip-in {
+  from {
+    opacity: 0;
+    translate: var(--matter-tooltip-from, 0 -3px);
+  }
+}
+.matter-tooltip[data-side="top"] {
+  --matter-tooltip-from: 0 3px;
+}
+.matter-tooltip[data-side="left"] {
+  --matter-tooltip-from: 3px 0;
+}
+.matter-tooltip[data-side="right"] {
+  --matter-tooltip-from: -3px 0;
+}
+.matter-tooltip[data-instant] {
+  animation: none;
+}
+.matter-tooltip-keys {
+  color: var(--matter-text-secondary);
+}

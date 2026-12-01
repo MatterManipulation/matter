@@ -1,0 +1,8 @@
+{
+  "id": "host-probe",
+  "title": "Host probe",
+  "version": "0.1.0",
+  "kit": "2026.11.08.21",
+  "description": "Matter's own tests of its host: a confirmation under an allowed action, a handler that ignores its cancellation, and a start that waits.",
+  "permissions": [{ "id": "count", "title": "Count" }]
+}

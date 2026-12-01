@@ -1,0 +1,104 @@
+---
+// Every page: Matter's sky behind it, its mark hanging from the top, the title
+// row, and the visitor's theme and font restored before the first paint.
+import logo from "../../../src/renderer/assets/logo.png";
+import { MarkIsland } from "../components/MarkIsland.tsx";
+import { Search } from "../components/Search.tsx";
+import { SkyIsland } from "../components/SkyIsland.tsx";
+import {
+  CHOICES,
+  DEFAULT_FONT,
+  DEFAULT_THEME,
+  fontCss,
+  THEMES,
+  themeCss,
+} from "../lib/appearance.ts";
+import { restoreScript } from "../lib/choice.ts";
+import "../styles/site.css";
+
+interface Props {
+  title: string;
+  description: string;
+  /** Which part of the site the page is in, for the title row. */
+  part?: "docs" | "quarks";
+}
+const { title, description, part } = Astro.props;
+const palettes = Object.fromEntries(THEMES.map((theme) => [theme.id, theme.palette]));
+const fallbackMode = THEMES.find((theme) => theme.id === DEFAULT_THEME)?.palette.mode ?? "dark";
+const pageTitle = title === "Matter" ? "Matter" : `${title} · Matter`;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+// The landing's name and line over the sky at a link preview's size, taken from the page itself.
+const card = new URL("/card.png", Astro.site);
+---
+
+<!doctype html>
+<html lang="en" data-theme={DEFAULT_THEME} data-font={DEFAULT_FONT} data-mode={fallbackMode} data-glass="">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Matter" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={card} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="alternate" type="text/plain" title="Matter's docs for agents" href="/llms.txt" />
+    <link rel="icon" type="image/png" href={logo.src} />
+    <script is:inline set:html={restoreScript(CHOICES.themes, CHOICES.fonts)} />
+    <style is:inline set:html={themeCss()} />
+    <style is:inline set:html={fontCss()} />
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="site-skip" href="#main">Skip to content</a>
+    <div class="matter-stage site-stage" aria-hidden="true">
+      <div class="matter-backdrop" data-quark="appearance">
+        <SkyIsland client:only="react" palettes={palettes} fallback={DEFAULT_THEME} />
+      </div>
+    </div>
+    <MarkIsland client:only="react" themes={THEMES.map(({ id, name, palette }) => ({ id, name, palette }))} fallback={DEFAULT_THEME} />
+    <header class="site-row">
+      <a class="site-wordmark" href="/">Matter</a>
+      <nav class="site-row-links" aria-label="Site">
+        <a href="/docs" aria-current={part === "docs" ? "page" : undefined}>Docs</a>
+        <a class="site-row-quarks" href="/quarks" aria-current={part === "quarks" ? "page" : undefined}>Quarks</a>
+        <Search client:idle />
+        <a class="matter-button site-row-get" data-variant="primary" href="/#get">Download</a>
+        <button class="site-row-more" type="button" popovertarget="site-more" aria-label="Menu">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5h11M2.5 11h11" /></svg>
+        </button>
+      </nav>
+      <nav class="site-more matter-glass" id="site-more" popover aria-label="Site">
+        <a href="/docs">Docs</a>
+        <a href="/quarks">Quarks</a>
+        <a href="/#get">Download</a>
+      </nav>
+    </header>
+    <slot />
+    <footer class="site-foot">
+      <span>Matter is in Alpha.</span>
+      <nav aria-label="More">
+        <a href="/docs">Docs</a>
+        <a href="/quarks">Quarks</a>
+        <a href="/#get">Download</a>
+        <a href="https://github.com/MatterManipulation/matter">GitHub</a>
+        <a href="https://github.com/MatterManipulation/matter/security/advisories/new">Security</a>
+      </nav>
+    </footer>
+    <script is:inline>
+      // The title row turns to glass once the page moves under it.
+      (() => {
+        const root = document.documentElement;
+        const mark = () => root.toggleAttribute("data-scrolled", window.scrollY > 4);
+        mark();
+        window.addEventListener("scroll", mark, { passive: true });
+      })();
+    </script>
+  </body>
+</html>

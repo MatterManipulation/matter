@@ -1,0 +1,1 @@
+The Effect SDK's surface as authors write it: the tiny example (`switch`) and three realistic quarks (`watch`, `outbox`, `provider` with `tally`). Matter's type check reads them, `tests/effect-sdk-types.test.ts` holds what they must refuse, and `tests/start-quark.test.ts` runs `watch` and `outbox` with `startQuark`.

@@ -1,0 +1,31 @@
+---
+// A written page (src/content/docs) or one of Matter's own docs, rendered in the docs frame.
+import { getCollection, render } from "astro:content";
+import DocsPage from "../../layouts/DocsPage.astro";
+import { docsPages } from "../../lib/docs-pages.ts";
+
+export async function getStaticPaths() {
+  const pages = await docsPages();
+  const written = await getCollection("docs");
+  const repo = await getCollection("repo");
+  return pages.flatMap((page) => {
+    const { source } = page;
+    if (source.kind === "drawn") return [];
+    const entry =
+      source.kind === "written"
+        ? written.find((each) => each.id === source.id)
+        : repo.find((each) => each.id === source.id);
+    if (!entry) return [];
+    return [{ params: { slug: page.url.slice("/docs/".length) }, props: { entry, url: page.url } }];
+  });
+}
+
+const { entry, url } = Astro.props;
+const { Content, headings } = await render(entry);
+// Matter's own docs open with their title as a heading, which the frame already shows.
+const repo = entry.collection === "repo";
+---
+
+<DocsPage url={url} headings={headings}>
+  <div data-repo={repo ? "" : undefined}><Content /></div>
+</DocsPage>

@@ -1,0 +1,21 @@
+/* Colors come from the theme's roles, so the quark looks native in every theme. */
+.greeter {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 12px;
+}
+.greeter-ask {
+  display: flex;
+  gap: 8px;
+}
+.greeter-ask > :first-child {
+  flex: 1;
+}
+.greeter-greeted {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

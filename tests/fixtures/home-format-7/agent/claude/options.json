@@ -1,0 +1,32 @@
+{
+  "version": "2.1.0",
+  "advertised": {
+    "options": [
+      {
+        "id": "model",
+        "name": "Model",
+        "current": "standard",
+        "values": [
+          {
+            "value": "standard",
+            "name": "Standard",
+            "description": "Balanced default"
+          },
+          {
+            "value": "fast",
+            "name": "Fast"
+          }
+        ]
+      }
+    ],
+    "mode": {
+      "current": "default",
+      "values": [
+        {
+          "value": "default",
+          "name": "Ask"
+        }
+      ]
+    }
+  }
+}

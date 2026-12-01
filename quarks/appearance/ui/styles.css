@@ -1,0 +1,23 @@
+/* Each background's canvases hold art pixels, scaled up sharp. The sky
+   anchors its stars and quasar to the top-right corner and its planet to the
+   bottom-left. */
+.backgrounds-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.backgrounds-stage > * {
+  position: absolute;
+  image-rendering: pixelated;
+}
+.backgrounds-sky {
+  top: 0;
+  right: 0;
+}
+.backgrounds-planet {
+  left: 0;
+  bottom: 0;
+}
+.backgrounds-quasar {
+  background-repeat: no-repeat;
+}

@@ -1,0 +1,9 @@
+[
+  {
+    "url": "https://github.com/example/quarks.git",
+    "ref": "main"
+  },
+  {
+    "url": "git@bitbucket.org:example/more.git"
+  }
+]

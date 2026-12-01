@@ -1,0 +1,125 @@
+/* ── App shell ── */
+.app-root {
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  width: 100vw;
+  height: 100dvh;
+  background: var(--matter-backdrop);
+}
+/* The title row between the windows' headers drags Matter's window too.
+   The headers supply their own drag regions and holes for their controls;
+   the mark and the overlays take their own presses (glass.css). */
+.app-title-row {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  -webkit-app-region: drag;
+}
+
+/* ── Matter status rows, in the nucleus's menu ── */
+.global-status-rows {
+  min-width: 0;
+  max-height: min(420px, calc(100dvh - 220px));
+  margin: 2px 0 4px;
+  padding: 0;
+  border: none;
+  overflow: auto;
+}
+.global-status-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "system action" "copy action";
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-bottom: 1px solid var(--matter-border-subtle);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.global-status-row[aria-disabled="true"] {
+  cursor: default;
+}
+.global-status-row:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: -1px;
+}
+.global-status-row:last-child {
+  border-bottom: none;
+}
+.global-status-system {
+  grid-area: system;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.global-status-system-label {
+  overflow: hidden;
+  color: var(--matter-text);
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.global-status-copy {
+  grid-area: copy;
+  display: block;
+  min-width: 0;
+}
+.global-status-summary {
+  display: block;
+  overflow: hidden;
+  color: var(--matter-text);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.global-status-detail {
+  display: block;
+  margin-top: 2px;
+  color: var(--matter-text-faint);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.global-status-action {
+  grid-area: action;
+  padding: 5px 9px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-window);
+  color: var(--matter-text-secondary);
+  font-family: var(--matter-font);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.global-status-row:hover .global-status-action {
+  border-color: color-mix(in srgb, var(--global-status-row-color) 55%, var(--matter-border));
+  color: var(--matter-text);
+}
+
+/* ── Bottom bar: shows only while a window is minimized ── */
+.status-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 300;
+  height: var(--app-status-height);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px;
+  border-radius: 0;
+  user-select: none;
+}

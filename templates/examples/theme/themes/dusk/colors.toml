@@ -1,0 +1,25 @@
+# A theme: its folder's name is its name, and it joins Appearance as <quark id>/<name>.
+mode = "dark"
+
+# The windows, what is set into them (fields, code), and the desktop behind them.
+background = "#1b2033"
+dark_background = "#151a2b"
+darker_background = "#0e1220"
+# Only lightens the tile of Matter's mark in a light theme.
+lighter_background = "#2a3150"
+
+# Text, and a brighter text for titles. Matter uses the text colour as given.
+foreground = "#c9d1ea"
+bright_foreground = "#e6ebfa"
+
+# Primary buttons and what is chosen.
+accent = "#8aa4ff"
+
+# Success, warning, error and information. Cyan and magenta also tell categories
+# apart. Matter adjusts each one so it reads on the background.
+green = "#9ad19a"
+yellow = "#e8c97a"
+red = "#ef8f9a"
+blue = "#8aa4ff"
+cyan = "#86d0d6"
+magenta = "#d39ae8"

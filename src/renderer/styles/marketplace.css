@@ -1,0 +1,421 @@
+/* ━━ Marketplace: a shelf of quarks under each marketplace's name ━━ */
+
+/* ── The rail: All quarks, each marketplace by its creator's name, Add at its foot ── */
+.marketplace-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 100%;
+  padding: 12px 10px 14px;
+}
+.marketplace-rail-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--matter-radius);
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font: 13px var(--matter-font);
+  text-align: left;
+  cursor: pointer;
+}
+.marketplace-rail-item:hover {
+  background: color-mix(in srgb, var(--matter-text) 6%, transparent);
+  color: var(--matter-text-strong);
+}
+.marketplace-rail-item[data-active] {
+  background: color-mix(in srgb, var(--matter-text) 11%, transparent);
+  color: var(--matter-text-strong);
+}
+.marketplace-rail-item:focus-visible {
+  outline: 2px solid var(--matter-accent);
+  outline-offset: -2px;
+}
+/* Its icon over the rail's icons. */
+.marketplace-rail-foot {
+  display: flex;
+  margin-top: auto;
+  padding: 8px 0 0 6px;
+}
+/* Matter's own glyphs take a mark's width, so every label starts in line. */
+.marketplace-rail-item > .matter-nav-icon {
+  width: 20px;
+  height: 16px;
+}
+.marketplace-rail-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A creator's icon, or their marketplace's first letter, in a small frame. */
+.marketplace-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--matter-border);
+  border-radius: 6px;
+  color: var(--matter-text-strong);
+  font: 700 10px var(--matter-font);
+}
+.marketplace-mark[data-initial]::before,
+.marketplace-glyph[data-initial]::before {
+  content: attr(data-initial);
+}
+.marketplace-mark .matter-quark-icon {
+  width: 13px;
+  height: 13px;
+}
+
+/* A quark's icon, or its title's first letter, on a tint of the accent. */
+.marketplace-glyph {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--matter-accent) 13%, transparent);
+  color: var(--matter-accent);
+  font: 700 15px var(--matter-font-display);
+}
+.marketplace-glyph .matter-quark-icon {
+  width: 20px;
+  height: 20px;
+}
+.marketplace-glyph[data-size="large"] {
+  width: 56px;
+  height: 56px;
+  border-radius: 15px;
+  font-size: 22px;
+}
+.marketplace-glyph[data-size="large"] .matter-quark-icon {
+  width: 28px;
+  height: 28px;
+}
+
+/* ── The page beside the rail ── */
+.matter-sidebar-layout:has(.marketplace-content) {
+  container: marketplace / inline-size;
+}
+.marketplace-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+  padding: 20px 24px 40px;
+  overflow-y: auto;
+}
+/* One column, centred as Settings' is: a shelf of about three tiles, and
+   its search as wide. */
+.marketplace-content > * {
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto;
+}
+.marketplace-search {
+  flex: none;
+}
+.marketplace-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.marketplace-shelf-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.marketplace-shelf-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  min-width: 0;
+}
+.marketplace-shelf-name {
+  margin: 0;
+  color: var(--matter-text-strong);
+  font: 600 14px var(--matter-font-display);
+}
+.marketplace-shelf-desc {
+  margin: 0;
+  color: var(--matter-text-faint);
+  font: 12px / 1.5 var(--matter-font);
+}
+/* Reload and Remove: quiet until pointed at. */
+.marketplace-head-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.marketplace-head-actions .matter-button {
+  border-color: transparent;
+  color: var(--matter-text-faint);
+}
+.marketplace-note {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+}
+
+/* ── The shelf: tiles that fill the window, one column when it is narrow ── */
+.marketplace-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.marketplace-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--matter-text) 4%, transparent);
+}
+.marketplace-tile-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.marketplace-tile-title {
+  color: var(--matter-text-strong);
+  font: 600 14px / 1.3 var(--matter-font-display);
+}
+/* The systems it runs on, when not every one. */
+.marketplace-meta {
+  display: flex;
+}
+/* The tile shows the start of a description; the quark's page has all of it. */
+.marketplace-tile-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.marketplace-quark-problem {
+  margin: 0;
+  color: var(--matter-danger);
+  font: 12px / 1.45 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.marketplace-tile-open .marketplace-glyph {
+  margin-bottom: 6px;
+}
+button.marketplace-tile-open {
+  cursor: pointer;
+}
+button.marketplace-tile-open:hover .marketplace-tile-title {
+  color: var(--matter-accent);
+}
+.marketplace-tile:has(button.marketplace-tile-open:hover) {
+  border-color: var(--matter-border);
+}
+button.marketplace-tile-open:focus-visible {
+  outline: 2px solid var(--matter-accent);
+  outline-offset: 4px;
+  border-radius: var(--matter-radius-small);
+}
+
+.marketplace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.marketplace-actions .matter-problem,
+.marketplace-actions .quark-problem {
+  flex-basis: 100%;
+}
+.marketplace-failure,
+.marketplace-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.marketplace-failure {
+  align-items: flex-start;
+}
+
+/* ── A quark's page, in the shelf's column, under its search ── */
+.marketplace-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+.marketplace-back {
+  align-self: flex-start;
+}
+.marketplace-page-head {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.marketplace-page-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.marketplace-page-text {
+  min-width: 0;
+}
+.marketplace-page-title {
+  margin: 0;
+  color: var(--matter-text-strong);
+  font: 600 24px / 1.25 var(--matter-font);
+}
+.marketplace-page-summary {
+  margin: 4px 0 0;
+  color: var(--matter-text-secondary);
+  font: 14px / 1.5 var(--matter-font);
+}
+.marketplace-screenshots {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  padding: 2px 2px 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+}
+.marketplace-picture {
+  flex: 0 0 min(100%, 720px);
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius);
+  background: var(--matter-sunken);
+  cursor: zoom-in;
+  scroll-snap-align: start;
+}
+.marketplace-picture:hover {
+  border-color: var(--matter-accent);
+}
+.marketplace-picture:focus-visible {
+  outline: 2px solid var(--matter-accent);
+  outline-offset: 2px;
+}
+.marketplace-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 420px;
+  object-fit: contain;
+}
+.marketplace-readme {
+  width: 100%;
+  max-width: 68ch;
+  color: var(--matter-text);
+  font: 15px / 1.7 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.marketplace-readme .conversation-md {
+  font: inherit;
+}
+.marketplace-readme .conversation-md p {
+  margin: 0 0 16px;
+  line-height: inherit;
+}
+.marketplace-readme .conversation-md :is(h1, h2, h3, h4) {
+  margin: 28px 0 12px;
+  color: var(--matter-text-strong);
+  font: 600 17px / 1.4 var(--matter-font);
+}
+.marketplace-readme .conversation-md > :first-child {
+  margin-top: 0;
+}
+.marketplace-readme .conversation-md :is(ul, ol) {
+  margin: 0 0 16px;
+  padding-left: 22px;
+}
+.marketplace-readme .conversation-md li {
+  margin: 6px 0;
+}
+.marketplace-picture-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: calc(100% - 32px);
+  max-width: 1480px;
+  height: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  padding: 16px;
+}
+.marketplace-picture-dialog header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.marketplace-picture-dialog h3 {
+  margin: 0;
+  font: 600 14px / 1.4 var(--matter-font);
+}
+.marketplace-picture-full {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  overflow: auto;
+}
+.marketplace-picture-full img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.marketplace-picture-full[data-actual-size] {
+  display: block;
+  place-items: normal;
+}
+.marketplace-picture-full[data-actual-size] img {
+  width: auto;
+  height: auto;
+  max-width: none;
+}
+.marketplace-picture-dialog footer {
+  display: flex;
+  flex: none;
+  justify-content: center;
+}
+@container marketplace (max-width: 480px) {
+  .marketplace-content {
+    gap: 20px;
+    padding: 16px 16px 32px;
+  }
+  .marketplace-page-heading {
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .marketplace-page-title {
+    font-size: 21px;
+  }
+}

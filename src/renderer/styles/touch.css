@@ -1,0 +1,225 @@
+/* ━━ A finger ━━
+   The pointer decides these, never the room: a phone gets them, a narrow
+   window with a mouse doesn't (compact.css is the room's). With a coarse
+   pointer every control of the frame and of Matter's shared parts takes a
+   40 px target, its glyph keeping its size, and a menu's rows are 44. Where
+   nothing hovers, what hover would show stays in sight. A long press keeps
+   its own meaning (selecting words): what an icon alone means is in the
+   More beside it, in words. */
+@media (pointer: coarse) {
+  /* Under 16 px, a phone's browser zooms the page into the field it focuses. */
+  :root
+    :is(
+      input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+      textarea,
+      select,
+      [contenteditable]:not([contenteditable="false"])
+    ) {
+    font-size: 16px;
+  }
+
+  /* Glyph buttons: the frame's, the menu's, a message's, Send and Stop. */
+  .floating-window-control,
+  .window-group-tab-close,
+  .window-title-computer,
+  .nucleus-tool,
+  .matter-button[data-icon-only],
+  .conversation-icon-button,
+  .conversation-more,
+  .conversation-quote-in-chat,
+  .conversation-send,
+  .conversation-stop,
+  .conversation-picker-star,
+  .conversation-attachment-remove,
+  .conversation-attach,
+  .conversation-dictate {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  /* The Subagents line and head, starter row, and the open list's foot:
+     40 high, so their counts' reach stays in them. */
+  .conversation-now-subagents .conversation-starter-row,
+  .conversation-now-subagents .conversation-now-row,
+  .conversation-now-subagents .conversation-now-line,
+  .conversation-now-foot :is(.conversation-now-ended, .conversation-now-stop) {
+    min-height: 40px;
+  }
+  /* The composer's chips and a turn's fold: as wide as their words, 40 high. */
+  .conversation-switch,
+  .conversation-turn-head {
+    min-height: 40px;
+  }
+  .conversation-switch {
+    min-width: 40px;
+  }
+  /* The resting box's agent, an icon alone. */
+  .conversation-composer[data-rest] .conversation-picker-toggle {
+    min-width: 40px;
+  }
+  /* Worded buttons, menu triggers and fields: as wide as their words, 40
+     high, Settings' smaller ones too. */
+  .matter-button,
+  .matter-menu-button,
+  .matter-settings-advanced-toggle,
+  .about-disclosure-toggle,
+  .about-licence-trigger,
+  .about-link-row,
+  .about-back-link,
+  .palette-filter-button,
+  .settings-content :is(.matter-button, .matter-menu-button)[data-size="sm"],
+  .nucleus-away-try,
+  .nucleus-setup,
+  .matter-field {
+    min-height: 40px;
+  }
+  /* Links side by side that may wrap, as a quark's failure notice's: each a
+     whole 40 px box, so its rows grow apart and no reach lies over another. */
+  .quark-notice .quark-link {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  /* A search field is as tall as a button beside it, its words' field
+     filling it, so a press anywhere in it types there. */
+  .matter-search {
+    height: 40px;
+  }
+  .matter-search > input {
+    align-self: stretch;
+    height: auto;
+    /* Over the box's border and its magnifier (9 + 14 + 8 + 1), which show
+       through it, so the whole field takes the press. */
+    margin: -1px 0 -1px -32px;
+    padding-inline-start: 32px;
+  }
+  /* Its Clear keeps its 22 px glyph; its target reaches 40 round it, over
+     the field's end, so a press beside the glyph clears. */
+  .matter-search-clear {
+    position: relative;
+  }
+  .matter-search-clear::before {
+    content: "";
+    position: absolute;
+    inset: -9px;
+  }
+  /* A segmented choice (Dark or light, Shape, Density): each label is its
+     target, 40 high, its words where they were; the radio in it is unseen. */
+  .matter-segmented label {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+  .palette-dock {
+    --row: 44px;
+  }
+  /* Rows a finger picks from: menus, the palette, Settings' rail. */
+  .nucleus-item,
+  .nucleus-status,
+  .matter-menu-item,
+  .matter-action,
+  .palette-row,
+  .nucleus-window,
+  .settings-rail-button,
+  .conversation-picker-row,
+  .conversation-command {
+    min-height: 44px;
+  }
+  .conversation-command {
+    align-content: center;
+  }
+  /* As tall as its words: a menu with more of them scrolls, and squeezes none. */
+  .matter-menu-item {
+    flex: none;
+    align-content: center;
+  }
+  /* What waits beside the mark is a sign in the row; its target reaches 40
+     round it without moving the row. */
+  .title-row-beside .waiting-line-open {
+    position: relative;
+  }
+  .title-row-beside .waiting-line-open::before {
+    content: "";
+    position: absolute;
+    inset: -9px -5px;
+  }
+  .conversation-approval-more {
+    min-width: 40px;
+  }
+  /* The agent's picker is one height whatever list it shows, so it opens on
+     the side of its box with the most room (placeMenu) and keeps that room
+     as the rail shows another agent's list, a long one under a short one;
+     on a short screen, all the height there is. */
+  .conversation-picker-menu {
+    height: min(480px, calc(100dvh - 16px));
+  }
+  /* Its agents' tabs, each a 40 px target, which keeps its size in a
+     picker shorter than its rail: the rail scrolls. */
+  .conversation-picker-agent {
+    flex: none;
+    width: 40px;
+    height: 40px;
+  }
+  /* A link in a line of words reaches 40 without moving the line. */
+  .conversation-user-more,
+  .conversation-details {
+    margin-block: -12px;
+    padding-block: 12px;
+  }
+  .nucleus-away-try--compact {
+    min-width: 44px;
+    min-height: 40px;
+    height: 40px;
+    padding-inline: 12px;
+  }
+  /* A small control keeps its look and its line; its target reaches 40 round
+     its centre, each way it is shorter: a switch, a computer's icon tile, a
+     copy beside an address, a heading that leads to its quark, a link in a
+     sentence, a row's quiet way elsewhere (a quark's Tools On/Off), a count
+     in the Subagents head or foot. */
+  :is(
+    .matter-switch,
+    .connections-icon-button,
+    .devices-copy-button,
+    .matter-settings-heading-link,
+    .quark-link,
+    .settings-quiet-link,
+    .conversation-now-filter
+  ) {
+    position: relative;
+    /* Over the row it sits on, which takes no press of its own. */
+    z-index: 1;
+  }
+  :is(
+    .matter-switch,
+    .connections-icon-button,
+    .devices-copy-button,
+    .matter-settings-heading-link,
+    .quark-link,
+    .settings-quiet-link,
+    .conversation-now-filter
+  )::before {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - 40px) / 2));
+  }
+  /* A tap flashes nothing of the browser's own: Matter's press states say it. */
+  :root {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@media (hover: none) {
+  /* The last answer keeps its time, Copy, Quote and More at rest; another's
+     show where it is tapped, as the browser leaves its hover there. */
+  .matter-conversation
+    [data-row]:has(.conversation-answer-meta):not(:has(~ [data-row] .conversation-answer-meta))
+    .conversation-answer-quiet,
+  /* The picker's stars, and a held gluon's tool. */
+  .conversation-picker-star,
+  .matter-gluon-tool {
+    opacity: 1;
+  }
+  /* A key to press is no use where there are no keys to see it by. */
+  .palette-shortcut {
+    display: none;
+  }
+}

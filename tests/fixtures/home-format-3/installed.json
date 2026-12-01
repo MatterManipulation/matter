@@ -1,0 +1,100 @@
+{
+  "greeter": {
+    "hash": "f1d5c8e98057a27beaa0100676c1ce58626967a4aab621125e7bd455ed98224d",
+    "manifest": {
+      "id": "greeter",
+      "title": "Greeter",
+      "version": "1.0.0",
+      "backend": {
+        "entry": "matter/backend.mjs"
+      },
+      "renderer": "matter/ui.js",
+      "styles": [
+        "matter/ui.css"
+      ],
+      "window": {
+        "title": "Greeter",
+        "width": 600,
+        "height": 400
+      },
+      "icon": "matter/icon.svg",
+      "description": "greeter documentation",
+      "operations": []
+    },
+    "source": {
+      "kind": "matter"
+    },
+    "enabled": true,
+    "installation": "127b6f5f-babf-4b1a-a385-62c4633637f1"
+  },
+  "mail": {
+    "hash": "9a4dd8492317b5c109521a08e3a6ba467f5974e81ae36b830bcfaea18a988fa3",
+    "manifest": {
+      "id": "mail",
+      "title": "Mail",
+      "version": "1.0.0",
+      "backend": {
+        "entry": "matter/backend.mjs"
+      },
+      "renderer": "matter/ui.js",
+      "styles": [
+        "matter/ui.css"
+      ],
+      "window": {
+        "title": "Mail",
+        "width": 600,
+        "height": 400
+      },
+      "icon": "matter/icon.svg",
+      "description": "mail documentation",
+      "operations": []
+    },
+    "source": {
+      "kind": "git",
+      "url": "https://github.com/example/quarks.git",
+      "ref": "main",
+      "path": "mail",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "tree": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "enabled": true,
+    "installation": "3423d3c1-bfec-4652-b8c4-5e9ab3d14962"
+  },
+  "notes": {
+    "hash": "22ea86169c3dd6a8bf9c6a4d4b7b69c0aaee01042e6dac702f7bbbef29cd80d5",
+    "manifest": {
+      "id": "notes",
+      "title": "Notes",
+      "version": "1.0.0",
+      "backend": {
+        "entry": "matter/backend.mjs"
+      },
+      "renderer": "matter/ui.js",
+      "styles": [
+        "matter/ui.css"
+      ],
+      "window": {
+        "title": "Notes",
+        "width": 600,
+        "height": 400
+      },
+      "icon": "matter/icon.svg",
+      "description": "notes documentation",
+      "operations": []
+    },
+    "source": {
+      "kind": "folder",
+      "path": "/Users/someone/quarks/notes",
+      "upstream": {
+        "url": "https://github.com/example/quarks.git",
+        "ref": "main",
+        "commit": "0123456789abcdef0123456789abcdef01234567",
+        "tree": "89abcdef0123456789abcdef0123456789abcdef",
+        "version": "1.2.0",
+        "title": "Notes"
+      }
+    },
+    "enabled": true,
+    "installation": "62e1e420-6f8d-4b62-b74b-f870faa91ba3"
+  }
+}

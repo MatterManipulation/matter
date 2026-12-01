@@ -1,0 +1,13 @@
+{
+  "id": "one-card-provider",
+  "title": "Card provider",
+  "version": "1",
+  "kit": "2026.11.30.05",
+  "description": "Confirmation boundary fixture.",
+  "permissions": [
+    {
+      "id": "act",
+      "title": "Let agents act"
+    }
+  ]
+}

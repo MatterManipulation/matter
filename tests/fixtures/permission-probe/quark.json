@@ -1,0 +1,8 @@
+{
+  "id": "permission-probe",
+  "title": "Permission probe",
+  "version": "0.1.0",
+  "kit": "2026.11.09.23",
+  "description": "Matter's permission boundary: entry, confirmation and an already running handler.",
+  "permissions": [{ "id": "ask", "title": "Ask" }]
+}

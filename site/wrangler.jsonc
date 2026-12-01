@@ -1,0 +1,25 @@
+// The page on Cloudflare: `site/dist` served as static files at mattermanipulation.com,
+// and worker.ts for what isn't one of them: Matter's builds, kept in R2. The page is
+// served at that hostname alone: no workers.dev address, no preview links.
+// MARKETPLACE is a bucket of its own, which only the `quarks` repository's CI
+// writes (its publish): its token reaches no build or update of Matter's.
+{
+  "name": "matter-site",
+  "compatibility_date": "2026-10-01",
+  "main": "./worker.ts",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    // The Worker's own routes: with a 404 page, a browser's navigation to a path
+    // that is no file gets that page from Cloudflare, and the Worker never runs.
+    "run_worker_first": ["/download/*", "/updates/*", "/marketplace/*"]
+  },
+  "r2_buckets": [
+    { "binding": "BUILDS", "bucket_name": "matter-builds" },
+    { "binding": "MARKETPLACE", "bucket_name": "matter-marketplace" }
+  ],
+  "routes": [{ "pattern": "mattermanipulation.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

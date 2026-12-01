@@ -1,0 +1,23 @@
+{
+  "devices": [
+    {
+      "id": "2a4c6e80-1b3d-4f5a-9c7e-0a2b4c6d8e0f",
+      "name": "Phone",
+      "paired": 1762100000000,
+      "used": 1762150000000,
+      "from": "100.64.0.12",
+      "origin": "https://workstation.example.ts.net:7345",
+      "tokenHash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "3b5d7f91-2c4e-4a6b-8d8f-1b3c5d7e9f10",
+      "name": "Studio",
+      "paired": 1762110000000,
+      "used": 1762155000000,
+      "from": "fd7a:115c:a1e0::12",
+      "computer": "7e1d3a50-9b4c-4e8f-a123-5c7e9a1b3d5f",
+      "origin": "https://workstation.example.ts.net:7345",
+      "tokenHash": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+  ]
+}

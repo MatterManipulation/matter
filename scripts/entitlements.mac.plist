@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- What the Developer ID signed Matter.app and each of its helpers may do
+     under the Hardened Runtime (scripts/mac-signing.ts; why each is here,
+     and what was left out: docs/releasing.md, Signing the macOS app). The
+     ad-hoc build doesn't use this file. -->
+<plist version="1.0">
+  <dict>
+    <!-- V8 compiles JavaScript and WebAssembly to machine code: in the
+         shell, the renderers, and the server and every quark's process,
+         which are Matter's own executable run as Node. Since Electron 12
+         this alone does it; allow-unsigned-executable-memory isn't needed. -->
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <!-- Native addons that aren't signed by Matter's team load into those
+         processes: the better-sqlite3 a quark installs in its own folder in
+         the home, and any quark's own addon. Library validation would
+         refuse them. -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+    <!-- The microphone: dictation (systemPreferences.askForMediaAccess and
+         getUserMedia), and a web page the person lets use it. The app's
+         NSMicrophoneUsageDescription is the words macOS asks with. -->
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+  </dict>
+</plist>

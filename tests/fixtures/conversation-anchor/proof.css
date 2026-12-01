@@ -1,0 +1,23 @@
+html,
+body,
+#root,
+main {
+  height: 100%;
+  margin: 0;
+}
+
+main {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  font: 14px sans-serif;
+}
+
+section:not([hidden]) {
+  display: flex;
+  min-height: 0;
+  --conversation-dock-height: 120px;
+}
+
+section.expanded-dock {
+  --conversation-dock-height: 240px;
+}

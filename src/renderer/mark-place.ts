@@ -1,0 +1,87 @@
+import { MARK_SIZE } from "../sdk/appearance.ts";
+import {
+  markFoot,
+  markHit,
+  markLayout,
+  STAGE_MARK_DROP,
+  STAGE_MARK_WIDTH,
+} from "./nucleus-streams.ts";
+import { compactMarkRoom, rowBand, TITLE_ROW_HEIGHT, type TitleRowRoom } from "./title-row.ts";
+import { STAGE_PADDING } from "./window-layout.ts";
+
+/** Where Matter's mark is drawn, in CSS pixels on the page: on the stage, top
+ * centre, while the first open holds the screen; in the title row, at its
+ * start and as wide as Settings says, everywhere else. */
+export interface MarkPlace {
+  width: number;
+  /** Its canvas's top left; on the stage, its top, centred across. */
+  canvas: { left: number | null; top: number };
+  /** The pointer's room on the canvas, for a growth, centred across it. */
+  hit(growth: number): { top: number; width: number; height: number };
+  /** Where what hangs from it starts. */
+  drop: number;
+  /** The left edge of what hangs from it; none on the stage, where it hangs centred. */
+  hang: number | null;
+}
+
+/** How wide the mark is drawn in the row: as Settings says, but in compact
+ * only while the fullest head still fits beside it (`compactMarkRoom`), and
+ * past that the widest that does. The setting keeps its value. */
+export function shownMarkWidth(size: number, room: TitleRowRoom, compact: boolean): number {
+  if (!compact) return size;
+  const most = compactMarkRoom(room);
+  let width = size;
+  while (width > MARK_SIZE.min && markLayout(width, 1).extent.width > most) width -= 1;
+  return width;
+}
+
+/** The mark on the stage, hanging from the top centre of the page. */
+export function stageMark(): MarkPlace & { middle: number } {
+  return {
+    width: STAGE_MARK_WIDTH,
+    canvas: { left: null, top: 0 },
+    hit: (growth) => markHit(STAGE_MARK_WIDTH, growth, TITLE_ROW_HEIGHT),
+    drop: STAGE_MARK_DROP,
+    hang: null,
+    /** How far down the page its shapes' middle is. */
+    middle: markLayout(STAGE_MARK_WIDTH, 1).centre.y,
+  };
+}
+
+/** The mark in the title row, `width` wide (`MARK_SIZE`), its shapes starting at `left`: their extent at
+ * rest centred on the middle of the row's band (`rowBand`), the canvas's
+ * spare room overflowing the row unseen. Pointed at, it grows outward and
+ * downward from there. */
+export function rowMark(
+  left: number,
+  width: number,
+  compact: boolean,
+): MarkPlace & {
+  /** Its shapes' middle on the page. */
+  middle: { x: number; y: number };
+  /** Where its shapes end across at rest, which what stands beside it starts after. */
+  end: number;
+} {
+  const band = rowBand(compact);
+  const middle = band.top + band.height / 2;
+  const { canvas, extent, centre, unit } = markLayout(width, 1);
+  // The shapes' middle sits a little under the centre the layout gives,
+  // which centres them on the row.
+  const top = Math.round(middle - (centre.y + unit * 0.04));
+  const canvasLeft = Math.round(left - (canvas.width - extent.width) / 2);
+  return {
+    width,
+    canvas: { left: canvasLeft, top },
+    // The whole header's height, as wide as the shapes.
+    hit: (growth) => ({
+      top: band.top - top,
+      width: markLayout(width, growth).extent.width,
+      height: band.height,
+    }),
+    middle: { x: left + extent.width / 2, y: middle },
+    // Under the row, and under its shapes grown at their largest.
+    drop: Math.max(TITLE_ROW_HEIGHT + 6, Math.round(top + markFoot(width) + 6)),
+    hang: Math.max(STAGE_PADDING, left - 8),
+    end: left + extent.width,
+  };
+}

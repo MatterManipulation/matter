@@ -1,0 +1,167 @@
+import { expect, test } from "vitest";
+import {
+  runPassedWholeCheck,
+  type WorkflowJob,
+  type WorkflowJobsPage,
+  type WorkflowRun,
+  wholeCheckPassed,
+} from "../scripts/ci/preflight.ts";
+
+const SHA = "7305a3be50000000000000000000000000000000";
+
+const CHECK_JOB_NAMES = [
+  "Linux",
+  "Linux (matter 1/3)",
+  "Linux (matter 2/3)",
+  "Linux (matter 3/3)",
+  "Linux (builds 1/2)",
+  "Linux (builds 2/2)",
+  "Linux (electron)",
+  "macOS",
+  "Windows",
+  "Quarks",
+  "Whole check",
+] as const;
+
+function greenJobs(
+  prefix: string,
+  overrides: Record<string, Partial<WorkflowJob>> = {},
+): WorkflowJobsPage {
+  const jobs: WorkflowJob[] = CHECK_JOB_NAMES.map((name) => ({
+    name: `${prefix}${name}`,
+    status: "completed",
+    conclusion: "success",
+    ...overrides[name],
+  }));
+  return { total_count: jobs.length, jobs };
+}
+
+test("refuses a run that only has one green check job (no Whole check gate)", () => {
+  const run: WorkflowRun = {
+    id: 101,
+    path: ".github/workflows/release.yml",
+    head_sha: SHA,
+    event: "workflow_dispatch",
+  };
+  const page: WorkflowJobsPage = {
+    total_count: 2,
+    jobs: [
+      { name: "Preflight", status: "completed", conclusion: "success" },
+      { name: "whole / Linux", status: "completed", conclusion: "success" },
+    ],
+  };
+
+  expect(runPassedWholeCheck(run, page, SHA).ok).toBe(false);
+  expect(wholeCheckPassed([run], new Map([[run.id, page]]), SHA)).toMatchObject({
+    passed: false,
+  });
+});
+
+test("refuses a run with a cancelled check job among green jobs", () => {
+  const run: WorkflowRun = {
+    id: 102,
+    path: ".github/workflows/ci.yml",
+    head_sha: SHA,
+    event: "push",
+  };
+  const page = greenJobs("check / ", {
+    Windows: { status: "completed", conclusion: "cancelled" },
+    "Whole check": { status: "completed", conclusion: "failure" },
+  });
+
+  const decision = wholeCheckPassed([run], new Map([[run.id, page]]), SHA);
+  expect(decision.passed).toBe(false);
+
+  // Even if Whole check were somehow marked success, any cancelled check job still refuses.
+  const forgedGate = greenJobs("check / ", {
+    Windows: { status: "completed", conclusion: "cancelled" },
+  });
+  expect(runPassedWholeCheck(run, forgedGate, SHA).ok).toBe(false);
+});
+
+test("accepts a non-PR CI run where every check job and Whole check succeeded", () => {
+  const run: WorkflowRun = {
+    id: 103,
+    path: ".github/workflows/ci.yml",
+    head_sha: SHA,
+    event: "push",
+  };
+  const page = greenJobs("check / ");
+
+  expect(wholeCheckPassed([run], new Map([[run.id, page]]), SHA)).toEqual({
+    passed: true,
+    runId: 103,
+    reason: "verified by .github/workflows/ci.yml run 103",
+  });
+});
+
+test("keeps reuse of an earlier Release run whose whole check passed when Package later failed", () => {
+  const run: WorkflowRun = {
+    id: 104,
+    path: ".github/workflows/release.yml",
+    head_sha: SHA,
+    event: "workflow_dispatch",
+  };
+  const whole = greenJobs("whole / ");
+  const page: WorkflowJobsPage = {
+    total_count: whole.jobs.length + 3,
+    jobs: [
+      { name: "Preflight", status: "completed", conclusion: "success" },
+      ...whole.jobs,
+      { name: "Package linux-x64", status: "completed", conclusion: "success" },
+      { name: "Package darwin-arm64", status: "completed", conclusion: "failure" },
+    ],
+  };
+
+  expect(wholeCheckPassed([run], new Map([[run.id, page]]), SHA)).toEqual({
+    passed: true,
+    runId: 104,
+    reason: "verified by .github/workflows/release.yml run 104",
+  });
+});
+
+test("refuses a CI run where Quarks skipped (OFFICIAL_QUARKS_PRIVATE=true)", () => {
+  const run: WorkflowRun = {
+    id: 105,
+    path: ".github/workflows/ci.yml",
+    head_sha: SHA,
+    event: "push",
+  };
+  // When OFFICIAL_QUARKS_PRIVATE=true, Quarks exits 0 with checked="" and Whole check is skipped.
+  const page = greenJobs("check / ", {
+    "Whole check": { status: "completed", conclusion: "skipped" },
+  });
+
+  expect(wholeCheckPassed([run], new Map([[run.id, page]]), SHA)).toMatchObject({
+    passed: false,
+  });
+
+  // Also refused if Quarks itself was skipped.
+  const quarksSkipped = greenJobs("check / ", {
+    Quarks: { status: "completed", conclusion: "skipped" },
+  });
+  expect(runPassedWholeCheck(run, quarksSkipped, SHA).ok).toBe(false);
+});
+
+test("refuses pull_request runs and truncated job responses", () => {
+  const prRun: WorkflowRun = {
+    id: 106,
+    path: ".github/workflows/ci.yml",
+    head_sha: SHA,
+    event: "pull_request",
+  };
+  const page = greenJobs("check / ");
+  expect(runPassedWholeCheck(prRun, page, SHA).ok).toBe(false);
+
+  const pushRun: WorkflowRun = {
+    id: 107,
+    path: ".github/workflows/ci.yml",
+    head_sha: SHA,
+    event: "push",
+  };
+  const truncated: WorkflowJobsPage = {
+    total_count: page.jobs.length + 5,
+    jobs: page.jobs,
+  };
+  expect(runPassedWholeCheck(pushRun, truncated, SHA).ok).toBe(false);
+});

@@ -1,0 +1,598 @@
+/* What more than one page draws: the theme and font pickers, the official
+   quarks, and the reference pages' parts. */
+/* ── Themes and fonts ── */
+.theme-cards,
+.font-cards {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: var(--site-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.theme-cards li,
+.font-cards li {
+  margin: 0;
+  padding: 0;
+}
+.theme-cards {
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+}
+.font-cards {
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+}
+.theme-card,
+.font-card {
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: calc(var(--matter-radius) + 4px);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 0.15s var(--site-ease),
+    border-color 0.15s ease;
+}
+.theme-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: space-between;
+  gap: 2px 8px;
+  padding: 12px 14px 14px;
+  border-width: 2px;
+}
+.theme-card:hover,
+.font-card:hover {
+  transform: translateY(-2px);
+}
+.theme-card-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+.theme-card-mode {
+  font-size: 11.5px;
+  opacity: 0.7;
+}
+.theme-card-inks {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 4px;
+  margin-top: 12px;
+}
+.theme-card-inks span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.font-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 16px 18px;
+  background: color-mix(in srgb, var(--matter-window) 72%, transparent);
+  color: var(--matter-text);
+}
+.font-card[aria-pressed="true"] {
+  border-color: var(--matter-accent);
+}
+.font-card-title {
+  color: var(--matter-text-strong);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.font-card-text {
+  color: var(--matter-text-secondary);
+  font-size: 14px;
+}
+.font-card-code {
+  color: var(--matter-text-faint);
+  font-size: 12px;
+}
+
+/* ── The official quarks, on Matter's marketplace tiles ── */
+.quarks-list {
+  margin: 0;
+  padding: 0;
+}
+.quark .marketplace-tile-title {
+  margin: 0;
+  font-size: 16px;
+}
+/* The site's tiles open nothing, so they say all of it. */
+.quark .marketplace-tile-summary {
+  display: block;
+  margin: 0;
+  overflow: visible;
+  font-size: 13.5px;
+}
+.quark-platforms {
+  padding: 0 8px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-pill);
+  color: var(--matter-text-faint);
+  font-size: 11.5px;
+}
+.quark .marketplace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.quark-hint {
+  color: var(--matter-text-faint);
+  font-size: 12.5px;
+}
+.quarks-note {
+  margin: 0;
+  color: var(--matter-text-secondary);
+}
+.quarks-note[data-problem] {
+  color: var(--matter-danger);
+}
+.quarks-search {
+  width: min(100%, 380px);
+  margin: 0 0 16px;
+  padding: 11px 16px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-window) 70%, transparent);
+  color: var(--matter-text);
+  font: inherit;
+}
+
+/* ── Appearance, picked in place ── */
+.look-body {
+  display: grid;
+  gap: 18px;
+  padding: 18px 20px 22px;
+}
+.look-group {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.look-group legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--matter-text-faint);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.look-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.look-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 4px 11px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-text) 4%, transparent);
+  color: var(--matter-text);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    background-color 0.12s ease;
+}
+.look-chip:hover {
+  border-color: var(--matter-border);
+}
+.look-chip[aria-pressed="true"] {
+  border-color: var(--matter-accent);
+  background: color-mix(in srgb, var(--matter-accent) 14%, transparent);
+  color: var(--matter-text-strong);
+}
+.look-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 3px solid;
+  border-radius: 50%;
+}
+
+/* ── Every build, by system ── */
+.get-systems {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--site-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.get-system {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+}
+.get-system h3 {
+  margin: 0;
+  color: var(--matter-text-strong);
+  font: 600 21px / 1.2 var(--matter-font-display);
+}
+.get-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.get-system p {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.get-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: var(--matter-text-secondary);
+}
+.get-note[data-problem] {
+  color: var(--matter-danger);
+}
+
+/* ── Reference pages ── */
+.ref-tool + .ref-tool {
+  margin-top: 8px;
+}
+.prose .ref-tool h2 code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.82em;
+}
+.prose .ref-tool-title {
+  margin-bottom: 0.4em;
+  color: var(--matter-text-strong);
+  font-weight: 600;
+}
+.ref-tool-description {
+  color: var(--matter-text-secondary);
+  font-size: 15.5px;
+}
+.ref-tag,
+.ref-optional {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-pill);
+  color: var(--matter-text-faint);
+  font-size: 12px;
+  font-weight: 400;
+}
+/* The exact schema, folded under the table that reads it. */
+.ref-schema {
+  margin-top: 12px;
+}
+.ref-schema summary {
+  width: fit-content;
+  color: var(--site-quiet);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.ref-schema pre {
+  max-height: 360px;
+  overflow: auto;
+}
+.ref-none {
+  color: var(--matter-text-faint);
+}
+.ref-roles ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.ref-roles li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+}
+.ref-swatch {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-card,
+  .font-card {
+    transition: none;
+  }
+}
+
+/* Where the pointer is a finger, every live control is at least a fingertip. */
+@media (pointer: coarse) {
+  .look-chip,
+  .docs-nav a,
+  .docs-contents,
+  .docs-nav-close button,
+  .docs-action,
+  .quark .matter-button,
+  .code-copy {
+    min-height: 44px;
+  }
+  .docs-nav a {
+    display: flex;
+    align-items: center;
+  }
+}
+
+/* ── Diagrams (figures.ts), in the theme's own roles ── */
+.figure {
+  margin: 1.8em 0;
+  padding: 20px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-window);
+  background: color-mix(in srgb, var(--matter-sunken) 60%, transparent);
+}
+/* A Mermaid diagram (diagrams.ts): its source until it is drawn, then the
+   drawing, which scrolls sideways where shrinking it would lose its words. */
+.diagram {
+  overflow-x: auto;
+}
+.diagram-drawn svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.prose .diagram-source {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--matter-text-secondary);
+  font-size: 13px;
+}
+.prose .diagram[data-drawn] .diagram-source {
+  display: none;
+}
+.fig {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--matter-font);
+}
+.fig-box rect {
+  fill: var(--matter-window);
+  stroke: var(--matter-border);
+  stroke-width: 1.2;
+}
+.fig-matter rect {
+  fill: color-mix(in srgb, var(--matter-accent) 14%, var(--matter-window));
+  stroke: var(--matter-accent);
+}
+.fig-title {
+  fill: var(--matter-text-strong);
+  font-size: 16px;
+  font-weight: 600;
+}
+.fig-line,
+.fig-label {
+  fill: var(--matter-text-secondary);
+  font-size: 13.5px;
+}
+.fig-file {
+  fill: var(--matter-text-strong);
+  font-family: var(--matter-font-mono);
+  font-size: 14px;
+}
+.fig-link {
+  fill: none;
+  stroke: var(--matter-text-faint);
+  stroke-width: 1.5;
+}
+.fig-head {
+  fill: var(--matter-text-faint);
+}
+
+.fig-narrow {
+  display: none;
+}
+@media (max-width: 600px) {
+  .fig-wide {
+    display: none;
+  }
+  .fig-narrow {
+    display: block;
+  }
+  .figure {
+    padding: 14px;
+  }
+}
+/* The shared shapes (figure-shapes.ts): a flow of boxes, and a path's steps. */
+.fig-flow {
+  display: flex;
+  align-items: stretch;
+  font-family: var(--matter-font);
+  line-height: 1.35;
+}
+.fig-node {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  /* A box is never narrower than its longest word, which never breaks. */
+  min-width: min-content;
+  padding: 12px 14px;
+  overflow-wrap: normal;
+  border: 1.2px solid var(--matter-border);
+  border-radius: 12px;
+  background: var(--matter-window);
+}
+.fig-node strong,
+.fig-step strong {
+  color: var(--matter-text-strong);
+  font-size: 15px;
+  font-weight: 600;
+}
+.fig-node span,
+.fig-step span {
+  color: var(--matter-text-secondary);
+  font-size: 13.5px;
+}
+.fig-node-matter {
+  border-color: var(--matter-accent);
+  background: color-mix(in srgb, var(--matter-accent) 14%, var(--matter-window));
+}
+/* The arrow between two boxes, its word above it. */
+.fig-via {
+  position: relative;
+  flex: 0 0 auto;
+  align-self: center;
+  min-width: 44px;
+  max-width: 120px;
+  padding: 0 10px 14px;
+  color: var(--matter-text-secondary);
+  font-size: 12.5px;
+  text-align: center;
+}
+.fig-via::before {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  left: 6px;
+  height: 1.5px;
+  background: var(--matter-text-faint);
+  content: "";
+}
+.fig-via::after {
+  position: absolute;
+  right: 6px;
+  bottom: 2.5px;
+  width: 7px;
+  height: 7px;
+  border-top: 1.5px solid var(--matter-text-faint);
+  border-right: 1.5px solid var(--matter-text-faint);
+  content: "";
+  transform: rotate(45deg);
+}
+.fig-steps {
+  display: grid;
+  gap: 0;
+  counter-reset: fig-step;
+  font-family: var(--matter-font);
+  line-height: 1.4;
+}
+.fig-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 0 18px 44px;
+  counter-increment: fig-step;
+}
+.fig-step:last-child {
+  padding-bottom: 0;
+}
+/* Each step's number, on a rail that runs to the next. */
+.fig-step::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  border: 1.2px solid var(--matter-border);
+  border-radius: 50%;
+  background: var(--matter-window);
+  color: var(--matter-text-secondary);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  content: counter(fig-step);
+  place-items: center;
+}
+.fig-step::after {
+  position: absolute;
+  top: 30px;
+  bottom: 4px;
+  left: 12.5px;
+  width: 1.5px;
+  background: var(--matter-border);
+  content: "";
+}
+.fig-step:last-child::after {
+  content: none;
+}
+.fig-step-matter::before {
+  border-color: var(--matter-accent);
+  background: color-mix(in srgb, var(--matter-accent) 14%, var(--matter-window));
+  color: var(--matter-text-strong);
+}
+@media (max-width: 820px) {
+  .fig-flow {
+    flex-direction: column;
+  }
+  .fig-via {
+    align-self: flex-start;
+    min-height: 34px;
+    max-width: none;
+    margin-left: 22px;
+    padding: 8px 0 8px 16px;
+    text-align: left;
+  }
+  .fig-via::before {
+    top: 3px;
+    right: auto;
+    bottom: 5px;
+    left: 0;
+    width: 1.5px;
+    height: auto;
+  }
+  .fig-via::after {
+    right: auto;
+    bottom: 5px;
+    left: -3px;
+    transform: rotate(135deg);
+  }
+}
+.fig-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.fig-list div {
+  padding: 10px 12px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius);
+  background: var(--matter-window);
+}
+.fig-list dt {
+  color: var(--matter-text-strong);
+  font: 14px var(--matter-font-mono);
+}
+.fig-list dd {
+  margin: 2px 0 0;
+  color: var(--matter-text-secondary);
+  font-size: 14px;
+}
+.prose .ref-shape {
+  margin-bottom: 0.4em;
+  color: var(--matter-text-secondary);
+}
+
+/* A role close to the page's own colour still shows its edge. */
+.ref-swatch {
+  outline: 1px solid var(--matter-text-faint);
+  outline-offset: -1px;
+}

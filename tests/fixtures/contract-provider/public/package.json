@@ -1,0 +1,10 @@
+{
+  "name": "@matter/contract-provider",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "matterQuark": "contract-provider",
+  "exports": {
+    "./count": "./count.ts"
+  }
+}

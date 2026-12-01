@@ -1,0 +1,12 @@
+{
+  "name": "@matter/ui",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "description": "Matter's components, shared by the shell and every quark window; Matter supplies the one copy a window runs.",
+  "exports": {
+    ".": "./index.tsx",
+    "./host": "./host.tsx"
+  }
+}

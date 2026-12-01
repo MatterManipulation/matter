@@ -1,0 +1,286 @@
+/* ━━ Tiled workspace: dividers between panes and the shields over a drag ━━ */
+.window-divider {
+  position: fixed;
+  z-index: 380;
+  margin: 0;
+  border: 0;
+  outline-offset: -1px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.window-divider[data-axis="y"] {
+  cursor: row-resize;
+}
+/* The grip: a short bar centred on the divider. */
+.window-divider::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 16px);
+  left: calc(50% - 1px);
+  width: 2px;
+  height: 32px;
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-border);
+  transition: background-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.window-divider[data-axis="y"]::after {
+  top: calc(50% - 1px);
+  left: calc(50% - 16px);
+  width: 32px;
+  height: 2px;
+}
+.window-divider:is(:hover, :focus-visible, [data-dragging])::after {
+  background: var(--matter-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .window-divider::after {
+    transition: none;
+  }
+}
+/* Covers the window while a divider is dragged, so the cursor holds over panes. */
+.window-resize-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 395;
+  cursor: col-resize;
+}
+.window-resize-shield[data-axis="y"] {
+  cursor: row-resize;
+}
+
+/* ━━ A group's tabs ━━ */
+@property --tabs-before {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tabs-after {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes tabs-before {
+  from {
+    --tabs-before: 0px;
+  }
+  to {
+    --tabs-before: var(--tabs-fade);
+  }
+}
+@keyframes tabs-after {
+  from {
+    --tabs-after: var(--tabs-fade);
+  }
+  to {
+    --tabs-after: 0px;
+  }
+}
+/* Window and Settings strips use one scroll-linked fade. A strip that fits
+   has no active timeline and no fade; each edge clears when it is reached. */
+[role="tablist"].scrolling-tabs {
+  --tabs-fade: 16px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--tabs-before),
+    #000 calc(100% - var(--tabs-after)),
+    transparent
+  );
+  animation:
+    tabs-before linear both,
+    tabs-after linear both;
+  animation-timeline: scroll(self inline), scroll(self inline);
+  animation-range:
+    0px var(--tabs-fade),
+    calc(100% - var(--tabs-fade)) 100%;
+}
+.scrolling-tabs::-webkit-scrollbar {
+  display: none;
+}
+.window-group-tabs {
+  gap: 2px;
+}
+/* What lies over the strip's end adds its width to the scroll and takes none
+   of the tabs' room (nor the gap before it). */
+.window-group-tabs::after {
+  content: "";
+  flex: none;
+  width: var(--tabs-covered, 0px);
+  margin-left: -2px;
+  margin-right: calc(-1 * var(--tabs-covered, 0px));
+}
+/* A tab is where it is: nothing of its room depends on which is in front. It
+   takes its words' room; short of that, the tabs share the strip evenly, a
+   name that fits its share whole and the longest shortening first, down to
+   its icon and its close. Past that the strip scrolls. */
+.window-group-tabs .floating-window-tab {
+  /* The hover close's reserved room stays in the tab's native hit region. */
+  -webkit-app-region: no-drag;
+  flex: 1 1 0;
+  /* 8 + 16px icon + 6px gap + 6 + 20px close + 2px margin. */
+  min-width: 58px;
+  max-width: max-content;
+  border-bottom: 2px solid transparent;
+  transition: border-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.window-group-tabs .floating-window-tab[data-selected] {
+  border-bottom-color: var(--matter-accent);
+}
+/* In a strip of fewer than six, a tab that says its computer is never
+   narrower than its icons and its quark, whole, with its close's room: its
+   place gives way first, then its computer's name. */
+.window-group-tabs:not(:has(> .floating-window-tab:nth-child(6)))
+  > .floating-window-tab:has(.window-title-on) {
+  min-width: min-content;
+}
+/* Matter's conversation's keeps its words whole beside its computer's button,
+   whose name gives way, in front as behind: its own least at any count. */
+.window-group-tabs > .floating-window-tab.floating-window-tab:has(.window-title-computer) {
+  min-width: min-content;
+}
+/* Its button reserves its dot and chevron alone, its name from nothing to
+   its whole between them. */
+.window-group-tabs .window-title-computer {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-template-columns: max-content minmax(0, max-content) max-content;
+  font-weight: inherit;
+}
+/* Its computer's icon, beside its own, is never cut: the words give way, and
+   a strip of tabs down to their icons keeps room for both. */
+.window-tab-computer {
+  flex: none;
+  display: inline-flex;
+  color: var(--matter-text-secondary);
+}
+.window-tab-computer > svg {
+  width: 12px;
+  height: 12px;
+}
+.window-group-tabs:has(> .floating-window-tab:nth-child(6))
+  > .floating-window-tab:has(.window-tab-computer):not(:has(.window-title-computer)) {
+  min-width: 76px;
+}
+.window-group-tabs [role="tab"] {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 6px 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+  cursor: pointer;
+}
+/* In front, its words are drawn bold in the room they have: a heavier face
+   is a wider one, and the tabs after it would move. */
+.window-group-tabs [aria-selected="true"] {
+  color: var(--matter-text);
+}
+.window-group-tabs [data-selected] :is([role="tab"], .window-title-computer) {
+  -webkit-text-stroke: 0.4px currentColor;
+}
+/* A tab's title is one line that ends in an ellipsis where it is cut. */
+.window-group-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--matter-font-display);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.window-group-tab-label :is(.window-title-quark, .window-title-place) {
+  display: inline;
+}
+.window-group-tabs .floating-window-tab:has(> .window-title-computer) .floating-window-drag,
+.window-group-tabs [role="tab"]:has(> .window-title-computer) > .window-group-tab-label {
+  flex: none;
+}
+/* Behind others its words are the tab's: the button's room, without its
+   chevron, and the tab's end over the gap before it. */
+.window-group-tabs [role="tab"] > .window-title-computer {
+  margin: 0 -6px 0 0;
+  color: inherit;
+  cursor: inherit;
+}
+.window-group-tabs [role="tab"] > .window-title-computer > svg {
+  visibility: hidden;
+}
+.window-group-tab-close {
+  flex: 0 0 20px;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text-faint);
+  cursor: pointer;
+}
+/* The close's room is there before it shows, so showing it moves nothing. */
+.floating-window-tab:not([data-selected], :hover, :focus-within) .window-group-tab-close {
+  visibility: hidden;
+}
+/* Tabs and their close buttons alike. :active follows :hover so that a press
+   shows over the hover tint. */
+.window-group-tabs button:hover {
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+.window-group-tabs button:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: -3px;
+}
+.window-group-tabs button:active {
+  background: color-mix(in srgb, var(--matter-accent) 14%, var(--matter-window));
+}
+
+/* ━━ Swapping tiled panes: a pane's title dragged onto another ━━ */
+.window-swap-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 396;
+  cursor: grabbing;
+}
+.window-swap-target {
+  position: fixed;
+  z-index: 397;
+  border: 2px solid var(--matter-accent);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-accent) 9%, transparent);
+  pointer-events: none;
+}
+.window-swap-label {
+  position: fixed;
+  z-index: 398;
+  max-width: 240px;
+  padding: 6px 10px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-raised);
+  color: var(--matter-text);
+  font: 12px var(--matter-font);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Matter's conversation in its window, under the away line while its
+   computer is away: the line takes its room from the history, which shrinks
+   (`.conversation` has no minimum), never from the message box. */
+.conversation-window {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.matter-quark-contribution {
+  position: relative;
+}

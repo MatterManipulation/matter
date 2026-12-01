@@ -1,0 +1,520 @@
+/* ── The nucleus: Matter's mark and its menu (Nucleus.tsx) ──
+   It sits at the start of the title row, over the header there, or hangs from
+   the row's middle while the first open holds the screen. Its canvas takes no
+   pointer; only the mark's button does, so the row around it still drags the
+   window. Its place and sizes are the component's, per instance. */
+.nucleus {
+  position: fixed;
+  z-index: 400;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.nucleus[data-place="row"] {
+  transform: none;
+}
+/* What stands beside the mark in the title row: a line each, at the row's
+   middle, over the header there, which keeps clear of it. */
+.title-row-beside {
+  position: fixed;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 0;
+  width: max-content;
+}
+/* A long install name shrinks to the room this row measures for it. */
+.title-row-beside > .install-notice {
+  min-width: 0;
+  width: 100%;
+}
+.nucleus-art {
+  position: absolute;
+  inset: 0;
+}
+.nucleus-art canvas {
+  display: block;
+}
+.nucleus-mark {
+  /* What hangs from the mark (a waiting line) is placed by its box. */
+  anchor-name: --matter-mark;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0;
+  border: 0;
+  border-radius: 40%;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+/* Quarks' updates wait: still, and under the mark's own hit area. */
+.nucleus-updates-dot {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--matter-warn);
+  pointer-events: none;
+}
+.nucleus-mark:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 2px;
+}
+
+/* The row's clear strip ends at the mark's hit box: keep its focus ring inside. */
+.nucleus[data-place="row"] .nucleus-mark:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Its menu: glass dropping from it, once, quickly. */
+.nucleus-panel {
+  /* A fieldset: none of its own margin, border or minimum width. */
+  margin: 0;
+  border: 0;
+  min-inline-size: 0;
+  position: fixed;
+  z-index: 410;
+  /* Wide enough that how windows sit and the four tools stand apart on one row. */
+  --panel-width: min(330px, calc(100vw - 24px));
+  left: clamp(
+    12px,
+    var(--panel-left, calc((100vw - var(--panel-width)) / 2)),
+    calc(100vw - 12px - var(--panel-width))
+  );
+  width: var(--panel-width);
+  max-height: calc(100dvh - 100px);
+  transform-origin: 50% 0;
+  animation: nucleus-drop var(--matter-motion-arrive) var(--matter-ease-out);
+  overflow: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: var(--matter-text);
+  font-size: 12.5px;
+}
+.nucleus-item,
+.nucleus-setup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nucleus-item:hover,
+.nucleus-item:focus-visible,
+.nucleus-status:hover,
+.nucleus-status:focus-visible,
+.nucleus-setup:hover,
+.nucleus-setup:focus-visible,
+.nucleus-tile:hover,
+.nucleus-tile:focus-visible,
+.nucleus-tool:hover,
+.nucleus-tool:focus-visible {
+  outline: none;
+  background: var(--matter-hover);
+}
+
+/* A computer this page can't use now, and what to check: one quiet line each. */
+.nucleus-away {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.nucleus-away-line {
+  flex: 1;
+  min-width: 0;
+}
+/* Try now: quiet, at the line's end, in words. */
+.nucleus-away-try {
+  flex: none;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.nucleus-away-try:hover,
+.nucleus-away-try:focus-visible {
+  outline: none;
+  background: var(--matter-hover);
+  color: var(--matter-text);
+}
+/* The status line, while something needs the person or is changing: what,
+   in one line, and its fix beside it. */
+.nucleus-status-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.nucleus-status {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+/* Updates waiting, Matter's own and the quarks', under the tiles. */
+.nucleus-updates {
+  justify-content: space-between;
+  margin: 6px 0 0;
+  padding-left: 8px;
+}
+.nucleus-status-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* An update's line is read whole, on two lines beside its button where one
+   is too narrow. */
+.nucleus-updates .nucleus-status-line {
+  padding: 4px 0;
+  line-height: 1.35;
+  white-space: normal;
+}
+.nucleus-setup {
+  flex-shrink: 0;
+  min-height: 26px;
+  padding: 0 9px;
+  color: var(--matter-text-strong);
+  background: color-mix(in srgb, var(--matter-warn) 22%, transparent);
+  font-size: 11.5px;
+}
+
+/* Each quark a tile: its glyph over its name, lit while its window is open,
+   with a dot while it needs something. */
+.nucleus-tiles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* The menu inside the panel, laid out as the panel lays out its own. */
+.nucleus-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.nucleus-tile-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.nucleus-tile {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 6px 9px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: color-mix(in srgb, var(--matter-text) 4%, transparent);
+  color: var(--matter-text-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.nucleus-tile .matter-nav-icon {
+  width: 20px;
+  height: 20px;
+}
+.nucleus-tile[data-open] {
+  color: var(--matter-text);
+  background: color-mix(in srgb, var(--matter-accent) 12%, transparent);
+}
+.nucleus-tile[data-open] .matter-nav-icon {
+  color: var(--matter-accent);
+}
+.nucleus-tile-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nucleus-tile[data-tone]::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--matter-warn);
+}
+.nucleus-tile[data-tone="danger"]::after {
+  background: var(--matter-danger);
+}
+
+/* One row at the foot: how windows sit, then the conversation and Settings. */
+.nucleus-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px;
+}
+.nucleus-tool {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text-secondary);
+  cursor: pointer;
+}
+.nucleus-foot .nucleus-arrangement-choice + .nucleus-tool,
+.nucleus-foot > .nucleus-tool:first-child {
+  margin-left: auto;
+}
+/* How windows sit, drawn as its panes (`ArrangementPanes`), here and in the
+   first open: a tiled arrangement's slots, or two windows over each other. */
+.matter-arrangement {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+}
+.matter-arrangement[data-arrangement="tiles"] {
+  grid-template: 1fr 1fr / 2fr 1fr;
+}
+.matter-arrangement[data-arrangement="columns"] {
+  grid-template-columns: 1fr 1fr;
+}
+.matter-arrangement[data-arrangement="threeColumns"] {
+  grid-template-columns: repeat(3, 1fr);
+}
+.matter-arrangement[data-arrangement="grid"] {
+  grid-template: 1fr 1fr / 1fr 1fr;
+}
+
+.nucleus-arrangement-choice {
+  width: 30px;
+  height: 22px;
+  padding: 3px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  cursor: pointer;
+}
+.nucleus-arrangement-choice i {
+  border-radius: 1.5px;
+  background: color-mix(in srgb, var(--matter-text) 28%, var(--matter-solid-window));
+  transition: background-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.nucleus-arrangement-choice:hover i {
+  background: color-mix(in srgb, var(--matter-text) 50%, var(--matter-solid-window));
+}
+.nucleus-arrangement-choice:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.nucleus-arrangement-choice[aria-checked="true"] {
+  border-color: var(--matter-accent);
+  background: color-mix(in srgb, var(--matter-accent) 14%, transparent);
+}
+.nucleus-arrangement-choice[aria-checked="true"] i {
+  background: var(--matter-accent);
+}
+
+/* The panes' own places, after the chip's colours they don't touch. */
+.matter-arrangement[data-arrangement="floating"] i {
+  position: absolute;
+}
+.matter-arrangement[data-arrangement="tiles"] i:first-child {
+  grid-row: span 2;
+}
+.matter-arrangement[data-arrangement="floating"] i:first-child {
+  inset: 0 34% 30% 0;
+}
+.matter-arrangement[data-arrangement="floating"] i:last-child {
+  inset: 34% 0 0 30%;
+}
+/* The window in front stands apart from the one behind it. */
+.nucleus-arrangement-choice [data-arrangement="floating"] i:last-child {
+  outline: 1px solid var(--matter-window);
+}
+.nucleus-rule {
+  height: 1px;
+  margin: 5px 6px;
+  border: 0;
+  background: var(--matter-border-subtle);
+}
+
+@keyframes nucleus-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nucleus-panel {
+    animation: none;
+  }
+}
+
+/* Matter pouring from the galaxy into a window an agent opened: over the
+   windows, under the galaxy, taking no pointer, there only while it pours. */
+.matter-pour {
+  position: fixed;
+  z-index: 399;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
+}
+
+/* Conversations use one compact line, ordered by what needs the person. */
+.nucleus-conversations,
+.nucleus-conversations-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.nucleus-conversations {
+  margin: 2px 0 6px;
+}
+.nucleus-conversations-heading {
+  padding: 8px 8px 3px;
+  color: var(--matter-text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.nucleus-conversation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nucleus-conversation:hover,
+.nucleus-conversation:focus-visible {
+  outline: none;
+  background: var(--matter-hover);
+}
+.nucleus-conversation-icon {
+  position: relative;
+  display: flex;
+  flex: 0 0 16px;
+  align-items: center;
+}
+.nucleus-conversation-icon :where(i) {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 5px;
+  height: 5px;
+  border: 1px solid var(--matter-solid-window);
+  border-radius: 50%;
+  background: var(--matter-accent);
+}
+.nucleus-conversation-name {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* Whose it is gives way only once the place is gone; each is cut at its end.
+   By class, not by tag: as `span + span`, this rule had every span on the
+   page restyled as a conversation started work, a code block's thousands
+   among them. */
+.nucleus-conversation-quark,
+.nucleus-conversation-place {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nucleus-conversation-quark {
+  flex: 0 1 auto;
+  min-width: 3em;
+}
+.nucleus-conversation-place {
+  flex: 0 1000 auto;
+  margin-left: 0.3em;
+}
+.nucleus-conversation-state {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--matter-accent);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.nucleus-conversation[data-group="person"] .nucleus-conversation-state {
+  color: var(--matter-warn);
+}
+.nucleus-conversation[data-group="person"] .nucleus-conversation-icon :where(i) {
+  background: var(--matter-warn);
+}
+/* Waiting on its own work is calmer than working. */
+.nucleus-conversation[data-state="waiting"] .nucleus-conversation-state {
+  color: var(--matter-text-faint);
+}
+.nucleus-conversation[data-state="waiting"] .nucleus-conversation-icon :where(i) {
+  background: var(--matter-text-faint);
+}
+.nucleus-conversation[data-state="failed"] .nucleus-conversation-state {
+  color: var(--matter-danger);
+}
+.nucleus-conversation[data-state="failed"] .nucleus-conversation-icon > .matter-icon {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--matter-solid-window);
+  color: var(--matter-danger);
+}
+.nucleus-conversations-more {
+  min-height: 28px;
+  color: var(--matter-text-secondary);
+  font-size: 11.5px;
+}

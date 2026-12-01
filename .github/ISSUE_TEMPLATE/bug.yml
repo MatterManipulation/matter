@@ -1,0 +1,97 @@
+name: Bug report
+description: Something in Matter or an official quark doesn't work as it should.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One problem per report. A security vulnerability never goes here: report it privately, as [SECURITY.md](https://github.com/MatterManipulation/matter/blob/main/SECURITY.md) says.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send it
+      options:
+        - label: I searched the open and closed issues and found no report of this.
+          required: true
+        - label: This is not a security vulnerability.
+          required: true
+
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: Matter itself, or the quark's name.
+      placeholder: Matter itself
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What you did, step by step, so someone else can do the same.
+      placeholder: |
+        1. Open ...
+        2. Press ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Include any message Matter showed, word for word.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Matter's version
+      description: As Settings shows it. For a quark, its version too.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Linux
+        - Windows
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: System details
+      description: The operating system's version, and arm64 or x64.
+      placeholder: macOS 15.4, arm64
+
+  - type: input
+    id: engine
+    attributes:
+      label: Agent engine
+      description: If an agent was involved, which engine and model it ran on.
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The lines that matter from `logs/` in Matter's home (`~/.matter` unless you set `MATTER_HOME`). Remove any secret, token or personal detail first.
+      render: text
+
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures
+      description: A screenshot or a short recording, if it shows the problem. Drag the file in here.

@@ -1,0 +1,40 @@
+[
+  { "host": "studio.example.ts.net", "addresses": ["100.64.2.3"], "inside": true },
+  { "host": "studio.example.ts.net", "addresses": ["fd7a:115c:a1e0::1"], "inside": true },
+  {
+    "host": "studio.example.ts.net",
+    "addresses": ["100.127.0.1", "fd7a:115c:a1e0::2"],
+    "inside": true
+  },
+  { "host": "studio.example.ts.net", "addresses": ["100.64.2.3", "192.0.2.1"], "inside": false },
+  {
+    "host": "studio.example.ts.net",
+    "addresses": ["fd7a:115c:a1e0::1", "2001:db8::1"],
+    "inside": false
+  },
+  { "host": "studio.example.ts.net", "addresses": ["127.0.0.1"], "inside": false },
+  { "host": "studio.example.ts.net", "addresses": [], "inside": "unknown" },
+  { "host": "away.example.ts.net", "addresses": [], "inside": "unknown" },
+  { "host": "studio.example.ts.net.", "addresses": ["100.64.2.3"], "inside": false },
+  { "host": "studio.example.org", "addresses": ["100.64.2.3"], "inside": false },
+  { "host": "evilts.net", "addresses": ["100.64.2.3"], "inside": false },
+  { "host": "ts.net", "addresses": ["100.64.2.3"], "inside": false },
+  { "host": "localhost", "addresses": [], "inside": true },
+  { "host": "127.14.2.3", "addresses": [], "inside": true },
+  { "host": "::1", "addresses": [], "inside": true },
+  { "host": "100.64.0.0", "addresses": [], "inside": true },
+  { "host": "100.127.255.255", "addresses": [], "inside": true },
+  { "host": "100.63.255.255", "addresses": [], "inside": false },
+  { "host": "100.128.0.0", "addresses": [], "inside": false },
+  { "host": "192.168.1.12", "addresses": [], "inside": false },
+  { "host": "[fd7a:115c:a1e0::1]", "addresses": [], "inside": true },
+  { "host": "::100.64.2.3", "addresses": [], "inside": false },
+  { "host": "64:ff9b::6440:203", "addresses": [], "inside": false },
+  { "host": "fd7a:115c:a1e0:ffff::1", "addresses": [], "inside": true },
+  { "host": "fd7a:115c:a1e1::1", "addresses": [], "inside": false },
+  { "host": "2001:db8::1", "addresses": [], "inside": false },
+  { "host": "::ffff:100.64.2.3", "addresses": [], "inside": true },
+  { "host": "::ffff:127.0.0.1", "addresses": [], "inside": true },
+  { "host": "::ffff:c000:201", "addresses": [], "inside": false },
+  { "host": "studio.example.ts.net", "addresses": ["::ffff:100.64.2.3"], "inside": true }
+]

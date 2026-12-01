@@ -1,0 +1,8 @@
+{
+  "id": "testing-probe",
+  "title": "Testing probe",
+  "version": "0.1.0",
+  "kit": "2026.11.09.23",
+  "description": "Matter's own tests of @matter/testing: what a quark's process sees of its environment, a confirmation an agent's call asks, and a scripted quick answer.",
+  "permissions": [{ "id": "ask", "title": "Ask" }]
+}

@@ -1,0 +1,169 @@
+---
+import {
+  ENGINE_IDS,
+  type EngineId,
+  engineAccountLine,
+  engineChoice,
+} from "../../../src/agent/engines.ts";
+import { Builds, HeroDownload } from "../components/Downloads.tsx";
+import { LookPicker } from "../components/LookPicker.tsx";
+import { Demo } from "../components/landing/Demo.tsx";
+import { HeroDust } from "../components/landing/HeroDust.tsx";
+import { Particles, StoryParticles } from "../components/landing/Particles.tsx";
+import { QuarkShelf } from "../components/Quarks.tsx";
+import Frame from "../layouts/Frame.astro";
+import { DEFAULT_THEME, THEMES } from "../lib/appearance.ts";
+import { FONT_ENTRIES } from "../lib/reference.ts";
+import "../../../src/renderer/styles/conversation.css";
+import "../../../src/renderer/styles/engine-setup.css";
+import "../../../src/renderer/styles/marketplace.css";
+import "../styles/landing.css";
+import "../styles/examples.css";
+
+const themes = THEMES.map(({ id, name, palette }) => ({ id, name, palette }));
+const palettes = Object.fromEntries(THEMES.map((theme) => [theme.id, theme.palette]));
+// Each engine by its full product name, with Matter's own account line (`engineAccountLine`).
+const ENGINE_NAMES: Partial<Record<EngineId, string>> = { claude: "Claude Code" };
+const engines = ENGINE_IDS.map((id) => {
+  const choice = engineChoice(id);
+  return { title: ENGINE_NAMES[id] ?? choice.name, needs: engineAccountLine(choice) };
+});
+/** The story's beats: a heading and its line. */
+const BEATS: readonly { id: string; title: string; words: string; label: string }[] = [
+  {
+    id: "quarks",
+    title: "Quarks",
+    words:
+      "Small apps inside Matter, one for each thing you do. Ask for one, or install one someone shared.",
+    label: "Three quarks, red, green and blue, apart.",
+  },
+  {
+    id: "gluons",
+    title: "Gluons",
+    words: "Quarks can work together, each using what the others know and do.",
+    label: "Two quarks bound by a gluon, drawn as a curly line.",
+  },
+  {
+    id: "matter",
+    title: "Matter",
+    words: "Your quarks make up your workspace.",
+    label: "Three quarks held together by three gluons.",
+  },
+];
+---
+
+<Frame title="Matter" description="The open-source workspace where you and your agent work side by side.">
+  <main id="main" class="landing">
+    <section class="hero" aria-labelledby="hero-title">
+      <HeroDust client:only="react" palettes={palettes} fallback={DEFAULT_THEME} />
+      <h1 id="hero-title" class="hero-title">Matter</h1>
+      <p class="hero-line">Yours to shape</p>
+      <p class="hero-what">The open-source workspace where you and your agent work side by side.</p>
+      <HeroDownload client:load />
+      <p class="hero-builds hero-accounts">
+        Works with the account you already have: Claude, ChatGPT or Google. Or bring your own models with OpenCode or Pi.
+      </p>
+    </section>
+
+    <section class="statement" aria-labelledby="fit">
+      <h2 id="fit">No two people work the same way.</h2>
+      <p>
+        Apps made for everyone carry a thousand things you never use, and still miss the one you need. Matter starts
+        with nothing but an agent, and grows into the way you work.
+      </p>
+    </section>
+
+    <section class="ask" aria-labelledby="ask">
+      <div class="statement">
+        <h2 id="ask">Ask, and it's built.</h2>
+        <p>Say what you need. To change it, ask again.</p>
+      </div>
+      <figure class="workspace">
+        <Demo client:only="react" />
+      </figure>
+    </section>
+
+    <section class="story" aria-label="What Matter is made of">
+      <div class="story-beats">
+        {BEATS.map((beat, index) => (
+          <article class="beat" data-beat={index} aria-labelledby={beat.id}>
+            <div class="beat-art">
+              <Particles client:only="react" step={index} palettes={palettes} fallback={DEFAULT_THEME} label={beat.label} />
+            </div>
+            <div class="beat-words">
+              <h2 id={beat.id}>{beat.title}</h2>
+              <p>{beat.words}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+      <div class="story-art" aria-hidden="true">
+        <div class="story-sticky">
+          <StoryParticles client:only="react" palettes={palettes} fallback={DEFAULT_THEME} />
+        </div>
+      </div>
+    </section>
+
+    <section class="statement" aria-labelledby="you-ask">
+      <h2 id="you-ask">You ask. Your agent builds it.</h2>
+    </section>
+
+    <section class="open" aria-labelledby="open">
+      <div class="statement">
+        <h2 id="open">Open</h2>
+        <p>Open source, on your own computer, with the agent you choose.</p>
+        <a class="chapter-link" href="/docs/connect/outside-agents">Connecting an agent you already use</a>
+      </div>
+      <figure
+        class="site-window engines"
+        role="img"
+        aria-label={`Matter's agent, choosing what it runs on: ${engines.map((engine) => `${engine.title} (${engine.needs})`).join(", or ")}.`}
+      >
+        <header class="site-window-head">Matter's agent</header>
+        <div class="engine-picker matter-conversation" inert>
+          {engines.map((engine, index) => (
+            <button type="button" class="engine-card" aria-pressed={index === 0 ? "true" : "false"}>
+              <span>
+                {engine.title}
+                <small class="engine-card-account">{engine.needs}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      </figure>
+    </section>
+
+    <section class="shelf-chapter" aria-labelledby="start-with">
+      <div class="statement">
+        <h2 id="start-with">Quarks to start with</h2>
+      </div>
+      <div class="site-window shelf">
+        <header class="site-window-head">Marketplace</header>
+        <div class="shelf-body">
+          <QuarkShelf client:visible />
+        </div>
+      </div>
+      <a class="chapter-link" href="/quarks">Every quark</a>
+    </section>
+
+    <section class="look" aria-labelledby="look">
+      <div class="statement">
+        <h2 id="look">Make it yours</h2>
+      </div>
+      <div class="island">
+        <LookPicker client:visible themes={themes} fonts={FONT_ENTRIES} />
+      </div>
+    </section>
+
+    <section class="get" id="get" aria-labelledby="get-title">
+      <div class="statement">
+        <h2 id="get-title">Get Matter</h2>
+        <p>Free to download, with no account. Matter is in Alpha, so formats may change and things will break before 1.0.</p>
+        <a class="chapter-link" href="/docs/start/install">Install, step by step</a>
+      </div>
+      <div class="island">
+        <Builds client:load />
+      </div>
+    </section>
+  </main>
+</Frame>

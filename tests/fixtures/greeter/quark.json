@@ -1,0 +1,11 @@
+{
+  "id": "greeter",
+  "title": "Greeter",
+  "version": "1.0.0",
+  "kit": "2026.11.30.05",
+  "description": "Greets whoever asks: a small quark shared through Git.",
+  "window": {
+    "width": 420,
+    "height": 320
+  }
+}

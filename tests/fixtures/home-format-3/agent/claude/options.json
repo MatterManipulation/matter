@@ -1,0 +1,33 @@
+{
+  "version": "2.1.0",
+  "advertised": {
+    "options": [
+      {
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "current": "opus",
+        "values": [
+          {
+            "value": "opus",
+            "name": "Opus",
+            "description": "The most capable"
+          },
+          {
+            "value": "haiku",
+            "name": "Haiku"
+          }
+        ]
+      }
+    ],
+    "mode": {
+      "current": "default",
+      "values": [
+        {
+          "value": "default",
+          "name": "Ask"
+        }
+      ]
+    }
+  }
+}

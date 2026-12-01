@@ -1,0 +1,1314 @@
+/* ━━ Compact: one window, one page ━━
+   Where two panes don't fit across or the page is short (`isCompact`,
+   window-layout.ts), the window in front fills the page edge to edge, its
+   head a pill floating in the title row (48 px, `TITLE_ROW_HEIGHT`) beside
+   the mark, and home fills the page. What sits at an edge keeps clear of the
+   system's bars and cutouts (`--safe-*`, tokens.css: Android's
+   `--matter-inset-*` or `env(safe-area-inset-*)` on iOS and browsers), by
+   these names alone. */
+.app-root[data-compact] {
+  --compact-top: var(--safe-top);
+  --compact-left: var(--safe-left);
+  --compact-right: var(--safe-right);
+  --compact-bottom: var(--safe-bottom);
+  /* The title row, under the system's own top: the pill's and the mark's. */
+  --compact-row: calc(48px + var(--compact-top));
+  /* How far down words fade out under that row, and where the first of them rests. */
+  --compact-fade: 16px;
+  /* How much less a window blurs where it is the page: thin glass shows the
+     background's own lines there, and thick glass is still frost. */
+  --compact-clear: 4px;
+  /* The pill's glass, a dock's and the message box's: the theme's own tint at
+     the window's glass, with no blur of its own (the window's is under it, and
+     no word is); solid where glass is. */
+  --compact-glass: color-mix(
+    in srgb,
+    var(--matter-raised) max(var(--matter-glass-density), 60%),
+    transparent
+  );
+  /* Notices hang under the row, over nothing the person is reading or typing. */
+  --notice-top: calc(var(--compact-row) + 8px);
+}
+
+:root:not([data-glass]) .app-root[data-compact] {
+  --compact-glass: var(--matter-raised);
+}
+
+/* The window: no margin, rounded frame or shadow; the page's edges are its edges. */
+.app-root[data-compact] .floating-window {
+  --matter-glass-blur: max(0px, calc(var(--matter-page-blur, 0px) - var(--compact-clear)));
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.app-root[data-compact] .floating-window-place {
+  --window-header-height: var(--compact-row);
+}
+/* Its head is no bar: the pill stands on the page's middle while it fits there
+   clear of the mark and of the system's buttons, and takes what is between
+   them where its words are long. */
+.app-root[data-compact] .floating-window-header {
+  --pill-strip: 0px;
+  display: grid;
+  grid-template-columns:
+    minmax(calc(max(var(--header-row-start, 0px), 8px) + var(--compact-left)), 1fr)
+    minmax(0, auto)
+    minmax(
+      calc(max(var(--header-row-end, 0px), 8px) + var(--pill-strip) + var(--compact-right)),
+      1fr
+    );
+  align-items: center;
+  gap: 0;
+  padding: var(--compact-top) 0 0;
+}
+/* Under a mouse a strip of the row stays empty past the longest title, to
+   move Matter's own window by. */
+@media (pointer: fine) {
+  .app-root[data-compact] .floating-window-header {
+    --pill-strip: 64px;
+  }
+}
+.app-root[data-compact] .floating-window-sheets {
+  inset: var(--window-header-height) 0 0;
+  border-radius: 0;
+}
+/* The body keeps clear of the system's sides and foot; the window's own
+   ground runs under them. */
+.app-root[data-compact] .floating-window-body {
+  padding: 0 var(--compact-right) var(--compact-bottom) var(--compact-left);
+}
+
+/* The pill. */
+.window-pill {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 40px;
+  border-radius: var(--matter-radius-pill);
+  background: var(--compact-glass);
+  /* Its edge is drawn inside it, so its controls keep the whole 40 px. */
+  box-shadow:
+    inset 0 0 0 1px var(--matter-glass-edge),
+    var(--matter-edge-light),
+    var(--matter-shadow-small);
+  color: var(--matter-text);
+  -webkit-app-region: no-drag;
+}
+.window-pill-lead,
+.window-pill-title {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  border: 0;
+  border-radius: var(--matter-radius-pill);
+  outline: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.window-pill > .window-pill-lead {
+  flex: none;
+  justify-content: center;
+  width: 40px;
+  margin: 0;
+  padding: 0;
+  color: var(--matter-text-secondary);
+}
+/* Remote-computer compact windows reserve the pill's full horizontal room
+   from the start so the pill never resizes or re-centres and the title's x
+   moves 0 px as connection status arrives, tries, or clears. */
+.app-root[data-compact] .floating-window-header:has(.window-pill[data-remote]) {
+  grid-template-columns:
+    minmax(calc(max(var(--header-row-start, 0px), 8px) + var(--compact-left)), 1fr)
+    minmax(0, 480px)
+    minmax(
+      calc(max(var(--header-row-end, 0px), 8px) + var(--pill-strip) + var(--compact-right)),
+      1fr
+    );
+}
+.window-pill[data-remote] {
+  width: 100%;
+  max-width: 100%;
+}
+.window-pill-title {
+  position: relative;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 14px;
+  font: 600 14px var(--matter-font-display);
+}
+.window-pill-lead + .window-pill-title {
+  padding-inline-start: 2px;
+}
+.window-pill[data-remote] > .window-pill-title {
+  flex: 1;
+  gap: 6px;
+  padding: 0 12px;
+}
+.window-pill[data-remote] > .window-pill-lead + .window-pill-title {
+  padding-inline-start: 2px;
+}
+.window-pill-title > svg,
+.window-pill-title > :is(.matter-nav-icon, .matter-quark-icon) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+/* The quark's name and the place, one line: where both don't fit whole, the
+   place wraps onto a line of its own and that line is the one in sight, so
+   the name is whole or gone and the place has all the room. Its height is
+   the line's own: a phone's text size scales a line, and no length in em. */
+.window-pill-words {
+  display: flex;
+  flex: 0 2 auto;
+  flex-wrap: wrap-reverse;
+  align-content: flex-end;
+  min-width: 0;
+  height: 1lh;
+  overflow: hidden;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.window-pill-quark {
+  flex: none;
+  color: var(--matter-text-secondary);
+  white-space: pre;
+}
+.window-pill-place {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* At the title's end, in its padding: a lead act waits, or is at work. */
+.window-pill-dot {
+  position: absolute;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--matter-accent);
+}
+.window-pill-dot[data-busy] {
+  animation: matter-working 1s steps(1, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .window-pill-dot[data-busy] {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+.window-pill-title > .matter-computer-mark {
+  flex: none;
+  color: var(--matter-text-secondary);
+}
+.window-pill-computer {
+  flex: 0 1 auto;
+  min-width: 2em;
+  overflow: hidden;
+  color: var(--matter-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.window-pill-lead, .window-pill-title):is(:hover, [aria-expanded="true"]) {
+  background: var(--matter-hover);
+}
+:is(.window-pill-lead, .window-pill-title):focus-visible {
+  box-shadow: var(--matter-focus-ring);
+}
+/* Connection status integrated directly inside the phone pill: plain inline
+   status (no inner pill or ring-in-a-ring), anchored at the trailing end of
+   the pill's title area while the title itself stays at a fixed x. */
+.window-pill[data-away] {
+  max-width: 100%;
+}
+.window-pill[data-away] .window-pill-words {
+  min-width: 3em;
+}
+.window-pill[data-away] .window-pill-computer {
+  flex: 0 3 auto;
+  min-width: 2.5em;
+}
+.window-pill-away {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  margin-inline-start: auto;
+  padding: 0;
+  font: 500 11.5px / 1.2 var(--matter-font);
+  white-space: nowrap;
+  color: var(--matter-text-secondary);
+  animation: away-chrome-in var(--matter-motion-arrive) var(--matter-ease-out);
+  transition: opacity var(--matter-motion-leave) var(--matter-ease-in);
+}
+.window-pill-away[data-state="unreachable"],
+.window-pill-away[data-state="spans"] {
+  color: var(--matter-text);
+}
+.window-pill-away[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+}
+.window-pill-away .matter-working {
+  margin-left: -1px;
+  gap: 2.5px;
+}
+.window-pill-away .matter-working i {
+  width: 3px;
+  height: 3px;
+}
+.window-pill-away-text {
+  white-space: nowrap;
+}
+.window-pill-away[data-dot-only] {
+  gap: 0;
+}
+.window-pill-away[data-dot-only] .window-pill-away-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.window-pill-try {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  align-self: stretch;
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-inline-start: 1px solid var(--matter-border-subtle);
+  border-radius: 0 var(--matter-radius-pill) var(--matter-radius-pill) 0;
+  outline: none;
+  background: transparent;
+  color: var(--matter-text);
+  font: 600 12px / 1 var(--matter-font);
+  white-space: nowrap;
+  cursor: pointer;
+  animation: away-chrome-in var(--matter-motion-arrive) var(--matter-ease-out);
+  transition:
+    opacity var(--matter-motion-leave) var(--matter-ease-in),
+    background var(--matter-motion-quick) var(--matter-ease-move);
+}
+.window-pill-try[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+}
+.window-pill-try[aria-busy="true"] {
+  cursor: default;
+}
+.window-pill-try:hover {
+  background: var(--matter-hover);
+}
+.window-pill-try:active {
+  background: var(--matter-press);
+}
+.window-pill-try:focus-visible {
+  box-shadow: var(--matter-focus-ring);
+}
+.window-sheet-away {
+  display: block;
+  margin-top: 4px;
+  font: 400 12px / 1.4 var(--matter-font);
+  color: var(--matter-text-secondary);
+}
+
+/* Its sheet: over the body and its web pages, the page dimmed behind it, and
+   over the notices under the row, not drawn while it is open. A card that waits
+   for the person's answer stays over it, whatever it is ("data-asks" of a
+   notification's): never hidden, it is never answered unseen. */
+:root:has(.window-sheet:not([hidden] *))
+  :is(.notification-card:not([data-asks]), [data-sonner-toaster]) {
+  visibility: hidden;
+}
+.window-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2001;
+  padding: 0;
+  border: 0;
+  /* From nothing under the row, which it doesn't cover, to the page's dim. */
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in srgb, var(--matter-shadow-color) 50%, transparent) 64px
+  );
+  cursor: default;
+  animation: compact-menu-in var(--matter-motion-arrive) var(--matter-ease-out);
+}
+.window-sheet {
+  position: absolute;
+  top: 0;
+  left: calc(12px + var(--compact-left));
+  right: calc(12px + var(--compact-right));
+  z-index: 2002;
+  display: flex;
+  flex-direction: column;
+  max-width: 480px;
+  max-height: calc(100% - 12px - var(--compact-bottom));
+  margin: 0 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--matter-glass-edge);
+  border-radius: var(--matter-radius-window);
+  background: color-mix(in srgb, var(--matter-text) 4%, var(--matter-raised));
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-over);
+  color: var(--matter-text);
+  font: 13px var(--matter-font);
+  user-select: none;
+  animation: window-sheet-in var(--matter-motion-arrive) var(--matter-ease-out);
+}
+.window-sheet:focus {
+  outline: none;
+}
+/* It unfolds down from the pill. */
+@keyframes window-sheet-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 60% round var(--matter-radius-window));
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 round var(--matter-radius-window));
+  }
+}
+.window-sheet-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px 8px;
+}
+.window-sheet-name {
+  color: var(--matter-text-strong);
+  font: 600 16px / 1.3 var(--matter-font-display);
+  overflow-wrap: anywhere;
+}
+.window-sheet-second {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+}
+.window-sheet-second > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.window-sheet .matter-action {
+  font-size: 14px;
+}
+.window-sheet .matter-action-sign,
+.window-sheet .matter-action-sign > svg {
+  width: 16px;
+  height: 16px;
+}
+.window-sheet .matter-action:is(:hover, :focus):not([aria-disabled="true"], [data-danger]) {
+  outline: none;
+  background: var(--matter-hover);
+}
+.window-sheet .matter-action[data-danger]:is(:hover, :focus):not([aria-disabled="true"]) {
+  outline: none;
+  background: color-mix(in srgb, var(--matter-danger) 12%, transparent);
+}
+/* A line says why a row is off, or more of it, as wide as the sheet. */
+.window-sheet .matter-action-detail {
+  max-width: none;
+}
+/* A submenu, unfolded under its row: a hairline down from the row's sign, its
+   rows' words under the row's. */
+.matter-action-unfolded {
+  display: flex;
+  flex-direction: column;
+  margin-inline-start: 17px;
+  padding-inline-start: 7px;
+  border-inline-start: 1px solid var(--matter-border-subtle);
+  outline: none;
+}
+.window-sheet .matter-action[aria-expanded="true"] > .matter-action-chevron {
+  rotate: 90deg;
+}
+
+/* Words fade out under the row, as they do above the message box: a
+   conversation's always, its first row resting below the fade; any other page
+   or list whose top the row is, while it is scrolled (`data-under-row`,
+   WindowFrame). What a page brings into view keeps clear of the fade. */
+.app-root[data-compact] .conversation-transcript {
+  --conversation-top: var(--compact-fade);
+  scroll-padding-top: var(--compact-fade);
+}
+.app-root[data-compact] [data-under-row] {
+  scroll-padding-top: var(--compact-fade);
+}
+.app-root[data-compact] [data-under-row="scrolled"] {
+  --page-past: var(--compact-fade);
+}
+/* And out over a page's dock, as over the message box, until the end is in
+   sight: a page that fits has no timeline, and nothing fades (`data-over-dock`,
+   WindowDock). A page with an animation of its own keeps that one. */
+@property --page-past {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --page-more {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes page-more {
+  from {
+    --page-more: 24px;
+  }
+  to {
+    --page-more: 0px;
+  }
+}
+.app-root[data-compact] [data-over-dock] {
+  scroll-padding-bottom: 24px;
+}
+:where(.app-root[data-compact] [data-over-dock]) {
+  animation: page-more linear both;
+  animation-timeline: scroll(self);
+  animation-range: calc(100% - 24px) 100%;
+}
+/* But a menu open in it, which ends over the dock, is in full ink. */
+:where(.app-root[data-compact] [data-over-dock]:has(.matter-menu)) {
+  animation: none;
+}
+/* A page with a mask of its own keeps that one. */
+:where(.app-root[data-compact] :is([data-under-row="scrolled"], [data-over-dock])) {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--page-past),
+    #000 calc(100% - var(--page-more)),
+    transparent
+  );
+}
+/* What a conversation brings into view keeps clear of the message box too. */
+.app-root[data-compact] .conversation-transcript {
+  scroll-padding-bottom: calc(var(--conversation-dock-height, 0px) + var(--conversation-fade));
+}
+
+/* The mark and what stands beside it keep clear of the system's top and side. */
+.app-root[data-compact] :is(.nucleus[data-place="row"], .title-row-beside) {
+  margin-top: var(--compact-top);
+  margin-left: var(--compact-left);
+}
+
+/* Home: the mark's menu fills the page, the page's root: the mark's row, which
+   is the mark's alone, its rows, keeping a reading width on a wide, short page,
+   and its search in a dock at its foot. It is the windows' glass over the
+   person's background alone: no window draws while it shows. */
+.app-root[data-compact] .matter-workspace[data-home] {
+  opacity: 0;
+}
+.nucleus-panel[data-fills] {
+  --home-row: var(--compact-row);
+  --matter-glass-blur: max(0px, calc(var(--matter-page-blur, 0px) - var(--compact-clear)));
+  z-index: 399;
+  inset: 0;
+  width: auto;
+  max-height: none;
+  overflow: hidden;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--matter-glass);
+  animation-name: compact-menu-in;
+}
+.nucleus-panel[data-fills] > .nucleus-menu {
+  flex: 1;
+  min-height: 0;
+  padding-top: var(--home-row);
+}
+/* Its rows fade out under the row and over the dock, as a window's words do. */
+.nucleus-home-rows {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--compact-fade) max(calc(12px + var(--compact-right)), calc((100% - 560px) / 2)) 12px
+    max(calc(12px + var(--compact-left)), calc((100% - 560px) / 2));
+  scroll-padding: var(--compact-fade) 0 24px;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--compact-fade),
+    #000 calc(100% - var(--page-more)),
+    transparent
+  );
+  animation: page-more linear both;
+  animation-timeline: scroll(self);
+  animation-range: calc(100% - 24px) 100%;
+}
+.nucleus-home-dock {
+  padding: 8px max(calc(16px + var(--compact-right)), calc((100% - 560px) / 2))
+    calc(12px + var(--compact-bottom))
+    max(calc(16px + var(--compact-left)), calc((100% - 560px) / 2));
+}
+@media (max-height: 360px) {
+  .nucleus-home-dock {
+    padding-block: 4px calc(6px + var(--compact-bottom));
+  }
+}
+/* Its groups are cards, a name over each: what needs the person, failed or
+   works, and each open window, its quark, its place and, where several
+   computers run it, its computer; the one in front marked. */
+.nucleus-windows {
+  margin-bottom: 12px;
+}
+.nucleus-card-name,
+.nucleus-menu[data-home] .nucleus-conversations-heading {
+  display: block;
+  padding: 10px 6px 8px;
+  color: var(--matter-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.nucleus-window-row,
+.nucleus-menu[data-home] .nucleus-conversation {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--matter-text) 5%, transparent);
+}
+.nucleus-window {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+}
+.nucleus-window,
+.nucleus-menu[data-home] .nucleus-conversation {
+  gap: 12px;
+  padding: 4px 14px;
+  color: var(--matter-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  cursor: pointer;
+}
+:is(.nucleus-window-row:first-child, .nucleus-menu[data-home] legend + .nucleus-conversation) {
+  border-start-start-radius: 16px;
+  border-start-end-radius: 16px;
+}
+:is(.nucleus-window-row, .nucleus-menu[data-home] .nucleus-conversation):last-child {
+  border-end-start-radius: 16px;
+  border-end-end-radius: 16px;
+}
+.nucleus-window :is(.matter-nav-icon, .matter-quark-icon) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--matter-text-secondary);
+}
+.nucleus-window-words {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+/* The place gives way to the quark's name. */
+.nucleus-window-quark,
+.nucleus-window-place {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nucleus-window-quark {
+  flex: none;
+  max-width: 100%;
+}
+.nucleus-window-place {
+  flex: 0 1000 auto;
+  color: var(--matter-text-secondary);
+  font-size: 13px;
+}
+.nucleus-row-computer,
+.nucleus-window > .matter-computer-mark {
+  flex: none;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+}
+:is(.nucleus-window-row, .nucleus-menu[data-home] .nucleus-conversation):is(
+  :hover,
+  :focus-visible,
+  :has(> .nucleus-window:focus-visible)
+) {
+  outline: none;
+  background: var(--matter-hover);
+}
+.nucleus-window:focus-visible {
+  outline: none;
+}
+/* Closes its window, as wide as a finger. */
+.nucleus-window-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: stretch;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--matter-text-secondary);
+  cursor: pointer;
+}
+.nucleus-window-close:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--matter-accent);
+}
+.nucleus-window-row[data-front] {
+  background: color-mix(in srgb, var(--matter-accent) 14%, transparent);
+}
+.nucleus-window[aria-current="true"] > :is(.matter-nav-icon, .matter-quark-icon) {
+  color: var(--matter-accent);
+}
+.nucleus-menu[data-home] .nucleus-conversation-place {
+  margin: 0;
+}
+/* One that needs the person says how under its name, which keeps its room. */
+.nucleus-menu[data-home] .nucleus-conversation-name {
+  flex-direction: column;
+  padding-block: 5px;
+}
+.nucleus-conversation-says {
+  color: var(--matter-warn);
+  font-size: 13px;
+}
+.nucleus-menu[data-home] .nucleus-conversation-state {
+  align-items: center;
+  gap: 4px;
+  padding-inline-start: 8px;
+  font-size: 13px;
+}
+.nucleus-conversation-state > :is(.nucleus-row-computer, .matter-computer-mark) {
+  margin-inline-end: 6px;
+  color: var(--matter-text-secondary);
+}
+/* Its quarks, four across: the glyph over its name, no box, a dot under one
+   whose window is open. */
+.nucleus-menu[data-home] .nucleus-tile-row {
+  grid-template-columns: repeat(4, 1fr);
+}
+.nucleus-menu[data-home] .nucleus-tile {
+  padding: 10px 2px 12px;
+  background: none;
+}
+.nucleus-menu[data-home] .nucleus-tile:is(:hover, :focus-visible) {
+  background: var(--matter-hover);
+}
+.nucleus-menu[data-home] .nucleus-tile .matter-nav-icon {
+  color: var(--matter-text);
+}
+.nucleus-menu[data-home] .nucleus-tile-name {
+  color: var(--matter-text-secondary);
+}
+.nucleus-menu[data-home] .nucleus-tile[data-open]::before {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--matter-accent);
+}
+/* What it needs, beside its glyph. */
+.nucleus-menu[data-home] .nucleus-tile[data-tone]::after {
+  right: calc(50% - 18px);
+}
+@keyframes compact-menu-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A notice is solid: nothing behind it reads through its words. */
+.app-root[data-compact] [data-sonner-toaster][data-sonner-theme] {
+  --normal-bg: var(--matter-solid-window);
+  --success-bg: color-mix(in srgb, var(--matter-ok) 10%, var(--matter-solid-window));
+  --error-bg: color-mix(in srgb, var(--matter-danger) 10%, var(--matter-solid-window));
+}
+
+/* A drawer lying over the window dims what it lies over, as a sheet's scrim
+   does; a tap there puts it away (SidebarLayout). */
+.app-root[data-compact]
+  .matter-sidebar-layout:not([data-start-whole]):is(
+    [data-start-overlay],
+    [data-end-overlay]:has(> .matter-end-panel:not([hidden]))
+  )::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--matter-shadow-color) 50%, transparent);
+  pointer-events: none;
+  animation: compact-menu-in var(--matter-motion-arrive) var(--matter-ease-out);
+}
+.app-root[data-compact] .matter-sidebar-layout :is(.matter-sidebar, .matter-end-panel) {
+  z-index: 1;
+}
+
+/* A sidebar opened over the page is the page: the whole of it, over an end
+   panel too, on the window's own ground (what it covers is cut away,
+   SidebarLayout). */
+.app-root[data-compact] .matter-sidebar-layout[data-start-whole] > .matter-sidebar {
+  z-index: 2;
+  border-right: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* Away from a conversation's end, its words fade out higher, and "Scroll to
+   end" sits in that clear band, over no words. */
+.app-root[data-compact] .conversation:has(.conversation-latest) .conversation-transcript {
+  mask-image:
+    linear-gradient(
+      to bottom,
+      transparent,
+      #000 var(--conversation-top),
+      #000 calc(100% - var(--conversation-dock-height) - 72px),
+      transparent calc(100% - var(--conversation-dock-height) - 44px)
+    ),
+    linear-gradient(#000, #000);
+}
+
+/* The message box is a dock. A card tucked behind its top shows none of itself
+   through it. */
+.app-root[data-compact] .conversation-composer {
+  background: var(--compact-glass);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.app-root[data-compact] .conversation-pending ~ .conversation-composer {
+  background: var(--matter-raised);
+}
+
+/* A conversation's box at rest (`data-rest`): one line, its words, then its
+   agent's icon and Send or Stop. What it holds beside them waits for it to
+   open, but what the person must see: a file's chip over the line, why the box
+   takes no words, a limit reached, the mic while it listens, and what a choice
+   just made came to, under it. */
+.app-root[data-compact] .conversation-composer[data-rest] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 4px;
+  padding: 5px 5px 5px 16px;
+  border-radius: 26px;
+  cursor: text;
+}
+.app-root[data-compact] .conversation-composer[data-rest] > .conversation-composer-words {
+  display: contents;
+}
+.app-root[data-compact]
+  .conversation-composer[data-rest]
+  :is(.conversation-attached, .conversation-composer-feedback) {
+  grid-column: 1 / -1;
+}
+.app-root[data-compact] .conversation-composer[data-rest] .conversation-attached {
+  margin: 4px 0 0;
+}
+/* The draft's first words on one line, fading out where they go on. */
+.app-root[data-compact] .conversation-composer[data-rest] .matter-field {
+  min-height: 26px;
+  max-height: 26px;
+  overflow: hidden;
+  white-space: nowrap;
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+}
+/* Why it takes no words is read whole; the line around it takes the touch. */
+.app-root[data-compact] .conversation-composer[data-rest] .matter-field:disabled {
+  pointer-events: none;
+}
+.app-root[data-compact] .conversation-composer[data-rest][data-blocked] .matter-field {
+  max-height: calc(3 * 22px + 4px);
+  white-space: pre-wrap;
+  mask-image: none;
+}
+.app-root[data-compact] .conversation-composer[data-rest] > .conversation-composer-bar {
+  min-height: 0;
+}
+.app-root[data-compact]
+  .conversation-composer[data-rest]
+  > .conversation-composer-bar
+  > :not(.conversation-picker, .conversation-composer-bar-end),
+.app-root[data-compact]
+  .conversation-composer[data-rest]
+  .conversation-composer-bar-end
+  > :not(
+    .conversation-send,
+    .conversation-stop,
+    .conversation-dictate[data-listening],
+    .conversation-usage:has(> [data-tone="reached"])
+  ) {
+  display: none;
+}
+/* Stop stands where Send does, so nothing in the line moves as a turn starts
+   and ends: a draft waits, sent from the open box. */
+.app-root[data-compact]
+  .conversation-composer[data-rest]
+  .conversation-composer-bar-end
+  > .conversation-stop
+  ~ .conversation-send {
+  display: none;
+}
+/* The agent's icon alone says who; with none yet, "Agent" stays. */
+.app-root[data-compact]
+  .conversation-composer[data-rest]
+  .conversation-picker-toggle:has(> .matter-agent-icon) {
+  justify-content: center;
+  padding: 0 8px;
+}
+.app-root[data-compact]
+  .conversation-composer[data-rest]
+  .conversation-picker-toggle
+  > :is(.conversation-picker-effort, .conversation-chevron),
+.app-root[data-compact]
+  .conversation-composer[data-rest]
+  .conversation-picker-toggle:has(> .matter-agent-icon)
+  > .conversation-switch-value {
+  display: none;
+}
+
+/* A conversation's subagents: folded, one line, where "Subagents" gives way
+   whole to its counts, and of those the quiet ones to what needs the person.
+   Each count is a whole target, its tint round its words alone. */
+.app-root[data-compact] .conversation-now-row[data-filters] > .conversation-now-name {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap-reverse;
+  align-content: flex-end;
+  min-width: 0;
+  height: 40px;
+  margin-block: -4px;
+  overflow: hidden;
+}
+.app-root[data-compact] .conversation-now-title {
+  line-height: 40px;
+  white-space: pre;
+}
+.app-root[data-compact] .conversation-now-count {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.app-root[data-compact] .conversation-now-count > span {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  white-space: pre;
+}
+.app-root[data-compact] .conversation-now-count > [data-tone] {
+  flex: none;
+}
+.app-root[data-compact] .conversation-now-filter {
+  min-width: 0;
+  padding-inline: 1px;
+  overflow: hidden;
+  border-block: 10px solid transparent;
+  background-clip: padding-box;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Open, a card over the box in the box's own glass, with no line round it: its
+   head, then who works, each its name and under it what it does, then the
+   ended, quiet; it scrolls within, fading where there is more. */
+.app-root[data-compact] .conversation-now {
+  margin-bottom: 8px;
+}
+.app-root[data-compact]
+  .conversation-now:not([data-joins])
+  > .conversation-now-subagents[data-open] {
+  gap: 0;
+  padding: 2px 0 6px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--compact-glass);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 14px 36px color-mix(in srgb, var(--matter-shadow-color) 38%, transparent);
+}
+.app-root[data-compact]
+  .conversation-now-subagents[data-open]
+  :is(.conversation-starter-row, .conversation-now-row) {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+}
+.app-root[data-compact] .conversation-now-subagents[data-open] > [data-filters] > :first-child,
+.app-root[data-compact]
+  .conversation-now-subagents[data-open]
+  .conversation-now-row
+  > .conversation-chevron {
+  display: none;
+}
+.app-root[data-compact]
+  .conversation-now-subagents[data-open]
+  > [data-filters]
+  > .conversation-now-name {
+  flex: 1;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  height: auto;
+  margin-block: 0;
+}
+.app-root[data-compact] .conversation-now-subagents[data-open] .conversation-now-title {
+  color: var(--matter-text-secondary);
+  font-weight: 600;
+}
+.app-root[data-compact]
+  .conversation-now-subagents[data-open]
+  > [data-filters]
+  .conversation-now-count {
+  margin-inline-start: auto;
+  font-size: 12px;
+}
+.app-root[data-compact] .conversation-now-list {
+  max-height: none;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--page-more)), transparent);
+  animation:
+    conversation-enter 0.15s ease-out,
+    page-more linear both;
+  animation-timeline: auto, scroll(self);
+  animation-range:
+    normal,
+    calc(100% - 24px) 100%;
+}
+.app-root[data-compact] .conversation-subagent[data-dense] .conversation-subagent-line {
+  gap: 0;
+}
+.app-root[data-compact] .conversation-subagent[data-dense] .conversation-subagent-row {
+  gap: 12px;
+  min-height: 40px;
+  padding: 2px 0 2px 16px;
+  border-radius: 0;
+}
+.app-root[data-compact] .conversation-subagent[data-dense] .conversation-subagent-name {
+  color: var(--matter-text-secondary);
+}
+.app-root[data-compact] .conversation-subagent[data-dense] .conversation-subagent-state {
+  font-size: 13px;
+}
+.app-root[data-compact] .conversation-subagent[data-dense] .conversation-subagent-stop-room {
+  width: 16px;
+}
+.app-root[data-compact] .conversation-subagent[data-now] .conversation-subagent-row {
+  min-height: 50px;
+}
+.app-root[data-compact] .conversation-subagent[data-now] .conversation-subagent-words {
+  display: block;
+}
+.app-root[data-compact] .conversation-subagent[data-now] .conversation-subagent-words > span {
+  display: block;
+  max-width: none;
+  line-height: 18px;
+}
+.app-root[data-compact] .conversation-subagent[data-now] .conversation-subagent-name {
+  color: var(--matter-text-strong);
+  font-size: 14px;
+  font-weight: 600;
+}
+.app-root[data-compact] .conversation-subagent[data-now] .conversation-subagent-say {
+  color: var(--matter-text-secondary);
+  font-size: 13px;
+}
+.app-root[data-compact] .conversation-subagent[data-now] .conversation-subagent-stop-room,
+.app-root[data-compact] .conversation-subagent[data-now] .conversation-subagent-stop {
+  width: 44px;
+}
+.app-root[data-compact] .conversation-subagent[data-now] .conversation-subagent-stop {
+  height: 44px;
+  color: var(--matter-text-faint);
+}
+.app-root[data-compact] .conversation-now-list .conversation-subagents-more {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 0;
+}
+/* While one works: the line on the box, a finger's height, its marks a size
+   up. Open, it is one piece with the box, its head under a handle, in the
+   box's own glass and edge. */
+.app-root[data-compact] .conversation-now-line {
+  min-height: 40px;
+  padding-inline: 8px;
+}
+.app-root[data-compact]
+  :is(.conversation-now-marks, .conversation-subagent[data-now])
+  .conversation-subagent-icon {
+  width: 24px;
+  height: 24px;
+}
+.app-root[data-compact]
+  :is(.conversation-now-marks, .conversation-subagent[data-now])
+  .conversation-subagent-icon
+  > :is(.matter-agent-icon, .conversation-step-icon) {
+  width: 14px;
+  height: 14px;
+}
+.app-root[data-compact] .conversation-now:has(.conversation-now-line[aria-expanded="false"]) {
+  margin-bottom: -6px;
+}
+.app-root[data-compact] .conversation-now[data-joins] {
+  --conversation-list-radius: 26px;
+}
+.app-root[data-compact] .conversation-now[data-joins] > .conversation-now-subagents {
+  gap: 0;
+  padding: 0 0 4px;
+  background: var(--compact-glass);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.app-root[data-compact]
+  .conversation-now[data-joins]
+  + .conversation-text-over:empty
+  + .conversation-composer {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+.app-root[data-compact] .conversation-now-line[aria-expanded="true"] {
+  min-height: 48px;
+  padding: 12px 16px 4px;
+}
+.app-root[data-compact] .conversation-subagent[data-now] .conversation-command-text {
+  font-size: 13px;
+  font-weight: 500;
+}
+.app-root[data-compact] .conversation-now-named .conversation-now-time {
+  margin-inline-end: 40px;
+}
+.app-root[data-compact] .conversation-now-named-stop {
+  width: 40px;
+  height: 40px;
+}
+.app-root[data-compact] .conversation-now-alone {
+  padding-top: 8px;
+}
+.app-root[data-compact] .conversation-now-fold {
+  width: 44px;
+  height: 44px;
+}
+.app-root[data-compact] .conversation-now-handle {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--matter-border);
+  transform: translateX(-50%);
+}
+.app-root[data-compact] .conversation-now-foot {
+  min-height: 40px;
+  padding-inline: 10px;
+}
+.app-root[data-compact] .conversation-now-ended,
+.app-root[data-compact] .conversation-now-stop {
+  min-height: 40px;
+  height: 40px;
+}
+
+/* Compact, the agent's picker has the height there is under the pill, over its
+   box where too little of that is beside it, and its foot's menus open by their
+   own buttons. */
+@property --menu-least {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.app-root[data-compact] .conversation-picker-menu {
+  --menu-least: 440px;
+  height: 100dvh;
+  max-height: none;
+}
+.app-root[data-compact] .conversation-picker-columns {
+  max-height: none;
+}
+.app-root[data-compact] .conversation-picker-foot .conversation-choice {
+  position: relative;
+}
+.app-root[data-compact] .conversation-picker-foot .conversation-menu {
+  right: auto;
+  left: 0;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 32px));
+}
+
+/* Compact, while the model menu's search holds words: Effort and toggle
+   switches (such as Fast mode) give way so matching models take the room. */
+.app-root[data-compact]
+  .conversation-picker-menu[data-searching]
+  :is(.conversation-picker-values[data-effort], .conversation-foot-switch) {
+  display: none;
+}
+
+/* Search fits whatever height the viewport leaves, including landscape with the keyboard up. */
+.app-root[data-compact] .palette {
+  --palette-top: max(calc(64px + var(--safe-top)), 14dvh);
+  top: var(--palette-top);
+  max-height: calc(100dvh - var(--palette-top) - var(--safe-bottom) - 12px);
+}
+.app-root[data-compact] .palette .palette-head {
+  flex: none;
+}
+.app-root[data-compact] .palette .palette-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 400px;
+}
+
+/* Compact, a conversation as short as a phone's on its side with its keyboard
+   up: the box draws tighter and its words take one line at least and two at
+   most, one where it is shorter still, so two lines of the conversation stay
+   in sight above it. A desktop window as short keeps its box. */
+@container (max-height: 260px) {
+  .app-root[data-compact] .conversation-dock {
+    padding-bottom: 6px;
+  }
+  .app-root[data-compact] .conversation-composer {
+    padding: 6px 10px 4px;
+  }
+  /* Whole lines and the field's padding, as its own heights are, so none
+     shows cut. */
+  .app-root[data-compact] .conversation-composer .matter-field {
+    min-height: calc(22px + 4px);
+    max-height: calc(2 * 22px + 4px);
+  }
+}
+/* Compact, a card over an open box with the keyboard up: the box gives the
+   card what room it doesn't need, its words one line at least. */
+@container (max-height: 400px) {
+  .app-root[data-compact] .conversation-pending ~ .conversation-composer:not([data-rest]) {
+    padding: 6px 10px 4px;
+  }
+  .app-root[data-compact]
+    .conversation-pending
+    ~ .conversation-composer:not([data-rest])
+    .matter-field {
+    min-height: calc(22px + 4px);
+    max-height: calc(2 * 22px + 4px);
+  }
+}
+/* Compact, a short page with the message box focused (a phone on its side
+   with its keyboard up): the Subagents bar gives way and the box takes its
+   short form, so Send stays whole in view. */
+@media (max-height: 360px) {
+  .app-root[data-compact] .conversation-dock:has(.conversation-composer:focus-within) {
+    padding-bottom: 6px;
+  }
+  .app-root[data-compact]
+    .conversation-dock:has(.conversation-composer:focus-within)
+    > .conversation-now {
+    display: none;
+  }
+  .app-root[data-compact] .conversation-composer:where(:focus-within) {
+    padding: 6px 10px 4px;
+  }
+  .app-root[data-compact] .conversation-composer:where(:focus-within) .matter-field {
+    min-height: calc(22px + 4px);
+    max-height: calc(2 * 22px + 4px);
+  }
+}
+@media (max-height: 260px) {
+  .app-root[data-compact] .palette {
+    --palette-top: calc(var(--safe-top) + 4px);
+    max-height: calc(100dvh - var(--palette-top) - var(--safe-bottom) - 4px);
+  }
+}
+@container (max-height: 200px) {
+  .app-root[data-compact] .conversation-composer .matter-field {
+    max-height: calc(22px + 4px);
+  }
+}
+
+/* On its side with the keyboard up, a page under 180 px high: the title row
+   (the window's head and the mark) gives way, so a line or two of the
+   conversation shows above its box. It comes back as the keyboard goes;
+   Back goes home meanwhile. The words' end comes down to the box, unfaded, and an answer's time, Copy and More wait for the room. */
+@media (max-height: 179.98px) {
+  .app-root[data-compact] .floating-window-place {
+    --window-header-height: var(--compact-top);
+  }
+  .app-root[data-compact] .floating-window-body {
+    padding-top: var(--compact-top);
+  }
+  .nucleus-panel[data-fills] {
+    --home-row: var(--compact-top);
+  }
+  .app-root[data-compact] .floating-window-header,
+  :root:has(.app-root[data-compact]) :is(.nucleus, .title-row-beside),
+  .app-root[data-compact] .conversation-answer-meta {
+    display: none;
+  }
+  .app-root[data-compact] .conversation-transcript {
+    --conversation-fade: 0px;
+    gap: 4px;
+  }
+  .app-root[data-compact] {
+    --compact-fade: 0px;
+  }
+  .app-root[data-compact] .palette {
+    --palette-top: calc(var(--safe-top) + 2px);
+    max-height: calc(100dvh - var(--palette-top) - var(--safe-bottom) - 2px);
+  }
+  .app-root[data-compact] .palette .palette-head {
+    min-height: 36px;
+  }
+  .app-root[data-compact] .palette .palette-filter-button {
+    min-height: 28px;
+  }
+  .app-root[data-compact] .palette .palette-list-content {
+    padding: 2px 6px;
+  }
+  .app-root[data-compact] .palette .palette-section-label {
+    padding: 2px 10px 1px;
+  }
+  .app-root[data-compact] .palette .palette-row {
+    min-height: 30px;
+  }
+  :root:has(.app-root[data-compact]) :is(.waiting-card, .notification-card) {
+    top: calc(var(--safe-top) + 2px);
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 4px);
+  }
+  :root:has(.app-root[data-compact]) .waiting-card {
+    --waiting-step: 6px;
+    --waiting-inset: 8px;
+  }
+  :root:has(.app-root[data-compact]) .waiting-detail .confirm-note {
+    margin-top: 2px;
+    padding-top: 4px;
+    gap: 2px;
+  }
+  :root:has(.app-root[data-compact]) .waiting-detail .confirm-note-input {
+    max-height: 40px;
+  }
+  :root:has(.app-root[data-compact]) .waiting-detail :is(.confirm-answers, .question-actions) {
+    padding-top: 0;
+  }
+}

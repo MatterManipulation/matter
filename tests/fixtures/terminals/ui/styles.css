@@ -1,0 +1,19 @@
+.terminals-list,
+.terminals-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+.terminals-output {
+  margin: 0;
+  max-height: 280px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-family: var(--matter-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+.terminals-line {
+  display: flex;
+  gap: 8px;
+}

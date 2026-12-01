@@ -1,0 +1,8 @@
+{
+  "name": "@matter/one-card-provider",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./index.ts",
+  "matterQuark": "one-card-provider"
+}

@@ -1,0 +1,332 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Queue from "effect/Queue";
+import { expect } from "vitest";
+import { type EngineDriver, EngineLauncher } from "../src/agent/drivers/engine.ts";
+import { driverFromServer } from "../src/agent/drivers/opencode.ts";
+import { piDriver } from "../src/agent/drivers/pi.ts";
+import { engineSpec } from "../src/agent/engines.ts";
+import { call, helperHarness } from "./helper-harness.ts";
+import { fixture, replay } from "./opencode-replay.ts";
+import { type Item, recordedPi, recording } from "./recorded-pi.ts";
+import { approval } from "./session-scenarios.ts";
+
+const table = (["claude", "codex", "opencode", "pi"] as const).flatMap((helper) =>
+  (["own", "decides", "asks", "read"] as const).map((access) => ({
+    helper,
+    access,
+    expected:
+      access === "own" ? "allowed" : access === "read" && helper === "pi" ? "declined" : "card",
+  })),
+);
+it.effect.each(table)(
+  "a $helper helper asked for $access under a parent on its own: $expected",
+  ({ helper, access, expected }) =>
+    Effect.gen(function* () {
+      const h = yield* helperHarness({
+        parent: helper === "claude" ? "codex" : "claude",
+        access: "own",
+      });
+      const started = yield* call(h, "sa1", {
+        engine: helper,
+        access,
+        description: "Change",
+        prompt: "Do it.",
+      });
+      expect(started.failed).toBe(false);
+      const child = h.child(started.id);
+      const c = yield* child.opened;
+      yield* Queue.take(c.prompts);
+      const answer = yield* Effect.forkScoped(c.host.approve(approval("change")));
+      if (expected === "card") {
+        yield* child.whenView((view) => view.approvals.length === 1);
+        const shown = yield* h.parent.whenView((view) => view.helpers?.[0]?.approvals.length === 1);
+        expect(shown.approvals).toEqual([]);
+      } else {
+        expect(yield* Fiber.join(answer)).toEqual({
+          option: expected === "allowed" ? "yes" : "no",
+          unasked: true,
+        });
+        expect((yield* child.session.view).approvals).toEqual([]);
+      }
+    }),
+);
+it.effect("a helper's next ask obeys a parent narrowed to Plan immediately", () =>
+  Effect.gen(function* () {
+    const h = yield* helperHarness({ access: "own" });
+    const started = yield* call(h, "sa1", {
+      engine: "pi",
+      description: "Change",
+      prompt: "Do it.",
+    });
+    const child = h.child(started.id);
+    const c = yield* child.opened;
+    yield* Queue.take(c.prompts);
+    yield* h.parent.session.setMode("plan");
+    expect(yield* c.host.approve(approval("change"))).toEqual({ option: "no", unasked: true });
+  }),
+);
+
+const question = {
+  kind: "agent" as const,
+  id: "q1",
+  fields: [
+    {
+      key: "target",
+      title: "Which target?",
+      kind: "choice" as const,
+      required: true,
+      options: [
+        { value: "linux", title: "Linux" },
+        { value: "mac", title: "macOS" },
+      ],
+    },
+  ],
+};
+it.effect("a parent's agent answers its helper's question in the helper's journal", () =>
+  Effect.gen(function* () {
+    const h = yield* helperHarness();
+    const started = yield* call(h, "sa1", {
+      engine: "codex",
+      description: "Review",
+      prompt: "Review.",
+    });
+    const id = started.id;
+    const child = h.child(id);
+    const c = yield* child.opened;
+    yield* Queue.take(c.prompts);
+    const waiting = yield* Effect.forkScoped(c.host.ask(question));
+    const asked = yield* child.whenView((view) => view.questions.length === 1);
+    const qid = asked.questions[0]?.id ?? "";
+    yield* h.parent.whenView((view) => view.helpers?.[0]?.questions.length === 1);
+    const notice = yield* h.parent.whenEntry((entry) => entry.id === `helper-question:${qid}`);
+    expect(notice).toMatchObject({
+      kind: "matter",
+      data: JSON.stringify({
+        question: qid,
+        subagent: "Review",
+        fields: question.fields,
+      }),
+    });
+    const tools = h.helpers.forStarter({ kind: "matter" }, "claude");
+    expect(yield* tools.answer({ question: qid, answers: { target: "windows" } })).toMatchObject({
+      failed: true,
+      text: expect.stringContaining("SUBAGENT_ANSWER_INVALID"),
+    });
+    expect((yield* child.session.view).questions[0]?.id).toBe(qid);
+    expect(yield* tools.answer({ question: qid, answers: { target: "linux" } })).toMatchObject({
+      failed: false,
+    });
+    expect(yield* Fiber.join(waiting)).toEqual({ action: "accept", content: { target: "linux" } });
+    expect(yield* child.whenEntry((entry) => entry.kind === "asked")).toMatchObject({
+      answeredBy: "claude",
+      reply: { kind: "answered", answers: [{ chose: ["Linux"] }] },
+    });
+    expect(h.parent.of("asked")).toEqual([]);
+    expect(yield* tools.answer({ question: qid, answers: { target: "mac" } })).toMatchObject({
+      failed: true,
+      text: expect.stringContaining("SUBAGENT_QUESTION_GONE"),
+    });
+    yield* h.parent.whenView((view) => view.helpers === undefined);
+  }),
+);
+
+it.effect.each(["form", "confirmation"] as const)(
+  "a helper's %s stays the person's alone",
+  (kind) =>
+    Effect.gen(function* () {
+      const h = yield* helperHarness({ access: "asks" });
+      const started = yield* call(h, "sa1", {
+        engine: "codex",
+        description: "Review",
+        prompt: "Review.",
+      });
+      const child = h.child(started.id);
+      const c = yield* child.opened;
+      yield* Queue.take(c.prompts);
+      const waiting = yield* Effect.forkScoped(
+        c.host.ask(
+          kind === "form" ? { ...question, kind, server: "forms" } : { ...question, kind },
+        ),
+      );
+      const asked = yield* child.whenView((view) => view.questions.length === 1);
+      const id = asked.questions[0]?.id ?? "";
+      expect(
+        yield* h.helpers
+          .forStarter({ kind: "matter" }, "claude")
+          .answer({ question: id, answers: { target: "linux" } }),
+      ).toMatchObject({ failed: true, text: expect.stringContaining("SUBAGENT_QUESTION_GONE") });
+      expect((yield* child.session.view).questions[0]?.id).toBe(id);
+      expect(h.parent.of("matter")).toEqual([]);
+      yield* child.session.reply(id, { action: "accept", content: { target: "mac" } });
+      expect(yield* Fiber.join(waiting)).toEqual({ action: "accept", content: { target: "mac" } });
+      expect(yield* child.whenEntry((entry) => entry.kind === "asked")).not.toHaveProperty(
+        "answeredBy",
+      );
+    }),
+);
+
+const folder = Effect.acquireRelease(
+  Effect.promise(() => mkdtemp(join(tmpdir(), "subagent-engines-"))),
+  (root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
+);
+/** Each helper's recorded run: its driver on that traffic, the task it was
+ * given, the choices it ran with, and checks that every recorded step was made. */
+const recorded = {
+  opencode: Effect.gen(function* () {
+    // A helper opens with no choices: OpenCode makes its session on its own
+    // default model, which its recording named as the person had chosen it.
+    const scene = fixture("approve").map((entry) =>
+      "http" in entry && entry.http.method === "POST" && entry.http.path === "/api/session"
+        ? {
+            ...entry,
+            http: { ...entry.http, sent: { ...(entry.http.sent as object), model: undefined } },
+          }
+        : entry,
+    );
+    const traffic = yield* replay([JSON.parse(JSON.stringify(scene)) as typeof scene]);
+    const driver = yield* driverFromServer.pipe(Effect.provide(traffic.layer));
+    const prompt = scene.find((entry) => "http" in entry && entry.http.path.endsWith("/prompt"));
+    if (!prompt || !("http" in prompt)) throw new Error("The fixture needs a prompt");
+    return {
+      driver,
+      task: (prompt.http.sent as { text: string }).text,
+      choices: {},
+      done: Effect.map(traffic.unmade, (unmade) => expect(unmade).toEqual([])),
+    };
+  }),
+  pi: Effect.gen(function* () {
+    const root = yield* folder;
+    const driver = yield* piDriver({
+      binary: "/pi",
+      version: "1.5.0",
+      env: {},
+      sessions: "/sessions",
+    }).pipe(Effect.provideService(EngineLauncher, recordedPi(["approve"], { root })));
+    return { driver, task: "Please run echo hi", choices: {}, done: Effect.void };
+  }),
+} satisfies Record<
+  "opencode" | "pi",
+  Effect.Effect<
+    {
+      driver: EngineDriver;
+      task: string;
+      choices: Record<string, string>;
+      done: Effect.Effect<void>;
+    },
+    unknown,
+    import("effect/Scope").Scope
+  >
+>;
+
+// Each parent engine and each helper engine once.
+const cases = [
+  { parent: "claude", helper: "opencode" },
+  { parent: "codex", helper: "pi" },
+] as const;
+
+it.effect.each(cases)(
+  "a $parent parent starts a $helper helper in its asking mode, which asks the person, and gets its report",
+  ({ parent, helper }) =>
+    Effect.gen(function* () {
+      const { driver, task, choices, done } = yield* recorded[helper];
+      const h = yield* helperHarness({ parent, access: "asks", driver });
+      const started = yield* call(h, "sa1", {
+        engine: helper,
+        description: "Run it",
+        prompt: task,
+        choices,
+      });
+      expect(started.failed).toBe(false);
+      const child = h.child(started.id);
+      const asked = yield* child.whenView((view) => view.approvals.length === 1);
+      const card = asked.approvals[0];
+      if (!card) throw new Error("No approval");
+      const allow = card.options.find((option) => option.kind === "allow_once");
+      if (!allow) throw new Error("No allow option");
+      yield* child.session.answer(card.id, allow.id);
+      const report = yield* h.parent.whenEntry(
+        (entry) => entry.kind === "matter" && entry.text.endsWith("answered"),
+      );
+      expect(report).toMatchObject({
+        text: `${engineSpec(helper).title} subagent "Run it" answered`,
+      });
+      if (report.kind !== "matter") throw new Error("No report");
+      // Named by its name alone: an agent has no ID to print to the person.
+      expect(report.data).not.toContain(started.id);
+      expect(report.data).not.toContain("It gave no final reply.");
+      yield* done;
+    }).pipe(Effect.scoped),
+);
+
+it.effect("a real Pi helper asked for read refuses its command without a card", () =>
+  Effect.gen(function* () {
+    const root = yield* folder;
+    const items = recording("approve");
+    const asked = items.findIndex(
+      (item) => "out" in item && item.out.type === "extension_ui_request",
+    );
+    const scene = items.slice(0, asked + 1);
+    const last = scene.at(-1);
+    const id = last && "out" in last ? String(last.out.id) : "";
+    const declined: Item[] = [
+      ...scene,
+      { in: { type: "extension_ui_response", id, value: "mode-denied" } },
+      { exit: "code 0" },
+    ];
+    const traffic = recordedPi([declined], { root });
+    const driver = yield* piDriver({
+      binary: "/pi",
+      version: "1.5.0",
+      env: {},
+      sessions: "/sessions",
+    }).pipe(Effect.provideService(EngineLauncher, traffic));
+    const h = yield* helperHarness({ access: "own", driver });
+    const started = yield* call(h, "read", {
+      engine: "pi",
+      access: "read",
+      description: "Run",
+      prompt: "Please run echo hi",
+    });
+    const child = h.child(started.id);
+    yield* h.parent.whenEntry((e) => e.kind === "matter" && e.text.endsWith("failed"));
+    expect((yield* child.session.view).approvals).toEqual([]);
+    expect(yield* traffic.unmade).toEqual([]);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("a helper's approval card omits mode choices past its starter's cap", () =>
+  Effect.gen(function* () {
+    const h = yield* helperHarness({ access: "own" });
+    const started = yield* call(h, "cap", {
+      engine: "codex",
+      access: "asks",
+      description: "Change",
+      prompt: "Change.",
+    });
+    const child = h.child(started.id);
+    const c = yield* child.opened;
+    yield* Queue.take(c.prompts);
+    yield* Effect.forkScoped(
+      c.host.approve({
+        ...approval("cap"),
+        options: [
+          ...approval("cap").options,
+          {
+            id: "own",
+            name: "Work independently",
+            kind: "allow_always",
+            mode: "agent-full-access",
+          },
+          { id: "plan", name: "Plan", kind: "reject_once", mode: "plan" },
+        ],
+      }),
+    );
+    const view = yield* child.whenView((v) => v.approvals.length === 1);
+    expect(view.approvals[0]?.options.map((o) => o.id)).toEqual(["yes", "no", "plan"]);
+  }),
+);

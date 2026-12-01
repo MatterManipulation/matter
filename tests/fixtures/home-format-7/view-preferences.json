@@ -1,0 +1,15 @@
+{
+  "notify": "both",
+  "timeFormat": "24h",
+  "send": "mod-enter",
+  "toolCalls": "zen",
+  "wrapCode": true,
+  "shortcuts": [
+    {
+      "command": "openSearch",
+      "keys": [
+        "Mod+Shift+K"
+      ]
+    }
+  ]
+}

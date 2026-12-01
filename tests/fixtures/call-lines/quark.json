@@ -1,0 +1,13 @@
+{
+  "id": "call-lines",
+  "title": "Board",
+  "version": "0.1.0",
+  "kit": "2026.11.13.12",
+  "description": "Matter's own tests of a tool's line for a call: cards moved between columns and renamed, each said in a line before it runs.",
+  "permissions": [
+    {
+      "id": "arrange",
+      "title": "Arrange cards on the board"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreBinaries": ["ditto", "dpkg-deb", "ffmpeg", "gdbus", "mkfifo", "pi", "xattr", "Xvfb"],
+  "ignoreDependencies": ["@effect/language-service", "electron-builder", "npm"],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "src/shell/{boot,main,preload}.ts",
+        "src/server/server-process.ts",
+        "src/renderer/index.html",
+        "src/agent/agent-process.ts",
+        "src/dictation/engine-process.ts",
+        "src/quark-host/{quark-process,command-launcher,pty-host}.ts",
+        "scripts/after-pack.mjs",
+        "scripts/package-check.mjs",
+        "site/astro.config.ts",
+        "site/src/content.config.ts",
+        "site/src/pages/**/*.{astro,ts,tsx,mdx}",
+        "tests/fixtures/**/*.{ts,tsx}",
+        "tests/**/*.test.{ts,tsx}"
+      ],
+      "vitest": {
+        "entry": ["tests/**/*.test.{ts,tsx}", "quarks/*/test/**/*.test.ts"]
+      },
+      "ignore": ["tests/fixtures/kit-cache/test/links.test.mjs"],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "scripts/**/*.{ts,mjs}",
+        "tests/**/*.{ts,tsx}",
+        "site/**/*.{ts,tsx,astro,mdx}"
+      ]
+    },
+    "src/sdk": {
+      "entry": [
+        "build/cli.ts",
+        "build/matter-cli.ts",
+        "build/declaration-process.ts",
+        "card-app.tsx"
+      ]
+    }
+  }
+}

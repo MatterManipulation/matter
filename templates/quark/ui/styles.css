@@ -1,0 +1,35 @@
+/* Colors come from the theme's roles, so the quark looks native in every theme. */
+.starter {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+}
+.starter-add {
+  display: flex;
+  gap: 8px;
+}
+.starter-add > :first-child {
+  flex: 1;
+}
+.starter-items {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.starter-items li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.starter-items label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.starter-items li[data-done] label {
+  color: var(--matter-text-secondary);
+  text-decoration: line-through;
+}

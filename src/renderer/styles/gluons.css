@@ -1,0 +1,415 @@
+/* Gluons: a holder's list, each row with its quark's icon, Matter's rows in
+   the owner's words, the owner's box folding open under its row, and
+   Matter's picker. Drawn in Matter's windows and in quark windows. */
+/* Every line of a list and the picker starts with one 16px column, which
+   holds the quark's icon, the needs-you mark, the + or the check, so every
+   title starts at the same place. */
+.matter-gluons {
+  position: relative;
+  display: grid;
+  /* Its rows as wide as the list, however long what they say. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  font-family: var(--matter-font);
+  font-size: 12px;
+  color: var(--matter-text);
+}
+/* A gluon carried over a list shows where it lands. */
+.matter-gluons[data-over] {
+  border-radius: var(--matter-radius-small);
+  outline: 1px dashed var(--matter-accent);
+  outline-offset: 3px;
+}
+/* Its name, and Add from a quark at the head's end, as a sidebar's head has its icons. */
+.matter-gluons-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  margin-right: -6px;
+}
+.matter-gluons-heading {
+  margin: 0;
+  font: 600 13px var(--matter-font);
+  color: var(--matter-text);
+}
+/* What the list holds while it holds nothing, or the picker, under its rows. */
+.matter-gluons-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.matter-gluons-hint {
+  margin: 0;
+  padding: 0;
+  color: var(--matter-text-faint);
+  font-size: 11px;
+}
+/* A quark's rows, together. They reach 6px past the list's
+   edges, so their hover has room while their icons and words line up with
+   what the window draws above the list. */
+.matter-gluon-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin-inline: -6px;
+}
+
+.matter-gluon-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.matter-gluon[data-dragging] {
+  opacity: 0.45;
+}
+.matter-gluon-row {
+  display: flex;
+  /* Remove stands by the title's first line. */
+  align-items: flex-start;
+  gap: 4px;
+  border-radius: var(--matter-radius-small);
+}
+.matter-gluon-row:hover,
+.matter-gluon-row:focus-within {
+  background: var(--matter-raised);
+}
+.matter-gluon-main {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.matter-gluon-main[aria-disabled="true"] {
+  cursor: default;
+}
+/* A title names the item: in a narrow list it takes a second line before
+   it is cut short. */
+.matter-gluon-title {
+  display: -webkit-box;
+  grid-column: 2;
+  overflow: hidden;
+  /* Between words: only a word longer than the line breaks inside. */
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.matter-gluon-option .matter-gluon-title {
+  min-width: 0;
+}
+.matter-gluon-status {
+  grid-column: 2;
+  overflow: hidden;
+  color: var(--matter-text-faint);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.matter-gluon-status:empty {
+  display: none;
+}
+/* In the first column, by the title's first line: the quark's icon, or the
+   mark of a row needing the person. */
+.matter-gluon-main > .matter-quark-icon {
+  grid-row: 1;
+  grid-column: 1;
+  align-self: start;
+  margin-top: 1px;
+}
+.matter-gluon-mark {
+  grid-row: 1;
+  grid-column: 1;
+  align-self: start;
+  justify-self: center;
+  margin-top: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--matter-accent);
+  box-shadow: 0 0 6px var(--matter-accent-glow);
+}
+.matter-gluon[data-needs-you] .matter-gluon-title {
+  color: var(--matter-text-strong);
+}
+.matter-gluon[data-state="opening"] .matter-gluon-title,
+.matter-gluon[data-state="gone"] .matter-gluon-title,
+.matter-gluon[data-state="removed"] .matter-gluon-title {
+  color: var(--matter-text-faint);
+}
+.matter-gluon[data-state="failed"] .matter-gluon-status,
+.matter-gluon[data-state="unwatched"] .matter-gluon-status,
+.matter-gluon[data-state="down"] .matter-gluon-status,
+.matter-gluon[data-state="gone"] .matter-gluon-status,
+.matter-gluon[data-state="removed"] .matter-gluon-status {
+  color: var(--matter-danger);
+}
+/* One no longer there keeps its title to a line, its icon faded. */
+.matter-gluon:is([data-state="gone"], [data-state="removed"]) .matter-gluon-title {
+  -webkit-line-clamp: 1;
+}
+.matter-gluon:is([data-state="gone"], [data-state="removed"]) .matter-quark-icon {
+  opacity: 0.45;
+}
+.matter-gluon-guidance {
+  margin: 0 0 4px;
+  padding: 0 6px 0 28px;
+  color: var(--matter-text-secondary);
+  font-size: 11px;
+}
+/* An action under a row's words, where its text starts: Turn on. */
+.matter-gluon-action {
+  justify-self: start;
+  margin: 0 0 4px 22px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: none;
+  color: var(--matter-accent);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.matter-gluon-action:hover,
+.matter-gluon-action:focus-visible {
+  background: var(--matter-raised);
+}
+.matter-gluon-action:disabled {
+  color: var(--matter-text-secondary);
+  cursor: default;
+}
+.matter-gluon-tool {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: 2px 2px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: none;
+  color: var(--matter-text-faint);
+  opacity: 0;
+  cursor: pointer;
+}
+.matter-gluon-tool svg {
+  width: 12px;
+  height: 12px;
+}
+.matter-gluon-row:hover .matter-gluon-tool,
+.matter-gluon-row:focus-within .matter-gluon-tool,
+.matter-gluon[data-state="gone"] .matter-gluon-tool,
+.matter-gluon[data-state="removed"] .matter-gluon-tool {
+  opacity: 1;
+}
+.matter-gluon-tool:hover,
+.matter-gluon-tool:focus-visible {
+  color: var(--matter-text);
+}
+.matter-gluon-box {
+  display: grid;
+  gap: 4px;
+  margin: 2px 0 6px 6px;
+}
+/* An owner with nothing to add under the row's name and state draws no box. */
+.matter-gluon-box:has(.quark-slot-content:empty) {
+  display: none;
+}
+/* A held item in a conversation: one card, Matter's head over what its
+   owner adds under it (GluonCard). */
+.matter-gluon-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.matter-gluon-card {
+  min-width: 0;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+}
+.matter-gluon-card > .matter-gluon-row {
+  align-items: center;
+  padding-right: 4px;
+  border-radius: inherit;
+}
+/* Its name and its state on one line. Short of room, each gets an equal
+   share before it is cut, so a short state stays whole by a long name. */
+.matter-gluon-card .matter-gluon-main {
+  grid-template-columns: 16px minmax(0, max-content) minmax(0, max-content);
+  justify-content: start;
+  align-items: center;
+  column-gap: 8px;
+}
+.matter-gluon-card .matter-gluon-main > .matter-quark-icon,
+.matter-gluon-card .matter-gluon-mark {
+  align-self: center;
+  margin-top: 0;
+}
+.matter-gluon-card .matter-gluon-main > .matter-gluon-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.matter-gluon-card .matter-gluon-main > .matter-gluon-status {
+  grid-row: 1;
+  grid-column: 3;
+}
+/* Its two ways in, quiet until reached for. */
+.matter-gluon-ways {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.matter-gluon-way {
+  flex: none;
+  color: var(--matter-text-faint);
+}
+.matter-gluon-way:is(:hover, :focus-visible),
+.matter-gluon-way[aria-pressed="true"] {
+  color: var(--matter-text);
+}
+/* What the owner adds starts under the name and draws no frame of its own;
+   an owner with nothing to add leaves the card its one line. */
+.matter-gluon-card-body {
+  padding: 0 10px 8px 30px;
+}
+.matter-gluon-card-body .quark-slot-view {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.matter-gluon-card-body:has(.quark-slot-content:empty) {
+  display: none;
+}
+.matter-gluon-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-sunken);
+  color: var(--matter-text-secondary);
+  font-size: 11px;
+}
+/* One line, as the row it stands in for: Undo stays in reach. */
+.matter-gluon-undo > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.matter-gluon-picker {
+  /* Its own size wherever it opens: a message box's larger text doesn't reach it. */
+  font-family: var(--matter-font);
+  font-size: 12px;
+  line-height: 1.4;
+  display: grid;
+  /* As wide as it is, however long a title or the field's own size. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  max-height: 420px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius);
+  background: var(--matter-window);
+}
+/* The picker opened in a list takes the room it needs, and the window's one
+   scrollbar scrolls it, rather than a second one inside the first. */
+.matter-gluons-foot > .matter-gluon-picker {
+  max-height: none;
+  overflow: visible;
+}
+.matter-gluon-picker-group {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.matter-gluon-picker-quark {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 2px;
+  color: var(--matter-text-secondary);
+  font-size: 11px;
+}
+.matter-gluon-picker-line {
+  margin: 0;
+  padding: 2px 6px 4px 28px;
+  color: var(--matter-text-faint);
+  font-size: 11px;
+}
+.matter-gluon-picker-line[data-tone="waiting"] {
+  color: var(--matter-accent);
+  letter-spacing: 0.06em;
+}
+.matter-gluon-picker-line[data-tone="danger"] {
+  color: var(--matter-danger);
+}
+.matter-gluon-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: var(--matter-radius-small);
+  cursor: pointer;
+}
+/* The owner's line beside the title, quiet, and the first to give way. */
+.matter-gluon-option-status {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--matter-text-faint);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.matter-gluon-option[data-active] {
+  background: var(--matter-raised);
+}
+.matter-gluon-check {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0 3px;
+  border: 1px solid var(--matter-border);
+  border-radius: 2px;
+}
+.matter-gluon-option[aria-selected="true"] .matter-gluon-check {
+  border-color: var(--matter-accent);
+  background: var(--matter-accent);
+  box-shadow: inset 0 0 0 2px var(--matter-window);
+}
+.matter-gluon-picker-off {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  color: var(--matter-text-secondary);
+  font-size: 11px;
+}
+.matter-gluon-picker-off > .matter-button {
+  margin-left: auto;
+}

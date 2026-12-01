@@ -1,0 +1,11 @@
+{
+  "origin": {
+    "kind": "fork",
+    "session": "session-xyz",
+    "at": "turn-3",
+    "ephemeral": true,
+    "compactFirst": true
+  },
+  "choices": {},
+  "seen": null
+}

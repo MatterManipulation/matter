@@ -1,0 +1,347 @@
+/* ── Reading: a docs page's body ──
+   Matter's fonts at a reading size, code in the theme's own colours, notes in
+   its status roles. Everything repaints with the visitor's theme. */
+:root {
+  --astro-code-foreground: var(--matter-text);
+  --astro-code-background: color-mix(in srgb, var(--matter-sunken) 82%, transparent);
+  --astro-code-token-keyword: var(--matter-hue-4);
+  --astro-code-token-string: var(--matter-hue-3);
+  --astro-code-token-string-expression: var(--matter-hue-3);
+  --astro-code-token-comment: var(--matter-text-faint);
+  --astro-code-token-function: var(--matter-hue-6);
+  --astro-code-token-constant: var(--matter-hue-2);
+  --astro-code-token-parameter: var(--matter-text-strong);
+  --astro-code-token-punctuation: var(--matter-text-secondary);
+  --astro-code-token-link: var(--matter-accent);
+  /* What hides a code block's scroll edge once its end is in view: its own ground. */
+  --code-cover: var(--astro-code-background);
+}
+
+.prose {
+  max-width: 70ch;
+  margin-top: 40px;
+  color: var(--matter-text);
+  font-size: 16.5px;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+@media (max-width: 560px) {
+  .prose {
+    margin-top: 28px;
+    font-size: 16px;
+  }
+}
+.prose :is(p, ul, ol, pre, table, blockquote, .system-tabs, .callout) {
+  margin: 0 0 1.15em;
+}
+.prose h2,
+.prose h3,
+.prose h4 {
+  position: relative;
+  color: var(--matter-text-strong);
+  font-family: var(--matter-font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.prose h2 {
+  margin: 2.4em 0 0.6em;
+  font-size: 1.55em;
+  line-height: 1.2;
+}
+.prose h3 {
+  margin: 1.9em 0 0.5em;
+  font-size: 1.2em;
+  line-height: 1.3;
+}
+.prose h4 {
+  margin: 1.6em 0 0.4em;
+  font-size: 1em;
+}
+/* A heading's own link, for sharing a place on the page. */
+.prose .heading-link {
+  position: absolute;
+  right: 100%;
+  padding-right: 0.3em;
+  color: var(--matter-text-faint);
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.prose :is(h2, h3, h4):hover .heading-link,
+.prose .heading-link:focus-visible {
+  opacity: 1;
+}
+.prose p {
+  text-wrap: pretty;
+}
+.prose a {
+  color: var(--matter-text-strong);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--matter-accent) 60%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.12s ease;
+}
+.prose a:hover {
+  text-decoration-color: var(--matter-accent);
+}
+.prose strong {
+  color: var(--matter-text-strong);
+  font-weight: 600;
+}
+.prose ul,
+.prose ol {
+  padding-left: 1.4em;
+}
+.prose li {
+  margin: 0.3em 0;
+  padding-left: 0.2em;
+}
+.prose li::marker {
+  color: var(--matter-text-faint);
+}
+.prose ol > li::marker {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.prose hr {
+  margin: 2.6em 0;
+  border: 0;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+
+.prose :not(pre) > code {
+  padding: 0.12em 0.36em;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+  background: color-mix(in srgb, var(--matter-sunken) 70%, transparent);
+  color: var(--matter-text-strong);
+  font-family: var(--matter-font-mono);
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+}
+.prose kbd {
+  padding: 0.08em 0.42em;
+  border: 1px solid var(--matter-border);
+  border-bottom-width: 2px;
+  border-radius: var(--matter-radius-small);
+  font-family: var(--matter-font);
+  font-size: 0.86em;
+}
+.prose pre {
+  position: relative;
+  padding: 16px 18px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+  background: var(--astro-code-background);
+  font-family: var(--matter-font-mono);
+  font-size: 13.5px;
+  line-height: 1.6;
+  overflow-x: auto;
+  tab-size: 2;
+}
+.prose pre code {
+  font-family: inherit;
+}
+/* A line longer than the box fades at the edge it continues past, and the
+   fade goes as the code scrolls to its end. */
+.prose pre {
+  background:
+    linear-gradient(to left, var(--code-cover) 30%, transparent) right / 40px 100% local no-repeat,
+    linear-gradient(
+      to left,
+      color-mix(in srgb, var(--matter-shadow-color) 28%, transparent),
+      transparent
+    )
+    right / 16px 100% scroll no-repeat,
+    var(--astro-code-background);
+}
+/* Plain-English example prompts wrap at phone width instead of clipping behind a scroll bar. */
+.prose pre[data-language="text"] {
+  background: var(--astro-code-background);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  overflow-x: visible;
+}
+.code-copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 9px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-raised);
+  color: var(--matter-text-secondary);
+  font: 12px / 1.5 var(--matter-font);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.prose pre:hover .code-copy,
+.code-copy:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .code-copy {
+    opacity: 1;
+  }
+}
+
+.prose table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+.prose th,
+.prose td {
+  padding: 8px 14px 8px 0;
+  border-bottom: 1px solid var(--matter-border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+.prose th {
+  color: var(--matter-text-strong);
+  font-weight: 600;
+}
+/* A narrow table scrolls inside itself: a column never shrinks to a word a
+   line, and a name in code never breaks inside itself. */
+.prose :is(th, td) {
+  min-width: 6.5em;
+}
+.prose :is(th, td) code {
+  overflow-wrap: normal;
+}
+
+.prose blockquote {
+  padding: 0 0 0 16px;
+  border-left: 2px solid var(--matter-border);
+  color: var(--matter-text-secondary);
+}
+
+/* GitHub's note syntax, as markdown.ts marks it. */
+.callout {
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--callout) 34%, transparent);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--callout) 8%, transparent);
+}
+.callout[data-kind="note"] {
+  --callout: var(--matter-info);
+}
+.callout[data-kind="warning"] {
+  --callout: var(--matter-warn);
+}
+.callout > :last-child {
+  margin-bottom: 0;
+}
+.callout-title {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--callout);
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Code by system: radios and labels, so the tabs work before any script; the
+   page opens them on the visitor's system. */
+.system-tabs {
+  /* the tabs' box is the code's: the code inside it lies flat */
+  --astro-code-background: transparent;
+  --code-cover: color-mix(in srgb, var(--matter-sunken) 82%, transparent);
+  display: grid;
+  grid-template-columns: repeat(var(--tabs), max-content) 1fr;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-sunken) 82%, transparent);
+}
+.system-tabs input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.system-tabs label {
+  grid-row: 1;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--matter-border-subtle);
+  color: var(--matter-text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+}
+.system-tabs::after {
+  content: "";
+  grid-row: 1;
+  grid-column: calc(var(--tabs) + 1);
+  border-bottom: 1px solid var(--matter-border-subtle);
+}
+.system-tabs input:checked + label {
+  color: var(--matter-text-strong);
+  box-shadow: inset 0 -2px 0 var(--matter-accent);
+}
+.system-tabs input:focus-visible + label {
+  outline: 2px solid var(--matter-accent);
+  outline-offset: -2px;
+  border-radius: var(--matter-radius-small);
+}
+.system-tabs .system-panel {
+  display: none;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.system-tabs .system-panel pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0 0 var(--matter-radius) var(--matter-radius);
+}
+.system-tabs input:nth-of-type(1):checked ~ .system-panel:nth-of-type(1),
+.system-tabs input:nth-of-type(2):checked ~ .system-panel:nth-of-type(2),
+.system-tabs input:nth-of-type(3):checked ~ .system-panel:nth-of-type(3) {
+  display: block;
+}
+
+/* Matter's own docs open with their title, which the page's head already shows. */
+.prose [data-repo] > h1:first-child {
+  display: none;
+}
+
+/* A folded section: the reference detail under a page's top. */
+.prose details {
+  margin: 0.6em 0;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+}
+.prose details > summary {
+  padding: 10px 14px;
+  color: var(--matter-text-strong);
+  cursor: pointer;
+}
+.prose details > summary:hover {
+  background: color-mix(in srgb, var(--matter-sunken) 60%, transparent);
+}
+.prose details > summary:focus-visible {
+  outline: 2px solid var(--matter-accent);
+  outline-offset: -2px;
+}
+.prose details[open] > summary {
+  border-bottom: 1px solid var(--matter-border-subtle);
+}
+/* Two classes' weight, so the inset beats the block margins set above. */
+.prose details > :not(summary):not(.fold-wide) {
+  margin-inline: 14px;
+}
+.prose details > summary + * {
+  margin-top: 12px;
+}
+.prose details > :last-child {
+  margin-bottom: 14px;
+}

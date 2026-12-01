@@ -1,0 +1,92 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
+import { ActionMenu, useActionMenu } from "@matter/ui";
+import type { ComponentProps } from "react";
+import { Icon } from "../../ui/icons.tsx";
+import { addedAtom } from "../shell/computers.ts";
+import { connectionsAtom } from "../shell/registry.tsx";
+import { settingsChosenAtom, settingsComputerAtom, settingsTargetAtom } from "../shell/settings.ts";
+
+/** The computer Settings' head names after a page's title, where it could
+ * be another (`SettingsComputer`): none with one computer, which the head
+ * then doesn't name. What the page's rows say may leave its name to it. */
+export function useSettingsHeadComputer() {
+  const held = useAtomValue(connectionsAtom);
+  const roster = useAtomValue(addedAtom);
+  const on = useAtomValue(settingsComputerAtom);
+  const choices = held.all.map(({ computer }) => computer);
+  const away = on !== null && !choices.some(({ id }) => id === on);
+  const name =
+    choices.find(({ id }) => id === on)?.name ?? roster.find(({ id }) => id === on)?.name;
+  if (on === null || name === undefined || choices.length + (away ? 1 : 0) < 2) return null;
+  return { on, name, away, choices, here: held.here?.computer.id };
+}
+
+/** The computer a page of Settings is drawn for, after its title, where it
+ * could be another: the one button that changes it, opening the computers'
+ * menu of those the page holds and the one chosen, this app's own marked.
+ * Choosing another from a quark's page goes to that computer's Quarks: its
+ * quark of the same ID is another. Nothing with one computer. */
+export function SettingsComputer() {
+  const named = useSettingsHeadComputer();
+  const target = useAtomValue(settingsTargetAtom);
+  const choose = useAtomSet(settingsChosenAtom);
+  const navigate = useAtomSet(settingsTargetAtom);
+  const menu = useActionMenu();
+  if (named === null) return null;
+  const { on, name, away, choices, here } = named;
+  const pick = (id: string) => {
+    if (id === on) return;
+    choose(id);
+    if ("quark" in target) navigate({ page: "quarks" });
+  };
+  return (
+    <>
+      <SettingsComputerButton name={name} button={menu.button} />
+      <ActionMenu
+        menu={menu}
+        label="Computer"
+        groups={[
+          [
+            ...(away ? [{ id: on, name, detail: "Not connected" }] : []),
+            ...choices.map((computer) => ({
+              ...computer,
+              ...(computer.id === here ? { detail: "This computer" } : {}),
+            })),
+          ].map((computer) => ({
+            kind: "choice" as const,
+            label: computer.name,
+            ...("detail" in computer ? { detail: computer.detail } : {}),
+            checked: computer.id === on,
+            onSelect: () => pick(computer.id),
+          })),
+        ]}
+      />
+    </>
+  );
+}
+
+/** The computer's name after a page's title, as the button that opens the
+ * computers' menu: the part of the head that gives way first, its name
+ * shortening while the page's title stays whole (settings.css). */
+export function SettingsComputerButton({
+  name,
+  button,
+}: {
+  name: string;
+  button?: ComponentProps<"button">;
+}) {
+  return (
+    <button
+      type="button"
+      className="settings-computer"
+      aria-label={`Computer: ${name}`}
+      {...button}
+    >
+      <span className="settings-computer-dot" aria-hidden="true">
+        ·
+      </span>
+      <span className="settings-computer-name">{name}</span>
+      <Icon name="chevronDown" />
+    </button>
+  );
+}

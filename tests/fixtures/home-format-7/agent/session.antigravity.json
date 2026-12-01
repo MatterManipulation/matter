@@ -1,0 +1,10 @@
+{
+  "origin": {
+    "kind": "resume",
+    "session": "ag-session-1"
+  },
+  "choices": {
+    "model": "model-1"
+  },
+  "seen": null
+}

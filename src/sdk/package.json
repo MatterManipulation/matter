@@ -1,0 +1,22 @@
+{
+  "name": "@matter/sdk",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "description": "What a quark imports from the installed Matter's kit.",
+  "exports": {
+    ".": "./index.ts",
+    "./backend": "./backend.ts",
+    "./window": "./window.ts",
+    "./package.json": "./package.json"
+  },
+  "devDependencies": {
+    "@matter/ui": "workspace:*"
+  },
+  "bin": {
+    "matter": "./dist/matter.mjs",
+    "matter-quark": "./dist/matter-quark.mjs"
+  },
+  "sideEffects": false
+}

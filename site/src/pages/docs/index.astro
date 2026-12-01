@@ -1,0 +1,54 @@
+---
+import DocsPage from "../../layouts/DocsPage.astro";
+import { docsPages } from "../../lib/docs-pages.ts";
+import { NAV } from "../../lib/nav.ts";
+
+const all = await docsPages();
+const sections = NAV.map(({ title }) => ({
+  title,
+  pages: all.filter((page) => page.section === title),
+}));
+const DOORS = [
+  {
+    title: "Use Matter",
+    line: "Install it, meet its agent, and add quarks from a marketplace, Git or a folder.",
+    href: "/docs/start/welcome",
+  },
+  {
+    title: "Make quarks",
+    line: "Ask Matter's agent for one, or build it yourself with Matter's kit.",
+    href: "/docs/make/ask-your-agent",
+  },
+  {
+    title: "Connect your agent",
+    line: "Give Claude Code, Codex or any MCP client what Matter's agent has.",
+    href: "/docs/connect/outside-agents",
+  },
+];
+---
+
+<DocsPage url="/docs">
+  <ul class="docs-doors">
+    {DOORS.map((door) => (
+      <li>
+        <a href={door.href}>
+          <span class="docs-door-title">{door.title}</span>
+          <span class="docs-door-line">{door.line}</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+  {sections.map((section) => (
+    <section class="docs-index">
+      <h2>{section.title}</h2>
+      <dl>
+        {section.pages.map((page) => (
+          <div>
+            <dt><a href={page.url}>{page.title}</a></dt>
+            <dd>{page.summary}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  ))}
+</DocsPage>

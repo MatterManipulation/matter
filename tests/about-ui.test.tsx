@@ -1,0 +1,468 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  type AboutCommands,
+  type AboutLicences,
+  MATTER_BUG_URL,
+  MATTER_PHONE_APPS_URL,
+  MATTER_PRIVACY_DOC_URL,
+  MATTER_REPO_URL,
+  MATTER_SECURITY_URL,
+} from "../src/contract/about.ts";
+import { MATTER_OUTBOUND_HOSTS } from "../src/contract/privacy.ts";
+import type { AboutBridge } from "../src/renderer/bridges.ts";
+import { matterEntries } from "../src/renderer/palette/entries.ts";
+import { scoreEntries, sectionsOf } from "../src/renderer/palette/rank.ts";
+import { AboutSettings } from "../src/renderer/settings/AboutSettings.tsx";
+import { searchSettings } from "../src/renderer/settings/catalog.ts";
+import { GeneralSettings } from "../src/renderer/settings/GeneralSettings.tsx";
+import {
+  PageOwnerContext,
+  SettingsPane,
+  SettingsStateContext,
+} from "../src/renderer/settings/Setting.tsx";
+import { SHOWN_NOW } from "../src/renderer/shell/settings.ts";
+import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
+import type { UpdatesView } from "../src/sdk/updates.ts";
+import { ComputerAwayContext } from "../src/ui/host.tsx";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
+  true;
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+const DEFAULT_COMMANDS: AboutCommands = {
+  binDir: "/home/user/.matter/bin",
+  platform: "linux",
+  commands: [
+    { name: "matter", status: "onPath", path: "/home/user/.matter/bin/matter" },
+    { name: "matter-quark", status: "onPath", path: "/home/user/.matter/bin/matter-quark" },
+  ],
+};
+
+const LONG_LICENCE_TEXT = Array.from(
+  { length: 40 },
+  (_, i) => `Line ${i + 1}: MIT License text`,
+).join("\n");
+
+const DEFAULT_LICENCES: AboutLicences = {
+  matterLicence: "MIT License\n\nCopyright (c) Matter",
+  packages: [
+    {
+      id: "effect@4.0.0",
+      name: "effect",
+      version: "4.0.0",
+      licence: "MIT",
+      source: "https://github.com/Effect-TS/effect",
+    },
+    {
+      id: "dompurify@3.4.17",
+      name: "dompurify",
+      version: "3.4.17",
+      licence: "Apache-2.0",
+    },
+  ],
+};
+
+function makeAboutBridge(overrides: Partial<AboutBridge> = {}): AboutBridge {
+  return {
+    commands: vi.fn(async () => DEFAULT_COMMANDS),
+    licences: vi.fn(async () => DEFAULT_LICENCES),
+    licenceText: vi.fn(async (id) =>
+      id === "dompurify@3.4.17" ? LONG_LICENCE_TEXT : `Full licence text for ${id}`,
+    ),
+    ...overrides,
+  };
+}
+
+const text = () => container.textContent ?? "";
+const buttonByLabel = (label: string) =>
+  [...container.querySelectorAll("button")].find(
+    (b) => b.getAttribute("aria-label") === label || b.textContent?.trim() === label,
+  ) ?? null;
+
+async function click(element: Element | null) {
+  if (!(element instanceof HTMLElement)) throw new Error("Button not found");
+  await act(async () => {
+    element.click();
+  });
+}
+
+async function setInputValue(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  await act(async () => {
+    setter?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+async function renderAbout(overrides: Partial<Parameters<typeof AboutSettings>[0]> = {}) {
+  const openExternal = vi.fn();
+  const onCheck = vi.fn(async () => {});
+  const onDownload = vi.fn();
+  const onApply = vi.fn();
+  const onAsk = vi.fn();
+  const about = makeAboutBridge();
+  await act(async () => {
+    root.render(
+      <AboutSettings
+        updates={{ version: "2026.11.30.1", status: { kind: "upToDate" } }}
+        applying={false}
+        onApply={onApply}
+        onDownload={onDownload}
+        onCheck={onCheck}
+        about={about}
+        inApp={true}
+        own={true}
+        openExternal={openExternal}
+        onAsk={onAsk}
+        {...overrides}
+      />,
+    );
+  });
+  return { openExternal, onCheck, onDownload, onApply, onAsk, about };
+}
+
+describe("Settings → About", () => {
+  test("shows plain Alpha note, merged version/update row, phone apps on desktop, and quiet link rows", async () => {
+    const { openExternal, onCheck } = await renderAbout();
+
+    expect(text()).toContain("Alpha");
+    expect(text()).toContain("Your conversations and settings are kept when Matter updates.");
+    expect(text()).toContain(
+      "The tools for building quarks may still change, and each change is written down.",
+    );
+    expect(text()).toContain("Version 2026.11.30.1");
+    expect(text()).toContain("Up to date");
+    // No duplicate "Matter 2026.11.30.1" under the "Matter" identity header
+    expect(text()).not.toContain("Matter 2026.11.30.1");
+    expect(text()).toContain("/home/user/.matter/bin/matter");
+    expect(container.querySelectorAll('.about-command-status[data-status="onPath"]')).toHaveLength(
+      2,
+    );
+    expect(text()).toContain("Works in your terminal");
+
+    await click(buttonByLabel("Check for updates"));
+    expect(onCheck).toHaveBeenCalledTimes(1);
+
+    await click(buttonByLabel("Phone apps — Use Matter on iPhone or Android"));
+    expect(openExternal).toHaveBeenCalledWith(MATTER_PHONE_APPS_URL);
+
+    await click(buttonByLabel("Read the full list"));
+    expect(openExternal).toHaveBeenCalledWith(MATTER_PRIVACY_DOC_URL);
+
+    await click(buttonByLabel("Source code on GitHub"));
+    expect(openExternal).toHaveBeenCalledWith(MATTER_REPO_URL);
+
+    await click(buttonByLabel("Report a bug on GitHub"));
+    expect(openExternal).toHaveBeenCalledWith(MATTER_BUG_URL);
+
+    await click(buttonByLabel("Report a vulnerability privately on GitHub"));
+    expect(openExternal).toHaveBeenCalledWith(MATTER_SECURITY_URL);
+  });
+
+  test("hides Phone apps row when not in desktop app (phone or paired browser)", async () => {
+    await renderAbout({ inApp: false });
+    expect(text()).toContain("/home/user/.matter/bin/matter");
+    expect(buttonByLabel("Phone apps — Use Matter on iPhone or Android")).toBeNull();
+  });
+
+  test("renders ready update, checking, downloading, failed check, didntStart and feedStale states", async () => {
+    const states: { updates: UpdatesView; expected: string }[] = [
+      {
+        updates: {
+          version: "2026.11.30.1",
+          status: { kind: "upToDate" },
+          ready: { version: "2026.12.01.1", how: "restart" },
+        },
+        expected: "Matter 2026.12.01.1 is ready",
+      },
+      {
+        updates: {
+          version: "2026.11.30.1",
+          status: { kind: "checking" },
+        },
+        expected: "Checking for updates…",
+      },
+      {
+        updates: {
+          version: "2026.11.30.1",
+          status: { kind: "downloading", version: "2026.12.01.1", received: 50, size: 100 },
+        },
+        expected: "Downloading Matter 2026.12.01.1…",
+      },
+      {
+        updates: {
+          version: "2026.11.30.1",
+          status: { kind: "failed", message: "Couldn't reach the update site" },
+        },
+        expected: "Couldn't reach the update site",
+      },
+      {
+        updates: {
+          version: "2026.11.30.1",
+          status: { kind: "upToDate" },
+          didntStart: "2026.12.01.1",
+        },
+        expected:
+          "Matter 2026.12.01.1 didn't start, so you're on the previous version. Matter will try the next update.",
+      },
+      {
+        updates: {
+          version: "2026.11.30.1",
+          status: { kind: "upToDate" },
+          feedStale: true,
+        },
+        expected:
+          "Matter hasn't been able to check for updates for a week. The newest Matter is on its download page.",
+      },
+    ];
+
+    for (const { updates, expected } of states) {
+      await renderAbout({ updates });
+      expect(text()).toContain(expected);
+    }
+  });
+
+  test("keeps focus on Restart when Check for updates finds a ready update", async () => {
+    const checked = Promise.withResolvers<void>();
+    const about = makeAboutBridge();
+    const renderWith = (updates: UpdatesView) =>
+      act(async () => {
+        root.render(
+          <AboutSettings
+            updates={updates}
+            applying={false}
+            onApply={() => {}}
+            onDownload={() => {}}
+            onCheck={() => checked.promise}
+            about={about}
+            inApp={true}
+            openExternal={() => {}}
+          />,
+        );
+      });
+
+    await renderWith({ version: "2026.11.30.1", status: { kind: "upToDate" } });
+    const checkBtn = buttonByLabel("Check for updates");
+    expect(checkBtn).not.toBeNull();
+    checkBtn?.focus();
+    await click(checkBtn);
+
+    await renderWith({
+      version: "2026.11.30.1",
+      status: { kind: "upToDate" },
+      ready: { version: "2026.12.01.1", how: "restart" },
+    });
+    await act(async () => {
+      checked.resolve();
+      await checked.promise;
+    });
+
+    const restartBtn = buttonByLabel("Restart");
+    expect(restartBtn).not.toBeNull();
+    expect(document.activeElement).toBe(restartBtn);
+  });
+
+  test("shows plain command states, computer-named heading, Ask Matter remedy and retry", async () => {
+    const about = makeAboutBridge({
+      commands: vi
+        .fn()
+        .mockRejectedValueOnce(new Error("shell failed"))
+        .mockResolvedValueOnce({
+          binDir: "/home/user/.matter/bin",
+          platform: "linux",
+          pathUnread: true,
+          commands: [
+            {
+              name: "matter",
+              status: "notOnPath",
+              launcher: "/home/user/.matter/bin/matter",
+            },
+            {
+              name: "matter-quark",
+              status: "shadowed",
+              path: "/usr/local/bin/matter-quark",
+              launcher: "/home/user/.matter/bin/matter-quark",
+            },
+          ],
+        }),
+    });
+
+    const { onAsk } = await renderAbout({ about, own: false, computerName: "Studio" });
+    expect(text()).toContain("On Studio");
+    expect(text()).toContain("shell failed");
+    await click(buttonByLabel("Try again"));
+
+    expect(text()).toContain("Your terminal doesn't find it");
+    expect(text()).toContain("Another program answers to this name");
+    expect(text()).toContain(
+      "Matter couldn't read your login shell's settings, so it checked its own.",
+    );
+
+    const askBtn = buttonByLabel("Ask Matter to fix this in my terminal");
+    expect(askBtn).not.toBeNull();
+    await click(askBtn);
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    expect(onAsk.mock.calls[0]?.[0]).toContain("/usr/local/bin/matter-quark");
+  });
+
+  test("discloses every host in MATTER_OUTBOUND_HOSTS under 'What connects to where'", async () => {
+    await renderAbout();
+    const toggle = buttonByLabel("What connects to where");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(text()).not.toContain("daily-cloudcode-pa.googleapis.com");
+
+    await click(toggle);
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    for (const entry of MATTER_OUTBOUND_HOSTS) {
+      expect(text()).toContain(entry.host);
+    }
+    expect(text()).not.toContain("spellcheck");
+    expect(text()).toContain("Tailscale name public");
+  });
+
+  test("opens licence viewer with focus in search, clamps long licences with Show all, and restores focus on Escape", async () => {
+    const { about } = await renderAbout();
+    await click(buttonByLabel("Open-source licences"));
+
+    expect(text()).toContain("2 packages");
+    expect(about.licenceText).not.toHaveBeenCalled();
+
+    // Focus moves into the search input automatically
+    const search = container.querySelector<HTMLInputElement>('input[type="search"]');
+    expect(search).not.toBeNull();
+    expect(document.activeElement).toBe(search);
+    if (!search) return;
+
+    // Expand Matter's own licence (no duplicate "Matter" card title above it)
+    const matterRow = [...container.querySelectorAll("button.about-licence-trigger")].find((b) =>
+      b.textContent?.includes("Matter"),
+    );
+    await click(matterRow ?? null);
+    expect(text()).toContain("Copyright (c) Matter");
+
+    // Expand a long licence and verify Show all toggles clamping
+    await click(buttonByLabel("dompurify 3.4.17, Apache-2.0"));
+    expect(about.licenceText).toHaveBeenCalledWith("dompurify@3.4.17");
+    const pre = container.querySelector('pre.about-licence-text[data-clamped="true"]');
+    expect(pre).not.toBeNull();
+    const showAll = buttonByLabel("Show all");
+    expect(showAll).not.toBeNull();
+    await click(showAll);
+    expect(pre?.getAttribute("data-clamped")).toBeNull();
+    expect(buttonByLabel("Show less")).not.toBeNull();
+
+    // Search narrows the list
+    await setInputValue(search, "effect");
+    expect(text()).toContain("1 of 2");
+    expect(buttonByLabel("dompurify 3.4.17, Apache-2.0")).toBeNull();
+
+    // Empty search shows empty state
+    await setInputValue(search, "does-not-exist");
+    expect(text()).toContain("No packages match that search.");
+
+    // Escape closes the viewer and restores focus to Open-source licences
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    const licencesBtn = buttonByLabel("Open-source licences");
+    expect(licencesBtn).not.toBeNull();
+    expect(document.activeElement).toBe(licencesBtn);
+  });
+
+  test("General no longer renders Version or Check for updates", async () => {
+    await act(async () => {
+      root.render(
+        <SettingsStateContext.Provider
+          value={{
+            values: {
+              view: undefined,
+              agents: undefined,
+              appearance: DEFAULT_APPEARANCE,
+              dictationKey: "either",
+              seeWindows: true,
+            },
+            apply: () => {},
+            found: undefined,
+          }}
+        >
+          <GeneralSettings onSound={() => {}} />
+        </SettingsStateContext.Provider>,
+      );
+    });
+    expect(text()).not.toContain("Version");
+    expect(buttonByLabel("Check for updates")).toBeNull();
+  });
+
+  test("while a computer is away, computer-owned parts are held and mark last-reached state while device links stay live", async () => {
+    const about = makeAboutBridge();
+    const openExternal = vi.fn();
+    await act(async () => {
+      root.render(
+        <ComputerAwayContext.Provider value={true}>
+          <PageOwnerContext.Provider value="mixed">
+            <SettingsPane heading="About">
+              <AboutSettings
+                updates={{ version: "2026.11.30.1", status: { kind: "upToDate" } }}
+                applying={false}
+                onDownload={() => {}}
+                onCheck={async () => {}}
+                about={about}
+                inApp={true}
+                own={false}
+                computerName="Studio"
+                openExternal={openExternal}
+              />
+            </SettingsPane>
+          </PageOwnerContext.Provider>
+        </ComputerAwayContext.Provider>,
+      );
+    });
+    expect(text()).toContain("Up to date · when last reached");
+    const checkBtn = buttonByLabel("Check for updates") as HTMLButtonElement | null;
+    expect(checkBtn?.closest<HTMLFieldSetElement>("fieldset.settings-held")?.disabled).toBe(true);
+    expect(checkBtn?.matches(":disabled")).toBe(true);
+
+    // Phone apps and Source code stay clickable while the computer is away
+    const phoneBtn = buttonByLabel(
+      "Phone apps — Use Matter on iPhone or Android",
+    ) as HTMLButtonElement | null;
+    expect(phoneBtn).not.toBeNull();
+    expect(phoneBtn?.closest("fieldset")).toBeNull();
+    await click(phoneBtn);
+    expect(openExternal).toHaveBeenCalledWith(MATTER_PHONE_APPS_URL);
+  });
+
+  test("Settings search and palette rank Version and updates (About) first for 'update' and 'version'", () => {
+    expect(searchSettings("update", true)[0]).toMatchObject({
+      kind: "setting",
+      setting: { id: "version", page: "about" },
+    });
+    expect(searchSettings("version", true)[0]).toMatchObject({
+      kind: "setting",
+      setting: { id: "version", page: "about" },
+    });
+
+    const entries = matterEntries([], false, true, SHOWN_NOW);
+    for (const query of ["update", "version"]) {
+      const scored = scoreEntries(entries, query, { uses: new Map(), now: 0 });
+      const top = sectionsOf(scored, query, { uses: new Map() })[0]?.rows[0];
+      expect(top?.entry.id, `palette top match for "${query}"`).toBe("setting:version");
+    }
+  });
+});

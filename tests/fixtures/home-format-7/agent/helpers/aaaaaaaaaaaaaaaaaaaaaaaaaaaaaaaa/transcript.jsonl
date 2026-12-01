@@ -1,0 +1,4 @@
+{"kind":"user","id":"u-h1","at":1700000100000,"text":"Check the fixture layout.","delivery":{"state":"accepted","turn":"turn-h1"}}
+{"kind":"start","id":"s-h1","at":1700000100100,"turn":"turn-h1","engine":"codex"}
+{"kind":"agent","id":"a-h1","at":1700000100200,"turn":"turn-h1","text":"Checked.","engine":"codex"}
+{"kind":"turn","id":"turn-h1","at":1700000100300,"engine":"codex","outcome":"completed"}

@@ -1,0 +1,15 @@
+{
+  "helpers": [
+    {
+      "helper": "cccccccccccccccccccccccccccccccc",
+      "computer": "7e1d3a50-9b4c-4e8f-a123-5c7e9a1b3d5f",
+      "name": "Studio",
+      "device": "3b5d7f91-2c4e-4a6b-8d8f-1b3c5d7e9f10",
+      "starter": {
+        "kind": "matter"
+      },
+      "call": "call-remote",
+      "access": "asks"
+    }
+  ]
+}

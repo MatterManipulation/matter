@@ -1,0 +1,125 @@
+// A call's input as Matter's own card shows it before any of the quark's code
+// has run: every value a tool's schema may mark `writeOnly` is masked, behind
+// a reference, in any branch of a union, or where Matter can't tell.
+import * as Schema from "effect/Schema";
+import { expect, test } from "vitest";
+import { MASKED, shownInput } from "../src/quark-host/shown-input.ts";
+import { inputJsonSchema } from "../src/sdk/build/wire-json-schema.ts";
+
+const masked = (name: string) => ({ name, value: MASKED, masked: true });
+
+test("a schema the kit generates: a secret behind a reference and in a union's branch is masked, the rest shown", () => {
+  const Secret = Schema.String.annotate({ writeOnly: true });
+  const Credentials = Schema.Struct({ user: Schema.String, password: Secret }).annotate({
+    identifier: "Credentials",
+  });
+  const input = Schema.Struct({
+    name: Schema.String,
+    auth: Schema.Union([Credentials, Schema.Struct({ token: Secret })]),
+    again: Credentials,
+  });
+  const schema = inputJsonSchema(input, 3, "sign in");
+  expect(
+    shownInput(
+      {
+        name: "Ada",
+        auth: { token: "t0k3n" },
+        again: { user: "ada", password: "hunter2" },
+      },
+      schema,
+    ),
+  ).toEqual([
+    { name: "name", value: "Ada" },
+    masked("auth.token"),
+    { name: "again.user", value: "ada" },
+    masked("again.password"),
+  ]);
+});
+
+test("every branch is looked in: a key one branch marks is masked whichever branch the value fits", () => {
+  for (const keyword of ["anyOf", "oneOf", "allOf"])
+    expect(
+      shownInput(
+        { key: "abc", label: "work" },
+        {
+          type: "object",
+          [keyword]: [
+            { properties: { label: { type: "string" } } },
+            { properties: { key: { $ref: "#/$defs/Key" } } },
+          ],
+          $defs: { Key: { type: "string", writeOnly: true } },
+        },
+      ),
+    ).toEqual([masked("key"), { name: "label", value: "work" }]);
+});
+
+test("where Matter can't tell what applies, the whole value is masked", () => {
+  const value = { secret: { a: "1", b: "2" }, plain: "shown" };
+  const at = (secret: unknown) =>
+    shownInput(value, {
+      type: "object",
+      properties: { secret, plain: { type: "string" } },
+    });
+  // A reference outside the schema, a condition, or a schema that isn't one.
+  for (const secret of [
+    { $ref: "https://example.com/secret.json" },
+    { $ref: "#/$defs/Missing" },
+    // biome-ignore lint/suspicious/noThenProperty: JSON Schema's own conditional keyword, not a promise.
+    { if: { required: ["a"] }, then: { properties: { a: { writeOnly: true } } } },
+    "not a schema",
+  ])
+    expect(at(secret)).toEqual([masked("secret"), { name: "plain", value: "shown" }]);
+});
+
+test("pattern and additional properties, and items by position, are followed", () => {
+  expect(
+    shownInput(
+      { headers: { "x-api-key": "k", accept: "json" }, extra: "e", pairs: ["one", "two"] },
+      {
+        type: "object",
+        properties: {
+          headers: {
+            type: "object",
+            patternProperties: { "^x-": { type: "string", writeOnly: true } },
+            additionalProperties: { type: "string" },
+          },
+          pairs: { type: "array", prefixItems: [{ type: "string" }, { writeOnly: true }] },
+        },
+        additionalProperties: { type: "string", writeOnly: true },
+      },
+    ),
+  ).toEqual([
+    masked("headers.x-api-key"),
+    { name: "headers.accept", value: "json" },
+    masked("extra"),
+    { name: "pairs.1", value: "one" },
+    masked("pairs.2"),
+  ]);
+});
+
+test("values read as words: text as it is, others as JSON, a long one cut", () => {
+  const fields = shownInput(
+    { count: 3, on: true, none: null, note: "line one\nline two", long: "x".repeat(3000) },
+    { type: "object" },
+  );
+  expect(fields.slice(0, 4)).toEqual([
+    { name: "count", value: "3" },
+    { name: "on", value: "true" },
+    { name: "none", value: "null" },
+    { name: "note", value: "line one\nline two" },
+  ]);
+  expect(Array.from(fields[4]?.value ?? "")).toHaveLength(2000);
+});
+
+test("a named property whose key a write-only pattern also matches is masked", () => {
+  expect(
+    shownInput(
+      { apiKey: "k", note: "shown" },
+      {
+        type: "object",
+        properties: { apiKey: { type: "string" }, note: { type: "string" } },
+        patternProperties: { Key$: { writeOnly: true } },
+      },
+    ),
+  ).toEqual([masked("apiKey"), { name: "note", value: "shown" }]);
+});

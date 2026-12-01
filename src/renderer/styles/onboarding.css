@@ -1,0 +1,395 @@
+/* ── The first open (onboarding/) ──
+   Its cards hang from the galaxy on a thread, glass like the windows, over the
+   window area and under the galaxy. Every move happens once, quickly, and not
+   under reduced motion. */
+.onboarding-thread {
+  position: fixed;
+  z-index: 396;
+  top: 0;
+  left: 50%;
+  width: 1px;
+  background: linear-gradient(
+    to bottom,
+    transparent 0 40px,
+    color-mix(in srgb, var(--matter-accent) 55%, transparent)
+  );
+  pointer-events: none;
+}
+.onboarding-card {
+  position: fixed;
+  z-index: 397;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  box-sizing: border-box;
+  width: min(620px, calc(100vw - 24px));
+  max-height: calc(100dvh - 120px);
+  overflow: auto;
+  padding: 14px 22px 18px;
+  color: var(--matter-text);
+  animation: onboarding-drop var(--matter-motion-move) var(--matter-ease-out) both;
+}
+/* A card comes down its thread from the galaxy and settles. */
+@keyframes onboarding-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+/* Each card after the first takes the place of the one before: the card stays
+   on its thread and its words come in, so a step reads as the next page of
+   one card rather than a new one dropping. */
+.onboarding-page {
+  animation: onboarding-page var(--matter-motion-arrive) var(--matter-ease-out) backwards;
+}
+@keyframes onboarding-page {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.onboarding-title {
+  margin: 4px 0 8px;
+  font: 600 21px / 1.25 var(--matter-font-display);
+  letter-spacing: -0.012em;
+  color: var(--matter-text-strong);
+}
+/* The title holds the focus where nothing is chosen yet, so Tab enters the
+   choices: it is no control, so no ring. */
+.onboarding-title:focus {
+  outline: none;
+}
+/* In a short window the agent card's choices scroll between its title and its
+   actions, which stay where a press reaches them. */
+.onboarding-card:has(.onboarding-scroll) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.onboarding-card:has(.onboarding-scroll) > .onboarding-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+/* The choices' own scroll, between the title and the actions: what scrolls
+   is painted and reached inside it alone, never under the actions. */
+.onboarding-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  /* a focused choice's ring stays inside the scroll */
+  margin: -4px;
+  padding: 4px;
+}
+.onboarding-choices {
+  /* a fieldset, so a send can hold every control in it: none of its own frame */
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+/* What the card's one send does while it is answered, where its failure would show. */
+.onboarding-sending {
+  margin: 12px 0 0;
+  color: var(--matter-text-secondary);
+  font-size: 13px;
+}
+.onboarding-not-taken {
+  margin: 12px 0 0;
+  color: var(--matter-danger);
+  font-size: 13px;
+}
+.onboarding-line {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--matter-text-secondary);
+}
+.onboarding-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+.onboarding-status {
+  margin: 0;
+  color: var(--matter-text-secondary);
+}
+.onboarding-problem p {
+  margin: 0 0 8px;
+}
+.onboarding-step {
+  min-height: 40px;
+  margin-top: 14px;
+}
+.onboarding-access {
+  margin-top: 12px;
+}
+/* The chosen agent and Change share a header; its setup goes under, full width. */
+.onboarding-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 18px;
+}
+.onboarding-chosen strong {
+  color: var(--matter-text-strong);
+  font: 600 17px var(--matter-font-display);
+}
+.onboarding-chosen > div {
+  flex-basis: 100%;
+  order: 1;
+}
+.onboarding-chosen-change {
+  margin-left: auto;
+}
+/* One control-height row through setup and ready. A choice with more to say
+   can still grow; a long installer line gives way inside its status. */
+.onboarding-chosen-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  min-height: 32px;
+}
+.onboarding-subtitle {
+  margin: 0 0 10px;
+  color: var(--matter-text-strong);
+  font: 600 14px var(--matter-font-display);
+}
+.onboarding-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-card,
+  .onboarding-page {
+    animation: none;
+  }
+}
+
+/* The intro: one canvas over the windows' place and under the cards, its light
+   added to the sky, which stays dark under it, on a light theme until its end. */
+.intro-canvas {
+  position: fixed;
+  z-index: 395;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
+  mix-blend-mode: plus-lighter;
+}
+/* On a light sky, the particles lying around the cards darken it. */
+[data-darkening] > .intro-canvas {
+  mix-blend-mode: multiply;
+}
+/* The black hole's shadow: light can't darken the sky, so this does. Drawn
+   at 200 px and scaled to the horizon. */
+.intro-shadow {
+  position: fixed;
+  z-index: 394;
+  top: 0;
+  left: 0;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: #000;
+  opacity: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.intro-dim {
+  position: fixed;
+  z-index: 394;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+.intro-skip {
+  position: fixed;
+  z-index: 398;
+  right: 20px;
+  bottom: 20px;
+  padding: 6px 14px;
+  border-radius: var(--matter-radius-pill);
+  color: var(--matter-text-secondary);
+  font: 500 12px var(--matter-font);
+  cursor: pointer;
+}
+.intro-skip:hover {
+  color: var(--matter-text-strong);
+}
+/* The intro's words are drawn in grains; this says them to a screen reader. */
+.intro-spoken {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Picking a particle: anywhere the pointer is, the nearest one answers. */
+.intro-pick {
+  position: fixed;
+  z-index: 397;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+/* The intro, still, where it can't play: the word and what the story says. */
+.intro-still-name {
+  text-align: center;
+}
+.intro-still-lines {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 6px;
+  text-align: center;
+}
+.intro-still-lines p {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font-size: 13px;
+}
+.intro-still-title {
+  margin-top: 14px;
+  text-align: center;
+}
+
+/* While the intro plays it draws the galaxy itself; the one in the title bar
+   fades in as it hands over. */
+.nucleus {
+  transition: opacity 400ms ease;
+}
+.app-root[data-intro] .nucleus {
+  opacity: 0;
+}
+/* Before its word shows, the intro has the page multiply the sky by its blank canvas for two
+   frames (data-darkening): the mark, holding a frame drawn clear, is composited then too, so
+   the GPU meets it there rather than at the hand-over. Nothing of it shows. */
+.app-root[data-intro]:has([data-darkening]) .nucleus {
+  opacity: 0.5;
+  transition: none;
+}
+.app-root[data-intro] .nucleus-mark {
+  pointer-events: none;
+}
+
+/* The name the first open waits on, in the dark, until the person begins; then
+   it gives way to the grains that carry it on into the intro. */
+.intro-title {
+  position: fixed;
+  z-index: 397;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+  padding-bottom: 12dvh;
+  color: var(--matter-text-strong);
+  transition: opacity 0.35s ease-out;
+  /* it sets the words' place over the whole window: only what is on it takes the pointer */
+  pointer-events: none;
+}
+.intro-way > * {
+  pointer-events: auto;
+}
+.intro-title h1 {
+  margin: 0;
+  color: transparent;
+  font: 600 clamp(64px, 9vw, 128px) / 1 var(--matter-font-display);
+}
+/* the way on keeps its place, so the name sits still as it appears */
+/* Drawn in particles; here for its place on the page, and to be read aloud. */
+.intro-line {
+  margin: 0;
+  color: transparent;
+  font: 600 clamp(30px, 3.2vw, 46px) / 1.2 var(--matter-font-display);
+  text-align: center;
+  pointer-events: none;
+  user-select: none;
+}
+.intro-way {
+  min-height: 36px;
+}
+.intro-ask {
+  display: flex;
+  gap: 8px;
+  width: min(360px, calc(100vw - 48px));
+  animation: intro-title-in 0.8s ease-out both;
+}
+.intro-ask .matter-text-field,
+.intro-ask input {
+  flex: 1;
+  min-width: 0;
+}
+/* What goes leaves as what comes arrives: nothing on these screens pops. */
+.intro-ask,
+.intro-skip {
+  transition: opacity 0.4s ease-out;
+}
+.intro-ask[data-gone],
+.intro-skip[data-gone] {
+  animation: none;
+  opacity: 0;
+  pointer-events: none;
+}
+.intro-end {
+  display: flex;
+  justify-content: center;
+}
+/* Nothing shows of it but the word it reshapes. */
+.intro-end-field {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.intro-title button {
+  animation: intro-title-in 0.8s ease-out both;
+}
+/* Hidden, it keeps the words' place on the page, for the particles to come back to. */
+.intro-title[data-hidden] {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.35s ease-out,
+    visibility 0s 0.35s;
+}
+.intro-title[data-hidden] .intro-way > * {
+  pointer-events: none;
+}
+/* the dark comes on with the name, rather than at once */
+.intro-dim {
+  animation: intro-dark-in 1.2s ease-out;
+}
+@keyframes intro-title-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes intro-dark-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro-title,
+  .intro-title h1,
+  .intro-title button,
+  .intro-dim {
+    animation: none;
+    transition: none;
+  }
+}

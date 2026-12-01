@@ -1,0 +1,328 @@
+name: Check
+
+# Matter's checks on GitHub-hosted runners, called by CI and Release.
+# Read-only permissions, no secrets: safe for pull requests from forks.
+
+on:
+  workflow_call:
+    inputs:
+      official_quarks_private:
+        description: Temporary switch while the official quark repositories are still private; skips Quarks and states it checked nothing
+        type: boolean
+        default: false
+    outputs:
+      whole_check:
+        description: "'true' only when every check job succeeded and Quarks actually ran"
+        value: ${{ jobs.whole-check.outputs.passed }}
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Electron cache path
+        run: |
+          {
+            echo "ELECTRON_CACHE=$RUNNER_TEMP/electron"
+            echo "electron_config_cache=$RUNNER_TEMP/electron"
+          } >> "$GITHUB_ENV"
+
+      - name: Electron cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/electron
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Linux packages
+        run: bash scripts/linux-deps.sh
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Sync site types
+        run: pnpm exec astro sync --root site
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint and format
+        run: pnpm check
+
+      - name: Unused code
+        run: pnpm knip
+
+      - name: Audit
+        run: pnpm audit --audit-level high
+
+      - name: Build
+        run: pnpm build
+
+      - name: Site build
+        run: pnpm site:pages
+
+      - name: Built app tests
+        timeout-minutes: 15
+        run: xvfb-run -a pnpm vitest run --project built
+
+  linux-tests:
+    name: Linux (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: matter 1/3
+            command: node --test phone/network.test.mjs && pnpm vitest run --project matter --shard=1/3
+          - name: matter 2/3
+            command: pnpm vitest run --project matter --shard=2/3
+          - name: matter 3/3
+            command: pnpm vitest run --project matter --shard=3/3
+          - name: builds 1/2
+            command: pnpm vitest run --project builds --shard=1/2
+          - name: builds 2/2
+            command: pnpm vitest run --project builds --shard=2/2
+          - name: electron
+            command: xvfb-run -a pnpm vitest run --project electron
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Electron cache path
+        run: |
+          {
+            echo "ELECTRON_CACHE=$RUNNER_TEMP/electron"
+            echo "electron_config_cache=$RUNNER_TEMP/electron"
+          } >> "$GITHUB_ENV"
+
+      - name: Electron cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/electron
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Linux packages
+        run: bash scripts/linux-deps.sh
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Test
+        timeout-minutes: 25
+        run: ${{ matrix.command }}
+
+  platform:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            runner: macos-15
+            test: pnpm test
+          # Once the Windows hosted-runner hang is diagnosed and `matter` is
+          # turned on here, shard it (3–4 shards) with `--maxWorkers=2`
+          # (vitest.config.ts's 50% on a 4-vCPU runner): 4 workers timed out
+          # 21 files under load on a Windows laptop (all passed alone) while 3
+          # shards took 12/11/9 min (~3 min startup each), so 2 workers across
+          # 3–4 shards avoids contention while staying near the Linux gate time.
+          - name: Windows
+            runner: windows-2025
+            test: node --test phone/network.test.mjs
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Electron cache path
+        run: |
+          {
+            echo "ELECTRON_CACHE=$RUNNER_TEMP/electron"
+            echo "electron_config_cache=$RUNNER_TEMP/electron"
+          } >> "$GITHUB_ENV"
+
+      - name: Electron cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/electron
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Sync site types
+        run: pnpm exec astro sync --root site
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build
+        run: pnpm build
+
+      - name: Test
+        timeout-minutes: 25
+        run: ${{ matrix.test }}
+
+      - name: Built app tests
+        timeout-minutes: 10
+        run: pnpm vitest run --project built
+
+  quarks:
+    name: Quarks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      checked: ${{ steps.check.outputs.checked }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      # Clone anonymously before installing anything. Every clone error fails
+      # the job unless official_quarks_private is explicitly true.
+      - name: Clone official quarks
+        id: clone
+        env:
+          OFFICIAL_QUARKS_PRIVATE: ${{ inputs.official_quarks_private }}
+        run: node scripts/ci/clone-quarks.ts "$RUNNER_TEMP/quarks"
+
+      - name: Setup pnpm
+        if: steps.clone.outputs.cloned == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+
+      - name: Electron cache path
+        if: steps.clone.outputs.cloned == 'true'
+        run: |
+          {
+            echo "ELECTRON_CACHE=$RUNNER_TEMP/electron"
+            echo "electron_config_cache=$RUNNER_TEMP/electron"
+          } >> "$GITHUB_ENV"
+
+      - name: Electron cache
+        if: steps.clone.outputs.cloned == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/electron
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Linux packages
+        if: steps.clone.outputs.cloned == 'true'
+        run: bash scripts/linux-deps.sh
+
+      - name: Configure git identity
+        if: steps.clone.outputs.cloned == 'true'
+        run: |
+          git config --global user.name "Matter CI"
+          git config --global user.email ci@localhost
+
+      - name: Install
+        if: steps.clone.outputs.cloned == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Build kit
+        if: steps.clone.outputs.cloned == 'true'
+        run: pnpm build
+
+      - name: Check official quarks
+        id: check
+        if: steps.clone.outputs.cloned == 'true'
+        run: |
+          node scripts/ci/quarks.ts "$RUNNER_TEMP/quarks"
+          echo "checked=true" >> "$GITHUB_OUTPUT"
+
+  whole-check:
+    name: Whole check
+    needs: [linux, linux-tests, platform, quarks]
+    # Runs whenever any check job did not succeed (so a required status check
+    # fails rather than skipping), whenever Quarks actually ran, or whenever
+    # the temporary skip switch is off. Only skipped when every other check
+    # passed and the temporary switch skipped Quarks, so a skipped Quarks run
+    # never reads as a passing Whole check to Release's preflight.
+    if: >-
+      ${{ always() && (
+        !inputs.official_quarks_private ||
+        needs.linux.result != 'success' ||
+        needs.linux-tests.result != 'success' ||
+        needs.platform.result != 'success' ||
+        needs.quarks.result != 'success' ||
+        needs.quarks.outputs.checked == 'true'
+      ) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      passed: ${{ steps.done.outputs.passed }}
+    steps:
+      - name: Verify every check job succeeded
+        id: done
+        env:
+          LINUX: ${{ needs.linux.result }}
+          LINUX_TESTS: ${{ needs.linux-tests.result }}
+          PLATFORM: ${{ needs.platform.result }}
+          QUARKS: ${{ needs.quarks.result }}
+          QUARKS_CHECKED: ${{ needs.quarks.outputs.checked }}
+        run: |
+          if [ "$LINUX" != "success" ] || [ "$LINUX_TESTS" != "success" ] || [ "$PLATFORM" != "success" ] || [ "$QUARKS" != "success" ]; then
+            echo "::error::Whole check failed (linux=$LINUX, linux-tests=$LINUX_TESTS, platform=$PLATFORM, quarks=$QUARKS)"
+            exit 1
+          fi
+          if [ "$QUARKS_CHECKED" != "true" ]; then
+            echo "::error::Official quarks check did not run (checked=$QUARKS_CHECKED)"
+            exit 1
+          fi
+          echo "passed=true" >> "$GITHUB_OUTPUT"

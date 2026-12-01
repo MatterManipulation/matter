@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; form-action 'none'; base-uri 'none'">
+  <title>Matter</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="form-primitives.css">
+  <link rel="stylesheet" href="appearance.css">
+  <link rel="stylesheet" href="pairing.css">
+  <script defer src="pairing.js"></script>
+</head>
+<body>
+  <main hidden>
+    <h1>Matter</h1>
+    <p id="status" role="status"><span id="said"></span><span class="matter-working" id="working" aria-hidden="true" hidden><i></i><i></i><i></i></span></p>
+
+    <section id="pair" hidden>
+      <button type="button" class="matter-button" data-variant="primary" id="retry" hidden>Try again</button>
+      <button type="button" class="matter-button" data-variant="primary" id="scan">Scan the code</button>
+      <button type="button" class="matter-button quiet" id="paste">Paste a link instead</button>
+    </section>
+
+    <form id="paste-form" hidden>
+      <input class="matter-field" type="text" inputmode="url" aria-label="Pairing link"
+        autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pairing link">
+      <button class="matter-button" data-variant="primary" type="submit">Add</button>
+    </form>
+
+    <section id="waiting" hidden>
+      <output id="digits" aria-label="Pairing code"></output>
+      <button type="button" class="matter-button quiet" id="cancel-wait">Cancel</button>
+    </section>
+
+    <progress id="getting" max="100" value="0" aria-label="Getting Matter" hidden></progress>
+    <button type="button" class="matter-button" data-variant="primary" id="forget" hidden>Remove computer</button>
+    <button type="button" class="matter-button" data-variant="primary" id="reset" hidden>Start again</button>
+
+    <button type="button" class="matter-button quiet" id="close" hidden>Back to Matter</button>
+
+    <dialog aria-labelledby="confirm-copy">
+      <p id="confirm-copy">Remove the saved computers and pages from this phone?</p>
+      <div class="dialog-actions">
+        <button type="button" class="matter-button quiet" id="keep" autofocus>Cancel</button>
+        <button type="button" class="matter-button" data-variant="danger" id="confirm">Remove</button>
+      </div>
+    </dialog>
+  </main>
+
+  <section id="scanner" aria-label="Scan the code" hidden>
+    <p>Point at the code on your computer.</p>
+    <div class="scan-frame" aria-hidden="true"></div>
+    <div class="scanner-actions">
+      <button type="button" class="matter-button" id="cancel-scan">Cancel</button>
+      <button type="button" class="matter-button" id="torch" aria-pressed="false" hidden>Torch</button>
+    </div>
+  </section>
+</body>
+</html>

@@ -1,0 +1,455 @@
+/* A short line centred in a list's scroll area: loading, empty or muted,
+   picked by data-tone. */
+.matter-list-state {
+  padding: 24px;
+  color: var(--matter-text-faint);
+  font-family: var(--matter-font);
+  font-size: 11px;
+  text-align: center;
+}
+/* Matter waiting (`WaitingLine`): its words and the dots, quiet. Through the
+   timing rule's delay its room is kept, empty, so nothing moves as it shows. */
+.matter-list-state[data-tone="loading"] {
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-waiting-size);
+  transition: opacity var(--matter-motion-arrive) var(--matter-ease-out);
+}
+.matter-list-state[data-waiting] {
+  visibility: hidden;
+  opacity: 0;
+}
+.matter-list-state[data-tone="muted"] {
+  color: var(--matter-text-secondary);
+}
+/* A computer's name over its block of a list read everywhere (`OnEach`):
+   the list's own text, a hairline to the row's end, and air above a block
+   that follows another. A quark sets --matter-computer-inset to its rows'
+   inset, so the name lines up with them. */
+.matter-computer-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px var(--matter-computer-inset, 0);
+  overflow-wrap: anywhere;
+  color: var(--matter-text);
+  font-family: var(--matter-font);
+  font-size: inherit;
+  font-weight: 500;
+  line-height: inherit;
+}
+.matter-computer-name::after {
+  content: "";
+  flex: 1 0 16px;
+  border-top: 1px solid var(--matter-border);
+}
+.matter-computer-line {
+  position: relative;
+}
+.matter-computer-line[data-after] {
+  margin-top: 14px;
+}
+/* What a block puts on its name line (`beside`, a drop target): at the
+   line's end, over the rule, taking no room, so its coming and going moves
+   nothing under a pointer. The rule isn't drawn under it. */
+.matter-computer-line:has(> .matter-computer-beside:not(:empty)) > .matter-computer-name::after {
+  clip-path: inset(-1px 32px -1px 0);
+}
+@media (pointer: coarse) {
+  .matter-computer-line:has(> .matter-computer-beside:not(:empty)) > .matter-computer-name::after {
+    clip-path: inset(-1px 48px -1px 0);
+  }
+}
+.matter-computer-beside {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--matter-computer-inset, 0);
+  display: flex;
+  align-items: center;
+}
+/* What to check, under a window's line about its computer being away. */
+.away-window-check {
+  display: block;
+  margin-top: 4px;
+  color: var(--matter-text-secondary);
+}
+
+/* A failure where it happened, then what to do about it. */
+.matter-problem {
+  margin: 0;
+  color: var(--matter-danger);
+  font-family: var(--matter-font);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.matter-problem-guidance {
+  color: var(--matter-text-secondary);
+}
+/* A copy that didn't happen, beside its Copy button (`CopyButton`, `CopyCommand`). */
+.matter-copy-failed {
+  align-self: center;
+  margin-inline-start: 4px;
+  color: var(--matter-danger);
+  font-family: var(--matter-font);
+  font-size: 11px;
+}
+/* A failure's plain line, with Matter's agent to fix it beside it. */
+.quark-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* An agent's icon (`AgentIcon`), one scale wherever Matter names an agent:
+   beside a line of text, in the picker's rail, on a tile. A mark without a
+   colour of its own takes the text's. */
+/* A computer's icon alone on a row (`ComputerMark`), in the row's text colour. */
+.matter-computer-mark {
+  display: inline-flex;
+  flex: none;
+}
+.matter-agent-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+/* Claude's mark keeps its own colour in every theme. */
+.matter-agent-icon[data-agent="claude"] {
+  fill: #d97757;
+}
+.matter-agent-icon[data-size="md"] {
+  width: 18px;
+  height: 18px;
+}
+.matter-agent-icon[data-size="lg"] {
+  width: 24px;
+  height: 24px;
+}
+
+/* A name the agent is naming (`useRename`'s `naming`), quieter until its new
+   one comes, in every quark alike. */
+.matter-naming {
+  opacity: 0.55;
+  transition: opacity var(--matter-motion-quick) var(--matter-ease-move);
+}
+
+/* Screen-reader-only live announcements (never steals focus or layout space). */
+.matter-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* In-chrome computer status badge living inside desktop window headers,
+   Settings headings, and far subagent headers — zero bars, zero shift. */
+@keyframes away-chrome-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.away-chrome-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-inline-start: 8px;
+  -webkit-app-region: no-drag;
+  animation: away-chrome-in var(--matter-motion-arrive) var(--matter-ease-out);
+  transition: opacity var(--matter-motion-leave) var(--matter-ease-in);
+}
+.away-chrome-slot[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+}
+.settings-head .away-chrome-slot {
+  margin-inline-start: 4px;
+}
+/* Unified segmented capsule so status and Try now share height, kind, border,
+   and baseline with one hairline divider and no mismatched neighbour rings. */
+.away-chrome-group {
+  display: inline-flex;
+  align-items: stretch;
+  height: 24px;
+  border-radius: var(--matter-radius-pill);
+  border: 1px solid var(--matter-border-subtle);
+  background: color-mix(in srgb, var(--matter-text) 5%, transparent);
+  overflow: hidden;
+}
+.away-chrome-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--matter-radius-pill);
+  border: 1px solid var(--matter-border-subtle);
+  background: color-mix(in srgb, var(--matter-text) 5%, transparent);
+  font: 500 11.5px / 1 var(--matter-font);
+  white-space: nowrap;
+  color: var(--matter-text-secondary);
+}
+.away-chrome-group > .away-chrome-badge {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.away-chrome-badge--wait .matter-working {
+  margin-left: -1px;
+  gap: 2.5px;
+}
+.away-chrome-badge--wait .matter-working i {
+  width: 3px;
+  height: 3px;
+}
+.away-chrome-badge--warn {
+  color: var(--matter-text);
+  cursor: pointer;
+  transition: background var(--matter-motion-quick) var(--matter-ease-move);
+}
+.away-chrome-badge--static {
+  cursor: default;
+}
+/* The label is as wide as the wider of its words and the ones a Try now
+   changes them to, so the press moves nothing. */
+.away-chrome-label[data-holds] {
+  display: inline-grid;
+}
+.away-chrome-label[data-holds]::after {
+  content: attr(data-holds);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+button.away-chrome-badge--warn:hover,
+button.away-chrome-badge--warn[aria-expanded="true"] {
+  background: var(--matter-hover);
+}
+button.away-chrome-badge--warn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--matter-accent);
+}
+.away-chrome-badge--warn svg {
+  width: 12px;
+  height: 12px;
+  opacity: 0.72;
+}
+.away-chrome-badge--spans {
+  cursor: default;
+  max-width: 240px;
+}
+.away-chrome-spans-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.away-chrome-try {
+  display: inline-grid;
+  place-items: center;
+  height: 100%;
+  padding: 0 9px;
+  border: 0;
+  border-inline-start: 1px solid var(--matter-border-subtle);
+  background: transparent;
+  color: var(--matter-text);
+  font: 500 11.5px / 1 var(--matter-font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--matter-motion-quick) var(--matter-ease-move);
+}
+.away-chrome-try:hover {
+  background: var(--matter-hover);
+}
+.away-chrome-try:active {
+  background: var(--matter-press);
+}
+.away-chrome-try:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--matter-accent);
+}
+.away-chrome-try[aria-busy="true"] {
+  cursor: default;
+}
+/* Keeps Try now's exact width steady while stepping dots take the label's place. */
+.away-try-label,
+.away-try-dots {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+[aria-busy="true"] > .away-try-label {
+  visibility: hidden;
+}
+.away-try-dots .matter-working {
+  margin-left: 0;
+  gap: 2.5px;
+}
+.away-try-dots .matter-working i {
+  width: 3px;
+  height: 3px;
+}
+.away-empty-try {
+  display: inline-grid;
+  place-items: center;
+}
+.away-chrome-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: max-content;
+  max-width: 290px;
+  padding: 10px 12px;
+  border-radius: var(--matter-radius);
+  border: 1px solid var(--matter-border);
+  background: var(--matter-raised);
+  box-shadow: var(--matter-shadow-raised);
+  white-space: normal;
+}
+.floating-window-header > .away-chrome-slot .away-chrome-popover {
+  left: auto;
+  right: 0;
+}
+.away-chrome-popover-title {
+  margin: 0;
+  font: 600 12.5px / 1.35 var(--matter-font);
+  color: var(--matter-text);
+}
+.away-chrome-popover-body {
+  margin: 4px 0 0;
+  font: 400 12px / 1.4 var(--matter-font);
+  color: var(--matter-text-secondary);
+}
+.away-chrome-popover-actions {
+  display: none;
+  margin-top: 8px;
+}
+
+/* Cold-opened away window: centered calm card */
+.away-empty-center {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
+}
+.away-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 340px;
+  gap: 10px;
+}
+.away-empty-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--matter-radius-large);
+  background: color-mix(in srgb, var(--matter-text) 6%, transparent);
+  color: var(--matter-text-secondary);
+}
+.away-empty-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.away-empty-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--matter-status-color, var(--matter-warn));
+  box-shadow: 0 0 0 2px var(--matter-window);
+}
+.away-empty-title {
+  margin: 2px 0 0;
+  font: 600 15px / 1.3 var(--matter-font-display);
+  color: var(--matter-text);
+}
+.away-empty-check {
+  margin: 0;
+  font: 400 13px / 1.45 var(--matter-font);
+  color: var(--matter-text-secondary);
+}
+.away-empty-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* Kept conversation quiet caption above composer/waiting messages */
+.kept-conversation-foot {
+  margin: 0 0 6px;
+  padding: 2px 12px;
+  text-align: center;
+  font: 11.5px / 1.4 var(--matter-font);
+  color: var(--matter-text-faint);
+}
+
+/* Menu / Phone Home grouped away card */
+.nucleus-away-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--matter-radius);
+  border: 1px solid color-mix(in srgb, var(--matter-warn) 28%, var(--matter-border-subtle));
+  background: color-mix(in srgb, var(--matter-warn) 6%, var(--matter-raised));
+}
+.nucleus-away-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.nucleus-away-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nucleus-away-said {
+  font: 500 12.5px / 1.3 var(--matter-font);
+  color: var(--matter-text);
+}
+.nucleus-away-check {
+  font: 400 11.5px / 1.35 var(--matter-font);
+  color: var(--matter-text-secondary);
+}
+.nucleus-away-try--compact {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--matter-radius-pill);
+  font: 500 12px / 1 var(--matter-font);
+}
+
+/* What turns a computer that is off here on again, under its window's lines. */
+.away-window-action {
+  margin-top: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .away-chrome-slot {
+    animation: none;
+  }
+}

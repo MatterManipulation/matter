@@ -1,0 +1,117 @@
+/* ━━ A page's dock (`WindowDock`) ━━
+   A compact page's: a pill at the foot of its side, in flow, so what scrolls
+   there ends where its band begins. */
+.matter-dock-foot {
+  /* From the dock's top down. */
+  --dock-band: 64px;
+  flex: none;
+  padding: 8px 16px 12px;
+}
+.matter-dock-foot:empty {
+  display: none;
+}
+/* Under a list that is the whole page too, what opens from it over that list. */
+.floating-window-body > .matter-dock-foot {
+  position: relative;
+  z-index: 3;
+}
+/* What a side's foot stands under takes the rest, and scrolls there, with a
+   dock or without: so an end panel's place stays as its dock comes and goes. */
+.app-root[data-compact] :is(.matter-sidebar, .matter-end-panel:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.app-root[data-compact] :is(.matter-sidebar-inner, .matter-end-panel-inner) {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.matter-dock {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 52px;
+  padding: 5px;
+  border: 1px solid var(--matter-glass-edge);
+  border-radius: 26px;
+  background: var(--compact-glass);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-small);
+  color: var(--matter-text);
+  font: 14px var(--matter-font);
+}
+/* Its words are as far in as a search's, take the room there is and are cut
+   short; a run of controls in it keeps its size, and each is 40 px and round. */
+:where(.matter-dock > span) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline-start: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:where(.matter-dock > button, .matter-dock > :not(.matter-search) > button) {
+  box-sizing: border-box;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: var(--matter-radius-pill);
+}
+.matter-dock .matter-button {
+  border-radius: var(--matter-radius-pill);
+}
+/* A search in it is the pill itself: no box of its own. */
+.matter-dock .matter-search {
+  flex: 1;
+  align-self: stretch;
+  height: auto;
+  min-height: 40px;
+  border-color: transparent;
+  background: none;
+}
+.matter-dock .matter-search:focus-within {
+  box-shadow: none;
+}
+.matter-dock:has(.matter-search:focus-within) {
+  box-shadow: var(--matter-focus-ring), var(--matter-shadow-small);
+}
+.matter-dock-lead {
+  flex: none;
+  margin-inline-start: auto;
+}
+.matter-dock-lead > .matter-button:not([data-icon-only]) {
+  padding-inline: 16px;
+}
+/* Why its act is off, as a press said it: over the dock, at its end, where the act is. */
+.matter-dock-said {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--matter-glass-edge);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-text) 4%, var(--matter-raised));
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
+  color: var(--matter-text);
+  font: 12.5px / 1.4 var(--matter-font);
+  animation: compact-menu-in var(--matter-motion-arrive) var(--matter-ease-out);
+}
+/* A short page: the keyboard up, or a phone on its side. */
+@media (max-height: 360px) {
+  .matter-dock-foot {
+    --dock-band: 50px;
+    padding-block: 4px 6px;
+  }
+  .matter-dock {
+    min-height: 44px;
+    padding-block: 1px;
+  }
+}

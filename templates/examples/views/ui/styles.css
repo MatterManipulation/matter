@@ -1,0 +1,41 @@
+.reading-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+}
+.reading-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reading-title {
+  flex: 1;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: none;
+  color: var(--matter-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.reading-title:hover {
+  background: var(--matter-raised);
+}
+.reading-entry {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 12px;
+}
+.reading-entry h1 {
+  margin: 0;
+  font-family: var(--matter-font-display);
+  font-size: 20px;
+}
+.reading-entry p {
+  margin: 0;
+  color: var(--matter-text-secondary);
+}

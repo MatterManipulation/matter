@@ -1,0 +1,183 @@
+/* ━━ Shared keyframes ━━ */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes dialog-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes matter-window-flash {
+  to {
+    outline-color: transparent;
+  }
+}
+@keyframes matter-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ━━ Dialog entrance ━━ */
+.dialog-backdrop {
+  animation: fade-in var(--matter-motion-arrive) var(--matter-ease-out);
+}
+.dialog-content {
+  animation: dialog-enter var(--matter-motion-arrive) var(--matter-ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog-backdrop,
+  .dialog-content {
+    animation: none;
+  }
+}
+
+/* ━━ Focus ring of text controls ━━ */
+:is(input, select, textarea):focus {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+
+/* ━━ Resizable panels ━━ */
+[data-group] > [data-separator] {
+  position: relative;
+  width: 1px;
+  background: var(--matter-border-subtle);
+  transition:
+    background-color var(--matter-motion-quick) var(--matter-ease-out),
+    width var(--matter-motion-quick) var(--matter-ease-out);
+}
+/* Widens what the pointer can grab beyond the 1px line. */
+[data-group] > [data-separator]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  left: -3px;
+}
+[data-group] > [data-separator]:is(:hover, [data-resize-handle-active]) {
+  width: 2px;
+  background: var(--matter-accent);
+  box-shadow: 0 0 8px var(--matter-accent-glow);
+}
+
+/* ━━ Toasts: the toast library reads its palette from these. Its own
+   stylesheet, injected after Matter's, sets a black or white palette and a
+   system face per theme on [data-sonner-toaster][data-sonner-theme]: this
+   outranks it, so every toast is Matter's in every theme. ━━ */
+:root [data-sonner-toaster][data-sonner-theme] {
+  --normal-bg: var(--matter-raised);
+  --normal-border: var(--matter-border);
+  --normal-text: var(--matter-text);
+  --success-bg: color-mix(in srgb, var(--matter-ok) 10%, transparent);
+  --success-border: color-mix(in srgb, var(--matter-ok) 30%, transparent);
+  --success-text: var(--matter-ok);
+  --error-bg: color-mix(in srgb, var(--matter-danger) 10%, transparent);
+  --error-border: color-mix(in srgb, var(--matter-danger) 30%, transparent);
+  --error-text: var(--matter-danger);
+  font-family: var(--matter-font);
+  font-size: 11px;
+}
+
+/* ━━ Command palette: the library's bare elements, marked by attributes ━━ */
+[cmdk-root] {
+  width: 100%;
+}
+[cmdk-input] {
+  width: 100%;
+  padding: 14px 16px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--matter-text);
+  font-family: var(--matter-font);
+  font-size: 15px;
+}
+[cmdk-input]::placeholder {
+  color: var(--matter-text-faint);
+}
+[cmdk-list] {
+  max-height: 340px;
+  padding: 4px 0;
+  overflow-y: auto;
+}
+[cmdk-list]::-webkit-scrollbar {
+  width: 6px;
+}
+[cmdk-list]::-webkit-scrollbar-track {
+  background: transparent;
+}
+[cmdk-list]::-webkit-scrollbar-thumb {
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-border-subtle);
+}
+[cmdk-list]::-webkit-scrollbar-thumb:hover {
+  background: var(--matter-border);
+}
+[cmdk-group] + [cmdk-group] {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+[cmdk-group-heading] {
+  padding: 8px 10px 4px;
+  color: var(--matter-text-faint);
+  font-family: var(--matter-font);
+  font-size: 11px;
+  font-weight: 500;
+  user-select: none;
+}
+[cmdk-item] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-left: 2px solid transparent;
+  color: var(--matter-text);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color var(--matter-motion-quick) var(--matter-ease-out),
+    border-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+[cmdk-item][data-selected="true"] {
+  border-left-color: var(--matter-accent);
+  background: var(--matter-raised);
+}
+[cmdk-item][data-selected="true"]::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--matter-accent);
+}
+[cmdk-item]:active {
+  background: var(--matter-border-subtle);
+}
+[cmdk-separator] {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--matter-border-subtle);
+}
+[cmdk-empty] {
+  padding: 20px 16px;
+  color: var(--matter-text-faint);
+  font-family: var(--matter-font);
+  font-size: 11px;
+  text-align: center;
+}

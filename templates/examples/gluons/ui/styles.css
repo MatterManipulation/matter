@@ -1,0 +1,51 @@
+/* Colors come from the theme's roles, so the quark looks native in every theme. */
+.notes,
+.notes-note {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+}
+.notes-add {
+  display: flex;
+  gap: 8px;
+}
+.notes-add > :first-child {
+  flex: 1;
+}
+.notes-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.notes-title {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--matter-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.notes-actions {
+  display: flex;
+  gap: 8px;
+}
+/* Held with fill, the box is its holder's size: the note scrolls in it. */
+.notes-pinned {
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 12px;
+}
+.notes-pinned p {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  white-space: pre-wrap;
+}

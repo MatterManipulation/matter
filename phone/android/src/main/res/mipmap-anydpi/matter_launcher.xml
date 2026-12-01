@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The desktop icon's artwork in the 72 dp every launcher shows, its tile's colour around it. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/matter_icon" />
+    <foreground android:drawable="@android:color/transparent" />
+</adaptive-icon>

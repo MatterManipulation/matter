@@ -1,0 +1,23 @@
+---
+import DocsPage from "../../../layouts/DocsPage.astro";
+import { ROLE_GROUPS } from "../../../lib/reference.ts";
+
+const slug = (title: string) => title.toLowerCase();
+---
+
+<DocsPage url="/docs/reference/colour-roles" headings={ROLE_GROUPS.map((group) => ({ depth: 2, slug: slug(group.title), text: group.title }))}>
+  <p>Matter works out these colours from the theme's file, the same way for every theme, so a quark that styles only with them looks right in all of them. The swatches are this site's current theme: <a href="/docs/reference/themes">pick another</a> and they change. The rules for using them are in the <a href="/docs/quark-contract#styling">quark contract</a>.</p>
+  {ROLE_GROUPS.map((group) => (
+    <section class="ref-roles">
+      <h2 id={slug(group.title)}>{group.title}</h2>
+      <ul>
+        {group.roles.map((role) => (
+          <li>
+            <span class="ref-swatch" style={`background: var(${role})`} />
+            <code>{role}</code>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</DocsPage>

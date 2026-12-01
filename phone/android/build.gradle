@@ -1,0 +1,94 @@
+plugins {
+    id 'com.android.application' version '8.10.1'
+    id 'org.jetbrains.kotlin.android' version '2.2.21'
+}
+
+def repo = rootProject.file('../..')
+def pairingAssets = layout.buildDirectory.dir('generated/pairing/assets')
+def debugKeystore = new File(gradle.gradleUserHomeDir, 'matter-debug.keystore')
+def pairingResources = layout.buildDirectory.dir('generated/pairing/res')
+
+android {
+    namespace 'matter.phone'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'com.mattermanipulation.phone'
+        testApplicationId 'com.mattermanipulation.phone.test'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+    }
+    signingConfigs {
+        debug {
+            storeFile = debugKeystore
+        }
+    }
+    buildTypes {
+        debug {
+            // Always distinct from the release package; -PmatterDebugSuffix=.two appends after .debug (e.g. .debug.two).
+            applicationIdSuffix ".debug${providers.gradleProperty('matterDebugSuffix').getOrElse('')}"
+        }
+    }
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+    buildFeatures {
+        buildConfig = true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets {
+        main {
+            assets.srcDir pairingAssets
+            res.srcDir pairingResources
+        }
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+tasks.register('preparePairing', Exec) {
+    inputs.files('prepare-pairing.mjs', new File(repo, 'phone/pairing'), new File(repo, 'src/themes'), new File(repo, 'src/sdk/appearance.ts'),
+        new File(repo, 'src/sdk/color.ts'), new File(repo, 'src/sdk/fonts.ts'),
+        new File(repo, 'src/renderer/styles/tokens.css'), new File(repo, 'src/renderer/styles/form-primitives.css'),
+        new File(repo, 'src/renderer/assets/fonts'), new File(repo, 'src/renderer/assets/logo.png'), new File(repo, 'quarks/appearance/themes/white'))
+    outputs.dirs(pairingAssets, pairingResources)
+    commandLine 'node', 'prepare-pairing.mjs', pairingAssets.get().asFile, pairingResources.get().asFile
+}
+
+tasks.named('preBuild').configure { dependsOn 'preparePairing' }
+
+tasks.register('createDebugKeystore', Exec) {
+    outputs.file(debugKeystore)
+    onlyIf { !debugKeystore.isFile() }
+    // The fixed Android debug credentials are public and only sign debug builds.
+    commandLine new File(System.getProperty('java.home'), 'bin/keytool'),
+        '-genkeypair', '-keystore', debugKeystore, '-storepass', 'android', '-keypass', 'android',
+        '-alias', 'androiddebugkey', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000',
+        '-dname', 'CN=Android Debug,O=Android,C=US'
+}
+
+tasks.matching { it.name == 'validateSigningDebug' }.configureEach {
+    dependsOn 'createDebugKeystore'
+}
+
+tasks.withType(Test).configureEach {
+    systemProperty 'java.io.tmpdir', temporaryDir.absolutePath
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.camera:camera-camera2:1.4.2'
+    implementation 'androidx.camera:camera-lifecycle:1.4.2'
+    implementation 'androidx.camera:camera-view:1.4.2'
+    implementation 'com.google.zxing:core:3.5.3'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

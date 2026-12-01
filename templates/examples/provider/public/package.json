@@ -1,0 +1,8 @@
+{
+  "name": "@matter/example-provider",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./counter": "./counter.ts"
+  }
+}

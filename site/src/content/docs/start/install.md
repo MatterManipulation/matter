@@ -1,0 +1,69 @@
+---
+title: Install
+summary: Install Matter on a Mac, a Windows PC or a Linux machine.
+---
+
+Download the build for your computer from [the home page](/#get), with no account. Matter is open source under the MIT licence and in Alpha: formats and the quark kit may change before 1.0, and things will break. It runs on macOS, Windows and Linux, on Arm or x64 chips ([Platforms](/docs/reference/platforms)).
+
+An engine is a coding agent's own program on your computer, signed in with its provider's account. Matter has no account of its own. You need at least one engine, and [the first open](/docs/start/first-open) can install one. During the first open, Matter plays a short intro, shows the **Choose your agent** card with an engine found on your computer already selected, and opens the workspace. Set what agents know about you in **Settings → You** and your look in **Settings → Appearance**.
+
+Matter does not ship Anthropic's SDK in its installer, so it downloads it from npm the first time you use Claude.
+
+## macOS
+
+Choose **Apple silicon** for an M-series Mac, or **Intel** for an older one.
+
+1. Open the `.dmg` and drag **Matter** onto **Applications**.
+2. Open Matter from **Applications**. If macOS asks whether to open an app downloaded from the internet, choose **Open**.
+
+If macOS says it could not verify Matter is free of malware, see [macOS or Windows won't open Matter](/docs/use/troubleshooting#macos-or-windows-wont-open-matter).
+
+## Windows
+
+Choose **x64** for most PCs, or **Arm** for one with an Arm chip. Run the `.exe`. It installs Matter for your user, adds it to the Start menu and opens it. If Windows says it protected your PC, see [macOS or Windows won't open Matter](/docs/use/troubleshooting#macos-or-windows-wont-open-matter).
+
+On Windows, Matter's agent runs on Claude Code and Codex for now ([Platforms](/docs/reference/platforms)).
+
+## Linux
+
+Choose **x64** or **Arm**. You get a `.deb`, for Debian, Ubuntu and their family. Open it with your software installer, or from a terminal:
+
+```sh
+sudo apt install ~/Downloads/Matter-linux-x64.deb
+```
+
+For Arm, the file is `Matter-linux-arm64.deb`.
+
+### Other distributions
+
+Choose the tarball for your chip, under the Linux downloads. These commands unpack the x64 one into `~/Applications/Matter` and start Matter. For Arm, the file is `Matter-linux-arm64.tar.gz`.
+
+```sh
+mkdir -p ~/Applications/Matter
+tar -xzf ~/Downloads/Matter-linux-x64.tar.gz -C ~/Applications/Matter --strip-components=1
+~/Applications/Matter/matter
+```
+
+On Ubuntu 24.04 or later, install the `.deb` instead: the tarball's Matter can't start there.
+
+## Updates
+
+Matter downloads new versions by itself and runs the newest the next time it starts: press **Restart**, or quit and open it again. With other computers added in **Settings → Connections**, Restart first lists them, ticked where they can update now. **Update** asks each one you leave ticked to update, says how each one went (one may refuse, or not answer), and restarts this one last. A computer that didn't update can be updated from its own row there. From the Alpha release on, each update migrates your data in [Matter's folder](/docs/use/data) forward. A home in a format this Matter cannot open is refused unchanged.
+
+Now and then a new version needs a new app. Matter downloads it and offers **Install**, which closes Matter and opens the new app's installer:
+
+| System | Then |
+| --- | --- |
+| macOS | Drag Matter onto **Applications** and choose **Replace**. |
+| Windows | The installer reopens Matter when it's done. |
+| Linux | Matter's menu and **Settings → About** offer **Open download page** instead. |
+
+## Uninstall
+
+| System | Remove the app |
+| --- | --- |
+| macOS | Drag it from **Applications** to the Trash. |
+| Windows | Uninstall it from the system's apps settings. |
+| Linux | Run `sudo apt remove matter`, or delete `~/Applications/Matter` for the tarball. |
+
+[Matter's folder](/docs/use/data) stays behind. Delete it too to remove your quarks and their data.

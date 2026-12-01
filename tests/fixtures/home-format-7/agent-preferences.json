@@ -1,0 +1,31 @@
+{
+  "agentChoices": [
+    {
+      "engine": "claude",
+      "choices": {
+        "model": "standard",
+        "effort": "high"
+      }
+    }
+  ],
+  "resume": false,
+  "fallback": {
+    "engine": "codex",
+    "model": "standard"
+  },
+  "quickAnswers": {
+    "engine": "codex",
+    "model": "fast",
+    "fallback": {
+      "engine": "claude",
+      "model": "fast"
+    }
+  },
+  "favourites": [
+    {
+      "engine": "claude",
+      "model": "standard",
+      "name": "Standard"
+    }
+  ]
+}

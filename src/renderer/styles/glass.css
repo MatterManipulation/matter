@@ -1,0 +1,184 @@
+/* ── Glass ──
+   Windows, the nucleus's menu and the bottom bar are glass over the backdrop:
+   the window colour at --matter-glass-density over what is behind, blurred,
+   saturated and brightened as Appearance → Glass sets (appearance.ts sets the
+   variables; until then glass is solid). The backdrop changes only on the
+   window's clock, so the blur is redone at most 8 times a second. Dialogs
+   stay solid over their dimmed scrim, which is all their glass could see. */
+:root {
+  --matter-glass-density: 100%;
+  --matter-glass: color-mix(in srgb, var(--matter-window) var(--matter-glass-density), transparent);
+  --matter-glass-blur: 0px;
+  --matter-glass-saturation: 1;
+  --matter-glass-brightness: 1;
+  --matter-radius-window: 18px;
+  --matter-glass-edge: color-mix(in srgb, var(--matter-text) 12%, transparent);
+}
+:root[data-shape="square"] {
+  --matter-radius-window: 0px;
+}
+/* A quark's view is part of its window's glass: while the window is glass
+   (data-glass, below full density), the window colour in a view is the window
+   itself and sunken is sunken glass, so a quark that fills with them shows the
+   glass as Matter's own views do. A solid window keeps every colour as it is.
+   What floats over a view fills with --matter-raised, which stays solid.
+   Matter's own parts drawn in a view keep their solid colours: dialogs, the
+   restart cover, fields, confirmations, the conversation, the gluon picker,
+   a MenuField's menu (the conversation's menus are in the conversation), and
+   another quark's view drawn in a place of this one (a gluon's box), a
+   surface of its own wherever it is held. */
+:root {
+  --matter-solid-window: var(--matter-window);
+  --matter-solid-sunken: var(--matter-sunken);
+}
+:root[data-glass] [data-quark] {
+  --matter-window: transparent;
+  --matter-sunken: color-mix(
+    in srgb,
+    var(--matter-solid-sunken) var(--matter-glass-density),
+    transparent
+  );
+}
+:root[data-glass]
+  [data-quark]
+  :is(
+    .matter-modal-content,
+    .matter-field,
+    .matter-confirm-action,
+    .matter-conversation,
+    .matter-gluon-picker,
+    .matter-menu,
+    .quark-slot-view
+  ) {
+  --matter-window: var(--matter-solid-window);
+  --matter-sunken: var(--matter-solid-sunken);
+}
+
+/* These surfaces can reach into the title row, where their controls take
+   the press. The beside-mark host has zero height, so its descendants need
+   their own native holes too, including fixed cards outside its box. */
+.dialog-backdrop,
+.matter-modal-backdrop,
+.nucleus-panel,
+.nucleus-mark,
+.title-row-beside,
+.title-row-beside *,
+[data-matter-overlay],
+[data-matter-overlay] *,
+.conversation-page-frame[open],
+.conversation-page-frame[open] * {
+  -webkit-app-region: no-drag;
+}
+.matter-glass,
+.floating-window {
+  background: var(--matter-glass);
+  -webkit-backdrop-filter: blur(var(--matter-glass-blur)) saturate(var(--matter-glass-saturation))
+    brightness(var(--matter-glass-brightness));
+  backdrop-filter: blur(var(--matter-glass-blur)) saturate(var(--matter-glass-saturation))
+    brightness(var(--matter-glass-brightness));
+  border: 1px solid var(--matter-glass-edge);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-over);
+}
+.matter-glass {
+  border-radius: var(--matter-radius-window);
+}
+/* Floating windows lie over one another: each is nearly solid, so what is
+   behind it never reads through its words. Tiled ones lie over the sky
+   alone and keep the glass the person chose. */
+.floating-window:not([data-tiled]) {
+  background: color-mix(
+    in srgb,
+    var(--matter-window) max(var(--matter-glass-density), 94%),
+    transparent
+  );
+}
+/* What opens over the windows (the mark's menu, the palette, the cards that
+   wait, notifications, dictation) has text behind it, not the sky: it is
+   solid whatever the glass, so no word behind shows through its own. */
+.matter-glass:is(.nucleus-panel, .palette, .waiting-card, .notification-card, .dictation-card) {
+  background: var(--matter-solid-window);
+}
+/* Solid glass (no data-glass): the windows are that colour themselves, so
+   what opens over them is raised, as what floats over a view is. The mark's
+   menu filling a compact page lies over no window and keeps the window's. */
+:root:not([data-glass])
+  .matter-glass:is(
+    .nucleus-panel:not([data-fills]),
+    .palette,
+    .waiting-card,
+    .notification-card,
+    .dictation-card
+  ) {
+  background: var(--matter-raised);
+}
+/* Solid glass: nothing in a conversation shows the words behind it. What
+   lies over the transcript or a page in it is raised and whole. */
+:root:not([data-glass])
+  :is(
+    .conversation-latest,
+    .conversation-find,
+    .conversation-composer,
+    .conversation-pending,
+    .conversation-now-subagents[data-open],
+    .conversation-page-open,
+    .conversation-dock
+      > :is(
+        .conversation-problem,
+        .conversation-suggestion,
+        .conversation-not-back,
+        .matter-problem
+      )
+  ) {
+  background: var(--matter-raised);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* The bottom bar spans the window's foot: glass with only its top edge. */
+.status-bar.matter-glass {
+  border-width: 1px 0 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Windows: no header strip; the title sits in the glass, and the controls stay
+   quiet, in the faint text colour, until the pointer is over the header. The active window's edge takes
+   the accent; an inactive one keeps its full density, so its text keeps the
+   contrast glass allows. */
+.floating-window {
+  border-radius: var(--matter-radius-window);
+}
+.floating-window[aria-current="true"] {
+  border-color: color-mix(in srgb, var(--matter-accent) 32%, transparent);
+}
+.floating-window[data-tiled] {
+  box-shadow: var(--matter-edge-light);
+}
+.floating-window-place {
+  --window-header-start: 14px;
+  --window-header-end: 8px;
+}
+.floating-window-header {
+  height: var(--window-header-height);
+  padding: 0 var(--window-header-end) 0 var(--window-header-start);
+}
+/* Faint is held readable through the thinnest glass (appearance.ts), so the
+   controls at rest stay in sight in every theme. The view's actions are its
+   own, not the window's, and keep their colour, as a pressed or open control does. */
+.floating-window-control {
+  transition: color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.floating-window-header:not(:hover)
+  .floating-window-control:not(
+    :focus-visible,
+    .floating-window-action,
+    [aria-pressed="true"],
+    [aria-expanded="true"]
+  ) {
+  color: var(--matter-text-faint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-window-control {
+    transition: none;
+  }
+}
