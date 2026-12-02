@@ -1,6 +1,7 @@
-// node scripts/ci/quarks.ts <folder>: every quark Matter's official
-// marketplace lists, as scripts/ci/clone-quarks.ts cloned them into <folder>,
-// put through its own whole check (`npm ci`, `npm run validate`, then its
+// node scripts/ci/quarks.ts <folder> [<quark>... | --group <n>/<total>]: every
+// quark Matter's official marketplace lists, as scripts/ci/clone-quarks.ts
+// cloned them into <folder>, or the ones named, or CI's group n
+// (scripts/ci/quark-groups.ts), put through its own whole check (`npm ci`, `npm run validate`, then its
 // build) against the kit this tree built (`pnpm build`), as a Matter built
 // from the tree would lend it: a home of its own whose installed kit it is
 // (scripts/ci/kit-home.ts), whose workshop lends every provider's contract (a
@@ -12,6 +13,7 @@ import { mkdtemp, readFile, realpath } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { kitHome, lendContracts } from "./kit-home.ts";
+import { quarksToCheck } from "./quark-groups.ts";
 import { firstFailure, reported, run } from "./steps.ts";
 
 /** Quarks checked at once: scaled to the runner's CPU count so each quark's
@@ -20,8 +22,9 @@ const AT_ONCE = Math.max(1, Math.min(3, Math.floor(availableParallelism() / 2)))
 /** A quark whose check takes longer is stopped and counts as failed. */
 const QUARK_TIMEOUT_MS = 20 * 60_000;
 
-const [given] = process.argv.slice(2);
-if (!given) throw new Error("node scripts/ci/quarks.ts <folder>");
+const [given, ...asked] = process.argv.slice(2);
+if (!given)
+  throw new Error("node scripts/ci/quarks.ts <folder> [<quark>... | --group <n>/<total>]");
 const cloned = resolve(given);
 /** What clone-quarks.ts leaves: each quark's name, cloned in its folder. */
 const list = join(cloned, "quarks.json");
@@ -31,7 +34,16 @@ if (!existsSync(list)) {
   );
   process.exit(1);
 }
-const names = JSON.parse(await readFile(list, "utf8")) as string[];
+const listed = JSON.parse(await readFile(list, "utf8")) as string[];
+const selection = quarksToCheck(listed, asked);
+if (!selection.ok) {
+  console.log(`::error title=Which quarks to check::${selection.reason}`);
+  process.exit(1);
+}
+const { names } = selection;
+console.log(
+  `Checking ${names.length} of the marketplace's ${listed.length} quarks: ${names.join(", ")}`,
+);
 
 interface Checked {
   name: string;
@@ -70,14 +82,16 @@ const step = async (
   return { step: name, log: why || (await readFile(quark.log, "utf8")) };
 };
 
-/** Each of `items` through `work`, AT_ONCE at a time. */
+/** Each of `items` through `each`, AT_ONCE at a time, started in their order
+ * and answered in it, so the second pass starts them in the same order and a
+ * group's time doesn't depend on which install ended first. */
 const inTurn = async <T, R>(items: readonly T[], each: (item: T) => Promise<R>) => {
   const results: R[] = [];
-  const queue = [...items];
+  let next = 0;
   await Promise.all(
     Array.from({ length: AT_ONCE }, async () => {
-      for (let item = queue.shift(); item !== undefined; item = queue.shift())
-        results.push(await each(item));
+      for (let at = next++; at < items.length; at = next++)
+        results[at] = await each(items[at] as T);
     }),
   );
   return results;

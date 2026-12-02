@@ -1,15 +1,11 @@
 // node scripts/ci/clone-quarks.ts <folder>: clones the official marketplace
 // and every quark it lists, at their main, anonymously into <folder> as source
 // alone (each `.git` removed) for scripts/ci/quarks.ts. Imports nothing outside
-// scripts/ci, so it runs before installing dependencies.
-//
-// By default every clone failure fails the job. Only when OFFICIAL_QUARKS_PRIVATE
-// is explicitly "true" does the script skip cloning, write a notice and job
-// summary stating it checked nothing, and output `cloned=false`.
-import { appendFileSync } from "node:fs";
+// scripts/ci, so it runs before installing dependencies. Every clone failure
+// fails it.
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
-import { anonymousGitEnvironment, QUARKS_PRIVATE_VAR, quarksMode } from "./quark-environment.ts";
+import { anonymousGitEnvironment } from "./quark-environment.ts";
 import { run } from "./steps.ts";
 
 const MARKETPLACE = "https://github.com/MatterManipulation/quarks.git";
@@ -18,19 +14,6 @@ const CLONE_TIMEOUT_MS = 5 * 60_000;
 
 const [given] = process.argv.slice(2);
 if (!given) throw new Error("node scripts/ci/clone-quarks.ts <folder>");
-
-function setCloned(cloned: boolean) {
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `cloned=${cloned}\n`);
-}
-
-const mode = quarksMode(process.env[QUARKS_PRIVATE_VAR]);
-if (mode.action === "skip") {
-  console.log(`::notice title=Official quarks check skipped::${mode.summary}`);
-  if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${mode.summary}\n`);
-  setCloned(false);
-  process.exit(0);
-}
 
 const folder = resolve(given);
 const git = anonymousGitEnvironment(process.env);
@@ -103,5 +86,4 @@ if (failures.length > 0) fail(failures);
 
 // What scripts/ci/quarks.ts reads for the quarks to check, in the marketplace's order.
 await writeFile(join(folder, "quarks.json"), JSON.stringify(names));
-setCloned(true);
 console.log(`Cloned the marketplace's ${names.length} quarks: ${names.join(", ")}`);

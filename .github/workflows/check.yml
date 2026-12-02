@@ -2,17 +2,16 @@ name: Check
 
 # Matter's checks on GitHub-hosted runners, called by CI and Release.
 # Read-only permissions, no secrets: safe for pull requests from forks.
+# On a pull request, macOS and Windows run a short check (install, build and
+# the `built` project) named `macOS (short)` and `Windows (short)`; every
+# other run (a push to main, a run by hand, Release) runs their full check,
+# named `macOS` and `Windows`, which Release's preflight requires.
 
 on:
   workflow_call:
-    inputs:
-      official_quarks_private:
-        description: Temporary switch while the official quark repositories are still private; skips Quarks and states it checked nothing
-        type: boolean
-        default: false
     outputs:
       whole_check:
-        description: "'true' only when every check job succeeded and Quarks actually ran"
+        description: "'true' only when every check job succeeded"
         value: ${{ jobs.whole-check.outputs.passed }}
 
 permissions:
@@ -143,7 +142,7 @@ jobs:
         run: ${{ matrix.command }}
 
   platform:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.name }}${{ github.event_name == 'pull_request' && ' (short)' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -198,15 +197,18 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Sync site types
+        if: github.event_name != 'pull_request'
         run: pnpm exec astro sync --root site
 
       - name: Typecheck
+        if: github.event_name != 'pull_request'
         run: pnpm typecheck
 
       - name: Build
         run: pnpm build
 
       - name: Test
+        if: github.event_name != 'pull_request'
         timeout-minutes: 25
         run: ${{ matrix.test }}
 
@@ -214,12 +216,19 @@ jobs:
         timeout-minutes: 10
         run: pnpm vitest run --project built
 
+  # The official marketplace's quarks in groups side by side, one job each:
+  # scripts/ci/quark-groups.ts holds the groups. Each job picks its group by
+  # its place in the matrix, so every group runs once, and fails unless the
+  # groups together hold exactly the quarks the marketplace lists at main.
   quarks:
-    name: Quarks
+    name: Quarks ${{ matrix.group }}/${{ strategy.job-total }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    outputs:
-      checked: ${{ steps.check.outputs.checked }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # One entry for each group in scripts/ci/quark-groups.ts.
+        group: [1, 2, 3]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -233,21 +242,16 @@ jobs:
           package-manager-cache: false
 
       # Clone anonymously before installing anything. Every clone error fails
-      # the job unless official_quarks_private is explicitly true.
+      # the job.
       - name: Clone official quarks
-        id: clone
-        env:
-          OFFICIAL_QUARKS_PRIVATE: ${{ inputs.official_quarks_private }}
         run: node scripts/ci/clone-quarks.ts "$RUNNER_TEMP/quarks"
 
       - name: Setup pnpm
-        if: steps.clone.outputs.cloned == 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           cache: true
 
       - name: Electron cache path
-        if: steps.clone.outputs.cloned == 'true'
         run: |
           {
             echo "ELECTRON_CACHE=$RUNNER_TEMP/electron"
@@ -255,54 +259,38 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Electron cache
-        if: steps.clone.outputs.cloned == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/electron
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Linux packages
-        if: steps.clone.outputs.cloned == 'true'
         run: bash scripts/linux-deps.sh
 
       - name: Configure git identity
-        if: steps.clone.outputs.cloned == 'true'
         run: |
           git config --global user.name "Matter CI"
           git config --global user.email ci@localhost
 
       - name: Install
-        if: steps.clone.outputs.cloned == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Build kit
-        if: steps.clone.outputs.cloned == 'true'
         run: pnpm build
 
+      # strategy.job-index counts the matrix's jobs from 0, each once.
       - name: Check official quarks
-        id: check
-        if: steps.clone.outputs.cloned == 'true'
-        run: |
-          node scripts/ci/quarks.ts "$RUNNER_TEMP/quarks"
-          echo "checked=true" >> "$GITHUB_OUTPUT"
+        env:
+          INDEX: ${{ strategy.job-index }}
+          TOTAL: ${{ strategy.job-total }}
+        run: node scripts/ci/quarks.ts "$RUNNER_TEMP/quarks" --group "$((INDEX + 1))/$TOTAL"
 
   whole-check:
     name: Whole check
     needs: [linux, linux-tests, platform, quarks]
-    # Runs whenever any check job did not succeed (so a required status check
-    # fails rather than skipping), whenever Quarks actually ran, or whenever
-    # the temporary skip switch is off. Only skipped when every other check
-    # passed and the temporary switch skipped Quarks, so a skipped Quarks run
-    # never reads as a passing Whole check to Release's preflight.
-    if: >-
-      ${{ always() && (
-        !inputs.official_quarks_private ||
-        needs.linux.result != 'success' ||
-        needs.linux-tests.result != 'success' ||
-        needs.platform.result != 'success' ||
-        needs.quarks.result != 'success' ||
-        needs.quarks.outputs.checked == 'true'
-      ) }}
+    # Runs whatever the jobs it needs did, so a required status check fails
+    # rather than skips when one of them did not succeed.
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -315,14 +303,9 @@ jobs:
           LINUX_TESTS: ${{ needs.linux-tests.result }}
           PLATFORM: ${{ needs.platform.result }}
           QUARKS: ${{ needs.quarks.result }}
-          QUARKS_CHECKED: ${{ needs.quarks.outputs.checked }}
         run: |
           if [ "$LINUX" != "success" ] || [ "$LINUX_TESTS" != "success" ] || [ "$PLATFORM" != "success" ] || [ "$QUARKS" != "success" ]; then
             echo "::error::Whole check failed (linux=$LINUX, linux-tests=$LINUX_TESTS, platform=$PLATFORM, quarks=$QUARKS)"
-            exit 1
-          fi
-          if [ "$QUARKS_CHECKED" != "true" ]; then
-            echo "::error::Official quarks check did not run (checked=$QUARKS_CHECKED)"
             exit 1
           fi
           echo "passed=true" >> "$GITHUB_OUTPUT"

@@ -19,7 +19,9 @@ const CHECK_JOB_NAMES = [
   "Linux (electron)",
   "macOS",
   "Windows",
-  "Quarks",
+  "Quarks 1/3",
+  "Quarks 2/3",
+  "Quarks 3/3",
   "Whole check",
 ] as const;
 
@@ -120,14 +122,13 @@ test("keeps reuse of an earlier Release run whose whole check passed when Packag
   });
 });
 
-test("refuses a CI run where Quarks skipped (OFFICIAL_QUARKS_PRIVATE=true)", () => {
+test("refuses a CI run whose Whole check or a group of Quarks skipped, or that has no Quarks", () => {
   const run: WorkflowRun = {
     id: 105,
     path: ".github/workflows/ci.yml",
     head_sha: SHA,
     event: "push",
   };
-  // When OFFICIAL_QUARKS_PRIVATE=true, Quarks exits 0 with checked="" and Whole check is skipped.
   const page = greenJobs("check / ", {
     "Whole check": { status: "completed", conclusion: "skipped" },
   });
@@ -136,11 +137,18 @@ test("refuses a CI run where Quarks skipped (OFFICIAL_QUARKS_PRIVATE=true)", () 
     passed: false,
   });
 
-  // Also refused if Quarks itself was skipped.
-  const quarksSkipped = greenJobs("check / ", {
-    Quarks: { status: "completed", conclusion: "skipped" },
+  const groupSkipped = greenJobs("check / ", {
+    "Quarks 2/3": { status: "completed", conclusion: "skipped" },
   });
-  expect(runPassedWholeCheck(run, quarksSkipped, SHA).ok).toBe(false);
+  expect(runPassedWholeCheck(run, groupSkipped, SHA).ok).toBe(false);
+
+  const green = greenJobs("check / ");
+  const jobs = green.jobs.filter((job) => !job.name.startsWith("check / Quarks"));
+  const noQuarks: WorkflowJobsPage = { total_count: jobs.length, jobs };
+  expect(runPassedWholeCheck(run, noQuarks, SHA)).toMatchObject({
+    ok: false,
+    reason: "run 105 has no check / Quarks jobs",
+  });
 });
 
 test("refuses pull_request runs and truncated job responses", () => {
@@ -164,4 +172,22 @@ test("refuses pull_request runs and truncated job responses", () => {
     jobs: page.jobs,
   };
   expect(runPassedWholeCheck(pushRun, truncated, SHA).ok).toBe(false);
+});
+
+test("refuses a run whose macOS and Windows ran only their short checks, whatever its event", () => {
+  const run: WorkflowRun = {
+    id: 108,
+    path: ".github/workflows/ci.yml",
+    head_sha: SHA,
+    event: "push",
+  };
+  const jobs = greenJobs("check / ").jobs.map((job) =>
+    job.name === "check / macOS" || job.name === "check / Windows"
+      ? { ...job, name: `${job.name} (short)` }
+      : job,
+  );
+  expect(runPassedWholeCheck(run, { total_count: jobs.length, jobs }, SHA)).toEqual({
+    ok: false,
+    reason: "run 108 has no check / macOS job",
+  });
 });

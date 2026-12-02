@@ -49,7 +49,10 @@ export const kitHome = async (home: string) => {
  * contract lends nothing. */
 export const lendContracts = async (home: string, packages: string, built: readonly string[]) => {
   const contracts = join(home, "workshop", "node_modules");
-  await mkdir(contracts, { recursive: true });
+  // `@matter/` is there with no contract lent, as in Matter's workshop, which
+  // always holds the kit's own `@matter/` packages: `matter-quark check`
+  // reads it.
+  await mkdir(join(contracts, "@matter"), { recursive: true });
   for (const folder of built) {
     const { contract } = JSON.parse(await readFile(join(folder, "quark.json"), "utf8")) as {
       contract?: string;
