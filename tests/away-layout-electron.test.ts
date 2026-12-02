@@ -64,11 +64,14 @@ test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
     child.stderr.on("data", (chunk) => {
       errors += String(chunk);
     });
-    const code = await new Promise<number | null>((done, fail) => {
-      child.once("error", fail);
-      child.once("exit", done);
-    });
-    expect(code, errors).toBe(0);
+    // A child a signal ended has no code: the signal says what ended it.
+    const ended = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+      (done, fail) => {
+        child.once("error", fail);
+        child.once("exit", (code, signal) => done({ code, signal }));
+      },
+    );
+    expect(ended, errors).toEqual({ code: 0, signal: null });
     const line = output.split("\n").find((each) => each.startsWith("LAYOUT "));
     const { desktop, phone, staged } = JSON.parse(line?.slice(7) ?? "null");
 

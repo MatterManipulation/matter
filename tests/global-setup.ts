@@ -1,4 +1,5 @@
 import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
@@ -43,6 +44,11 @@ export default async function setup() {
   }
   let builds: string | undefined;
   try {
+    // Electron's package fetches and unpacks its binary into its own folder
+    // the first time it is required. Workers that each did so at once
+    // unpacked over an Electron another had started, which then died by a
+    // signal: here it happens once, before any worker starts.
+    createRequire(import.meta.url)("electron");
     // Shared process entries for tests that launch helpers directly.
     await hostEntries(resolve("artifacts/test"));
     // Every build a test runs is the dev kit's command, as Matter runs it, and
