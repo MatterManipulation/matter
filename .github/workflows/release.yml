@@ -43,7 +43,7 @@ jobs:
 
       # A release needs the whole check to have passed on this commit, from a
       # non-PR run of CI or Release whose Whole check gate job and every check
-      # job succeeded (with Quarks actually run); otherwise `whole` runs them
+      # job succeeded, the quarks' among them; otherwise `whole` runs them
       # below before packaging starts.
       - name: Checkout preflight script
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,8 +73,6 @@ jobs:
     needs: preflight
     if: needs.preflight.outputs.checked != 'true'
     uses: ./.github/workflows/check.yml
-    with:
-      official_quarks_private: false
 
   package:
     name: Package ${{ matrix.platform }}

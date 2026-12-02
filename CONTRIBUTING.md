@@ -84,10 +84,10 @@ Every pull request and push to `main` runs `.github/workflows/ci.yml` on GitHub-
 | `Linux (...)` (`ubuntu-24.04`) | `matter` in 3 shards (shard 1/3 also runs `node --test phone/network.test.mjs`), `builds` in 2 shards, and `electron` under `xvfb-run -a`. Only `matter` and `builds` are sharded; only `electron` and `built` use Xvfb |
 | `macOS` (`macos-15`) | `pnpm install --frozen-lockfile`, `pnpm exec astro sync --root site`, `pnpm typecheck`, `pnpm build`, `pnpm test`, and `pnpm vitest run --project built` (the built-app test files) |
 | `Windows` (`windows-2025`) | `pnpm install --frozen-lockfile`, `pnpm exec astro sync --root site`, `pnpm typecheck`, `pnpm build`, `node --test phone/network.test.mjs`, and `pnpm vitest run --project built` (four of the six built-app cases skip on Windows, leaving the app-start check and the shipped licence notices) |
-| `Quarks` (`ubuntu-24.04`, CI-only) | Clones the official marketplace and its quarks anonymously and runs each quark's `npm ci`, `npm run validate` and `matter-quark build` against this commit's kit (`scripts/ci/quarks.ts`). Every clone error fails the job |
-| `Whole check` (`ubuntu-24.04`) | Final gate: succeeds only when every check job succeeded and `Quarks` actually ran |
+| `Quarks 1/3` to `Quarks 3/3` (`ubuntu-24.04`, CI-only) | Each clones the official marketplace and its quarks anonymously and runs its group's quarks' `npm ci`, `npm run validate` and `matter-quark build` against this commit's kit (`scripts/ci/quarks.ts --group <n>/3`; the groups are in `scripts/ci/quark-groups.ts`, Code with Browser and Terminal, whose contracts it uses). Every clone error fails the job, and so does a quark the marketplace lists at `main` that the groups don't hold exactly once |
+| `Whole check` (`ubuntu-24.04`) | Final gate: succeeds only when every check job succeeded |
 
-To run the same checks CI runs on your system (with `MATTER_HOME` unset; the official `Quarks` check is CI-only):
+To run the same checks CI runs on your system (with `MATTER_HOME` unset; the official `Quarks` check is CI-only, though `node scripts/ci/clone-quarks.ts <folder>` and then `node scripts/ci/quarks.ts <folder> [<quark>...]` after `pnpm build` check them all, or the ones named, the same way):
 
 ### On Linux (Ubuntu 24.04)
 

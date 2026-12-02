@@ -19,8 +19,3 @@ concurrency:
 jobs:
   check:
     uses: ./.github/workflows/check.yml
-    with:
-      # Temporary switch while the official quark repositories are still
-      # private: set repository variable OFFICIAL_QUARKS_PRIVATE=true to skip
-      # the Quarks check with a summary stating it checked nothing. Default off.
-      official_quarks_private: ${{ vars.OFFICIAL_QUARKS_PRIVATE == 'true' }}
