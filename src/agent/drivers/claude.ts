@@ -58,9 +58,9 @@ export interface ClaudeDriverDeps {
 
 const authStatus = Schema.Struct({
   loggedIn: Schema.Boolean,
-  email: Schema.optional(Schema.String),
-  apiKeySource: Schema.optional(Schema.String),
-  apiProvider: Schema.optional(Schema.String),
+  email: Schema.optional(Schema.NullOr(Schema.String)),
+  apiKeySource: Schema.optional(Schema.NullOr(Schema.String)),
+  apiProvider: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
 /** The longest Matter waits, once a read of who is signed in is over, for
