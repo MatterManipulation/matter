@@ -4,24 +4,47 @@ Scan or paste the link from Settings → Connections on the computer. Matter che
 
 The shell checks the [private network address rule](../README.md) when reading a link and before requests to a computer. Unreachable computers stay on the roster. When a computer refuses the session, the iPhone saves the row without its credential.
 
-The app icon (`Assets.xcassets/AppIcon.appiconset`) is the desktop icon's artwork. iOS draws the Matter mark in the system palette. The first app view keeps the mark in place and uses the last page colour if one was saved. If checking a kept page takes more than 400 ms, the pairing screen shows waiting dots. If the page's entry module fails to load or run, the pairing screen offers **Try again**. With every computer away, it reopens the kept page if there is one. The first reachable computer in roster order supplies a replacement when no reachable computer offers the shown page. The page can request the same check with `computers.refresh()`.
+The app icon (`Assets.xcassets/AppIcon.appiconset`) is the desktop icon's opaque 1024 × 1024 artwork. Xcode generates the smaller sizes. [Apple's app icon guidance](https://developer.apple.com/documentation/xcode/configuring-your-app-icon). `LaunchScreen.storyboard` uses the Matter mark and the bundled light and dark window colours. The first app view keeps the mark in place and uses the last page colour if one was saved. If checking a kept page takes more than 400 ms, the pairing screen shows waiting dots. If the page's entry module fails to load or run, the pairing screen offers **Try again**. With every computer away, it reopens the kept page if there is one. The first reachable computer in roster order supplies a replacement when no reachable computer offers the shown page. The page can request the same check with `computers.refresh()`.
 
 ## Build and test
 
 Use Xcode and Node 24. Run from `phone/ios`.
 
 ```sh
-xcodebuild -scheme MatterPhone -destination 'generic/platform=iOS Simulator' \
+xcodebuild -scheme MatterPhone -configuration Release -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath .build -jobs 2 build
-xcodebuild -scheme MatterPhoneTests -destination 'platform=macOS' \
-  -derivedDataPath .build -jobs 2 -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
+xcodebuild -scheme MatterPhoneTests -destination "platform=iOS Simulator,id=$sim" \
+  -derivedDataPath .build -jobs 2 -parallel-testing-enabled NO test
 ```
 
 The simulator target embeds its Keychain identity during linking. Xcode seals the simulator bundle’s launch resources with an ad hoc signature.
 
-Set `MATTER_NODE` to Node’s absolute path if Xcode’s build environment cannot find it. XCTest runs the protocol and cache logic in a hostless macOS bundle against Android’s fingerprint fixture.
+Set `sim` to the ID of an iPhone simulator you own. XCTest runs the protocol and cache logic in a hostless bundle against Android’s fingerprint fixture. The same suite runs on macOS with `-destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO`. Set `MATTER_NODE` to Node’s absolute path if Xcode’s build environment cannot find it.
 
 The web view extends under the system bars. `viewport-fit=cover` exposes the safe-area insets, and the keyboard layout guide changes the web view’s height when the keyboard opens.
+
+## Distribution
+
+Release uses `com.mattermanipulation.phone`. Debug uses `com.mattermanipulation.phone.debug`. The current target is iPhone with iOS 17 or later. Store setup and TestFlight are in [Releasing the iPhone app](../../docs/releasing.md#releasing-the-iphone-app).
+
+`release-version.mjs` writes two Xcode build settings from the desktop's UTC `MATTER_VERSION`. The marketing version uses the UTC year, month and day without leading zeros. The build number uses the UTC day count since 2020-01-01 (starting at 1) and the hour (0–23). It grows with every release hour. For example, `2026.12.01.19` becomes `2026.12.1` and `2527.19`. Xcode keeps both values at export. [Apple's version format](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring), [build-number format](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html#//apple_ref/doc/uid/TP40009249-SW18).
+
+To inspect an unsigned device archive, from `phone/ios` with Xcode 27.2 and Node 24:
+
+```sh
+work=$(mktemp -d)
+MATTER_VERSION=2026.12.01.19 node release-version.mjs > "$work/version.xcconfig" &&
+  xcodebuild -scheme MatterPhone -configuration Release -destination 'generic/platform=iOS' \
+    -derivedDataPath "$work/build" -xcconfig "$work/version.xcconfig" \
+    -archivePath "$work/MatterPhone.xcarchive" -jobs 2 CODE_SIGNING_ALLOWED=NO archive
+app="$work/MatterPhone.xcarchive/Products/Applications/MatterPhone.app"
+plutil -p "$app/Info.plist"
+plutil -p "$app/PrivacyInfo.xcprivacy"
+```
+
+The camera permission covers scanning a pairing code and taking an attachment photo. The photo library permission covers choosing an attachment. Release addresses use Tailscale's VPN or loopback, and the shell does no LAN discovery, so it needs no local-network purpose string. `ITSAppUsesNonExemptEncryption` is false. The shell uses system HTTPS, and CryptoKit hashes page bytes for integrity. [Local network privacy](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy), [system encryption](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations).
+
+The bundled `PrivacyInfo.xcprivacy` declares three required reasons. `C617.1` covers timestamps on files in the app's cache, `35F9.1` covers measuring elapsed time for haptics and request logs, and `CA92.1` covers the app's own defaults for the last page's appearance. [Required-reason APIs](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype).
 
 ## Phone controls
 
@@ -31,7 +54,7 @@ The share sheet takes text, links and files the app serves. File copies live in 
 
 ## Simulator pairing
 
-Run the test Matter on this Mac’s loopback with a fresh home. Use its door’s local HTTP port and the exact HTTPS origin from its pairing link, including any nondefault port. Create your own simulator and pass only its ID to `simctl`.
+Build the Debug app with `-configuration Debug`. Run the test Matter on this Mac’s loopback with a fresh home. Use its door’s local HTTP port and the exact HTTPS origin from its pairing link, including any nondefault port. Create your own simulator and pass only its ID to `simctl`.
 
 ```sh
 xcrun simctl install "$sim" .build/Build/Products/Debug-iphonesimulator/MatterPhone.app

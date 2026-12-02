@@ -39,14 +39,16 @@
                     ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
                     PRODUCT_BUNDLE_IDENTIFIER = com.mattermanipulation.phone.debug;
                     PRODUCT_NAME = MatterPhone;
+                    MARKETING_VERSION = 1.0.0;
+                    CURRENT_PROJECT_VERSION = 1;
+                    SKIP_INSTALL = NO;
                     SDKROOT = iphoneos;
                     SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
                     SWIFT_VERSION = 5.0;
                     TARGETED_DEVICE_FAMILY = 1;
  SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; };
         200000000000000000000016 = { isa = XCBuildConfiguration; name = Release; buildSettings = {
-                    CODE_SIGNING_ALLOWED = NO;
-                    "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]" = YES;
+                    CODE_SIGN_STYLE = Automatic;
                     "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
                     ENABLE_USER_SCRIPT_SANDBOXING = NO;
                     GENERATE_INFOPLIST_FILE = NO;
@@ -58,6 +60,9 @@
                     ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
                     PRODUCT_BUNDLE_IDENTIFIER = com.mattermanipulation.phone;
                     PRODUCT_NAME = MatterPhone;
+                    MARKETING_VERSION = 1.0.0;
+                    CURRENT_PROJECT_VERSION = 1;
+                    SKIP_INSTALL = NO;
                     SDKROOT = iphoneos;
                     SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
                     SWIFT_VERSION = 5.0;
@@ -73,7 +78,7 @@
         20000000000000000000001E = { isa = PBXBuildFile; fileRef = 200000000000000000000007; };
         20000000000000000000001F = { isa = PBXSourcesBuildPhase; files = (200000000000000000000018, 200000000000000000000019, 20000000000000000000001A, 20000000000000000000001B, 20000000000000000000001C, 20000000000000000000001D, 20000000000000000000001E,200000000000000000000036,); };
         200000000000000000000020 = { isa = PBXBuildFile; fileRef = 20000000000000000000000F; };
-        200000000000000000000021 = { isa = PBXResourcesBuildPhase; files = (200000000000000000000020, 20000000000000000000003C,200000000000000000000040,); };
+        200000000000000000000021 = { isa = PBXResourcesBuildPhase; files = (200000000000000000000020, 20000000000000000000003C,200000000000000000000040, 200000000000000000000043,); };
         200000000000000000000022 = { isa = PBXShellScriptBuildPhase;
             alwaysOutOfDate = 1;
             name = "Prepare shared pairing screen";
@@ -100,7 +105,11 @@
                     PRODUCT_BUNDLE_IDENTIFIER = com.mattermanipulation.phone.tests;
                     PRODUCT_NAME = MatterPhoneTests;
                     SDKROOT = macosx;
-                    SUPPORTED_PLATFORMS = macosx;
+                    SUPPORTED_PLATFORMS = "macosx iphonesimulator";
+                    IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                    TARGETED_DEVICE_FAMILY = 1;
+                    "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]" = YES;
+                    "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
                     SWIFT_VERSION = 5.0;
  SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; };
         200000000000000000000025 = { isa = XCBuildConfiguration; name = Release; buildSettings = {
@@ -110,7 +119,11 @@
                     PRODUCT_BUNDLE_IDENTIFIER = com.mattermanipulation.phone.tests;
                     PRODUCT_NAME = MatterPhoneTests;
                     SDKROOT = macosx;
-                    SUPPORTED_PLATFORMS = macosx;
+                    SUPPORTED_PLATFORMS = "macosx iphonesimulator";
+                    IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                    TARGETED_DEVICE_FAMILY = 1;
+                    "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]" = YES;
+                    "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
                     SWIFT_VERSION = 5.0;
   }; };
         200000000000000000000026 = { isa = XCConfigurationList; defaultConfigurationName = Release; buildConfigurations = (200000000000000000000024, 200000000000000000000025,); };
@@ -149,6 +162,8 @@
         20000000000000000000003B = { isa = PBXFileReference; lastKnownFileType = file.storyboard; path = "LaunchScreen.storyboard"; sourceTree = "<group>"; };
         20000000000000000000003C = { isa = PBXBuildFile; fileRef = 20000000000000000000003B; };
         20000000000000000000003F = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
+        200000000000000000000042 = { isa = PBXFileReference; lastKnownFileType = text.xml; path = "PrivacyInfo.xcprivacy"; sourceTree = "<group>"; };
+        200000000000000000000043 = { isa = PBXBuildFile; fileRef = 200000000000000000000042; };
         200000000000000000000040 = { isa = PBXBuildFile; fileRef = 20000000000000000000003F; };
     };
     rootObject = 200000000000000000000033;

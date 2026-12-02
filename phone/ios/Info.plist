@@ -6,8 +6,9 @@
     <key>CFBundleName</key><string>Matter</string>
     <key>CFBundleDisplayName</key><string>Matter</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+    <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>ITSAppUsesNonExemptEncryption</key><false/>
     <key>NSCameraUsageDescription</key><string>Scan pairing codes and take photos to attach in Matter.</string>
     <key>NSPhotoLibraryUsageDescription</key><string>Choose photos to attach in Matter.</string>
 #ifdef MATTER_DEBUG_LOCAL_NETWORKING
