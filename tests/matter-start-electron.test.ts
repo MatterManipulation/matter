@@ -90,6 +90,18 @@ async function launch(home: string, scratch: string) {
     targetId: targetInfo.targetId,
     flatten: true,
   })) as { sessionId: string };
+  // The target takes Matter's address as its navigation starts, while it
+  // still holds the empty document it opened with, which has no root: wait
+  // for Matter's document to commit, unless it already has.
+  const committed = cdp.until<{ frame: { parentId?: string; url: string } }>(
+    "Page.frameNavigated",
+    ({ frame }) => frame.parentId === undefined && frame.url === targetInfo.url,
+  );
+  await cdp.send("Page.enable", {}, sessionId);
+  const { frameTree } = (await cdp.send("Page.getFrameTree", {}, sessionId)) as {
+    frameTree: { frame: { url: string } };
+  };
+  if (frameTree.frame.url !== targetInfo.url) await committed;
   const evaluate = async (expression: string) => {
     const { result, exceptionDetails } = (await cdp.send(
       "Runtime.evaluate",
