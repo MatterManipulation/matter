@@ -326,13 +326,22 @@ test.skipIf((process.platform === "linux" && !process.env.DISPLAY) || process.pl
     expect(await first.drawn()).toEqual({ failed: null, bridged: true, reads: true });
     const opened = await first.evaluate(size);
     // The page asks, and Electron resizes the window itself, as a person's
-    // drag does, to what the screen's room and the window's least size allow:
-    // a size asked for exactly may never come.
+    // drag does, held to the screen's room and the window's least size
+    // (src/shell/main.ts). The least size is the one every screen has room
+    // for, so it always comes; a resize on the way there reports sizes the
+    // window doesn't keep.
+    const least = [980, 680];
+    expect(opened).not.toEqual(least);
     const resized = await first.evaluate(`new Promise((resized) => {
-        addEventListener("resize", () => resized(${size}), { once: true });
-        resizeTo(outerWidth - 60, outerHeight - 60);
+        const heard = () => {
+          if (outerWidth !== ${least[0]} || outerHeight !== ${least[1]}) return;
+          removeEventListener("resize", heard);
+          resized(${size});
+        };
+        addEventListener("resize", heard);
+        resizeTo(${least[0]}, ${least[1]});
       })`);
-    expect(resized).not.toEqual(opened);
+    expect(resized).toEqual(least);
     first.child.kill("SIGTERM");
     await first.exited;
 
