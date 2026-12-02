@@ -82,8 +82,8 @@ Every pull request and push to `main` runs `.github/workflows/ci.yml` on GitHub-
 | --- | --- |
 | `Linux` (`ubuntu-24.04`) | `pnpm install --frozen-lockfile`, `pnpm exec astro sync --root site`, `pnpm typecheck`, `pnpm check`, `pnpm knip`, `pnpm audit --audit-level high`, `pnpm build`, `pnpm site:pages`, and `xvfb-run -a pnpm vitest run --project built` |
 | `Linux (...)` (`ubuntu-24.04`) | `matter` in 3 shards (shard 1/3 also runs `node --test phone/network.test.mjs`), `builds` in 2 shards, and `electron` under `xvfb-run -a`. Only `matter` and `builds` are sharded; only `electron` and `built` use Xvfb |
-| `macOS` (`macos-15`) | `pnpm install --frozen-lockfile`, `pnpm exec astro sync --root site`, `pnpm typecheck`, `pnpm build`, `pnpm test`, and `pnpm vitest run --project built` (both built-app test files) |
-| `Windows` (`windows-2025`) | `pnpm install --frozen-lockfile`, `pnpm exec astro sync --root site`, `pnpm typecheck`, `pnpm build`, `node --test phone/network.test.mjs`, and `pnpm vitest run --project built` (four of the five built-app cases skip on Windows, leaving the app-start check) |
+| `macOS` (`macos-15`) | `pnpm install --frozen-lockfile`, `pnpm exec astro sync --root site`, `pnpm typecheck`, `pnpm build`, `pnpm test`, and `pnpm vitest run --project built` (the built-app test files) |
+| `Windows` (`windows-2025`) | `pnpm install --frozen-lockfile`, `pnpm exec astro sync --root site`, `pnpm typecheck`, `pnpm build`, `node --test phone/network.test.mjs`, and `pnpm vitest run --project built` (four of the six built-app cases skip on Windows, leaving the app-start check and the shipped licence notices) |
 | `Quarks` (`ubuntu-24.04`, CI-only) | Clones the official marketplace and its quarks anonymously and runs each quark's `npm ci`, `npm run validate` and `matter-quark build` against this commit's kit (`scripts/ci/quarks.ts`). Every clone error fails the job |
 | `Whole check` (`ubuntu-24.04`) | Final gate: succeeds only when every check job succeeded and `Quarks` actually ran |
 

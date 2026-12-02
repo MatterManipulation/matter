@@ -40,8 +40,13 @@ const BUILDS = [
  * every fixture (a minute alone, two on a loaded machine). Each draws on a
  * display of its own (`tests/electron-display.ts`). */
 const ELECTRON = ["tests/*-electron.test.ts"];
-/** The window tests that start the built Matter (`dist/`). */
-const BUILT = ["tests/matter-start-electron.test.ts", "tests/page-start-electron.test.ts"];
+/** The tests that need the Matter `pnpm build` made (`dist/`): the window
+ * tests that start it, and the licence notices it ships. */
+const BUILT = [
+  "tests/matter-start-electron.test.ts",
+  "tests/page-start-electron.test.ts",
+  "tests/about-licences-built.test.ts",
+];
 
 export default defineConfig({
   // Both names load the one copy, as Matter's import map gives them: a
@@ -79,7 +84,7 @@ export default defineConfig({
           name: "matter",
           // Matter's own tests, and the tests of the quarks it ships preinstalled.
           include: ["tests/**/*.test.ts", "tests/**/*.test.tsx", "quarks/*/test/**/*.test.ts"],
-          exclude: [...BUILDS, ...ELECTRON],
+          exclude: [...BUILDS, ...ELECTRON, ...BUILT],
         },
       },
       {

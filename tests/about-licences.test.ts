@@ -1,5 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import { describe, expect, test } from "vitest";
 import { filterLicencePackages, parseLicenceNotices } from "../src/contract/about.ts";
@@ -89,23 +89,5 @@ describe("open-source licence parsing and reading", () => {
     const emptyRoot = await tempFolder("about-licences-missing");
     const error = await Effect.runPromise(Effect.flip(readAboutLicences(emptyRoot)));
     expect(error.code).toBe("ABOUT_LICENCES_UNREADABLE");
-  });
-
-  test("ships LICENSE and parseable dist/THIRD-PARTY-NOTICES.txt from the build", async () => {
-    const root = resolve(".");
-    const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as {
-      build?: { files?: string[] };
-    };
-    expect(pkg.build?.files).toContain("LICENSE");
-
-    const summary = await Effect.runPromise(readAboutLicences(root));
-    expect(summary.matterLicence).toContain("MIT License");
-    expect(summary.packages.length).toBeGreaterThan(50);
-
-    const first = summary.packages[0];
-    expect(first).toBeDefined();
-    if (!first) return;
-    const text = await Effect.runPromise(readAboutLicenceText(root, first.id));
-    expect(text.length).toBeGreaterThan(20);
   });
 });
