@@ -2,6 +2,10 @@ name: Check
 
 # Matter's checks on GitHub-hosted runners, called by CI and Release.
 # Read-only permissions, no secrets: safe for pull requests from forks.
+# On a pull request, macOS and Windows run a short check (install, build and
+# the `built` project) named `macOS (short)` and `Windows (short)`; every
+# other run (a push to main, a run by hand, Release) runs their full check,
+# named `macOS` and `Windows`, which Release's preflight requires.
 
 on:
   workflow_call:
@@ -138,7 +142,7 @@ jobs:
         run: ${{ matrix.command }}
 
   platform:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.name }}${{ github.event_name == 'pull_request' && ' (short)' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -193,15 +197,18 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Sync site types
+        if: github.event_name != 'pull_request'
         run: pnpm exec astro sync --root site
 
       - name: Typecheck
+        if: github.event_name != 'pull_request'
         run: pnpm typecheck
 
       - name: Build
         run: pnpm build
 
       - name: Test
+        if: github.event_name != 'pull_request'
         timeout-minutes: 25
         run: ${{ matrix.test }}
 

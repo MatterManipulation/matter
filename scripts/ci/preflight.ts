@@ -1,7 +1,8 @@
 // node scripts/ci/preflight.ts: verifies whether an earlier non-PR run of CI
 // or Release on GITHUB_SHA already passed the whole check (including the final
 // `Whole check` gate job, which only succeeds when every check job succeeded,
-// the official quarks' groups among them). Imports nothing outside Node
+// the official quarks' groups among them, and the full macOS and Windows
+// checks). Imports nothing outside Node
 // built-ins so Release's preflight installs no dependencies.
 import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -36,11 +37,16 @@ const PREFIX_BY_WORKFLOW: Record<string, string> = {
   ".github/workflows/release.yml": "whole / ",
 };
 
+/** Jobs a passing run holds by these names: the gate, and the full macOS and
+ * Windows checks. A pull request's run has only their short checks, named
+ * `macOS (short)` and `Windows (short)` (.github/workflows/check.yml). */
+const REQUIRED_JOBS = ["Whole check", "macOS", "Windows"] as const;
+
 /** Evaluates one workflow run's jobs for a release preflight: true only when
  * the run is a non-PR CI or Release run on `sha`, its job list is complete,
- * the final `Whole check` gate job and the official quarks' jobs (`Quarks
- * <n>/<total>`) are present and succeeded, and every check job in that
- * reusable workflow call succeeded. */
+ * the `REQUIRED_JOBS` and the official quarks' jobs (`Quarks <n>/<total>`)
+ * are present, and every check job in that reusable workflow call
+ * succeeded. */
 export function runPassedWholeCheck(
   run: WorkflowRun,
   jobsPage: WorkflowJobsPage | undefined,
@@ -59,14 +65,10 @@ export function runPassedWholeCheck(
     };
   const checkJobs = jobsPage.jobs.filter((job) => job.name.startsWith(prefix));
   if (checkJobs.length === 0) return { ok: false, reason: `run ${run.id} has no check jobs` };
-  const gateName = `${prefix}Whole check`;
-  const gate = checkJobs.find((job) => job.name === gateName);
-  if (!gate) return { ok: false, reason: `run ${run.id} has no ${gateName} job` };
-  if (gate.status !== "completed" || gate.conclusion !== "success")
-    return {
-      ok: false,
-      reason: `run ${run.id} ${gateName} did not succeed (${gate.status}/${gate.conclusion ?? "none"})`,
-    };
+  const missing = REQUIRED_JOBS.map((name) => `${prefix}${name}`).find(
+    (name) => !checkJobs.some((job) => job.name === name),
+  );
+  if (missing) return { ok: false, reason: `run ${run.id} has no ${missing} job` };
   if (!checkJobs.some((job) => job.name.startsWith(`${prefix}Quarks `)))
     return { ok: false, reason: `run ${run.id} has no ${prefix}Quarks jobs` };
   const notGreen = checkJobs.find(

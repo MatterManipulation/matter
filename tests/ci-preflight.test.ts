@@ -173,3 +173,21 @@ test("refuses pull_request runs and truncated job responses", () => {
   };
   expect(runPassedWholeCheck(pushRun, truncated, SHA).ok).toBe(false);
 });
+
+test("refuses a run whose macOS and Windows ran only their short checks, whatever its event", () => {
+  const run: WorkflowRun = {
+    id: 108,
+    path: ".github/workflows/ci.yml",
+    head_sha: SHA,
+    event: "push",
+  };
+  const jobs = greenJobs("check / ").jobs.map((job) =>
+    job.name === "check / macOS" || job.name === "check / Windows"
+      ? { ...job, name: `${job.name} (short)` }
+      : job,
+  );
+  expect(runPassedWholeCheck(run, { total_count: jobs.length, jobs }, SHA)).toEqual({
+    ok: false,
+    reason: "run 108 has no check / macOS job",
+  });
+});
