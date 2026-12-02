@@ -23,7 +23,7 @@
         200000000000000000000011 = { isa = PBXFileReference; lastKnownFileType = wrapper.application; path = "MatterPhone.app"; sourceTree = "BUILT_PRODUCTS_DIR"; };
         200000000000000000000012 = { isa = PBXFileReference; lastKnownFileType = wrapper.cfbundle; path = "MatterPhoneTests.xctest"; sourceTree = "BUILT_PRODUCTS_DIR"; };
         200000000000000000000013 = { isa = PBXGroup; children = (200000000000000000000011, 200000000000000000000012,); sourceTree = "<group>"; };
-        200000000000000000000014 = { isa = PBXGroup; children = (200000000000000000000008, 20000000000000000000000C, 20000000000000000000000F, 20000000000000000000000D, 20000000000000000000000E, 200000000000000000000010, 200000000000000000000013, 20000000000000000000003B,20000000000000000000003F,); sourceTree = "<group>"; };
+        200000000000000000000014 = { isa = PBXGroup; children = (200000000000000000000008, 20000000000000000000000C, 20000000000000000000000F, 20000000000000000000000D, 20000000000000000000000E, 200000000000000000000010, 200000000000000000000013, 20000000000000000000003B,20000000000000000000003F,200000000000000000000042,); sourceTree = "<group>"; };
         200000000000000000000015 = { isa = XCBuildConfiguration; name = Debug; buildSettings = {
                     CODE_SIGNING_ALLOWED = NO;
                     "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]" = YES;
@@ -39,7 +39,6 @@
                     ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
                     PRODUCT_BUNDLE_IDENTIFIER = com.mattermanipulation.phone.debug;
                     PRODUCT_NAME = MatterPhone;
-                    MARKETING_VERSION = 1.0.0;
                     CURRENT_PROJECT_VERSION = 1;
                     SKIP_INSTALL = NO;
                     SDKROOT = iphoneos;
@@ -60,7 +59,6 @@
                     ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
                     PRODUCT_BUNDLE_IDENTIFIER = com.mattermanipulation.phone;
                     PRODUCT_NAME = MatterPhone;
-                    MARKETING_VERSION = 1.0.0;
                     CURRENT_PROJECT_VERSION = 1;
                     SKIP_INSTALL = NO;
                     SDKROOT = iphoneos;

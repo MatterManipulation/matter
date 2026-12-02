@@ -15,11 +15,13 @@ xcodebuild -scheme MatterPhone -configuration Release -destination 'generic/plat
   -derivedDataPath .build -jobs 2 build
 xcodebuild -scheme MatterPhoneTests -destination "platform=iOS Simulator,id=$sim" \
   -derivedDataPath .build -jobs 2 -parallel-testing-enabled NO test
+xcodebuild -scheme MatterPhoneTests -destination 'platform=macOS' \
+  -derivedDataPath .build -jobs 2 -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
 ```
 
 The simulator target embeds its Keychain identity during linking. Xcode seals the simulator bundle’s launch resources with an ad hoc signature.
 
-Set `sim` to the ID of an iPhone simulator you own. XCTest runs the protocol and cache logic in a hostless bundle against Android’s fingerprint fixture. The same suite runs on macOS with `-destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO`. Set `MATTER_NODE` to Node’s absolute path if Xcode’s build environment cannot find it.
+Set `sim` to the ID of an iPhone simulator you own. Both test destinations run the same protocol and cache suite in a hostless bundle against Android’s fingerprint fixture. Set `MATTER_NODE` to Node’s absolute path if Xcode’s build environment cannot find it.
 
 The web view extends under the system bars. `viewport-fit=cover` exposes the safe-area insets, and the keyboard layout guide changes the web view’s height when the keyboard opens.
 
@@ -27,7 +29,7 @@ The web view extends under the system bars. `viewport-fit=cover` exposes the saf
 
 Release uses `com.mattermanipulation.phone`. Debug uses `com.mattermanipulation.phone.debug`. The current target is iPhone with iOS 17 or later. Store setup and TestFlight are in [Releasing the iPhone app](../../docs/releasing.md#releasing-the-iphone-app).
 
-`release-version.mjs` writes two Xcode build settings from the desktop's UTC `MATTER_VERSION`. The marketing version uses the UTC year, month and day without leading zeros. The build number uses the UTC day count since 2020-01-01 (starting at 1) and the hour (0–23). It grows with every release hour. For example, `2026.12.01.19` becomes `2026.12.1` and `2527.19`. Xcode keeps both values at export. [Apple's version format](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring), [build-number format](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html#//apple_ref/doc/uid/TP40009249-SW18).
+Change the marketing version in `Info.plist` when opening a new App Store version. For each release, `release-version.mjs` writes the build number from the desktop's UTC `MATTER_VERSION`. It counts UTC days from 2020-01-01 (starting at 1) and appends the hour (0–23). For example, `2026.12.01.19` gives `2527.19`. Each later release hour has a greater build number, and the upload keeps both version fields. [Apple's version format](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring), [build-number format](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html#//apple_ref/doc/uid/TP40009249-SW18).
 
 To inspect an unsigned device archive, from `phone/ios` with Xcode 27.2 and Node 24:
 

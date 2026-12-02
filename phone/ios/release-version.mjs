@@ -16,5 +16,4 @@ if (versionAt(date) !== version || releaseDay < 1 || releaseDay > 9999) {
   );
 }
 
-console.log(`MARKETING_VERSION = ${year}.${month}.${day}
-CURRENT_PROJECT_VERSION = ${releaseDay}.${hour}`);
+console.log(`CURRENT_PROJECT_VERSION = ${releaseDay}.${hour}`);

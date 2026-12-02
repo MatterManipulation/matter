@@ -435,50 +435,38 @@ jobs:
           xcodebuild -scheme MatterPhoneTests -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
             -derivedDataPath "$RUNNER_TEMP/ios-tests" -parallel-testing-enabled NO test
 
-      - name: Archive, export and upload to TestFlight
+      - name: Archive and upload to TestFlight
         env:
-          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_API_KEY: ${{ secrets.IOS_API_KEY }}
+          IOS_API_KEY_ID: ${{ secrets.IOS_API_KEY_ID }}
+          IOS_API_ISSUER: ${{ secrets.IOS_API_ISSUER }}
         run: |
-          for setting in APPLE_TEAM_ID APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER; do
+          for setting in APPLE_TEAM_ID IOS_API_KEY IOS_API_KEY_ID IOS_API_ISSUER; do
             if [[ -z ${!setting} ]]; then
-              echo "::error::Set $setting in the release environment for Package ios."
+              echo "::error::Set the $setting secret in the release environment for Package ios."
               exit 1
             fi
           done
-          if [[ ! $APPLE_API_KEY_ID =~ ^[[:alnum:]]+$ ]]; then
-            echo "::error::Set APPLE_API_KEY_ID to the App Store Connect key ID."
-            exit 1
-          fi
 
           out="$RUNNER_TEMP/ios-release"
-          key_dir="$out/private_keys"
-          key="$key_dir/AuthKey_$APPLE_API_KEY_ID.p8"
-          (umask 077 && mkdir -p "$key_dir" && printf '%s\n' "$APPLE_API_KEY" > "$key")
-          unset APPLE_API_KEY
+          mkdir -p "$out"
+          key="$RUNNER_TEMP/ios-api-key.p8"
+          (umask 077 && printf '%s\n' "$IOS_API_KEY" > "$key")
+          unset IOS_API_KEY
           node release-version.mjs > "$out/version.xcconfig"
 
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$key"
-            -authenticationKeyID "$APPLE_API_KEY_ID" -authenticationKeyIssuerID "$APPLE_API_ISSUER")
+            -authenticationKeyID "$IOS_API_KEY_ID" -authenticationKeyIssuerID "$IOS_API_ISSUER")
           xcodebuild -scheme MatterPhone -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$out/build" -xcconfig "$out/version.xcconfig" \
             -archivePath "$out/MatterPhone.xcarchive" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" "${auth[@]}" archive
           xcodebuild -exportArchive -archivePath "$out/MatterPhone.xcarchive" \
             -exportPath "$out/export" -exportOptionsPlist ExportOptions.plist "${auth[@]}"
-          shopt -s nullglob
-          ipa=("$out/export/"*.ipa)
-          if [[ ${#ipa[@]} != 1 ]]; then
-            echo "::error::Expected one App Store IPA in $out/export. Check the Xcode export log."
-            exit 1
-          fi
-          API_PRIVATE_KEYS_DIR="$key_dir" xcrun altool --upload-app -f "${ipa[0]}" \
-            -t ios --api-key "$APPLE_API_KEY_ID" --api-issuer "$APPLE_API_ISSUER"
 
       - name: Remove the iOS API key
         if: always()
-        run: rm -rf "$RUNNER_TEMP/ios-release/private_keys"
+        run: rm -f "$RUNNER_TEMP/ios-api-key.p8"
 
   publish:
     name: Publish
