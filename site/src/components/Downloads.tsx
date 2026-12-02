@@ -85,8 +85,8 @@ export function HeroDownload() {
       <p className="hero-builds">
         {main ? (
           <>
-            {main.chip}
-            {main.system === "linux" && " .deb"} · <a href="#get">Other systems and chips</a>
+            {main.chip ?? "APK"}
+            {main.system === "linux" && " .deb"} · <a href="#get">Other downloads</a>
           </>
         ) : (
           <a href="#get">macOS, Windows and Linux</a>
@@ -115,28 +115,39 @@ export function Builds() {
       </p>
     );
   const ready = found.offer;
-  if (!ready.systems.length) return <p className="get-note">No builds are up yet.</p>;
+  const androidAvailable = ready.systems.some(({ system }) => system === "android");
   return (
-    <ul className="get-systems">
-      {ready.systems.map(({ system, builds }) => (
-        <li key={system} className="site-window get-system">
-          <h3>{SYSTEM_NAME[system]}</h3>
-          <div className="get-chips">
-            {builds.map((build) => (
-              <a
-                key={build.platform}
-                className="matter-button site-button"
-                data-variant={ready.main?.platform === build.platform ? "primary" : undefined}
-                href={`/download/${build.platform}`}
-              >
-                {build.chip}
-              </a>
-            ))}
-          </div>
-          {system === "linux" && <OtherDistributions builds={builds} />}
-        </li>
-      ))}
-    </ul>
+    <>
+      {ready.systems.length ? (
+        <ul className="get-systems">
+          {ready.systems.map(({ system, builds }) => (
+            <li key={system} className="site-window get-system">
+              <h3>{SYSTEM_NAME[system]}</h3>
+              <div className="get-chips">
+                {builds.map((build) => (
+                  <a
+                    key={build.platform}
+                    className="matter-button site-button"
+                    data-variant={ready.main?.platform === build.platform ? "primary" : undefined}
+                    href={`/download/${build.platform}`}
+                  >
+                    {build.chip ?? "Download APK"}
+                  </a>
+                ))}
+              </div>
+              {system === "linux" && <OtherDistributions builds={builds} />}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="get-note">No builds are up yet.</p>
+      )}
+      <p className="get-note">
+        {androidAvailable
+          ? "The iPhone app is coming soon."
+          : "Android and iPhone apps are coming soon."}
+      </p>
+    </>
   );
 }
 

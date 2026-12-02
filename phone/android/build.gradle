@@ -1,3 +1,9 @@
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.time.format.ResolverStyle
+
 plugins {
     id 'com.android.application' version '8.10.1'
     id 'org.jetbrains.kotlin.android' version '2.2.21'
@@ -7,6 +13,25 @@ def repo = rootProject.file('../..')
 def pairingAssets = layout.buildDirectory.dir('generated/pairing/assets')
 def debugKeystore = new File(gradle.gradleUserHomeDir, 'matter-debug.keystore')
 def pairingResources = layout.buildDirectory.dir('generated/pairing/res')
+
+def releaseSigning = ['ANDROID_KEYSTORE_PATH', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD']
+    .collectEntries { name ->
+        [(name): providers.gradleProperty(name).orElse(providers.environmentVariable(name)).getOrNull()]
+    }
+def releaseKeystore = releaseSigning.ANDROID_KEYSTORE_PATH ? file(releaseSigning.ANDROID_KEYSTORE_PATH) : null
+def releaseVersion = providers.environmentVariable('MATTER_VERSION')
+def releaseCode = releaseVersion.map { version ->
+    def format = DateTimeFormatter.ofPattern('uuuu.MM.dd.HH').withResolverStyle(ResolverStyle.STRICT)
+    try {
+        if (version ==~ /[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{2}/) {
+            long hours = LocalDateTime.parse(version, format).toEpochSecond(ZoneOffset.UTC).intdiv(3600)
+            if (hours > 0) return (int) hours
+        }
+    } catch (DateTimeParseException ignored) {
+        // Report the same version format for an invalid date or hour.
+    }
+    throw new GradleException('ANDROID_RELEASE_VERSION: Set MATTER_VERSION to a UTC hour after 1970.01.01.00 (yyyy.mm.dd.hh).')
+}
 
 android {
     namespace 'matter.phone'
@@ -25,11 +50,20 @@ android {
         debug {
             storeFile = debugKeystore
         }
+        release {
+            storeFile = releaseKeystore
+            storePassword = releaseSigning.ANDROID_KEYSTORE_PASSWORD
+            keyAlias = releaseSigning.ANDROID_KEY_ALIAS
+            keyPassword = releaseSigning.ANDROID_KEY_PASSWORD
+        }
     }
     buildTypes {
         debug {
             // Always distinct from the release package; -PmatterDebugSuffix=.two appends after .debug (e.g. .debug.two).
             applicationIdSuffix ".debug${providers.gradleProperty('matterDebugSuffix').getOrElse('')}"
+        }
+        release {
+            signingConfig = signingConfigs.release
         }
     }
     testOptions {
@@ -48,6 +82,34 @@ android {
             res.srcDir pairingResources
         }
     }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType('release')) { variant ->
+        variant.outputs.each { output ->
+            output.versionName.set(releaseVersion)
+            output.versionCode.set(releaseCode)
+        }
+    }
+}
+
+def checkReleaseInputs = tasks.register('checkReleaseInputs') {
+    doLast {
+        def missing = releaseSigning.findAll { name, value -> value == null || value.isBlank() }.keySet()
+        if (!missing.isEmpty()) {
+            throw new GradleException("ANDROID_RELEASE_SIGNING: Set ${missing.join(', ')} in Gradle properties or the environment.")
+        }
+        if (!releaseKeystore.isFile()) {
+            throw new GradleException('ANDROID_RELEASE_SIGNING: Set ANDROID_KEYSTORE_PATH to an existing keystore file.')
+        }
+        if (!releaseCode.isPresent()) {
+            throw new GradleException('ANDROID_RELEASE_VERSION: Set MATTER_VERSION to the release UTC hour (yyyy.mm.dd.hh).')
+        }
+    }
+}
+
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    dependsOn checkReleaseInputs
 }
 
 kotlin {

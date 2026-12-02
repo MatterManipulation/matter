@@ -19,9 +19,10 @@ describe("the page's download section", () => {
     );
   });
 
-  it("offers none first on a phone or tablet, an iPad that says it is a Mac among them", () => {
+  it("recognises Android and offers none first on iOS, including an iPad that says it is a Mac", () => {
+    expect(systemOf(desktop("Mozilla/5.0", "Android"))).toBe("android");
     expect(systemOf(desktop("Mozilla/5.0 (Linux; Android 15; Pixel 9) Mobile Safari/537.36"))).toBe(
-      undefined,
+      "android",
     );
     expect(systemOf(desktop("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"))).toBe(
       undefined,
@@ -33,9 +34,10 @@ describe("the page's download section", () => {
 
   it("lists a build for every machine Matter runs on, named by its chip and its files, Linux's .deb first", () => {
     expect(
-      BUILDS.map(
-        ({ system, chip, downloads }) =>
-          `${system} ${chip} ${downloads.map(({ file, key }) => `${file}@${key}`).join(" ")}`,
+      BUILDS.map(({ system, chip, downloads }) =>
+        [system, chip, ...downloads.map(({ file, key }) => `${file}@${key}`)]
+          .filter(Boolean)
+          .join(" "),
       ),
     ).toEqual([
       "macos Apple silicon Matter-macos-arm64.dmg@darwin-arm64",
@@ -44,6 +46,7 @@ describe("the page's download section", () => {
       "linux x64 Matter-linux-x64.deb@linux-x64 Matter-linux-x64.tar.gz@linux-x64.tar.gz",
       "windows Arm Matter-windows-arm64.exe@win32-arm64",
       "windows x64 Matter-windows-x64.exe@win32-x64",
+      "android Matter-android.apk@android",
     ]);
   });
 
@@ -66,6 +69,18 @@ describe("the page's download section", () => {
       ["windows", ["x64"]],
       ["macos", ["Intel"]],
     ]);
+  });
+
+  it("offers the same APK to Android visitors on either chip, only once uploaded", () => {
+    const uploaded = ["darwin-arm64", "android"];
+    for (const architecture of ["arm", "x86", undefined]) {
+      const { main, systems } = offer(uploaded, "android", architecture);
+      expect(main?.downloads).toEqual([
+        { extension: "apk", file: "Matter-android.apk", key: "android" },
+      ]);
+      expect(systems.map(({ system }) => system)).toEqual(["android", "macos"]);
+    }
+    expect(offer(["darwin-arm64"], "android").main).toBeUndefined();
   });
 
   it("offers a Linux build by its .deb, with its tarball only where that is up too", () => {

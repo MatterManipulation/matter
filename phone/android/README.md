@@ -52,6 +52,16 @@ The APK is at `build/outputs/apk/debug/matter-android-debug.apk`, with package I
 
 The scanner uses AndroidX CameraX 1.4.2 (`camera-camera2`, `camera-lifecycle`, `camera-view`) and ZXing core 3.5.3. Both are Apache License 2.0.
 
+## Release build
+
+Use the same SDK and JDK as for debug. From `phone/android`, run `MATTER_VERSION=yyyy.mm.dd.hh ./gradlew assembleRelease bundleRelease` with the release's UTC hour in place of `yyyy.mm.dd.hh`. The hour becomes `versionName`. The number of whole hours since 1970-01-01 00:00 UTC becomes `versionCode`, so each later release hour has a higher code.
+
+Set `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` in the environment or your private Gradle properties. See [Signing the Android app](../../docs/releasing.md#signing-the-android-app) for the keystore. The release package ID is `com.mattermanipulation.phone`. The APK is at `build/outputs/apk/release/matter-android-release.apk` and the bundle at `build/outputs/bundle/release/matter-android-release.aab`. Verify the APK with `$ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs build/outputs/apk/release/matter-android-release.apk`.
+
+On an Android 8 or newer phone, download the Android APK from [Get Matter](https://mattermanipulation.com/#get) and open it. If Android asks, turn on **Allow from this source** for the browser or file manager that opened it, then choose **Install**. You can turn the permission off again afterward. In Matter, press **Scan the code** and allow camera access, or use **Paste a link instead**.
+
+To update, open a newer APK from the same page and choose **Update**. Android keeps Matter's data, including its paired computers, when the package ID and signing key match. If Android refuses an update because of the signature, get the APK from the source you installed it from. Uninstalling clears the app's local data and means pairing again.
+
 ## Development phone
 
 A debug build can route one exact HTTPS origin to phone-side loopback. Write the origin and port to the app's private file, then restart its process. When using `matterDebugSuffix`, use the resulting package ID (such as `com.mattermanipulation.phone.debug.two`) in place of `com.mattermanipulation.phone.debug`.

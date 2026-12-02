@@ -19,7 +19,8 @@ Actions → Release → Run workflow, branch `main`. Tick **Publish** to release
 | Preflight | `ubuntu-24.04` | Refuses a branch other than `main`; runs `scripts/ci/preflight.ts` against GitHub Actions runs on the commit to require a prior non-PR CI or Release run whose `Whole check` gate job, its `Quarks` groups, its full `macOS` and `Windows` checks, and every check job succeeded; picks the version, the UTC hour `yyyy.mm.dd.hh`, for every job |
 | Whole check, unless it passed already | `ubuntu-24.04`, `macos-15`, `windows-2025` | `.github/workflows/check.yml`: Linux, the full macOS and Windows checks, the marketplace's quarks in their groups, and the final `Whole check` gate |
 | Package (six at once) | `ubuntu-24.04`, `ubuntu-24.04-arm`, `windows-2025`, `windows-11-arm`, `macos-15`, `macos-15-intel` | `MATTER_VERSION=<version> pnpm package` with its check, on that platform natively; uploads the app's code and its installers. The two Mac jobs use the `release` environment, so they wait for its reviewer too, and sign, notarise and verify the app when it holds the Developer ID certificate ([Signing the macOS app](#signing-the-macos-app)) |
-| Publish, with **Publish** only (`environment: release`) | `ubuntu-24.04` | After all six and environment approval: stops if the version is out already, even in part (`pnpm release:bucket fresh`); signs every platform's update into a folder with `release-1` (`pnpm release --key release-1=<file> --out <signed folder>`) and removes the key; then `pnpm site:upload` for each installer, `pnpm release --upload <signed folder>` for the signed updates, reads every `latest.json` back (`pnpm release:bucket verify`), builds and deploys the site, and removes every update file of a release older than the one before each `latest.json` (`pnpm release:bucket clean`) |
+| Package android, with `ANDROID_RELEASE=on` | `ubuntu-24.04` | Tests the Android shell, signs the APK and AAB with the Android key, verifies the APK, and keeps both as the `android-release` artifact for a day ([Signing the Android app](#signing-the-android-app)) |
+| Publish, with **Publish** only (`environment: release`) | `ubuntu-24.04` | After the six desktop jobs, the Android job if enabled, and environment approval: stops if the version is out already, even in part (`pnpm release:bucket fresh`); signs every platform's update into a folder with `release-1` (`pnpm release --key release-1=<file> --out <signed folder>`) and removes the key; then `pnpm site:upload` for each installer (including the APK when built), `pnpm release --upload <signed folder>` for the signed updates, reads every `latest.json` back (`pnpm release:bucket verify`), builds and deploys the site, and removes every update file of a release older than the one before each `latest.json` (`pnpm release:bucket clean`) |
 
 `release-1`'s private key is read from the `release` environment's `MATTER_RELEASE_KEY` secret into a file only the job's user reads, for the signing step alone, and removed in a step that runs whatever happened, before anything is uploaded. The Cloudflare token goes only to the steps that call Cloudflare. The Mac signing secrets go only to the Mac jobs' packaging step. GitHub masks the secrets in the log.
 
@@ -27,7 +28,7 @@ Actions → Release → Run workflow, branch `main`. Tick **Publish** to release
 
 - **Green:** Publish's **Read the updates back** has a line per platform, each saying its version, signed, its files as named; **Clean the bucket** lists what it removed and what it kept.
 - **A Mac Package job failed at signing:** when a value is missing, `pnpm package` stops before building and names it, never a value itself; a wrong certificate password, no Developer ID identity in the certificate, or Apple's refusal shows as electron-builder's or the notary service's own message ([Signing the macOS app](#signing-the-macos-app)).
-- **A Package job failed:** nothing was published, as Publish waits for all six. Its log says why; **Re-run failed jobs** keeps the run's version.
+- **A Package job failed:** nothing was published, as Publish waits for every enabled Package job. Its log says why; **Re-run failed jobs** keeps the run's version.
 - **Publish failed before anything went up** (at **Not released yet** or **Sign**): fix the cause and **Re-run failed jobs**, which runs Publish alone on the same builds while they last (a day).
 - **Publish failed after something went up:** what went up stays up, and a re-run stops at **Not released yet**. Press again for a new version; its **Clean the bucket** removes what the failed one left.
 
@@ -39,6 +40,29 @@ On a public repository, GitHub's standard hosted runners (`ubuntu-24.04`, `macos
 
 1. **The `release` environment:** Settings → Environments → New environment, named `release`, limited to `main` (Deployment branches and tags → Selected branches and tags → `main`) with a required reviewer. Put the secrets in that environment, not in repository secrets, so no branch's workflow edit can read them: `MATTER_RELEASE_KEY` (`release-1`'s private key file's whole text; `backup-1` stays offline, [below](#the-release-keys)), `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and, to sign the Mac app, the five of [Signing the macOS app](#signing-the-macos-app). The token deploys the Worker `matter-site` and reads, writes and lists the bucket `matter-builds`. CI itself uses no secrets.
 2. **The required check:** require `check / Whole check` on `main`.
+
+## Signing the Android app
+
+Make the Android app signing key once. Run this with Java 17 from a private directory outside the checkout. Set a strong password when `keytool` asks.
+
+```sh
+keytool -genkeypair -storetype PKCS12 -keystore matter-android.p12 -alias matter -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Matter Android"
+```
+
+Back up the keystore and its password securely. If you lose this key or its password, you can never update the APK people installed from the site. Android requires the same package ID and signing key with a higher version code for an update. A different key means uninstalling the old app and losing its data before installing again.
+
+Add these secrets in Settings → Environments → `release`.
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | The entire `.p12` file encoded as base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | The keystore password |
+| `ANDROID_KEY_ALIAS` | `matter` for the command above |
+| `ANDROID_KEY_PASSWORD` | The same password for this PKCS12 keystore |
+
+Set `ANDROID_RELEASE` to `on` in Settings → Secrets and variables → Actions → Variables for the repository when ready for a dry run. The job skips with the variable unset. Find the APK certificate SHA-256 in **Package android → Verify the Android signature** and keep it with the key's release records so later runs can be checked against it. **Publish** uploads the APK to the download page. The AAB stays in the workflow artifact.
+
+To let Google Play update an APK already installed from the site, choose your own app signing key in Play App Signing and give Google a copy of the site key before rolling out on Play. Use the same package ID and keep version codes increasing across both channels. Google signs the APKs it delivers with its copy. Make a separate Play upload key and use it to sign the bundle you submit. See [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756).
 
 ## Signing the macOS app
 
