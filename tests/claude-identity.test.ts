@@ -297,3 +297,21 @@ it.effect(
       expect(garbledFailure.guidance).toBeUndefined();
     }),
 );
+
+it.effect("a field claude says is null reads as one it left out", () =>
+  Effect.gen(function* () {
+    const unlabelled = yield* makeProcess;
+    const signedOut = yield* makeProcess;
+    const identity = yield* reading([unlabelled, signedOut]);
+
+    const first = yield* Effect.forkScoped(identity);
+    yield* unlabelled.says({ loggedIn: true, email: null });
+    yield* unlabelled.exits;
+    expect(yield* Fiber.join(first)).toEqual({ signedIn: true });
+
+    const second = yield* Effect.forkScoped(identity);
+    yield* signedOut.says({ loggedIn: false, apiKeySource: null, apiProvider: null });
+    yield* signedOut.exits;
+    expect(yield* Fiber.join(second)).toEqual({ signedIn: false });
+  }),
+);
