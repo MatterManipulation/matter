@@ -48,9 +48,13 @@ On Ubuntu 24.04 or later, install the `.deb` instead: the tarball's Matter can't
 
 ## Android
 
-When the Android build is available, choose **Download APK** under **Android** on [the home page](/#get). Open the downloaded file on your Android 8 or newer phone. If asked, turn on **Allow from this source** for the browser or file manager that opened it, then choose **Install**. You can turn the permission off again afterward.
+Matter's Android app opens the Matter on your computer from your phone. It needs that Matter running, and [Tailscale](/docs/use/devices#set-it-up-once) on the computer and the phone. [The home page](/#get) lists it under **Android** when a release offers it.
 
-[Pair the phone](/docs/use/devices#pair-matters-app-on-a-phone) with Matter on your computer. To update the phone app, open a newer APK from the same page and choose **Update**. Keep the existing app installed to keep its data.
+1. On your Android 8 or newer phone, choose **Download APK** under **Android** and open the downloaded file.
+2. If Android asks, turn on **Allow from this source** for the browser or file manager that opened it, then choose **Install**. You can turn the permission off again afterward.
+3. [Pair the phone](/docs/use/devices#pair-matters-app-on-a-phone) with Matter on your computer.
+
+To update the app, open a newer APK from the same page and choose **Update**. Keep the app installed to keep its paired computers.
 
 ## Updates
 

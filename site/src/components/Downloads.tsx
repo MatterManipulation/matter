@@ -65,6 +65,9 @@ function useOffer(): { found: Found; retry(): void } {
   return { found, retry };
 }
 
+/** What the Android app is, wherever the page offers it: it is no Matter of its own. */
+const ANDROID_APP = "Opens the Matter on your computer";
+
 /** The hero's button: the build for the visitor's machine, or the list of all. */
 export function HeroDownload() {
   const { found } = useOffer();
@@ -85,7 +88,7 @@ export function HeroDownload() {
       <p className="hero-builds">
         {main ? (
           <>
-            {main.chip ?? "APK"}
+            {main.system === "android" ? `${ANDROID_APP} · Needs Tailscale` : main.chip}
             {main.system === "linux" && " .deb"} · <a href="#get">Other downloads</a>
           </>
         ) : (
@@ -136,6 +139,12 @@ export function Builds() {
                 ))}
               </div>
               {system === "linux" && <OtherDistributions builds={builds} />}
+              {system === "android" && (
+                <p>
+                  {ANDROID_APP}. It needs that Matter, and Tailscale on the computer and the phone.{" "}
+                  <a href="/docs/start/install#android">Install and pair it</a>
+                </p>
+              )}
             </li>
           ))}
         </ul>
