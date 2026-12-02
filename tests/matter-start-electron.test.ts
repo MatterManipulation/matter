@@ -324,25 +324,21 @@ test.skipIf((process.platform === "linux" && !process.env.DISPLAY) || process.pl
     const size = "[outerWidth, outerHeight]";
     const first = await launch(home, scratch);
     expect(await first.drawn()).toEqual({ failed: null, bridged: true, reads: true });
-    expect(await first.evaluate(size)).not.toEqual([1100, 720]);
-    // The page asks, and Electron resizes the window itself, as a person's drag does.
-    expect(
-      await first.evaluate(`new Promise((resized) => {
-        const heard = () => {
-          if (outerWidth !== 1100 || outerHeight !== 720) return;
-          removeEventListener("resize", heard);
-          resized(${size});
-        };
-        addEventListener("resize", heard);
-        resizeTo(1100, 720);
-      })`),
-    ).toEqual([1100, 720]);
+    const opened = await first.evaluate(size);
+    // The page asks, and Electron resizes the window itself, as a person's
+    // drag does, to what the screen's room and the window's least size allow:
+    // a size asked for exactly may never come.
+    const resized = await first.evaluate(`new Promise((resized) => {
+        addEventListener("resize", () => resized(${size}), { once: true });
+        resizeTo(outerWidth - 60, outerHeight - 60);
+      })`);
+    expect(resized).not.toEqual(opened);
     first.child.kill("SIGTERM");
     await first.exited;
 
     const second = await launch(home, scratch);
     expect(await second.drawn()).toEqual({ failed: null, bridged: true, reads: true });
-    expect(await second.evaluate(size)).toEqual([1100, 720]);
+    expect(await second.evaluate(size)).toEqual(resized);
     second.child.kill("SIGTERM");
     await second.exited;
   },
