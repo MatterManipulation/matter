@@ -94,6 +94,7 @@ Each row is code only another system runs, not yet verified there. The update an
 | Finding Git and npm from an app started outside a terminal | `src/server/login-path.ts` | An install from a Git marketplace in a packaged app on macOS |
 | The Developer ID signed, hardened, notarised Mac app: built, and not run with a real certificate yet | `scripts/mac-signing.ts`, `scripts/entitlements.mac.plist`, Release's Mac jobs | A Release run with **Publish** off and the five secrets in the `release` environment: `developer-id` in the log, **Verify the Mac signature** and the package check passing, and the DMG downloaded and opened on another Mac ([releasing](releasing.md#proving-it-the-first-time)) |
 | The window opening again at the size it was quit at, on macOS in CI | `tests/matter-start-electron.test.ts` skips the case on hosted macOS runners | It passed on one hosted macOS runner and never finished on another: their screens differ in size, and what the window does on the smaller ones isn't understood yet. It runs on Linux in CI and on a Mac outside CI |
+| The window going before Matter ends at a quit, on macOS in CI | `tests/matter-start-electron.test.ts` leaves the order unchecked on hosted macOS runners | The page hears that its window was hidden only after Matter has ended on some hosted macOS runners, and before on others. The shell hides its windows first either way (`src/shell/end-matter.ts`). The order is checked on Linux in CI and on a Mac outside CI |
 
 ## 5. Found broken, no rule stated yet
 
