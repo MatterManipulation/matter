@@ -16,7 +16,7 @@ import mdx from "@astrojs/mdx";
 import react from "@astrojs/react";
 import type { AstroIntegration } from "astro";
 import { defineConfig } from "astro/config";
-import { BUILDS } from "./platform.ts";
+import { PLATFORMS } from "../src/platforms.ts";
 import { docsMarkdown } from "./src/lib/markdown.ts";
 import { repoLinks } from "./src/lib/repo-links.ts";
 
@@ -82,11 +82,7 @@ function workerInDev(): AstroIntegration {
             response.setHeader("Content-Type", "application/json");
             response.end(JSON.stringify(body));
           };
-          if (path === "/download/")
-            return send(
-              200,
-              BUILDS.map((build) => build.platform),
-            );
+          if (path === "/download/") return send(200, PLATFORMS);
           if (path?.startsWith("/download/"))
             return send(404, "Builds come from the deployed site");
           if (path?.startsWith("/marketplace/"))
