@@ -67,3 +67,18 @@ Now and then a new version needs a new app. Matter downloads it and offers **Ins
 | Linux | Run `sudo apt remove matter`, or delete `~/Applications/Matter` for the tarball. |
 
 [Matter's folder](/docs/use/data) stays behind. Delete it too to remove your quarks and their data.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Once SignPath Foundation accepts Matter, its certificate signs the Windows installer and the Matter app it installs. Until then they are not signed, and Windows may warn before the installer runs.
+
+| Role | Member |
+| --- | --- |
+| Committer and reviewer | Alex Florea ([MatterManipulation](https://github.com/MatterManipulation) on GitHub), Matter's maintainer |
+| Approver | Alex Florea |
+
+Changes reach the `main` branch only through pull requests, which the maintainer reviews. GitHub Actions builds each release from [the public repository](https://github.com/MatterManipulation/matter) with its [Release workflow](https://github.com/MatterManipulation/matter/blob/main/.github/workflows/release.yml). The maintainer approves each release by hand, in the workflow's `release` environment, before it is published.
+
+Privacy: [What leaves your computer](/docs/use/data#what-leaves-your-computer) lists every connection Matter makes. Matter has no account and no analytics.

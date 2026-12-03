@@ -147,6 +147,21 @@ The phone shells' own test suites are documented in [`phone/android/README.md#bu
 
 Matter is not a sandbox. An installed quark is code that runs as your account, and its window shares Matter's page. Install only quarks you trust, and see [`SECURITY.md`](SECURITY.md) for Matter's boundaries and how to report a vulnerability.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Once SignPath Foundation accepts Matter, its certificate signs the Windows installer and the Matter app it installs. Until then they are not signed, and Windows may warn before the installer runs.
+
+| Role | Member |
+| --- | --- |
+| Committer and reviewer | Alex Florea ([MatterManipulation](https://github.com/MatterManipulation) on GitHub), Matter's maintainer |
+| Approver | Alex Florea |
+
+Changes reach the `main` branch only through pull requests, which the maintainer reviews. GitHub Actions builds each release from this repository with the Release workflow ([`.github/workflows/release.yml`](.github/workflows/release.yml)). The maintainer approves each release by hand, in the workflow's `release` environment, before it is published.
+
+Privacy: [What leaves your computer](https://mattermanipulation.com/docs/use/data#what-leaves-your-computer) lists every connection Matter makes. Matter has no account and no analytics.
+
 ## Contributing
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for what is welcome, development commands and repository standards.
