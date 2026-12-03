@@ -46,6 +46,16 @@ tar -xzf ~/Downloads/Matter-linux-x64.tar.gz -C ~/Applications/Matter --strip-co
 
 On Ubuntu 24.04 or later, install the `.deb` instead: the tarball's Matter can't start there.
 
+## Android
+
+Matter's Android app opens the Matter on your computer from your phone. It needs that Matter running, and [Tailscale](/docs/use/devices#set-it-up-once) on the computer and the phone. [The home page](/#get) lists it under **Android** when a release offers it.
+
+1. On your Android 8 or newer phone, choose **Download APK** under **Android** and open the downloaded file.
+2. If Android asks, turn on **Allow from this source** for the browser or file manager that opened it, then choose **Install**. You can turn the permission off again afterward.
+3. [Pair the phone](/docs/use/devices#pair-matters-app-on-a-phone) with Matter on your computer.
+
+To update the app, open a newer APK from the same page and choose **Update**. Keep the app installed to keep its paired computers.
+
 ## Updates
 
 Matter downloads new versions by itself and runs the newest the next time it starts: press **Restart**, or quit and open it again. With other computers added in **Settings → Connections**, Restart first lists them, ticked where they can update now. **Update** asks each one you leave ticked to update, says how each one went (one may refuse, or not answer), and restarts this one last. A computer that didn't update can be updated from its own row there. From the Alpha release on, each update migrates your data in [Matter's folder](/docs/use/data) forward. A home in a format this Matter cannot open is refused unchanged.

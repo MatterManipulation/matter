@@ -7,7 +7,7 @@ import { MATTER_TOOL_DEFINITIONS } from "../../../src/quark-host/matter-tools.ts
 import { COLOR_ROLES, PALETTE_KEYS } from "../../../src/sdk/appearance.ts";
 import { codeFamily, FONT_FAMILIES, FONTS } from "../../../src/sdk/fonts.ts";
 import { MATTER_TOOLS as TOOL_NAMES } from "../../../src/sdk/matter-names.ts";
-import { BUILDS, SYSTEM_NAME } from "../../platform.ts";
+import { DESKTOP_BUILDS, SYSTEM_NAME } from "../../platform.ts";
 import { THEMES } from "./appearance.ts";
 
 // ── Matter's tools ──
@@ -228,7 +228,7 @@ function rolesMarkdown(): string {
 
 // ── Platforms ──
 
-export const PLATFORM_ROWS = BUILDS.map((build) => ({
+export const PLATFORM_ROWS = DESKTOP_BUILDS.map((build) => ({
   platform: build.platform,
   system: SYSTEM_NAME[build.system],
   chip: build.chip,

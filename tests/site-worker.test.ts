@@ -96,6 +96,17 @@ test("only what a release writes is an update: other names, versions and platfor
   expect(asked).toEqual(["updates/win32-x64/latest.json"]);
 });
 
+test("the download listing and route serve the Android APK only when it is in the bucket", async () => {
+  const empty = bucket({ "android.aab": archive }).env;
+  expect(await (await ask(empty, "/download/")).json()).toEqual([]);
+  expect((await ask(empty, "/download/android")).status).toBe(404);
+
+  const { env } = bucket({ android: archive, "android.aab": archive });
+  expect(await (await ask(env, "/download/")).json()).toEqual(["android"]);
+  const apk = await ask(env, "/download/android");
+  expect([apk.status, await apk.text()]).toEqual([200, "0123456789"]);
+});
+
 const COMMIT = "a".repeat(40);
 afterEach(() => vi.unstubAllGlobals());
 
