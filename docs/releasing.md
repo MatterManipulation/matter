@@ -31,6 +31,12 @@ Actions → Release → Run workflow, branch `main`. Tick **Publish** to release
 - **Publish failed before anything went up** (at **Not released yet** or **Sign**): fix the cause and **Re-run failed jobs**, which runs Publish alone on the same builds while they last (a day).
 - **Publish failed after something went up:** what went up stays up, and a re-run stops at **Not released yet**. Press again for a new version; its **Clean the bucket** removes what the failed one left.
 
+## The site alone
+
+A change to a page that shouldn't wait for a release of the app goes out with the **Site** workflow (`.github/workflows/site.yml`): Actions → Site → Run workflow, on `main`, then approve the `release` environment. It builds the site from that commit and deploys it, as Publish does, and touches no installer, update or bucket. It waits for a release that is running, and a release waits for it.
+
+The site it deploys is `main`'s, so merge a page that describes something unreleased only when the app that has it is out.
+
 ## Minutes
 
 On a public repository, GitHub's standard hosted runners (`ubuntu-24.04`, `macos-15`, `windows-2025`, and the release arm64/Intel runners) are free. The builds kept a day count against artifact storage, measured by the hour.
