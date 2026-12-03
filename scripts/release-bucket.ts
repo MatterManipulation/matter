@@ -1,4 +1,4 @@
-// pnpm release:bucket fresh <version> | verify <version> | clean | withdraw android
+// pnpm release:bucket fresh <version> | verify <version> | clean
 // A release's steps on the site's R2 bucket around `pnpm release`
 // (docs/releasing.md). fresh, before anything goes up, stops a version that is
 // out already: a platform's latest.json naming it, or any of its files in the
@@ -6,9 +6,7 @@
 // its signature against RELEASE_KEYS and that it names <version>, then reads
 // back each file it names and checks its size and sha256. clean removes every
 // update file under updates/ that no platform's latest.json names, so the
-// bucket keeps one release and stays within its free tier. withdraw android
-// takes the Android APK off the download page, for a release that doesn't
-// offer it.
+// bucket keeps one release and stays within its free tier.
 // Files are read and removed with wrangler; the bucket is listed through
 // Cloudflare's API, which wrangler can't do, with CLOUDFLARE_API_TOKEN and
 // CLOUDFLARE_ACCOUNT_ID, never printed.
@@ -170,15 +168,6 @@ async function list(prefix: string): Promise<Listed[]> {
   return objects;
 }
 
-/** Takes `key`'s download off the page, saying so; a key the bucket doesn't
- * hold is told and left. */
-async function withdraw(key: string) {
-  if ((await list(key)).some((object) => object.key === key)) {
-    wrangler("delete", `${BUCKET}/${key}`, "--remote");
-    console.log(`Removed ${key}: the download page no longer offers it`);
-  } else console.log(`${key} isn't in the bucket: the download page doesn't offer it`);
-}
-
 async function clean() {
   const releases = released();
   const listed = await list("updates/");
@@ -206,16 +195,13 @@ async function clean() {
   console.log(`The updates kept: ${kept.size} files, ${keptBytes} bytes`);
 }
 
-const [step, value] = process.argv.slice(2);
+const [step, version] = process.argv.slice(2);
 try {
-  if (step === "fresh" && value && isVersion(value)) await fresh(value);
-  else if (step === "verify" && value && isVersion(value)) verify(value);
+  if (step === "fresh" && version && isVersion(version)) await fresh(version);
+  else if (step === "verify" && version && isVersion(version)) verify(version);
   else if (step === "clean") await clean();
-  else if (step === "withdraw" && value === "android") await withdraw(value);
   else
-    throw new Error(
-      "pnpm release:bucket fresh <yyyy.mm.dd.hh> | verify <yyyy.mm.dd.hh> | clean | withdraw android",
-    );
+    throw new Error("pnpm release:bucket fresh <yyyy.mm.dd.hh> | verify <yyyy.mm.dd.hh> | clean");
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

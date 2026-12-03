@@ -89,7 +89,7 @@ export function HeroDownload() {
         {main ? (
           <>
             {main.system === "android" ? `${ANDROID_APP} · Needs Tailscale` : main.chip}
-            {main.system === "linux" && " .deb"} · <a href="#get">Other downloads</a>
+            {main.system === "linux" && " .deb"} · <a href="#get">Other systems and chips</a>
           </>
         ) : (
           <a href="#get">macOS, Windows and Linux</a>

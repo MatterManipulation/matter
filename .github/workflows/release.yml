@@ -564,20 +564,13 @@ jobs:
             done
           done
 
-      # With Android releases enabled, an unticked download input withdraws
-      # the APK. Desktop-only releases leave the Android download alone.
+      # A release that doesn't offer the APK leaves the one on the page alone.
       - name: Android download
-        if: vars.ANDROID_RELEASE == 'on'
+        if: inputs.android_download
         env:
-          ANDROID_DOWNLOAD: ${{ inputs.android_download }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [[ $ANDROID_DOWNLOAD == true ]]; then
-            pnpm site:upload android builds/android/matter-android-release.apk
-          else
-            pnpm release:bucket withdraw android
-          fi
+        run: pnpm site:upload android builds/android/matter-android-release.apk
 
       - name: Updates
         env:

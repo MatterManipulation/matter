@@ -51,7 +51,7 @@ test("where the APK is offered, the page says the app opens the Matter on a comp
   expect(links(host)).toContain("Download for Android → /download/android");
   expect(links(host)).toContain("Download APK → /download/android");
   expect(host.querySelector(".hero-builds")?.textContent).toBe(
-    "Opens the Matter on your computer · Needs Tailscale · Other downloads",
+    "Opens the Matter on your computer · Needs Tailscale · Other systems and chips",
   );
   const card = [...host.querySelectorAll("li")].find(
     (item) => item.querySelector("h3")?.textContent === "Android",

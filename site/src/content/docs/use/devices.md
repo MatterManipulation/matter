@@ -7,7 +7,7 @@ summary: Open your Matter from your phone or another computer, over your own Tai
 
 Your Matter keeps running on your computer, and a device of yours opens it in Matter's app. [Tailscale](https://tailscale.com) carries it: it joins your devices into a private network. If you share that network with other people (a family's, a company's), they can reach Matter's address but not get in: only a device you pair does. A paired device can do everything you can in Matter, so pair only devices that are yours.
 
-Matter's iPhone app is coming soon. Its Android app is on [the home page](/#get) when a release offers it, and coming soon when it isn't ([Install](/docs/start/install#android)). The steps for a phone below need Matter's app on the phone. Connecting two computers works today.
+Matter's iPhone app is coming soon. Its Android app is a download on [the home page](/#get) once a release offers it ([Install](/docs/start/install#android)). The steps for a phone below need Matter's app on the phone; connecting two computers works today.
 
 ## Set it up, once
 
