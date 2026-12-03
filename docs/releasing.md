@@ -12,14 +12,14 @@ A release is one run of the **Release** workflow on GitHub (`.github/workflows/r
 
 ## Pressing
 
-Actions → Release → Run workflow, branch `main`. Tick **Publish** to release; leave both switches off for a dry run, which packages and checks all six desktop platforms and keeps the builds a day as the run's artifacts. **TestFlight** sends the iPhone build to Apple separately when enabled ([Releasing the iPhone app](#releasing-the-iphone-app)). From a terminal: `gh workflow run release.yml -f publish=true`.
+Actions → Release → Run workflow, branch `main`. Tick **Publish** to release; leave **Publish** and **TestFlight** off for a dry run, which packages and checks all six desktop platforms and keeps the builds a day as the run's artifacts. **TestFlight** sends the iPhone build to Apple separately when enabled ([Releasing the iPhone app](#releasing-the-iphone-app)). From a terminal: `gh workflow run release.yml -f publish=true`.
 
 The Android app has two switches of its own ([Releasing the Android app](#releasing-the-android-app)):
 
 | Switch | Where | What it does |
 | --- | --- | --- |
 | `ANDROID_RELEASE` = `on` | Repository variable | Every run builds, tests and signs the APK and AAB and keeps them a day as the `android-release` artifact, for testers and Play. Nothing goes on the site. While it is on, a failed Package android stops Publish, as any failed Package job does |
-| **Offer the Android APK on the site's download page** (`android_download`), off by default | Run workflow, with **Publish** | This release puts the APK on the download page. A release published without it takes the APK an earlier one put there off the page. Ticked without `ANDROID_RELEASE=on` and **Publish**, Preflight stops the run |
+| **Offer the Android APK on the site's download page** (`android_download`), off by default | Run workflow, with **Publish** | This release puts the APK on the download page. While `ANDROID_RELEASE=on`, a release published without it takes an earlier APK off the page. Ticked without `ANDROID_RELEASE=on` and **Publish**, Preflight stops the run |
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ The Android app has two switches of its own ([Releasing the Android app](#releas
 | Package (six at once) | `ubuntu-24.04`, `ubuntu-24.04-arm`, `windows-2025`, `windows-11-arm`, `macos-15`, `macos-15-intel` | `MATTER_VERSION=<version> pnpm package` with its check, on that platform natively; uploads the app's code and its installers. The two Mac jobs use the `release` environment, so they wait for its reviewer too, and sign, notarise and verify the app when it holds the Developer ID certificate ([Signing the macOS app](#signing-the-macos-app)) |
 | Package android, with `ANDROID_RELEASE=on` (`environment: release`) | `ubuntu-24.04` | Stops unless the repository variable `ANDROID_CERT_SHA256` holds a certificate's SHA-256; tests the Android shell, signs the APK and AAB with the Android key, fails unless the APK's one signer is that certificate, and keeps both as the `android-release` artifact for a day ([Releasing the Android app](#releasing-the-android-app)) |
 | Package ios | `xcode-27` | With the repository opt-in and **TestFlight** selected, tests on an iPhone simulator, then archives and uploads to TestFlight using the `release` environment |
-| Publish, with **Publish** only (`environment: release`) | `ubuntu-24.04` | After the six desktop jobs, the Android job if enabled, and environment approval: stops if the version is out already, even in part (`pnpm release:bucket fresh`); signs every platform's update into a folder with `release-1` (`pnpm release --key release-1=<file> --out <signed folder>`) and removes the key; then `pnpm site:upload` for each installer, the APK too with `android_download` (without it, `pnpm release:bucket withdraw android` takes an earlier APK off the page), `pnpm release --upload <signed folder>` for the signed updates, reads every `latest.json` back (`pnpm release:bucket verify`), builds and deploys the site, and removes every update file of a release older than the one before each `latest.json` (`pnpm release:bucket clean`) |
+| Publish, with **Publish** only (`environment: release`) | `ubuntu-24.04` | After the six desktop jobs, the Android job if enabled, and environment approval: stops if the version is out already, even in part (`pnpm release:bucket fresh`); signs every platform's update into a folder with `release-1` (`pnpm release --key release-1=<file> --out <signed folder>`) and removes the key; then `pnpm site:upload` for each installer, the APK too with `android_download` (if Android releases are enabled and this input is off, `pnpm release:bucket withdraw android` takes an earlier APK off the page), `pnpm release --upload <signed folder>` for the signed updates, reads every `latest.json` back (`pnpm release:bucket verify`), builds and deploys the site, and removes every update file of a release older than the one before each `latest.json` (`pnpm release:bucket clean`) |
 
 `release-1`'s private key is read from the `release` environment's `MATTER_RELEASE_KEY` secret into a file only the job's user reads, for the signing step alone, and removed in a step that runs whatever happened, before anything is uploaded. The Cloudflare token goes only to the steps that call Cloudflare. The Mac signing secrets go only to the Mac jobs' packaging step, and the Android key's four only to Package android's **Package and sign**, which removes the keystore file in a step that runs whatever happened. The iPhone archive and upload step has its own App Store Connect key. GitHub masks the secrets in the log.
 
@@ -37,7 +37,7 @@ The Android app has two switches of its own ([Releasing the Android app](#releas
 - **Green:** Publish's **Read the updates back** has a line per platform, each saying its version, signed, its files as named; **Clean the bucket** lists what it removed and what it kept.
 - **A Mac Package job failed at signing:** when a value is missing, `pnpm package` stops before building and names it, never a value itself; a wrong certificate password, no Developer ID identity in the certificate, or Apple's refusal shows as electron-builder's or the notary service's own message ([Signing the macOS app](#signing-the-macos-app)).
 - **Package android failed:** at **The app's certificate**, the repository variable `ANDROID_CERT_SHA256` is unset or isn't a SHA-256; at **Verify the Android signature**, the keystore in the `release` environment isn't the app's key, and the log shows the certificate it signed with. Nothing of it was kept ([Releasing the Android app](#releasing-the-android-app)).
-- **A Package job failed:** nothing was published, as Publish waits for every enabled Package job. Its log says why; **Re-run failed jobs** keeps the run's version.
+- **A Package job failed:** nothing was published, as Publish waits for all six desktop Package jobs and for Package android when enabled. Its log says why; **Re-run failed jobs** keeps the run's version.
 - **Publish failed before anything went up** (at **Not released yet** or **Sign**): fix the cause and **Re-run failed jobs**, which runs Publish alone on the same builds while they last (a day).
 - **Publish failed after something went up:** what went up stays up, and a re-run stops at **Not released yet**. Press again for a new version; its **Clean the bucket** removes what the failed one left.
 
@@ -78,7 +78,7 @@ What the owner does, in order:
 7. **The APK and the AAB.** The run's page → **Artifacts** → `android-release`, or `gh run download <run ID> -n android-release`: `matter-android-release.apk` for testers to install by hand, `matter-android-release.aab` for Play. They are kept a day, as every build of a run is; download them within it.
 8. **A Play developer account.** Create a new personal account at [Play Console](https://play.google.com/console) and finish what it asks of you before it lets you create an app (below).
 9. **Play's internal test.** In Play Console, create the app as **Matter Manipulation**, upload the AAB to **Testing → Internal testing**, add testers by email and send them the opt-in link.
-10. **On the site, when ready.** Run with **Publish** and **Offer the Android APK on the site's download page** ticked. Every later release offers it only when ticked again.
+10. **On the site, when ready.** Run with **Publish** and **Offer the Android APK on the site's download page** ticked. To take the APK down, publish with `ANDROID_RELEASE=on` and **Offer the Android APK** unticked before turning off `ANDROID_RELEASE`.
 
 What Play's forms ask. Only the target level was read on Google's own page; each item marked *to be checked* was not, so read it there before relying on it.
 

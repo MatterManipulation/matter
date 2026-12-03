@@ -564,10 +564,10 @@ jobs:
             done
           done
 
-      # The download page offers the APK exactly while the newest release
-      # ticked android_download: without it, an APK an earlier one put there
-      # comes down.
+      # With Android releases enabled, an unticked download input withdraws
+      # the APK. Desktop-only releases leave the Android download alone.
       - name: Android download
+        if: vars.ANDROID_RELEASE == 'on'
         env:
           ANDROID_DOWNLOAD: ${{ inputs.android_download }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
