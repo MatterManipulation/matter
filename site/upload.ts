@@ -30,7 +30,9 @@ const [command, args, options] = commandLine("pnpm", [
   "--file",
   resolve(file),
   "--content-type",
-  "application/octet-stream",
+  download.extension === "apk"
+    ? "application/vnd.android.package-archive"
+    : "application/octet-stream",
   "--content-disposition",
   `attachment; filename="${download.file}"`,
   "--remote",

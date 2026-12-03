@@ -65,6 +65,9 @@ function useOffer(): { found: Found; retry(): void } {
   return { found, retry };
 }
 
+/** What the Android app is, wherever the page offers it: it is no Matter of its own. */
+const ANDROID_APP = "Opens the Matter on your computer";
+
 /** The hero's button: the build for the visitor's machine, or the list of all. */
 export function HeroDownload() {
   const { found } = useOffer();
@@ -85,7 +88,7 @@ export function HeroDownload() {
       <p className="hero-builds">
         {main ? (
           <>
-            {main.chip}
+            {main.system === "android" ? `${ANDROID_APP} · Needs Tailscale` : main.chip}
             {main.system === "linux" && " .deb"} · <a href="#get">Other systems and chips</a>
           </>
         ) : (
@@ -115,28 +118,45 @@ export function Builds() {
       </p>
     );
   const ready = found.offer;
-  if (!ready.systems.length) return <p className="get-note">No builds are up yet.</p>;
+  const androidAvailable = ready.systems.some(({ system }) => system === "android");
   return (
-    <ul className="get-systems">
-      {ready.systems.map(({ system, builds }) => (
-        <li key={system} className="site-window get-system">
-          <h3>{SYSTEM_NAME[system]}</h3>
-          <div className="get-chips">
-            {builds.map((build) => (
-              <a
-                key={build.platform}
-                className="matter-button site-button"
-                data-variant={ready.main?.platform === build.platform ? "primary" : undefined}
-                href={`/download/${build.platform}`}
-              >
-                {build.chip}
-              </a>
-            ))}
-          </div>
-          {system === "linux" && <OtherDistributions builds={builds} />}
-        </li>
-      ))}
-    </ul>
+    <>
+      {ready.systems.length ? (
+        <ul className="get-systems">
+          {ready.systems.map(({ system, builds }) => (
+            <li key={system} className="site-window get-system">
+              <h3>{SYSTEM_NAME[system]}</h3>
+              <div className="get-chips">
+                {builds.map((build) => (
+                  <a
+                    key={build.platform}
+                    className="matter-button site-button"
+                    data-variant={ready.main?.platform === build.platform ? "primary" : undefined}
+                    href={`/download/${build.platform}`}
+                  >
+                    {build.chip ?? "Download APK"}
+                  </a>
+                ))}
+              </div>
+              {system === "linux" && <OtherDistributions builds={builds} />}
+              {system === "android" && (
+                <p>
+                  {ANDROID_APP}. It needs that Matter, and Tailscale on the computer and the phone.{" "}
+                  <a href="/docs/start/install#android">Install and pair it</a>
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="get-note">No builds are up yet.</p>
+      )}
+      <p className="get-note">
+        {androidAvailable
+          ? "The iPhone app is coming soon."
+          : "Android and iPhone apps are coming soon."}
+      </p>
+    </>
   );
 }
 

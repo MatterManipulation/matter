@@ -12,22 +12,32 @@ A release is one run of the **Release** workflow on GitHub (`.github/workflows/r
 
 ## Pressing
 
-Actions → Release → Run workflow, branch `main`. Tick **Publish** to release; leave it off for a dry run, which packages and checks every platform and keeps the builds a day as the run's artifacts. From a terminal: `gh workflow run release.yml -f publish=true`.
+Actions → Release → Run workflow, branch `main`. Tick **Publish** to release; leave **Publish** and **TestFlight** off for a dry run, which packages and checks all six desktop platforms and keeps the builds a day as the run's artifacts. **TestFlight** sends the iPhone build to Apple separately when enabled ([Releasing the iPhone app](#releasing-the-iphone-app)). From a terminal: `gh workflow run release.yml -f publish=true`.
+
+The Android app has two switches of its own ([Releasing the Android app](#releasing-the-android-app)):
+
+| Switch | Where | What it does |
+| --- | --- | --- |
+| `ANDROID_RELEASE` = `on` | Repository variable | Every run builds, tests and signs the APK and AAB and keeps them a day as the `android-release` artifact, for testers and Play. Nothing goes on the site. While it is on, a failed Package android stops Publish, as any failed Package job does |
+| **Offer the Android APK on the site's download page** (`android_download`), off by default | Run workflow, with **Publish** | This release puts the APK on the download page. A release published without it leaves the page's APK as it is. Ticked without `ANDROID_RELEASE=on` and **Publish**, Preflight stops the run |
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
 | Preflight | `ubuntu-24.04` | Refuses a branch other than `main`; runs `scripts/ci/preflight.ts` against GitHub Actions runs on the commit to require a prior non-PR CI or Release run whose `Whole check` gate job, its `Quarks` groups, its full `macOS` and `Windows` checks, and every check job succeeded; picks the version, the UTC hour `yyyy.mm.dd.hh`, for every job |
 | Whole check, unless it passed already | `ubuntu-24.04`, `macos-15`, `windows-2025` | `.github/workflows/check.yml`: Linux, the full macOS and Windows checks, the marketplace's quarks in their groups, and the final `Whole check` gate |
 | Package (six at once) | `ubuntu-24.04`, `ubuntu-24.04-arm`, `windows-2025`, `windows-11-arm`, `macos-15`, `macos-15-intel` | `MATTER_VERSION=<version> pnpm package` with its check, on that platform natively; uploads the app's code and its installers. The two Mac jobs use the `release` environment, so they wait for its reviewer too, and sign, notarise and verify the app when it holds the Developer ID certificate ([Signing the macOS app](#signing-the-macos-app)) |
-| Publish, with **Publish** only (`environment: release`) | `ubuntu-24.04` | After all six and environment approval: stops if the version is out already, even in part (`pnpm release:bucket fresh`); signs every platform's update into a folder with `release-1` (`pnpm release --key release-1=<file> --out <signed folder>`) and removes the key; then `pnpm site:upload` for each installer, `pnpm release --upload <signed folder>` for the signed updates, reads every `latest.json` back (`pnpm release:bucket verify`), builds and deploys the site, and removes every update file of a release older than the one before each `latest.json` (`pnpm release:bucket clean`) |
+| Package android, with `ANDROID_RELEASE=on` (`environment: release`) | `ubuntu-24.04` | Stops unless the repository variable `ANDROID_CERT_SHA256` holds a certificate's SHA-256; tests the Android shell, signs the APK and AAB with the Android key, fails unless the APK's one signer is that certificate, and keeps both as the `android-release` artifact for a day ([Releasing the Android app](#releasing-the-android-app)) |
+| Package ios | `xcode-27`, GitHub's hosted Xcode 27 image | With the repository opt-in and **TestFlight** selected, tests on an iPhone simulator, then archives and uploads to TestFlight using the `release` environment |
+| Publish, with **Publish** only (`environment: release`) | `ubuntu-24.04` | After the six desktop jobs, the Android job if enabled, and environment approval: stops if the version is out already, even in part (`pnpm release:bucket fresh`); signs every platform's update into a folder with `release-1` (`pnpm release --key release-1=<file> --out <signed folder>`) and removes the key; then `pnpm site:upload` for each installer, the APK too with `android_download`, `pnpm release --upload <signed folder>` for the signed updates, reads every `latest.json` back (`pnpm release:bucket verify`), builds and deploys the site, and removes every update file of a release older than the one before each `latest.json` (`pnpm release:bucket clean`) |
 
-`release-1`'s private key is read from the `release` environment's `MATTER_RELEASE_KEY` secret into a file only the job's user reads, for the signing step alone, and removed in a step that runs whatever happened, before anything is uploaded. The Cloudflare token goes only to the steps that call Cloudflare. The Mac signing secrets go only to the Mac jobs' packaging step. GitHub masks the secrets in the log.
+`release-1`'s private key is read from the `release` environment's `MATTER_RELEASE_KEY` secret into a file only the job's user reads, for the signing step alone, and removed in a step that runs whatever happened, before anything is uploaded. The Cloudflare token goes only to the steps that call Cloudflare. The Mac signing secrets go only to the Mac jobs' packaging step, and the Android key's four only to Package android's **Package and sign**, which removes the keystore file in a step that runs whatever happened. The iPhone archive and upload step has its own App Store Connect key. GitHub masks the secrets in the log.
 
 ## Reading the result
 
 - **Green:** Publish's **Read the updates back** has a line per platform, each saying its version, signed, its files as named; **Clean the bucket** lists what it removed and what it kept.
 - **A Mac Package job failed at signing:** when a value is missing, `pnpm package` stops before building and names it, never a value itself; a wrong certificate password, no Developer ID identity in the certificate, or Apple's refusal shows as electron-builder's or the notary service's own message ([Signing the macOS app](#signing-the-macos-app)).
-- **A Package job failed:** nothing was published, as Publish waits for all six. Its log says why; **Re-run failed jobs** keeps the run's version.
+- **Package android failed:** at **The app's certificate**, the repository variable `ANDROID_CERT_SHA256` is unset or isn't a SHA-256; at **Verify the Android signature**, the keystore in the `release` environment isn't the app's key, and the log shows the certificate it signed with. Nothing of it was kept ([Releasing the Android app](#releasing-the-android-app)).
+- **A Package job failed:** nothing was published, as Publish waits for all six desktop Package jobs and for Package android when enabled. Its log says why; **Re-run failed jobs** keeps the run's version.
 - **Publish failed before anything went up** (at **Not released yet** or **Sign**): fix the cause and **Re-run failed jobs**, which runs Publish alone on the same builds while they last (a day).
 - **Publish failed after something went up:** what went up stays up, and a re-run stops at **Not released yet**. Press again for a new version; its **Clean the bucket** removes what the failed one left.
 
@@ -37,8 +47,44 @@ On a public repository, GitHub's standard hosted runners (`ubuntu-24.04`, `macos
 
 ## Setting it up, once
 
-1. **The `release` environment:** Settings → Environments → New environment, named `release`, limited to `main` (Deployment branches and tags → Selected branches and tags → `main`) with a required reviewer. Put the secrets in that environment, not in repository secrets, so no branch's workflow edit can read them: `MATTER_RELEASE_KEY` (`release-1`'s private key file's whole text; `backup-1` stays offline, [below](#the-release-keys)), `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and, to sign the Mac app, the five of [Signing the macOS app](#signing-the-macos-app). The token deploys the Worker `matter-site` and reads, writes and lists the bucket `matter-builds`. CI itself uses no secrets.
+1. **The `release` environment:** Settings → Environments → New environment, named `release`, limited to `main` (Deployment branches and tags → Selected branches and tags → `main`) with a required reviewer. Put the secrets in that environment, not in repository secrets, so no branch's workflow edit can read them: `MATTER_RELEASE_KEY` (`release-1`'s private key file's whole text; `backup-1` stays offline, [below](#the-release-keys)), `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, to sign the Mac app, the five of [Signing the macOS app](#signing-the-macos-app), and to sign the Android app, the four of [Releasing the Android app](#releasing-the-android-app). The token deploys the Worker `matter-site` and reads, writes and lists the bucket `matter-builds`. CI itself uses no secrets.
 2. **The required check:** require `check / Whole check` on `main`.
+
+## Releasing the Android app
+
+The APK on the site and the app on Google Play must be signed by one key for life: Android installs an update only over an app with the same package ID (`com.mattermanipulation.phone`) and the same signing certificate, with a higher version code. A lost key or password means no update ever again. A wrong key means people uninstall the app, losing its paired computers, to install the new one.
+
+What the owner does, in order:
+
+1. **Make the key, alone.** On your own computer, with Java 17's `keytool`, in a private folder outside any checkout. Nobody else makes, holds or sees it, and no agent runs this. Give it a strong password when `keytool` asks.
+
+   ```sh
+   keytool -genkeypair -storetype PKCS12 -keystore matter-android.p12 -alias matter -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Matter Android"
+   ```
+
+2. **Two offline copies.** Copy `matter-android.p12` and its password to two offline places kept apart (two encrypted drives in two places, say). Neither goes into a repository, a chat or a cloud folder.
+3. **Four secrets, in the `release` environment** (Settings → Environments → `release` → Environment secrets; never repository secrets):
+
+   | Secret | Value |
+   | --- | --- |
+   | `ANDROID_KEYSTORE_BASE64` | The whole `.p12` file as base64: `base64 -w0 matter-android.p12` on Linux, `base64 -i matter-android.p12` on a Mac |
+   | `ANDROID_KEYSTORE_PASSWORD` | The keystore's password |
+   | `ANDROID_KEY_ALIAS` | `matter`, from the command above |
+   | `ANDROID_KEY_PASSWORD` | The same password: a PKCS12 keystore has one |
+
+4. **The certificate variable.** `keytool -list -v -keystore matter-android.p12 -alias matter` prints the certificate's `SHA256:` fingerprint. It is public. Set it as the repository variable `ANDROID_CERT_SHA256` (Settings → Secrets and variables → Actions → Variables), colons and all or as plain hex. Package android fails without it, and fails when the APK it signed has any other certificate, so a wrong keystore in the secrets never reaches anyone.
+5. **Turn the build on.** Set the repository variable `ANDROID_RELEASE` to `on`.
+6. **A first run with Publish off.** Actions → Release → Run workflow, **Publish** and **Offer the Android APK** unticked. Check **Package android → Verify the Android signature**: one signer, the certificate of step 4.
+7. **The APK and the AAB.** The run's page → **Artifacts** → `android-release`, or `gh run download <run ID> -n android-release`: `matter-android-release.apk` for testers to install by hand, `matter-android-release.aab` for Play. They are kept a day, as every build of a run is; download them within it.
+8. **Google Play.** In [Play Console](https://play.google.com/console), with a Play developer account, create the app as **Matter Manipulation** and read **App signing** below before its first upload. Then upload the AAB to **Testing → Internal testing**, add testers by email and send them the opt-in link.
+9. **On the site, when ready.** Run with **Publish** and **Offer the Android APK on the site's download page** ticked. Tick it again on each release that should carry a new APK; a release without it leaves the page's APK as it is. To take the APK down, delete the object `android` from the `matter-builds` bucket in Cloudflare's dashboard: the page offers Android only while the bucket holds it.
+
+What Play asks that this build depends on:
+
+- **Target level:** new apps and updates on Play must target Android 16 (API level 36) since 31 August 2026. Checked on 2 December 2026 at [Target API level requirements](https://developer.android.com/google/play/requirements/target-sdk); the app targets 36.
+- **App signing:** Play signs what it delivers with the app signing key it holds, by default one it makes. For Play's updates to install over an APK from the site, and the site's over Play's, choose your own app signing key when creating the app and give Play this key, before any release. [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756) says how.
+- **Production:** a personal developer account created after 13 November 2023 runs a closed test with at least 12 testers opted in for 14 days in a row before it can apply for production access. Checked on 3 December 2026 at [App testing requirements for new personal developer accounts](https://support.google.com/googleplay/android-developer/answer/14151465).
+- **Version codes:** one sequence for both channels. Each release's code is its hour since 1970 (`phone/android/README.md`), so a site APK and a Play build of the same run share it.
 
 ## Signing the macOS app
 
@@ -119,6 +165,19 @@ Once the five secrets are in, run Release with **Publish** off. Each Mac job's l
     xcrun stapler validate /Applications/Matter.app
     xcrun stapler validate ~/Downloads/Matter-<version>-<arch>.dmg
     spctl --assess --type open --context context:primary-signature --verbose=4 ~/Downloads/Matter-<version>-<arch>.dmg
+
+## Releasing the iPhone app
+
+### Set up App Store Connect
+
+1. After Apple approves the membership, accept the updated agreements shown in your developer account and request App Store Connect API access as Account Holder. The program agreement covers free apps. Apple requires the Paid Apps Agreement for paid apps and In-App Purchases. [Apple Developer Program roles](https://developer.apple.com/help/account/access/roles/), [agreements](https://developer.apple.com/help/app-store-connect/manage-agreements/sign-and-update-agreements/), [App Store Connect API setup](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/).
+2. Register an explicit App ID for the Release bundle ID `com.mattermanipulation.phone`. Create the iOS app under **Apps → New App**. Set the App Store name to **Matter Manipulation**, the SKU to `matter-ios`, and the primary language to English. The app is for iPhone on iOS 17.0 or later. Its name under the icon is **Matter**. If Xcode reports that development provisioning needs a registered iPhone, register yours. [Register an App ID](https://developer.apple.com/help/account/identifiers/register-an-app-id), [add an app](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app), [register a device](https://developer.apple.com/help/account/devices/register-a-single-device).
+3. Make a separate **Admin** team key for the iPhone job. Xcode uses it to provision and sign on the hosted runner. Apple lists Account Holder or Admin for creating App Store provisioning profiles. An individual API key has no provisioning access. Developer can upload builds, and Apple documents a separate cloud-signing grant for Developer users. Team keys apply across apps. In GitHub's main-only `release` environment, add four secrets for this job: `IOS_API_KEY` (the `.p8` text), `IOS_API_KEY_ID`, `IOS_API_ISSUER` and `APPLE_TEAM_ID` (your developer membership's team ID). Keep the Mac notarisation key in its existing slots. [App Store provisioning profiles](https://developer.apple.com/help/account/provisioning-profiles/create-an-app-store-provisioning-profile/), [Xcode cloud signing](https://developer.apple.com/videos/play/wwdc2021/10204/), [API key types](https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api), [upload roles](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds).
+4. Set the repository variable `IOS_RELEASE` to `on` when you are ready to try an upload. On `main`, run **Release** with **TestFlight** selected and **Publish** clear. **Package ios** waits for the whole check and the `release` environment's approval, tests on a simulator, then uses Xcode to archive and upload the build for Apple to process. The job removes the key file even if a command fails. A new dispatch in the same UTC hour reuses the build number, as does a rerun. Check App Store Connect before retrying an upload with an uncertain result. Once Apple accepts a build number, dispatch in a later UTC hour for the next upload. Check Apple's [upload requirements](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds) and [App Store Connect release notes](https://developer.apple.com/help/app-store-connect/release-notes/) before the first run.
+
+### After the upload
+
+After Apple processes the build, add it to an internal group in TestFlight and install it from there. Builds expire after 90 days. The store listing, the App Privacy answers and App Review are done in App Store Connect and are no part of this workflow. [TestFlight overview](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/).
 
 ## Turning on Matter's own marketplace, once
 

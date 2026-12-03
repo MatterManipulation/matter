@@ -3,11 +3,12 @@
   <BuildAction parallelizeBuildables="NO" buildImplicitDependencies="NO">
     <BuildActionEntries>
       <BuildActionEntry buildForTesting="YES" buildForRunning="YES"
-        buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="YES">
+        buildForProfiling="NO" buildForArchiving="YES" buildForAnalyzing="YES">
         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="200000000000000000000023"
           BuildableName="MatterPhone.app" BlueprintName="MatterPhone" ReferencedContainer="container:MatterPhone.xcodeproj"/>
       </BuildActionEntry>
     </BuildActionEntries>
   </BuildAction>
   <LaunchAction buildConfiguration="Debug"/>
+  <ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="NO"/>
 </Scheme>

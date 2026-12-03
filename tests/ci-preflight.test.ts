@@ -106,12 +106,13 @@ test("keeps reuse of an earlier Release run whose whole check passed when Packag
   };
   const whole = greenJobs("whole / ");
   const page: WorkflowJobsPage = {
-    total_count: whole.jobs.length + 3,
+    total_count: whole.jobs.length + 4,
     jobs: [
       { name: "Preflight", status: "completed", conclusion: "success" },
       ...whole.jobs,
       { name: "Package linux-x64", status: "completed", conclusion: "success" },
       { name: "Package darwin-arm64", status: "completed", conclusion: "failure" },
+      { name: "Package android", status: "completed", conclusion: "skipped" },
     ],
   };
 
