@@ -7,7 +7,7 @@ summary: Open your Matter from your phone or another computer, over your own Tai
 
 Your Matter keeps running on your computer, and a device of yours opens it in Matter's app. [Tailscale](https://tailscale.com) carries it: it joins your devices into a private network. If you share that network with other people (a family's, a company's), they can reach Matter's address but not get in: only a device you pair does. A paired device can do everything you can in Matter, so pair only devices that are yours.
 
-Matter's phone apps for Android and iPhone are coming soon. Until they are out, the steps for a phone below wait for them; connecting two computers works today.
+Matter's iPhone app is coming soon. Its Android app is a download on [the home page](/#get) once a release offers it ([Install](/docs/start/install#android)). The steps for a phone below need Matter's app on the phone; connecting two computers works today.
 
 ## Set it up, once
 
@@ -28,7 +28,7 @@ If it says "Tailscale didn't allow it" over a command, copy the command, open a 
 ## Pair a phone
 
 1. In **Settings → Connections**, press **Pair a phone**. It is available once the switch is on.
-2. Scan the code with Matter's app on your own device, or copy the link and open it in Matter on that device. Don't send the link or a picture of the code to anyone: whoever opens it can use Matter as you.
+2. Scan the code with Matter's app on your own device, or copy the link and paste it into Matter on that device. Don't send the link or a picture of the code to anyone: whoever opens it can use Matter as you.
 3. The device shows a code of four digits.
 4. On the computer, Matter asks **Pair this device?** with the same code. If the codes match and it is your device, press **Pair**. Matter opens on the device.
 
@@ -39,7 +39,7 @@ A link works once, for five minutes, or until you make a new one. If you press *
 ## Pair Matter's app on a phone
 
 1. In **Settings → Connections** on the computer, press **Pair a phone**.
-2. In Matter's app, press **Scan the code** and point the phone at it, or press **Paste a link instead**.
+2. In Matter's app, press **Scan the code** and point the phone at it. Allow camera access if asked, or press **Paste a link instead**.
 3. The app shows a code of four digits. On the computer, Matter asks **Pair this device?** with the same code. If the codes match, press **Pair**.
 4. The app gets Matter from the computer and opens it.
 
