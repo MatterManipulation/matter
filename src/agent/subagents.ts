@@ -53,7 +53,7 @@ export const subagentInput = Schema.Struct({
   }),
   isolation: Schema.optionalKey(Schema.Literals(["shared", "worktree"])).annotate({
     description:
-      "worktree: a checkout of its own from your commit, made and set up first, for edits beside yours: merge its branch. Kept until your work settles. Default shared: your folder.",
+      "worktree: a checkout of its own from your commit, made and set up first, for edits beside yours: merge its branch. Its folder may go once merged; its branch stays. Default shared: your folder.",
   }),
   choices: Schema.optionalKey(Schema.Record(text(256), text(512))).annotate({
     description: `Its model and options by ID, as ${MATTER_TOOLS.engines} lists them.`,
