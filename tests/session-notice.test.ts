@@ -6,7 +6,7 @@ import { olderLine } from "../src/agent/engines.ts";
 import { sessionHarness } from "./session-harness.ts";
 
 const notice = olderLine("claude", "2.1.300");
-const said = [["info", "Claude 2.1.300 is older than this Matter was tried with (2.1.319)"]];
+const said = [["info", "Claude 2.1.300 is older than this Matter was tried with (2.1.336)"]];
 
 it.effect(
   "a conversation on a program older than this Matter was tried with runs, and says so once as it first starts it",

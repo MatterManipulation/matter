@@ -140,8 +140,10 @@ export const WITHDRAWN: PermissionResult = {
 /** Matter's words and images, as one message, marked as the person's only when
  * they are: a report's data is never their word. Claude's engine (0.3.309) drops
  * `task-notification` from a local host, so it arrives unattributed, not stamped
- * as theirs and not framed as anyone else's. `next` lets a steer join the running
- * turn at its next step rather than cut it short. */
+ * as theirs and not framed as anyone else's; it is synthetic too, since Claude
+ * Code 2.1.332 counts an unmarked message sent into a running turn as the
+ * person's. `next` lets a steer join the running turn at its next step rather
+ * than cut it short. */
 export function userMessage(
   uuid: string,
   input: InputPart[],
@@ -153,6 +155,7 @@ export function userMessage(
     uuid: uuid as SDKUserMessage["uuid"],
     parent_tool_use_id: null,
     origin: speaker === "person" ? { kind: "human" } : { kind: "task-notification" },
+    ...(speaker === "person" ? {} : { isSynthetic: true }),
     ...(priority ? { priority } : {}),
     message: {
       role: "user",

@@ -48,11 +48,11 @@ import { ENGINES } from "./engines.ts";
  * `package.json` names. */
 export const CLAUDE_SDK = {
   name: "@anthropic-ai/claude-agent-sdk",
-  version: "0.3.319",
+  version: "0.3.336",
   integrity:
-    "sha512-7X+sh4uZv/u4OL4I4cQvMr9N3NM6FDiuyk829hFylgbrnNwVyiGElWEDWGuO26zwMIxmgpKdPoDILoFIHh1uwA==",
-  bytes: 1_488_068,
-  files: "598c8cf4601aab7a2bd63c98dec71e99ffa4d6e74d3768a06542b1468a2aaf5e",
+    "sha512-nkxW7QZdNmMzfqGIHTtgR0j9kpge1FJbz6Uq8aVB7Ndtc62ET343m5OppsYGQrXsdB+BYzCHSmkwPavdYqZIGw==",
+  bytes: 1_572_125,
+  files: "abeb72f62bedb9c26f5c57210190b85464ef18f7d1f4acdd56498dab88e9a7c0",
 } as const satisfies SdkPin;
 
 export interface SdkPin {
@@ -69,7 +69,7 @@ const REGISTRY = "https://registry.npmjs.org";
 /** The module the package's exports name for its root, which Matter imports. */
 const ENTRY = "sdk.mjs";
 
-/** What Matter reads of the tarball unpacked, well past the pinned one's 21
+/** What Matter reads of the tarball unpacked, well past the pinned one's 31
  * files and 5 MB: what a tarball that verified can't hold more of. */
 const UNPACK_LIMITS = { entries: 1000, bytes: 128 * 1024 * 1024, deadlineMs: 120_000 };
 

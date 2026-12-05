@@ -95,6 +95,8 @@ export const AgentQuota = Schema.Struct({
   windows: Schema.Array(AgentQuotaWindow),
   /** Requests are billed beyond the plan, as extra usage. */
   extraUsage: Schema.Boolean,
+  /** What the person can do to see limits the engine can't say: shown in their place. */
+  note: Schema.optionalKey(Schema.String),
 });
 export type AgentQuota = typeof AgentQuota.Type;
 

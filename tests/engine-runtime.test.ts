@@ -16,12 +16,12 @@ it.effect.runIf(posix)(
   () =>
     Effect.gen(function* () {
       const { tools, runtime, started, open } = yield* computer({
-        programs: { codex: 'echo "codex-cli 0.167.0"' },
+        programs: { codex: 'echo "codex-cli 0.174.0"' },
       });
       const installation = yield* runtime.installation("codex");
       expect(installation).toMatchObject({
-        version: "0.167.0",
-        program: { by: "person", path: join(tools, "codex"), version: "0.167.0" },
+        version: "0.174.0",
+        program: { by: "person", path: join(tools, "codex"), version: "0.174.0" },
       });
       yield* open("codex");
       expect(started.map((each) => each.command)).toEqual([join(tools, "codex")]);
@@ -123,16 +123,16 @@ it.effect.runIf(posix)(
   "a start that fails on a newer or older program names its version and gives the right recovery",
   () =>
     Effect.gen(function* () {
-      const newer = yield* computer({ programs: { codex: 'echo "codex-cli 0.171.0"' } });
+      const newer = yield* computer({ programs: { codex: 'echo "codex-cli 0.175.0"' } });
       yield* newer.runtime.installation("codex");
       expect((yield* newer.open("codex")).message).toBe(
-        "The agent didn't start. Codex 0.171.0 is newer than this Matter has been tried with (0.167.0).",
+        "The agent didn't start. Codex 0.175.0 is newer than this Matter has been tried with (0.174.0).",
       );
       const older = yield* computer({ programs: { codex: 'echo "codex-cli 0.150.0"' } });
       yield* older.runtime.installation("codex");
       expect(yield* older.open("codex")).toMatchObject({
         message:
-          "The agent didn't start. Codex 0.150.0 is older than this Matter was tried with (0.167.0).",
+          "The agent didn't start. Codex 0.150.0 is older than this Matter was tried with (0.174.0).",
         guidance: "Update it the way you installed it.",
       });
       expect(older.started.map((each) => each.command)).toEqual([join(older.tools, "codex")]);
@@ -181,7 +181,7 @@ it.effect.runIf(posix)(
       const { root, tools, started, made } = yield* computer();
       const driver = yield* made("codex");
       yield* Effect.promise(async () => {
-        await writeFile(join(tools, "codex"), '#!/bin/sh\necho "codex-cli 0.167.0"\n');
+        await writeFile(join(tools, "codex"), '#!/bin/sh\necho "codex-cli 0.174.0"\n');
         await chmod(join(tools, "codex"), 0o755);
       });
       yield* Effect.flip(
@@ -199,7 +199,7 @@ it.effect.runIf(posix)(
       expect((yield* runtime.installation("codex")).program.by).toBe("none");
       // Installed since Matter last looked, with no conversation started.
       yield* Effect.promise(async () => {
-        await writeFile(join(tools, "codex"), '#!/bin/sh\necho "codex-cli 0.167.0"\n');
+        await writeFile(join(tools, "codex"), '#!/bin/sh\necho "codex-cli 0.174.0"\n');
         await chmod(join(tools, "codex"), 0o755);
       });
       yield* open("codex");

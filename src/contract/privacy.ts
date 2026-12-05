@@ -2,7 +2,7 @@
  * with the plain sentence that documents it. */
 export interface OutboundHost {
   readonly host: string;
-  readonly when: "automatic" | "onAction" | "engine";
+  readonly when: "automatic" | "onAction";
   readonly sentence: string;
 }
 
@@ -54,12 +54,6 @@ export const MATTER_OUTBOUND_HOSTS: readonly OutboundHost[] = [
     when: "onAction",
     sentence:
       "Downloads Antigravity's installer when you press Install for Antigravity; running that installer also fetches from Google's servers.",
-  },
-  {
-    host: "daily-cloudcode-pa.googleapis.com",
-    when: "engine",
-    sentence:
-      "Reads your Antigravity usage figures with Antigravity's own sign-in when you open or finish a turn in an Antigravity conversation.",
   },
 ] as const;
 
@@ -120,8 +114,7 @@ export const PRIVACY_CONNECTIONS: readonly {
     heading: "Your agents",
     items: [
       {
-        text: "Each agent's own program talks to its maker with your sign-in to sign in, read models and limits, and handle your messages; Matter is not in between and keeps no copy on any server. For Antigravity, Matter itself asks Google for your usage figures using Antigravity's sign-in.",
-        hosts: ["daily-cloudcode-pa.googleapis.com"],
+        text: "Each agent's own program talks to its maker with your sign-in to sign in, read models and limits, and handle your messages; Matter is not in between and keeps no copy on any server.",
       },
     ],
   },

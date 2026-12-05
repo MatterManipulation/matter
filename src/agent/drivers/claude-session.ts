@@ -328,6 +328,10 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
                 },
               },
             },
+            // On the command line, as every Claude Code reads them: the SDK's
+            // default (0.3.336), stdin, fails at start on one older than
+            // 2.1.326. The token stays a variable there (`TOKEN_VARIABLE`).
+            mcpServersDelivery: "argv" as const,
           }
         : {}),
       // Without Matter's endpoint, a server of the person's under Matter's

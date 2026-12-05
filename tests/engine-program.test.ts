@@ -237,13 +237,13 @@ test("older than this Matter was tried with, the person's own program runs and s
   const path = join(home, ".local/bin/codex");
   const shown = posix ? "~/.local/bin/codex" : path;
   const older = { by: "person", path, version: "0.150.0" } as const;
-  const newer = { by: "person", path, version: "0.171.0" } as const;
+  const newer = { by: "person", path, version: "0.175.0" } as const;
   expect(programView("codex", older, { unread: false })).toEqual({
     by: "person",
     version: "0.150.0",
     path: shown,
     older: {
-      line: "Codex 0.150.0 is older than this Matter was tried with (0.167.0)",
+      line: "Codex 0.150.0 is older than this Matter was tried with (0.174.0)",
       update: false,
     },
   });
@@ -252,11 +252,11 @@ test("older than this Matter was tried with, the person's own program runs and s
     older: { update: true },
   });
   expect(olderNotice("codex", older)).toBe(
-    "Codex 0.150.0 is older than this Matter was tried with (0.167.0)",
+    "Codex 0.150.0 is older than this Matter was tried with (0.174.0)",
   );
   expect(programView("codex", newer, { unread: false })).toEqual({
     by: "person",
-    version: "0.171.0",
+    version: "0.175.0",
     path: shown,
   });
   expect(olderNotice("codex", newer)).toBeUndefined();
@@ -292,7 +292,7 @@ test("Pi's too-old and untried-older messages agree without contradicting each o
     },
   });
 
-  // Antigravity shares the same oldest floor (1.5.0) and untried advisory (1.5.0..1.5.15).
+  // Antigravity shares the same oldest floor (1.5.0) and untried advisory (1.5.0..1.5.24).
   const agyPath = "/usr/local/bin/agy";
   const agyTooOld = { by: "person", path: agyPath, version: "1.4.9" } as const;
   expect(olderNotice("antigravity", agyTooOld)).toBeUndefined();
@@ -308,14 +308,14 @@ test("Pi's too-old and untried-older messages agree without contradicting each o
   });
   const agyUntried = { by: "person", path: agyPath, version: "1.5.0" } as const;
   expect(olderNotice("antigravity", agyUntried)).toBe(
-    "Antigravity 1.5.0 is older than this Matter was tried with (1.5.15)",
+    "Antigravity 1.5.0 is older than this Matter was tried with (1.5.24)",
   );
   expect(programView("antigravity", agyUntried, { unread: false })).toEqual({
     by: "person",
     version: "1.5.0",
     path: agyPath,
     older: {
-      line: "Antigravity 1.5.0 is older than this Matter was tried with (1.5.15)",
+      line: "Antigravity 1.5.0 is older than this Matter was tried with (1.5.24)",
       update: false,
     },
   });

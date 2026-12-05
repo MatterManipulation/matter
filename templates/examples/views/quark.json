@@ -2,7 +2,7 @@
   "id": "example-views",
   "title": "Reading list",
   "version": "0.1.0",
-  "kit": "2026.12.04.13",
+  "kit": "2026.12.04.15",
   "description": "A reading list whose window shows the list or one entry, and opens an entry beside the list.",
   "window": {
     "width": 520,

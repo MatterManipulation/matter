@@ -163,7 +163,7 @@ export const ENGINES = {
       installed: ".local/bin/claude",
       // `claude --help` (2.1.325): "update|upgrade  Check for updates and install if available".
       update: ["update"],
-      triedWith: "2.1.319",
+      triedWith: "2.1.336",
       get: { by: "installer", url: "https://claude.ai/install.sh" },
       // Its `claude install` puts `claude.exe` at the same place.
       windows: { installer: "https://claude.ai/install.ps1" },
@@ -184,7 +184,7 @@ export const ENGINES = {
       installed: ".local/bin/codex",
       // `codex --help` (0.169.0): "update  Update Codex to the latest version".
       update: ["update"],
-      triedWith: "0.167.0",
+      triedWith: "0.174.0",
       get: { by: "installer", url: "https://chatgpt.com/codex/install.sh" },
       // Its `$defaultVisibleBinDir`: `$env:LOCALAPPDATA\Programs\OpenAI\Codex\bin`.
       windows: {

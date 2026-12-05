@@ -86,7 +86,7 @@ SOFTWARE.
 
 ## T3 Code
 
-The Settings rows and folds, the message box, the agent picker and Claude's and Codex's icons (each mark is its owner's, used to name it), the chat timeline's layout and its rail of messages, turn folds, work rows, message folding and visibility choices, a streaming code block's lines drawn one by one, the OpenCode driver's permission postures and subagent reports, the Pi driver's RPC connection, its tool gate and its handling of Pi's quirks are adapted from T3 Code, commit 23e3465e; Antigravity's icon, its native command fields, its model and thinking options, its sign-in's link and code checks and its usage limits' reading, and the carrier of another computer's loopback (its route, its listener's checks and its session's proxy rules) from its commit 5793cadee; the server's file validators and compression rules from its commit 031dd1a8; the reading of Antigravity's records of its subagents from its commit a05a8518f; the reading of Antigravity's native session database error steps and quota reset times (`src/agent/drivers/antigravity-outcome.ts`) from its commit df2cbe396.
+The Settings rows and folds, the message box, the agent picker and Claude's and Codex's icons (each mark is its owner's, used to name it), the chat timeline's layout and its rail of messages, turn folds, work rows, message folding and visibility choices, a streaming code block's lines drawn one by one, the OpenCode driver's permission postures and subagent reports, the Pi driver's RPC connection, its tool gate and its handling of Pi's quirks are adapted from T3 Code, commit 23e3465e; Antigravity's icon, its native command fields, its model and thinking options and its sign-in's link and code checks, and the carrier of another computer's loopback (its route, its listener's checks and its session's proxy rules) from its commit 5793cadee; the reading of Antigravity's usage limits from `agy usage` (`src/agent/drivers/antigravity-limits.ts`) from its commit 2674f6dca; the server's file validators and compression rules from its commit 031dd1a8; the reading of Antigravity's records of its subagents from its commit a05a8518f; the reading of Antigravity's native session database error steps and quota reset times (`src/agent/drivers/antigravity-outcome.ts`) from its commit df2cbe396.
 
 OpenCode's and Pi's icons are as the public ACP agent registry publishes them (OpenCode and Pi are MIT); each mark is its owner's, used to name it.
 
@@ -144,34 +144,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @napi-rs/keyring
-
-On Linux, Usage reads Antigravity's sign-in from the system keyring with `@napi-rs/keyring` 1.3.0 (https://github.com/Brooooooklyn/keyring-node), a dependency used as it is (`src/agent/drivers/antigravity-limits.ts`).
-
-```
-MIT License
-
-Copyright (c) 2020 N-API for Rust
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ## Fonts and KaTeX's stylesheet
 
 The page's fonts are kept in `src/renderer/assets/fonts/` and copied into `dist/renderer/assets/fonts/`, each with its SIL Open Font License 1.1 text and copyright beside it (`<font>-OFL.txt`), which travel with it. KaTeX's stylesheet and fonts, which the build copies into `dist/renderer/assets/katex/`, are KaTeX's (MIT), whose licence `dist/THIRD-PARTY-NOTICES.txt` carries.
@@ -186,7 +158,6 @@ Each platform's companion package holds the compiled program of the package that
 | --- | --- | --- |
 | `@esbuild/<platform>` 0.28.2 | MIT | `node_modules/esbuild/LICENSE.md`, esbuild's (https://github.com/evanw/esbuild, whose `npm/@esbuild/<platform>` folders are these packages) |
 | `@koromix/koffi-<platform>` 3.3.7 | MIT | `node_modules/koffi/LICENSE.txt`, Koffi's (https://github.com/Koromix/koffi) |
-| `@napi-rs/keyring-<platform>` 1.3.0 | MIT | `node_modules/@napi-rs/keyring/LICENSE`, the keyring's (https://github.com/Brooooooklyn/keyring-node), and its section above |
 | `@rolldown/binding-<platform>` 1.2.16 | MIT | `node_modules/rolldown/LICENSE` and `THIRD-PARTY-LICENSE`, Rolldown's (https://github.com/rolldown/rolldown, whose `packages/rolldown` builds the binding), installed with Vite |
 
 These take their licence text from `third-party-licences/`, which the app carries; each file's first line says where its text was taken from:

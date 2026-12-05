@@ -86,8 +86,10 @@ export function codexApps(
     const listed = page.data.find((each) => each.name === server);
     if (!listed) return { stopped: "Codex doesn't list it" };
     const status = listed.runtimeStatus;
-    if (status === undefined || status === "connected") return "started";
-    if (status === null || status === "starting" || status === "notStarted") return "starting";
+    // `notStarted` is a server Codex starts on its first use (0.172's lazy
+    // stdio startup, on by default): a read starts it and waits for it.
+    if (status === undefined || status === "connected" || status === "notStarted") return "started";
+    if (status === null || status === "starting") return "starting";
     return { stopped: status };
   });
   const starts = (changed: () => void) => {
