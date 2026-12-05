@@ -2,7 +2,7 @@
   "id": "example-tools",
   "title": "Outbox",
   "version": "0.1.0",
-  "kit": "2026.12.05.17",
+  "kit": "2026.12.05.18",
   "description": "Sends the messages an agent writes, each once you confirm it, and shows each in the conversation.",
   "permissions": [
     {

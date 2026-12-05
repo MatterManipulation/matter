@@ -2,7 +2,7 @@
   "id": "example-watch",
   "title": "Watch",
   "version": "0.1.0",
-  "kit": "2026.12.05.17",
+  "kit": "2026.12.05.18",
   "description": "Checks one thing every minute, keeps the latest checks, and tells you when it changes.",
   "window": {
     "width": 560,

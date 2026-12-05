@@ -1,6 +1,7 @@
 // A call's input as Matter's own card shows it to the person, before any of
-// the quark's code has run: each value by its path, each step of it named by
-// the `title` its tool's schema gives it, a value named `path` first, and
+// the quark's code has run: each value by its path of keys, the `title` its
+// tool's schema gives it beside that as a quark's words, a value named `path`
+// first, and
 // every value its tool's schema may mark `writeOnly` (a password, a token)
 // masked. The schema is read as JSON Schema, references resolved within it
 // and every branch of a union looked in; where Matter can't tell what
@@ -22,6 +23,9 @@ export interface ShownField {
   /** A value whose key is `path`, as a file's: listed first, and the card
    * shows it whole. */
   readonly path?: true;
+  /** The title the quark's schema gives the value, shown beside its `name`,
+   * never in its place (`titleOf`). */
+  readonly title?: string;
 }
 
 /** The key whose value the card shows first and whole: where a file goes or
@@ -123,12 +127,19 @@ const said = (value: JsonValue) => {
   return points.length > LONGEST_VALUE ? `${points.slice(0, LONGEST_VALUE - 1).join("")}…` : text;
 };
 
-/** The longest title a value is named by: a label, which never crowds the
- * value it names out of the card. */
-const LONGEST_NAME = 80;
+/** The longest title shown beside a value's name: a label, which never
+ * crowds the value it names out of the card. */
+const LONGEST_TITLE = 80;
+
+/** What a title shown on the card may not hold: control and format
+ * characters (bidi controls among them), line and paragraph separators, and
+ * every space but the plain one, any of which could make it read as another
+ * field or move what is beside it. */
+const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u;
 
 /** The one title the schemas at a place give it, if they agree on one that
- * is a label: one line, at most `LONGEST_NAME` characters. */
+ * is plain text of at most `LONGEST_TITLE` characters; otherwise none. It is
+ * the quark's words, so the card shows it only beside the value's own key. */
 function titleOf(schemas: readonly Schema[]): string | undefined {
   const titles = new Set(
     schemas.flatMap((each) => (typeof each.title === "string" ? [each.title.trim()] : [])),
@@ -136,8 +147,8 @@ function titleOf(schemas: readonly Schema[]): string | undefined {
   const [title] = titles;
   return titles.size === 1 &&
     title &&
-    !/[\r\n]/.test(title) &&
-    Array.from(title).length <= LONGEST_NAME
+    !UNSHOWN.test(title) &&
+    Array.from(title).length <= LONGEST_TITLE
     ? title
     : undefined;
 }
@@ -154,12 +165,7 @@ export function shownInput(input: JsonValue | undefined, schema: unknown): Shown
   ) => {
     if (fields.length >= MOST_FIELDS) return;
     const schemas = applying === "unknown" ? "unknown" : expanded(schema, applying);
-    const own =
-      step === undefined
-        ? ""
-        : "index" in step
-          ? `${step.index + 1}`
-          : (schemas !== "unknown" && titleOf(schemas)) || step.key;
+    const own = step === undefined ? "" : "index" in step ? `${step.index + 1}` : step.key;
     const name = parent && own ? `${parent}.${own}` : own;
     // A value Matter can't place, or one any schema marks, is masked whole.
     if (schemas === "unknown" || schemas.some((each) => each.writeOnly === true)) {
@@ -177,7 +183,13 @@ export function shownInput(input: JsonValue | undefined, schema: unknown): Shown
       return;
     }
     const path = step !== undefined && "key" in step && step.key === PATH_KEY;
-    fields.push({ name, value: said(value), ...(path ? { path: true as const } : {}) });
+    const title = titleOf(schemas);
+    fields.push({
+      name,
+      value: said(value),
+      ...(path ? { path: true as const } : {}),
+      ...(title ? { title } : {}),
+    });
   };
   if (input === undefined) return fields;
   walk(input, [schema], "", undefined);

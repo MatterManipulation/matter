@@ -295,7 +295,7 @@ describe("an agent builds a quark", () => {
     expect([...w.seen]).toEqual(["ready"]);
   });
 
-  test("a package built the same from another source starts nothing again: its source is the new one, and the agent hears that alone changed", async () => {
+  test("a package built the same from another source starts nothing again: its source is the new one, and the agent hears that, and that its allowed actions are off again", async () => {
     const w = await workbench(undefined, { keptBuilds: true });
     const first = await watcher(w.home, "moved-watch");
     expect(await w.call("matter_quark_install_folder", { folder: first })).toMatchObject({
@@ -320,6 +320,8 @@ describe("an agent builds a quark", () => {
     expect(again.guidance).toEqual(expect.any(String));
     expect(switched.guidance).toEqual(expect.any(String));
     expect(switched.guidance).not.toBe(again.guidance);
+    // A replacement leaves its allowed actions off: the answer says so.
+    expect(switched.guidance).toContain("allowed actions");
     expect([...w.seen]).toEqual(["ready"]);
   });
 

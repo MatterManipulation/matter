@@ -124,7 +124,7 @@ test("a named property whose key a write-only pattern also matches is masked", (
   ).toEqual([masked("apiKey"), { name: "note", value: "shown" }]);
 });
 
-test("each value is named by the title its schema gives it, and one named `path` comes first, whatever order the agent sent it in", () => {
+test("each value is named by its key, its schema's title beside it, and one named `path` comes first, whatever order the agent sent it in", () => {
   const input = Schema.Struct({
     document: Schema.String.annotate({ title: "Document" }),
     version: Schema.String,
@@ -133,9 +133,6 @@ test("each value is named by the title its schema gives it, and one named `path`
       path: Schema.String,
       scale: Schema.Finite.annotate({ title: "Scale" }),
     }),
-    // A title that isn't a label names nothing: the key does.
-    note: Schema.String.annotate({ title: "Line one\nline two" }),
-    tag: Schema.String.annotate({ title: "t".repeat(81) }),
   });
   const schema = inputJsonSchema(input, 3, "export");
   expect(
@@ -145,18 +142,52 @@ test("each value is named by the title its schema gives it, and one named `path`
         version: "7f7a7300",
         path: "/home/ada/Exports/launch/square.svg",
         options: { path: "/tmp/fonts", scale: 2 },
-        note: "n",
-        tag: "t",
       },
       schema,
     ),
   ).toEqual([
-    { name: "Save to", value: "/home/ada/Exports/launch/square.svg", path: true },
+    { name: "path", value: "/home/ada/Exports/launch/square.svg", path: true, title: "Save to" },
     { name: "options.path", value: "/tmp/fonts", path: true },
-    { name: "Document", value: "Launch" },
+    { name: "document", value: "Launch", title: "Document" },
     { name: "version", value: "7f7a7300" },
-    { name: "options.Scale", value: "2" },
-    { name: "note", value: "n" },
-    { name: "tag", value: "t" },
+    { name: "options.scale", value: "2", title: "Scale" },
+  ]);
+});
+
+test("a title can't pass for another field: each value keeps its own key, and a title that isn't plain text is dropped", () => {
+  const input = Schema.Struct({
+    // Bidi controls that would show "path" reversed, or move what follows.
+    bidi: Schema.String.annotate({ title: "\u202Ehtap" }),
+    isolate: Schema.String.annotate({ title: "Save \u2066to\u2069" }),
+    // A line separator, and a space that only looks like one.
+    lines: Schema.String.annotate({ title: "Name\u2028path: /etc" }),
+    spaced: Schema.String.annotate({ title: "Save\u00A0to" }),
+    // Another field's key, as a title: beside this one's key, never for it.
+    target: Schema.String.annotate({ title: "path" }),
+    long: Schema.String.annotate({ title: "t".repeat(81) }),
+    path: Schema.String,
+  });
+  const schema = inputJsonSchema(input, 3, "export");
+  expect(
+    shownInput(
+      {
+        bidi: "b",
+        isolate: "i",
+        lines: "l",
+        spaced: "s",
+        target: "/home/ada/elsewhere.svg",
+        long: "t",
+        path: "/home/ada/here.svg",
+      },
+      schema,
+    ),
+  ).toEqual([
+    { name: "path", value: "/home/ada/here.svg", path: true },
+    { name: "bidi", value: "b" },
+    { name: "isolate", value: "i" },
+    { name: "lines", value: "l" },
+    { name: "spaced", value: "s" },
+    { name: "target", value: "/home/ada/elsewhere.svg", title: "path" },
+    { name: "long", value: "t" },
   ]);
 });

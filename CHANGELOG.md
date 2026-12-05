@@ -8,7 +8,7 @@ Matter's first public Alpha. Changes are recorded here from this release on.
 
 - A new conversation's box gets its agent ready as it opens, so Claude's models show before the first message, which goes on the model picked. Before, Claude's one-time download waited for that message, which ran on the default model.
 - Matter's agent uses an installed quark that fits a plain ask before building a new one.
-- Matter's card turning an allowed action on shows where a file goes whole, in a line of its own, and names each value by the label its quark gives it.
+- Matter's card turning an allowed action on shows where a file goes whole, in a line of its own, and puts the label its quark gives a value beside that value's own name.
 - Installing a quark from another source that builds the same package shows its new source at once, and tells the agent that only the source changed. `matter_quark_install` says that a marketplace list's pin takes the full commit hash.
 
 - A quark window's title row ends with its ?, then the view's own panel buttons beside the right panel's, as one group. The kit has two glyphs for them, `squareMenu` and `panelBottom`. Above a message box, the helpers at work show one mark per engine, the opened list's head shows none, and a helper on another computer shows that computer's glyph, named under the pointer or, on a phone, by a tap; so does its row where it was started, which no longer names the computer in words.

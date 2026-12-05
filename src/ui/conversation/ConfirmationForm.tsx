@@ -362,8 +362,8 @@ function RequestFacts({ request }: { request: ConfirmationRequest }) {
 }
 
 /** Matter's card turning an allowed action on, as the person reads it: the
- * call in one line (its tool's title, then what it is given), a path it is
- * given whole under it, its values under Details, closed, then every tool
+ * call in one line (its tool's title, then what it is given, by key), a path
+ * it is given whole under it, its values under Details, closed, then every tool
  * the switch covers, from the installed manifest, marked where the quark
  * asks the person itself. Its title is said once it shows, for whoever hears
  * the page. */
@@ -412,7 +412,11 @@ function PermissionFacts({
       </p>
       {keyed(paths, (field) => field.name).map(({ key, item }) => (
         <p className="confirm-call-path" key={key}>
-          <span className="confirm-call-path-name">{item.name}:</span> {item.value}
+          <span className="confirm-call-path-name">
+            {item.name}
+            {item.title ? <FieldTitle title={item.title} /> : null}:
+          </span>{" "}
+          {item.value}
         </p>
       ))}
       {asks ? <p className="confirm-asks-first">{quark} still asks you first.</p> : null}
@@ -420,9 +424,12 @@ function PermissionFacts({
         open ? (
           <dl className="confirm-fields">
             {keyed(call.fields, (field) => field.name).map(
-              ({ key, item: { name, value, masked } }) => (
+              ({ key, item: { name, value, masked, title } }) => (
                 <div className="confirm-field" key={key}>
-                  <dt className="confirm-field-name">{name || "Input"}</dt>
+                  <dt className="confirm-field-name">
+                    {name || "Input"}
+                    {title ? <FieldTitle title={title} /> : null}
+                  </dt>
                   <dd className="confirm-field-value" data-masked={masked || undefined}>
                     {value}
                   </dd>
@@ -451,6 +458,12 @@ function PermissionFacts({
     </>
   );
 }
+
+/** A quark's title for a value, beside its key and never for it: quieter,
+ * in parentheses. */
+const FieldTitle = ({ title }: { title: string }) => (
+  <span className="confirm-field-title"> ({title})</span>
+);
 
 /** Keeps a held Enter or Space, repeating, from pressing what it lands on. */
 const freshPressOnly = (event: KeyboardEvent) => {
