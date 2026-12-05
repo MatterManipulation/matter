@@ -194,11 +194,12 @@ export function planOpen(
   return { ok: true, quark, target, id, place };
 }
 
-/** Where a notification or a place picked in the palette takes the person:
- * as planOpen decides, except that where no window of the quark shows its
- * place, the quark's window the person is in, or was in last, goes there
- * rather than another opening beside it. One opens only where none of the
- * quark's windows shows. */
+/** Where a notification, a place picked in the palette, or Open on a card or
+ * a held item takes the person: as planOpen decides, except that where no
+ * window of the quark shows its place (or, with no place, none is at its
+ * first view), the quark's window the person is in, or was in last, comes
+ * forward, at the place when one is named, rather than another opening
+ * beside it. One opens only where none of the quark's windows shows. */
 export function planReusing(now: WindowArea, request: OpenRequest, options: OpenOptions): OpenPlan {
   const exact = planOpen(now, request, options);
   if (!exact.ok || typeof exact.target === "string") return exact;

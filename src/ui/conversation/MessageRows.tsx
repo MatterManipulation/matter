@@ -514,6 +514,7 @@ function TaskCard({
   draw,
   opener,
   owner,
+  newest,
 }: {
   id: string;
   card: KeptCard;
@@ -521,9 +522,12 @@ function TaskCard({
   /** Its way to its quark's window, at the end of its row. */
   opener: ((card: KeptCard) => ReactNode) | undefined;
   owner: StepOwner;
+  /** The newest task's, which is open, as a call's card shows under it,
+   * until a newer one ends or the person folds it. */
+  newest: boolean;
 }) {
   const key = `task:${id}`;
-  const [open, setOpen] = useOpen(key, () => false);
+  const [open, setOpen] = useOpen(key, () => false, newest, true);
   const finding = useContext(Finding);
   return (
     <div className="conversation-tool conversation-task-card">
@@ -548,7 +552,9 @@ function TaskCard({
 /** Matter's own message to its agent: its mark, its line, and what it
  * brought, opened on request. A task that ended reads instead as one quiet
  * line on the answers' edge, whose tool and how it ended, in plain words;
- * the agent reads Matter's own. Quiet, apart from the person's words and the
+ * the agent reads Matter's own. The newest task's card starts open and its
+ * gluons show their previews, as the newest answer's do; an older one's is
+ * one line each until opened. Quiet, apart from the person's words and the
  * agent's. */
 export const MatterMessage = memo(function MatterMessage({
   id,
@@ -557,6 +563,7 @@ export const MatterMessage = memo(function MatterMessage({
   task,
   delivery,
   waiting = false,
+  newest = false,
   at,
 }: {
   id: string;
@@ -565,6 +572,8 @@ export const MatterMessage = memo(function MatterMessage({
   task?: EndedTask | undefined;
   delivery?: Delivery;
   waiting?: boolean;
+  /** The newest task that ended in the transcript. */
+  newest?: boolean;
   at?: number;
 }) {
   const host = useContext(ConversationHostContext);
@@ -584,12 +593,12 @@ export const MatterMessage = memo(function MatterMessage({
             draw={host.card}
             opener={host.cardOpener}
             owner={stepOf(servedStep(task.tool), host.quarks?.tool).owner}
+            newest={newest}
           />
         )}
-        {/* A line each, as the task's card starts closed. */}
         {task.status === "done" && task.gluons && (
           <div className="conversation-held">
-            <GluonRows gluons={task.gluons} label="Gluons" />
+            <GluonRows gluons={task.gluons} label="Gluons" previews={newest} previewOnAsk />
           </div>
         )}
         {delivery?.state === "unknown" && (

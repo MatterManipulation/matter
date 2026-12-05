@@ -219,7 +219,7 @@ function ToolCard({ call }: { call: ToolEntry }) {
         {call.ended && <p className="conversation-card-state">{call.ended}</p>}
         {call.gluons && (
           <div className="conversation-held">
-            <GluonRows gluons={call.gluons} label="Gluons" previews={latestAnswer} />
+            <GluonRows gluons={call.gluons} label="Gluons" previews={latestAnswer} previewOnAsk />
           </div>
         )}
         {/* A quark's card is drawn natively; any other server's app, framed,
@@ -279,7 +279,7 @@ export function CardRow({ row }: { row: CardRowEntry }) {
       {row.ended && <p className="conversation-card-state">{row.ended}</p>}
       {row.gluons && (
         <div className="conversation-held">
-          <GluonRows gluons={row.gluons} label="Gluons" previews={latestAnswer} />
+          <GluonRows gluons={row.gluons} label="Gluons" previews={latestAnswer} previewOnAsk />
         </div>
       )}
     </div>

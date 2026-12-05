@@ -672,3 +672,19 @@ test("a quark's call is named by its own line once known: on the approval that w
   await act(async () => button(line).click());
   expect(button("Add “Buy milk” to Groceries").textContent).toBe("Add “Buy milk” to Groceries");
 });
+
+test("a command whose details the person opened keeps its run folded as more commands arrive", async () => {
+  const command = (id: string) =>
+    call(id, `Count lines in ${id}.txt`, "completed", {
+      toolKind: "execute",
+      input: `wc -l ${id}.txt`,
+      output: "3",
+    });
+  await show([asked, command("c1")], working);
+  await act(async () => button("Count lines in c1.txt").click());
+  expect(button("Count lines in c1.txt").getAttribute("aria-expanded")).toBe("true");
+  await show([asked, command("c1"), command("c2"), command("c3")], working);
+  // The opened one stays itself; the two after it are one counted line, folded.
+  expect(button("Count lines in c1.txt").getAttribute("aria-expanded")).toBe("true");
+  expect(button("Ran 2 commands").getAttribute("aria-expanded")).toBe("false");
+});
