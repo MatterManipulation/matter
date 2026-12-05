@@ -361,11 +361,11 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
         expect([at, words.quark]).toEqual([at, head.short]);
         if (head.short) expect([at, words.whole]).toEqual([at, true]);
         if (head.short) {
-          // On the page's middle, with nothing of it empty.
-          expect([at, Math.abs((pill.left + pill.right) / 2 - head.width / 2) <= 1]).toEqual([
-            at,
-            true,
-          ]);
+          // On the page's middle where it fits there clear of the mark, else
+          // just past the mark, with nothing of it empty.
+          const centred = Math.abs((pill.left + pill.right) / 2 - head.width / 2) <= 1;
+          const pastMark = pill.left - Math.max(mark, sign?.right ?? 0) <= 11;
+          expect([at, centred || pastMark]).toEqual([at, true]);
         } else if (head.width < 800) {
           expect([at, pill.right]).toEqual([at, head.width - 8]);
           expect([at, words.shown >= 60]).toEqual([at, true]);

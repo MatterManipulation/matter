@@ -10,6 +10,9 @@ export interface GluonRowsProps {
   label: string;
   /** Each card shows its owner's preview under its head; without it, one line each. */
   previews?: boolean;
+  /** Without `previews`, each card's chevron shows its preview at a press,
+   * as an older answer's cards do. */
+  previewOnAsk?: boolean;
 }
 
 /**
@@ -19,7 +22,12 @@ export interface GluonRowsProps {
  * asks its owners only about what the person sees, and keep what they last
  * showed meanwhile.
  */
-export function GluonRows({ gluons, label, previews = false }: GluonRowsProps) {
+export function GluonRows({
+  gluons,
+  label,
+  previews = false,
+  previewOnAsk = false,
+}: GluonRowsProps) {
   const host = useContext(GluonHostContext);
   const [list, setList] = useState<HTMLUListElement | null>(null);
   const showings = useGluonShowings(gluons, useOnScreen(list));
@@ -42,6 +50,7 @@ export function GluonRows({ gluons, label, previews = false }: GluonRowsProps) {
             gluon={gluon}
             showing={showings.get(key) ?? { state: "opening" }}
             preview={previews}
+            previewOnAsk={previewOnAsk}
           />
         );
       })}

@@ -598,7 +598,7 @@ export const MatterMessage = memo(function MatterMessage({
         )}
         {task.status === "done" && task.gluons && (
           <div className="conversation-held">
-            <GluonRows gluons={task.gluons} label="Gluons" previews={newest} />
+            <GluonRows gluons={task.gluons} label="Gluons" previews={newest} previewOnAsk />
           </div>
         )}
         {delivery?.state === "unknown" && (

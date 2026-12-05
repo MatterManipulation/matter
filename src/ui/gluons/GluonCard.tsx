@@ -14,8 +14,9 @@ import type { GluonShowing } from "./showing.ts";
  * its owner's words now, and two quiet ways, beside the conversation and
  * into its quark. A press on the head opens it beside. Under the head, when
  * `preview`, the owner says what the name doesn't (`framed`); an owner with
- * nothing more to say leaves the card one line. Without it, as further back
- * in a conversation, a chevron shows the preview on request. While the item
+ * nothing more to say leaves the card one line. Without it, where
+ * `previewOnAsk` (an older answer's cards), a chevron shows the preview on
+ * request. While the item
  * is beside the conversation its preview stays folded, so nothing is drawn
  * twice.
  */
@@ -23,10 +24,12 @@ export function GluonCard({
   gluon,
   showing: heard,
   preview,
+  previewOnAsk = false,
 }: {
   gluon: GluonRef;
   showing: GluonShowing;
   preview: boolean;
+  previewOnAsk?: boolean;
 }) {
   const host = useContext(GluonHostContext);
   const beside = useContext(BesideContext);
@@ -62,7 +65,7 @@ export function GluonCard({
           <span className="matter-gluon-status">{status}</span>
         </button>
         <span className="matter-gluon-ways">
-          {drawable && !preview && !besideNow && (
+          {drawable && previewOnAsk && !preview && !besideNow && (
             <Tooltip label={asked ? "Hide preview" : "Show preview"}>
               <Button
                 size="xs"
