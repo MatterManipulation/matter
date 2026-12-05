@@ -412,11 +412,7 @@ function PermissionFacts({
       </p>
       {keyed(paths, (field) => field.name).map(({ key, item }) => (
         <p className="confirm-call-path" key={key}>
-          <span className="confirm-call-path-name">
-            {item.name}
-            {item.title ? <FieldTitle title={item.title} /> : null}:
-          </span>{" "}
-          {item.value}
+          <span className="confirm-call-path-name">{item.name}:</span> {item.value}
         </p>
       ))}
       {asks ? <p className="confirm-asks-first">{quark} still asks you first.</p> : null}
@@ -424,12 +420,9 @@ function PermissionFacts({
         open ? (
           <dl className="confirm-fields">
             {keyed(call.fields, (field) => field.name).map(
-              ({ key, item: { name, value, masked, title } }) => (
+              ({ key, item: { name, value, masked } }) => (
                 <div className="confirm-field" key={key}>
-                  <dt className="confirm-field-name">
-                    {name || "Input"}
-                    {title ? <FieldTitle title={title} /> : null}
-                  </dt>
+                  <dt className="confirm-field-name">{name || "Input"}</dt>
                   <dd className="confirm-field-value" data-masked={masked || undefined}>
                     {value}
                   </dd>
@@ -458,12 +451,6 @@ function PermissionFacts({
     </>
   );
 }
-
-/** A quark's title for a value, beside its key and never for it: quieter,
- * in parentheses. */
-const FieldTitle = ({ title }: { title: string }) => (
-  <span className="confirm-field-title"> ({title})</span>
-);
 
 /** Keeps a held Enter or Space, repeating, from pressing what it lands on. */
 const freshPressOnly = (event: KeyboardEvent) => {

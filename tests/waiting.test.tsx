@@ -1466,8 +1466,8 @@ test("Matter's card shows a path its call is given whole, in a line of its own, 
           title: "Export a document",
           // Where it goes first, as Matter lists it, whatever order the agent sent.
           fields: [
-            { name: "path", value: path, path: true, title: "Save to" },
-            { name: "document", value: "Launch", title: "Document" },
+            { name: "path", value: path, path: true },
+            { name: "document", value: "Launch" },
             { name: "version", value: "7f7a7300" },
           ],
         },
@@ -1476,14 +1476,13 @@ test("Matter's card shows a path its call is given whole, in a line of its own, 
   ]);
   await armed();
   const said = [...(dialog()?.querySelectorAll("*") ?? [])].map((each) => each.textContent);
-  // The call's one line by keys, the path left out of it, and the path whole,
-  // by its key with the quark's title beside it.
+  // The call's one line by keys, the path left out of it, and the path whole.
   expect(said).toContain("Export a document · document: Launch · version: 7f7a7300");
-  expect(said).toContain(`path (Save to): ${path}`);
-  // Under Details too, each value by its key, a title beside it.
+  expect(said).toContain(`path: ${path}`);
+  // Under Details too, each value by its key.
   await press(buttonIn(dialog(), "Details "));
   const named = [...(dialog()?.querySelectorAll("dt") ?? [])].map((each) => each.textContent);
-  expect(named).toEqual(["path (Save to)", "document (Document)", "version"]);
+  expect(named).toEqual(["path", "document", "version"]);
 });
 
 test("on Matter's card turning an action on, focus starts on Keep off, Enter and Space answer whichever answer has it, and a held key never does", async () => {
