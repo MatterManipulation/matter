@@ -130,7 +130,7 @@ it("the guide's agents topic stays within its budget", () => {
 it("the guide's design topic stays within its budget", () => {
   const design = quarkGuide({ home: "/home" }).read("design");
   console.info("Design guide bytes", bytes(design));
-  // 2,857 (2026-12-05): what a person meets in a quark's window, from the
+  // 2,832 (2026-12-05): what a person meets in a quark's window, from the
   // lessons of building quarks: the ten-second test, one layout, no intro.
   expect(bytes(design)).toBeLessThanOrEqual(3_000);
 });
