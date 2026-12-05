@@ -20,6 +20,7 @@ import {
   keysFile,
   keysWith,
   marketplaceKeysRefusal,
+  notNewerThanLive,
   outsideRepository,
   packagingKeys,
   refuseProduction,
@@ -346,4 +347,19 @@ test("cleaning the bucket keeps the release each latest.json names and the one b
 test("a Matter with no marketplace key set isn't released", () => {
   expect(marketplaceKeysRefusal(new Map())).toContain("sets no marketplace key");
   expect(marketplaceKeysRefusal(new Map([["marketplace-1", "k"]]))).toBeUndefined();
+});
+
+test("a release goes out only over older ones: the same version or a newer one live stops it", () => {
+  const live = [
+    { platform: "linux-x64", version: "2026.12.05.14" },
+    { platform: "darwin-arm64", version: undefined },
+  ] as const;
+  expect(notNewerThanLive("2026.12.05.15", live)).toBeUndefined();
+  expect(notNewerThanLive("2026.12.05.14", live)).toMatch(
+    /linux-x64's latest.json names 2026.12.05.14 already/,
+  );
+  expect(notNewerThanLive("2026.12.05.13", live)).toMatch(
+    /linux-x64's latest.json names 2026.12.05.14, newer than 2026.12.05.13/,
+  );
+  expect(notNewerThanLive("2026.12.05.13", [])).toBeUndefined();
 });
