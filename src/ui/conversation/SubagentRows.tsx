@@ -3,10 +3,12 @@
 import { type HTMLAttributes, type ReactElement, useContext, useState } from "react";
 import { clockText } from "../../sdk/clock.ts";
 import { AgentIcon } from "../AgentIcon.tsx";
+import { ComputerGlyph, ComputerMark } from "../ComputerMark.tsx";
 import { HoverBubble } from "../hover-bubble.tsx";
 import { Icon } from "../icons.tsx";
 import { useClockStyle } from "../relative-time.ts";
 import { Tooltip, tooltipPlace } from "../Tooltip.tsx";
+import { useCompact } from "../use-compact.ts";
 import { usePersonAct } from "./controls.ts";
 import type { ToolPart } from "./flow-types.ts";
 import { AnswerOwner, ConversationHostContext } from "./host.ts";
@@ -15,7 +17,6 @@ import type { PersonWait } from "./requests.ts";
 import { useRunsLine } from "./runs-line.ts";
 import {
   cardWords,
-  computerOf,
   ENDED_WORDS,
   isSubagentAtWork,
   opensItsWork,
@@ -76,7 +77,8 @@ export function SubagentTook({ call, short }: { call: ToolEntry; short?: boolean
 }
 
 /** How long a subagent ran, with the state a person acts on first: none
- * while it runs or once it is done, "Stopping", "Failed" or "Stopped". */
+ * while it runs or once it is done, "Stopping", "Failed" or "Stopped". Its
+ * computer, when another, is its row's glyph (`SubagentMachine`). */
 function SubagentTime({
   call,
   state,
@@ -86,15 +88,44 @@ function SubagentTime({
   state: ReturnType<typeof subagentState> | "Stopping";
   short?: boolean | undefined;
 }) {
-  const said = [state === "Running" || state === "Done" ? "" : state, computerOf(call)]
-    .filter(Boolean)
-    .join(" · ");
+  const said = state === "Running" || state === "Done" ? "" : state;
   const ended = !isSubagentAtWork(call) && call.subagent?.endedAt === undefined;
   return (
     <>
       {said && (ended ? said : `${said} · `)}
       <SubagentTook call={call} short={short} />
     </>
+  );
+}
+
+/** The computer a row's helper works on, when that is another, as its
+ * kind's glyph before its time: under the pointer its tooltip names it, as
+ * its accessible name does. A compact page has no pointer to rest, so a tap
+ * shows its name in the row's words (`shown`) and another hides it. */
+function SubagentMachine({
+  name,
+  computer,
+  shown,
+  onToggle,
+}: {
+  name: string;
+  computer: string;
+  shown: boolean;
+  onToggle(): void;
+}) {
+  const compact = useCompact();
+  const icon = useContext(ConversationHostContext)?.computerIcon?.(computer) ?? "desktop";
+  if (!compact) return <ComputerMark computer={{ name, icon }} />;
+  return (
+    <button
+      type="button"
+      className="conversation-subagent-machine"
+      aria-label={name}
+      aria-pressed={shown}
+      onClick={onToggle}
+    >
+      <ComputerGlyph icon={icon} />
+    </button>
   );
 }
 
@@ -148,8 +179,9 @@ function SubagentCard({
  * failure's sentence, as its part carries it from `rowsOf`) and how long it
  * ran. The row opens its conversation; its separate × stops exactly this call,
  * and a refusal stays on the row. `dense`, in the list over the box: one line,
- * its card under the pointer or the keyboard (`SubagentCard`), and its Stop in
- * a room the row keeps, seen there too, so nothing moves. `end`, where its
+ * its card under the pointer or the keyboard (`SubagentCard`), and its Stop
+ * in a room the row keeps, seen there too, so nothing moves. Wherever it is,
+ * another computer is its glyph before its time (`SubagentMachine`). `end`, where its
  * starter was told how its work ended: that state, line and clock time, as
  * they were then, with no Stop. */
 export function SubagentRow({
@@ -176,6 +208,10 @@ export function SubagentRow({
   const act = usePersonAct();
   const [going, setGoing] = useState(false);
   const [problem, setProblem] = useState<string>();
+  // Another computer is its glyph, never its name in words: named on a tap on a compact page.
+  const helper = call.subagent?.helper;
+  const machine = !end && typeof helper === "object" ? helper.on : undefined;
+  const [machineShown, setMachineShown] = useState(false);
   const status = outcomeOf(call);
   const running = !end && isSubagentAtWork(call);
   const tone = end
@@ -205,11 +241,35 @@ export function SubagentRow({
     setProblem(result.problem.message);
     setGoing(false);
   };
+  const machineName = machine && machineShown && (
+    <span className="conversation-subagent-machine-name">{machine.name}</span>
+  );
+  const time = (
+    <span className="conversation-subagent-state" data-tone={tone}>
+      {end ? (
+        <>
+          {ended}
+          <time dateTime={new Date(end.at).toISOString()}>{when}</time>
+        </>
+      ) : (
+        <SubagentTime call={call} state={state} short={short} />
+      )}
+    </span>
+  );
+  // Where it was started, the row's own name says its computer, which its
+  // glyph says only to the pointer; the list's card says it there.
+  const on = !dense && machine ? machine.name : undefined;
   const row: ReactElement<HTMLAttributes<HTMLElement> & { disabled?: boolean }> = (
     <button
       type="button"
       className="conversation-subagent-row"
-      aria-label={end ? `Open ${label}, ${ENDED_WORDS[end.state]} at ${when}` : `Open ${label}`}
+      aria-label={
+        end
+          ? `Open ${label}, ${ENDED_WORDS[end.state]} at ${when}`
+          : on
+            ? `Open ${label}, on ${on}`
+            : `Open ${label}`
+      }
       aria-pressed={openedSubagent === call.id}
       disabled={!openSubagent}
       onClick={() => openSubagent?.(call.id)}
@@ -217,27 +277,17 @@ export function SubagentRow({
       <SubagentIcon call={call} {...(end ? { ended: end.state } : {})} />
       <span className="conversation-subagent-words" data-whole={whole ? "" : undefined}>
         <span className="conversation-subagent-name">{label}</span>
-        {preview && (
+        {(preview || machineName) && (
           <span
             className="conversation-subagent-say"
             data-tone={tone}
             title={dense ? undefined : preview}
           >
             {preview}
+            {machineName}
           </span>
         )}
       </span>
-      <span className="conversation-subagent-state" data-tone={tone}>
-        {end ? (
-          <>
-            {ended}
-            <time dateTime={new Date(end.at).toISOString()}>{when}</time>
-          </>
-        ) : (
-          <SubagentTime call={call} state={state} short={short} />
-        )}
-      </span>
-      {!dense && openSubagent && <Chevron direction="right" />}
     </button>
   );
   const stopButton = running && owner && (
@@ -263,21 +313,37 @@ export function SubagentRow({
       data-now={dense && (running || waiting !== undefined) ? "" : undefined}
     >
       <div className="conversation-subagent-line">
-        {dense ? (
-          <HoverBubble
-            side="top"
-            delay={200}
-            place={tooltipPlace}
-            className="matter-tooltip conversation-subagent-card"
-            measure={`${label}\n${state}`}
-            describes
-            content={<SubagentCard call={call} label={label} waiting={waiting} />}
-          >
-            {row}
-          </HoverBubble>
-        ) : (
-          <Tooltip label={label}>{row}</Tooltip>
-        )}
+        {/* The row's press reaches under its time and chevron, which stand
+            beside it with its machine: that is its own, naming the computer. */}
+        <div className="conversation-subagent-press">
+          {dense ? (
+            <HoverBubble
+              side="top"
+              delay={200}
+              place={tooltipPlace}
+              className="matter-tooltip conversation-subagent-card"
+              measure={`${label}\n${state}`}
+              describes
+              content={<SubagentCard call={call} label={label} waiting={waiting} />}
+            >
+              {row}
+            </HoverBubble>
+          ) : (
+            <Tooltip label={on ? `${label} · ${on}` : label}>{row}</Tooltip>
+          )}
+          <span className="conversation-subagent-at">
+            {machine && (
+              <SubagentMachine
+                name={machine.name}
+                computer={machine.id}
+                shown={machineShown}
+                onToggle={() => setMachineShown((shown) => !shown)}
+              />
+            )}
+            {time}
+            {!dense && openSubagent && <Chevron direction="right" />}
+          </span>
+        </div>
         {dense ? <span className="conversation-subagent-stop-room">{stopButton}</span> : stopButton}
       </div>
       {problem && (

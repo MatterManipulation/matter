@@ -67,7 +67,7 @@ async function main() {
     move(640, 400);
     // A title that changes changes its own tab's width alone.
     const change = (changes: object) => run(`window.changeWindow(${JSON.stringify(changes)})`);
-    await change({ place: "Terminal at the riverside" });
+    await change({ place: "Terminal by the river" });
     const renamed = await read();
     // Recording starts in the window in front, ends, and is left for another tab.
     await run("window.drawTabs(590, false, 0)");

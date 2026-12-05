@@ -1,9 +1,11 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import type { WindowId } from "./window-area.ts";
 
-/** How many controls a window's head holds before its title and after it. */
+/** How many controls a window's head holds before its title and after it,
+ * and whether it has the quark's ?, which keeps a wider gap after it. */
 interface HeadControls {
   readonly before: number;
+  readonly about: number;
   readonly after: number;
 }
 
@@ -26,18 +28,19 @@ const most = (tabs: readonly WindowId[], side: keyof HeadControls) =>
 export function useHeadRoom(
   id: WindowId,
   tabs: readonly WindowId[],
-  { before, after }: HeadControls,
+  { before, about, after }: HeadControls,
 ): HeadControls {
   useLayoutEffect(() => {
-    heads.set(id, { before, after });
+    heads.set(id, { before, about, after });
     tell();
     return () => {
       heads.delete(id);
       tell();
     };
-  }, [id, before, after]);
+  }, [id, before, about, after]);
   return {
     before: useSyncExternalStore(watch, () => most(tabs, "before")),
+    about: useSyncExternalStore(watch, () => most(tabs, "about")),
     after: useSyncExternalStore(watch, () => most(tabs, "after")),
   };
 }

@@ -595,9 +595,12 @@ export function WindowFrame({
   // What the head holds before its title and after it. Back keeps its place
   // while its window could have it, so it moves no tab as it comes and goes.
   const before = Number(sidebar.present) + Number(back !== undefined);
-  const after = actions.length + Number(onAbout !== undefined) + Number(endPanel.present);
+  // The quark's ?, apart from the controls after it (`floating-window-about`).
+  const about = Number(onAbout !== undefined && !mini);
+  const after = actions.length + Number(endPanel.present);
   const room = useHeadRoom(id, tabs, {
     before: before + Number(mayGoBack && back === undefined),
+    about,
     after,
   });
   const zoomVerb = zoomed ? "Restore" : "Focus";
@@ -793,6 +796,7 @@ export function WindowFrame({
     <>
       {grouped && emptyControls(room.before - before, "floating-window-back")}
       {titles}
+      {grouped && emptyControls(room.about - about, "floating-window-about")}
       {grouped && emptyControls(room.after - after)}
       {grouped && recordingMark ? (
         <div className="floating-window-recording-over">
@@ -802,15 +806,17 @@ export function WindowFrame({
         recordingMark
       )}
       {groupedAway}
-      {actions.map(actionButton)}
+      {/* The quark's ?, then its view's acts and the right panel's toggle,
+          one group of the page's panels beside the window's own buttons. */}
       {onAbout && !mini && (
         <IconButton
           icon="help"
-          className="floating-window-control"
+          className="floating-window-control floating-window-about"
           label="About this quark"
           onClick={onAbout}
         />
       )}
+      {actions.map(actionButton)}
       {endPanelToggle}
       {!buttonsFirst && (
         <>

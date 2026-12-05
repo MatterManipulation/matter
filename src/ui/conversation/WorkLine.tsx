@@ -6,8 +6,7 @@ import { Chevron, Elapsed } from "./marks.tsx";
 import { SubagentIcon } from "./SubagentRows.tsx";
 import { endedAs, isSubagentAtWork, workWords } from "./subagent-reading.ts";
 
-/** The most subagents marked one by one: past it, those at work are one mark
- * per engine with its count. */
+/** The most failures unseen marked one by one. */
 const MARKS_MOST = 5;
 /** How long one that finished while others work stays on the line. */
 const FINISHED_MS = 3_000;
@@ -58,14 +57,21 @@ export function useJustFinished(
 }
 
 const engineOf = ({ call }: ToolPart) => call.subagent?.runs?.engine;
-const sameEngine = (a: ToolPart) => (b: ToolPart) => engineOf(a) === engineOf(b);
+
+/** The first at work of each engine among them, in their order. */
+const firstOfEachEngine = (atWork: readonly ToolPart[]): readonly ToolPart[] =>
+  atWork.filter(
+    (part, index) => atWork.findIndex((each) => engineOf(each) === engineOf(part)) === index,
+  );
 
 /** The subagents of now on one line, with the background commands, all of it
- * the press that opens or folds their list: a mark each, the ones that wait
- * for the person first, then what failed unseen and what just finished, the
- * commands last; what the person acts on first, or how many work, or the one
- * alone at work by name (`named`); and, folded, the longest current work's
- * time, counting on. Open, it is the list's head. */
+ * the press that opens or folds their list: folded, a mark each for the ones
+ * that wait for the person, first, then what failed unseen and what just
+ * finished, then one mark for each engine at work and one for the commands,
+ * so an engine's helpers at work never mark it twice; what the person acts
+ * on first, or how many work, or the one alone at work by name (`named`);
+ * and the longest current work's time, counting on. Open, it is the list's head, its words
+ * and chevron alone: each row under it has its own mark. */
 export function WorkLine({
   ref,
   waiting,
@@ -98,7 +104,6 @@ export function WorkLine({
     finished && nameOf(finished),
     working,
   );
-  const grouped = working > MARKS_MOST;
   const each = [...waiting, ...failed.slice(0, MARKS_MOST), ...(finished ? [finished] : [])];
   const since = [
     ...[...waiting, ...atWork].flatMap(({ call }) =>
@@ -117,35 +122,15 @@ export function WorkLine({
       onClick={onToggle}
     >
       {open && compact && <span className="conversation-now-handle" aria-hidden="true" />}
-      <span className="conversation-now-marks" aria-hidden="true">
-        {(grouped ? each : [...each, ...atWork]).map((part) => (
-          <SubagentIcon key={part.key} call={part.call} />
-        ))}
-        {grouped &&
-          atWork
-            .filter((part, index) => atWork.findIndex(sameEngine(part)) === index)
-            .map((first) => (
-              <span key={first.key} className="conversation-now-engine">
-                <SubagentIcon call={first.call} />
-                <span className="conversation-now-tally">
-                  {atWork.filter(sameEngine(first)).length}
-                </span>
-              </span>
-            ))}
-        {grouped && commands.length > 0 ? (
-          <span className="conversation-now-engine">
-            <CommandIcon />
-            <span className="conversation-now-tally">{commands.length}</span>
-          </span>
-        ) : (
-          commands.map((command) => <CommandIcon key={command.call} />)
-        )}
-      </span>
-      <span
-        className="conversation-now-words"
-        // The counts beside the marks say how many work.
-        data-said={grouped && each.length === 0 ? "" : undefined}
-      >
+      {!open && (
+        <span className="conversation-now-marks" aria-hidden="true">
+          {[...each, ...firstOfEachEngine(atWork)].map((part) => (
+            <SubagentIcon key={part.key} call={part.call} />
+          ))}
+          {commands.length > 0 && <CommandIcon />}
+        </span>
+      )}
+      <span className="conversation-now-words">
         {named ? (
           <>
             <span>Running · </span>

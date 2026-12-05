@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import { AgentConversationView } from "../src/ui/conversation/AgentConversationView.tsx";
-import { ConversationHostContext } from "../src/ui/conversation/host.ts";
+import { type ConversationHost, ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { EMPTY_DRAFT } from "../src/ui/conversation/message-draft.ts";
 import type { ConversationRequest } from "../src/ui/conversation/types.ts";
 import { WindowFrameContext } from "../src/ui/frame.tsx";
@@ -72,14 +72,19 @@ const approval = (on: string): ConversationRequest => ({
 
 async function show(
   entries: AgentEntry[],
-  more: { asks?: string; running?: boolean; compact?: boolean } = {},
+  more: {
+    asks?: string;
+    running?: boolean;
+    compact?: boolean;
+    host?: Partial<ConversationHost>;
+  } = {},
 ) {
   await act(async () =>
     root.render(
       <WindowFrameContext.Provider
         value={more.compact ? ({ compact: true, inSight: true } as never) : null}
       >
-        <ConversationHostContext.Provider value={conversationHost({})}>
+        <ConversationHostContext.Provider value={conversationHost(more.host)}>
           <AgentConversationView
             label="Conversation"
             transcript={{
@@ -142,7 +147,8 @@ test("while subagents work the line says how many and the longest current work's
     });
     expect(line().textContent).toBe("2 at work6m");
     expect(line().getAttribute("aria-expanded")).toBe("false");
-    expect(marks()).toEqual(["running", "running"]);
+    // Both on one engine: its one mark.
+    expect(marks()).toEqual(["running"]);
     expect(list()).toBeNull();
     // Its Stop is in the list, and it isn't said to wait on them.
     expect(strip()?.textContent).not.toMatch(/Waiting|Stop/);
@@ -154,22 +160,35 @@ test("while subagents work the line says how many and the longest current work's
   expect(list()).toBeNull();
 });
 
-test("past five working, the line has one mark per engine with its count, and says how many in words for a screen reader", async () => {
+test("folded, the line has one mark for each engine at work, however many work on it, and says how many in words", async () => {
   await show([
-    ...["a", "b", "c"].map((id) => call(id, "running")),
-    ...["d", "e"].map((id) => call(id, "running", { engine: "codex" })),
+    call("a", "running", { engine: "codex" }),
+    call("b", "running", { engine: "codex" }),
   ]);
-  expect(marks()).toHaveLength(5);
+  expect(marks()).toEqual(["running"]);
+  expect(line().textContent).toBe("2 at work6m");
   await show([
     ...["a", "b", "c"].map((id) => call(id, "running")),
     ...["d", "e"].map((id) => call(id, "running", { engine: "codex" })),
     call("f", "running", { engine: "antigravity" }),
   ]);
-  expect(marks()).toHaveLength(3);
-  expect(
-    [...line().querySelectorAll(".conversation-now-tally")].map((each) => each.textContent),
-  ).toEqual(["3", "2", "1"]);
-  expect(line().textContent).toContain("6 at work");
+  expect(marks()).toEqual(["running", "running", "running"]);
+  expect(line().textContent).toBe("6 at work6m");
+});
+
+test("open, the head is its words and chevron alone, and each row has its one mark: as many turning as work", async () => {
+  await show([
+    call("a", "running", { engine: "codex" }),
+    call("b", "running", { engine: "codex" }),
+    call("c", "running"),
+  ]);
+  expect(marks()).toHaveLength(2);
+  await press(line());
+  expect(line().getAttribute("aria-expanded")).toBe("true");
+  expect(line().textContent).toBe("3 at work");
+  expect(marks()).toEqual([]);
+  const ringed = [...(list()?.querySelectorAll('[data-state="running"]') ?? [])];
+  expect(ringed).toHaveLength(3);
 });
 
 test("one that waits for the person comes first, ringed, and the line names it", async () => {
@@ -380,4 +399,97 @@ test("folded, one subagent alone is named on the line with its time, which count
   expect(line().textContent).toBe("Running · Types6m 14s");
   await show([call("Types", "running")], { asks: "Types" });
   expect(line().textContent).toMatch(/^Types asks you/);
+});
+
+const MACBOOK = { id: "studio-id", name: "MacBook Pro M4 Max", device: "here-on-it" };
+const elsewhere = (id: string, on = MACBOOK) =>
+  call(id, "running", { helper: { helper: `${id}-there`, on } });
+/** A row in the open list as it reads, by its subagent's name: its button
+ * and the machine and time beside it. */
+const rowOf = (name: string) =>
+  list()?.querySelector(`button[aria-label="Open ${name}"]`)?.closest("[data-entry]");
+/** What each image in `row` is called, as a screen reader names it. */
+const images = (row: Element | null | undefined) =>
+  [...(row?.querySelectorAll('[role="img"]') ?? [])].map((each) => each.getAttribute("aria-label"));
+/** The tooltips showing, by their words. */
+const tips = () => [...document.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent);
+/** The pointer come to rest on `element`, as a mouse leaves it. */
+const rest = async (element: Element) => {
+  await act(async () => {
+    element.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+    element.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+  });
+  await act(async () => vi.advanceTimersByTime(600));
+};
+
+test("a row on another computer shows its machine before its time, named for a screen reader and under the pointer, not in words", async () => {
+  await show([elsewhere("Types"), call("Delta", "running")]);
+  await press(line());
+  const types = rowOf("Types");
+  expect(types?.textContent).toBe("TypesWorking6m");
+  // Its sign, then its machine: one image more than a row here has.
+  expect(images(types)).toEqual([`Running · ${MACBOOK.name}`, MACBOOK.name]);
+  expect(images(rowOf("Delta"))).toEqual(["Running"]);
+  const machine = types?.querySelector(`[aria-label="${MACBOOK.name}"]`);
+  if (!machine) throw new Error("No machine");
+  await rest(machine);
+  expect(tips()).toEqual([MACBOOK.name]);
+});
+
+test("on a compact page a tap on the machine shows its name beside the row's status, and another hides it", async () => {
+  await show([elsewhere("Types"), call("Delta", "running")], { compact: true });
+  await press(line());
+  const machine = () =>
+    rowOf("Types")?.querySelector<HTMLButtonElement>(`button[aria-label="${MACBOOK.name}"]`);
+  expect(machine()?.getAttribute("aria-pressed")).toBe("false");
+  expect(rowOf("Types")?.textContent).not.toContain(MACBOOK.name);
+  await press(machine());
+  expect(machine()?.getAttribute("aria-pressed")).toBe("true");
+  expect(rowOf("Types")?.textContent).toContain(MACBOOK.name);
+  await press(machine());
+  expect(rowOf("Types")?.textContent).not.toContain(MACBOOK.name);
+});
+
+/** The row where a helper was started, in the conversation, by its name. */
+const startedRow = (name: string) =>
+  container
+    .querySelector(`[role="log"] button[aria-label^="Open ${name}"]`)
+    ?.closest("[data-entry]");
+
+test("where a helper was started, its row on another computer shows the same machine before its time, never its name in words, and no stop for the keys", async () => {
+  await show([elsewhere("Types"), call("Delta", "running")]);
+  const types = startedRow("Types");
+  expect(types?.textContent).toMatch(/^TypesWorking6m/);
+  expect(types?.textContent).not.toContain(MACBOOK.name);
+  expect(images(types)).toEqual([`Running · ${MACBOOK.name}`, MACBOOK.name]);
+  expect(images(startedRow("Delta"))).toEqual(["Running"]);
+  const machine = types?.querySelector<HTMLElement>(`[aria-label="${MACBOOK.name}"]`);
+  if (!machine) throw new Error("No machine");
+  // On a computer the keys pass it by: the row's own name says the computer.
+  expect(machine.tabIndex).toBe(-1);
+  await rest(machine);
+  expect(tips()).toEqual([MACBOOK.name]);
+});
+
+test("where a helper was started, its row's own name and focus tooltip say the computer it works on", async () => {
+  await show([elsewhere("Types"), call("Delta", "running")]);
+  const open = (name: string) =>
+    startedRow(name)?.querySelector<HTMLButtonElement>(`button[aria-label^="Open ${name}"]`);
+  expect(open("Types")?.getAttribute("aria-label")).toBe(`Open Types, on ${MACBOOK.name}`);
+  expect(open("Delta")?.getAttribute("aria-label")).toBe("Open Delta");
+  await act(async () => open("Types")?.focus());
+  expect(tips()).toEqual([`Types · ${MACBOOK.name}`]);
+});
+
+test("on a compact page a tap on the machine of the row where a helper was started shows its name, and another hides it", async () => {
+  await show([elsewhere("Types"), call("Delta", "running")], { compact: true });
+  const machine = () =>
+    startedRow("Types")?.querySelector<HTMLButtonElement>(`button[aria-label="${MACBOOK.name}"]`);
+  expect(machine()?.getAttribute("aria-pressed")).toBe("false");
+  expect(startedRow("Types")?.textContent).not.toContain(MACBOOK.name);
+  await press(machine());
+  expect(machine()?.getAttribute("aria-pressed")).toBe("true");
+  expect(startedRow("Types")?.textContent).toContain(MACBOOK.name);
+  await press(machine());
+  expect(startedRow("Types")?.textContent).not.toContain(MACBOOK.name);
 });

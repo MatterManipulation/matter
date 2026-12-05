@@ -35,8 +35,9 @@ export function useWindowInSight(): boolean {
  * ("Run", then "Stop"), and the focus stays its own. */
 const placed = (list: readonly MenuRow[]) => list.map((act, at) => ({ ...act, id: `title ${at}` }));
 
-/** The view's acts, said once while it is drawn: `actions` beside the
- * window's title, and `lead`, worded and filled, where this stands. On a
+/** The view's acts, said once while it is drawn: `actions` at the title
+ * row's end, after the quark's ? and before the right panel's toggle, and
+ * `lead`, worded and filled, where this stands. On a
  * compact page they are rows of the sheet the title opens, `more` after them,
  * and nothing is drawn here: `more` is that sheet's alone, and on a computer
  * the page draws those acts itself. One for a view: where it draws several

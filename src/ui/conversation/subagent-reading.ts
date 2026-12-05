@@ -55,7 +55,7 @@ export const opensItsWork = (call: Pick<ToolEntry, "subagent">): boolean =>
 
 /** The computer a helper works on, by the name its row shows, when that
  * is another one. */
-export const computerOf = (call: Pick<ToolEntry, "subagent">): string | undefined => {
+const computerOf = (call: Pick<ToolEntry, "subagent">): string | undefined => {
   const helper = call.subagent?.helper;
   return typeof helper === "object" ? helper.on.name : undefined;
 };

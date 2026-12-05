@@ -1053,7 +1053,7 @@ A choice of one of several is `MenuField`; of two or three shown at once, `Segme
 | | On a computer, and outside Matter's window | On a compact page (a phone's) |
 | --- | --- | --- |
 | `lead`: one act, a `WindowLead` (a `MenuAction` that may say `waiting`) | A button where the element stands, in words alone, filled while it can be pressed. Why it is off, or its `detail`, is its tooltip | The first row of the sheet the title opens |
-| `actions`: one to three, each with an `icon` | Beside the title, by their glyphs, named by their tooltip, which says why one is off; where the element stands outside Matter's window | After `lead`'s |
+| `actions`: one to three, each with an `icon` | At the title row's end, by their glyphs: after the quark's ?, a little apart, and before the right panel's toggle, the page's panels as one group (`squareMenu` for a thing's details, `panelBottom` for a panel under the page). Each is named by its tooltip, which says why one is off; where the element stands outside Matter's window | After `lead`'s |
 | `more`: `MenuGroups` | Nothing: the page draws those acts itself there (`useCompact`) | The next groups. A submenu unfolds under its row, a layer of Back's own |
 
 - One `WindowActions` for a view, its page owning the list: where a window draws several, the last is shown. `lead` is one act whatever its words and `actions`' are told apart by their place, so their words may change under the focus, and `more`'s rows by `id`, else by label.
