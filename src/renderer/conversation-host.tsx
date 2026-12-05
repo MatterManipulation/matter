@@ -24,7 +24,7 @@ import { AllowedActionsList, quarkActions } from "./AllowedActions.tsx";
 import type { Device } from "./bridges.ts";
 import { onTick } from "./clock.ts";
 import { commandKey } from "./command-key.ts";
-import type { Connection } from "./connections.ts";
+import { type Connection, connectionOf } from "./connections.ts";
 import { EngineSetupHere, engineReadiness, engineSetupShows } from "./EngineSetup.tsx";
 import { firstUseReadiness } from "./first-use.ts";
 import { McpAppFrame } from "./McpAppFrame.tsx";
@@ -420,6 +420,7 @@ export function useConversationHost({
           registry.get(quarksOfAtom(computer)).find((quark) => quark.manifest.id === id)?.iconUrl,
         tool: (name) => tools.get(name),
       },
+      computerIcon: (id) => connectionOf(registry.get(connectionsAtom), id)?.computer.icon,
       tick: onTick,
       ...(device.kept ? { kept: device.kept.of(computer) } : {}),
     };

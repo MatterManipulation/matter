@@ -36,6 +36,8 @@ const ended = (id: string, name: string, state: "done" | "failed" | "stopped", a
     runs: { engine: "claude" },
     ...(state === "failed" ? { summary: "The tests failed" } : {}),
   });
+/** The computer one of them works on. */
+const FAR = "Studio workstation GB10";
 const WORKING = [
   subagent("icon", "A computer has an icon", 104, {
     summary: "Run affected suites",
@@ -52,6 +54,8 @@ const WORKING = [
   subagent("s23", "The person’s S23: why it takes so long to open a thread", 14, {
     summary: "Working",
     runs: { engine: "codex" },
+    // On another computer: its row shows that machine's glyph, named on a tap.
+    helper: { helper: "s23-there", on: { id: "studio", name: FAR, device: "here-there" } },
   }),
 ];
 const ENDED = [
@@ -194,7 +198,10 @@ const press = async (selector = LINE) => {
   if (!at) throw new Error(`Nothing at ${selector}`);
   // Hit-tested: what lies over it would take the press.
   const hit = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
-  if (!(hit instanceof HTMLElement || hit instanceof SVGElement)) throw new Error("Nothing hit");
+  if (!(hit instanceof HTMLElement || hit instanceof SVGElement))
+    throw new Error(
+      `Nothing hit at ${selector} ${JSON.stringify(at)} in ${innerWidth}x${innerHeight}`,
+    );
   hit.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   await settle();
 };
@@ -215,6 +222,18 @@ const swipe = async (selector: string, by: number) => {
   touch("touchmove", y + by);
   target.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [] }));
   await settle();
+};
+/** Whether `element` lies within `around`'s box. */
+const inside = (element: Element, around: Element | null | undefined) => {
+  const at = element.getBoundingClientRect();
+  const of = around?.getBoundingClientRect();
+  return (
+    !!of &&
+    at.left >= of.left - 1 &&
+    at.right <= of.right + 1 &&
+    at.top >= of.top - 1 &&
+    at.bottom <= of.bottom + 1
+  );
 };
 /** Whether `element`'s words show whole, where they start. */
 const whole = (element: Element | null | undefined) =>
@@ -262,7 +281,6 @@ function read() {
       ring: getComputedStyle(each).getPropertyValue("--conversation-ring"),
       turns: getComputedStyle(each, "::after").content !== "none",
     })),
-    tallies: all(".conversation-now-tally").map((each) => each.textContent),
     counts: all(".conversation-now-filter").map((each) => ({
       words: each.textContent,
       whole: whole(each),
@@ -399,6 +417,47 @@ Object.assign(window, {
     const unfolded = read();
     await press('button[aria-label="Ended subagents"]');
     const working = read();
+    // The machine of the one on another computer, tapped twice.
+    const MACHINE = `.conversation-now-list button[aria-label="${FAR}"]`;
+    const machine = () => {
+      const button = find(MACHINE);
+      const row = button?.closest(".conversation-subagent");
+      const time = row?.querySelector(".conversation-subagent-state")?.getBoundingClientRect();
+      const name = row?.querySelector<HTMLElement>(".conversation-subagent-machine-name");
+      // Hit-tested: what a finger on the time presses.
+      const onTime =
+        time && document.elementFromPoint(time.left + time.width / 2, time.top + time.height / 2);
+      return {
+        ...box(button),
+        pressed: button?.getAttribute("aria-pressed"),
+        named: row?.querySelector(".conversation-subagent-say")?.textContent?.includes(FAR),
+        // Whole within the row's words, which cut what overflows them.
+        nameWhole:
+          !!name &&
+          whole(name) &&
+          inside(name, name.closest(".conversation-subagent-say")) &&
+          inside(name, row),
+        // On a line of its own, under its status, where the words start.
+        nameUnder:
+          !!name &&
+          Math.abs(
+            name.getBoundingClientRect().left -
+              (name.closest(".conversation-subagent-say")?.getBoundingClientRect().left ?? 0),
+          ) <= 1,
+        timePresses: onTime?.closest("button")?.getAttribute("aria-label"),
+        height: box(row)?.height,
+        time: box(row?.querySelector(".conversation-subagent-state")),
+        stop: box(row?.querySelector(".conversation-subagent-stop")),
+      };
+    };
+    // Where the list is short (a phone on its side), scrolled to, as a finger would.
+    find(MACHINE)?.scrollIntoView({ block: "nearest" });
+    await settle();
+    const machines = [machine()];
+    await press(MACHINE);
+    machines.push(machine());
+    await press(MACHINE);
+    machines.push(machine());
     const swiped = [];
     for (const from of [
       ".conversation-now-line",
@@ -427,6 +486,7 @@ Object.assign(window, {
       failed,
       unfolded,
       working,
+      machines,
       swiped,
       pressed,
       done,

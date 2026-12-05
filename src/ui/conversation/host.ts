@@ -5,6 +5,7 @@ import type { AgentEngineOptions, AgentState } from "../../sdk/agent-state.ts";
 import type { AgentEngine, ToolCalls } from "../../sdk/agents.ts";
 import type { OpenedWindow, ToolCard } from "../../sdk/cards.ts";
 import type { SendKey } from "../../sdk/chat.ts";
+import type { ComputerIcon } from "../../sdk/computer-icons.ts";
 import type { ConfirmationRequest, ConfirmationResolution } from "../../sdk/confirmations.ts";
 import type { ConversationAddress, ConversationTarget } from "../../sdk/conversations.ts";
 import type { Problem } from "../../sdk/errors.ts";
@@ -265,6 +266,10 @@ export interface ConversationHost {
     senderIcon(id: string): string | undefined;
     tool: QuarkTools;
   };
+  /** The kind of a computer this page reaches, by its ID, as the person
+   * picked it or its system gives it: the glyph of a helper's row on another
+   * computer. None for one it doesn't reach, or without it: drawn as a desktop. */
+  computerIcon?(computer: string): ComputerIcon | undefined;
   /** How much of agents' work conversations show, as the person chose;
    * every step without it. */
   toolCalls?: ToolCalls;

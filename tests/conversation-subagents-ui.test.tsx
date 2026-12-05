@@ -155,6 +155,13 @@ const button = (where: Element | null | undefined, text: string) => {
   if (!found) throw new Error(`No button with ${text}`);
   return found;
 };
+/** A subagent's row as it reads, by its name: its button, and in the strip
+ * the machine and time beside it. */
+const rowOf = (where: Element | null | undefined, name: string) => {
+  const found = button(where, `Open ${name}`).closest("[data-entry]");
+  if (!found) throw new Error(`No row of ${name}`);
+  return found;
+};
 /** What a subagent's row's sign says to whoever can't see its dot. */
 const sign = (where: Element | null | undefined, name: string) =>
   button(where, `Open ${name}`).querySelector('[role="img"]')?.getAttribute("aria-label");
@@ -194,9 +201,9 @@ test("once every subagent has finished the strip stays as its one folded line, a
     ),
   ).toEqual(["Open Read missing file", "Open Count tests"]);
   // A failed row says so in words, not only by its dot.
-  expect(button(list, "Open Read missing file").textContent).toContain("Failed");
+  expect(rowOf(list, "Read missing file").textContent).toContain("Failed");
   expect(button(log(), "Open Count tests")).toBeDefined();
-  expect(button(log(), "Open Read missing file").textContent).toContain("Failed");
+  expect(rowOf(log(), "Read missing file").textContent).toContain("Failed");
 });
 
 test("a conversation that never had a subagent shows no strip", async () => {
@@ -354,7 +361,7 @@ test("the strip stays folded while one works until the person opens it, a row ea
   expect(head().getAttribute("aria-expanded")).toBe("false");
   expect(strip()?.querySelector('section[aria-label="Subagent list"]')).toBeNull();
   await toggle();
-  expect(button(strip(), "Open Survey repo").textContent).toContain("Survey repoRead lockfile");
+  expect(rowOf(strip(), "Survey repo").textContent).toContain("Survey repoRead lockfile");
   expect(strip()?.textContent).not.toContain("Survey repo: Read lockfile");
   // A second helper starting leaves the person's fold as it is.
   await show([...entries, call("b", { description: "Count tests", state: "running" })]);
@@ -390,7 +397,7 @@ test("a row's line keeps a step still in hand when a newer one has ended beside 
     step("s2", "a", "Read notes.md", "completed"),
   ]);
   await toggle();
-  expect(button(strip(), "Open Parallel helper").textContent).toContain(
+  expect(rowOf(strip(), "Parallel helper").textContent).toContain(
     "Parallel helperRunning pnpm build",
   );
 });
@@ -420,8 +427,8 @@ test("in the open strip the one that waits for the person comes first, said by i
     "Open Count tests",
     "Open Survey repo",
   ]);
-  expect(rows[0]?.textContent).not.toContain("Pending approval");
-  expect(rows[0]?.textContent).toMatch(/^Count tests.*\d+m \d+s$/);
+  expect(rowOf(list, "Count tests").textContent).not.toContain("Pending approval");
+  expect(rowOf(list, "Count tests").textContent).toMatch(/^Count tests.*\d+m \d+s$/);
   expect(sign(list, "Count tests")).toBe("Pending approval");
 });
 
@@ -499,7 +506,7 @@ test("subagents started together are a row each, with state and recorded duratio
   expect(
     button(log(), "Open Survey repo").querySelector('[role="img"][aria-label="Running"]'),
   ).not.toBeNull();
-  expect(button(log(), "Open Read lockfile").textContent).toContain("1m 1s");
+  expect(rowOf(log(), "Read lockfile").textContent).toContain("1m 1s");
   expect(button(log(), "Stop Survey repo")).toBeDefined();
 });
 
@@ -864,7 +871,7 @@ test("a row's stop is busy until its result, and failed Stop can be pressed agai
   await toggle();
   await press(strip(), "Stop Survey repo");
   expect(button(strip(), "Stop Survey repo").disabled).toBe(true);
-  expect(button(strip(), "Open Survey repo").textContent).toContain("Stopping");
+  expect(rowOf(strip(), "Survey repo").textContent).toContain("Stopping");
   await act(async () => answer({ ok: false, problem: { message: "Try Stop again." } }));
   expect(strip()?.querySelector('[role="alert"]')?.textContent).toBe("Try Stop again.");
   expect(button(strip(), "Stop Survey repo").disabled).toBe(false);
@@ -878,7 +885,7 @@ test("a helper given more work counts its time from where its record says its wo
     call("a", { description: "Survey repo", state: "done", startedAt: now - 5_000, endedAt: now }),
   ]);
   expect(
-    button(log(), "Open Survey repo").querySelector(".conversation-subagent-state")?.textContent,
+    rowOf(log(), "Survey repo").querySelector(".conversation-subagent-state")?.textContent,
   ).toBe("5s");
 });
 
@@ -926,7 +933,7 @@ test("a helper whose question waits for the person after its turn ended is liste
   // Said by its sign.
   expect(sign(strip(), "Ask colour")).toBe("Awaiting input");
   expect(sign(log(), "Ask colour")).toBe("Awaiting input");
-  expect(button(log(), "Open Ask colour").textContent).not.toContain("Awaiting input");
+  expect(rowOf(log(), "Ask colour").textContent).not.toContain("Awaiting input");
 });
 
 test("a helper stopped and given work again can be stopped again", async () => {
@@ -934,12 +941,12 @@ test("a helper stopped and given work again can be stopped again", async () => {
   const running = call("a", { description: "Survey repo", state: "running" });
   await show([asked, running]);
   await press(log(), "Stop Survey repo");
-  expect(button(log(), "Open Survey repo").textContent).toContain("Stopping");
+  expect(rowOf(log(), "Survey repo").textContent).toContain("Stopping");
   await show([asked, call("a", { description: "Survey repo", state: "stopped" })]);
   // More work: the same row works again.
   await show([asked, running]);
   expect(button(log(), "Stop Survey repo").disabled).toBe(false);
-  expect(button(log(), "Open Survey repo").textContent).not.toContain("Stopping");
+  expect(rowOf(log(), "Survey repo").textContent).not.toContain("Stopping");
 });
 
 test("a subagent failure is marked in the list and says why in its conversation", async () => {
@@ -951,7 +958,7 @@ test("a subagent failure is marked in the list and says why in its conversation"
       summary: "The repository could not be read.",
     }),
   ]);
-  expect(button(log(), "Open Survey repo").textContent).toContain("Failed");
+  expect(rowOf(log(), "Survey repo").textContent).toContain("Failed");
   await press(log(), "Open Survey repo");
   expect(log()?.textContent).toContain("The repository could not be read.");
 });
@@ -1175,8 +1182,8 @@ test("a subagent's approval waits in the one panel over the box, oldest first, n
   expect(strip()?.textContent).not.toContain("pnpm");
   for (const name of ["Survey the repo", "Read the lockfile"]) {
     expect(sign(log(), name)).toBe("Pending approval");
-    expect(button(log(), `Open ${name}`).textContent).not.toContain("Pending approval");
-    expect(button(log(), `Open ${name}`).textContent).not.toContain("pnpm");
+    expect(rowOf(log(), name).textContent).not.toContain("Pending approval");
+    expect(rowOf(log(), name).textContent).not.toContain("pnpm");
   }
   // The agent waits on the person while its subagent does: the card says so, not its line.
   expect(log()?.querySelector('section[aria-label="Claude"]')?.textContent).not.toContain(
@@ -1335,9 +1342,9 @@ test("the ended row says Failed or Stopped with its duration, or the duration al
       at: 1000,
     },
   ]);
-  expect(button(log(), "Open Count tests").textContent).toBe("Count tests1m 13s");
-  expect(button(log(), "Open Read missing file").textContent).toBe("Read missing fileFailed · 1s");
-  expect(button(log(), "Open Wait for tests").textContent).toBe("Wait for testsStopped · 40s");
+  expect(rowOf(log(), "Count tests").textContent).toBe("Count tests1m 13s");
+  expect(rowOf(log(), "Read missing file").textContent).toBe("Read missing fileFailed · 1s");
+  expect(rowOf(log(), "Wait for tests").textContent).toBe("Wait for testsStopped · 40s");
 });
 
 test("where its agent was told how its work ended, a subagent's row says so then, in its words and clock time, with no Stop, opens it, and is found", async () => {
@@ -1373,7 +1380,9 @@ test("where its agent was told how its work ended, a subagent's row says so then
   ] as const;
   for (const [word, minute, line] of rows) {
     const row = button(log(), `Open Survey repo, ${word} at ${clock(minute)}`);
-    expect(row.textContent).toBe(`Survey repo${line}${word} · ${clock(minute)}`);
+    expect(row.closest("[data-entry]")?.textContent).toBe(
+      `Survey repo${line}${word} · ${clock(minute)}`,
+    );
     expect(row.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe(word);
   }
   // Only the row where it was started stops it, as it still works.
@@ -1399,7 +1408,7 @@ test("a helper on another engine stopped before it answered shows no reply, not 
         "Subagent 9a6b33a2 on OpenCode started. Its final reply comes as a message from Matter.",
     },
   ]);
-  expect(button(log(), "Open Wait for tests").textContent).toBe("Wait for testsStopped · 40s");
+  expect(rowOf(log(), "Wait for tests").textContent).toBe("Wait for testsStopped · 40s");
   await press(log(), "Open Wait for tests");
   expect(log()?.textContent).not.toContain("on OpenCode started");
 });
@@ -1637,11 +1646,11 @@ test("a finished turn's subagents are a row each in the chat with its fold close
   ]);
   expect(fold()?.getAttribute("aria-expanded")).toBe("false");
   expect(fold()?.textContent).not.toContain("subagent");
-  expect(button(log(), "Open Claude subagent test").textContent).toBe(
+  expect(rowOf(log(), "Claude subagent test").textContent).toBe(
     "Claude subagent testDarwin arm647s",
   );
   // A failed one says its failure's sentence where its report would be.
-  expect(button(log(), "Open Codex subagent test").textContent).toBe(
+  expect(rowOf(log(), "Codex subagent test").textContent).toBe(
     "Codex subagent testSign in to Codex in Settings.Failed · 2s",
   );
   // Opening the fold shows its steps; the rows stay where they were, once each.
@@ -1666,9 +1675,11 @@ test("a subagent still at work after its turn ended shows as working, beside one
   expect(live.querySelector('[role="img"][aria-label="Running"]')).not.toBeNull();
   expect(live.textContent).toContain("Tail the log");
   // Its time so far in words, as a finished one's and the turn's own line read.
-  expect(live.textContent).toMatch(/1m \d+s$/);
+  expect(
+    live.closest("[data-entry]")?.querySelector(".conversation-subagent-state")?.textContent,
+  ).toMatch(/1m \d+s$/);
   expect(button(log(), "Stop Watch the build")).toBeDefined();
-  expect(button(log(), "Open Count tests").textContent).toContain("Found 12.");
+  expect(rowOf(log(), "Count tests").textContent).toContain("Found 12.");
 });
 
 test("a restart keeps a turn's subagents in the chat, the one it cut off stopped", async () => {
@@ -1715,7 +1726,7 @@ test("a restart keeps a turn's subagents in the chat, the one it cut off stopped
   const cold = await Effect.runPromise(Transcript.open(file.value));
   await show(cold.list().map(publicEntry));
   expect(fold()?.getAttribute("aria-expanded")).toBe("false");
-  expect(button(log(), "Open Count tests").textContent).toContain("Found 12.");
+  expect(rowOf(log(), "Count tests").textContent).toContain("Found 12.");
   expect(
     button(log(), "Open Watch the build").querySelector('[role="img"][aria-label="Stopped"]'),
   ).not.toBeNull();
@@ -2028,7 +2039,7 @@ test("a helper's row a fork copied reads as it ended and opens nothing: its conv
   ]);
   const row = container.querySelector<HTMLButtonElement>('button[aria-label="Open Copied helper"]');
   expect(row?.disabled).toBe(true);
-  expect(row?.textContent).toContain("Stopped");
+  expect(row?.closest("[data-entry]")?.textContent).toContain("Stopped");
 });
 
 test("an ask two levels down names who started its asker over the tree's box, and waits over the helper's own view too, its list saying so", async () => {
@@ -2214,7 +2225,7 @@ test("a helper's row on another computer opens there, or says in its place why i
       ?.textContent;
   // A page that draws for one computer alone.
   await show([asked, far()]);
-  await act(async () => button(log(), "Open Fix the build").click());
+  await act(async () => button(log(), "Open Fix the build, on studio").click());
   expect(said()).toBe("This page doesn't reach studio, so what is there can't open here.");
   const asks: unknown[] = [];
   const host = {
@@ -2228,7 +2239,7 @@ test("a helper's row on another computer opens there, or says in its place why i
   // The page's own reason, as it says it.
   await act(async () => root.render(null));
   await show([asked, far()], { host });
-  await act(async () => button(log(), "Open Fix the build").click());
+  await act(async () => button(log(), "Open Fix the build, on studio").click());
   expect(asks).toEqual([[STUDIO, "studio"]]);
   expect(said()).toBe(
     "studio runs another version of Matter: once both run the same one, this opens here.",
@@ -2414,7 +2425,7 @@ test("the list's times of those at work count on, seconds too, on a compact page
     },
   ];
   const time = (name: string, where: Element | null | undefined = list()) =>
-    button(where, `Open ${name}`).querySelector(".conversation-subagent-state")?.textContent;
+    rowOf(where, name).querySelector(".conversation-subagent-state")?.textContent;
   await show(entries, { compact: true });
   await toggle();
   expect(time("Long")).toBe("44m 5s");

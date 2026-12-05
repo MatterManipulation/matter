@@ -349,9 +349,11 @@
 :is(.floating-window-sidebar, .floating-window-back) + .floating-window-back {
   margin-left: -4px;
 }
-/* The view's own actions sit after the title, apart from the window's. */
-.floating-window-action:last-of-type {
-  margin-right: 6px;
+/* The quark's ? stands a little apart from the group after it: its view's
+   acts and the right panel's toggle, the page's panels together. An empty
+   kept in its place for another tab's ? keeps the same gap. */
+.floating-window-about {
+  margin-right: 4px;
 }
 .floating-window-action-icon {
   display: inline-flex;

@@ -60,8 +60,9 @@ test.skipIf(noScreen)(
         expect(read.line.chevron.right, where).toBeLessThanOrEqual(read.line.right);
       }
       expect(folded.line.words).toBe("4 at work");
+      // One mark for each engine at work: two of Claude's are one.
       expect(folded.marks.map((each: { turns: boolean }) => each.turns)).toEqual(
-        Array(4).fill(true),
+        Array(3).fill(true),
       );
       for (const [index, mark] of folded.marks.slice(1).entries())
         expect(folded.marks[index].right - mark.left, where).toBeGreaterThan(0);
@@ -76,8 +77,9 @@ test.skipIf(noScreen)(
         ["done", false],
       ]);
       expect(new Set([...rings, folded.marks[0]].map((each) => each.ring)).size).toBe(4);
-      // Past five, one mark per engine with its count.
-      expect(many.tallies).toEqual(["7", "1", "1"]);
+      // However many work, one mark per engine, the words saying how many.
+      expect(many.marks).toHaveLength(3);
+      expect(many.line.words).toBe("9 at work");
       // Open, the box's own edge and ground, with nothing between them.
       for (const read of [unfolded, working]) {
         const { card, composer } = read as Record<
@@ -94,6 +96,8 @@ test.skipIf(noScreen)(
         expect((card.radius as string[])[1], where).toBe("0px");
         expect((composer.radius as string[])[0], where).toBe("0px");
         expect(read.line, where).toMatchObject({ open: "true", handle: true, words: "4 at work" });
+        // Its head is words alone: each row has its own mark.
+        expect(read.marks, where).toEqual([]);
         expect(read.line.height, where).toBeGreaterThanOrEqual(40);
         // Never past half the conversation, its foot in it whole.
         expect(card.height, where).toBeLessThanOrEqual(read.log.height / 2 + 1);
@@ -113,6 +117,27 @@ test.skipIf(noScreen)(
         expect(Math.min(row.stop.width, row.stop.height), where).toBeGreaterThanOrEqual(40);
         expect(row.time.right, where).toBeLessThanOrEqual(row.stop.left);
       }
+      // The one on another computer shows its machine, a finger's target before its
+      // time; a tap names it beside its status, another takes the name away.
+      const [machine, named, unnamed] = at.machines;
+      expect([machine.pressed, named.pressed, unnamed.pressed], where).toEqual([
+        "false",
+        "true",
+        "false",
+      ]);
+      expect([machine.named, named.named, unnamed.named], where).toEqual([false, true, false]);
+      for (const read of [machine, named]) {
+        expect(Math.min(read.width, read.height), where).toBeGreaterThanOrEqual(40);
+        expect(read.right, where).toBeLessThanOrEqual(read.time.left);
+        expect(read.time.right, where).toBeLessThanOrEqual(read.stop.left);
+        // A finger on its time presses the row, as before the machine stood beside it.
+        expect(read.timePresses, where).toBe(
+          "Open The person’s S23: why it takes so long to open a thread",
+        );
+      }
+      // Its name shows whole, under its status where the row has no room beside it.
+      expect([machine.height, unnamed.height], where).toEqual([50, 50]);
+      expect([named.nameWhole, named.nameUnder], where).toEqual([true, true]);
       // A failure the line named opened the ended ones with it; their count folds them.
       expect(unfolded.rows.length, where).toBe(10);
       expect(working.rows.length, where).toBe(4);

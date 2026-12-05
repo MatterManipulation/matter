@@ -59,6 +59,20 @@ const GLYPHS = {
       <path d="M15 3v18" />
     </>
   ),
+  // A view's own panels, for its title-row acts: Lucide's square-menu (a
+  // thing's details) and panel-bottom (a panel under the page, a terminal's).
+  squareMenu: (
+    <>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M7 8h10M7 12h10M7 16h10" />
+    </>
+  ),
+  panelBottom: (
+    <>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M3 15h18" />
+    </>
+  ),
   help: (
     <>
       <circle cx="12" cy="12" r="10" />

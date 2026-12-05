@@ -1333,7 +1333,9 @@ function farPieces(
 /** The far row of this computer's thread, pressed: the view it opens. */
 async function openFar() {
   const [window] = windows();
-  const open = window?.querySelector<HTMLElement>('button[aria-label="Open Fix the build"]');
+  const open = window?.querySelector<HTMLElement>(
+    'button[aria-label="Open Fix the build, on studio"]',
+  );
   expect(open?.hasAttribute("disabled")).toBe(false);
   await act(async () => open?.click());
   await act(async () => {});
