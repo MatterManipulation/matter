@@ -87,7 +87,9 @@ export function matterZoom() {
 }
 
 /** Electron's own menu, but for its zoom, which its items give a page drawn
- * in Matter's window whenever there is one, wherever the focus is. */
+ * in Matter's window whenever there is one, wherever the focus is, and for
+ * Quit off a Mac, which Ctrl+Q chooses on Windows too, as Cmd+Q does on a
+ * Mac: Electron gives it no key there. */
 export function appMenu(zoom: (levels: number) => void): Menu {
   const mac = process.platform === "darwin";
   const item = (label: string, levels: number, ...keys: string[]) =>
@@ -99,7 +101,10 @@ export function appMenu(zoom: (levels: number) => void): Menu {
     }));
   return Menu.buildFromTemplate([
     ...(mac ? [{ role: "appMenu" } as const] : []),
-    { role: "fileMenu" },
+    {
+      role: "fileMenu",
+      submenu: [mac ? { role: "close" } : { role: "quit", accelerator: "Ctrl+Q" }],
+    },
     { role: "editMenu" },
     {
       label: "View",
