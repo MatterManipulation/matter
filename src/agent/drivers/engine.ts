@@ -152,7 +152,8 @@ export type TurnEnd =
       ended?: true;
       /** The account the engine runs as may not do this, as its API said
        * (an organisation's policy, a model it has no access to): it is still
-       * signed in, and signing in again changes nothing. */
+       * signed in, and signing in again changes nothing. With `model`, what
+       * it may not use is the model. */
       denied?: true;
       /** The model's provider says the account it bills has no credit left
        * (OpenCode's HTTP 402): no limit that resets, so nothing continues by

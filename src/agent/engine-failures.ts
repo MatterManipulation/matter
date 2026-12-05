@@ -59,6 +59,8 @@ export function toolsRefused(engine: EngineId, tool: FailedHow["tool"]): ToolsRe
  * in the person's words. The engine's own diagnosis stays in its report. */
 export function turnFailure(engine: EngineId, how: FailedHow = {}): string {
   const { title } = engineSpec(engine);
+  if (how.cause === undefined && how.model && how.denied)
+    return "This model isn't offered for your account. Choose another model";
   if (how.cause === undefined && how.model)
     return "The model didn't answer. Choose another model, or send again";
   if (how.cause === "signedOut")

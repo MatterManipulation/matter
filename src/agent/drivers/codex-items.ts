@@ -288,6 +288,11 @@ const spentOn429 = Schema.is(
     }),
   }),
 );
+/** OpenAI's refusal of a model for a ChatGPT account. Codex has no code of
+ * its own for it (`other`) and passes OpenAI's answer on whole as its words,
+ * `{"detail":"The '<model>' model is not supported when using Codex with a
+ * ChatGPT account."}`: those words are the one sign of it. */
+const REFUSED_FOR_ACCOUNT = /model is not supported when using Codex with a ChatGPT account/;
 /** What Codex said of an error, with its own code, for the log. */
 export function saidOf(error: codex.TurnError): string {
   const info = error.codexErrorInfo === undefined ? [] : [JSON.stringify(error.codexErrorInfo)];
@@ -305,17 +310,20 @@ export function failedTurn(
   const info = error?.codexErrorInfo;
   const cause =
     causeOf(info) ?? (spentOn429(info) ? (planReached ? "usageLimit" : "rateLimited") : undefined);
-  const model = !cause && error !== null && modelFailed(error.codexErrorInfo);
+  const refused = !cause && error !== null && REFUSED_FOR_ACCOUNT.test(error.message);
+  const model = refused || (!cause && error !== null && modelFailed(error.codexErrorInfo));
   // Its words, where the person acts on them: the model's failure, a sign-in,
   // or a failure whose code Matter doesn't name, which only its words explain.
+  // OpenAI's answer refusing the model is no words for the person.
   const said =
-    (model || cause === "signedOut" || cause === undefined) && error?.message
+    !refused && (model || cause === "signedOut" || cause === undefined) && error?.message
       ? error.message
       : undefined;
   return {
     outcome: "failed",
     ...(cause ? { cause } : {}),
     ...(model ? { model: true as const } : {}),
+    ...(refused ? { denied: true as const } : {}),
     ...(said ? { said } : {}),
     ...(cause === "usageLimit" && planReset !== undefined ? { resetsAt: planReset } : {}),
     report: (error && saidOf(error)) || "Codex ended the turn as failed",
