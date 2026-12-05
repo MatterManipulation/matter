@@ -29,8 +29,9 @@ export interface AgentBridge extends AgentControlsBridge {
   request(request: AgentRequest): Promise<AgentReply>;
   /** The choices `engine` offers (its models, effort and the rest), as its
    * catalogue last read them, or why they can't be read (not downloaded, or
-   * needs sign-in, or its read failed). `chosen`: the person chose the
-   * engine for a conversation, which readies what it needs first. */
+   * needs sign-in, or its read failed). `chosen`: the person uses the
+   * engine for a conversation, a new box open on it, which readies what it
+   * needs first. */
   options(
     engine: EngineId,
     read?: { readonly chosen?: boolean },

@@ -362,10 +362,11 @@ function RequestFacts({ request }: { request: ConfirmationRequest }) {
 }
 
 /** Matter's card turning an allowed action on, as the person reads it: the
- * call in one line (its tool's title, then what it is given), its values
- * under Details, closed, then every tool the switch covers, from the
- * installed manifest, marked where the quark asks the person itself. Its
- * title is said once it shows, for whoever hears the page. */
+ * call in one line (its tool's title, then what it is given, by key), a path
+ * it is given whole under it, its values under Details, closed, then every tool
+ * the switch covers, from the installed manifest, marked where the quark
+ * asks the person itself. Its title is said once it shows, for whoever hears
+ * the page. */
 function PermissionFacts({
   permission,
   title,
@@ -380,8 +381,11 @@ function PermissionFacts({
   // Said once it is in the page: a live region speaks what changes in it.
   useEffect(() => setHeard(title), [title]);
   const { call, covers, quark, asks } = permission;
-  const values = call.fields
-    .filter((field) => !field.masked && field.value.trim())
+  const shown = call.fields.filter((field) => !field.masked && field.value.trim());
+  // Where a file goes is never cut: it has a line of its own.
+  const paths = shown.filter((field) => field.path);
+  const values = shown
+    .filter((field) => !field.path)
     .slice(0, 3)
     .map((field) => `${field.name ? `${field.name}: ` : ""}${firstLine(field.value)}`);
   const line = [call.title, ...values].join(" · ");
@@ -406,18 +410,25 @@ function PermissionFacts({
           </button>
         ) : null}
       </p>
+      {keyed(paths, (field) => field.name).map(({ key, item }) => (
+        <p className="confirm-call-path" key={key}>
+          <span className="confirm-call-path-name">{item.name}:</span> {item.value}
+        </p>
+      ))}
       {asks ? <p className="confirm-asks-first">{quark} still asks you first.</p> : null}
       {call.fields.length ? (
         open ? (
           <dl className="confirm-fields">
-            {call.fields.map(({ name, value, masked }) => (
-              <div className="confirm-field" key={name}>
-                <dt className="confirm-field-name">{name || "Input"}</dt>
-                <dd className="confirm-field-value" data-masked={masked || undefined}>
-                  {value}
-                </dd>
-              </div>
-            ))}
+            {keyed(call.fields, (field) => field.name).map(
+              ({ key, item: { name, value, masked } }) => (
+                <div className="confirm-field" key={key}>
+                  <dt className="confirm-field-name">{name || "Input"}</dt>
+                  <dd className="confirm-field-value" data-masked={masked || undefined}>
+                    {value}
+                  </dd>
+                </div>
+              ),
+            )}
           </dl>
         ) : null
       ) : null}

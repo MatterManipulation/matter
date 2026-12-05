@@ -1039,24 +1039,27 @@ function untilUsed(options: { fails?: () => boolean } = {}) {
 }
 const status = () => container.querySelector('[role="status"]')?.textContent ?? null;
 
-test("looking at an engine in the box's picker lists it and downloads nothing; choosing it reads it as chosen, says the download meanwhile, then shows its models", async () => {
+test("looking at another engine in the box's picker lists it and downloads nothing; choosing it reads it as chosen, says the download meanwhile, then shows its models", async () => {
   const page = untilUsed();
   const sent = await draw({ host: page.host });
   await act(async () => {});
   await pick("Agent", "Claude");
-  // Looked at: a listing, which says when its choices come, and offers it.
+  // The box's own engine is read as used; one looked at is a listing,
+  // which says when its choices come, and offers it.
   expect(page.reads).toEqual([
-    ["codex", false],
+    ["codex", true],
     ["claude", false],
   ]);
   expect(container.querySelector(".conversation-picker-other")?.textContent).toBe(
     "Claude's choices appear once a conversation on it starts.Use Claude",
   );
+  const before = page.reads.length;
   await click(button("Use Claude"));
   await act(async () => {});
   // Chosen: read as chosen, Claude alone.
-  expect(page.reads.filter(([, chosen]) => chosen).map(([engine]) => engine)).toContain("claude");
-  expect(page.reads.filter(([engine, chosen]) => chosen && engine !== "claude")).toEqual([]);
+  const since = page.reads.slice(before);
+  expect(since.filter(([, chosen]) => chosen).map(([engine]) => engine)).toContain("claude");
+  expect(since.filter(([engine, chosen]) => chosen && engine !== "claude")).toEqual([]);
   expect(status()).toBe("Getting Claude ready");
   await page.finish();
   await act(async () => {});
@@ -1068,17 +1071,31 @@ test("looking at an engine in the box's picker lists it and downloads nothing; c
   expect(sent[0]).toMatchObject({ engine: "claude", choices: { model: "opus" } });
 });
 
-test("an engine the box only follows is listed: that its send readies it is a plain line, from its readiness, not a failure", async () => {
+test("a box open on an engine that needs its first use readies it: the download said meanwhile with Send open, then its models, and the first message goes on the model picked", async () => {
   const page = untilUsed();
-  await draw({ host: { ...page.host, engine: () => "claude" } });
+  const sent = await draw({ host: { ...page.host, engine: () => "claude" } });
   await act(async () => {});
-  expect(page.reads).toEqual([["claude", false]]);
+  // Opened on Claude, followed and not picked: its read is the person's use.
+  expect(page.reads).toEqual([["claude", true]]);
+  expect(page.started()).toBe(1);
+  expect(status()).toBe("Getting Claude ready");
+  expect(container.textContent).toContain("A one-time download");
+  expect(container.textContent).not.toContain("gets ready when you send");
+  // Getting ready takes the Send: what is sent waits in the conversation it makes.
+  await writeIn(await messageBox(container, "New thread"), "Make me a habit tracker");
+  expect(button("Send")?.disabled).toBe(false);
+  await page.finish();
+  await act(async () => {});
+  expect(status()).toBeNull();
   expect(container.querySelector('[role="alert"]')).toBeNull();
-  expect(container.textContent).toContain("Claude gets ready when you send");
-  expect(button("Try again")).toBeNull();
+  // Its models are the box's before the first message, and that message goes on the pick.
+  await pick("Model", "Opus");
+  await send();
+  expect(sent[0]).toMatchObject({ engine: "claude", choices: { model: "opus" } });
+  expect(page.started()).toBe(1);
 });
 
-test("a box only listing Claude says a download that failed for another surface, with its Try again, not that the choices come", async () => {
+test("a box opened on Claude whose download failed for another surface says that failure, with its Try again, not that the choices come", async () => {
   const page = untilUsed();
   let tried = 0;
   await draw({
@@ -1108,8 +1125,9 @@ test("a box only listing Claude says a download that failed for another surface,
   expect(container.textContent).not.toContain("gets ready when you send");
   await click(button("Try again"));
   expect(tried).toBe(1);
-  // Listed, not used: the box started no download of its own.
-  expect(page.started()).toBe(0);
+  // Its opening is one use: one download of its own, and none again by itself.
+  await act(async () => {});
+  expect(page.started()).toBe(1);
 });
 
 test("a chosen engine's download that fails says why in the box, keeps Send open, and the box recovers on Try again: its models show and it sends on them", async () => {
@@ -1210,45 +1228,6 @@ const sendNamed = (name: string) =>
   [...container.querySelectorAll<HTMLButtonElement>("button")].find(
     (each) => each.getAttribute("aria-label") === name,
   ) ?? null;
-
-test("a box following an engine whose choices wait for its first use offers it in its own picker, and Use reads it as chosen", async () => {
-  const page = untilUsed();
-  await draw({ host: { ...page.host, engine: () => "claude" } });
-  await act(async () => {});
-  await click(button("Agent and model"));
-  expect(container.querySelector(".conversation-picker-other")?.textContent).toBe(
-    "Claude's choices appear once a conversation on it starts.Use Claude",
-  );
-  await click(button("Use Claude"));
-  await act(async () => {});
-  expect(page.started()).toBe(1);
-  expect(status()).toBe("Getting Claude ready");
-});
-
-test("while its engine gets ready for another surface, a box following it says so, takes the Send, and takes up the choices once read", async () => {
-  const page = untilUsed();
-  await draw({ host: { ...page.host, engine: () => "claude" } });
-  await act(async () => {});
-  expect(container.textContent).toContain("Claude gets ready when you send");
-  // Another window chose Claude: its download is under way.
-  let elsewhere: Promise<unknown> = Promise.resolve();
-  await act(async () => {
-    elsewhere = page.host.engineOptions("claude", { chosen: true });
-  });
-  expect(status()).toBe("Getting Claude ready");
-  expect(container.textContent).toContain("A one-time download");
-  // Getting ready takes the Send: what is sent waits in the conversation it makes.
-  await writeIn(await messageBox(container, "New thread"), "Make me a habit tracker");
-  expect(button("Send")?.disabled).toBe(false);
-  expect(button("Send")?.getAttribute("aria-disabled")).toBeNull();
-  await page.finish();
-  await act(async () => elsewhere);
-  // Read whole there, its choices stand here: the line goes, the models show.
-  expect(container.textContent).not.toContain("gets ready when you send");
-  expect(status()).toBeNull();
-  await pick("Model", "Opus");
-  expect(button("Agent and model")?.getAttribute("title") ?? "").toContain("Opus");
-});
 
 test("a remembered model with a failed download says the download's failure, with Try again, and no model to choose", async () => {
   const page = untilUsed({ fails: () => true });

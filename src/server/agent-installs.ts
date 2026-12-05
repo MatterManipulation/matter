@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { shownDeviceName } from "../contract/computers.ts";
-import type { InstalledQuark } from "../home/registry.ts";
+import { type InstalledQuark, identityConflict, type QuarkSource } from "../home/registry.ts";
 import { quarkStartFailed, REPLACE_GUIDANCE } from "../installer/failures.ts";
 import type { PreparedFolder } from "../installer/folders.ts";
 import type { Installer } from "../installer/installer.ts";
@@ -177,6 +177,17 @@ export interface InstallPorts {
   readonly computerName?: Effect.Effect<string>;
 }
 
+/** What an agent hears when an install built the package already running,
+ * so nothing started again: that only its source changed, its allowed
+ * actions off again as a replacement leaves them (`identityConflict`), or,
+ * from the same folder, that the edit may not be saved there. */
+const builtTheSame = (before: QuarkSource, now: QuarkSource): string =>
+  identityConflict({ source: before }, now)
+    ? "Its new source built the same package as the one running, so it didn't start again: only where it's installed from changed, and its allowed actions are off again until the person turns them on in Settings."
+    : now.kind === "folder"
+      ? "Its package built the same as the one running, so nothing changed and it didn't start again: check the edit is saved in the folder installed from."
+      : "Its package built the same as the one running, so nothing changed and it didn't start again.";
+
 export const agentInstalls = (ports: InstallPorts) => {
   const installed = Effect.fn("AgentInstalls.installed")(function* (
     ready: ReadyInstall,
@@ -196,7 +207,7 @@ export const agentInstalls = (ports: InstallPorts) => {
       deps
         .running()
         .filter((quark) => ranWell.has(quark.manifest.id))
-        .map((quark) => [quark.manifest.id, quark.revision]),
+        .map((quark) => [quark.manifest.id, quark]),
     );
     let manifest: QuarkManifest | undefined;
     const outcome = yield* ports.change(
@@ -237,9 +248,13 @@ export const agentInstalls = (ports: InstallPorts) => {
       };
     }
     const runs = applied && descriptor?.status === "ready";
+    const ran = before.get(id);
     const waiting = runs
-      ? before.get(id) === entry?.revision
-        ? "Its package built the same as the one running, so nothing changed and it didn't start again: check the edit is saved in the folder installed from."
+      ? ran && ran.revision === entry?.revision
+        ? builtTheSame(
+            ran.source,
+            deps.running().find((quark) => quark.manifest.id === id)?.source ?? ran.source,
+          )
         : undefined
       : entry?.enabled === false
         ? "It's turned off in Settings → Quarks; the person turns it on there."

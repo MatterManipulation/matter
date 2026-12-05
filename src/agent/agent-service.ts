@@ -1112,9 +1112,8 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
   /** An engine's choices as main asks for them: for Matter's window, its
    * pickers and Settings, a quark's agents and `matter_engines`, each of
    * which lists engines, so none makes one download what it needs to be
-   * used, but a new conversation's box for the engine the person chose in
-   * it (`chosen`), which uses it, as `catalogue`, `offered` and a helper's
-   * start do. */
+   * used, but a new conversation's box open on it (`chosen`), which uses
+   * it, as `catalogue`, `offered` and a helper's start do. */
   const readOptions = (engine: EngineId, reader: OptionsReader) => {
     const service = engineOf(engine);
     return heldFirst(
