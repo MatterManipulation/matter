@@ -237,6 +237,8 @@ export const buildQuark = Effect.fn("buildQuark")(function* (
       yield* linkKit(folder, kitPackages, contracts).pipe(
         Effect.mapError((error) => {
           const problem = problemOf(error);
+          // Matter's own kit, which no change to the source mends, as it is.
+          if (NOT_THE_SOURCE.has(error.code)) return error;
           if (older) return QuarkNeedsUpdateError.of(older, codedReport(problem), origin);
           return QuarkBuildFailedError.of(codedReport(problem), {
             ...((problem.agentGuidance ?? problem.guidance)
@@ -309,12 +311,12 @@ export const buildQuark = Effect.fn("buildQuark")(function* (
   ).pipe(
     Effect.catch((error) =>
       Effect.flatMap(carriedFailure(failure), (carried) =>
-        // The build's own failure, whatever its code; never one that waits on a
-        // provider, which Matter tries again, nor a timeout or a signal.
+        // The build's own failure, whatever its code; never one no change to
+        // the source mends (`NOT_THE_SOURCE`), nor a timeout or a signal.
         older &&
         error instanceof QuarkBuildFailedError &&
         error.exited &&
-        carried?.code !== "PROVIDER_MISSING"
+        !NOT_THE_SOURCE.has(carried?.code ?? "")
           ? Effect.fail(
               QuarkNeedsUpdateError.of(older, codedReport(problemOf(carried ?? error)), origin),
             )
@@ -329,6 +331,16 @@ export const buildQuark = Effect.fn("buildQuark")(function* (
   );
   return output;
 });
+
+/** What the kit's build fails with that no change to the source mends: a
+ * provider it waits on, which Matter tries again, and Matter's own kit or the
+ * home it was run for. An older source's build that ends with one fails with
+ * it as it is, never as the source's need of an update. */
+const NOT_THE_SOURCE: ReadonlySet<string> = new Set([
+  "PROVIDER_MISSING",
+  "KIT_UNAVAILABLE",
+  "KIT_HOME_MISMATCH",
+]);
 
 /** A step of preparing the build that failed on the disk, as Matter's own. */
 const buildFailed = (what: string) => (error: unknown) =>

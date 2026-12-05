@@ -11,6 +11,8 @@ Matter's first public Alpha. Changes are recorded here from this release on.
 - Matter's card turning an allowed action on shows where a file goes whole, in a line of its own, first, and names every value by its own key.
 - Installing a quark from another source that builds the same package shows its new source at once, and tells the agent that only the source changed and that its allowed actions are turned off until the person turns them on again. `matter_quark_install` says that a marketplace list's pin takes the full commit hash.
 
+- A quark's state that a window stops watching lets go in the quark's process too: it no longer keeps sending that state's changes, and the window may watch it again under the same name.
+- On Windows, a `MATTER_HOME` typed in another letter case than the disk's, or through a link, is the same home to the kit's commands: installing a quark no longer fails with `KIT_HOME_MISMATCH`. A quark's build that Matter's own kit or home refused, linking the quark to the kit or building it, fails with that failure (`KIT_UNAVAILABLE`, `KIT_HOME_MISMATCH`): for a quark written for an older kit, never as "Needs an update for this Matter".
 - A quark's settings page asked for by `client.openSettings("<id>")` or a setup link is scrolled to each time it is asked, the first page too, and again as the pages above it first draw, until the person scrolls with the wheel, touch or keys, or grabs the scrollbar: Code's **Cleanup settings** opens Settings at Storage, no longer at Connections.
 - Ctrl+Q quits Matter on Windows, as it does on Linux and Cmd+Q does on a Mac.
 - A Codex model OpenAI doesn't offer a ChatGPT account says "This model isn't offered for your account. Choose another model", in place of OpenAI's raw answer.

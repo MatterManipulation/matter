@@ -1,10 +1,10 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { readManifest } from "../src/home/registry.ts";
 import type { BuildOrigin } from "../src/installer/failures.ts";
 import { readSourceText } from "../src/installer/sources.ts";
@@ -28,6 +28,7 @@ import { EXAMPLES, workshop } from "./workshop-fixture.ts";
 const execute = promisify(execFile);
 const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
+  vi.unstubAllEnvs();
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
@@ -373,4 +374,27 @@ test("an older source's declaration failure keeps its output and repair in the u
   expect(problem).toMatchObject({ code: "QUARK_NEEDS_UPDATE" });
   expect(problem?.report).toContain("declaration-output-kept");
   expect(problem?.report).toContain("Check what src/index.ts imports");
+});
+
+test("an older source whose build Matter's own kit refused fails with the kit's failure, never needing an update", async () => {
+  // A home this build's kit isn't from: nothing in the source would change that.
+  vi.stubEnv("MATTER_HOME", await tempFolder("kit-version-home"));
+  const folder = await greeter({ kit: OLDER });
+  const problem = await built(buildEnvironment, folder).then(() => undefined, problemOf);
+  expect(problem?.code).toBe("KIT_HOME_MISMATCH");
+});
+
+test("an older source linked to a kit whose packages can't be read fails with the kit's failure, never needing an update", async () => {
+  // This checkout's packages without Matter's own: the kit can't be read.
+  const packages = join(await tempFolder("kit-version-packages"), "node_modules");
+  await mkdir(packages);
+  for (const name of await readdir(buildEnvironment.packages))
+    if (name !== "@matter")
+      await symlink(join(buildEnvironment.packages, name), join(packages, name), "junction");
+  const folder = await greeter({ kit: OLDER });
+  const problem = await built({ ...buildEnvironment, packages }, folder).then(
+    () => undefined,
+    problemOf,
+  );
+  expect(problem?.code).toBe("KIT_UNAVAILABLE");
 });

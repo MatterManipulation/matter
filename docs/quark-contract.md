@@ -203,7 +203,7 @@ The kit's version is the UTC hour it was made, `yyyy.mm.dd.hh` (`KIT`, `src/sdk/
 | --- | --- |
 | Newer than Matter's | `QUARK_NEEDS_NEWER_MATTER` wherever Matter reads it: a listing, a review, an install, an update check, `check`, the build. `kit` is read before any other field |
 | Older, and it builds | It installs |
-| Older, and the build fails | `QUARK_NEEDS_UPDATE`, its own code in the report, unless it is `PROVIDER_MISSING` or Matter ended the build |
+| Older, and the build fails | `QUARK_NEEDS_UPDATE`, its own code in the report, unless it is `PROVIDER_MISSING`, Matter's own kit or home refused it (`KIT_UNAVAILABLE`, `KIT_HOME_MISMATCH`), or Matter ended the build |
 
 For a folder, the agent reads `matter_quark_guide` from its index and rebuilds the quark's backend on the installed kit as the guide describes. For a Git commit, it is the source's own update, which the person takes in Matter: an agent changing the source would make the quark the person's. The person reads "Needs an update for this Matter", with no agent button. In the Marketplace, this failure replaces the description on its own tile and page; Install returns only when Reload or a later read lists another commit. A folder keeps Ask Matter to fix it.
 

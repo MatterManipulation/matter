@@ -680,15 +680,22 @@ const program = Effect.gen(function* () {
         return yield* Effect.fail(crossed(new NoState({ service, member })));
       if (open.has(watch)) return yield* Effect.fail(crossed(new WatchNameTaken()));
       if (ended.delete(watch)) return;
-      return yield* Effect.callback<void, Failure>((resume) => {
-        open.set(watch, () => resume(Effect.void));
-        const stop = sendFrames(watch, watched);
-        return Effect.sync(() => {
-          stop();
-          open.delete(watch);
-        });
-      });
-    });
+      const unwatched = yield* Deferred.make<void>();
+      // Released however it ends, by `Unwatch` or the run's end: its
+      // watcher and its name go with it.
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          open.set(watch, () => Deferred.doneUnsafe(unwatched, Exit.void));
+          return sendFrames(watch, watched);
+        }),
+        (stop) =>
+          Effect.sync(() => {
+            stop();
+            open.delete(watch);
+          }),
+      );
+      return yield* Deferred.await(unwatched);
+    }).pipe(Effect.scoped);
   /** A state with an input for `watch`: one reader of the run's follow of
    * that input (`runFollows`), until `Unwatch`, or until it fails, which
    * ends the watch with why. */

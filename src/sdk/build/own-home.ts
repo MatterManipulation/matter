@@ -60,7 +60,10 @@ export const ownHome = Effect.fn("ownHome")(function* (
     (yield* Effect.promise(() => realpath(selectedHome)).pipe(
       recover(() => Effect.fail(new SelectedHomeMissing({ command }))),
     ));
-  if (selected && selected !== home) return yield* new KitHomeMismatch({ home, command });
+  // Both as the disk spells them: a home typed in another letter case, as
+  // Windows takes it, or through a link, is the same folder.
+  const own = selected && home ? yield* Effect.promise(() => realpath(home)) : home;
+  if (selected && selected !== own) return yield* new KitHomeMismatch({ home, command });
   if (home) {
     const pending = pendingMigrationRefusal(home);
     if (pending) return yield* pending;
