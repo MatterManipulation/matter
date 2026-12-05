@@ -17,6 +17,17 @@ test("a Codex failure whose code Matter doesn't name says Codex's own words", ()
   );
 });
 
+test("a model OpenAI doesn't offer a ChatGPT account says so in plain words, and its answer goes to the report", () => {
+  // As Codex passes OpenAI's answer on: whole, with no code of its own for it.
+  const answer = `{"detail":"The 'gpt-6.1-sol' model is not supported when using Codex with a ChatGPT account."}`;
+  const end = failedTurn({ message: answer, codexErrorInfo: "other" } as never);
+  expect(end.outcome === "failed" && turnFailure("codex", end)).toBe(
+    "This model isn't offered for your account. Choose another model",
+  );
+  expect(end).toMatchObject({ report: `${answer}\n"other"` });
+  expect(end).not.toHaveProperty("said");
+});
+
 test("tools an engine refused whole say whose tool did it and what the person can do", () => {
   const refused = (tool?: { name: string; ours: boolean }) =>
     turnFailure("antigravity", { cause: "toolsRefused", ...(tool ? { tool } : {}) });

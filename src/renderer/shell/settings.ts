@@ -9,8 +9,8 @@ import { connectionsAtom } from "./registry.tsx";
 
 interface Shown {
   readonly target: SettingsTarget;
-  /** How many settings, commands and rows were picked: each pick is new, so
-   * picking the same one again lights it again. */
+  /** How many settings, commands, rows and quarks' tabs were picked: each
+   * pick is new, so picking the same one again lights or shows it again. */
   readonly picks: number;
 }
 // Settings opens on You, the sidebar's first page.
@@ -24,7 +24,8 @@ export const settingsTargetAtom = Atom.writable(
     const picked =
       ("setting" in next && next.setting) ||
       ("command" in next && next.command) ||
-      ("row" in next && next.row);
+      ("row" in next && next.row) ||
+      ("quark" in next && next.tab);
     ctx.set(
       shownAtom,
       picked ? { target: { ...next, at: picks + 1 }, picks: picks + 1 } : { target: next, picks },

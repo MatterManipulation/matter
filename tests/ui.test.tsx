@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
 import * as Schema from "effect/Schema";
-import { act, type ReactElement, useEffect, useState } from "react";
+import { act, type ReactElement, use, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AgentEvent } from "../src/agent/bridge.ts";
 import type { AgentView, EngineView } from "../src/agent/view.ts";
 import { saveArea } from "../src/home/window-area.ts";
@@ -1010,6 +1010,131 @@ describe("generic Matter shell", () => {
     expect(selectedTab()).toBe("Settings");
     expect(scrolled).toEqual(["Catalog", "Catalog"]);
     HTMLElement.prototype.scrollIntoView = scroll;
+  });
+
+  /** Board with Code's three settings pages, each waiting on a first state
+   * of its own that the test sends (`arrive`); its window's buttons ask for
+   * each page. Each scroll is recorded with whether Connections had drawn
+   * its view then. */
+  async function pagesThatWait() {
+    const board = descriptor();
+    board.manifest.settingsPages = [
+      { id: "connections", title: "Connections" },
+      { id: "guides", title: "Review guides" },
+      { id: "storage", title: "Storage" },
+    ];
+    const arrivals = new Map<string, () => void>();
+    const states = new Map(
+      board.manifest.settingsPages.map(({ id }) => [
+        id,
+        new Promise<void>((resolve) => arrivals.set(id, resolve)),
+      ]),
+    );
+    const Waits = ({ page }: { page: string }) => {
+      use(states.get(page) ?? Promise.resolve());
+      return <div>{page} fields</div>;
+    };
+    leftOpen("board");
+    await render(
+      <MatterApp
+        bridge={bridge({ quarks: [board], hostStatus: "ready" })}
+        loadQuark={async () => ({
+          default: oneScreen({
+            View: ({ client }) => (
+              <>
+                {["connections", "guides", "storage"].map((page) => (
+                  <button key={page} type="button" onClick={() => client.openSettings(page)}>
+                    Open {page}
+                  </button>
+                ))}
+              </>
+            ),
+            settingsPages: {
+              connections: () => <Waits page="connections" />,
+              guides: () => <Waits page="guides" />,
+              storage: () => <Waits page="storage" />,
+            },
+          }),
+        })}
+      />,
+    );
+    await act(async () => {});
+    const scrolled: { to: string | null; above: boolean }[] = [];
+    const scroll = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push({
+        to: this.getAttribute("aria-label"),
+        above: container.textContent?.includes("connections fields") ?? false,
+      });
+    };
+    onTestFinished(() => {
+      HTMLElement.prototype.scrollIntoView = scroll;
+    });
+    /** Sends `pages` their first state, and waits for them to draw it. */
+    const arrive = async (...pages: string[]) => {
+      await act(async () => {
+        for (const page of pages) arrivals.get(page)?.();
+      });
+      for (const page of pages)
+        await vi.waitFor(() => expect(container.textContent).toContain(`${page} fields`));
+    };
+    return { scrolled, arrive };
+  }
+
+  it("keeps a page the quark asks for in view as the pages above it draw, once for pages drawn together", async () => {
+    const { scrolled, arrive } = await pagesThatWait();
+    await click(button("Open storage"));
+    expect(scrolled).toEqual([{ to: "Storage", above: false }]);
+    await arrive("connections", "guides", "storage");
+    // Drawn, the pages above push Storage down: it is brought back into view, once.
+    expect(scrolled).toEqual([
+      { to: "Storage", above: false },
+      { to: "Storage", above: true },
+    ]);
+  });
+
+  it("brings in the first page when it is asked for, and a page asked for again", async () => {
+    const { scrolled, arrive } = await pagesThatWait();
+    await click(button("Open connections"));
+    expect(scrolled.map(({ to }) => to)).toEqual(["Connections"]);
+    await arrive("connections", "guides", "storage");
+    scrolled.length = 0;
+    // Asked again while Settings shows it, as after the person scrolled away.
+    await click(button("Open connections"));
+    expect(scrolled.map(({ to }) => to)).toEqual(["Connections"]);
+    await click(button("Open storage"));
+    await click(button("Open storage"));
+    expect(scrolled.map(({ to }) => to)).toEqual(["Connections", "Storage", "Storage"]);
+  });
+
+  it("stops bringing a page in once the person scrolls or grabs the scrollbar, and a page below it never does", async () => {
+    const { scrolled, arrive } = await pagesThatWait();
+    await click(button("Open guides"));
+    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]);
+    // Storage, below it, draws: Review guides doesn't move.
+    await arrive("storage");
+    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]);
+    // The person grabs the scrollbar, a press on the scrolling pane itself:
+    // Connections drawing above leaves them where they are.
+    await act(async () => {
+      container
+        .querySelector('[aria-label="Storage"]')
+        ?.closest(".settings-content")
+        ?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
+    await arrive("connections");
+    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]);
+    // Asked again, it comes in; then the person scrolls with the wheel, and
+    // the page drawing next leaves them where they are.
+    await click(button("Open guides"));
+    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides", "Review guides"]);
+    await act(async () => {
+      container
+        .querySelector('[aria-label="Storage"]')
+        ?.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 120 }));
+    });
+    await arrive("guides");
+    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides", "Review guides"]);
   });
 
   it("a window and a setup need open the same settings row, and an unknown row is refused coded", async () => {
