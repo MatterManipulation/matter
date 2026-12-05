@@ -1,6 +1,6 @@
 ---
 title: Install
-summary: Install Matter on a Mac, a Windows PC or a Linux machine.
+summary: Install Matter on a Mac, a Windows PC or a Linux machine, and its Android app on your phone.
 ---
 
 Download the build for your computer from [the home page](/#get), with no account. Matter is open source under the MIT licence and in Alpha: formats and the quark kit may change before 1.0, and things will break. It runs on macOS, Windows and Linux, on Arm or x64 chips ([Platforms](/docs/reference/platforms)).

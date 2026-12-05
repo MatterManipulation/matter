@@ -663,8 +663,9 @@ type ContributionProps = {
       /** In place of its waits, while its computer is away and none can end. */
       away: ReactNode;
     }
-  /** A settings page, by its ID: its render error shows on that page and goes no further. */
-  | { mode: "settings"; page: string }
+  /** A settings page, by its ID: its render error shows on that page and goes
+   * no further. Told each time its view is drawn, in place of its wait. */
+  | { mode: "settings"; page: string; onShown: () => void }
 );
 
 export function QuarkContribution(props: ContributionProps) {
@@ -759,13 +760,14 @@ export function QuarkContribution(props: ContributionProps) {
         wait={away || <LateWait title={descriptor.manifest.title} />}
       >
         <View client={client} />
-        {view && <Shown told={props.onShown} />}
+        <Shown told={props.onShown} />
       </QuarkScope>
     </ContributionBoundary>
   );
 }
 
-/** Beside a window's view, inside its wait: drawn, and so told, with it alone. */
+/** Beside a window's or a settings page's view, inside its wait: drawn, and
+ * so told, with it alone. */
 function Shown({ told }: { told(): void }) {
   useLayoutEffect(told, [told]);
   return null;

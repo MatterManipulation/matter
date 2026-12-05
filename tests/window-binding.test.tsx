@@ -286,6 +286,7 @@ function settingsPage() {
             client={{} as QuarkClient}
             mode="settings"
             page="key"
+            onShown={() => {}}
             onStartAgain={(quark) => asked.push(`start ${quark}`)}
             onAskToFix={(problem) => asked.push(`fix: ${problem}`)}
             {...(updatable ? { onUpdate: (quark: string) => asked.push(`update ${quark}`) } : {})}
