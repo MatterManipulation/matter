@@ -80,7 +80,8 @@ it.live(
       // 625 bytes, with the computers this one reaches (585 with Remote access's
       // line alone, 1,613 before, 2,234 with Appearance's skill listed).
       expect(bytes(MATTER_INSTRUCTIONS)).toBeLessThanOrEqual(640);
-      // 1,612 bytes, the index, with the subagents topic's line (1,557 before;
+      // 1,680 bytes (2026-12-05), the index, with the design topic's line
+      // (1,612 before, with the subagents topic's line; 1,557 before that;
       // 7,171 before that, the starter's tutorial first).
       expect(bytes(quarkGuide({ home: "/home" }).read())).toBeLessThanOrEqual(1_700);
     }),
@@ -124,6 +125,14 @@ it("the guide's agents topic stays within its budget", () => {
   // 8,227 (2026-11-25) with the worktrees a quark gives its agents' subagents (481);
   // 8,315 (2026-11-30) with what access "read" keeps out of its folder (88).
   expect(bytes(agents)).toBeLessThanOrEqual(8_330);
+});
+
+it("the guide's design topic stays within its budget", () => {
+  const design = quarkGuide({ home: "/home" }).read("design");
+  console.info("Design guide bytes", bytes(design));
+  // 2,857 (2026-12-05): what a person meets in a quark's window, from the
+  // lessons of building quarks: the ten-second test, one layout, no intro.
+  expect(bytes(design)).toBeLessThanOrEqual(3_000);
 });
 
 it("the guide's subagents topic stays within its budget, and the start answer points to it", () => {
