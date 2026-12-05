@@ -228,8 +228,11 @@ const makeHost = <E>(reap: Effect.Effect<void, E> | undefined) =>
             // One that starts again on a set that refuses it says why.
             const planned = restarting(id) ? plan.errors.get(id) : undefined;
             if (planned && descriptor.status !== "disabled") return { ...descriptor, ...planned };
-            return staying.some((quark) => quark.manifest.id === id) && !rebinding.has(id)
-              ? (kept.get(id) ?? descriptor)
+            const before = kept.get(id);
+            // Its run stays, and where it came from is the registry's now: a
+            // package built the same from another source changes only that.
+            return before && staying.some((quark) => quark.manifest.id === id) && !rebinding.has(id)
+              ? { ...before, source: descriptor.source }
               : descriptor;
           },
         );

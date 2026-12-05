@@ -149,6 +149,33 @@ void app.whenReady().then(async () => {
   await press(page, "Plus");
   said("in, in compact");
   await saving;
+  // Quit's key asks Electron's quit, whose `before-quit` Matter's main holds
+  // to end Matter its own way (`quitOwner`): held here, the fixture goes on.
+  // A Mac's menu hears no key sent this way, and Electron runs no native
+  // role's item clicked from here: there its item is read, the app menu's
+  // own Quit and its key.
+  if (process.platform === "darwin") {
+    const quit = Menu.getApplicationMenu()
+      ?.items.flatMap((each) => each.submenu?.items ?? [])
+      .find(({ role }) => role === "quit");
+    said(
+      quit && /^(CommandOrControl|CmdOrCtrl|Command|Cmd)\+Q$/.test(quit.accelerator ?? "")
+        ? "Quit's key asks Quit"
+        : "Quit's key asks nothing",
+    );
+  } else {
+    const quitAsked = new Promise<boolean>((asked) => {
+      app.once("before-quit", (event) => {
+        event.preventDefault();
+        asked(true);
+      });
+      setTimeout(() => asked(false), 2000);
+    });
+    await page.executeJavaScript("document.getElementById('field').focus(); 1");
+    page.sendInputEvent({ type: "keyDown", keyCode: "Q", modifiers: ["control"] });
+    page.sendInputEvent({ type: "keyUp", keyCode: "Q", modifiers: ["control"] });
+    said((await quitAsked) ? "Quit's key asks Quit" : "Quit's key asks nothing");
+  }
   await runtime.dispose();
   app.exit(0);
 });

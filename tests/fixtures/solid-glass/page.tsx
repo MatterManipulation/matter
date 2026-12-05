@@ -5,7 +5,8 @@ import type { AgentEntry } from "../../../src/sdk/agent-entries.ts";
 import { AgentConversationView } from "../../../src/ui/conversation/AgentConversationView.tsx";
 import "../../../src/renderer/index.css";
 
-// A conversation long enough to scroll, with a card open over it.
+// A conversation long enough to scroll, with a card open over it, and a
+// window of the stage's behind them.
 const entries: AgentEntry[] = Array.from({ length: 30 }, (_, index) => [
   {
     kind: "message" as const,
@@ -29,6 +30,20 @@ const gone = () => {};
 flushSync(() =>
   createRoot(host).render(
     <>
+      <div
+        role="dialog"
+        aria-label="A window"
+        className="floating-window"
+        data-managed=""
+        style={{ left: 300, top: 200, width: 400, height: 300 }}
+      >
+        {/* What a window holds fixed is placed in the window, as a menu is. */}
+        <div
+          role="menu"
+          aria-label="Fixed in the window"
+          style={{ position: "fixed", left: 30, top: 40, width: 10, height: 10 }}
+        />
+      </div>
       <AgentConversationView
         label="Conversation"
         allowedActions={false}

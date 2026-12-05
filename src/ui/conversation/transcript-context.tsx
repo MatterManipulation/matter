@@ -85,16 +85,21 @@ export function FindFold({
 
 /** Whether a fold or a call is open, by `key`: the person opens and closes
  * it, as they left it last, and a jump to a call it holds opens it once,
- * leaving it theirs to close again. */
+ * leaving it theirs to close again. Until then it is `opens` as it was when
+ * drawn, or, with `follows`, as it is now, so a live transcript draws what a
+ * fresh one would (the newest task's card alone). */
 export function useOpen(
   key: string,
   holds: (calls: ReadonlySet<string>) => boolean,
   opens = false,
+  follows = false,
 ) {
   const folds = useContext(Folds);
   const jump = useContext(Reveal);
   const finding = useContext(Finding);
-  const [open, setShown] = useState(() => folds?.folds.get(key) ?? opens);
+  // Undefined, while it follows `opens`, until the person, a jump or Find sets it.
+  const [set, setShown] = useState(() => folds?.folds.get(key) ?? (follows ? undefined : opens));
+  const open = set ?? opens;
   const [answered, setAnswered] = useState<number>();
   const [found, setFound] = useState(0);
   if (finding.at !== found && finding.keys.has(key)) {

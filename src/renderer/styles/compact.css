@@ -68,6 +68,11 @@
     --pill-strip: 64px;
   }
 }
+/* The pill stands alone in the row: no hairline parts it from the system's
+   buttons, as a header among others has (floating-window.css). */
+.app-root[data-compact] .floating-window[data-system-end] > .floating-window-header::after {
+  content: none;
+}
 .app-root[data-compact] .floating-window-sheets {
   inset: var(--window-header-height) 0 0;
   border-radius: 0;
@@ -180,6 +185,16 @@
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The title opens the window's acts: its chevron says so, as a menu's does.
+   The glyph's own empty quarter at its end lies in the title's padding, so
+   it takes the words as little room as it can. */
+.window-pill-title > .window-pill-chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-inline: -4px -3px;
+  color: var(--matter-text-secondary);
 }
 /* At the title's end, in its padding: a lead act waits, or is at work. */
 .window-pill-dot {

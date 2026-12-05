@@ -270,7 +270,7 @@
   grid-row: 1;
   grid-column: 3;
 }
-/* Its two ways in, quiet until reached for. */
+/* Its ways in, and an older card's way to its preview, quiet until reached for. */
 .matter-gluon-ways {
   display: flex;
   flex: none;
@@ -281,7 +281,7 @@
   color: var(--matter-text-faint);
 }
 .matter-gluon-way:is(:hover, :focus-visible),
-.matter-gluon-way[aria-pressed="true"] {
+.matter-gluon-way:is([aria-pressed="true"], [aria-expanded="true"]) {
   color: var(--matter-text);
 }
 /* What the owner adds starts under the name and draws no frame of its own;

@@ -207,8 +207,9 @@ export type ToAgent =
   /** Matter's agent's conversation as a window reads it (`MatterSnapshot`). */
   | { type: "matter-snapshot"; id: string }
   /** An engine's choices; with `held`, only the catalogue Matter holds, or
-   * none, which starts nothing; with `chosen`, the person chose the engine
-   * for a conversation, which readies what it needs first. */
+   * none, which starts nothing; with `chosen`, the person uses the engine
+   * for a conversation, a new box open on it, which readies what it needs
+   * first. */
   | { type: "engine-options"; id: string; engine: EngineId; held?: true; chosen?: true }
   /** The installation's agents, from their records. */
   | { type: "quark-agents-list"; id: string; installation: string }

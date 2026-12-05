@@ -497,9 +497,24 @@ it.effect(
       yield* mac.question(b, "q2");
       yield* reaches(h, (entry) => entry.id === `elsewhere:${b}:question-q2`);
       yield* settle;
+      const before = mac.truths.length;
       yield* h.helpers.beginElsewhere();
-      yield* settle;
-      yield* settle;
+      // X knows which questions wait there once it applied where each stands
+      // there, which its next follow says it saw: until then an answer finds none.
+      const sawBoth = (helpers: readonly FollowedHelper[]) =>
+        [a, b].every((helper) =>
+          helpers.some((each) => each.helper === helper && each.seen !== undefined),
+        );
+      const since = () => mac.truths.slice(before);
+      yield* settleUntil(Effect.sync(() => since().some(sawBoth)));
+      // A follow slower than the settles fails here, as that, not as an answer.
+      const sent = since().map((helpers) =>
+        Object.fromEntries(helpers.map((each) => [each.helper, each.seen ?? null])),
+      );
+      expect(
+        since().some(sawBoth),
+        `no follow since X restarted said it saw ${a} and ${b}; each said seen ${JSON.stringify(sent)}`,
+      ).toBe(true);
       const answer = (question: string) =>
         h.parent.session.subagent({ tool: "answer", input: { question, answers: { go: "yes" } } });
       expect(yield* answer("q1")).toEqual({

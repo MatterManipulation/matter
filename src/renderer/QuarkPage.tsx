@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import { Button, SettingRow, SettingsCard, StatusDot } from "@matter/ui";
-import { type ReactNode, useContext, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useContext, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { toast } from "sonner";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
 import { problemOf } from "../sdk/errors.ts";
@@ -188,24 +188,68 @@ function Tools({
  * under its title. A page the person was sent to comes into view. */
 function QuarkSettingsTab({
   pages,
-  shown,
+  asked,
   rows,
   renderSettings,
 }: {
   pages: readonly QuarkSettingsPage[];
-  /** The page asked for, by ID, if one was. */
-  shown: string | undefined;
+  /** The page asked for, by ID, with a number new for each time it is asked. */
+  asked: { readonly page: string; readonly at: number } | undefined;
   rows: ReactNode;
-  renderSettings: (page: string) => ReactNode;
+  /** A page, and what to tell once its view has drawn. */
+  renderSettings: (page: string, drawn: () => void) => ReactNode;
 }) {
   const parts = useRef(new Map<string, HTMLElement>());
-  // Only a page asked for scrolls, once as it is asked: never as the quark's
-  // state changes under the person.
-  const first = pages[0]?.id;
+  const target = asked?.page;
+  const at = asked?.at;
+  // Each page first draws a wait, a line high, and its view a frame or two
+  // later, which moves the pages after it: the page asked for comes into
+  // view each time it is asked, and again as a page above it, or it, first
+  // draws its view, until the person scrolls themselves. Pages drawn in one
+  // go bring it in once. Never again as the quark's state changes.
+  const follow = useRef({ at, drawn: new Set<string>(), held: false, due: false });
+  const ask = useEffectEvent(() => {
+    if (follow.current.at !== at)
+      follow.current = { at, drawn: new Set(), held: false, due: false };
+    return follow.current;
+  });
+  const bringIn = useEffectEvent(() => {
+    const now = ask();
+    if (target === undefined || now.held || now.due) return;
+    now.due = true;
+    queueMicrotask(() => {
+      now.due = false;
+      if (!now.held) parts.current.get(target)?.scrollIntoView?.({ block: "start" });
+    });
+  });
+  const drew = useEffectEvent((page: string) => {
+    const { drawn } = ask();
+    if (drawn.has(page)) return;
+    drawn.add(page);
+    const index = (id: string | undefined) => pages.findIndex((each) => each.id === id);
+    if (index(page) <= index(target)) bringIn();
+  });
+  const heldBy = useEffectEvent(() => {
+    ask().held = true;
+  });
   useLayoutEffect(() => {
-    if (shown === undefined || shown === first) return;
-    parts.current.get(shown)?.scrollIntoView?.({ block: "start" });
-  }, [shown, first]);
+    if (at === undefined) return;
+    bringIn();
+    // The person's own scroll, by wheel, touch or keys, ends the following,
+    // and so does grabbing the scrollbar: a press on the pane's scrolling
+    // part itself, not on anything in it.
+    const held = () => heldBy();
+    const events = ["wheel", "touchmove", "keydown"] as const;
+    for (const event of events) window.addEventListener(event, held, true);
+    const pane =
+      target === undefined ? undefined : parts.current.get(target)?.closest(".settings-content");
+    const grabbed = (event: Event) => event.target === pane && heldBy();
+    pane?.addEventListener("pointerdown", grabbed);
+    return () => {
+      for (const event of events) window.removeEventListener(event, held, true);
+      pane?.removeEventListener("pointerdown", grabbed);
+    };
+  }, [at, target]);
   return (
     <>
       {rows}
@@ -220,7 +264,7 @@ function QuarkSettingsTab({
           aria-label={page.title}
         >
           {index > 0 && <h3 className="matter-settings-card-title">{page.title}</h3>}
-          {renderSettings(page.id)}
+          {renderSettings(page.id, () => drew(page.id))}
         </section>
       ))}
     </>
@@ -235,6 +279,7 @@ export function QuarkPage({
   connection,
   status,
   tab,
+  at,
   found,
   settings: rowSettings,
   remove,
@@ -248,6 +293,8 @@ export function QuarkPage({
   status: QuarkStatus;
   /** OVERVIEW_TAB, a settings page ID, ALLOWED_TAB, TOOLS_TAB or LOG_TAB; the overview when unknown. */
   tab: string | undefined;
+  /** A number new for each time the tab was asked for. */
+  at: number | undefined;
   /** The row the person was sent to on the tab, a number new for each time. */
   found: { key: string; at: number } | undefined;
   /** Matter's rows of the quarks' settings. */
@@ -343,15 +390,16 @@ export function QuarkPage({
         {current === ROWS_TAB ? (
           <QuarkSettingsTab
             pages={pages}
-            shown={onPage ? tab : undefined}
+            asked={onPage && tab !== undefined ? { page: tab, at: at ?? 0 } : undefined}
             rows={rows}
-            renderSettings={(page) => (
+            renderSettings={(page, drawn) => (
               <QuarkContribution
                 key={page}
                 descriptor={quark}
                 runtime={runtime}
                 mode="settings"
                 page={page}
+                onShown={drawn}
                 client={registry.get(clientAtom(quark.installation))}
                 onAskToFix={onAskToFix}
                 onStartAgain={startAgain}

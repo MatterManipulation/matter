@@ -152,7 +152,8 @@ export type TurnEnd =
       ended?: true;
       /** The account the engine runs as may not do this, as its API said
        * (an organisation's policy, a model it has no access to): it is still
-       * signed in, and signing in again changes nothing. */
+       * signed in, and signing in again changes nothing. With `model`, what
+       * it may not use is the model. */
       denied?: true;
       /** The model's provider says the account it bills has no credit left
        * (OpenCode's HTTP 402): no limit that resets, so nothing continues by
@@ -502,8 +503,9 @@ export interface Use {
 }
 /** The person's acts that use an engine: sending or answering in a
  * conversation on it (a schedule's run and a quark's send are sends),
- * choosing it for a conversation, forking one, a helper's start on it, a
- * quick answer on it, and Try again on a failed readying. */
+ * choosing it for a conversation or opening a new conversation's box on it,
+ * forking one, a helper's start on it, a quick answer on it, and Try again
+ * on a failed readying. */
 export type UseReason = "send" | "choose" | "fork" | "helper" | "quick-answer" | "try-again";
 /** The person's `reason` to use an engine now. Only their acts make one:
  * a listing, a restore, a warm-up, a refresh, a Check again, an install or a

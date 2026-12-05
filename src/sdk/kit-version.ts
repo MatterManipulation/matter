@@ -11,7 +11,7 @@ import { MATTER_TOOLS } from "./matter-names.ts";
  * until Matter's first release it is that file's one section.
  * Which packages Matter builds again is `runtime`'s to say, never this.
  */
-export const KIT = "2026.12.04.15";
+export const KIT = "2026.12.05.17";
 
 /** The kit a quark.json's fields name, read on its own before the rest: a
  * source written for a newer kit may hold fields this Matter doesn't know,

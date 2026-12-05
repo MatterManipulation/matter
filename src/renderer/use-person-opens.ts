@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { type OpensOn, openSettingsAtom, SHOWN_NOW } from "./shell/settings.ts";
 import { personOpenedAtom, type useWindowArea, windowAreaAtom } from "./use-window-area.ts";
 import { focusWindow } from "./WindowFrame.tsx";
-import { planOneAtATime } from "./window-requests.ts";
+import { planOneAtATime, planReusing } from "./window-requests.ts";
 
 type WindowArea = ReturnType<typeof useWindowArea>;
 
@@ -59,10 +59,14 @@ export function usePersonOpens({
       showSettings({ target: { quark: quarkId, tab, row }, on: atHere }),
     [showSettings, atHere],
   );
-  /** Takes the person to a quark's window on `computer`, at `at` when given. */
+  /** Takes the person to a quark's window on `computer`, at `at` when given,
+   * as a card's or a held item's Open does: the quark's window they were in
+   * last goes there rather than another opening beside it (`planReusing`). */
   const openOn = useCallback(
     (quark: string, computer: string, at?: WindowLocation) => {
-      const result = openedForPerson(openQuarkWindow({ action: "open", quark, computer, ...at }));
+      const result = openedForPerson(
+        openQuarkWindow({ action: "open", quark, computer, ...at }, planReusing),
+      );
       if (!result.ok) toast.error(result.failure.message);
     },
     [openQuarkWindow, openedForPerson],

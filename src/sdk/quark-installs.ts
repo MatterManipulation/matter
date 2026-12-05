@@ -62,14 +62,20 @@ const gitUrlSchema = Schema.String.check(Schema.isMinCodePoints(1))
   .check(Schema.isMaxCodePoints(2048))
   .check(Schema.makeFilter((url) => gitRemoteRefusal(url)));
 
-const gitRefSchema = Schema.String.check(Schema.isMinCodePoints(1))
-  .check(Schema.isMaxCodePoints(255))
-  .check(Schema.isPattern(GIT_REF_PATTERN, { message: "Not a branch, tag or commit" }))
-  .check(
-    Schema.makeFilter((ref) => !ref.includes("..") && !ref.endsWith("/"), {
-      message: "Not a branch, tag or commit",
-    }),
-  );
+/** A branch, tag or commit, its checks on `base`. Its description goes on
+ * `base`: one given after a check of its own (`makeFilter`) is left out of
+ * the JSON Schema an agent reads. */
+const gitRef = (base: Schema.String = Schema.String) =>
+  base
+    .check(Schema.isMinCodePoints(1))
+    .check(Schema.isMaxCodePoints(255))
+    .check(Schema.isPattern(GIT_REF_PATTERN, { message: "Not a branch, tag or commit" }))
+    .check(
+      Schema.makeFilter((ref) => !ref.includes("..") && !ref.endsWith("/"), {
+        message: "Not a branch, tag or commit",
+      }),
+    );
+const gitRefSchema = gitRef();
 
 /** A Git source as a person or an agent writes it, taken exactly as written.
  * `ref` defaults to the repository's default branch, `path` to its root.
@@ -101,9 +107,19 @@ const replaceInput = Schema.optionalKey(Schema.Boolean).annotate({
     "Take over its ID once the person accepts, from another source or a removed quark: data and keys stay, allowed actions start off.",
 });
 
-/** A Git source the person reviews before installation. */
+/** A Git source the person reviews before installation. Its `ref` says
+ * what a marketplace list's pin takes (`gitSourceInput`), so an agent knows
+ * before the install refuses. */
 export const quarkInstallInputSchema = Schema.Struct({
   ...gitSourceInputSchema.fields,
+  ref: Schema.optionalKey(
+    gitRef(
+      Schema.String.annotate({
+        description:
+          "A branch, tag or commit; the default branch if omitted. With `list`, the full commit hash the list pinned; none for Matter's own quarks.",
+      }),
+    ),
+  ),
   replace: replaceInput,
 });
 

@@ -1251,6 +1251,16 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.confirm-call-path {
+  margin: 0;
+  color: var(--matter-text);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.confirm-call-path-name {
+  color: var(--matter-text-secondary);
+}
 .confirm-details-toggle {
   display: inline-flex;
   flex: none;

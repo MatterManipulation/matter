@@ -371,6 +371,8 @@ function WindowPillView({
             )}
           </span>
         )}
+        {/* What the press opens: the window's acts, as a menu's chevron says. */}
+        <Icon name="chevronDown" className="window-pill-chevron" />
         {waits && (
           <span
             className="window-pill-dot"

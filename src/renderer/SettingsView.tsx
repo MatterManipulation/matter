@@ -365,6 +365,7 @@ export function SettingsView({
             connection={connection}
             status={quarkStatus(quark, runtimes[quark.installation])}
             tab={"quark" in target ? target.tab : undefined}
+            at={"quark" in target ? target.at : undefined}
             found={quarkFound}
             settings={quarkSettings}
             remove={remove(quark.manifest.id)}

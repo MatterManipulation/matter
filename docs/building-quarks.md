@@ -67,6 +67,9 @@ Quarks are written in Effect 4. Effect's guide for agents is `LLMS.md` in its re
 - The bar is the best product people know for the task. Done means you'd put your name on it after using it in a dev Matter, dark and light, narrow and wide, at a phone's width, in every state: empty, waiting, failed, long content.
 - For what a person does with agents, T3 Code is the reference for feel: calm, tight, one thing at a time, every agent's state at a glance. Take its parts and density where they fit, drawn in Matter's look.
 - Build from `@matter/ui`, so a quark's sidebar, form or conversation reads as Matter's. Colours, fonts and motion come from the theme's roles and tokens.
+- The ten-second test: someone new, shown a view with no menu opened, can say what it is for, where their things are, what to do first and how to get back. No intro, tour or coach marks; first open shows something real, and an empty space says in one line what goes there and offers the act.
+- One layout for every quark that keeps items: the items in a `SidebarLayout`'s sidebar at every width, parts of the open item under it, the work in the middle and largest, panels about the selection in its end panel. The open item's row lies on the accent's tint, never an accent strip or border.
+- The conversation is a place to act; the window is for deep work. An item's quick acts (keep or discard, tick, pick, undo) go in its card and its gluon's pane.
 - The person's words. Say what happened and what they can do. Codes, raw output, stack traces, paths and developer vocabulary stay off the screen; they travel in the failure's report. No reassurance line under a failure. Words standard in the person's field stay ("context", "upstream", "stash" in a developer tool).
 - An action is a plain verb and its object ("Rename thread", "Generate name"); never chatty, "for me", "magic" or "smart". A kind is named by what the person knows ("iOS simulators"), and a new name never collides with one they already know.
 - A choice shows as its control: a setting's current value is in the menu or switch that changes it. Looking is not choosing: a preview changes nothing until the press.
@@ -93,6 +96,7 @@ Tool descriptions, schemas, failure guidance, skills, cards and anything sent to
 
 - Every line costs every session. Each fact is said once, where the reader makes that choice, or left to the error that enforces it.
 - A tool does one act; an input that turns it into another act is a second tool. A family of acts a person would call one thing can stay one. Its description says what it is for and when to use it; its fields' meanings go in its schema; recovery goes in the failure's `guidance` (`agentGuidance` when an agent's step isn't the person's).
+- A skill's one-line description says when to use it in the person's words, not the quark's: an agent picks the skill from that line alone, so prove it with a plain ask that never names the quark. Its body stays generic (order of calls, limits, what not to do); taste and defaults live in the quark.
 - Progressive: list-then-read tools; a skill's body read when needed. Page what grows (a log, a list, a diff) only where the next call is obvious; one thing is answered whole, or cut with a note.
 - A call's line (`describe`) is what the person reads to approve it: the act first, the thing by its name, then what changes ("Move Launch to Done"). One line, nothing the title already says.
 - Lean results: what the agent acts on, once per answer, no field repeated per item, no echo of the input.
