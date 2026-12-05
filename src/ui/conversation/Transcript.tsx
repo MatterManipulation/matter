@@ -342,6 +342,10 @@ function TranscriptBody({
   const lineWait = (): LiveWait | undefined => (shownHere ? "asked" : waitsHere);
   const liveSince = liveTime(started, (active && waits.get(active.turn ?? "")) || [], waitingAt);
   const latestAnswer = rows.findLast((row) => row.kind === "agent");
+  // The newest task that ended, whose card and gluons show as the newest answer's do.
+  const latestTask = rows.findLast(
+    (row) => row.kind === "matter" && row.entry.task?.status === "done",
+  );
   const { first, setFirst, from, calm } = useVisibleRows({ rows, spot });
   // What waits is answered over the box; the steps it is for say they wait.
   const under = useMemo(() => waitingCalls(requests), [requests]);
@@ -652,6 +656,7 @@ function TranscriptBody({
                                   text={row.entry.text}
                                   data={row.entry.data}
                                   task={row.entry.task}
+                                  newest={row === latestTask}
                                   delivery={row.entry.delivery}
                                   at={row.entry.at}
                                 />

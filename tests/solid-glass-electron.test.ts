@@ -16,6 +16,7 @@ interface Surfaces {
   pill: Ground;
   box: Ground;
   card: Ground;
+  window: Ground;
 }
 
 // Tokyo Night's window and raised, so the two can't be mistaken for each other.
@@ -116,5 +117,15 @@ test.skipIf(skip)(
     const { solid, glass } = await surfaces();
     expect(solid.card.background).toBe(RAISED);
     expect(glass.card.background).toBe(WINDOW);
+  },
+);
+
+test.skipIf(skip)(
+  "with Solid glass, a window filters nothing behind it; with glass it blurs what is behind",
+  async () => {
+    const { solid, glass } = await surfaces();
+    expect(solid.window.filter).toBe("none");
+    expect(opacity(solid.window.background)).toBe(1);
+    expect(glass.window.filter).toContain("blur(");
   },
 );

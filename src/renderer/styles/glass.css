@@ -84,7 +84,7 @@
 }
 /* Floating windows lie over one another: each is nearly solid, so what is
    behind it never reads through its words. Tiled ones lie over the sky
-   alone and keep the glass the person chose. */
+   alone and keep the glass the person chose, but for a light theme's floor. */
 .floating-window:not([data-tiled]) {
   background: color-mix(
     in srgb,
@@ -181,4 +181,22 @@
   .floating-window-control {
     transition: none;
   }
+}
+/* Solid glass (no data-glass): a window is its colour whole, so it filters
+   nothing behind it. Even an identity filter reads the moving background
+   again on every tick, which costs a core under software drawing. Its
+   container type still holds what is fixed inside it (floating-window.css). */
+:root:not([data-glass]) .floating-window {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* A light theme's words are dark, and a background may be dark art: tiled
+   glass keeps enough of the window's light colour that its title and words
+   read over it whatever lies behind. */
+:root[data-mode="light"] .floating-window[data-tiled] {
+  background: color-mix(
+    in srgb,
+    var(--matter-window) max(var(--matter-glass-density), 80%),
+    transparent
+  );
 }

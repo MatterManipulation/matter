@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { type GluonRef, gluonKey } from "../../sdk/gluons.ts";
 import { Icon } from "../icons.tsx";
 import { Button } from "../primitives.tsx";
@@ -14,8 +14,10 @@ import type { GluonShowing } from "./showing.ts";
  * its owner's words now, and two quiet ways, beside the conversation and
  * into its quark. A press on the head opens it beside. Under the head, when
  * `preview`, the owner says what the name doesn't (`framed`); an owner with
- * nothing more to say leaves the card one line. While the item is beside
- * the conversation its preview stays folded, so nothing is drawn twice.
+ * nothing more to say leaves the card one line. Without it, as further back
+ * in a conversation, a chevron shows the preview on request. While the item
+ * is beside the conversation its preview stays folded, so nothing is drawn
+ * twice.
  */
 export function GluonCard({
   gluon,
@@ -29,7 +31,9 @@ export function GluonCard({
   const host = useContext(GluonHostContext);
   const beside = useContext(BesideContext);
   const besideNow = beside?.shown === gluonKey(gluon);
-  const item = useHeldItem(gluon, heard, preview && !besideNow);
+  // An older card's preview, shown at the person's press.
+  const [asked, setAsked] = useState(false);
+  const item = useHeldItem(gluon, heard, (preview || asked) && !besideNow);
   if (!host) return null;
   const { showing, title, status, needsYou, drawable, shown } = item;
   const open = () => (beside ? beside.open(gluon) : host.open(gluon));
@@ -58,6 +62,18 @@ export function GluonCard({
           <span className="matter-gluon-status">{status}</span>
         </button>
         <span className="matter-gluon-ways">
+          {drawable && !preview && !besideNow && (
+            <Tooltip label={asked ? "Hide preview" : "Show preview"}>
+              <Button
+                size="xs"
+                className="matter-gluon-way"
+                aria-label={`${asked ? "Hide" : "Show"} the preview of ${title}`}
+                aria-expanded={asked}
+                icon={<Icon name={asked ? "chevronUp" : "chevronDown"} />}
+                onClick={() => setAsked(!asked)}
+              />
+            </Tooltip>
+          )}
           {drawable && beside && (
             <Tooltip label="Open beside">
               <Button

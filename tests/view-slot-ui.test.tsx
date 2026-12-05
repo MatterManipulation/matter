@@ -338,7 +338,7 @@ test("a card that draws while its call runs shows under the running call with no
   expect(container.querySelector(".proposal")).toBeNull();
 });
 
-test("a task that finished keeps its call's card and gluons under its line, the card one line named by it that opens to it, when the conversation opens again; one that failed has none", async () => {
+test("a task that finished keeps its call's card and gluons under its line, the newest's card open under the line named by it, when the conversation opens again; one that failed has none", async () => {
   let text = "";
   const file: TranscriptFile = {
     read: Stream.suspend(() => Stream.fromIterable([text])),
@@ -396,11 +396,9 @@ test("a task that finished keeps its call's card and gluons under its line, the 
   const named = [...container.querySelectorAll("button")].filter(
     (each) => each.textContent === "Build chart",
   );
-  // Closed, as long as a message may be: one line, named by the card.
+  // The newest task that finished shows its card open, under a line named by it.
   expect(named).toHaveLength(1);
-  expect(named[0]?.getAttribute("aria-expanded")).toBe("false");
-  expect(captions()).toEqual([]);
-  await act(async () => named[0]?.click());
+  expect(named[0]?.getAttribute("aria-expanded")).toBe("true");
   expect(captions()).toEqual(["7 days, 2 points, for matter-agent"]);
   // Under the line of the task that finished, before the failed one's.
   const drawn = container.textContent ?? "";

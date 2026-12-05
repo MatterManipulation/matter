@@ -46,27 +46,22 @@
 }
 /* Its head is no bar: the pill stands on the page's middle while it fits there
    clear of the mark and of the system's buttons, and takes what is between
-   them where its words are long. */
+   them where its words are long. The gap kept beside the system's buttons
+   (`ROW_SYSTEM_GAP`) stays empty, to move Matter's own window by. */
 .app-root[data-compact] .floating-window-header {
-  --pill-strip: 0px;
   display: grid;
   grid-template-columns:
     minmax(calc(max(var(--header-row-start, 0px), 8px) + var(--compact-left)), 1fr)
     minmax(0, auto)
-    minmax(
-      calc(max(var(--header-row-end, 0px), 8px) + var(--pill-strip) + var(--compact-right)),
-      1fr
-    );
+    minmax(calc(max(var(--header-row-end, 0px), 8px) + var(--compact-right)), 1fr);
   align-items: center;
   gap: 0;
   padding: var(--compact-top) 0 0;
 }
-/* Under a mouse a strip of the row stays empty past the longest title, to
-   move Matter's own window by. */
-@media (pointer: fine) {
-  .app-root[data-compact] .floating-window-header {
-    --pill-strip: 64px;
-  }
+/* The pill stands alone in the row: no hairline parts it from the system's
+   buttons, as a header among others has (floating-window.css). */
+.app-root[data-compact] .floating-window[data-system-end] > .floating-window-header::after {
+  content: none;
 }
 .app-root[data-compact] .floating-window-sheets {
   inset: var(--window-header-height) 0 0;
@@ -122,10 +117,7 @@
   grid-template-columns:
     minmax(calc(max(var(--header-row-start, 0px), 8px) + var(--compact-left)), 1fr)
     minmax(0, 480px)
-    minmax(
-      calc(max(var(--header-row-end, 0px), 8px) + var(--pill-strip) + var(--compact-right)),
-      1fr
-    );
+    minmax(calc(max(var(--header-row-end, 0px), 8px) + var(--compact-right)), 1fr);
 }
 .window-pill[data-remote] {
   width: 100%;
@@ -180,6 +172,14 @@
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The title opens the window's acts: its chevron says so, as a menu's does. */
+.window-pill-title > .window-pill-chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-inline-start: -4px;
+  color: var(--matter-text-secondary);
 }
 /* At the title's end, in its padding: a lead act waits, or is at work. */
 .window-pill-dot {

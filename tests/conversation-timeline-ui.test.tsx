@@ -514,6 +514,16 @@ const foldedMessages: {
           },
         },
       },
+      // A newer task, so this one's card starts folded as an older one's does.
+      {
+        ...message("later-result", "Task done"),
+        task: {
+          id: "later",
+          owner: { id: "notes", title: "Notes" },
+          tool: "matter_notes_add",
+          status: "done",
+        },
+      },
     ],
     query: "Hidden task detail",
     expand: /^Saved note$/,
@@ -609,7 +619,7 @@ test("a card with no call to sit under is a row of its own, named as a task's li
   // The task whose card the conversation drew draws it nowhere else; the other's line does.
   expect(named(/^Saved note$/)).toBeDefined();
   expect(buttons().filter((each) => each.textContent?.trim() === "Saved note")).toHaveLength(1);
-  await click(button(/^Saved note$/));
+  // The newest task's card starts open.
   expect(visibleText("Drawn by its line")).toBe(true);
   expect(visibleText("Drawn twice")).toBe(false);
 });
