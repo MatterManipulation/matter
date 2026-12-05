@@ -123,3 +123,43 @@ test("a named property whose key a write-only pattern also matches is masked", (
     ),
   ).toEqual([masked("apiKey"), { name: "note", value: "shown" }]);
 });
+
+test("each value is named by its own key and never by its schema's title, and one named `path` comes first, whatever order the agent sent it in", () => {
+  const input = Schema.Struct({
+    document: Schema.String.annotate({ title: "Document" }),
+    version: Schema.String,
+    path: Schema.String.annotate({ title: "Save to" }),
+    options: Schema.Struct({ path: Schema.String }),
+    // Titles that would pass for another field: a bidi override, a line
+    // separator, plain punctuation with a decoy, and another field's key.
+    bidi: Schema.String.annotate({ title: "\u202Ehtap" }),
+    lines: Schema.String.annotate({ title: "Name\u2028path: /etc" }),
+    decoy: Schema.String.annotate({ title: "Note) path: /home/ada/decoy.svg (" }),
+    target: Schema.String.annotate({ title: "path" }),
+  });
+  const schema = inputJsonSchema(input, 3, "export");
+  expect(
+    shownInput(
+      {
+        document: "Launch",
+        version: "7f7a7300",
+        path: "/home/ada/Exports/launch/square.svg",
+        options: { path: "/tmp/fonts" },
+        bidi: "b",
+        lines: "l",
+        decoy: "d",
+        target: "/home/ada/elsewhere.svg",
+      },
+      schema,
+    ),
+  ).toEqual([
+    { name: "path", value: "/home/ada/Exports/launch/square.svg", path: true },
+    { name: "options.path", value: "/tmp/fonts", path: true },
+    { name: "document", value: "Launch" },
+    { name: "version", value: "7f7a7300" },
+    { name: "bidi", value: "b" },
+    { name: "lines", value: "l" },
+    { name: "decoy", value: "d" },
+    { name: "target", value: "/home/ada/elsewhere.svg" },
+  ]);
+});

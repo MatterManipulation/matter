@@ -6,6 +6,6 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 
 ## Unreleased
 
-## Kit 2026.12.04.15
+## Kit 2026.12.05.17
 
-The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide.
+The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.04.15, the call fields of Matter's card turning an allowed action on (`PermissionCard`) carry `path`, for a value keyed `path`, which the card shows first and whole.

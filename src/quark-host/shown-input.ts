@@ -1,9 +1,10 @@
 // A call's input as Matter's own card shows it to the person, before any of
-// the quark's code has run: each value by its path, and every value its
-// tool's schema may mark `writeOnly` (a password, a token) masked. The
-// schema is read as JSON Schema, references resolved within it and every
-// branch of a union looked in; where Matter can't tell what applies to a
-// value, the whole value is masked.
+// the quark's code has run: each value by its path of keys alone (never a
+// title the quark's schema gives, which could pass for another field), a
+// value named `path` first, and every value its tool's schema may mark
+// `writeOnly` (a password, a token) masked. The schema is read as JSON Schema, references resolved within it
+// and every branch of a union looked in; where Matter can't tell what
+// applies to a value, the whole value is masked.
 
 import type { JsonValue } from "../sdk/json.ts";
 
@@ -18,7 +19,14 @@ export interface ShownField {
   readonly name: string;
   readonly value: string;
   readonly masked?: true;
+  /** A value whose key is `path`, as a file's: listed first, and the card
+   * shows it whole. */
+  readonly path?: true;
 }
+
+/** The key whose value the card shows first and whole: where a file goes or
+ * comes from, as quarks name it. */
+const PATH_KEY = "path";
 
 type Schema = Readonly<Record<string, unknown>>;
 /** The schemas that apply at one place in the input, or none Matter can read. */
@@ -118,9 +126,17 @@ const said = (value: JsonValue) => {
 /** `input` as the card lists it, under its tool's input `schema`. */
 export function shownInput(input: JsonValue | undefined, schema: unknown): ShownField[] {
   const fields: ShownField[] = [];
-  const walk = (value: JsonValue, applying: unknown[] | "unknown", name: string) => {
+  /** `step` is the value's key in its object, or its place in its array. */
+  const walk = (
+    value: JsonValue,
+    applying: unknown[] | "unknown",
+    parent: string,
+    step: { key: string } | { index: number } | undefined,
+  ) => {
     if (fields.length >= MOST_FIELDS) return;
     const schemas = applying === "unknown" ? "unknown" : expanded(schema, applying);
+    const own = step === undefined ? "" : "index" in step ? `${step.index + 1}` : step.key;
+    const name = parent && own ? `${parent}.${own}` : own;
     // A value Matter can't place, or one any schema marks, is masked whole.
     if (schemas === "unknown" || schemas.some((each) => each.writeOnly === true)) {
       fields.push({ name, value: MASKED, masked: true });
@@ -128,17 +144,19 @@ export function shownInput(input: JsonValue | undefined, schema: unknown): Shown
     }
     if (Array.isArray(value)) {
       for (const [index, each] of value.entries())
-        walk(each, item(schemas, index), name ? `${name}.${index + 1}` : `${index + 1}`);
+        walk(each, item(schemas, index), name, { index });
       return;
     }
     if (typeof value === "object" && value !== null) {
       for (const [key, each] of Object.entries(value))
-        walk(each, property(schemas, key), name ? `${name}.${key}` : key);
+        walk(each, property(schemas, key), name, { key });
       return;
     }
-    fields.push({ name, value: said(value) });
+    const path = step !== undefined && "key" in step && step.key === PATH_KEY;
+    fields.push({ name, value: said(value), ...(path ? { path: true as const } : {}) });
   };
   if (input === undefined) return fields;
-  walk(input, [schema], "");
-  return fields;
+  walk(input, [schema], "", undefined);
+  // Where it goes first, whatever order the agent sent its fields in.
+  return [...fields.filter((field) => field.path), ...fields.filter((field) => !field.path)];
 }

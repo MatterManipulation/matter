@@ -35,6 +35,8 @@ export function quarkGuide({ home }: QuarkGuidePaths) {
     build: {
       when: "making a quark from the starter, start to finish: read first",
       text: `# Making a quark
+An installed quark whose skill already does what the person asks comes first (${MATTER_TOOLS.quarks}): build for what none does.
+
 A quark is a small app inside Matter: a window for the person, tools for agents, and a backend that owns its state, in a process of its own. It is written in Effect 4: shapes are Schema, work is Effect, and Matter's parts (State, Person, Poller, Processes, …) are services the backend yields.
 
 Quarks are built in the workshop, ${workshop}, a folder each. Matter makes two folders there again as it starts, so change only your copies: examples/, a small quark per pattern, and node_modules/, Matter's packages, whose types are beside their code (${sdk}/index.ts, backend.ts and window.ts).

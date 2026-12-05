@@ -733,8 +733,9 @@ export const IPC = {
     request: request("server", agentRequestSchema),
     // An engine's choices as its catalogue reads them: Settings → Agent's
     // models, and a new conversation's picker before its agent exists.
-    // `chosen`: the person chose the engine for a conversation, which
-    // readies what it needs first (`ConversationHost.engineOptions`).
+    // `chosen`: the person uses the engine for a conversation, a new box
+    // open on it, which readies what it needs first
+    // (`ConversationHost.engineOptions`).
     options: request(
       "server",
       AgentEngine,

@@ -2,7 +2,7 @@
   "id": "example-agents",
   "title": "Desk",
   "version": "0.1.0",
-  "kit": "2026.12.04.15",
+  "kit": "2026.12.05.17",
   "description": "An agent of its own that works in a folder Desk keeps, its conversation in Desk's window, and takes tasks other agents hand it.",
   "window": {
     "width": 640,
