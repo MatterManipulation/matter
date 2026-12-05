@@ -30,7 +30,20 @@ const gone = () => {};
 flushSync(() =>
   createRoot(host).render(
     <>
-      <div role="dialog" aria-label="A window" className="floating-window" data-managed="" />
+      <div
+        role="dialog"
+        aria-label="A window"
+        className="floating-window"
+        data-managed=""
+        style={{ left: 300, top: 200, width: 400, height: 300 }}
+      >
+        {/* What a window holds fixed is placed in the window, as a menu is. */}
+        <div
+          role="menu"
+          aria-label="Fixed in the window"
+          style={{ position: "fixed", left: 30, top: 40, width: 10, height: 10 }}
+        />
+      </div>
       <AgentConversationView
         label="Conversation"
         allowedActions={false}

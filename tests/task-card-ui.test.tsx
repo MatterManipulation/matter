@@ -125,3 +125,29 @@ test("an older card's preview shows at the person's press, and hides again", asy
     ),
   ).toBe(false);
 });
+
+test("in a transcript left open, the older card folds as a newer task ends, as a fresh one draws it, and still opens at a press", async () => {
+  const crop = done("m1", "Crop", 1);
+  const answer: AgentEntry = {
+    kind: "reply",
+    id: "r1",
+    at: 2,
+    turn: "t1",
+    text: "Cropped.",
+    agent: claude,
+  };
+  await show([crop, answer]);
+  expect(shown()).toContain("Card of Crop");
+  expect(shown()).toContain("Preview of Crop picture");
+  await show([crop, answer, done("m2", "Brighten", 3)]);
+  expect(shown()).toContain("Card of Brighten");
+  expect(shown()).not.toContain("Card of Crop");
+  expect(shown()).not.toContain("Preview of Crop picture");
+  const row = [...container.querySelectorAll("button")].find(
+    (each) => each.getAttribute("aria-expanded") !== null && each.textContent?.trim() === "Crop",
+  );
+  if (!row) throw new Error("No Crop row");
+  expect(row.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => row.click());
+  expect(shown()).toContain("Card of Crop");
+});

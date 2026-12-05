@@ -522,7 +522,8 @@ function TaskCard({
   /** Its way to its quark's window, at the end of its row. */
   opener: ((card: KeptCard) => ReactNode) | undefined;
   owner: StepOwner;
-  /** The newest task's, which starts open, as a call's card shows under it. */
+  /** The newest task's, which is open, as a call's card shows under it,
+   * until a newer one ends or the person folds it. */
   newest: boolean;
 }) {
   const key = `task:${id}`;

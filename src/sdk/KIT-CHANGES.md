@@ -9,3 +9,5 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 ## Kit 2026.12.05.17
 
 The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide.
+
+- `IconName` has `redo`, Undo's pair (Lucide's `redo-2`): a quark's Redo draws it rather than an arrow or Reload.

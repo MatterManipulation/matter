@@ -184,11 +184,14 @@
 }
 /* Solid glass (no data-glass): a window is its colour whole, so it filters
    nothing behind it. Even an identity filter reads the moving background
-   again on every tick, which costs a core under software drawing. Its
-   container type still holds what is fixed inside it (floating-window.css). */
+   again on every tick, which costs a core under software drawing. The filter
+   also made the window what holds its fixed children (a menu, a sheet), so
+   layout containment keeps that, at no cost per tick: unlike paint
+   containment it adds no layer and no clip beyond the window's own. */
 :root:not([data-glass]) .floating-window {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  contain: layout;
 }
 /* A light theme's words are dark, and a background may be dark art: tiled
    glass keeps enough of the window's light colour that its title and words

@@ -13,7 +13,7 @@ const READ = `{
   // The message box: the first surface with a ground of its own under the words typed.
   let box = document.querySelector('textarea')?.parentElement;
   while (box && clear(box)) box = box.parentElement;
-  ({ pill: ground(pill), box: ground(box), card: ground(document.querySelector('[role="status"]')), window: ground(document.querySelector('[aria-label="A window"]')) });
+  ({ pill: ground(pill), box: ground(box), card: ground(document.querySelector('[role="status"]')), window: ground(document.querySelector('[aria-label="A window"]')), fixed: (() => { const at = document.querySelector('[aria-label="Fixed in the window"]').getBoundingClientRect(); return { x: at.x, y: at.y }; })() });
 }`;
 
 async function main() {
