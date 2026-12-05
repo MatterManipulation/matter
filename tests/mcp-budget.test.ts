@@ -80,7 +80,7 @@ it.live(
       // 625 bytes, with the computers this one reaches (585 with Remote access's
       // line alone, 1,613 before, 2,234 with Appearance's skill listed).
       expect(bytes(MATTER_INSTRUCTIONS)).toBeLessThanOrEqual(640);
-      // 1,680 bytes (2026-12-05), the index, with the design topic's line
+      // 1,648 bytes (2026-12-05), the index, with the design topic's line
       // (1,612 before, with the subagents topic's line; 1,557 before that;
       // 7,171 before that, the starter's tutorial first).
       expect(bytes(quarkGuide({ home: "/home" }).read())).toBeLessThanOrEqual(1_700);
