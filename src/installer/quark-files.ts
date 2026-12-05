@@ -10,11 +10,10 @@ import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Header, Parser, Pax, type ReadEntry } from "tar";
+import { Header, type ParseEvent, Parser, Pax } from "tar";
 import { diskFull, type QuarkDiskFull } from "../home/file.ts";
 import { type Coded, isCodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import { problemText } from "../sdk/errors.ts";
@@ -138,8 +137,23 @@ export const drained = (stream: Writable): Effect.Effect<void, DiskFailed> =>
     return Effect.sync(cleanup);
   });
 
+/** The entries that only describe the next one (a PAX header, a GNU long
+ * name), which tar reads whole before the entry they describe. */
+const META_TYPES: ReadonlySet<string> = new Set([
+  "ExtendedHeader",
+  "OldExtendedHeader",
+  "GlobalExtendedHeader",
+  "NextFileHasLongPath",
+  "NextFileHasLongLinkpath",
+]);
+
+/** What tar's parser throws: its code, and the header it stopped at. */
+type TarFailure = Error & { tarCode?: string; header?: Header };
+
 /** Reads each entry in turn. A failed read interrupts the current visit and
- * waits for its finalizers before the caller can delete what it wrote. */
+ * waits for its finalizers before the caller can delete what it wrote.
+ * Matter inflates and counts what it reads itself; tar's parser only reads
+ * the tar, pulled as the visits ask for more, and inflates nothing. */
 export const eachEntry = <E = never, R = never>(
   input: Readable,
   visit: (entry: TarEntry) => Effect.Effect<void, E, R>,
@@ -147,44 +161,25 @@ export const eachEntry = <E = never, R = never>(
 ): Effect.Effect<void, E | QuarkFilesFailure | DiskFailed, R> =>
   Effect.scoped(
     Effect.gen(function* () {
-      const pending = yield* Queue.make<ReadEntry | null>({ capacity: limits.entries + 1 });
       const failure = yield* Deferred.make<never, QuarkFilesFailure | DiskFailed>();
       const parser = new Parser({ strict: true, maxMetaEntrySize: META_BYTES });
       const streams: Readable[] = [input];
       let entries = 0;
       let declared = 0;
       let ended = false;
+      const asFailure = (error: unknown) =>
+        isQuarkFilesFailure(error) ? error : diskFailed(error);
       const fail = (error: unknown) => {
-        Deferred.doneUnsafe(
-          failure,
-          Exit.fail(isQuarkFilesFailure(error) ? error : diskFailed(error)),
-        );
+        Deferred.doneUnsafe(failure, Exit.fail(asFailure(error)));
         for (const stream of streams) stream.destroy();
       };
-      parser.on("entry", (entry: ReadEntry) => {
-        entries += 1;
-        declared += entry.size;
-        if (entries > limits.entries || declared > (limits.fileBytes ?? limits.bytes)) {
-          entry.resume();
-          fail(
-            tooLarge(
-              `It holds more than ${limits.entries} entries or ${limits.fileBytes ?? limits.bytes} bytes of files`,
-            ),
-          );
-        } else Queue.offerUnsafe(pending, entry);
-      });
-      parser.on("eof", () => {
-        ended = true;
-      });
-      parser.on("error", (error: NodeJS.ErrnoException) => {
-        if (!(ended && entries === 0 && error.code === "TAR_BAD_ARCHIVE")) fail(error);
-      });
-      parser.on("ignoredEntry", () =>
-        fail(tooLarge(`A metadata record in it is past ${META_BYTES} bytes`)),
-      );
-      parser.on("close", () => {
-        Queue.offerUnsafe(pending, null);
-      });
+      /** Ends the read with `error`, or with what failed it first: the race
+       * below answers, and interrupts the visit under way. */
+      const failed = (error: unknown) =>
+        Effect.suspend(() => {
+          fail(error);
+          return Effect.never;
+        });
       let bytes = 0;
       const counted = new Transform({
         transform(chunk: Buffer, _, next) {
@@ -205,19 +200,86 @@ export const eachEntry = <E = never, R = never>(
       );
       let flowing: Readable = input;
       for (const stream of streams.slice(1)) flowing = flowing.pipe(stream as Transform);
-      flowing.pipe(parser);
+      const chunks = flowing[Symbol.asyncIterator]();
+      // The parser's next chunk of the tar, or that it has all of it.
+      const fill = Effect.tryPromise({ try: () => chunks.next(), catch: asFailure }).pipe(
+        Effect.matchEffect({
+          onFailure: failed,
+          onSuccess: (next) =>
+            Effect.sync(() => {
+              if (next.done) {
+                ended = true;
+                parser.end();
+              } else parser.push(next.value);
+            }),
+        }),
+      );
+      /** The rest of what is read after the tar's end, read to its own end
+       * and dropped: a gzip cut short or bytes past the limit still refuse it. */
+      const rest: Effect.Effect<void> = Effect.suspend(() =>
+        Effect.tryPromise({ try: () => chunks.next(), catch: asFailure }).pipe(
+          Effect.matchEffect({
+            onFailure: failed,
+            onSuccess: (next) => (next.done ? Effect.void : rest),
+          }),
+        ),
+      );
+      /** The parser's next event, reading more of the tar as it needs. */
+      const nextEvent: Effect.Effect<ParseEvent> = Effect.suspend(() => {
+        let event: ParseEvent | undefined;
+        try {
+          event = parser.next();
+        } catch (error) {
+          const { tarCode, header } = error as TarFailure;
+          // A tar of none but its end blocks is an empty one; less than a
+          // block is no tar.
+          if (tarCode === "TAR_BAD_ARCHIVE" && entries === 0 && !header && parser.offset > 0)
+            return nextEvent;
+          return failed(
+            tarCode === "TAR_BAD_ARCHIVE" && META_TYPES.has(header?.type ?? "")
+              ? tooLarge(`A metadata record in it is past ${META_BYTES} bytes`)
+              : error,
+          );
+        }
+        if (event) return Effect.succeed(event);
+        return ended ? Effect.succeed({ type: "end" } as const) : Effect.andThen(fill, nextEvent);
+      });
+      /** The current entry's bytes, up to its end; what a visit leaves unread
+       * the next entry's read skips. */
+      const content = Stream.unfold(undefined, () =>
+        Effect.map(nextEvent, (event) =>
+          event.type === "body"
+            ? ([
+                Buffer.from(event.data.buffer, event.data.byteOffset, event.data.length),
+                undefined,
+              ] as const)
+            : undefined,
+        ),
+      );
       const visits = Effect.gen(function* () {
         for (;;) {
-          const entry = yield* Queue.take(pending);
-          if (entry === null) return;
+          const event = yield* nextEvent;
+          if (event.type === "end") return yield* rest;
+          if (event.type !== "entry") continue;
+          const { entry } = event;
+          // One of a kind tar doesn't know, whose bytes it skips, refuses the tar.
+          if (entry.ignore)
+            return yield* failed(tooLarge(`A metadata record in it is past ${META_BYTES} bytes`));
+          entries += 1;
+          declared += entry.size;
+          if (entries > limits.entries || declared > (limits.fileBytes ?? limits.bytes))
+            return yield* failed(
+              tooLarge(
+                `It holds more than ${limits.entries} entries or ${limits.fileBytes ?? limits.bytes} bytes of files`,
+              ),
+            );
           yield* visit({
             path: entry.path,
             kind: KINDS[entry.type] ?? "other",
             executable: ((entry.mode ?? 0) & 0o100) !== 0,
             size: entry.size,
-            content: Stream.fromAsyncIterable(entry, diskFailed),
+            content,
           });
-          entry.resume();
         }
       });
       yield* Effect.raceFirst(visits, Deferred.await(failure)).pipe(
@@ -327,7 +389,7 @@ export const QuarkTar = {
     out.on("error", () => {});
     const paths = quarkPaths();
     const sizeSoFar = yield* Ref.make({ files: 0, bytes: 0 });
-    const write = (chunk: Buffer) =>
+    const write = (chunk: Uint8Array) =>
       Effect.suspend(() => {
         if (out.errored) return Effect.fail(tarFailure(out.errored));
         return out.write(chunk)
@@ -355,7 +417,7 @@ export const QuarkTar = {
           });
           header.encode();
           if (header.needPax) yield* write(new Pax({ path, mtime: new Date(0) }).encode());
-          yield* write(header.block as Buffer);
+          yield* write(header.block as Uint8Array);
           let written = 0;
           const chunks = Stream.isStream(content) ? content : Stream.fromIterable(content);
           yield* chunks.pipe(

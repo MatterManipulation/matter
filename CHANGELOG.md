@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- Matter reads a quark's files and Claude's SDK, unpacks its update and packs a release with tar 8.1.3, which fixes nineteen advisories against tar 7; tar 7 is left only in packaging's electron-builder and node-gyp and in the npm Matter ships.
 - Open on a call's card or a held item brings the quark's window you were in last to that item, rather than opening a second window beside it. After an approval, the newest task's card shows open, with its items' previews; an older card in a conversation shows its preview at a press on its chevron. On a narrow page the window's title pill ends with a chevron that says it opens the window's actions, and no longer has a hairline after it. In a light theme a tiled window keeps at least 80% of its colour under thin glass, so its title and words read over a dark background. With Solid glass a window no longer pays for a backdrop filter, which cost about a core per maximized window under software drawing. The kit has a `redo` glyph, Undo's pair.
 - A new conversation's box gets its agent ready as it opens, so Claude's models show before the first message, which goes on the model picked. Before, Claude's one-time download waited for that message, which ran on the default model.
 - Matter's agent uses an installed quark that fits a plain ask before building a new one.
