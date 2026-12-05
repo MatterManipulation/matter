@@ -90,12 +90,14 @@ auditConfig:
     - GHSA-wpwg-r92p-fjjh
     - GHSA-ffhw-4r4q-5cwv
     - GHSA-qv2w-fc3h-pm27
-    # One is about memory: what tar inflates it holds without bound, and empty
+    # Two are about memory: what tar inflates it holds without bound (its
+    # decompression ratio checked only once a chunk is inflated), and empty
     # entries queue without end. tar inflates one archive for Matter, its
     # update, after the hash matched. Reading entry by entry, Matter inflates
     # the archive itself and stops at a limit of bytes and of entries
     # (eachEntry, src/installer/quark-files.ts).
     - GHSA-9hmx-4f52-v64x
+    - GHSA-9239-v992-p74f
     # A zstd archive on a Node without zstd, which Matter never runs on.
     - GHSA-72fp-85cc-g945
 patchedDependencies:
