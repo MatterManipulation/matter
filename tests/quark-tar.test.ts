@@ -183,6 +183,21 @@ describe("reading a tar", () => {
     }),
   );
 
+  it.effect("reads a gzip to its end: one cut short, or padded past its bound, is refused", () =>
+    Effect.gen(function* () {
+      const tar = rawTar([{ path: "a.txt", text: "x" }]);
+      const zipped = gzipSync(tar);
+      // Without its trailer: the tar inside is whole, the gzip isn't.
+      expect(
+        yield* read(zipped.subarray(0, zipped.length - 8), { gzip: true }).pipe(Effect.flip),
+      ).toMatchObject({ _tag: "DISK_FAILED" });
+      const padded = gzipSync(Buffer.concat([tar, Buffer.alloc(64 * 1024)]));
+      expect(yield* read(padded, { gzip: true, bytes: 8192 }).pipe(Effect.flip)).toMatchObject({
+        code: "QUARK_TOO_LARGE",
+      });
+    }),
+  );
+
   it.effect("refuses a metadata record past its bound", () =>
     Effect.gen(function* () {
       const pax = new Pax({ comment: "c".repeat(100 * 1024) }).encode();

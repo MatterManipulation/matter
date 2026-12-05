@@ -214,6 +214,16 @@ export const eachEntry = <E = never, R = never>(
             }),
         }),
       );
+      /** The rest of what is read after the tar's end, read to its own end
+       * and dropped: a gzip cut short or bytes past the limit still refuse it. */
+      const rest: Effect.Effect<void> = Effect.suspend(() =>
+        Effect.tryPromise({ try: () => chunks.next(), catch: asFailure }).pipe(
+          Effect.matchEffect({
+            onFailure: failed,
+            onSuccess: (next) => (next.done ? Effect.void : rest),
+          }),
+        ),
+      );
       /** The parser's next event, reading more of the tar as it needs. */
       const nextEvent: Effect.Effect<ParseEvent> = Effect.suspend(() => {
         let event: ParseEvent | undefined;
@@ -249,7 +259,7 @@ export const eachEntry = <E = never, R = never>(
       const visits = Effect.gen(function* () {
         for (;;) {
           const event = yield* nextEvent;
-          if (event.type === "end") return;
+          if (event.type === "end") return yield* rest;
           if (event.type !== "entry") continue;
           const { entry } = event;
           // One of a kind tar doesn't know, whose bytes it skips, refuses the tar.
