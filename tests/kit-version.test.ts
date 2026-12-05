@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
@@ -382,4 +382,19 @@ test("an older source whose build Matter's own kit refused fails with the kit's 
   const folder = await greeter({ kit: OLDER });
   const problem = await built(buildEnvironment, folder).then(() => undefined, problemOf);
   expect(problem?.code).toBe("KIT_HOME_MISMATCH");
+});
+
+test("an older source linked to a kit whose packages can't be read fails with the kit's failure, never needing an update", async () => {
+  // This checkout's packages without Matter's own: the kit can't be read.
+  const packages = join(await tempFolder("kit-version-packages"), "node_modules");
+  await mkdir(packages);
+  for (const name of await readdir(buildEnvironment.packages))
+    if (name !== "@matter")
+      await symlink(join(buildEnvironment.packages, name), join(packages, name), "junction");
+  const folder = await greeter({ kit: OLDER });
+  const problem = await built({ ...buildEnvironment, packages }, folder).then(
+    () => undefined,
+    problemOf,
+  );
+  expect(problem?.code).toBe("KIT_UNAVAILABLE");
 });

@@ -237,6 +237,8 @@ export const buildQuark = Effect.fn("buildQuark")(function* (
       yield* linkKit(folder, kitPackages, contracts).pipe(
         Effect.mapError((error) => {
           const problem = problemOf(error);
+          // Matter's own kit, which no change to the source mends, as it is.
+          if (NOT_THE_SOURCE.has(error.code)) return error;
           if (older) return QuarkNeedsUpdateError.of(older, codedReport(problem), origin);
           return QuarkBuildFailedError.of(codedReport(problem), {
             ...((problem.agentGuidance ?? problem.guidance)

@@ -159,7 +159,7 @@ Each build receives the contracts of installed providers whose packages have no 
 
 `matter-quark link`, `check`, `test`, `build` and `dev` take the same contracts from the workshop's development snapshot (`contractsFor`, `src/sdk/build/cli.ts`), so while it is written, a consumer in a repository of its own builds and tests with its providers installed. A contract its `package.json` names comes first, as a published consumer's carried copy does in an install. A provider in neither fails the check with `PROVIDER_MISSING`, naming it.
 
-A source written for an older kit whose build exits with a failure fails `QUARK_NEEDS_UPDATE`. A failure that waits on a provider (`PROVIDER_MISSING`), one of Matter's own kit or home, which no change to the source mends (`KIT_UNAVAILABLE`, `KIT_HOME_MISMATCH`; `NOT_THE_SOURCE`, `src/installer/build.ts`), a timeout, a cancel or a signal keeps its own code. Its agent guidance names the kits and the kit changes since (`KIT_CHANGES`, `src/sdk/kit-version.ts`).
+When a source written for an older kit doesn't link to the kit, or its build exits with a failure, it fails `QUARK_NEEDS_UPDATE`. A failure that waits on a provider (`PROVIDER_MISSING`), one of Matter's own kit or home, which no change to the source mends (`KIT_UNAVAILABLE`, `KIT_HOME_MISMATCH`; `NOT_THE_SOURCE`, `src/installer/build.ts`), a timeout, a cancel or a signal keeps its own code. Its agent guidance names the kits and the kit changes since (`KIT_CHANGES`, `src/sdk/kit-version.ts`).
 
 </details>
 
