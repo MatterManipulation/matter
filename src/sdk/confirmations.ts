@@ -125,10 +125,11 @@ export interface PermissionCard {
    * conversation that asked ("Claude, in “Plan the launch”"). */
   askedBy: string;
   /** The call: its tool's title, and its input as Matter shows it, each
-   * value by its path, one its schema may mark secret masked. */
+   * value by its path, named by its schema's titles, one its schema may mark
+   * secret masked, and a value named `path` first, shown whole. */
   call: {
     title: string;
-    fields: { name: string; value: string; masked?: true }[];
+    fields: { name: string; value: string; masked?: true; path?: true }[];
   };
   /** Every tool the switch covers, by title: `asks` for one that asks first. */
   covers: { title: string; asks: boolean }[];

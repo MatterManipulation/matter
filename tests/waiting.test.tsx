@@ -1451,6 +1451,36 @@ test("Matter's card turning an allowed action on: who asks once, the call in one
   expect(answers).toEqual([{ id: "turn-on", decision: "cancelled" }]);
 });
 
+test("Matter's card shows a path its call is given whole, in a line of its own, and the call's line the rest", async () => {
+  const { bridge, push } = desktop();
+  await start(bridge);
+  const path = "/home/ada/Projects/launch/exports/2026/december/square-edition-final.svg";
+  const card = permissionCard();
+  if (!card.permission) throw new Error("Missing fixture");
+  await push([
+    {
+      ...card,
+      permission: {
+        ...card.permission,
+        call: {
+          title: "Export a document",
+          // Where it goes first, as Matter lists it, whatever order the agent sent.
+          fields: [
+            { name: "Save to", value: path, path: true },
+            { name: "Document", value: "Launch" },
+            { name: "version", value: "7f7a7300" },
+          ],
+        },
+      },
+    },
+  ]);
+  await armed();
+  const said = [...(dialog()?.querySelectorAll("*") ?? [])].map((each) => each.textContent);
+  // The call's one line, the path left out of it, and the path whole.
+  expect(said).toContain("Export a document · Document: Launch · version: 7f7a7300");
+  expect(said).toContain(`Save to: ${path}`);
+});
+
 test("on Matter's card turning an action on, focus starts on Keep off, Enter and Space answer whichever answer has it, and a held key never does", async () => {
   const { bridge, answers, push } = desktop();
   await start(bridge);

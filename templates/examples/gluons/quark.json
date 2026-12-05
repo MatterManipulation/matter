@@ -2,7 +2,7 @@
   "id": "example-gluons",
   "title": "Notes",
   "version": "0.1.0",
-  "kit": "2026.12.04.15",
+  "kit": "2026.12.05.17",
   "description": "Keeps notes that other quarks and conversations hold as gluons, live wherever they are.",
   "window": {
     "width": 560,

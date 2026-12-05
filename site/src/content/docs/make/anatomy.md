@@ -34,7 +34,7 @@ The starter's, from `templates/quark/quark.json`:
   "id": "starter",
   "title": "Starter",
   "version": "0.1.0",
-  "kit": "2026.12.04.15",
+  "kit": "2026.12.05.17",
   "description": "Keeps a list: what you add, tick off when it's done, and remove.",
   "window": {
     "width": 560,

@@ -147,9 +147,10 @@ export function NewConversation({
   const settingUp = setup !== null;
   // Each Try again reads once more.
   const [attempt, setAttempt] = useState(0);
-  // The engine the person chose in this box is theirs to use: its read
-  // readies what it needs first, where one it follows is only listed.
-  const read = useEngineOptions(engine, settingUp, picked?.engine === engine, attempt);
+  // The box open on an engine is the person's use of it, chosen or followed:
+  // its read readies what it needs first, so its choices show before the
+  // first message, which a download meanwhile holds (`readying`).
+  const read = useEngineOptions(engine, settingUp, attempt);
   const failed = read.state === "loading" ? undefined : read.problem;
   // Its computer away, the window's own line says so: this box says nothing
   // of that one failure, and nothing was sent. Any other is its own to say.
@@ -326,14 +327,13 @@ type Read =
   | { state: "ready"; options: AgentEngineOptions; problem?: Problem }
   | { state: "failed"; problem: Problem };
 
-/** `engine`'s choices as Matter reads them, read again when it changes, when
- * whether it needs setting up does (`settingUp`), or on Try again
- * (`attempt`); `chosen`, as the engine the person chose in the box. The
- * engine alone outside Matter's page, where nothing reads them. */
+/** `engine`'s choices as Matter reads them for the box, as chosen, read
+ * again when it changes, when whether it needs setting up does
+ * (`settingUp`), or on Try again (`attempt`). The engine alone outside
+ * Matter's page, where nothing reads them. */
 function useEngineOptions(
   engine: AgentEngine | undefined,
   settingUp: boolean,
-  chosen: boolean,
   attempt: number,
 ): Read {
   const host = useContext(ConversationHostContext);
@@ -343,7 +343,7 @@ function useEngineOptions(
     let live = true;
     // A failed read is read again (Try again): it shows as reading meanwhile.
     setRead((now) => (now?.engine === engine && now.read.state === "failed" ? undefined : now));
-    (chosen ? host.engineOptions(engine, { chosen }) : host.engineOptions(engine)).then(
+    host.engineOptions(engine, { chosen: true }).then(
       (options) => live && setRead({ engine, read: { state: "ready", options } }),
       (error: unknown) => {
         if (!live) return;
@@ -359,7 +359,7 @@ function useEngineOptions(
     return () => {
       live = false;
     };
-  }, [host, engine, settingUp, chosen, attempt]);
+  }, [host, engine, settingUp, attempt]);
   // What this page read last of the engine, wherever it was read.
   const subscribe = useCallback(
     (listener: () => void) =>

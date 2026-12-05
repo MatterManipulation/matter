@@ -77,8 +77,9 @@ it.live(
       // adding `on` to install and screenshot tools). 33,251 with the starter's
       // toggle and remove tools (its own +642), against a host of 31,992.
       expect(bytes({ tools })).toBeLessThanOrEqual(33 * 1024);
-      // 625 bytes, with the computers this one reaches (585 with Remote access's
-      // line alone, 1,613 before, 2,234 with Appearance's skill listed).
+      // 638 bytes, with an installed quark that fits before a new one (625
+      // before; 585 with Remote access's line alone, 1,613 before, 2,234 with
+      // Appearance's skill listed).
       expect(bytes(MATTER_INSTRUCTIONS)).toBeLessThanOrEqual(640);
       // 1,612 bytes, the index, with the subagents topic's line (1,557 before;
       // 7,171 before that, the starter's tutorial first).

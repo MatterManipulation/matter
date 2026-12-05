@@ -220,8 +220,8 @@ export class Agent extends Context.Service<
       request: QuickAnswerRequest,
     ) => Effect.Effect<unknown, AskFailure | AgentsUnavailable>;
     /** An engine's choices; `held`: only the catalogue Matter holds, or null. */
-    /** `chosen`: the person chose the engine for a conversation, which
-     * readies what it needs first; otherwise a listing. */
+    /** `chosen`: the person uses the engine for a conversation, a new
+     * box open on it, which readies what it needs first; otherwise a listing. */
     readonly engineOptions: (
       engine: EngineId,
       held?: true,

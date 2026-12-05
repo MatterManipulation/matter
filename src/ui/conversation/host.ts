@@ -135,8 +135,8 @@ export interface ConversationHost {
   /** The choices `engine` offers (its models, effort and the rest), as its
    * catalogue reads them now, for a conversation not started yet; rejects
    * with the coded failure when they can't be read. `chosen`: the person
-   * chose this engine for the conversation, rather than looking at it in a
-   * list. Matter then readies what the engine needs before its first use, as
+   * uses this engine for the conversation, a new conversation's box open on
+   * it, rather than looking at it in a list. Matter then readies what the engine needs before its first use, as
    * a download, and answers once it can; a read without it never does, and
    * may answer that the choices appear once a conversation on it starts. */
   engineOptions(
