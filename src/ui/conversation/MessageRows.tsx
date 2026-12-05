@@ -527,7 +527,7 @@ function TaskCard({
   newest: boolean;
 }) {
   const key = `task:${id}`;
-  const [open, setOpen] = useOpen(key, () => false, newest);
+  const [open, setOpen] = useOpen(key, () => false, newest, true);
   const finding = useContext(Finding);
   return (
     <div className="conversation-tool conversation-task-card">
