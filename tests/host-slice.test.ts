@@ -267,6 +267,30 @@ it.live("a subscription main ends sends nothing after, though its state goes on 
 );
 
 it.live(
+  "a state's subscription main ends lets go of its name in the quark: watched again under it, it opens anew",
+  () =>
+    Effect.gen(function* () {
+      const { home, quarks } = yield* installed(folder);
+      const host = yield* hostOf(quarks, home);
+      const updates: LiveUpdate[] = [];
+      host.subscribeServices((update) => updates.push(update));
+      const call = (member: string, input: Record<string, number>) =>
+        Effect.promise(() =>
+          callNow(host, "host-probe", { service: "host-probe.probe", member, input }),
+        );
+      yield* call("fill", { n: 3 });
+      for (const round of [1, 2, 3]) {
+        expect(host.watch("host-probe", "host-probe.probe", "list", "again").ok).toBe(true);
+        yield* call("bump", { index: 0 });
+        host.unwatch("host-probe", "again");
+        // Its snapshot and its one change, each round, and nothing lost.
+        expect([round, updates.filter((update) => "lost" in update)]).toEqual([round, []]);
+        expect(updates.filter((update) => "frame" in update)).toHaveLength(round * 2);
+      }
+    }),
+);
+
+it.live(
   "two connections may use one name for a subscription: one's end ends its own, and the other's frames keep coming",
   () =>
     Effect.gen(function* () {
