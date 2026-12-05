@@ -189,12 +189,13 @@ export function Usage({
               {problemLine(problem)}
             </p>
           )}
-          {engine && quota && quota.windows.length > 0 && (
+          {engine && quota && (quota.windows.length > 0 || quota.note) && (
             <p className="conversation-usage-agent">
               <AgentIcon engine={engine.id} />
               {engine.name}
             </p>
           )}
+          {quota?.note && <p className="conversation-usage-note">{quota.note}</p>}
           {quota?.windows.map((window) => (
             <div key={window.id} className="conversation-usage-row">
               <span>{window.label}</span>

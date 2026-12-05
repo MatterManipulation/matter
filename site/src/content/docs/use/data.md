@@ -47,7 +47,6 @@ Matter configures no crash uploads, auto-updater feed, or metrics uploads in Ele
 ### Your agents
 
 - Each agent's own program talks directly to its maker with your sign-in—to sign in, check your account, read models and limits, and handle your messages and files under that maker's terms (Anthropic for Claude, OpenAI for Codex, and so on). A subagent talks to its own agent's maker. Matter is not in between and keeps no copy on any server.
-- For Antigravity, Matter itself asks Google (`daily-cloudcode-pa.googleapis.com`) for your usage figures using Antigravity's own sign-in, to show your limits.
 
 ### Your own devices
 

@@ -91,7 +91,7 @@ export const agyLoginEnv = (env: Readonly<Record<string, string>>, temps: string
 /** A temporary folder for one `agy`, in `temps`, removed once the scope that
  * made it ends: after the process, whose scope it was made before, so what a
  * killed `agy` left in it goes too. */
-const tempFolder = (temps: string) =>
+export const tempFolder = (temps: string) =>
   Effect.acquireRelease(
     Effect.tryPromise({
       try: async () => {

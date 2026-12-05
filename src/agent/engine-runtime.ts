@@ -5,7 +5,7 @@ import type { Platform } from "../platforms.ts";
 import { removeTree } from "../sdk/files.ts";
 import { antigravityDriver } from "./drivers/antigravity.ts";
 import { agyLoginEnv, agyTemps, readAgyVersion } from "./drivers/antigravity-launch.ts";
-import { makeAgyLimits, systemKeyring } from "./drivers/antigravity-limits.ts";
+import { makeAgyLimits } from "./drivers/antigravity-limits.ts";
 import { agyBrain } from "./drivers/antigravity-subagents.ts";
 import { claudeDriver } from "./drivers/claude.ts";
 import type { SdkSource } from "./drivers/claude-sdk.ts";
@@ -116,11 +116,9 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
   const windows = options.platform.startsWith("win32");
   // One reader of Antigravity's limits for every conversation on it here.
   const agyLimits = yield* makeAgyLimits({
-    home: options.userHome,
-    platform: process.platform,
-    arch: process.arch,
-    fetch: options.fetch,
-    keyring: systemKeyring(process.platform),
+    env: options.env,
+    temps: agyTemps(options.home),
+    ledger: options.ledger,
     log: options.log,
   });
   const versionOf = makeVersions((path) =>
@@ -268,7 +266,7 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
                   env,
                   temps: agyTemps(options.home),
                   brain: agyBrain(options.userHome),
-                  limits: agyLimits,
+                  limits: (when) => agyLimits(when, { binary, version }),
                 });
     return program.by === "person" &&
       compareVersions(program.version, ENGINES[engine].program.triedWith) !== 0

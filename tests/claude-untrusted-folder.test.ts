@@ -23,6 +23,7 @@ const started = (settingSources: string[]) => ({
       },
     },
   },
+  mcpServersDelivery: "argv",
   sessionId: expect.any(String),
   permissionMode: "plan",
   allowDangerouslySkipPermissions: true,

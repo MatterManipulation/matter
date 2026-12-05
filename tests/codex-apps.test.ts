@@ -126,6 +126,20 @@ it.effect("a starting MCP server wakes on Codex's startup notification", () =>
     expect(yield* Fiber.join(read)).toMatchObject({ text: "Ready" });
   }),
 );
+it.effect("a server Codex starts on its first use is read at once, which starts it", () =>
+  Effect.gen(function* () {
+    const side = yield* opened(
+      {},
+      {
+        "mcpServerStatus/list": () => listed("one", true, "notStarted"),
+        "mcpServer/resource/read": () => ({ contents: [{ uri: "ui://forecast", text: "Ready" }] }),
+      },
+    );
+    expect(
+      yield* available(side.session.mcpApps).readResource("weather", "ui://forecast"),
+    ).toMatchObject({ text: "Ready" });
+  }),
+);
 it.effect("a server still starting after its deadline fails on TestClock", () =>
   Effect.gen(function* () {
     const side = yield* opened(

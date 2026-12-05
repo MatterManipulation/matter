@@ -1646,6 +1646,8 @@ The live `AgentState.folder`, when present, is the conversation’s working fold
 
 **Engines.** `AgentEngine` is `claude`, `codex`, `opencode`, `pi` or `antigravity` (`src/sdk/agents.ts`). `AgentState.engines` and `Agents.engines` list the five. Each gives `id`, `name`, `account`, `signIn` and the limits `fork` (`anywhere`, `same-folder` or `none`), `side` and `asksEveryTime`: read those, never the ID. A quark that keeps an engine checks it with the `AgentEngine` schema.
 
+`AgentState.quota` is how much of the person's plan is left, one reading per engine (`AgentQuota`, `src/sdk/agent-state.ts`): its `state` (`ok`, `near`, `reached`), its `windows`, `extraUsage`, and an optional `note`, what the person can do to see limits the engine can't say, shown in their place.
+
 `asksEveryTime` means that under Decides when to ask, every change still asks, as for Pi ([Engines and drivers](architecture/agent-engines.md)). The engine capabilities are in `src/agent/engines.ts`:
 
 | Engine | Forks | Side question |

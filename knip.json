@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignoreBinaries": ["ditto", "dpkg-deb", "ffmpeg", "gdbus", "mkfifo", "pi", "xattr", "Xvfb"],
+  "ignoreBinaries": ["ditto", "dpkg-deb", "ffmpeg", "mkfifo", "pi", "xattr", "Xvfb"],
   "ignoreDependencies": ["@effect/language-service", "electron-builder", "npm"],
   "workspaces": {
     ".": {

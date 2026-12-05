@@ -1,33 +1,25 @@
-import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { describe, expect, test } from "vitest";
-import {
-  agyQuota,
-  makeAgyLimits,
-  NO_LIMITS,
-  QUOTA_URL,
-  searched,
-  secretServiceSecret,
-  systemKeyring,
-  TOKEN_FILE,
-} from "../src/agent/drivers/antigravity-limits.ts";
+import { agyQuota, makeAgyLimits, NO_LIMITS } from "../src/agent/drivers/antigravity-limits.ts";
+import { ledgerOf } from "../src/owned-process.ts";
 
-// Google's real answer to one `retrieveUserQuotaSummary`, asked at about
-// 09:10:46Z on 2026-11-24, kept to its quota fields (`fixtures/antigravity/README.md`).
-const summary: unknown = JSON.parse(
-  readFileSync(new URL("./fixtures/antigravity/quota-summary.json", import.meta.url), "utf8"),
-);
-const ASKED = Date.parse("2026-11-24T09:10:46Z");
+// `agy usage --json` as `agy` 1.5.24 printed it, every number and time made
+// up (`fixtures/antigravity/README.md`), read at 13:00Z on 2026-12-04.
+const FIXTURE = new URL("./fixtures/antigravity/usage.json", import.meta.url);
+const usage = readFileSync(FIXTURE, "utf8");
+const READ_AT = Date.parse("2026-12-04T13:00:00Z");
+const posix = process.platform !== "win32";
 
-describe("Google's quota summary, read as T3 Code reads it", () => {
-  test("each group's 5-hour and 7-day windows, and an untouched one's rolling reset dropped", () => {
-    expect(agyQuota(summary, ASKED)).toEqual({
+describe("agy usage's answer", () => {
+  test("each group's 5-hour and 7-day windows, used as said, and an untouched one's epoch reset dropped", () => {
+    expect(agyQuota(usage, READ_AT)).toEqual({
       state: "ok",
       extraUsage: false,
       windows: [
@@ -36,14 +28,16 @@ describe("Google's quota summary, read as T3 Code reads it", () => {
           label: "Gemini 7-day",
           short: "Gemini 7d",
           scope: "other",
-          usedPercent: 0,
+          usedPercent: 25,
+          resetsAt: Date.parse("2026-12-08T15:00:00Z"),
         },
         {
           id: "gemini-5h",
           label: "Gemini 5-hour",
           short: "Gemini 5h",
           scope: "other",
-          usedPercent: 0,
+          usedPercent: 60,
+          resetsAt: Date.parse("2026-12-04T15:00:00Z"),
         },
         {
           id: "3p-weekly",
@@ -63,249 +57,142 @@ describe("Google's quota summary, read as T3 Code reads it", () => {
     });
   });
 
-  test("a used window says how much and when it resets", () => {
-    const used = {
-      groups: [
-        {
-          displayName: "Gemini Models",
-          buckets: [
-            {
-              bucketId: "gemini-5h",
-              window: "5h",
-              remainingFraction: 0.25,
-              resetTime: "2026-11-24T12:00:00Z",
-            },
-            { bucketId: "gemini-weekly", window: "weekly", remainingFraction: 0.5, disabled: true },
-          ],
-        },
-      ],
-    };
-    expect(agyQuota(used, ASKED).windows).toEqual([
-      {
-        id: "gemini-5h",
-        label: "Gemini 5-hour",
-        short: "Gemini 5h",
-        scope: "other",
-        usedPercent: 75,
-        resetsAt: Date.parse("2026-11-24T12:00:00Z"),
-      },
-    ]);
-  });
-
-  test("an answer that doesn't fit is no limits", () => {
+  test("output that doesn't fit is no limits", () => {
+    const answer = JSON.parse(usage);
+    const bucket = answer.command.data.groups[0].buckets[0];
     for (const changed of [
-      { groups: "Gemini" },
-      { groups: [{ buckets: [{ bucketId: "gemini-5h", remainingFraction: "1" }] }] },
-      { buckets: [{ remainingFraction: 1 }] },
-      null,
-      "quota",
+      "",
+      "Gemini Models\tWeekly Limit Remaining\t75%",
+      "{",
+      JSON.stringify({ ...answer, status: "ERROR" }),
+      JSON.stringify({ ...answer, command: { ...answer.command, name: "model" } }),
+      JSON.stringify({ ...answer, command: { name: "usage", data: { groups: "Gemini" } } }),
+      JSON.stringify({
+        ...answer,
+        command: {
+          name: "usage",
+          data: { groups: [{ buckets: [{ ...bucket, remaining_fraction: "0.75" }] }] },
+        },
+      }),
     ])
-      expect(agyQuota(changed, ASKED)).toEqual(NO_LIMITS);
+      expect(agyQuota(changed, READ_AT)).toEqual(NO_LIMITS);
   });
 });
 
-/** A home with `agy`'s token file, a network that answers `answer`, and what was asked. */
-const reader = Effect.fn("LimitsTest.reader")(function* (options: {
-  token?: { expiry: string };
-  answer?: () => Response | Promise<Response>;
-  platform?: NodeJS.Platform;
-  /** The system keyring's entry for `agy`, as go-keyring keeps it there. */
-  keyring?: string;
-}) {
-  const home = yield* Effect.acquireRelease(
+/** An `agy` whose `agy usage --json` runs `body`, counting its runs; any
+ * other arguments end it with 9. */
+const scripted = Effect.fn("LimitsTest.scripted")(function* (body: string, version = "1.5.24") {
+  const folder = yield* Effect.acquireRelease(
     Effect.promise(() => mkdtemp(join(tmpdir(), "agy-limits-"))),
-    (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true })),
+    (made) => Effect.promise(() => rm(made, { recursive: true, force: true })),
   );
-  const stored = (expiry: string) =>
-    JSON.stringify({
-      token: { access_token: "made-up-access", refresh_token: "made-up-refresh", expiry },
-      auth_method: "oauth-personal",
-    });
-  if (options.token)
-    yield* Effect.promise(async () => {
-      await mkdir(dirname(join(home, TOKEN_FILE)), { recursive: true });
-      await writeFile(join(home, TOKEN_FILE), stored(options.token?.expiry ?? ""));
-    });
-  const asked: { url: string; init: RequestInit | undefined }[] = [];
+  const binary = join(folder, "agy");
+  yield* Effect.promise(async () => {
+    await writeFile(
+      binary,
+      `#!/bin/sh\necho run >> "$0.runs"\n[ "$1 $2" = "usage --json" ] || exit 9\n${body}\n`,
+    );
+    await chmod(binary, 0o755);
+  });
   const logs: string[] = [];
   const limits = yield* makeAgyLimits({
-    home,
-    platform: options.platform ?? "linux",
-    arch: "arm64",
-    fetch: async (url, init) => {
-      asked.push({ url: String(url), init });
-      return (options.answer ?? (() => Response.json(summary)))();
-    },
-    keyring: () =>
-      options.keyring === undefined
-        ? Effect.die("No keyring here")
-        : Effect.succeed(
-            (options.platform ?? "linux") === "darwin"
-              ? `go-keyring-base64:${Buffer.from(stored(options.keyring)).toString("base64")}`
-              : stored(options.keyring),
-          ),
+    env: { PATH: process.env.PATH ?? "" },
+    temps: join(folder, "temps"),
+    ledger: ledgerOf(() => () => {}),
     log: (text) => void logs.push(text),
   });
-  return { limits, asked, logs };
+  const runs = () =>
+    existsSync(`${binary}.runs`)
+      ? readFileSync(`${binary}.runs`, "utf8").split("\n").length - 1
+      : 0;
+  return {
+    read: (when: "turn" | "open") => limits(when, { binary, version }),
+    binary,
+    runs,
+    logs,
+  };
 });
+const answers = `cat '${FIXTURE.pathname}'`;
 
-const LATER = "2026-11-24T10:10:00Z";
+it.effect.runIf(posix)("a turn's end runs agy usage --json and reads its windows", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(READ_AT);
+    const agy = yield* scripted(answers);
+    const reading = yield* agy.read("turn");
+    expect(reading).toEqual(agyQuota(usage, READ_AT));
+    expect(reading?.windows).toHaveLength(4);
+    expect(agy.runs()).toBe(1);
+    expect(agy.logs).toEqual([]);
+  }).pipe(Effect.scoped),
+);
 
-it.effect(
-  "a turn's end asks Google's quota address with agy's token and user agent, and reads its windows",
+it.effect.runIf(posix)(
+  "an agy older than 1.5.22 has no agy usage: it isn't run, and Usage says to update it",
   () =>
     Effect.gen(function* () {
-      yield* TestClock.setTime(ASKED);
-      const { limits, asked, logs } = yield* reader({ token: { expiry: LATER } });
-      const reading = yield* limits("turn");
-      expect(reading?.windows.map((window) => window.label)).toEqual([
-        "Gemini 7-day",
-        "Gemini 5-hour",
-        "Claude & GPT 7-day",
-        "Claude & GPT 5-hour",
-      ]);
-      expect(asked).toHaveLength(1);
-      expect(asked[0]?.url).toBe(QUOTA_URL);
-      expect(asked[0]?.url).toBe(
-        "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
-      );
-      expect(asked[0]?.init).toMatchObject({
-        method: "POST",
-        redirect: "manual",
-        body: "{}",
-        headers: {
-          Authorization: "Bearer made-up-access",
-          "User-Agent":
-            "antigravity/hub/2.24.0 (aidev_client; os_type=linux; arch=arm64; cl=963137146)",
-        },
-      });
-      expect(logs).toEqual([]);
+      const agy = yield* scripted(answers, "1.5.21");
+      const update = {
+        ...NO_LIMITS,
+        note: "Update Antigravity to 1.5.22 or newer to see limits.",
+      };
+      expect(yield* agy.read("turn")).toEqual(update);
+      expect(yield* agy.read("open")).toEqual(update);
+      expect(agy.runs()).toBe(0);
+      expect(agy.logs).toEqual([]);
     }).pipe(Effect.scoped),
 );
 
-it.effect("two reads at once ask once, and both get its reading", () =>
+it.effect.runIf(posix)(
+  "a session with no account quota (exit 2) shows no limits and logs nothing; a conversation opening doesn't run it again, a turn's end does",
+  () =>
+    Effect.gen(function* () {
+      // The words are made up: only the exit is read.
+      const agy = yield* scripted("echo 'A Gemini API key has no account quota.' >&2\nexit 2");
+      expect(yield* agy.read("turn")).toEqual(NO_LIMITS);
+      expect(yield* agy.read("open")).toBeUndefined();
+      expect(agy.runs()).toBe(1);
+      expect(yield* agy.read("turn")).toEqual(NO_LIMITS);
+      expect(agy.runs()).toBe(2);
+      expect(agy.logs).toEqual([]);
+    }).pipe(Effect.scoped),
+);
+
+it.effect.runIf(posix)(
+  "garbage, a failure, a flood or a missing agy shows no limits and logs one line, never what it printed",
+  () =>
+    Effect.gen(function* () {
+      for (const [body, said] of [
+        ["echo 'made-up-account@example.com quota'", "held no limit"],
+        ["echo 'made-up-account@example.com' >&2\nexit 1", "ended with code 1"],
+        ["exec yes made-up-account", "printed too much"],
+      ] as const) {
+        const agy = yield* scripted(body);
+        expect(yield* agy.read("turn")).toEqual(NO_LIMITS);
+        expect(yield* agy.read("turn")).toEqual(NO_LIMITS);
+        expect(agy.runs()).toBe(2);
+        expect(agy.logs).toHaveLength(1);
+        expect(agy.logs[0]).toContain(said);
+        expect(agy.logs.join("\n")).not.toContain("made-up");
+      }
+      const missing = yield* scripted(answers);
+      yield* Effect.promise(() => rm(missing.binary));
+      expect(yield* missing.read("turn")).toEqual(NO_LIMITS);
+      expect(missing.logs).toEqual(["Antigravity's limits aren't shown: agy didn't start"]);
+    }).pipe(Effect.scoped),
+);
+
+it.effect.runIf(posix)("two reads at once run agy usage once, and both get its reading", () =>
   Effect.gen(function* () {
-    yield* TestClock.setTime(ASKED);
-    let answer = () => {};
-    const answered = new Promise<void>((resolve) => {
-      answer = resolve;
-    });
-    const { limits, asked } = yield* reader({
-      token: { expiry: LATER },
-      answer: async () => {
-        await answered;
-        return Response.json(summary);
-      },
-    });
-    const first = yield* Effect.forkScoped(limits("turn"));
-    const second = yield* Effect.forkScoped(limits("open"));
+    yield* TestClock.setTime(READ_AT);
+    const agy = yield* scripted(`while [ ! -f "$0.go" ]; do sleep 0.02; done\n${answers}`);
+    const first = yield* Effect.forkScoped(agy.read("turn"));
     yield* Effect.yieldNow;
-    answer();
+    const second = yield* Effect.forkScoped(agy.read("open"));
+    yield* Effect.yieldNow;
+    yield* Effect.promise(() => writeFile(`${agy.binary}.go`, ""));
     const [one, two] = [yield* Fiber.join(first), yield* Fiber.join(second)];
-    expect(asked).toHaveLength(1);
+    expect(agy.runs()).toBe(1);
     expect(two).toEqual(one);
     expect(one?.windows).toHaveLength(4);
   }).pipe(Effect.scoped),
-);
-
-it.effect(
-  "an expired token asks nothing, shows nothing, logs once; a conversation opening doesn't read again, a turn's end does",
-  () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(Date.parse(LATER) + 3_600_000);
-      const { limits, asked, logs } = yield* reader({ token: { expiry: LATER } });
-      expect(yield* limits("turn")).toEqual(NO_LIMITS);
-      expect(yield* limits("open")).toBeUndefined();
-      expect(yield* limits("turn")).toEqual(NO_LIMITS);
-      expect(asked).toEqual([]);
-      expect(logs).toEqual([
-        "Antigravity's limits aren't shown: agy's sign-in has expired; its next turn renews it",
-      ]);
-    }).pipe(Effect.scoped),
-);
-
-it.effect(
-  "a refusal, an unreachable address or a changed answer shows nothing, and the log never holds the token",
-  () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(ASKED);
-      for (const [answer, said] of [
-        [() => new Response("denied made-up-access", { status: 401 }), "answered 401"],
-        [() => Promise.reject(new Error("made-up-access offline")), "couldn't be reached"],
-        [() => Response.json({ groups: "changed" }), "held no limit"],
-      ] as const) {
-        const { limits, logs } = yield* reader({ token: { expiry: LATER }, answer });
-        expect(yield* limits("turn")).toEqual(NO_LIMITS);
-        expect(logs).toHaveLength(1);
-        expect(logs[0]).toContain(said);
-        expect(logs.join("\n")).not.toContain("made-up");
-      }
-    }).pipe(Effect.scoped),
-);
-
-it.effect("on Linux with no token file, agy's sign-in is read from the system keyring", () =>
-  Effect.gen(function* () {
-    yield* TestClock.setTime(ASKED);
-    const { limits, asked } = yield* reader({ keyring: LATER });
-    expect((yield* limits("turn"))?.windows).toHaveLength(4);
-    expect(asked[0]?.init?.headers).toMatchObject({ Authorization: "Bearer made-up-access" });
-  }).pipe(Effect.scoped),
-);
-
-it.effect("on Windows, where Matter runs no agy, no keyring is read", () =>
-  Effect.gen(function* () {
-    const failure = yield* systemKeyring("win32")().pipe(Effect.flip);
-    expect(failure.why).toBe("Matter reads no keyring on win32");
-  }),
-);
-// What `gdbus call … SearchItems` printed on this machine, its item's number changed.
-const FOUND = "([objectpath '/org/freedesktop/secrets/collection/login/7'], @ao [])\n";
-
-test("Secret Service's search, as gdbus prints it: how many items are unlocked and locked", () => {
-  expect(searched(FOUND)).toEqual({ unlocked: 1, locked: 0 });
-  expect(
-    searched("(@ao [], [objectpath '/org/freedesktop/secrets/collection/login/7', '/x/8'])"),
-  ).toEqual({ unlocked: 0, locked: 2 });
-  expect(searched("(@ao [], @ao [])")).toEqual({ unlocked: 0, locked: 0 });
-  for (const other of [
-    "",
-    "Error: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown",
-    "([], [])x",
-  ])
-    expect(searched(other)).toBeUndefined();
-});
-
-it.effect(
-  "the keyring is read only where agy's item is unlocked: a locked one is never unlocked, which would ask the person",
-  () =>
-    Effect.gen(function* () {
-      const secret = '{"token":{"access_token":"made-up-access"}}';
-      const read = () => Effect.succeed(secret);
-      expect(yield* secretServiceSecret({ search: () => Effect.succeed(FOUND), read })).toBe(
-        secret,
-      );
-      for (const [answer, said] of [
-        ["(@ao [], [objectpath '/org/freedesktop/secrets/collection/login/7'])", "locked"],
-        ["(@ao [], @ao [])", "isn't in the keyring"],
-        ["Error: no session bus", "couldn't ask"],
-      ] as const) {
-        const failure = yield* secretServiceSecret({
-          search: () => Effect.succeed(answer),
-          read,
-        }).pipe(Effect.flip);
-        expect(failure.why).toContain(said);
-        expect(failure.why).not.toContain("made-up");
-      }
-    }),
-);
-
-it.effect(
-  "on macOS with no token file, agy's sign-in is read from the Keychain as go-keyring keeps it",
-  () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(ASKED);
-      const { limits, asked } = yield* reader({ platform: "darwin", keyring: LATER });
-      expect((yield* limits("turn"))?.windows).toHaveLength(4);
-      expect(asked[0]?.init?.headers).toMatchObject({ Authorization: "Bearer made-up-access" });
-    }).pipe(Effect.scoped),
 );

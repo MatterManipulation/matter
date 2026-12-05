@@ -325,7 +325,7 @@ describe("Settings → About", () => {
     await renderAbout();
     const toggle = buttonByLabel("What connects to where");
     expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-    expect(text()).not.toContain("daily-cloudcode-pa.googleapis.com");
+    expect(text()).not.toContain("huggingface.co");
 
     await click(toggle);
     expect(toggle?.getAttribute("aria-expanded")).toBe("true");

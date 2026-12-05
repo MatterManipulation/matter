@@ -68,7 +68,8 @@ const folder = Effect.acquireRelease(
   Effect.promise(() => mkdtemp(join(tmpdir(), "agy-driver-test-"))),
   (root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
 );
-/** The cheapest model, as every recording chose it. */
+/** The model every recording chose, Gemini 3.8 Flash, the cheapest then; the
+ * cheapest now is Gemini 4 Hydrogen (`tests/fixtures/antigravity/README.md`). */
 const CHEAP = { model: "gemini-3.8-flash", thought_level: "low" };
 const startIn = (root: string, more: Partial<SessionStart> = {}): SessionStart => ({
   folder: root,
