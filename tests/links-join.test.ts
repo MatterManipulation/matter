@@ -497,9 +497,17 @@ it.effect(
       yield* mac.question(b, "q2");
       yield* reaches(h, (entry) => entry.id === `elsewhere:${b}:question-q2`);
       yield* settle;
+      const before = mac.truths.length;
       yield* h.helpers.beginElsewhere();
-      yield* settle;
-      yield* settle;
+      // X knows which questions wait there once it applied where each stands
+      // there, which its next follow says it saw: until then an answer finds none.
+      yield* settleUntil(
+        Effect.sync(() =>
+          mac.truths
+            .slice(before)
+            .some((helpers) => helpers.filter((each) => each.seen !== undefined).length === 2),
+        ),
+      );
       const answer = (question: string) =>
         h.parent.session.subagent({ tool: "answer", input: { question, answers: { go: "yes" } } });
       expect(yield* answer("q1")).toEqual({
