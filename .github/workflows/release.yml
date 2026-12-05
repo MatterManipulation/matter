@@ -20,7 +20,7 @@ on:
         type: boolean
         default: false
       from_run:
-        description: Publish this finished Publish-off Release run's own builds instead of packaging again (its run ID; needs Publish; a run keeps its builds 1 day)
+        description: Publish this finished Publish-off Release run's own builds instead of packaging again (its run ID; needs Publish; each build is kept 1 day from its upload)
         type: string
         default: ""
       android_download:
@@ -34,6 +34,11 @@ on:
 
 permissions:
   contents: read
+
+# The desktop builds every release holds, one Package job's each; with
+# from_run, Preflight and Publish check that run kept them all.
+env:
+  DESKTOP_PLATFORMS: linux-x64 linux-arm64 win32-x64 win32-arm64 darwin-arm64 darwin-x64
 
 concurrency:
   group: release
@@ -72,8 +77,9 @@ jobs:
           exit 1
 
       # The builds published with from_run are the ones walked: Release's, from
-      # main, every job of that run passed, packaged from this very commit, and
-      # still kept (a day), the APK among them when the site offers it.
+      # main, every job of that run passed and its Publish skipped, packaged
+      # from this very commit, and still kept (a day from each upload), the
+      # APK among them when the site offers it.
       - name: The tested run
         if: inputs.from_run != ''
         env:
@@ -98,9 +104,15 @@ jobs:
           if [[ $sha != "$GITHUB_SHA" ]]; then
             refuse "packaged $sha, but main is at $GITHUB_SHA now. Run Release with Publish off on main again, walk its builds, and publish from that run."
           fi
+          published=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FROM_RUN/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name == "Publish") | .conclusion // "none"] | join(" ")')
+          if [[ $published != skipped ]]; then
+            refuse "its Publish job is ${published:-missing}, not skipped: publish only from a run with Publish off."
+          fi
           kept=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FROM_RUN/artifacts?per_page=100" \
             --jq '.artifacts[] | select(.expired | not) | .name')
-          wanted=(matter-linux-x64 matter-linux-arm64 matter-win32-x64 matter-win32-arm64 matter-darwin-arm64 matter-darwin-x64)
+          read -ra platforms <<<"$DESKTOP_PLATFORMS"
+          wanted=("${platforms[@]/#/matter-}")
           if [[ $ANDROID_DOWNLOAD == true ]]; then wanted+=(android-release); fi
           for name in "${wanted[@]}"; do
             if ! grep -qx "$name" <<<"$kept"; then
@@ -589,6 +601,34 @@ jobs:
           run-id: ${{ inputs.from_run || github.run_id }}
           github-token: ${{ inputs.from_run != '' && github.token || '' }}
 
+      # Before anything is signed or goes up: every platform's build is here,
+      # and the APK when the site offers it. A build that expired after
+      # Preflight looked (from_run) would otherwise leave five to publish.
+      - name: Every build here
+        env:
+          ANDROID_DOWNLOAD: ${{ inputs.android_download }}
+        run: |
+          missing=()
+          for platform in $DESKTOP_PLATFORMS; do
+            case $platform in
+              darwin-*) installer=dmg ;;
+              win32-*) installer=exe ;;
+              linux-*) installer=deb ;;
+            esac
+            build=builds/matter-$platform
+            if [[ ! -s $build/code.tgz ]] || ! compgen -G "$build/Matter-*.$installer" >/dev/null; then
+              missing+=("$platform")
+            fi
+          done
+          if [[ $ANDROID_DOWNLOAD == true && ! -s builds/android/matter-android-release.apk ]]; then
+            missing+=(android)
+          fi
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "::error::No build for ${missing[*]}: nothing was published. Run Release with Publish off again."
+            exit 1
+          fi
+          ls -l builds/*
+
       # release/ as `pnpm package` left it on each machine: the app's code
       # folder and the installer `pnpm release` signs beside it.
       - name: Lay out release/
@@ -618,7 +658,8 @@ jobs:
           echo "Matter $VERSION"
           echo "MATTER_VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      # A version out already, even in part, is never released again.
+      # A version out already, even in part, is never released again, nor one
+      # older than a platform's latest.json names (a stale from_run).
       - name: Not released yet
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

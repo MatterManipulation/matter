@@ -296,6 +296,24 @@ export function keptReleases(
   return kept;
 }
 
+/** Why `version` can't go out over what each platform's latest.json names
+ * now, or undefined when every one is older or there is none: the same
+ * version is out already, and an older build (a stale tested run's, say)
+ * would roll installs back, and `clean` would then remove the newer one's
+ * files. */
+export function notNewerThanLive(
+  version: string,
+  live: readonly { platform: Platform; version: unknown }[],
+): string | undefined {
+  for (const { platform, version: named } of live) {
+    if (named === version)
+      return `${platform}'s latest.json names ${version} already: release a new version`;
+    if (typeof named === "string" && compareVersions(named, version) > 0)
+      return `${platform}'s latest.json names ${named}, newer than ${version}: a release goes out only over older ones, so package a new version`;
+  }
+  return undefined;
+}
+
 /** Why a Matter can't be released with these marketplace keys: one built
  * with neither set reads nothing of its own marketplace, for as long as it
  * runs. None when one is set. */

@@ -1,8 +1,9 @@
 // pnpm release:bucket fresh <version> | verify <version> | clean
 // A release's steps on the site's R2 bucket around `pnpm release`
 // (docs/releasing.md). fresh, before anything goes up, stops a version that is
-// out already: a platform's latest.json naming it, or any of its files in the
-// bucket. verify reads every platform's latest.json back, checks
+// out already or older than what is out: a platform's latest.json naming it
+// or a newer one, or any of its files in the bucket. verify reads every
+// platform's latest.json back, checks
 // its signature against RELEASE_KEYS and that it names <version>, then reads
 // back each file it names and checks its size and sha256. clean removes every
 // update file under updates/ that no platform's latest.json names, so the
@@ -22,7 +23,7 @@ import { isVersion } from "../src/sdk/date-version.ts";
 import { type ReleaseFile, releaseFileSchema, verifyManifest } from "../src/updates/manifest.ts";
 import { RELEASE_KEYS } from "../src/updates/release-keys.ts";
 import { MATTER_SITE, updateKey, updatesPath } from "../src/updates/site.ts";
-import { keptReleases, keyIsFree } from "./release-files.ts";
+import { keptReleases, keyIsFree, notNewerThanLive } from "./release-files.ts";
 
 /** The bucket site/wrangler.jsonc binds as BUILDS. */
 const BUCKET = "matter-builds";
@@ -115,15 +116,17 @@ function verify(version: string) {
   }
 }
 
-/** Stops a release of `version` that is out already, before anything goes up. */
+/** Stops a release of `version` that is out already, or older than what the
+ * site serves now, before anything goes up. */
 async function fresh(version: string) {
-  for (const platform of PLATFORMS) {
+  const live = PLATFORMS.map((platform) => {
     const text = readIfThere(`${updatesPath(platform)}/latest.json`);
     // Only its version is read here: its signature is verify's to check.
     const named = text && (JSON.parse(text.toString("utf8")) as { version?: unknown }).version;
-    if (named === version)
-      throw new Error(`${platform}'s latest.json names ${version} already: release a new version`);
-  }
+    return { platform, version: named };
+  });
+  const refusal = notNewerThanLive(version, live);
+  if (refusal) throw new Error(refusal);
   const there = (await list("updates/")).filter(({ key }) => key.includes(`/Matter-${version}.`));
   if (there.length)
     throw new Error(
