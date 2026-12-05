@@ -188,35 +188,61 @@ function Tools({
  * under its title. A page the person was sent to comes into view. */
 function QuarkSettingsTab({
   pages,
-  shown,
+  asked,
   rows,
   renderSettings,
 }: {
   pages: readonly QuarkSettingsPage[];
-  /** The page asked for, by ID, if one was. */
-  shown: string | undefined;
+  /** The page asked for, by ID, with a number new for each time it is asked. */
+  asked: { readonly page: string; readonly at: number } | undefined;
   rows: ReactNode;
   /** A page, and what to tell once its view has drawn. */
   renderSettings: (page: string, drawn: () => void) => ReactNode;
 }) {
   const parts = useRef(new Map<string, HTMLElement>());
-  const first = pages[0]?.id;
-  const asked = shown === first ? undefined : shown;
+  const target = asked?.page;
+  const at = asked?.at;
   // Each page first draws a wait, a line high, and its view a frame or two
   // later, which moves the pages after it: the page asked for comes into
-  // view as it is asked, and again as each page first draws its view. Never
-  // again as the quark's state changes under the person.
-  const drawn = useRef({ asked, pages: new Set<string>() });
+  // view each time it is asked, and again as a page above it, or it, first
+  // draws its view, until the person scrolls themselves. Pages drawn in one
+  // go bring it in once. Never again as the quark's state changes.
+  const follow = useRef({ at, drawn: new Set<string>(), held: false, due: false });
+  const ask = useEffectEvent(() => {
+    if (follow.current.at !== at)
+      follow.current = { at, drawn: new Set(), held: false, due: false };
+    return follow.current;
+  });
   const bringIn = useEffectEvent(() => {
-    if (asked !== undefined) parts.current.get(asked)?.scrollIntoView?.({ block: "start" });
+    const now = ask();
+    if (target === undefined || now.held || now.due) return;
+    now.due = true;
+    queueMicrotask(() => {
+      now.due = false;
+      if (!now.held) parts.current.get(target)?.scrollIntoView?.({ block: "start" });
+    });
   });
   const drew = useEffectEvent((page: string) => {
-    if (drawn.current.asked !== asked) drawn.current = { asked, pages: new Set() };
-    if (drawn.current.pages.has(page)) return;
-    drawn.current.pages.add(page);
-    bringIn();
+    const { drawn } = ask();
+    if (drawn.has(page)) return;
+    drawn.add(page);
+    const index = (id: string | undefined) => pages.findIndex((each) => each.id === id);
+    if (index(page) <= index(target)) bringIn();
   });
-  useLayoutEffect(() => bringIn(), [asked]);
+  const heldBy = useEffectEvent(() => {
+    ask().held = true;
+  });
+  useLayoutEffect(() => {
+    if (at === undefined) return;
+    bringIn();
+    // The person's own scroll, by wheel, touch or keys, ends the following.
+    const held = () => heldBy();
+    const events = ["wheel", "touchmove", "keydown"] as const;
+    for (const event of events) window.addEventListener(event, held, true);
+    return () => {
+      for (const event of events) window.removeEventListener(event, held, true);
+    };
+  }, [at]);
   return (
     <>
       {rows}
@@ -246,6 +272,7 @@ export function QuarkPage({
   connection,
   status,
   tab,
+  at,
   found,
   settings: rowSettings,
   remove,
@@ -259,6 +286,8 @@ export function QuarkPage({
   status: QuarkStatus;
   /** OVERVIEW_TAB, a settings page ID, ALLOWED_TAB, TOOLS_TAB or LOG_TAB; the overview when unknown. */
   tab: string | undefined;
+  /** A number new for each time the tab was asked for. */
+  at: number | undefined;
   /** The row the person was sent to on the tab, a number new for each time. */
   found: { key: string; at: number } | undefined;
   /** Matter's rows of the quarks' settings. */
@@ -354,7 +383,7 @@ export function QuarkPage({
         {current === ROWS_TAB ? (
           <QuarkSettingsTab
             pages={pages}
-            shown={onPage ? tab : undefined}
+            asked={onPage && tab !== undefined ? { page: tab, at: at ?? 0 } : undefined}
             rows={rows}
             renderSettings={(page, drawn) => (
               <QuarkContribution

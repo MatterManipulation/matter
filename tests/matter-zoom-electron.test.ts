@@ -80,7 +80,7 @@ test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       ["compact", 0.99],
       ["actual size in compact", 0.9],
       ["in, in compact", 0.99],
-      ["its quit key quits", 0.99],
+      ["Quit's key asks Quit", 0.99],
     ]);
     // The home keeps zoom beside density; Chromium writes no per-origin copy.
     const saved = JSON.parse(await readFile(join(home, "appearance.json"), "utf8"));
