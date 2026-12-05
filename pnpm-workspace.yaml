@@ -58,17 +58,19 @@ auditConfig:
     # release fixes it, and it needs a format string an attacker writes, which
     # packaging never takes.
     - GHSA-hp3w-g68c-fv3c
-    # tar 7: eighteen advisories fixed only in tar 8, a new API that npm,
-    # electron-builder and node-gyp have not moved to. Eleven are about unpacking
-    # to disk (links that leave the folder, a stall, memory). Matter's own
-    # code unpacks one archive that way while it runs, its update, and only
-    # after its bytes matched the hash in the signed list
-    # (src/updates/check.ts). Packaging unpacks electron-builder's own
-    # downloads and the kit it just made. The npm Matter ships to install a
-    # quark's packages carries a tar 7 of its own, which this audit does not
-    # see and no npm release replaces: it unpacks what the quark's
-    # package-lock.json names, as npm does everywhere, once the person has
-    # taken the quark.
+    # tar 7: nineteen advisories, fixed only in tar 8, a new API. Matter's own
+    # code reads and writes archives with tar 8; this audit sees tar 7 only
+    # in packaging, in two that have not moved to tar 8: electron-builder
+    # (app-builder-lib) unpacks its own downloads with it, and node-gyp, under
+    # @electron/rebuild, unpacks Node's headers to build a native module,
+    # which Matter's packaging never does (npmRebuild is off).
+    # Eleven are about unpacking to disk (links that leave the folder, a
+    # stall, memory), five about how an entry's name, link or size is read,
+    # two about memory as tar inflates, one a zstd archive on a Node without
+    # zstd. The npm Matter ships to install a quark's packages carries a tar 7
+    # of its own, which this audit does not see and no npm release replaces:
+    # it unpacks what the quark's package-lock.json names, as npm does
+    # everywhere, once the person has taken the quark.
     - GHSA-3wwj-8j6r-q339
     - GHSA-4pf9-5fpx-xmr6
     - GHSA-6wwr-g865-f46r
@@ -80,25 +82,13 @@ auditConfig:
     - GHSA-25mm-r35j-6hgm
     - GHSA-7c32-79xj-j3jp
     - GHSA-xm6h-2993-3ch9
-    # Five are about how an entry's name, link or size is read. What Matter's
-    # own code reads entry by entry (a quark's files from Matter's site or a
-    # Git address, Claude's SDK) it writes itself: plain files only, each at a
-    # path it checked, kept only when their Git tree or hash is the one the
-    # install names (src/installer/quark-files.ts).
     - GHSA-mpg7-vg3p-wc3m
     - GHSA-rgjp-p5j7-w36x
     - GHSA-wpwg-r92p-fjjh
     - GHSA-ffhw-4r4q-5cwv
     - GHSA-qv2w-fc3h-pm27
-    # Two are about memory: what tar inflates it holds without bound (its
-    # decompression ratio checked only once a chunk is inflated), and empty
-    # entries queue without end. tar inflates one archive for Matter, its
-    # update, after the hash matched. Reading entry by entry, Matter inflates
-    # the archive itself and stops at a limit of bytes and of entries
-    # (eachEntry, src/installer/quark-files.ts).
     - GHSA-9hmx-4f52-v64x
     - GHSA-9239-v992-p74f
-    # A zstd archive on a Node without zstd, which Matter never runs on.
     - GHSA-72fp-85cc-g945
 patchedDependencies:
   node-pty@1.2.0-beta.18: patches/node-pty@1.2.0-beta.18.patch
@@ -113,3 +103,4 @@ minimumReleaseAgeExclude:
   - "@anthropic-ai/claude-agent-sdk-win32-x64@0.3.336"
   - "@anthropic-ai/claude-agent-sdk@0.3.336"
   - "@openai/codex@0.174.0-darwin-arm64 || 0.174.0-darwin-x64 || 0.174.0-linux-arm64 || 0.174.0-linux-x64 || 0.174.0-win32-arm64 || 0.174.0-win32-x64 || 0.174.0"
+  - "tar@8.1.3"

@@ -111,7 +111,7 @@ Each copy is a cache every reader shares, so it goes only when what it holds is 
 
 Both transports return a tar of the quark’s folder in caller-scoped temporary storage (`src/installer/quark-files.ts`). The archive preserves executable bits and unpacks against the expected Git tree.
 
-Repository reads, archives, source comparisons and folder copies are Effects. `eachEntry` visits tar entries in order, with a bounded queue, and interruption waits for the active visit's file to close. Native writes use `tryPromiseToEnd` (`src/settled-promise.ts`) where a scope removes their destination, so a scratch folder is deleted with nothing still writing into it. Matter's site port is an Effect too; its fetch runs in the requesting fiber.
+Repository reads, archives, source comparisons and folder copies are Effects. `eachEntry` visits tar entries in order, reading the next only as the visit before it ends, and interruption waits for the active visit's file to close. Native writes use `tryPromiseToEnd` (`src/settled-promise.ts`) where a scope removes their destination, so a scratch folder is deleted with nothing still writing into it. Matter's site port is an Effect too; its fetch runs in the requesting fiber.
 
 `sources.ts` resolves and fetches commits; `runGit` (`git.ts`) owns each Git process group for its caller’s lifetime.
 

@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { pipeline } from "node:stream/promises";
+import { addAbortSignal } from "node:stream";
 import * as Clock from "effect/Clock";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
@@ -256,8 +256,8 @@ const fetchFile = Effect.fn("fetchFile")(function* (
  * file: bytes that don't check reach no tar, and tar reads the bytes checked,
  * whatever happens to the file's name meanwhile. tar does its own gzip, with
  * its limits, strict (a path outside the folder, a damaged entry fails it),
- * and `pipeline` settles on any stream's failure. Interrupted, as Matter
- * quits, both stop where they are. */
+ * and fails as the bytes it reads fail. Interrupted, as Matter quits, both
+ * stop where they are: the bytes tar reads end. */
 const unpackChecked = (archive: string, folder: string, check: ArchiveCheck) =>
   Effect.acquireUseRelease(
     files(() => open(archive, "r")),
@@ -266,12 +266,13 @@ const unpackChecked = (archive: string, folder: string, check: ArchiveCheck) =>
         yield* checked(handle.createReadStream({ start: 0, autoClose: false }), check);
         yield* trusting(() => check.finish());
         yield* Effect.tryPromise({
-          try: (signal) =>
-            pipeline(
+          try: (signal) => {
+            const input = addAbortSignal(
+              signal,
               handle.createReadStream({ start: 0, autoClose: false }),
-              extract({ cwd: folder, strict: true }),
-              { signal },
-            ),
+            );
+            return extract({ cwd: folder, strict: true, input });
+          },
           catch: (cause) => new FileFailed({ cause }),
         });
       }),
@@ -304,10 +305,9 @@ const place = Effect.fn("place")(function* (checking: Checking, manifest: Manife
     Effect.result,
   );
   if (Result.isFailure(unpacked)) {
-    // A known limit: when tar fails on one entry (a full disk) with another
-    // open, that file stays open, its space held, until Matter exits, as tar
-    // ends no writer it has; nothing runnable is placed, and the next start
-    // removes what is left of the folder.
+    // tar fails (a full disk) only once every file it opened is closed;
+    // nothing runnable is placed, and what can't be removed of the folder
+    // now the next start removes.
     yield* Effect.ignore(removeInApp(home, unpacking, "folder"));
     const failed = unpacked.failure;
     if (failed._tag === "FileFailed")
