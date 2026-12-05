@@ -1107,16 +1107,27 @@ describe("generic Matter shell", () => {
     expect(scrolled.map(({ to }) => to)).toEqual(["Connections", "Storage", "Storage"]);
   });
 
-  it("stops bringing a page in once the person scrolls, and a page below it never does", async () => {
+  it("stops bringing a page in once the person scrolls or grabs the scrollbar, and a page below it never does", async () => {
     const { scrolled, arrive } = await pagesThatWait();
     await click(button("Open guides"));
     expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]);
     // Storage, below it, draws: Review guides doesn't move.
     await arrive("storage");
     expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]);
+    // The person grabs the scrollbar, a press on the scrolling pane itself:
+    // Connections drawing above leaves them where they are.
+    await act(async () => {
+      container
+        .querySelector('[aria-label="Storage"]')
+        ?.closest(".settings-content")
+        ?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
     await arrive("connections");
+    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]);
+    // Asked again, it comes in; then the person scrolls with the wheel, and
+    // the page drawing next leaves them where they are.
+    await click(button("Open guides"));
     expect(scrolled.map(({ to }) => to)).toEqual(["Review guides", "Review guides"]);
-    // The person scrolls with the wheel: what draws next leaves them where they are.
     await act(async () => {
       container
         .querySelector('[aria-label="Storage"]')

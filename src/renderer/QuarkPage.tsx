@@ -235,14 +235,21 @@ function QuarkSettingsTab({
   useLayoutEffect(() => {
     if (at === undefined) return;
     bringIn();
-    // The person's own scroll, by wheel, touch or keys, ends the following.
+    // The person's own scroll, by wheel, touch or keys, ends the following,
+    // and so does grabbing the scrollbar: a press on the pane's scrolling
+    // part itself, not on anything in it.
     const held = () => heldBy();
     const events = ["wheel", "touchmove", "keydown"] as const;
     for (const event of events) window.addEventListener(event, held, true);
+    const pane =
+      target === undefined ? undefined : parts.current.get(target)?.closest(".settings-content");
+    const grabbed = (event: Event) => event.target === pane && heldBy();
+    pane?.addEventListener("pointerdown", grabbed);
     return () => {
       for (const event of events) window.removeEventListener(event, held, true);
+      pane?.removeEventListener("pointerdown", grabbed);
     };
-  }, [at]);
+  }, [at, target]);
   return (
     <>
       {rows}

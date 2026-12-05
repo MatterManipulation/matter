@@ -6,7 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
-- A quark's settings page asked for by `client.openSettings("<id>")` or a setup link is scrolled to each time it is asked, the first page too, and again as the pages above it first draw, until the person scrolls: Code's **Cleanup settings** opens Settings at Storage, no longer at Connections.
+- A quark's settings page asked for by `client.openSettings("<id>")` or a setup link is scrolled to each time it is asked, the first page too, and again as the pages above it first draw, until the person scrolls with the wheel, touch or keys, or grabs the scrollbar: Code's **Cleanup settings** opens Settings at Storage, no longer at Connections.
 - Ctrl+Q quits Matter on Windows, as it does on Linux and Cmd+Q does on a Mac.
 - A Codex model OpenAI doesn't offer a ChatGPT account says "This model isn't offered for your account. Choose another model", in place of OpenAI's raw answer.
 - The install page's summary names the Android app.
