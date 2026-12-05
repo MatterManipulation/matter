@@ -149,6 +149,26 @@ void app.whenReady().then(async () => {
   await press(page, "Plus");
   said("in, in compact");
   await saving;
+  // Quit's key asks Electron's quit, whose `before-quit` Matter's main holds
+  // to end Matter its own way (`quitOwner`): held here, the fixture goes on.
+  const quitAsked = new Promise<boolean>((asked) => {
+    app.once("before-quit", (event) => {
+      event.preventDefault();
+      asked(true);
+    });
+    setTimeout(() => asked(false), 2000);
+  });
+  if (process.platform === "darwin")
+    Menu.getApplicationMenu()
+      ?.items.flatMap((each) => each.submenu?.items ?? [])
+      .find(({ role }) => role === "quit")
+      ?.click();
+  else {
+    await page.executeJavaScript("document.getElementById('field').focus(); 1");
+    page.sendInputEvent({ type: "keyDown", keyCode: "Q", modifiers: ["control"] });
+    page.sendInputEvent({ type: "keyUp", keyCode: "Q", modifiers: ["control"] });
+  }
+  said((await quitAsked) ? "its quit key quits" : "its quit key does nothing");
   await runtime.dispose();
   app.exit(0);
 });

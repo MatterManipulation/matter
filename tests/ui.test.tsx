@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
 import * as Schema from "effect/Schema";
-import { act, type ReactElement, useEffect, useState } from "react";
+import { act, type ReactElement, use, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AgentEvent } from "../src/agent/bridge.ts";
 import type { AgentView, EngineView } from "../src/agent/view.ts";
 import { saveArea } from "../src/home/window-area.ts";
@@ -1010,6 +1010,64 @@ describe("generic Matter shell", () => {
     expect(selectedTab()).toBe("Settings");
     expect(scrolled).toEqual(["Catalog", "Catalog"]);
     HTMLElement.prototype.scrollIntoView = scroll;
+  });
+
+  it("keeps a page the quark asks for in view as the pages above it draw", async () => {
+    const board = descriptor();
+    board.manifest.settingsPages = [
+      { id: "connections", title: "Connections" },
+      { id: "guides", title: "Review guides" },
+      { id: "storage", title: "Storage" },
+    ];
+    // Each page waits on its first state, as a quark's does, and draws it later.
+    let arrive = () => {};
+    const first = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const Waits = ({ text }: { text: string }) => {
+      use(first);
+      return <div>{text}</div>;
+    };
+    leftOpen("board");
+    await render(
+      <MatterApp
+        bridge={bridge({ quarks: [board], hostStatus: "ready" })}
+        loadQuark={async () => ({
+          default: oneScreen({
+            View: ({ client }) => (
+              <button type="button" onClick={() => client.openSettings("storage")}>
+                Clean up
+              </button>
+            ),
+            settingsPages: {
+              connections: () => <Waits text="connection fields" />,
+              guides: () => <Waits text="guide fields" />,
+              storage: () => <Waits text="storage fields" />,
+            },
+          }),
+        })}
+      />,
+    );
+    await act(async () => {});
+    // Where each scroll took the tab, and whether the page above had drawn.
+    const scrolled: { to: string | null; above: boolean }[] = [];
+    const scroll = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push({
+        to: this.getAttribute("aria-label"),
+        above: container.textContent?.includes("connection fields") ?? false,
+      });
+    };
+    onTestFinished(() => {
+      HTMLElement.prototype.scrollIntoView = scroll;
+    });
+    await click(button("Clean up"));
+    expect(scrolled).toEqual([{ to: "Storage", above: false }]);
+    await act(async () => arrive());
+    await vi.waitFor(() => expect(container.textContent).toContain("storage fields"));
+    // Drawn, the pages above push Storage down: it is brought back into view.
+    expect(scrolled.at(-1)).toEqual({ to: "Storage", above: true });
+    expect(new Set(scrolled.map(({ to }) => to))).toEqual(new Set(["Storage"]));
   });
 
   it("a window and a setup need open the same settings row, and an unknown row is refused coded", async () => {

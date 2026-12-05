@@ -1,6 +1,7 @@
 // The person's zoom of Matter's page in a real Electron: its keys zoom it
 // wherever the focus is and whatever page is drawn in it, and it is kept
 // across a look change, a load and a restart, the density multiplying it.
+// The same menu's Quit key, Cmd+Q on a Mac and Ctrl+Q elsewhere, asks Quit.
 import { spawn } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -79,6 +80,7 @@ test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       ["compact", 0.99],
       ["actual size in compact", 0.9],
       ["in, in compact", 0.99],
+      ["its quit key quits", 0.99],
     ]);
     // The home keeps zoom beside density; Chromium writes no per-origin copy.
     const saved = JSON.parse(await readFile(join(home, "appearance.json"), "utf8"));

@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import { Button, SettingRow, SettingsCard, StatusDot } from "@matter/ui";
-import { type ReactNode, useContext, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useContext, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { toast } from "sonner";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
 import { problemOf } from "../sdk/errors.ts";
@@ -196,16 +196,27 @@ function QuarkSettingsTab({
   /** The page asked for, by ID, if one was. */
   shown: string | undefined;
   rows: ReactNode;
-  renderSettings: (page: string) => ReactNode;
+  /** A page, and what to tell once its view has drawn. */
+  renderSettings: (page: string, drawn: () => void) => ReactNode;
 }) {
   const parts = useRef(new Map<string, HTMLElement>());
-  // Only a page asked for scrolls, once as it is asked: never as the quark's
-  // state changes under the person.
   const first = pages[0]?.id;
-  useLayoutEffect(() => {
-    if (shown === undefined || shown === first) return;
-    parts.current.get(shown)?.scrollIntoView?.({ block: "start" });
-  }, [shown, first]);
+  const asked = shown === first ? undefined : shown;
+  // Each page first draws a wait, a line high, and its view a frame or two
+  // later, which moves the pages after it: the page asked for comes into
+  // view as it is asked, and again as each page first draws its view. Never
+  // again as the quark's state changes under the person.
+  const drawn = useRef({ asked, pages: new Set<string>() });
+  const bringIn = useEffectEvent(() => {
+    if (asked !== undefined) parts.current.get(asked)?.scrollIntoView?.({ block: "start" });
+  });
+  const drew = useEffectEvent((page: string) => {
+    if (drawn.current.asked !== asked) drawn.current = { asked, pages: new Set() };
+    if (drawn.current.pages.has(page)) return;
+    drawn.current.pages.add(page);
+    bringIn();
+  });
+  useLayoutEffect(() => bringIn(), [asked]);
   return (
     <>
       {rows}
@@ -220,7 +231,7 @@ function QuarkSettingsTab({
           aria-label={page.title}
         >
           {index > 0 && <h3 className="matter-settings-card-title">{page.title}</h3>}
-          {renderSettings(page.id)}
+          {renderSettings(page.id, () => drew(page.id))}
         </section>
       ))}
     </>
@@ -345,13 +356,14 @@ export function QuarkPage({
             pages={pages}
             shown={onPage ? tab : undefined}
             rows={rows}
-            renderSettings={(page) => (
+            renderSettings={(page, drawn) => (
               <QuarkContribution
                 key={page}
                 descriptor={quark}
                 runtime={runtime}
                 mode="settings"
                 page={page}
+                onShown={drawn}
                 client={registry.get(clientAtom(quark.installation))}
                 onAskToFix={onAskToFix}
                 onStartAgain={startAgain}
