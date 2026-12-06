@@ -66,6 +66,27 @@ async function hold(port: number) {
   return { close };
 }
 
+/** A free port below every range a system hands out on its own (Linux's
+ * from 32768, macOS's from 49152): no other socket on a busy machine takes
+ * it between two starts, as one the system picked can be. */
+async function steadyPort() {
+  for (let tries = 0; tries < 50; tries++) {
+    const port = 20_000 + Math.floor(Math.random() * 12_000);
+    const probe = createServer();
+    const free = await new Promise<boolean>((done) => {
+      probe.once("error", () => done(false));
+      probe.listen(port, "127.0.0.1", () => done(true));
+    });
+    if (!free) continue;
+    await new Promise<void>((done) => probe.close(() => done()));
+    return port;
+  }
+  throw new Error("No free port below 32000");
+}
+/** The door kept at `door`, as a start that listened there keeps it. */
+const keepDoor = (home: string, door: number, forward?: true) =>
+  writeFile(join(home, "door.json"), JSON.stringify({ door, ...(forward ? { forward } : {}) }));
+
 const serve = (address: number, door: number) =>
   `tailscale serve --bg --https=${address} http://127.0.0.1:${door}`;
 /** On at `address`, with the command that turns it off. */
@@ -96,17 +117,18 @@ test.skipIf(process.platform === "win32")(
       kept: { door: picked },
     });
 
-    // The person runs it: the next start listens where the first did, and says the address.
-    await tailscaleIn(home, { serve: served(ADDRESS, picked) });
-    expect(await start(home)).toEqual({
-      ...first,
-      reach: on(ADDRESS),
-    });
+    // From here the door is kept at a port nothing else takes between
+    // starts, as the first start kept its own.
+    const door = await steadyPort();
+    await keepDoor(home, door);
+    // The person runs it: the next start listens where the door is kept, and says the address.
+    await tailscaleIn(home, { serve: served(ADDRESS, door) });
+    expect(await start(home)).toEqual({ ...first, port: door, reach: on(ADDRESS), kept: { door } });
 
     // Another program holds it: the door takes another and keeps it.
-    const holder = await hold(picked);
+    const holder = await hold(door);
     const moved = await start(home);
-    expect(moved.port).not.toBe(picked);
+    expect(moved.port).not.toBe(door);
     expect(moved).toEqual({
       port: moved.port,
       reach: {
@@ -117,6 +139,9 @@ test.skipIf(process.platform === "win32")(
       link: `https://${NAME}:${ADDRESS}`,
       kept: { door: moved.port },
     });
+    // Kept again at a steady port, as the move kept its own.
+    const next = await steadyPort();
+    await keepDoor(home, next);
 
     // The start after it, the program still there: it takes the connection
     // and says nothing, which is a program's, never nobody's, so its forward
@@ -128,8 +153,13 @@ test.skipIf(process.platform === "win32")(
     // answers now: nobody's, so it says the same, until Serve forwards to the
     // new port.
     await holder.close();
-    expect(await start(home)).toEqual(moved);
-    await tailscaleIn(home, { serve: served(ADDRESS, moved.port) });
+    expect(await start(home)).toEqual({
+      ...moved,
+      port: next,
+      reach: { ...moved.reach, command: serve(ADDRESS, next) },
+      kept: { door: next },
+    });
+    await tailscaleIn(home, { serve: served(ADDRESS, next) });
     expect((await start(home)).reach).toEqual(on(ADDRESS));
   },
   // Each read of a silent program's port waits out its 1.5 s.
@@ -199,8 +229,8 @@ test.skipIf(process.platform === "win32")(
   "a start whose door moved keeps the Remote access switch with the new port, so its forward follows",
   async () => {
     const home = await homeWithTailscale();
-    const picked = (await start(home)).port;
-    await writeFile(join(home, "door.json"), JSON.stringify({ door: picked, forward: true }));
+    const picked = await steadyPort();
+    await keepDoor(home, picked, true);
     await hold(picked);
     const moved = await start(home);
     expect(moved.port).not.toBe(picked);

@@ -94,6 +94,9 @@ export interface Build {
   readonly read: { text: string; manifest: SourceManifest };
   /** It replaces what `target` is over, a quark from another source. */
   readonly replacing: boolean;
+  /** Of what the person's own version declares, the allowed actions its
+   * card named as staying on (`Replaced.keeps`): no other stays on. */
+  readonly keeps?: readonly string[];
   /** Matter builds again only what is installed. */
   readonly by: QuarkBuilding["by"];
 }
@@ -106,7 +109,7 @@ export interface Build {
  * cancelled by ID before that fails QUARK_INSTALL_CANCELLED.
  */
 export const buildAndStore = (ctx: Installing, asked: Build) => {
-  const { source, target, read, replacing, by } = asked;
+  const { source, target, read, replacing, keeps, by } = asked;
   const kind = by === "matter" ? "rebuild" : target.over === null ? "install" : "update";
   const what = { quark: read.manifest.id, title: read.manifest.title, kind } as const;
   // The build runs in a fiber of its own, kept by its ID before it shows
@@ -129,7 +132,15 @@ export const buildAndStore = (ctx: Installing, asked: Build) => {
               ctx.quarks.install(directory, {
                 source,
                 target,
-                ...(replacing ? { replace: ctx.permissions.replacing } : {}),
+                ...(replacing
+                  ? {
+                      replace: (installation: string, declared: readonly string[]) =>
+                        ctx.permissions.replacing(
+                          installation,
+                          declared.filter((id) => keeps?.includes(id) === true),
+                        ),
+                    }
+                  : {}),
               }),
             )
             .pipe(

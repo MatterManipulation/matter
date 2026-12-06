@@ -1193,7 +1193,10 @@
   color: var(--matter-text);
   font-family: var(--matter-font);
 }
+/* A warning is read whole before the answer, at any width: never clamped. */
 .confirm-row[data-warn] .confirm-row-value {
+  display: block;
+  overflow: visible;
   color: var(--matter-warn);
 }
 /* Supporting prose read before deciding, such as release notes. */

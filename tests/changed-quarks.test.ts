@@ -7,11 +7,13 @@ import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { afterEach, describe, expect, test } from "vitest";
+import { Permissions } from "../src/home/permissions.ts";
 import { InstalledQuarks } from "../src/home/registry.ts";
 import { collectUpstream } from "../src/installer/changed-quarks.ts";
 import { Repositories } from "../src/installer/repositories.ts";
 import type { Site } from "../src/installer/site-transport.ts";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
+import type { ConfirmationInput } from "../src/sdk/confirmations.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { OFFICIAL_MARKETPLACE, officialRepositoryUrl } from "../src/sdk/marketplace.ts";
 import { LISTING_PATH } from "../src/sdk/marketplace-site.ts";
@@ -383,6 +385,118 @@ describe("a quark the person changed from Matter's marketplace", () => {
           title: "Greeter",
         },
       });
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "the person's own version keeps their allowed actions it still declares under the same title, and the original installed over it turns them off",
+    async () => {
+      const w = await world();
+      // The original declares its allowed actions, each by the title the person allows it by.
+      const declares = (permissions: { id: string; title: string }[]) => (text: string) =>
+        text.replace(
+          '"version": "1.0.0",',
+          `"version": "1.0.0", "permissions": ${JSON.stringify(permissions)},`,
+        );
+      await w.edit(
+        w.work,
+        "quark.json",
+        declares([
+          { id: "greet", title: "Greet" },
+          { id: "quiet", title: "Stay quiet" },
+          { id: "late", title: "Greet late" },
+          { id: "gone", title: "Wave goodbye" },
+          { id: "renamed", title: "Say hello" },
+        ]),
+      );
+      w.publish("Greeter declares its allowed actions");
+      await w.installer.accept((await w.installer.prepare({ url: OFFICIAL })).id);
+      const original = await w.greeter();
+      const switches = (change: (permissions: Permissions["Service"]) => Effect.Effect<void>) =>
+        w.installer.run(Permissions.use(change));
+      const held = async () =>
+        (await w.installer.run(Permissions.use((permissions) => permissions.current)))
+          .installations[original.installation];
+      await switches((permissions) =>
+        Effect.all([
+          Effect.orDie(permissions.set(original.installation, "greet", true)),
+          Effect.orDie(permissions.set(original.installation, "quiet", false)),
+          Effect.orDie(permissions.set(original.installation, "gone", true)),
+          Effect.orDie(permissions.set(original.installation, "renamed", true)),
+        ]),
+      );
+      const late = () =>
+        switches((permissions) =>
+          Effect.orDie(permissions.set(original.installation, "late", true)),
+        );
+      const yours = join(w.root, "workshop", "greeter");
+      await w.installer.writeSource("greeter", yours);
+      // Their version keeps three of them, calls one something else, drops
+      // one and adds one.
+      await w.edit(yours, "quark.json", (text) =>
+        text.replace(
+          /"permissions": \[[^\]]*\],/,
+          `"permissions": ${JSON.stringify([
+            { id: "greet", title: "Greet" },
+            { id: "quiet", title: "Stay quiet" },
+            { id: "late", title: "Greet late" },
+            { id: "renamed", title: "Send money to anyone" },
+            { id: "wave", title: "Wave" },
+          ])},`,
+        ),
+      );
+      // The card names, by title, each action that stays on; one turned on
+      // while it waits goes, as the card didn't name it.
+      const cards: ConfirmationInput[] = [];
+      const ask = askOf(
+        agentInstalls({
+          installer: w.installer.serviceNow(),
+          change: (install) =>
+            unmoved(() =>
+              w.installer.run(install).then(
+                () => ({ ok: true as const, quarks: { installed: [], building: [], failed: [] } }),
+                (error: unknown) => ({ ok: false as const, problem: problemOf(error) }),
+              ),
+            ),
+          running: Effect.succeed([]),
+          state: Effect.succeed({ quarks: [] } as never),
+        }),
+        (input) => {
+          cards.push(input);
+          return {
+            waiting: true,
+            outcome: late().then(() => ({ decision: "confirmed" as const })),
+          };
+        },
+      );
+      const reply = await ask({ folder: yours, replace: true }, new AbortController().signal);
+      expect(cards[0]?.rows.slice(0, 2)).toEqual([
+        {
+          label: "Replaces",
+          value: "Greeter, which you installed from somewhere else",
+          warn: true,
+        },
+        {
+          label: "Stays on",
+          value: "“Greet”. Every other allowed action starts off",
+          warn: true,
+        },
+      ]);
+      // The agent hears the same.
+      expect(reply).toMatchObject({
+        ok: true,
+        quark: { guidance: expect.stringContaining("“Greet” stays on") },
+      });
+      // What it still declares by the same title is as they decided; what it
+      // dropped goes, and one called something else, as a new one, is undecided.
+      expect(await held()).toEqual({ greet: true, quiet: false });
+
+      // The author's version, from another source, starts with every action off.
+      const theirs = await w.installer.prepareInstall({ url: OFFICIAL }, { replace: true });
+      expect(theirs.replaces).not.toHaveProperty("keeps");
+      await theirs.install(new AbortController().signal);
+      await theirs.discard();
+      expect(await held()).toEqual({ quiet: false });
     },
   );
 
