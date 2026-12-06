@@ -12,7 +12,7 @@ import {
   FOLLOW_WAIT_MAX_MS,
   type PLAIN_TOOLS,
 } from "../../contract/computer-agents.ts";
-import { CHANGE_LOOK } from "../../sdk/appearance.ts";
+import { CHANGE_LOOK } from "../../contract/look.ts";
 import { matterFailure } from "../../sdk/coded-error.ts";
 import { MATTER_REQUESTER } from "../../sdk/confirmations.ts";
 import { QUARK_LIMITS } from "../../sdk/limits.ts";

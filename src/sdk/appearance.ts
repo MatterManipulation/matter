@@ -112,21 +112,6 @@ export const GLASS_PRESETS = [
 ] as const satisfies readonly { id: string; title: string; glass: Glass }[];
 const DEFAULT_GLASS: Glass = THIN;
 
-/** The preset `glass` is, if it is one: Custom shows while it is none. */
-export const glassPreset = (glass: Glass) =>
-  GLASS_PRESETS.find(
-    ({ glass: entry }) =>
-      entry.blur === glass.blur &&
-      entry.brightness === glass.brightness &&
-      entry.saturation === glass.saturation &&
-      entry.density === glass.density,
-  );
-
-/** Matter's own switch (`Permissions.changeLook`): agents change the
- * background, theme, mode and glass as Settings → Appearance does, on until
- * the person turns it off. */
-export const CHANGE_LOOK = { title: "Change Matter's look", default: true } as const;
-
 export const DEFAULT_APPEARANCE: Appearance = {
   theme: "tokyo-night",
   font: DEFAULT_FONT,

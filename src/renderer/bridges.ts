@@ -26,6 +26,11 @@ export const updatesOf = (matter: DesktopBridge): UpdatesBridge => matter.update
 export type AboutBridge = PageBridge["about"];
 export const aboutOf = (matter: DesktopBridge): AboutBridge => (matter as PageBridge).about;
 
+/** The look on a computer's bridge as the page has it (`PageBridge`): an
+ * agent's changes heard, and the person's switch for them. */
+export type LookBridge = PageBridge["appearance"];
+export const lookOf = (matter: DesktopBridge): LookBridge => (matter as PageBridge).appearance;
+
 /** How the device reaches other computers, and so how it adds one. */
 export type Roster =
   /** Matter's window on a computer: adds one found on the person's
@@ -75,7 +80,7 @@ export type Reaches = Exclude<Roster, { kind: "none" }>;
 type DeviceLook =
   /** By its theme's ID, in its computer's home, painted from that computer's
    * themes: a computer's own window, or a browser it serves. */
-  | ({ readonly keeps: "id" } & Omit<DesktopBridge["appearance"], "setChangeLook">)
+  | ({ readonly keeps: "id" } & Omit<LookBridge, "setChangeLook">)
   /** With the chosen theme's palette, in the page's storage, painted with
    * every computer away: a phone. Its themes are Matter's own and the kept
    * one; a connected computer offers its quarks' while it is connected. */
@@ -149,7 +154,7 @@ export const deviceOf = (matter: DesktopBridge, agent: AgentBridge | undefined):
     },
     save: (appearance) => matter.appearance.save(appearance),
     onChange: (listener) => matter.appearance.onChange(listener),
-    onAgentChange: (listener) => matter.appearance.onAgentChange(listener),
+    onAgentChange: (listener) => lookOf(matter).onAgentChange(listener),
   },
   viewPreferences: matter.viewPreferences,
   openExternal: matter.openExternal,

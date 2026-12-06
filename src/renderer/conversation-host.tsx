@@ -8,6 +8,7 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { type ReactNode, useContext, useEffect, useMemo } from "react";
 import { ACCESS_NAMES, ENGINE_CHOICES, engineSpec } from "../agent/engines.ts";
 import type { AgentView } from "../agent/view.ts";
+import { changesLook } from "../contract/look.ts";
 import type { AgentEngine } from "../sdk/agents.ts";
 import type { DesktopBridge } from "../sdk/desktop.ts";
 import { failureError, problemOf } from "../sdk/errors.ts";
@@ -21,7 +22,7 @@ import {
 import { shellServing } from "../sdk/shell-hook.ts";
 import { AccessChoiceAt, AccessChoiceHere } from "./AccessPicker.tsx";
 import { AllowedActionsList, quarkActions } from "./AllowedActions.tsx";
-import type { Device } from "./bridges.ts";
+import { type Device, lookOf } from "./bridges.ts";
 import { onTick } from "./clock.ts";
 import { commandKey } from "./command-key.ts";
 import { type Connection, connectionOf } from "./connections.ts";
@@ -471,10 +472,10 @@ function AllowedHere({
   return (
     <AllowedActionsList
       seeWindows={state.permissions.seeWindows}
-      changeLook={state.permissions.changeLook !== false}
+      changeLook={changesLook(state.permissions)}
       quarks={quarkActions(state.quarks, state.permissions.installations)}
       onSeeWindows={(on) => bridge.windows.setSeeWindows(on)}
-      onChangeLook={(on) => bridge.appearance.setChangeLook(on)}
+      onChangeLook={(on) => lookOf(bridge).setChangeLook(on)}
       onPermission={(installation, revision, id, on) =>
         bridge.setPermission(installation, revision, id, on)
       }

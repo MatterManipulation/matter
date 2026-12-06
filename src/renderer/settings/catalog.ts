@@ -1,4 +1,5 @@
-import { type Appearance, CHANGE_LOOK, DEFAULT_APPEARANCE } from "../../sdk/appearance.ts";
+import { CHANGE_LOOK } from "../../contract/look.ts";
+import { type Appearance, DEFAULT_APPEARANCE } from "../../sdk/appearance.ts";
 import type { DictationKeyChoice } from "../../sdk/dictation.ts";
 import {
   type AgentPreferences,

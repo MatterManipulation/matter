@@ -10,11 +10,11 @@ import {
   Switch,
 } from "@matter/ui";
 import { type CSSProperties, useEffect, useState } from "react";
+import { glassPreset, withMode, withTheme } from "../contract/look.ts";
 import {
   type Appearance,
   GLASS_PRESETS,
   type Glass,
-  glassPreset,
   MARK_SIZE,
   resolveTheme,
   type ThemeRecord,
@@ -26,7 +26,6 @@ import type { QuarkDescriptor } from "../sdk/contracts.ts";
 import type { QuarkChange } from "../sdk/desktop.ts";
 import type { Problem } from "../sdk/errors.ts";
 import { FONTS, type FontChoice, fontStack, resolveFont } from "../sdk/fonts.ts";
-import { withMode, withTheme } from "../sdk/look-choices.ts";
 import type { BackgroundCatalogue } from "./backgrounds.tsx";
 import { loadFont } from "./fonts.ts";
 import { QuarkRow } from "./QuarksPanel.tsx";

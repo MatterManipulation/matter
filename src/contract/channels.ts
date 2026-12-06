@@ -10,6 +10,7 @@ import { appServerSchema } from "../home/app-servers.ts";
 import { STRICT } from "../home/file.ts";
 import { identitySchema } from "../quark-host/identity.ts";
 import { AgentEngine } from "../sdk/agents.ts";
+import type { Appearance } from "../sdk/appearance.ts";
 import { appearanceSchema } from "../sdk/appearance-schema.ts";
 import { ATTACHMENT_MAX_BYTES } from "../sdk/attachments.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
@@ -86,6 +87,12 @@ export class RequestUnreadable extends matterFailure<RequestUnreadable>()("INVAL
  * The kit is stamped, so its declarations stay as they are. */
 export type PageBridge = DesktopBridge & {
   updates: DesktopBridge["updates"] & { check(): Promise<void> };
+  appearance: DesktopBridge["appearance"] & {
+    /** The look from before each change an agent made, after the change is told. */
+    onAgentChange(listener: (before: Appearance) => void): () => void;
+    /** Turns "Change Matter's look" on or off. */
+    setChangeLook(allowed: boolean): Promise<void>;
+  };
   about: {
     commands(): Promise<AboutCommands>;
     licences(): Promise<AboutLicences>;

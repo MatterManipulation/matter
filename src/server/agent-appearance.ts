@@ -2,20 +2,13 @@ import { isDeepStrictEqual } from "node:util";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { CHANGE_LOOK, glassPreset, withMode, withTheme } from "../contract/look.ts";
 import type { Permissions } from "../home/permissions.ts";
 import type { LookChange, LookReply } from "../quark-host/matter-tools/appearance.ts";
-import {
-  type Appearance,
-  CHANGE_LOOK,
-  GLASS_PRESETS,
-  glassPreset,
-  resolveTheme,
-  type Themes,
-} from "../sdk/appearance.ts";
+import { type Appearance, GLASS_PRESETS, resolveTheme, type Themes } from "../sdk/appearance.ts";
 import type { BackgroundRef } from "../sdk/backgrounds.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
-import { withMode, withTheme } from "../sdk/look-choices.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import type { Looks } from "./themes.ts";
 

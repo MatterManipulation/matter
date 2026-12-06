@@ -1,9 +1,9 @@
 import { Button, Icon, ProblemNotice, SettingRow, SettingsCard, Switch } from "@matter/ui";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { AgentBridge } from "../agent/bridge.ts";
+import { CHANGE_LOOK } from "../contract/look.ts";
 import type { AppServer } from "../home/app-servers.ts";
 import { agentEngineName } from "../sdk/agents.ts";
-import { CHANGE_LOOK } from "../sdk/appearance.ts";
 import type { PermissionGrants, QuarkDescriptor } from "../sdk/contracts.ts";
 import { type Problem, problemOf } from "../sdk/errors.ts";
 import { holdOf, type NeedPlace, placeOf } from "../sdk/setup.ts";

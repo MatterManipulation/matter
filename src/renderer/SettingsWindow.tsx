@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useEffect } from "react";
+import { changesLook } from "../contract/look.ts";
 import type { Appearance } from "../sdk/appearance.ts";
 import type { DesktopBridge, ShownConversation } from "../sdk/desktop.ts";
 import { IPC_FAILURE } from "../sdk/ipc-failure.ts";
@@ -12,7 +13,7 @@ import { AllowedActionsPage, quarkActions } from "./AllowedActions.tsx";
 import { AppearancePanel } from "./AppearancePanel.tsx";
 import { AwayWindow, NoComputerWindow } from "./AwayWindow.tsx";
 import type { BackgroundCatalogue } from "./backgrounds.tsx";
-import { aboutOf, updatesOf } from "./bridges.ts";
+import { aboutOf, lookOf, updatesOf } from "./bridges.ts";
 import { commandKey } from "./command-key.ts";
 import { type Connection, connectionOf, NO_PLACED_STATE } from "./connections.ts";
 import { DictationSettings } from "./dictation/DictationSettings.tsx";
@@ -163,7 +164,7 @@ function SettingsPages({
   /** The allowed actions, which only Matter's window changes, for the person. */
   const setSeeWindows = (on: boolean) => void bridge?.windows.setSeeWindows(on).catch(toastError);
   const setChangeLook = (on: boolean) =>
-    void bridge?.appearance.setChangeLook(on).catch(toastError);
+    void (bridge && lookOf(bridge).setChangeLook(on).catch(toastError));
   // A refusal is said in its row, or in a toast once its row is gone (`useAllowedChanges`).
   const setPermission = async (
     installation: string,
@@ -248,7 +249,7 @@ function SettingsPages({
           <AllowedActionsPage
             seeWindows={state.permissions.seeWindows}
             onSeeWindows={setSeeWindows}
-            changeLook={state.permissions.changeLook !== false}
+            changeLook={changesLook(state.permissions)}
             onChangeLook={setChangeLook}
             {...(agentBridge ? { apps: agentBridge.apps } : {})}
             quarks={quarkActions(state.quarks, state.permissions.installations)}
