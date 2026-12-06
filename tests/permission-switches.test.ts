@@ -241,10 +241,26 @@ it.effect(
             }),
           ),
         );
-        yield* Effect.scoped(switches.replacing("board"));
+        yield* Effect.scoped(switches.replacing("board", []));
         expect((yield* reopened(home)).installations).toEqual({ aws: { assume: true } });
-        yield* Effect.scoped(switches.replacing("aws"));
+        yield* Effect.scoped(switches.replacing("aws", []));
         expect((yield* reopened(home)).installations).toEqual({});
+      }),
+    ),
+);
+
+it.effect(
+  "a replacement keeps the decisions it is told to keep, and only those that were on go",
+  () =>
+    withSwitches((home, switches) =>
+      Effect.gen(function* () {
+        yield* switches.set("board", "move", true);
+        yield* switches.set("board", "rename", false);
+        yield* switches.set("board", "share", true);
+        yield* Effect.scoped(switches.replacing("board", ["move", "rename"]));
+        expect((yield* reopened(home)).installations).toEqual({
+          board: { move: true, rename: false },
+        });
       }),
     ),
 );
@@ -256,7 +272,7 @@ it.effect(
       Effect.gen(function* () {
         yield* switches.set("aws", "assume", true);
         yield* Effect.gen(function* () {
-          yield* switches.replacing("aws");
+          yield* switches.replacing("aws", []);
           expect((yield* switches.current).installations).toEqual({});
           // Turned on while the old code still runs, it would carry over to the new code.
           const refused = yield* Effect.flip(switches.set("aws", "assume", true));
@@ -386,7 +402,7 @@ it.effect("Keep off survives collection of removed quarks, an update and a resta
       });
       // Its code replaced, as an update does: what was on goes, what was kept off stays,
       // so no card asks for it again.
-      yield* Effect.scoped(switches.replacing("board"));
+      yield* Effect.scoped(switches.replacing("board", []));
       expect(yield* onDisk(home)).toEqual({
         installations: { board: { act: false } },
         seeWindows: true,

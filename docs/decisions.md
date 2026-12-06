@@ -1200,6 +1200,14 @@ Secrets, grants and notification answers are keyed by installation; a process is
 
 **Turned down:** stores keyed by quark ID, with a claim-and-keep choreography. **Cost:** a quark removed and installed again starts with no grants or secrets. → [What is trusted, and by whom](architecture/trust.md)
 
+### A replacement turns allowed actions off, but the person's own version keeps theirs
+
+A quark replaced from another source (another author's quark, a list's, another folder) keeps its installation, and every allowed action that was on goes off before the new package is recorded; one the person kept off stays off. The person's own version of the same quark, a folder replacing the Git quark it records as its `upstream` (`ownVersion`, `src/home/registry.ts`), keeps their decisions for every action its package still declares under the same title: one it adds or calls something else starts off, and one it drops goes. The card the person accepts names each action that stays on, by title, whole at any width, before the rest of the card, and only those stay on; every replacement's answer to the agent says the same.
+
+**Why:** a switch is a yes to one author's code, so code from somewhere else starts with none. The person's own version is their change to a quark they already allowed, made at their word and accepted on the card; turning everything off there made them allow the same actions again after each change.
+
+**Turned down:** every replacement all off, as before; checking that the folder was made from the quark's own source. **Cost:** any folder an agent proposes under that ID counts as their version, so the card's list, by the titles they allowed, is what the person relies on; an action the person allowed runs the changed code without being asked again, on that card's yes alone. → [The endpoint](architecture/endpoint.md)
+
 ### Only the person changes how much an agent may do
 
 The SDK gives a quark no way to change its agent's mode; modes change only over trusted IPC from Matter's window. A quark may make an agent read-only as it creates it (`access: "read"`) and never ask for more. The person picks one of three ways (Works on its own, Decides when to ask, Asks before each change), mapped once to each engine's modes and offered with nothing preselected.

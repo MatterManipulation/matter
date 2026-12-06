@@ -11,6 +11,7 @@ import {
   type InstallTarget,
   identityConflict,
   idTakenError,
+  ownVersion,
   QuarkChangedError,
   QuarkHoldsAnotherError,
   type QuarkSource,
@@ -368,6 +369,19 @@ export const prepareFolder = (
       id: read.manifest.id,
       over: { installation: current.installation, revision: current.revision },
     };
+    // What the card names as staying on is what stays on: one turned on
+    // while it waits goes, as from anywhere else. An action stays on only
+    // under the title the person allowed it by, named so: one the new
+    // version calls something else starts off, as a new one does.
+    const on = (yield* ctx.permissions.current).installations[current.installation] ?? {};
+    const allowed = new Map(
+      (current.manifest.permissions ?? []).map(({ id, title }) => [id, title] as const),
+    );
+    const keeps = ownVersion(current.source, replacing)
+      ? (read.manifest.permissions ?? [])
+          .filter(({ id, title }) => on[id] === true && allowed.get(id) === title)
+          .map(({ id, title }) => ({ id, title }))
+      : undefined;
     const what = {
       quark: read.manifest.id,
       title: read.manifest.title,
@@ -377,7 +391,11 @@ export const prepareFolder = (
     return {
       folder,
       quark: read.manifest,
-      replaces: { title: current.manifest.title, source: current.source },
+      replaces: {
+        title: current.manifest.title,
+        source: current.source,
+        ...(keeps ? { keeps } : {}),
+      },
       // Builds the copy over the quark from another source the person was
       // shown it replace, or refuses before it builds once another holds the ID.
       install: Effect.flatMap(buildKeys(read.manifest.id), (keys) =>
@@ -394,6 +412,7 @@ export const prepareFolder = (
                 target,
                 read,
                 replacing: true,
+                ...(keeps ? { keeps: keeps.map(({ id }) => id) } : {}),
                 by: "agent",
               });
               yield* dropOffer(ctx, manifest.id);

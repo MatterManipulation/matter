@@ -40,7 +40,7 @@ While one is on, a key shows under each message box. It opens the same switches 
 | --- | --- |
 | **Matter** | **Let agents see Matter's windows** and **Change Matter's look**. |
 | **MCP apps allowed without asking** | The servers you chose **Always allow …'s app** for. **Ask each time** takes that back. |
-| Each quark | Its actions, each starting off. They go off again when an agent replaces the quark with one from somewhere else. |
+| Each quark | Its actions, each starting off. They go off again when an agent replaces the quark with one from somewhere else. Your own version of a marketplace quark keeps the ones it still has under the same name, and Matter's card lists them. |
 
 An action that needs the quark set up says what's missing, with a link to set it up. A quark that's off still lists its actions: turn it on in **Quarks** to allow them.
 
