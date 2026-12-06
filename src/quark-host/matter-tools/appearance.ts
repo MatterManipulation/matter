@@ -7,7 +7,7 @@ import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
 import type { PortFailure } from "../ports.ts";
 import { answeredMain, askMain, type MainSilent } from "./main-requests.ts";
 import { matterTool } from "./table.ts";
-import { askedThere, computerNamed, thereResult } from "./there.ts";
+import { appearanceThere, computerNamed } from "./there.ts";
 
 const MODES = ["dark", "light"] as const;
 type Mode = (typeof MODES)[number];
@@ -97,8 +97,7 @@ export const appearanceTools = {
       Effect.gen(function* () {
         // Another computer's look is its own, read and changed there.
         const computer = yield* computerNamed(on);
-        if (computer)
-          return thereResult(yield* askedThere(computer, MATTER_TOOLS.appearance, asked));
+        if (computer) return yield* appearanceThere(computer, asked);
         const changes = Object.keys(asked).length > 0;
         return answeredMain(
           yield* askMain(kit, LOOK_MS, lookReplySchema, (main) =>

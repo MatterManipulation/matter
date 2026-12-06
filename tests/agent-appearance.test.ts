@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { onTestFinished, test } from "vitest";
+import type { ComputerToolAnswer } from "../src/contract/computer-agents.ts";
 import { Appearance } from "../src/home/appearance.ts";
 import { Permissions } from "../src/home/permissions.ts";
 import { MATTER_AGENT } from "../src/quark-host/callers.ts";
@@ -209,7 +210,9 @@ it.effect("what Settings couldn't choose is refused, naming what is installed", 
 
 /** The tool as agents call it, main's answers played by the test: what it
  * asked of main here, and of the Mac. */
-async function toolWith() {
+async function toolWith(
+  there: ComputerToolAnswer = { content: [{ type: "text", text: "the Mac's look" }] },
+) {
   const asked: unknown[] = [];
   const answer = { ok: true, background: null, theme: "tokyo-night", mode: "dark", glass: "thin" };
   const tools = testTools(await tempFolder("look-tool"), {
@@ -229,7 +232,7 @@ async function toolWith() {
         on: (on) => Effect.succeed(on === "Mac" ? MAC : undefined),
         tool: (_computer, call) => {
           asked.push(call);
-          return { content: [{ type: "text", text: "the Mac's look" }] };
+          return there;
         },
       },
     },
@@ -268,4 +271,22 @@ test("the tool reads with nothing given, changes with anything given, and asks a
   // A glass Settings doesn't offer is refused before main hears of it.
   expect(JSON.parse(await look.call({ glass: "mirror" }))).toMatchObject({ code: "INVALID_INPUT" });
   expect(look.asked).toHaveLength(3);
+});
+
+test("a change the other computer's switch refuses names that computer, whose Settings turns it on", async () => {
+  const off = {
+    ok: false,
+    code: "LOOK_CHANGE_OFF",
+    message: "The person turned off agents changing Matter's look.",
+    guidance: "Ask them to turn it on in Settings → Allowed actions.",
+  };
+  const look = await toolWith({
+    content: [{ type: "text", text: JSON.stringify(off) }],
+    isError: true,
+  });
+  expect(JSON.parse(await look.call({ on: "Mac", theme: "appearance/nord" }))).toMatchObject({
+    code: "LOOK_CHANGE_OFF",
+    message: "The person turned off agents changing Matter's look on Mac.",
+    guidance: expect.stringContaining("Settings → Allowed actions on Mac"),
+  });
 });
