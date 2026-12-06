@@ -28,11 +28,14 @@ export function finished(call: ToolEntry): boolean {
 }
 
 /** A quark's tool, as Matter's page knows it by the exact name Matter serves
- * it under: its operation's title, and its quark's title and icon. */
+ * it under: its operation's title, its quark's title and icon, and whether
+ * the pictures its calls attach are for the agent (`picturesFor`), which a
+ * conversation then doesn't draw. */
 export interface QuarkTool {
   title: string;
   quark: string;
   icon: string | undefined;
+  picturesFor?: "agent";
 }
 
 /** Finds a quark's tool by the name Matter serves it under. */
@@ -69,6 +72,16 @@ export function stepOf(
     };
   // Matter's own, or one no quark serves now, such as a removed quark's: Matter served it.
   return { label, owner: { kind: "matter" } };
+}
+
+/** Whether a call's pictures are its agent's alone: its quark's tool says
+ * so (`picturesFor: "agent"`), so the conversation draws none of them. */
+export function picturesForAgent(
+  call: Pick<ToolEntry, "mcp" | "input">,
+  quarkTools?: QuarkTools,
+): boolean {
+  const name = servedTool(call);
+  return name !== undefined && quarkTools?.(name)?.picturesFor === "agent";
 }
 
 /** The name Matter serves a call's tool under, for a call of Matter's

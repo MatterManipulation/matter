@@ -2,6 +2,6 @@
   "id": "example-consumer",
   "title": "Tally",
   "version": "0.1.0",
-  "kit": "2026.12.05.17",
+  "kit": "2026.12.06.08",
   "description": "Counts on Counter's count, and tells agents where it stands."
 }

@@ -75,6 +75,7 @@ function operationOf(
     ...(tool.card ? { card: tool.card.name } : {}),
     ...(tool.describes ? { describes: true as const } : {}),
     ...(tool.ownAgents ? { ownAgents: true as const } : {}),
+    ...(tool.picturesFor === "agent" ? { picturesFor: "agent" as const } : {}),
     service: route,
     member: ref.member,
   };

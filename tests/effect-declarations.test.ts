@@ -142,6 +142,17 @@ test("a tool that asks the person on every call is marked so where tools/list li
   });
 });
 
+test("a tool whose pictures are for the agent says so on its operation, and no other does", async () => {
+  const { manifest } = await buildShelf({
+    addTool: '{ title: "Add a book", description: "Adds a book.", picturesFor: "agent" }',
+  });
+  expect(manifest.operations.map((operation) => operation.picturesFor)).toEqual([
+    "agent",
+    undefined,
+    undefined,
+  ]);
+});
+
 test.each([
   [
     "a timeout over an hour",

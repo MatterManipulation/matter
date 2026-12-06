@@ -15,7 +15,7 @@ import { Picture, useHostImage } from "./markdown/MarkdownImage.tsx";
 import { Chevron, PASS_TICKS, StepIcon, useStep } from "./marks.tsx";
 import { answeredWords, appShown } from "./requests.ts";
 import { terminalSpans } from "./terminal-output.ts";
-import { finished, stepOf } from "./tool-steps.ts";
+import { finished, picturesForAgent, stepOf } from "./tool-steps.ts";
 import {
   AnsweredUnder,
   AskedNow,
@@ -128,8 +128,10 @@ function ToolCard({ call }: { call: ToolEntry }) {
   const shortened = shortPaths(words);
   const row = useRef<HTMLButtonElement>(null);
   useStep(row, running ? PASS_TICKS : undefined);
-  const pictures = call.images && owner && host?.toolImage && (
-    <ToolImages images={call.images} owner={owner} read={host.toolImage} label={label} />
+  // A tool whose pictures are its agent's alone shows none of them.
+  const images = picturesForAgent(call, host?.quarks?.tool) ? undefined : call.images;
+  const pictures = images && owner && host?.toolImage && (
+    <ToolImages images={images} owner={owner} read={host.toolImage} label={label} />
   );
   const hasDetails = Boolean(
     call.input || call.output || call.diffs?.length || (call.locations?.length ?? 0) > 1,

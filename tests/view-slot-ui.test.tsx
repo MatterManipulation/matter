@@ -872,7 +872,7 @@ test.each([
           ) : where === "list preview" ? (
             <GluonList held={[nightly]} onChange={ignore} listKey="drawing" label="Held" />
           ) : where === "beside conversation" ? (
-            <HeldBeside gluon={nightly} onClose={ignore} />
+            <HeldBeside gluon={nightly} onClose={ignore} onNewer={ignore} />
           ) : (
             <GluonBox gluon={nightly} fill={where === "quark panel"} />
           )}
