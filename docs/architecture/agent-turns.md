@@ -21,7 +21,7 @@ stateDiagram-v2
     interrupted --> [*]
 ```
 
-A turn is cut off when Matter quits, its quark stops, or the engine begins another turn. A turn stopped before the engine started it writes no turn record: the person's message comes back to the box, another sender's is dropped. If the connection ends before the engine said whether it took the message, the message reads as unknown instead.
+A turn is cut off when Matter quits, its quark stops, or the engine begins another turn. A turn stopped before the engine started it writes no turn record: the person's message comes back to the box and another sender's is dropped, even when Stop ends an unresponsive engine after 5 s. If the connection ends without a Stop before the engine said whether it took the message, the message reads as unknown instead.
 
 ## Rules
 
@@ -30,7 +30,7 @@ A turn is cut off when Matter quits, its quark stops, or the engine begins anoth
 - **A turn starts when the engine says so,** written as a `start` record, and settles once.
 - **Work belongs to the turn its event names.** What an ended or stopping turn says is dropped, but a running subagent's work is kept.
 - **A message sent during a turn joins it (a steer) if the engine takes it,** at its next step, never cutting into a tool call; the person's ends the turn's wait for its subagents, so that step comes at once ([Subagents](agent-subagents.md)). Otherwise, and for a command or a scheduled run, it waits for a turn of its own; a steer the engine didn't take waits in the place it took as it was sent, so two that come back in another order wait in the order they were sent.
-- **Stop never loses the person's words.** What the engine hadn't read of theirs comes back to the box (`returning`).
+- **Stop never loses the person's words.** What the engine hadn't read of theirs comes back to the box (`returning`): the box they were typed into, though every window showing the conversation hears it, the one on the agent's own computer first. Another box takes them only after a few seconds, when the box they came from is gone (`outbox.ts`).
 - **A message that started no turn ends none.** Matter never sends again by itself what ran, or may have.
 
 ## Why it is shaped this way

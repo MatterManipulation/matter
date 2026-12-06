@@ -361,6 +361,11 @@ export type Carry = (
   missing: readonly string[];
 };
 
+/** How long a box leaves words Stop gave back that weren't typed into it
+ * for the box they were typed into: long enough for another computer's
+ * window to hear of them and ask. */
+export const OTHER_BOX_WAIT_MS = 5_000;
+
 /** One conversation's draft and the person's messages on their way, for
  * as long as Matter's window runs: they stay while the window closes, and
  * the draft's words, quotes and paths are kept for when it starts again. */
@@ -399,11 +404,13 @@ class Outbox {
     }
   };
   /** It shows at once; the draft clears unless the person typed on since. */
-  add = (outgoing: Outgoing) =>
+  add = (outgoing: Outgoing) => {
+    this.typedHere.add(outgoing.message.id);
     this.publish({
       draft: this.held.draft.text === outgoing.message.text ? EMPTY_DRAFT : this.held.draft,
       outgoing: [...this.held.outgoing, outgoing],
     });
+  };
   set = (id: string, next: (outgoing: Outgoing) => Outgoing) =>
     this.publish({
       ...this.held,
@@ -434,10 +441,17 @@ class Outbox {
   private given: { draft: MessageDraft; end: TakenAt } | undefined;
   /** Take-backs in the order heard, so their words keep the order sent. */
   private takes = Promise.resolve();
+  /** The person's messages typed into this box while this page runs: what
+   * Stop gives back of them comes back here first. */
+  private typedHere = new Set<string>();
   /** What Stop gave back of the person's in the journal (`returning`), heard
    * live or as the window opens: each is taken through `take`, which main
    * grants the first box to ask and answers with the message whole, and it
-   * goes back once, in the order sent. */
+   * goes back once, in the order sent. Every window showing the conversation
+   * hears it, the one on the agent's own computer soonest, so a box takes at
+   * once only what was typed into it, and the rest after `OTHER_BOX_WAIT_MS`:
+   * the words return where the person typed them, or, with that box gone,
+   * to one they see. */
   returning = (
     entries: readonly AgentEntry[],
     take: (id: string) => Promise<TakenBack | undefined>,
@@ -453,21 +467,32 @@ class Outbox {
       )
       .sort((a, b) => a.at - b.at);
     for (const { id } of back) this.taken.add(id);
-    if (back.length)
-      this.takes = this.takes.then(async () => {
-        const whole: TakenBack[] = [];
-        for (const { id } of back) {
-          const taken = await take(id);
-          // Another box has it, or main couldn't be reached: heard again, it goes then.
-          if (taken) whole.push(taken);
-          else this.taken.delete(id);
-        }
-        this.giveBack(
-          whole.map((message) => ({ message })),
-          carry,
-        );
-      });
+    const ids = back.map(({ id }) => id);
+    const mine = ids.filter((id) => this.typedHere.has(id));
+    const others = ids.filter((id) => !this.typedHere.has(id));
+    this.takeBack(mine, take, carry);
+    if (others.length) setTimeout(() => this.takeBack(others, take, carry), OTHER_BOX_WAIT_MS);
   };
+  private takeBack(
+    ids: readonly string[],
+    take: (id: string) => Promise<TakenBack | undefined>,
+    carry: Carry,
+  ) {
+    if (!ids.length) return;
+    this.takes = this.takes.then(async () => {
+      const whole: TakenBack[] = [];
+      for (const id of ids) {
+        const taken = await take(id);
+        // Another box has it, or main couldn't be reached: heard again, it goes then.
+        if (taken) whole.push(taken);
+        else this.taken.delete(id);
+      }
+      this.giveBack(
+        whole.map((message) => ({ message })),
+        carry,
+      );
+    });
+  }
   /** One of the person's messages back into the draft whole, as Stop's
    * give-back puts one (Edit): `copy` brings it from main, and the
    * message itself stays as it is. What went wrong, if it couldn't. */

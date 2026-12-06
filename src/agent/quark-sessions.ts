@@ -145,7 +145,7 @@ export type QuarkSession = Pick<
   | "reply"
   | "answerQuestion"
   | "retryWrites"
-  | "restart"
+  | "signedIn"
   | "reconnect"
   | "rest"
   | "close"

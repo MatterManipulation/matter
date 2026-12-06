@@ -4,8 +4,10 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
 import { EngineRefused, type Prompt } from "../src/agent/drivers/engine.ts";
+import { STOP_SETTLE_MS } from "../src/agent/turns.ts";
 import { sessionHarness, textOf } from "./session-harness.ts";
 
 const gate = Effect.gen(function* () {
@@ -190,4 +192,47 @@ it.effect("a stopped turn reads as stopping until its end is written", () =>
     expect(yield* h.session.view).toMatchObject({ running: false });
     expect((yield* h.session.view).stopping).toBeUndefined();
   }),
+);
+
+it.effect(
+  "Stop that outwaits an unstarted subagent notice drops it so the restarted engine begins no new turn",
+  () =>
+    Effect.gen(function* () {
+      const asked = yield* Queue.unbounded<void>();
+      let openings = 0;
+      const h = yield* sessionHarness({
+        session: () =>
+          Effect.sync(() => {
+            openings += 1;
+            if (openings > 1) return {};
+            // First connection never acknowledges the prompt and ignores interrupt,
+            // so Stop hits STOP_SETTLE_MS, kills it, and opens a replacement.
+            return {
+              prompt: () => Queue.offer(asked, undefined).pipe(Effect.andThen(Effect.never)),
+              interrupt: Effect.void,
+            };
+          }),
+      });
+      yield* h.session.fromMatter({
+        kind: "matter",
+        id: "helper:h1:t1",
+        report: "tool:s:sa1",
+        text: 'Couldn\'t confirm that the subagent "Review" took the work',
+        ended: { state: "failed", line: "Couldn't confirm it took the work" },
+      });
+      yield* h.opened;
+      yield* Queue.take(asked);
+      yield* h.session.stop();
+      yield* TestClock.adjust(STOP_SETTLE_MS);
+      const restarted = yield* h.opened;
+      yield* h.whenView((view) => view.connection.state === "ready");
+      yield* h.session.rest();
+      expect((yield* h.session.view).running).toBe(false);
+      expect(h.transcript.get("helper:h1:t1")).toMatchObject({
+        kind: "matter",
+        delivery: { state: "dropped" },
+      });
+      expect(yield* Queue.size(restarted.prompts)).toBe(0);
+      expect(h.of("start")).toEqual([]);
+    }),
 );

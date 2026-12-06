@@ -8,7 +8,6 @@ import type {
   SDKPartialAssistantMessage,
   SDKResultMessage,
   SDKUserMessage,
-  SDKUserMessageReplay,
   SlashCommand,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { UnderCall } from "../protocol.ts";
@@ -52,22 +51,33 @@ const STATUS_ERRORS: Partial<Record<number, SDKAssistantMessageError>> = {
   529: "overloaded",
 };
 
+/** Client message uuids a Claude frame names as taken into its turn, whether
+ * listed in `user_message_uuids` or carried alone in `user_message_uuid`. */
+export function takenUuids(message: object): readonly string[] {
+  if ("user_message_uuids" in message && Array.isArray(message.user_message_uuids))
+    return message.user_message_uuids.filter((id): id is string => typeof id === "string");
+  if ("user_message_uuid" in message && typeof message.user_message_uuid === "string")
+    return [message.user_message_uuid];
+  return [];
+}
+
 /**
  * Claude's stream, read into Matter's events: the one correlation table of a
  * session, fed every SDK message in order and told what Matter wrote. It
  * knows Matter's turns by the uuids their messages were sent with, which
- * the engine echoes when it takes a message in and lists on the result that
- * ends its turn; tool calls, subagents and assistant messages by the
- * engine's own IDs. Synchronous and free of I/O, so tests feed it recorded
- * sequences.
+ * the engine echoes or stamps on a turn's status, stream, assistant and
+ * result frames (synthetic messages omit the replay echo); tool calls,
+ * subagents and assistant messages by the engine's own IDs. Synchronous and
+ * free of I/O, so tests feed it recorded sequences.
  */
 export class ClaudeStream {
   /** The engine's session now: the one opened, or one it began since. */
   session: string | undefined;
   sent = new Map<string, Sent>();
-  /** Matter's messages whose echo hasn't come: any other echo of a person's
-   * words was typed in another client. Kept past the message's end, as an
-   * echo may come after its result. */
+  /** Every uuid Matter wrote in this session: a late replay echo of one
+   * already acknowledged is still ours, never a remote client's message. */
+  owned = new Set<string>();
+  /** Matter's messages the engine has not yet acknowledged as taken in. */
   unechoed = new Set<string>();
   /** The turn the engine runs now, from its start (the echo of the message
    * that started it, or the first work the engine does with none running)
@@ -164,11 +174,16 @@ export class ClaudeStream {
     return this.running !== undefined || this.waiting() !== undefined;
   }
 
+  /** Matter's prompt the engine has yet to take in, with its uuid. */
+  waitingEntry(): { uuid: string; sent: Extract<Sent, { kind: "prompt" }> } | undefined {
+    for (const [uuid, sent] of this.sent)
+      if (sent.kind === "prompt" && this.unechoed.has(uuid)) return { uuid, sent };
+    return undefined;
+  }
+
   /** Matter's prompt the engine has yet to take in. */
   waiting(): Extract<Sent, { kind: "prompt" }> | undefined {
-    for (const [uuid, sent] of this.sent)
-      if (sent.kind === "prompt" && this.unechoed.has(uuid)) return sent;
-    return undefined;
+    return this.waitingEntry()?.sent;
   }
 
   /** Where main-thread work belongs now. */
@@ -177,14 +192,20 @@ export class ClaudeStream {
   }
 
   /** Where main-thread work goes: into the turn that runs, or, when none
-   * does, a turn the engine began itself, as Claude does answering a
-   * background task that finished. Claude Code starts no turn for Matter's
-   * message before echoing it, so work with none running is the engine's own. */
+   * does, Matter's un-echoed prompt (if no background task woke) or a turn
+   * the engine began itself, as Claude does answering a background task that
+   * finished. */
   work(): Owner {
     if (this.running === undefined) {
-      this.begin(randomUUID());
-      this.wakes.clear();
-      this.tellBackground();
+      const waiting = this.wakes.size === 0 ? this.waitingEntry() : undefined;
+      if (waiting) {
+        this.unechoed.delete(waiting.uuid);
+        this.begin(waiting.sent.turn);
+      } else {
+        this.begin(randomUUID());
+        this.wakes.clear();
+        this.tellBackground();
+      }
     }
     return { turn: this.running ?? null };
   }
@@ -239,6 +260,7 @@ export class ClaudeStream {
 
   prompted(uuid: string, turn: string): void {
     this.sent.set(uuid, { kind: "prompt", turn });
+    this.owned.add(uuid);
     this.unechoed.add(uuid);
   }
 
@@ -248,12 +270,14 @@ export class ClaudeStream {
     const into = this.running;
     if (into === undefined) return false;
     this.sent.set(uuid, { kind: "steer", message, into });
+    this.owned.add(uuid);
     this.unechoed.add(uuid);
     return true;
   }
 
   commanded(uuid: string): void {
     this.sent.set(uuid, { kind: "command" });
+    this.owned.add(uuid);
     this.unechoed.add(uuid);
   }
 
@@ -275,7 +299,12 @@ export class ClaudeStream {
     this.receipt = undefined;
     for (const uuid of cancelled) {
       const sent = this.sent.get(uuid);
-      if (!sent || (sent.kind === "steer" && sent.turn !== undefined)) continue;
+      if (
+        !sent ||
+        (sent.kind === "prompt" && !this.unechoed.has(uuid)) ||
+        (sent.kind === "steer" && sent.turn !== undefined)
+      )
+        continue;
       this.sent.delete(uuid);
       this.unechoed.delete(uuid);
       if (sent.kind === "prompt")
@@ -396,7 +425,13 @@ export class ClaudeStream {
       case "assistant":
         return this.assistant(message);
       case "user":
-        if ("isReplay" in message && message.isReplay) return this.echo(message);
+        if (
+          ("isReplay" in message && message.isReplay) ||
+          (message.parent_tool_use_id === null &&
+            message.uuid !== undefined &&
+            this.unechoed.has(message.uuid))
+        )
+          return this.echo(message);
         return this.results(message);
       case "result":
         return this.result(message);
@@ -432,6 +467,7 @@ export class ClaudeStream {
   }
 
   streamed(message: SDKPartialAssistantMessage) {
+    if (message.parent_tool_use_id === null) this.acknowledge(takenUuids(message));
     const owner = this.ownerOf(message.parent_tool_use_id);
     if (!owner) return;
     const thread = message.parent_tool_use_id ?? MAIN;
@@ -472,6 +508,7 @@ export class ClaudeStream {
   }
 
   assistant(message: SDKAssistantMessage) {
+    if (message.parent_tool_use_id === null) this.acknowledge(takenUuids(message));
     const owner = this.ownerOf(message.parent_tool_use_id);
     if (!owner) return;
     // An API failure written as a message: the turn's result says it failed,
@@ -680,42 +717,59 @@ export class ClaudeStream {
     }
   }
 
-  /** The engine took a message in: Matter's starts or joins a turn; anyone
-   * else's words were typed in another client of the session. */
-  echo(message: SDKUserMessageReplay) {
-    if (message.parent_tool_use_id !== null) return;
-    const mine = this.unechoed.delete(message.uuid);
-    const sent = this.sent.get(message.uuid);
-    if (!mine) {
-      // Typed in another client, it starts the turn the engine runs for it,
-      // when none runs.
-      if (message.origin?.kind === "human" && !message.isSynthetic) {
-        this.work();
-        this.remote(message);
+  /** Matter's messages the engine has now taken in, whether reported by a
+   * replay echo or by `user_message_uuids` on a turn's init, status, stream,
+   * assistant or result frame (synthetic messages omit the replay echo). */
+  acknowledge(uuids: readonly string[]) {
+    for (const uuid of uuids) {
+      if (!this.unechoed.delete(uuid)) continue;
+      const sent = this.sent.get(uuid);
+      if (!sent || sent.kind === "command") continue;
+      if (sent.kind === "prompt") {
+        this.begin(sent.turn);
+        continue;
       }
-      return;
+      // Taken into the turn it was sent into, while that one runs; else the
+      // engine runs it as a turn of its own.
+      if (!sent.taken) {
+        sent.taken = "joined";
+        this.host.steerSettled(sent.message, "joined");
+      } else if (sent.taken !== "joined" && sent.turn === undefined) {
+        sent.turn = randomUUID();
+        this.begin(sent.turn, sent.message);
+        this.host.steerSettled(sent.message, "later");
+      }
     }
-    if (!sent || sent.kind === "command") return;
-    if (sent.kind === "prompt") return this.begin(sent.turn);
-    // Taken into the turn it was sent into, while that one runs; else the
-    // engine runs it as a turn of its own.
-    if (!sent.taken) {
-      sent.taken = "joined";
-      return this.host.steerSettled(sent.message, "joined");
-    }
-    if (sent.taken === "joined" || sent.turn !== undefined) return;
-    sent.turn = randomUUID();
-    this.begin(sent.turn, sent.message);
-    this.host.steerSettled(sent.message, "later");
   }
 
-  remote(message: SDKUserMessageReplay) {
+  /** The engine took a message in: Matter's starts or joins a turn; anyone
+   * else's words were typed in another client of the session. */
+  echo(message: SDKUserMessage) {
+    if (message.parent_tool_use_id !== null) return;
+    if (message.uuid !== undefined && this.owned.has(message.uuid)) {
+      this.acknowledge([message.uuid]);
+      return;
+    }
+    // Typed in another client, it starts the turn the engine runs for it,
+    // when none runs, without stealing a prompt of Matter's still waiting.
+    if (message.origin?.kind === "human" && !message.isSynthetic) {
+      if (this.running === undefined) {
+        this.begin(randomUUID());
+        this.wakes.clear();
+        this.tellBackground();
+      }
+      this.remote(message);
+    }
+  }
+
+  remote(message: SDKUserMessage) {
     const content = message.message.content;
     const text =
       typeof content === "string"
         ? content
         : content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
-    if (text) this.emit({ kind: "remote-message", message: message.uuid, delta: text });
+    if (text && message.uuid)
+      this.emit({ kind: "remote-message", message: message.uuid, delta: text });
   }
 
   /** A result ends the turn the engine runs, and Matter's messages it lists
@@ -725,17 +779,13 @@ export class ClaudeStream {
     const cause = this.failure(result);
     this.apiError = undefined;
     this.refusedBy = undefined;
-    const taken =
-      result.user_message_uuids ?? (result.user_message_uuid ? [result.user_message_uuid] : []);
+    const taken = takenUuids(result);
+    this.acknowledge(taken);
     for (const uuid of taken) {
       const sent = this.sent.get(uuid);
       if (sent?.kind === "command") {
         this.sent.delete(uuid);
         this.host.commandEnded(uuid, turnEnd(result, false, cause));
-      } else if (sent?.kind === "steer" && !sent.taken) {
-        // Taken into the turn, though its echo never came.
-        sent.taken = "joined";
-        this.host.steerSettled(sent.message, "joined");
       }
     }
     const turn = this.running;

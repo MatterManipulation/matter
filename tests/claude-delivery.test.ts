@@ -1,4 +1,4 @@
-import type { McpServerStatus } from "@anthropic-ai/claude-agent-sdk";
+import type { McpServerStatus, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -10,8 +10,12 @@ import { expect, vi } from "vitest";
 import type { SdkCallbacks, SdkDependencies } from "../src/agent/drivers/claude-adapter.ts";
 import * as ClaudeSession from "../src/agent/drivers/claude-session.ts";
 import type { EngineEvent } from "../src/agent/drivers/engine.ts";
-import { driverWith, fakeEngine, frame } from "./claude-harness.ts";
+import { rowOf } from "../src/agent/helper-rows.ts";
+import { publicState } from "../src/agent/public-agent.ts";
+import { agentStandingOf } from "../src/sdk/agent-state.ts";
+import { driverWith, fakeEngine, fixture, frame } from "./claude-harness.ts";
 import { fakeHost } from "./fake-engine.ts";
+import { sessionHarness } from "./session-harness.ts";
 
 it.effect("withdrawing a flush cannot drop the rest of its backpressured event batch", () =>
   Effect.gen(function* () {
@@ -171,4 +175,106 @@ it.effect("closing a session releases a callback blocked on its full event queue
     expect(finished).toBe(true);
     expect(engine.state.closed).toBe(true);
   }),
+);
+
+it.effect(
+  "a Claude prompt whose replay echo is missing ends its turn, marks its row done, and lets a following message start a turn",
+  () =>
+    Effect.gen(function* () {
+      const engine = fakeEngine();
+      const { engineDriver } = driverWith(engine);
+      const h = yield* sessionHarness({}, { deps: { engine: "claude", driver: engineDriver } });
+      // Non-person prompt (as a subagent task or thread message sends).
+      const sending = yield* Effect.forkScoped(
+        h.session.fromMatter({
+          kind: "matter",
+          id: "m-1",
+          writer: { kind: "matter" },
+          text: "What is 17*23?",
+        }),
+      );
+      const first = yield* engine.writtenAt(1);
+      const steps = fixture("no-echo");
+      const recordedUuid = steps.find((step) => "wrote" in step)?.wrote ?? "";
+      const sdkFrames = steps.flatMap((step) =>
+        "sdk" in step
+          ? [
+              JSON.parse(
+                JSON.stringify(step.sdk).replaceAll(recordedUuid, first.uuid ?? ""),
+              ) as SDKMessage,
+            ]
+          : [],
+      );
+      for (const sdkFrame of sdkFrames) yield* Effect.promise(() => engine.say(sdkFrame));
+      yield* h.whenEntry((entry) => entry.kind === "turn");
+      const view = yield* h.whenView((now) => !now.running);
+      const entries = yield* h.session.transcript();
+      expect(view.running).toBe(false);
+      expect(agentStandingOf(publicState(view, false))).toBeUndefined();
+      expect(
+        rowOf({ helper: "h1", description: "Multiply", resumed: false }, view, entries),
+      ).toMatchObject({
+        state: "done",
+        report: "391",
+      });
+      yield* Fiber.join(sending);
+      // A following message after the turn ends starts a new turn.
+      const next = yield* Effect.forkScoped(h.session.send({ id: "u-next", text: "Now add 1" }));
+      const second = yield* engine.writtenAt(2);
+      expect(second.priority).toBeUndefined();
+      yield* Effect.promise(() => engine.say(frame.result([second.uuid ?? ""])));
+      yield* Fiber.join(next);
+      yield* h.whenView((now) => !now.running);
+      expect(h.of("turn")).toHaveLength(2);
+    }),
+);
+
+it.effect(
+  "a follow-up sent while an un-echoed Claude prompt is still streaming steers into that turn",
+  () =>
+    Effect.gen(function* () {
+      const engine = fakeEngine();
+      const { engineDriver } = driverWith(engine);
+      const h = yield* sessionHarness({}, { deps: { engine: "claude", driver: engineDriver } });
+      const sending = yield* Effect.forkScoped(
+        h.session.fromMatter({
+          kind: "matter",
+          id: "m-1",
+          writer: { kind: "matter" },
+          text: "What is 17*23?",
+        }),
+      );
+      const first = yield* engine.writtenAt(1);
+      const steps = fixture("no-echo");
+      const recordedUuid = steps.find((step) => "wrote" in step)?.wrote ?? "";
+      const sdkFrames = steps.flatMap((step) =>
+        "sdk" in step
+          ? [
+              JSON.parse(
+                JSON.stringify(step.sdk).replaceAll(recordedUuid, first.uuid ?? ""),
+              ) as SDKMessage,
+            ]
+          : [],
+      );
+      for (const sdkFrame of sdkFrames.slice(0, -1))
+        yield* Effect.promise(() => engine.say(sdkFrame));
+      yield* h.whenEntry((entry) => entry.kind === "start");
+      const steering = yield* Effect.forkScoped(
+        h.session.send({ id: "u-steer", text: "Double-check" }),
+      );
+      const steer = yield* engine.writtenAt(2);
+      expect(steer.priority).toBe("next");
+      const finalResult = sdkFrames.at(-1) as SDKMessage & { user_message_uuids?: string[] };
+      yield* Effect.promise(() =>
+        engine.say({
+          ...finalResult,
+          user_message_uuids: [...(finalResult.user_message_uuids ?? []), steer.uuid ?? ""],
+        } as SDKMessage),
+      );
+      yield* Fiber.join(sending);
+      yield* Fiber.join(steering);
+      yield* h.whenEntry((entry) => entry.kind === "turn");
+      yield* h.whenView((now) => !now.running);
+      expect(h.of("turn")).toHaveLength(1);
+    }),
 );

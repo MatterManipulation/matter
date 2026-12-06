@@ -332,12 +332,12 @@ export function makeTurns(
       if (turn.stopping) yield* Fiber.interrupt(turn.stopping.timer);
       yield* turns.deliver(
         turn.message,
-        fate.state === "unknown"
-          ? { state: "unknown", turn: id }
-          : turn.stopping
-            ? fromPerson(turn.message)
-              ? { state: "returning" }
-              : { state: "dropped" }
+        turn.stopping
+          ? fromPerson(turn.message)
+            ? { state: "returning" }
+            : { state: "dropped" }
+          : fate.state === "unknown"
+            ? { state: "unknown", turn: id }
             : fate,
       );
       yield* turns.ended(id);

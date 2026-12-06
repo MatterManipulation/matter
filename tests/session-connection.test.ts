@@ -324,7 +324,7 @@ it.effect(
       const session = yield* fixture({ ...engine.driver, firstUse });
       yield* session.send({ text: "Hello" });
       expect(yield* Queue.take(asked)).toEqual(usedFor("send"));
-      const restarting = yield* session.restart("Signed in").pipe(Effect.forkScoped);
+      const restarting = yield* session.signedIn().pipe(Effect.forkScoped);
       expect(yield* Queue.take(asked)).toEqual(usedFor("send"));
       yield* Deferred.succeed(control.gate, undefined);
       yield* Fiber.join(restarting);
@@ -420,7 +420,7 @@ it.effect(
       expect((yield* session.view).connection).toEqual({ state: "needsSignIn" });
       expect(control.downloads).toBe(0);
       control.signedOut = false;
-      yield* session.restart("Signed in");
+      yield* session.signedIn();
       expect(yield* Queue.take(asked)).toEqual(usedFor("send"));
       const opened = yield* Queue.take(engine.opened);
       expect((yield* Queue.take(opened.prompts)).input).toContainEqual(said("Hello"));
@@ -440,7 +440,7 @@ it.effect(
       expect(yield* Queue.take(asked)).toEqual(usedFor("choose"));
       expect((yield* session.view).connection).toEqual({ state: "needsSignIn" });
       control.signedOut = false;
-      yield* session.restart("Signed in");
+      yield* session.signedIn();
       expect((yield* session.view).connection).toEqual({ state: "stopped" });
       expect(yield* Queue.size(asked)).toBe(0);
     }),

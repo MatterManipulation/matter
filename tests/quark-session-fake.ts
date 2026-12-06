@@ -155,9 +155,9 @@ export class FakeSession implements QuarkSession {
       this.appAsked.push(["close", document]);
     });
   }
-  restart(reason: string) {
+  signedIn() {
     return Effect.sync(() => {
-      this.restarted.push(reason);
+      this.restarted.push("Signed in");
     });
   }
   reconnect() {
