@@ -649,3 +649,87 @@ test("Claude Code's list holds its models without its default row, and says whic
   expect(effort?.values.map((value) => value.name)).toEqual(["Low", "Extra high"]);
   expect(effort).not.toHaveProperty("default");
 });
+
+test("a prompt whose replay echo never arrives still binds to Matter's own turn and ends it", () => {
+  const { said, stream } = listening();
+  replay(fixture("no-echo"), { said, stream });
+  expect(startedIn(said)).toEqual(["turn-1"]);
+  const answer = events(said, "text");
+  expect(text(answer)).toBe("391");
+  expect(answer.every((piece) => piece.turn === "turn-1")).toBe(true);
+  expect(said.at(-1)).toMatchObject({
+    turnEnded: "turn-1",
+    end: { outcome: "completed", checkpoint: "86be49bd-fdb9-4b62-bb05-de310c2c1e33" },
+  });
+  expect(stream.busy).toBe(false);
+  // A late replay echo for the same uuid is never treated as a remote message.
+  stream.read(frame.echo("62654636-1fbb-41b0-a0e9-78962ea0235b"));
+  expect(events(said, "remote-message")).toEqual([]);
+  expect(startedIn(said)).toEqual(["turn-1"]);
+});
+
+test("a result naming an un-echoed prompt with no streamed work starts and ends Matter's turn", () => {
+  const { said, stream } = listening();
+  stream.prompted("p1", "turn-1");
+  stream.read(frame.result(["p1"]));
+  expect(startedIn(said)).toEqual(["turn-1"]);
+  expect(said.at(-1)).toMatchObject({ turnEnded: "turn-1", end: { outcome: "completed" } });
+  expect(stream.busy).toBe(false);
+});
+
+test("an un-echoed synthetic steer that runs as a later turn settles and ends via user_message_uuids", () => {
+  const { said, stream } = listening();
+  stream.prompted("p1", "turn-1");
+  stream.read({
+    type: "system",
+    subtype: "status",
+    status: "requesting",
+    session_id: "s",
+    uuid: randomUUID(),
+    user_message_uuids: ["p1"],
+  } as unknown as SDKMessage);
+  expect(stream.steered("s1", "steer-1")).toBe(true);
+  // First turn ends before taking s1; s1 runs as its own turn without a replay echo.
+  stream.read(frame.result(["p1"]));
+  stream.read({
+    type: "system",
+    subtype: "init",
+    session_id: "s",
+    uuid: randomUUID(),
+    permissionMode: "default",
+    skills: [],
+    user_message_uuids: ["s1"],
+  } as unknown as SDKMessage);
+  stream.read(frame.result(["s1"]));
+  expect(said.filter((entry) => "steerSettled" in entry)).toEqual([
+    { steerSettled: "steer-1", outcome: "later" },
+  ]);
+  expect(startedIn(said)).toHaveLength(2);
+  expect(said.filter((entry) => "turnEnded" in entry)).toHaveLength(2);
+  expect(stream.busy).toBe(false);
+});
+
+test("a task-notification result without our uuid never steals a waiting prompt, nor does a remote human message", () => {
+  const { said, stream } = listening();
+  stream.prompted("p1", "turn-1");
+  stream.read({
+    ...(frame.result([]) as SDKResultMessage),
+    origin: { kind: "task-notification" },
+  } as unknown as SDKMessage);
+  expect(startedIn(said)).toEqual([]);
+  expect(stream.busy).toBe(true);
+  const remoteUuid = randomUUID();
+  stream.read({
+    type: "user",
+    uuid: remoteUuid,
+    session_id: "s",
+    parent_tool_use_id: null,
+    isReplay: true,
+    origin: { kind: "human" },
+    message: { role: "user", content: [{ type: "text", text: "From phone" }] },
+  });
+  expect(events(said, "remote-message")).toEqual([
+    { kind: "remote-message", message: remoteUuid, delta: "From phone" },
+  ]);
+  expect(startedIn(said)).not.toContain("turn-1");
+});

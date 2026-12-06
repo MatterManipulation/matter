@@ -341,7 +341,7 @@ The options cache holds only what an engine's catalogue said. A listing of Claud
 <details>
 <summary><b>Claude's driver</b></summary>
 
-`claude.ts` runs Claude Code through the Claude Agent SDK, which Matter downloads (Claude's SDK, above), with the person's own settings, plugins, hooks, skills and MCP servers. One scoped bridge joins the SDK's spawn hook to `EngineLauncher`. Choices change the running query (`liveChoices: true`). A steer Claude holds for its next step says so (`held`). Forks use `forkSession` at the turn's last message, and Implement answers the plan's own request.
+`claude.ts` runs Claude Code through the Claude Agent SDK, which Matter downloads (Claude's SDK, above), with the person's own settings, plugins, hooks, skills and MCP servers. One scoped bridge joins the SDK's spawn hook to `EngineLauncher`. Choices change the running query (`liveChoices: true`). A steer Claude holds for its next step says so (`held`). Messages from Matter (`isSynthetic`) omit Claude's replay echo, so `ClaudeStream` binds prompts and steers from `user_message_uuids` on init, status, stream, assistant and result frames as well as replay echoes (and keeps its own sent uuids so a late echo is never read as a remote message). Forks use `forkSession` at the turn's last message, and Implement answers the plan's own request.
 
 </details>
 

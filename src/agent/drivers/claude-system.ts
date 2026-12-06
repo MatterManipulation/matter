@@ -1,7 +1,7 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { ClaudeStream } from "./claude-stream.ts";
+import { type ClaudeStream, takenUuids } from "./claude-stream.ts";
 import { late, NOTIFICATIONS, SUBAGENT_ENDS, subagentCall } from "./claude-stream-parts.ts";
 import { commandOf, handbackText, startsSubagent } from "./claude-tools.ts";
 export function readSystem(this: ClaudeStream, message: Extract<SDKMessage, { type: "system" }>) {
@@ -17,7 +17,9 @@ export function readSystem(this: ClaudeStream, message: Extract<SDKMessage, { ty
       this.skillNames = new Set(message.skills);
       this.fastReported(message.fast_mode_state, message.fast_mode_disabled_reason);
       this.emit({ kind: "catalogue" });
-      return this.modeIs(message.permissionMode);
+      this.modeIs(message.permissionMode);
+      this.acknowledge(takenUuids(message));
+      return;
     case "status":
       if (message.permissionMode) this.modeIs(message.permissionMode);
       if (message.status === "compacting" && !this.compacting) {
@@ -27,6 +29,7 @@ export function readSystem(this: ClaudeStream, message: Extract<SDKMessage, { ty
         this.compacting = false;
         this.emit({ kind: "compaction", turn: this.running ?? null, state: "failed" });
       }
+      this.acknowledge(takenUuids(message));
       return;
     case "compact_boundary": {
       // Its size after is read as the context's reading is (`compactedTo`):

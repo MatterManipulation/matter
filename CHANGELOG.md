@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- A Claude turn started by a message from Matter (a subagent's task or report, or another agent's message to a thread) now ends cleanly instead of staying on "Working" and blocking new messages until Stop: Claude Code omits the replay echo for synthetic messages, so Matter now binds turns and steers from the `user_message_uuids` Claude reports on its init, status, stream, assistant and result frames too.
 - A quark's `client.openExternal` opens an editor's link to another computer's folder over SSH, in the exact shapes T3 Code's desktop opens (VS Code's family, Zed, JetBrains Gateway), in that editor on the computer the window is on: Code's Open in, away from a thread's computer, opens the thread in your editor here.
 - Stopping a conversation while a subagent notice is still on its way to an unresponsive engine drops that notice once Stop restarts the engine, instead of re-sending it and starting a new turn on its own.
 - The first open's intro goes from your name straight to its end: your name stays, the question goes to dust and gathers into "Matter is yours to shape" under it (with no name, "Matter" and "Yours to shape"), with the galaxy already at rest in the title bar, and Next shows about four seconds on. Picking a particle, the dive into it, the star's life to a galaxy and its lines are gone, and the still card says only "Matter" and "Yours to shape".
