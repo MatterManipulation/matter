@@ -44,6 +44,7 @@ import {
   keptAttached,
   keptDraft,
 } from "../src/ui/conversation/kept-drafts.ts";
+import { OTHER_BOX_WAIT_MS } from "../src/ui/conversation/outbox.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import type { GluonShowing } from "../src/ui/gluons/showing.ts";
 import { HandContext } from "../src/ui/hand.ts";
@@ -650,6 +651,8 @@ test("an agent drawn with its own mark and colour shows them as it works, in pla
 });
 
 test("what Stop gave back while a quark's window was closed goes into its box whole as it opens again, ahead of what was typed, and out of the conversation", async () => {
+  // Typed into no box this page holds: it waits for the box it was typed into first.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const copy: Attachment = {
     id: "7c6b1d1e-0000-4000-8000-000000000009",
     name: "shot.png",
@@ -691,6 +694,7 @@ test("what Stop gave back while a quark's window was closed goes into its box wh
   };
   entries = [...entries, back];
   await draw("stopped");
+  await act(async () => vi.advanceTimersByTime(OTHER_BOX_WAIT_MS));
   await vi.waitFor(async () =>
     expect(boxText(await messageBox(container, "Message Guide"))).toBe("use pnpm\n\nand the docs"),
   );
@@ -784,6 +788,7 @@ test("a message Stop may have come before its agent read says so, and Edit puts 
 });
 
 test("what Stop gave back of the person's in an agent's journal goes back into its box with the gluons it carried", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const checkout = {
     quark: { id: "code", installation: "inst-c", title: "Code" },
     kind: "session",
@@ -806,6 +811,7 @@ test("what Stop gave back of the person's in an agent's journal goes back into i
   );
   bridge.takeBack = async () => ({ ok: true, message: { text: "use pnpm", gluons: [checkout] } });
   await draw("stopped-gluons");
+  await act(async () => vi.advanceTimersByTime(OTHER_BOX_WAIT_MS));
   await vi.waitFor(async () =>
     expect(boxText(await messageBox(container, "Message Guide"))).toBe("use pnpm"),
   );

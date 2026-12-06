@@ -66,6 +66,7 @@ import {
   keptAttached,
   keptDraft,
 } from "../src/ui/conversation/kept-drafts.ts";
+import { OTHER_BOX_WAIT_MS } from "../src/ui/conversation/outbox.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import {
   conversationHost,
@@ -739,6 +740,8 @@ test("what Stop gave back of the person's goes into the box as it opens, whole: 
   await agent.view(ready);
   // Stop gave them back while no box was open: this one opens after.
   await agent.push({ type: "entries", entries: records, reset: true });
+  // Typed into no box this page holds: they wait for the box they were typed into first.
+  await act(async () => vi.advanceTimersByTime(OTHER_BOX_WAIT_MS));
   await vi.waitFor(async () =>
     expect(await draft()).toBe("use pnpm\n\nthen the tests\n\nand the docs"),
   );
