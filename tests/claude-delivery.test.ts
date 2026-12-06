@@ -211,7 +211,9 @@ it.effect(
       const entries = yield* h.session.transcript();
       expect(view.running).toBe(false);
       expect(agentStandingOf(publicState(view, false))).toBeUndefined();
-      expect(rowOf({ helper: "h1", description: "Multiply" }, view, entries)).toMatchObject({
+      expect(
+        rowOf({ helper: "h1", description: "Multiply", resumed: false }, view, entries),
+      ).toMatchObject({
         state: "done",
         report: "391",
       });
