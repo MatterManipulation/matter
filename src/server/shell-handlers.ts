@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { webUrl } from "../contract/web-url.ts";
+import { editorLink, webUrl } from "../contract/web-url.ts";
 import type { Answers } from "../door/dispatch.ts";
 import { Home } from "../home/home.ts";
 import { ChooserDesk } from "./choosers.ts";
@@ -32,11 +32,13 @@ export function registerShellIpc(answer: Answers<ChooserDesk | OpenDesk | Home>[
   answer("matter.connectCommands", () =>
     Effect.map(Home, ({ path: home }) => connectCommands(home, process.platform)),
   );
+  // A web page, or an editor's link to another computer's folder, which
+  // opens in the editor on this one (Code's Open in from another computer).
   answer("matter.openExternal", (url) => {
-    const web = webUrl(url);
-    if (!web) return Effect.die(new Error("Only web URLs can be opened"));
+    const link = webUrl(url) ?? editorLink(url);
+    if (!link) return Effect.die(new Error("Only web URLs and editor links can be opened"));
     return Effect.flatMap(
-      OpenDesk.use((desk) => desk.link(web)),
+      OpenDesk.use((desk) => desk.link(link)),
       openedOrDie,
     );
   });
