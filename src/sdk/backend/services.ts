@@ -762,6 +762,7 @@ export type GluonRefFailure = GluonKindUnknown | GluonGone | DependencyUnavailab
 
 /** A quark's gluons: what a kind's owner implements (`Gluons.of(kind)`:
  * `find` for the picker and search, `describe` for one item as it is now,
+ * with `newer`, the ID of the item that supersedes it, once there is one,
  * `{ gone: true }` once it isn't), and how it tells Matter one changed.
  * Either may fail with a coded failure of the quark's own (an upstream that
  * didn't answer): the row or the search shows its words. Each field is held
@@ -787,6 +788,7 @@ export const Gluons = {
             title: gluonFields.title,
             status: Schema.optionalKey(gluonFields.status),
             needsYou: Schema.optionalKey(Schema.Boolean),
+            newer: Schema.optionalKey(gluonFields.id),
           }),
           Schema.Struct({ gone: Schema.Literal(true) }),
         ]),

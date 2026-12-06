@@ -82,7 +82,7 @@ implement(Pinned, {
 ```
 
 - `Pinned` is `Gluons.of("pinned-note")`, listed in `services`.
-- `find` answers `{ items: [{ id, title }], more }`, recent items without a query. `describe` answers `{ title, status?, needsYou? }`, or `{ gone: true }` only for known absence. Wait for stored items to load; failed loading or incomplete discovery needs a coded failure.
+- `find` answers `{ items: [{ id, title }], more }`, recent items without a query. `describe` answers `{ title, status?, needsYou?, newer? }`, or `{ gone: true }` only for known absence. `newer` is the ID of the item that supersedes this one, a newer version or round: the pane beside a conversation goes to it by itself. Wait for stored items to load; failed loading or incomplete discovery needs a coded failure.
 - `yield* Gluons.changed("pinned-note", id)` has Matter describe the item again wherever it shows.
 - `defineUi`'s `components` draws the kind, with `id`, `open(view, params)`, `place` (`preview` for looking, `pane` for using) and `framed` (Matter already offers the way to its window). Keep previews from taking live surfaces, and leave the way out to Matter when `framed`.
 - An ID names one item for good. Agents get the reference, not the contents: name the tool that reads an item in your [skill](/docs/make/skills).

@@ -492,6 +492,60 @@ test("a picture a call returned or read folds with its step, and shows under it 
   expect(button("Check the page").getAttribute("aria-expanded")).toBe("false");
 });
 
+test("a quark tool whose pictures are for the agent draws none of them, called by name or through Matter's quark call; another tool's draw", async () => {
+  URL.createObjectURL = vi.fn(() => "blob:app://matter/page");
+  URL.revokeObjectURL = () => {};
+  const look = { id: "d".repeat(64), type: "image/png" as const };
+  const shot = { id: "e".repeat(64), type: "image/png" as const };
+  const read: string[] = [];
+  const page = conversationHost({
+    ...host,
+    quarks: {
+      icon: () => undefined,
+      senderIcon: () => undefined,
+      tool: (name) =>
+        name === "matter_pages_look"
+          ? { title: "Look at the page", quark: "Pages", icon: undefined, picturesFor: "agent" }
+          : name === "matter_pages_shoot"
+            ? { title: "Shoot the page", quark: "Pages", icon: undefined }
+            : undefined,
+    },
+    toolImage: async (image) => {
+      read.push(image.id);
+      return new Blob(["png"], { type: "image/png" });
+    },
+  });
+  // Made pictures stay in view out of the fold, so each call's are drawn or not alone.
+  const pictured = (id: string, tool: string, image: typeof look, input?: string) =>
+    call(id, tool, "completed", {
+      mcp: { server: "matter", tool },
+      images: [{ ...image, made: true as const }],
+      ...(input ? { input } : {}),
+    });
+  await show(
+    [
+      asked,
+      pictured("c1", "matter_pages_look", look),
+      pictured(
+        "c2",
+        MATTER_TOOLS.quarkCall,
+        look,
+        JSON.stringify({ quark: "pages", operation: "look", input: {} }),
+      ),
+      pictured("c3", "matter_pages_shoot", shot),
+      { kind: "reply", id: "r", at: 3, turn: "t", text: "The page looks right.", agent: claude },
+      { kind: "turn", id: "t", at: 4, outcome: "completed" },
+    ],
+    undefined,
+    page,
+  );
+  // The model had all three; the person's transcript draws the other tool's alone.
+  expect(read).toEqual([shot.id]);
+  expect([...answer().querySelectorAll("img")].map((picture) => picture.alt)).toEqual([
+    "Shoot the page",
+  ]);
+});
+
 test("a click on a step hides its pictures and brings them back, however late they arrived, and Details under them opens what went in and came out", async () => {
   URL.createObjectURL = vi.fn(() => "blob:app://matter/page");
   URL.revokeObjectURL = () => {};

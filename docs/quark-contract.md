@@ -1324,6 +1324,7 @@ A method with `tool` (`ToolSpec`, `src/sdk/service.ts`) is an agent tool too, se
 | `card` | The view drawing its answer ([Cards](#cards)) |
 | `describes` | Each call can be said in one line before it runs, from its input and the asking own agent's key, which Matter shows where the person approves it ([below](#saying-a-call-in-one-line)) |
 | `ownAgents` | `true`: only agents this quark opened (and their helpers) see this tool in `tools/list`, `matter_quark_operations`, its describer, and any card resource used only by hidden tools, and may call it through `tools/call` and `matter_quark_call`. Filtered by the original caller's installation; every other caller gets `UNKNOWN_OPERATION` (or an unknown card resource), as for a tool that doesn't exist |
+| `picturesFor` | `"agent"`: the pictures its calls attach are for the agent, which checks its own work by them (a `look` tool's). The model gets them unchanged; Matter's conversations draw none of them under the call, finding the tool by the name the engine reports (`picturesForAgent`, `src/ui/conversation/tool-steps.ts`). A conversation on another computer reads its tools from that computer's quarks. A call through `matter_quark_call` that names another computer (`on`) is looked up among the quarks of the conversation's own computer, so its pictures draw unless the same tool there says so too |
 
 The tool needs its method's `permission`: `tool` has none of its own.
 
@@ -1378,7 +1379,7 @@ The line is the quark's claim about the call, not Matter's: an installed quark i
 
 #### Attached parts
 
-`Call.attach(...parts)` adds `{ text }`, `{ image: Uint8Array, mimeType }` or `{ gluon: { kind, id } }` parts after the answer, in the order given. An attached gluon shows once per reply, under the last call that brought it. A quark attaches none of the place its own agent is in (`Call.ownAgent`'s item, as Code's thread is): Matter can't tell a conversation's own item from another. A task that ends keeps its attached gluons in its report ([The conversation and its engine session](architecture/agent-conversation.md#reference)). Main checks them for every caller (`checkedParts`, `src/quark-host/call-parts.ts`), except that only an agent's answer is checked for a gluon whose item is gone:
+`Call.attach(...parts)` adds `{ text }`, `{ image: Uint8Array, mimeType }` or `{ gluon: { kind, id } }` parts after the answer, in the order given. Its pictures show under the call, unless its tool says they are for the agent (`picturesFor: "agent"`). An attached gluon shows once per reply, under the last call that brought it. A quark attaches none of the place its own agent is in (`Call.ownAgent`'s item, as Code's thread is): Matter can't tell a conversation's own item from another. A task that ends keeps its attached gluons in its report ([The conversation and its engine session](architecture/agent-conversation.md#reference)). Main checks them for every caller (`checkedParts`, `src/quark-host/call-parts.ts`), except that only an agent's answer is checked for a gluon whose item is gone:
 
 | Rule | When broken |
 | --- | --- |
@@ -1839,12 +1840,13 @@ The owner draws its item, live, wherever it is held. Holding grants no access: r
 | `Gluons.of(kind)` | Takes | Answers |
 | --- | --- | --- |
 | `find` | `{ query?, limit }`: a `query` of 200 characters at most, a whole `limit` of 1–50 | `{ items: [{ id, title }], more }`, recent ones without a query, or a coded failure |
-| `describe` | `{ id }` | `{ title, status?, needsYou? }`, `{ gone: true }`, or a coded failure when it can't tell |
+| `describe` | `{ id }` | `{ title, status?, needsYou?, newer? }`, `{ gone: true }`, or a coded failure when it can't tell |
 
 - An ID names one item for good, 512 characters at most. Titles and status are one line of 200. A character is a code point (an emoji is one), wherever a gluon crosses (`gluonFields`, `src/sdk/gluons-schema.ts`).
 - `find` and `describe` wait for stored items to load, failing with the quark's own coded not-ready failure if loading fails; `{ gone: true }` means known gone, never not loaded or not yet discovered. Both still answer within their fixed 30 s from what the quark holds, never waiting on an upstream.
 - Either hook fails with any `CodedError` of the quark's own, none listed: the row or the search shows its words.
 - Leave `status` out when there is none: an empty one is refused.
+- `newer` is the ID of the item of the same kind that supersedes this one: a newer version, the next round. The pane beside a conversation showing this item goes to that one by itself, and on again when that one names a newer item. Whatever the person was doing in the pane, a field they were typing in included, goes with it. Send `Gluons.changed` for the older item when the newer one is made.
 - `Gluons.changed(kind, id?)` has Matter describe it again, or every watched item of the kind; send it when an item appears, returns or changes what `describe` answers. Its effect requires `GluonChanges`, a type export from `@matter/sdk/backend`.
 - An open box stays after its item is gone: its component is still drawn by kind and ID. Keep any draft the person had in it, and say what became of the item.
 - The quark's skill names the tool that reads each kind.

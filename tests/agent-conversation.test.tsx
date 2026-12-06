@@ -1270,6 +1270,153 @@ test("a held item is one card: Matter's head with its live name, its state and t
   expect(besideNow()).toEqual([]);
 });
 
+test("the item open beside follows the newer one its owner names, and that one's newer in turn", async () => {
+  const round = (id: string, title: string): GluonRef => ({
+    quark: { id: "review", installation: "inst-r", title: "Review" },
+    kind: "round",
+    id,
+    title,
+  });
+  // What the owner says of each round now: a later round supersedes it once it is made.
+  const said = new Map<string, GluonShowing>([
+    ["r-1", { state: "live", title: "Logo, round 1", needsYou: false }],
+  ]);
+  const tellers = new Map<string, Set<(showing: GluonShowing) => void>>();
+  const host = {
+    ...gluonHost(),
+    watch(gluon: GluonRef, listener: (showing: GluonShowing) => void) {
+      const heard = tellers.get(gluon.id) ?? new Set();
+      tellers.set(gluon.id, heard.add(listener));
+      listener(said.get(gluon.id) ?? { state: "opening" });
+      return () => void heard.delete(listener);
+    },
+    Box: ({ gluon }: { gluon: GluonRef }) => <p>{`The box of ${gluon.id}`}</p>,
+  };
+  const say = (id: string, showing: GluonShowing) => {
+    said.set(id, showing);
+    for (const tell of tellers.get(id) ?? []) tell(showing);
+  };
+  matter(() => ({
+    ok: true,
+    snapshot: {
+      seq: 0,
+      state: ready,
+      entries: [
+        {
+          kind: "tool",
+          id: "c1",
+          at: 2,
+          turn: "t1",
+          title: "Post a round",
+          status: "completed",
+          gluons: [round("r-1", "Logo, round 1")],
+        },
+        { kind: "turn", id: "t1", at: 3, outcome: "completed" },
+      ] as AgentEntry[],
+    },
+  }));
+  await act(async () =>
+    root.render(
+      <GluonHostContext.Provider value={host}>
+        <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
+          <AgentConversation agent={{ key: "rounds", name: "Guide" }} onOpenLink={() => {}} />
+        </QuarkScopeContext.Provider>
+      </GluonHostContext.Provider>,
+    ),
+  );
+  const beside = () =>
+    [...container.querySelectorAll("aside")].map((panel) => [
+      panel.getAttribute("aria-label"),
+      panel.querySelector(".conversation-held-view")?.textContent,
+    ]);
+  await act(async () => buttonNamed("Open Logo, round 1 beside")?.click());
+  expect(beside()).toEqual([["Logo, round 1", "The box of r-1"]]);
+  // The agent makes round 2: the panel goes to it by itself.
+  await act(async () => {
+    say("r-2", { state: "live", title: "Logo, round 2", needsYou: false });
+    say("r-1", { state: "live", title: "Logo, round 1", needsYou: false, newer: "r-2" });
+  });
+  expect(beside()).toEqual([["Logo, round 2", "The box of r-2"]]);
+  // And round 3 supersedes round 2: it follows again.
+  await act(async () => {
+    say("r-3", { state: "live", title: "Logo, round 3", needsYou: false });
+    say("r-2", { state: "live", title: "Logo, round 2", needsYou: false, newer: "r-3" });
+  });
+  expect(beside()).toEqual([["Logo, round 3", "The box of r-3"]]);
+  // The call's card in the transcript stays round 1's, no longer the one beside.
+  expect(buttonNamed("Open Logo, round 1 beside")?.getAttribute("aria-pressed")).toBe("false");
+  await act(async () => buttonNamed("Close Logo, round 3")?.click());
+  expect(beside()).toEqual([]);
+});
+
+test("the item open beside stops on the last new one when `newer` leads back to one it showed", async () => {
+  const round = (id: string, title: string): GluonRef => ({
+    quark: { id: "review", installation: "inst-r", title: "Review" },
+    kind: "round",
+    id,
+    title,
+  });
+  // Each round names the other as newer: a loop its owner got wrong.
+  const said = new Map<string, GluonShowing>([
+    ["r-a", { state: "live", title: "Round A", needsYou: false, newer: "r-b" }],
+    ["r-b", { state: "live", title: "Round B", needsYou: false, newer: "r-a" }],
+  ]);
+  const watched: string[] = [];
+  const host = {
+    ...gluonHost(),
+    watch(gluon: GluonRef, listener: (showing: GluonShowing) => void) {
+      watched.push(gluon.id);
+      listener(said.get(gluon.id) ?? { state: "opening" });
+      return () => {};
+    },
+    Box: ({ gluon }: { gluon: GluonRef }) => <p>{`The box of ${gluon.id}`}</p>,
+  };
+  matter(() => ({
+    ok: true,
+    snapshot: {
+      seq: 0,
+      state: ready,
+      entries: [
+        {
+          kind: "tool",
+          id: "c1",
+          at: 2,
+          turn: "t1",
+          title: "Post a round",
+          status: "completed",
+          gluons: [round("r-a", "Round A")],
+        },
+        { kind: "turn", id: "t1", at: 3, outcome: "completed" },
+      ] as AgentEntry[],
+    },
+  }));
+  await act(async () =>
+    root.render(
+      <GluonHostContext.Provider value={host}>
+        <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
+          <AgentConversation agent={{ key: "rounds", name: "Guide" }} onOpenLink={() => {}} />
+        </QuarkScopeContext.Provider>
+      </GluonHostContext.Provider>,
+    ),
+  );
+  const beside = () =>
+    [...container.querySelectorAll("aside")].map((panel) => [
+      panel.getAttribute("aria-label"),
+      panel.querySelector(".conversation-held-view")?.textContent,
+    ]);
+  await act(async () => buttonNamed("Open Round A beside")?.click());
+  // A goes on to B, and B's way back to A is not taken: the panel stays on B.
+  expect(beside()).toEqual([["Round B", "The box of r-b"]]);
+  const panelWatches = watched.filter((id) => id === "r-b").length;
+  await act(async () => {});
+  expect(beside()).toEqual([["Round B", "The box of r-b"]]);
+  expect(watched.filter((id) => id === "r-b")).toHaveLength(panelWatches);
+  // Opened again, it starts afresh from A and follows to B once more.
+  await act(async () => buttonNamed("Close Round B")?.click());
+  await act(async () => buttonNamed("Open Round A beside")?.click());
+  expect(beside()).toEqual([["Round B", "The box of r-b"]]);
+});
+
 test("a quark agent's conversation offers Matter's access switches and sends the gluons the person added with the message", async () => {
   const { asked } = matter((request) =>
     request.op === "snapshot"

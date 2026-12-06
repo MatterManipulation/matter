@@ -58,11 +58,14 @@ export const carriedGluonsSchema = Schema.mutable(Schema.Array(gluonRefSchema))
 export const gluonItemSchema = Schema.Struct({ kind, id, title });
 
 /** What an owner says of one of its items now: its title, one status line in
- * its own words, and whether it needs the person. */
+ * its own words, whether it needs the person, and the ID of the item of the
+ * same kind that supersedes it (`newer`), a newer version or round, which
+ * the panel beside a conversation follows. */
 const gluonDescriptionSchema = Schema.Struct({
   title,
   status: Schema.optional(gluonFields.status),
   needsYou: Schema.optional(Schema.Boolean),
+  newer: Schema.optional(id),
 });
 
 export const gluonAnswerSchema = Schema.Union([
