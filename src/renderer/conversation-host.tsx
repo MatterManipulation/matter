@@ -53,7 +53,7 @@ import { CardOpener, QuarkCard } from "./ViewSlot.tsx";
  * does with things as they are when it is asked.
  */
 /** A computer's installed quarks' tools by name, indexed again only when
- * one's title, quark or icon changes. */
+ * one's title, quark, icon or `picturesFor` changes. */
 const quarkToolsAtom = Atom.family((computer: string) =>
   Atom.withEquality(Atom.map(quarksOfAtom(computer), quarkToolIndex), sameIndex),
 );

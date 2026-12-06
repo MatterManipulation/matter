@@ -2,7 +2,7 @@
   "id": "example-shortcuts",
   "title": "Shortcuts",
   "version": "0.1.0",
-  "kit": "2026.12.05.17",
+  "kit": "2026.12.06.08",
   "description": "A window command and a service command, rebound in Settings.",
   "window": {
     "width": 360,

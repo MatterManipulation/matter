@@ -598,6 +598,9 @@ export const manifestObject = Schema.Struct({
           /** Only agents this quark opened (and their helpers) see and may call
            * this tool (`tool.ownAgents`). */
           ownAgents: Schema.optional(Schema.Literal(true)),
+          /** The pictures its calls attach are for the agent: a conversation
+           * draws none of them under the call (`tool.picturesFor`). */
+          picturesFor: Schema.optional(Schema.Literal("agent")),
           /** What it does, as an agent reads it to choose it: never nothing. */
           description: Schema.String.check(Schema.isMinCodePoints(1)),
           service: Schema.String.check(Schema.isMinCodePoints(1)),
