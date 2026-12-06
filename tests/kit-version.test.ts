@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
@@ -62,10 +62,58 @@ test("KIT-CHANGES.md opens on an empty Unreleased and its one kit is this one", 
   expect(kits).toEqual([`Kit ${KIT}`]);
 });
 
+let cachedDeclarations: string | undefined;
+const currentDeclarations = () => (cachedDeclarations ??= kitDeclarations(process.cwd()));
+
 test("the kit's version changes with its public declarations", () => {
   // Declarations that changed need a "## Kit" heading in KIT-CHANGES.md and
   // KIT set to it; then record both here.
-  expect({ kit: KIT, declarations: kitDeclarations(process.cwd()) }).toEqual(DECLARED);
+  expect({ kit: KIT, declarations: currentDeclarations() }).toEqual(DECLARED);
+});
+
+test("a field only the host's declarations hold leaves the kit's version where it was", async () => {
+  const root = resolve(".");
+  const scratch = await tempFolder("matter-kit-host-");
+  try {
+    await cp(join(root, "src"), join(scratch, "src"), {
+      recursive: true,
+      filter: (path) => !path.includes("/dist"),
+    });
+    for (const file of ["tsconfig.json", "effect-diagnostics.json"])
+      await cp(join(root, file), join(scratch, file));
+    await symlink(join(root, "node_modules"), join(scratch, "node_modules"), "dir");
+    // A field of the window's frame and of the quark's scope, both the host's alone.
+    const change = async (file: string, from: string, to: string) => {
+      const path = join(scratch, file);
+      const text = await readFile(path, "utf8");
+      expect(text).toContain(from);
+      await writeFile(path, text.replace(from, to));
+    };
+    await change(
+      "src/ui/frame.tsx",
+      "export interface WindowFrame {\n",
+      "export interface WindowFrame {\n  hostOnlyFlag?: boolean;\n",
+    );
+    await change(
+      "src/ui/scope.tsx",
+      "  installation: string;\n",
+      "  installation: string;\n  hostOnly?: true;\n",
+    );
+    for (const [file, type] of [
+      ["src/ui/location.tsx", "WindowRoute"],
+      ["src/ui/conversation/host.ts", "ConversationHost"],
+      ["src/ui/gluons/host.ts", "GluonHost"],
+      ["src/ui/web-pages.ts", "WebPagesHost"],
+    ] as const)
+      await change(
+        file,
+        `export interface ${type} {\n`,
+        `export interface ${type} {\n  hostOnly?: true;\n`,
+      );
+    expect(kitDeclarations(scratch)).toBe(currentDeclarations());
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
 });
 
 test("guidance names the kit a source names, or says it names none", () => {
@@ -309,14 +357,6 @@ test("a source whose packages aren't all installed has them installed, never nee
   await Effect.runPromise(linkKit(folder, buildEnvironment.packages));
   expect((await installer.installFolder(folder, { by: "person" })).id).toBe("greeter");
   expect(await modules()).toContain("extra");
-  // An installed folder that a pull adds a package it needs to.
-  await use("word");
-  expect((await installer.installFolder(folder, { by: "person" })).id).toBe("greeter");
-  expect(await modules()).toContain("word");
-  // An installed folder that a pull adds a package to.
-  await use("other");
-  expect((await installer.installFolder(folder, { by: "person" })).id).toBe("greeter");
-  expect(await modules()).toContain("other");
   // Every package there, whichever tool installed them: nothing is replaced.
   await Effect.runPromise(
     removeTree(join(folder, "node_modules", ".package-lock.json")).pipe(

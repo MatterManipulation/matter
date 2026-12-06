@@ -1,14 +1,21 @@
 import { createServer, type Server } from "node:net";
 import { WebSocket } from "@effect/platform-node/NodeWS";
 import { expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Scope from "effect/Scope";
 import { NOT_PAIRED_HEADER } from "../src/contract/computer-paths.ts";
 import type { Device, Devices } from "../src/door/devices.ts";
 import { makeDoor } from "../src/door/dispatch.ts";
 import { loopbackRoute } from "../src/door/loopback.ts";
 import { leftOf, pairedBy, sessionCookieName } from "../src/door/session.ts";
 import { listeners } from "../src/listeners.ts";
+import type { QuarkIdentity } from "../src/quark-host/identity.ts";
+import { LoopbackOffers } from "../src/quark-host/ports.ts";
+import { loopbackOffersLayer } from "../src/server/loopback-offers.ts";
 import { served } from "./served-door.ts";
 
 const ORIGIN = "https://studio.example.ts.net:4000";
@@ -311,4 +318,30 @@ it.live("what a device holds ends as it is unpaired, and as Remote access goes o
       target.close();
     }
   }),
+);
+
+it.effect(
+  "a port is offered for its scope, by its own installation alone, and its end is heard",
+  () => {
+    const run = (installation: string): QuarkIdentity => ({
+      id: "devices",
+      installation,
+      revision: "1",
+    });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const offers = Context.get(yield* Layer.build(loopbackOffersLayer), LoopbackOffers);
+        const scope = yield* Scope.make();
+        yield* Scope.provide(offers.offer(run("one"), 4100), scope);
+        const gone = yield* offers.offered("one", 4100);
+        if (!gone) throw new Error("Not offered");
+        expect(yield* Deferred.isDone(gone)).toBe(false);
+        expect(yield* offers.offered("two", 4100)).toBeUndefined();
+        expect(yield* offers.offered("one", 4101)).toBeUndefined();
+        yield* Scope.close(scope, Exit.void);
+        expect(yield* Deferred.isDone(gone)).toBe(true);
+        expect(yield* offers.offered("one", 4100)).toBeUndefined();
+      }),
+    );
+  },
 );

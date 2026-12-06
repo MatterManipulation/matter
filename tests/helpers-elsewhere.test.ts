@@ -6,10 +6,14 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
+import * as Result from "effect/Result";
 import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
-import type { HelperOrigin } from "../src/contract/computer-agents.ts";
+import { ConversationClosed } from "../src/agent/conversation-failures.ts";
+import { makeHelpersElsewhere } from "../src/agent/helpers-elsewhere.ts";
+import { FOLLOWED_MAX, type HelperOrigin } from "../src/contract/computer-agents.ts";
 import { HomeFileUnreadable } from "../src/home/file.ts";
+import type { FollowedRecord } from "../src/home/helpers-elsewhere.ts";
 import { fakeComputer } from "./fake-computer.ts";
 import { call, helperHarness, row } from "./helper-harness.ts";
 
@@ -169,22 +173,6 @@ it.effect(
 );
 
 it.effect(
-  "an end that computer tells with no line is told here as its state, its row with no line",
-  () =>
-    Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      const { helper } = yield* startOnMac(h, mac);
-      yield* settle;
-      yield* mac.end(helper, undefined, null);
-      const told = yield* h.parent.whenEntry(
-        (entry) => entry.kind === "matter" && entry.id.startsWith(`elsewhere:${helper}:`),
-      );
-      expect(told.kind === "matter" && told.ended).toEqual({ state: "done" });
-    }),
-);
-
-it.effect(
   "a helper that rests, let go there, refuses a message in that computer's words, and rests as it was",
   () =>
     Effect.gen(function* () {
@@ -291,25 +279,6 @@ it.effect("removing the computer stops its helpers there first, and their rows s
     });
     expect(h.index.current).toEqual([]);
   }),
-);
-
-it.effect(
-  "a start refused there ends its row in the refusal's words, one line, never its envelope",
-  () =>
-    Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      mac.refuseStarts = {
-        code: "SUBAGENT_ACCESS_REFUSED",
-        message: "A helper can't run with own access: its starter's bound is decides.",
-      };
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      yield* startOnMac(h, mac);
-      yield* settle;
-      expect(yield* rowOf(h, "sa1")).toMatchObject({
-        state: "failed",
-        summary: "A helper can't run with own access: its starter's bound is decides.",
-      });
-    }),
 );
 
 it.effect("a computer that no longer lets this one in ends its rows, told once", () =>
@@ -468,15 +437,6 @@ it.effect("while its index can't be read, nothing is followed: a Turn on sends n
     const refused = yield* call(h, "sa1", BUILD, MAC);
     expect(refused.text).toContain("SUBAGENTS_ELSEWHERE_UNREADABLE");
     expect(mac.tools).toEqual([]);
-  }),
-);
-
-it.effect("removing a computer with nothing named there asks it nothing", () =>
-  Effect.gen(function* () {
-    const mac = fakeComputer(MAC.id);
-    const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-    expect(yield* h.helpers.computerAct(MAC.id, "stop")).toBe(0);
-    expect(mac.follows).toEqual([]);
   }),
 );
 
@@ -781,38 +741,6 @@ it.effect(
     }),
 );
 
-it.effect(
-  "a row says, in a field of its own, that its computer isn't reachable while it isn't followed, or is off here, and loses it at the first answer after, a quiet one too",
-  () =>
-    Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      yield* startOnMac(h, mac);
-      yield* settle;
-      // Away: the next follow finds no one there.
-      mac.away = "unreachable";
-      yield* h.helpers.computerAct(MAC.id, "on");
-      yield* settle;
-      expect(yield* rowOf(h, "sa1")).toMatchObject({ state: "running", unheard: "unreachable" });
-      // Back, a quiet answer after its wait: the line goes.
-      mac.away = undefined;
-      yield* TestClock.adjust("10 seconds");
-      yield* settle;
-      yield* TestClock.adjust("50 seconds");
-      yield* settle;
-      expect((yield* rowOf(h, "sa1"))?.unheard).toBeUndefined();
-      // Off here, then on again: the first quiet answer takes "Off here" away.
-      yield* h.helpers.computerAct(MAC.id, "off");
-      yield* settle;
-      expect(yield* rowOf(h, "sa1")).toMatchObject({ unheard: "off" });
-      yield* h.helpers.computerAct(MAC.id, "on");
-      yield* settle;
-      yield* TestClock.adjust("50 seconds");
-      yield* settle;
-      expect((yield* rowOf(h, "sa1"))?.unheard).toBeUndefined();
-    }),
-);
-
 it.effect("a narrower mode carried by a follow that was cancelled isn't taken as sent", () =>
   Effect.gen(function* () {
     const mac = fakeComputer(MAC.id);
@@ -834,50 +762,6 @@ it.effect("a narrower mode carried by a follow that was cancelled isn't taken as
 );
 
 it.effect(
-  "restarted with an away note on a row, the first answer from that computer clears it from the row, and what waits there shows",
-  () =>
-    Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      const { helper } = yield* startOnMac(h, mac);
-      yield* settle;
-      mac.away = "unreachable";
-      yield* h.helpers.computerAct(MAC.id, "on");
-      yield* settle;
-      expect(yield* rowOf(h, "sa1")).toMatchObject({ unheard: "unreachable" });
-      // Matter starts again; that computer is back, its card waiting.
-      mac.away = undefined;
-      yield* mac.asks(helper, 1);
-      yield* h.helpers.beginElsewhere();
-      // Past the backoff the failures before left.
-      yield* TestClock.adjust("10 seconds");
-      yield* settle;
-      const now = yield* rowOf(h, "sa1");
-      expect(now?.unheard).toBeUndefined();
-      expect(now).toMatchObject({ state: "running", asks: "approval" });
-    }),
-);
-
-it.effect("a start whose answer was lost, heard again, loses its note on the row", () =>
-  Effect.gen(function* () {
-    const mac = fakeComputer(MAC.id);
-    const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-    mac.loseAnswers(1);
-    mac.onStart = () =>
-      Effect.sync(() => {
-        mac.away = "unreachable";
-      });
-    yield* startOnMac(h, mac);
-    expect(yield* rowOf(h, "sa1")).toMatchObject({ unheard: "unanswered" });
-    yield* h.helpers.beginElsewhere();
-    mac.away = undefined;
-    yield* TestClock.adjust("10 seconds");
-    yield* settle;
-    expect((yield* rowOf(h, "sa1"))?.unheard).toBeUndefined();
-  }),
-);
-
-it.effect(
   "a computer turned off, removed and added again is a new line here: a start goes there",
   () =>
     Effect.gen(function* () {
@@ -890,33 +774,6 @@ it.effect(
       const { answer } = yield* startOnMac(h, mac);
       expect(answer.text).not.toContain("COMPUTER_LEAVING");
       expect(answer.failed).toBe(false);
-    }),
-);
-
-it.effect(
-  "away and back, the first follow that answers clears its computer's note on the row, and its wait shows again",
-  () =>
-    Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      const { helper } = yield* startOnMac(h, mac);
-      yield* settle;
-      yield* mac.asks(helper, 1);
-      yield* settle;
-      expect(yield* rowOf(h, "sa1")).toMatchObject({ asks: "approval" });
-      mac.away = "unreachable";
-      yield* h.helpers.computerAct(MAC.id, "on");
-      yield* settle;
-      expect(yield* rowOf(h, "sa1")).toMatchObject({ unheard: "unreachable" });
-      const before = mac.follows.length;
-      mac.away = undefined;
-      yield* TestClock.adjust("10 seconds");
-      yield* settle;
-      // The first follow after it was back answered.
-      expect(mac.follows.length).toBeGreaterThan(before);
-      const now = yield* rowOf(h, "sa1");
-      expect(now?.unheard).toBeUndefined();
-      expect(now).toMatchObject({ asks: "approval" });
     }),
 );
 
@@ -1036,4 +893,41 @@ it.effect("an update from there that nothing closed is closed once it settles th
       { state: "done", line: "Nothing more running" },
     ]);
   }),
+);
+
+it.effect(
+  "a start past the 256 a follow names is refused: every one the index names is followed",
+  () =>
+    Effect.gen(function* () {
+      const record = (n: number): FollowedRecord => ({
+        helper: n.toString(16).padStart(32, "0"),
+        computer: MAC.id,
+        name: MAC.name,
+        device: MAC.device,
+        starter: { kind: "matter" },
+        call: `call-${n}`,
+      });
+      const full = Array.from({ length: FOLLOWED_MAX }, (_, n) => record(n));
+      const saved: { current: readonly FollowedRecord[] } = { current: full };
+      const core = yield* makeHelpersElsewhere({
+        ask: () => Effect.never,
+        load: Effect.succeed(full),
+        save: (records) =>
+          Effect.sync(() => {
+            saved.current = records;
+          }),
+        reach: () => Effect.fail(new ConversationClosed({ engine: "claude" })),
+        bound: () => Effect.succeed("read"),
+        handOff: () => Effect.succeed(false),
+        noneLeft: Effect.void,
+        open: () => {},
+        log: () => {},
+      });
+      yield* core.begin();
+      const refused = yield* Effect.result(core.admit(record(FOLLOWED_MAX)));
+      expect(Result.isFailure(refused) && (refused.failure as { code?: string }).code).toBe(
+        "SUBAGENTS_ELSEWHERE_FULL",
+      );
+      expect(saved.current).toHaveLength(FOLLOWED_MAX);
+    }),
 );

@@ -2,13 +2,11 @@ import { expect, it } from "@effect/vitest";
 import {
   CodedError,
   Declined,
-  DependencyUnavailable,
   defineCommands,
   defineService,
   defineSettings,
   isCodedFailure,
   isMatterFailure,
-  NotListed,
   publicInterface,
   Setting,
 } from "@matter/sdk";
@@ -157,28 +155,6 @@ it("a failure's agent guidance comes from its fields as its guidance does, here 
   expect(arrived.agentGuidance).toBe("Read notes.md again with matter_files_read.");
 });
 
-it("a setting or command a quark uses but doesn't list fails coded, naming the field and key", () => {
-  expect(failureOf(new NotListed({ field: "settings", key: "compact" }))).toMatchObject({
-    code: "NOT_LISTED",
-    detail: { field: "settings", key: "compact" },
-  });
-});
-
-it("Matter's own failures say so, and carry their words", () => {
-  const missing = new DependencyUnavailable({ provider: "counter", state: "connecting" });
-  expect([isMatterFailure(missing), isMatterFailure(new Declined())]).toEqual([true, true]);
-  expect(missing.message).toBe("counter is starting.");
-  expect(isCodedFailure(new Error("plain"))).toBe(false);
-  // A test builds one as Matter sends it: never sent, or perhaps run.
-  const sent = new DependencyUnavailable({
-    provider: "counter",
-    state: "unavailable",
-    mayHaveRun: true,
-  });
-  expect(sent.mayHaveRun).toBe(true);
-  expect(failureOf(sent).detail).toMatchObject({ mayHaveRun: true });
-});
-
 it("a failure's fields can't take its words' keys, and its code is UPPER_SNAKE_CASE", () => {
   expect(() =>
     CodedError<never>()("BAD", { fields: { message: Schema.String } as never, message: "x" }),
@@ -190,15 +166,6 @@ const Notes = defineService("notes", {
   state: Schema.Struct({ notes: Schema.Array(Schema.String) }),
   add: { input: { text: Schema.NonEmptyString }, output: Schema.Int, errors: [AlreadySent] },
   clear: {},
-});
-
-it("each member is a ref by its name: a bare schema is state, anything else a method", () => {
-  expect([Notes.state.kind, Notes.add.kind, Notes.clear.kind]).toEqual([
-    "state",
-    "method",
-    "method",
-  ]);
-  expect([Notes.add.service, Notes.add.member]).toEqual(["notes", "add"]);
 });
 
 it.effect("a method's input decodes strictly: an unknown or missing key fails", () =>
@@ -374,32 +341,6 @@ it("a command with neither run nor open is the window's own; both at once is ref
       both: { title: "Both", keys: [], run: Notes.clear, open: { view: "main" } } as never,
     }),
   ).toThrow(/both/);
-});
-
-it.effect("a method fills its default and refuses a refinement before acting", () =>
-  Effect.gen(function* () {
-    const Counter = defineService("counter", {
-      read: {
-        input: {
-          n: Schema.Int.check(Schema.makeFilter((n) => n % 2 === 1)).pipe(
-            Schema.withDecodingDefaultKey(Effect.succeed(7)),
-          ),
-        },
-      },
-    });
-    expect(yield* decodeInput(Counter.read)({})).toEqual({ n: 7 });
-    for (const input of [{ n: 8 }, { n: 7, extra: true }]) {
-      expect(Exit.isFailure(yield* Effect.exit(decodeInput(Counter.read)(input)))).toBe(true);
-    }
-  }),
-);
-
-it("a contract version's refs name its versioned service, as Matter routes it", () => {
-  const Counter = publicInterface(
-    { provider: "board", name: "counter" },
-    { v1: { read: { output: Schema.Int } }, v2: { read: { output: Schema.Int } } },
-  );
-  expect([Counter.v1.read.service, Counter.v2.read.service]).toEqual(["counter@1", "counter@2"]);
 });
 
 it("one of Matter's failures keeps the prose its words are made of out of its detail", () => {

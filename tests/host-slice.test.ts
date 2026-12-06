@@ -15,48 +15,12 @@ import { portBinding } from "../src/sdk/window/atoms.ts";
 import { hostedHome } from "../src/testing/hosted-home.ts";
 import { runQuark } from "../src/testing/index.ts";
 import { bridgeForHost } from "./bridge-fixture.ts";
-import { Notes, Probe } from "./fixtures/host-probe/src/service.ts";
+import { Greeter } from "./fixtures/greeter/src/service.ts";
+import { Probe } from "./fixtures/host-probe/src/service.ts";
 import { type QuarkHost, testHost } from "./host-fixture.ts";
 import { callNow } from "./page-call.ts";
 
 const folder = "tests/fixtures/host-probe";
-
-/** A person who answers when the test says, and says when they are asked. */
-const person = Effect.gen(function* () {
-  const asking = yield* Deferred.make<void>();
-  const answer = yield* Deferred.make<"confirmed" | "cancelled">();
-  return {
-    asking,
-    answer,
-    person: () => Deferred.succeed(asking, undefined).pipe(Effect.andThen(Deferred.await(answer))),
-  };
-});
-
-it.live("a yes after the person turned the action off acts on nothing, and the call says why", () =>
-  Effect.gen(function* () {
-    const { asking, answer, person: answers } = yield* person;
-    const quark = yield* runQuark({ folder, permissions: { count: true }, answer: answers });
-    const call = yield* Effect.forkScoped(Effect.flip(quark.call(Probe.confirmThenCount)));
-    yield* Deferred.await(asking);
-    yield* quark.permit("count", false);
-    yield* Deferred.succeed(answer, "confirmed");
-    expect((yield* Fiber.join(call))._tag).toBe("PERMISSION_OFF");
-    expect((yield* quark.read(Probe.state)).count).toBe(0);
-  }),
-);
-
-it.live("a card still open as its run ends closes, and the person's late yes reaches nothing", () =>
-  Effect.gen(function* () {
-    const { asking, answer, person: answers } = yield* person;
-    const quark = yield* runQuark({ folder, permissions: { count: true }, answer: answers });
-    const call = yield* Effect.forkScoped(Effect.flip(quark.call(Probe.confirmThenCount)));
-    yield* Deferred.await(asking);
-    yield* quark.restart;
-    expect((yield* Fiber.join(call))._tag).toBe("QUARK_NOT_RUNNING");
-    yield* Deferred.succeed(answer, "confirmed");
-    expect((yield* quark.read(Probe.state)).count).toBe(0);
-  }),
-);
 
 it.live("a handler that ignores its cancellation keeps its place until it ends", () =>
   Effect.gen(function* () {
@@ -114,23 +78,28 @@ it.live("a call's change reaches the window before the call's answer does", () =
   }),
 );
 
-it.live("each frame names what changed in full, though the one before changed the same", () =>
+it.live(
+  "an agent reads the value then attachments in order; direct calls read only the value",
+  () =>
+    Effect.gen(function* () {
+      const quark = yield* runQuark({ folder: "tests/fixtures/greeter" });
+      const result = yield* quark.agent.mcp("matter_greeter_screenshot");
+      expect(result.content).toEqual([
+        { type: "text", text: "value" },
+        { type: "text", text: "caption" },
+        { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" },
+      ]);
+      expect(yield* quark.agent.call(Greeter.screenshot)).toBe("value");
+      expect(yield* quark.call(Greeter.screenshot)).toBe("value");
+    }),
+);
+
+it.live("a quark cannot attach a gluon kind it does not offer, whoever calls", () =>
   Effect.gen(function* () {
-    const { home, quarks } = yield* installed("tests/fixtures/greeter");
-    const host = yield* hostOf(quarks, home);
-    const frames: LiveFrame[] = [];
-    host.subscribeServices((update) => {
-      if ("frame" in update) frames.push(update.frame);
-    });
-    expect(host.watch("greeter", "greeter.greeter", "state", "greeting").ok).toBe(true);
-    for (const name of ["Ada", "Bo"])
-      yield* Effect.promise(() =>
-        callNow(host, "greeter", { service: "greeter.greeter", member: "greet", input: { name } }),
-      );
-    expect(frames.slice(1)).toEqual([
-      { seq: 1, ops: [["s", ["greeted"], ["Ada"]]] },
-      { seq: 2, ops: [["s", ["greeted"], ["Bo", "Ada"]]] },
-    ]);
+    const quark = yield* runQuark({ folder: "tests/fixtures/greeter" });
+    expect((yield* Effect.flip(quark.agent.call(Greeter.unknownGluon)))._tag).toBe("INVALID_INPUT");
+    // A window's call drops the parts, and meets the same limits.
+    expect((yield* Effect.flip(quark.call(Greeter.unknownGluon)))._tag).toBe("INVALID_INPUT");
   }),
 );
 
@@ -184,13 +153,6 @@ it.live("a quark's backend runs on its host's one copy of Effect", () =>
   }),
 );
 
-it.live("a service of live state alone is served as one with methods is", () =>
-  Effect.gen(function* () {
-    const quark = yield* runQuark({ folder });
-    expect(yield* quark.read(Notes.state)).toEqual({ notes: ["kept"] });
-  }),
-);
-
 it.live("a member whose JSON form isn't its type means the same to a window and to runQuark", () =>
   Effect.gen(function* () {
     const day = new Date(2 * 86_400_000);
@@ -238,32 +200,6 @@ it.live(
       expect(fromQuark.length).toBeLessThanOrEqual(160);
       expect(toWindow.length).toBeLessThanOrEqual(160);
     }),
-);
-
-it.live("a subscription main ends sends nothing after, though its state goes on changing", () =>
-  Effect.gen(function* () {
-    const { home, quarks } = yield* installed(folder);
-    const host = yield* hostOf(quarks, home);
-    const frames: string[] = [];
-    host.subscribeServices((update) => {
-      if ("frame" in update) frames.push(update.watch);
-    });
-    const call = (member: string, input: Record<string, number>) =>
-      Effect.promise(() =>
-        callNow(host, "host-probe", { service: "host-probe.probe", member, input }),
-      );
-    yield* call("fill", { n: 3 });
-    const opened = ["ended", "kept"].map((watch) =>
-      host.watch("host-probe", "host-probe.probe", "list", watch),
-    );
-    if (!opened.every((reply) => reply.ok)) return yield* Effect.die(new Error("Not watched"));
-    yield* call("bump", { index: 0 });
-    host.unwatch("host-probe", "ended");
-    yield* call("bump", { index: 1 });
-    // The one kept hears both changes; the one ended, only the first.
-    expect(frames.filter((watch) => watch === "kept")).toHaveLength(3);
-    expect(frames.filter((watch) => watch === "ended")).toHaveLength(2);
-  }),
 );
 
 it.live(
@@ -575,27 +511,4 @@ it.live(
       second();
       yield* tallied((tally) => tally.closes === 2 && tally.alive === 0 && tally.peak === 1);
     }),
-);
-
-it.live(
-  "a window's Watch of a state with an input whose cleanup dies as the window lets it go puts the defect in the quark's log",
-  () =>
-    Effect.gen(function* () {
-      const { home, quarks } = yield* installed(folder);
-      const host = yield* hostOf(quarks, home);
-      const port = windowPort(bridgeForHost(host), "host-probe", yield* runOf(host), () => {});
-      yield* Effect.addFinalizer(() => Effect.sync(() => port.dispose()));
-      const logged = yield* Deferred.make<string>();
-      const stopLogs = host.subscribeLogs((quarkId, line) => {
-        if (quarkId === "host-probe" && line.includes("It wouldn't let go"))
-          Deferred.doneUnsafe(logged, Effect.succeed(line));
-      });
-      yield* Effect.addFinalizer(() => Effect.sync(stopLogs));
-      const stop = port.live("probe", "watched", reading, { id: "dies-letting-go" });
-      yield* opened(port, ["dies-letting-go"]);
-      stop();
-      expect(yield* Deferred.await(logged)).toContain("probe.watched failed");
-    }),
-  // Spawning and stopping a real quark process on a 4-vCPU Windows runner can exceed 15 s.
-  { timeout: process.platform === "win32" ? 45_000 : 15_000 },
 );

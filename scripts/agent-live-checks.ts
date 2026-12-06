@@ -31,35 +31,34 @@ export interface Check {
 }
 
 /** What the probe asks: the engine calls the one tool, and says what it returned. */
-export const PROBE_TEXT =
-  "Call the matter_live_probe tool, then reply with exactly the text it returned.";
+const PROBE_TEXT = "Call the matter_live_probe tool, then reply with exactly the text it returned.";
 
-export const QUARK_PROBE_TEXT =
+const QUARK_PROBE_TEXT =
   "Run `pwd` in the shell without changing directory. Call matter_live_probe with folder set to that output, then reply with exactly the text it returned.";
 const LONG_TEXT =
   "Call matter_live_probe with hold set to true. Wait for its result, then say done.";
 /** Asks for some thought, so an engine shows its thinking. */
-export const THINK_TEXT =
+const THINK_TEXT =
   "Work it out before answering: a train leaves at 9:47 and the trip takes 2 h 38 min, with a 17 min stop. When does it arrive? Answer with the time alone.";
-export const PLAN_TEXT =
+const PLAN_TEXT =
   "Plan how you would add a file NOTES.md saying hello. Propose the plan; don't change anything yet.";
 /** The probe's MCP App: its resource, its document, and what shows it,
  * through Matter's own server, where it never draws, and through the probe's
  * as another server of the conversation's folder. */
 export const APP_RESOURCE = "ui://live/probe";
 export const APP_DOCUMENT = "<!doctype html><p>Probe app</p>";
-export const APP_TEXT =
+const APP_TEXT =
   "Call the matter server's matter_live_app tool, then reply with exactly the text it returned.";
 export const OUTSIDE_SERVER = "probe";
-export const OUTSIDE_APP_TEXT =
+const OUTSIDE_APP_TEXT =
   "Call the probe server's matter_live_app tool, then reply with exactly the text it returned.";
 /** The engines that read the probe's server from the conversation's folder:
  * Codex reads a folder's servers only for a project the person trusted. */
 const OUTSIDE_ENGINES: readonly LiveEngineId[] = ["claude"];
-export const SUBAGENT_TEXT =
+const SUBAGENT_TEXT =
   "Use a subagent (the Task tool) to find out the current directory, then reply with what it found.";
 /** A subagent on `engine`, through the tool Matter gives the other engine for it. */
-export const crossSubagentText = (engine: LiveEngineId) =>
+const crossSubagentText = (engine: LiveEngineId) =>
   `Start one ${engineSpec(engine).title} subagent with your subagent tool, described as "Current folder", asking it to reply with the current directory's full path and nothing else. Its answer comes later as a message: end your turn now, and when it comes, reply with what it found.`;
 /** A subagent that waits long enough to be stopped: on `engine`'s tool, or the agent's own kind. */
 const waitingSubagentText = (engine: LiveEngineId | undefined) =>

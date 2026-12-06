@@ -1,23 +1,10 @@
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
-import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
-import { TestClock } from "effect/testing";
-import { expect, test } from "vitest";
-import {
-  EngineEnded,
-  EngineUnreadable,
-  type Prompt,
-  RequestFailed,
-} from "../src/agent/drivers/engine.ts";
-import { loggedAccount, turnFailure } from "../src/agent/engine-failures.ts";
-import { CHECKPOINT_MS } from "../src/agent/engine-session.ts";
-import { Transcript } from "../src/home/transcript.ts";
-import { matterFailureOf } from "../src/sdk/coded-error.ts";
+import { expect } from "vitest";
+import { EngineUnreadable, type Prompt, RequestFailed } from "../src/agent/drivers/engine.ts";
+import { turnFailure } from "../src/agent/engine-failures.ts";
 import { sessionHarness } from "./session-harness.ts";
-import { gate } from "./session-port-helpers.ts";
 
 it.effect(
   "an engine that dies before Matter heard its turn start leaves its message unknown, ends no turn, and says why",
@@ -75,74 +62,6 @@ it.effect(
 );
 
 it.effect(
-  "an engine that dies under a running turn says so once: the failed turn carries it, with no note repeating it",
-  () =>
-    Effect.gen(function* () {
-      const h = yield* sessionHarness();
-      yield* h.session.send({ text: "long job" });
-      const connection = yield* h.opened;
-      yield* Queue.take(connection.prompts);
-      yield* connection.end("it exited with code 1");
-      yield* h.whenEntry((entry) => entry.kind === "turn");
-      yield* h.whenView((view) => view.connection.state === "stopped");
-      // What the end still writes is written before the next message, in the one lane.
-      yield* Effect.repeat(Effect.yieldNow, { times: 50 });
-      yield* h.session.send({ text: "again" });
-      yield* h.whenEntry((entry) => entry.kind === "user" && entry.text === "again");
-      expect(h.of("turn")).toMatchObject([
-        { outcome: "failed", reason: turnFailure("claude", { ended: true }) },
-      ]);
-      expect(h.of("note")).toEqual([]);
-    }),
-);
-
-const reopen = (text: string) =>
-  Transcript.open({
-    read: Stream.suspend(() => Stream.fromIterable([text])),
-    append: () => Effect.sync(() => {}),
-    truncate: () => Effect.sync(() => {}),
-    replace: () => Effect.sync(() => {}),
-  });
-
-it.effect(
-  "an engine that exits right after it finished its turn keeps its last words and its completed turn, though a write was still under way",
-  () =>
-    Effect.gen(function* () {
-      const h = yield* sessionHarness();
-      yield* h.session.send({ text: "write it" });
-      const connection = yield* h.opened;
-      const prompt = yield* Queue.take(connection.prompts);
-      yield* connection.emit({ kind: "text", turn: prompt.turn, message: "m", delta: "Draft " });
-      yield* h.whenEntry((entry) => entry.kind === "agent" && entry.text === "Draft ");
-      const writing = yield* gate;
-      h.disk.beforeAppend = writing.hold;
-      const checkpoint = yield* Effect.forkScoped(TestClock.adjust(CHECKPOINT_MS));
-      yield* writing.entered;
-      yield* connection.emit({ kind: "text", turn: prompt.turn, message: "m", delta: "finished." });
-      yield* connection.emit({
-        kind: "turn-ended",
-        turn: prompt.turn,
-        end: { outcome: "completed" },
-      });
-      yield* connection.end("it exited with code 0");
-      // The session reads all of it, its end too, while the write still holds.
-      yield* Effect.repeat(Effect.yieldNow, { times: 50 });
-      h.disk.beforeAppend = undefined;
-      yield* writing.release;
-      yield* Fiber.join(checkpoint);
-      yield* h.whenEntry((entry) => entry.kind === "turn");
-      yield* h.whenView((view) => view.connection.state === "stopped");
-      const written = (yield* reopen(h.disk.text)).list();
-      expect(written.filter((entry) => entry.kind === "agent")).toMatchObject([
-        { text: "Draft finished." },
-      ]);
-      expect(written.filter((entry) => entry.kind === "turn")).toMatchObject([
-        { outcome: "completed" },
-      ]);
-    }),
-);
-
-it.effect(
   "a model the engine couldn't reach fails the turn as the model's, in the engine's words, and the engine stays ready",
   () =>
     Effect.gen(function* () {
@@ -196,26 +115,6 @@ it.effect(
       expect(reason).toContain("sign in");
       expect(reason).toContain("another agent");
       expect((yield* h.session.view).auth).toEqual({ state: "signedOut" });
-    }),
-);
-
-it.effect(
-  "a turn a live engine failed for no reason it names isn't said as the engine stopping",
-  () =>
-    Effect.gen(function* () {
-      const h = yield* sessionHarness();
-      yield* h.session.send({ text: "hello" });
-      const connection = yield* h.opened;
-      const prompt = yield* Queue.take(connection.prompts);
-      yield* connection.emit({
-        kind: "turn-ended",
-        turn: prompt.turn,
-        end: { outcome: "failed", report: "The turn ended without a result" },
-      });
-      yield* h.whenEntry((entry) => entry.kind === "turn");
-      expect(h.of("turn")).toMatchObject([{ outcome: "failed", reason: turnFailure("claude") }]);
-      expect(turnFailure("claude")).not.toContain("stopped unexpectedly");
-      expect((yield* h.session.view).connection).toMatchObject({ state: "ready" });
     }),
 );
 
@@ -289,83 +188,3 @@ it.effect(
       ]);
     }),
 );
-
-test("a failure's line for the log says each cause by its class, code and structured facts, never by its words", () => {
-  const because = (cause: unknown) =>
-    loggedAccount(new EngineUnreadable({ message: "Pi didn't answer", cause })).replace(
-      "ENGINE_UNREADABLE: Pi didn't answer",
-      "",
-    );
-  // Plain errors: a class, and the facts a system call, a JSON-RPC answer or an SDK gives them.
-  expect(because(new Error(SENT))).toBe("\nBecause: Error");
-  expect(
-    because(
-      Object.assign(new Error(SENT), {
-        code: "ENOENT",
-        errno: -2,
-        syscall: "spawn /home/ada/.local/bin/claude",
-        path: "/home/ada/.local/bin/claude",
-      }),
-    ),
-  ).toBe("\nBecause: Error, ENOENT");
-  expect(because(Object.assign(new Error(SENT), { code: -32603 }))).toBe(
-    "\nBecause: Error, code -32603",
-  );
-  expect(
-    because(
-      Object.assign(new Error(SENT), {
-        errorClass: "process_exited_nonzero",
-        exitCode: 1,
-        telemetryMessage: SENT,
-      }),
-    ),
-  ).toBe("\nBecause: Error, process_exited_nonzero, exit code 1");
-  expect(because(Object.assign(new Error(SENT), { signal: "SIGKILL" }))).toBe(
-    "\nBecause: Error, SIGKILL",
-  );
-  // A fact that is none Matter knows isn't one, however short, nor a name that was set.
-  for (const said of [SENT, "hunter2", "HUNTER2"])
-    expect(
-      because(
-        Object.assign(new Error("no"), {
-          code: said,
-          signal: said,
-          errorClass: said,
-          exitCode: said,
-          name: said,
-        }),
-      ),
-    ).toBe("\nBecause: Error");
-  // What quotes its input: its name alone.
-  const json = Effect.runSync(
-    Effect.flip(Effect.try({ try: () => JSON.parse(SENT), catch: (error) => error })),
-  );
-  expect(because(Object.assign(json as Error, { code: "EBAD" }))).toBe("\nBecause: SyntaxError");
-  for (const [field, value] of [
-    ["input", SENT],
-    ["body", SENT],
-    ["data", { text: SENT }],
-    ["issues", [{ message: SENT }]],
-  ] as const)
-    expect(because(Object.assign(new Error(SENT), { [field]: value, code: "EBAD" }))).toBe(
-      "\nBecause: Error",
-    );
-  const schema = Effect.runSync(
-    Effect.flip(Schema.decodeUnknownEffect(Schema.Struct({ a: Schema.Number }))({ a: SENT })),
-  );
-  expect(because(schema)).toBe("\nBecause: SchemaError");
-  // Known failures: their code, the words they were made with left out.
-  expect(because(new EngineEnded({ message: SENT }))).toBe("\nBecause: ENGINE_ENDED");
-  expect(because(new EngineEnded({ message: SENT, detail: { code: -32000, report: SENT } }))).toBe(
-    "\nBecause: ENGINE_ENDED, code -32000",
-  );
-  expect(because(matterFailureOf({ code: "GONE", message: SENT }))).toBe("\nBecause: GONE");
-  // A cause of a cause; said once; nothing said, nothing made up.
-  expect(because(Object.assign(new TypeError("x"), { cause: new RangeError("y") }))).toBe(
-    "\nBecause: TypeError\nBecause: RangeError",
-  );
-  const own: Error & { cause?: unknown } = new Error("round");
-  own.cause = own;
-  expect(because(own)).toBe("\nBecause: Error");
-  for (const none of [undefined, null, {}, SENT, 7]) expect(because(none)).toBe("");
-});

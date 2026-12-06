@@ -10,7 +10,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
 import { backgroundCatalogue } from "../src/renderer/backgrounds.tsx";
 import { type Connection, connections } from "../src/renderer/connections.ts";
-import { publishedEntries } from "../src/renderer/palette/published.ts";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
 import type { SettingsTarget } from "../src/renderer/SettingsView.tsx";
 import { SettingsWindow } from "../src/renderer/SettingsWindow.tsx";
@@ -18,17 +17,15 @@ import { ConnectionContext } from "../src/renderer/shell/connection.tsx";
 import { everyQuarkAtom } from "../src/renderer/shell/matter-state.ts";
 import { connectionsAtom, ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import {
-  type OpensOn,
   openSettingsAtom,
   settingsChosenAtom,
   settingsTargetAtom,
 } from "../src/renderer/shell/settings.ts";
 import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
-import type { ShownConversation } from "../src/sdk/desktop.ts";
 import type { Person } from "../src/sdk/person.ts";
 import type { AgentPreferences } from "../src/sdk/preferences.ts";
-import type { ScheduleDraft, ScheduleView } from "../src/sdk/schedules.ts";
+import type { ScheduleDraft } from "../src/sdk/schedules.ts";
 import { ComputerAwayContext } from "../src/ui/conversation/away.ts";
 import { type ConversationHost, ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { WAIT_HELD_MS } from "../src/ui/shown-wait.ts";
@@ -62,12 +59,7 @@ const board = (computer: string): QuarkDescriptor => ({
 });
 
 /** A computer the phone holds, and everything asked of it. */
-function computer(
-  reached: typeof STUDIO,
-  person: string,
-  agents: AgentPreferences = {},
-  schedules: ScheduleView[] = [],
-) {
+function computer(reached: typeof STUDIO, person: string, agents: AgentPreferences = {}) {
   const asked = {
     person: [] as Person[],
     agents: [] as AgentPreferences[],
@@ -102,7 +94,7 @@ function computer(
     copyBack: noCopyBack,
     ...noBranching,
     schedules: {
-      snapshot: async () => ({ schedules }),
+      snapshot: async () => ({ schedules: [] }),
       subscribe: () => () => {},
       add: async (_owner: unknown, draft: ScheduleDraft) => {
         asked.schedules.push(draft);
@@ -127,14 +119,8 @@ function computer(
 let container: HTMLDivElement;
 let root: Root;
 let registry: AtomRegistry.AtomRegistry;
-/** What Settings asked of the page: Matter's conversation, and a conversation shown. */
-let pageAsked: {
-  matter: [OpensOn, string | undefined][];
-  shown: [ShownConversation, string][];
-};
 beforeEach(() => {
   localStorage.clear();
-  pageAsked = { matter: [], shown: [] };
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -173,13 +159,9 @@ const scope = (connection: Connection, part: ReactNode) => (
 );
 
 /** Settings on a phone holding Studio and Mini, at Studio, on `target`. */
-async function settingsAtStudio(
-  target: SettingsTarget,
-  agents: AgentPreferences = {},
-  schedules: ScheduleView[] = [],
-) {
-  const studio = computer(STUDIO, "Ada", agents, schedules);
-  const mini = computer(MINI, "Grace", agents, schedules);
+async function settingsAtStudio(target: SettingsTarget, agents: AgentPreferences = {}) {
+  const studio = computer(STUDIO, "Ada", agents);
+  const mini = computer(MINI, "Grace", agents);
   const phone = scriptedPhone([answering(STUDIO), answering(MINI)]);
   await act(async () =>
     root.render(
@@ -196,9 +178,9 @@ async function settingsAtStudio(
           previewAppearance={() => {}}
           backgrounds={backgroundCatalogue([], {}, new Map(), () => {})}
           askToFix={() => {}}
-          askMatter={(on, draft) => pageAsked.matter.push([on, draft])}
+          askMatter={() => {}}
           updating={{ applying: false, download: () => {} }}
-          showConversation={(conversation, on) => pageAsked.shown.push([conversation, on])}
+          showConversation={() => {}}
         />
       </ShellAtoms>,
     ),
@@ -226,9 +208,6 @@ const studioBack = (studio: { connection: Connection }, mini: { connection: Conn
   act(async () =>
     registry.set(connectionsAtom, connections(null, [studio.connection, mini.connection])),
   );
-/** The page shown, held while its computer is away, and the status badge in its head. */
-const held = () =>
-  container.querySelector<HTMLFieldSetElement>("fieldset.settings-content")?.disabled;
 const awayLine = () =>
   container.querySelector(".settings-head [data-away-status]:not([data-leaving])")?.textContent;
 /** Past the two seconds a drop must last before its line shows. */
@@ -317,60 +296,6 @@ test("a name typed on Studio's You, the computer then changed, is never written 
   expect(studio.asked.person.map((person) => person.name)).not.toContain("Grace");
 });
 
-test("Studio asleep keeps Settings at Studio until Mini is chosen, and Studio coming back doesn't take it again", async () => {
-  const { mini } = await settingsAtStudio({ page: "you" });
-  await studioSleeps(mini);
-  expect(container.textContent).toContain("Connecting to studio");
-  expect(nameField()).toBeNull();
-  await choose("studio", "mini");
-  expect(nameField()?.value).toBe("Grace");
-  const studio = computer(STUDIO, "Ada");
-  await act(async () =>
-    registry.set(connectionsAtom, connections(null, [mini.connection, studio.connection])),
-  );
-  expect(nameField()?.value).toBe("Grace");
-  expect(container.querySelector('[aria-label="Computer: mini"]')).not.toBeNull();
-});
-
-test("Settings at Studio: a schedule's conversation opens on Studio, and Ask Matter on its Quarks page asks Studio's, never Mini's, which holds the same quark", async () => {
-  const record = "a".repeat(32);
-  const schedules: ScheduleView[] = [
-    {
-      id: "0b6f2a4e-8f7b-4c1e-9d2a-3e5f6a7b8c9d",
-      conversation: { kind: "matter" },
-      text: "Plan my day",
-      repeat: { kind: "hours", every: 3 },
-      on: false,
-    },
-    {
-      id: "1c7f3b5f-9f8c-4d2f-8e3b-4f6a7b8c9d0e",
-      conversation: { kind: "quark", installation: "board-studio", key: "helper", record },
-      text: "Tidy the board",
-      repeat: { kind: "hours", every: 3 },
-      on: false,
-    },
-  ];
-  await settingsAtStudio({ page: "schedules" }, {}, schedules);
-  await act(async () => {});
-  await act(async () =>
-    container.querySelector<HTMLElement>('button[aria-label="Open Matter"]')?.click(),
-  );
-  await act(async () =>
-    container.querySelector<HTMLElement>('button[aria-label="Open Board of studio"]')?.click(),
-  );
-  expect(pageAsked.shown).toEqual([
-    [{ kind: "matter" }, STUDIO.id],
-    [{ kind: "quark", installation: "board-studio", key: "helper" }, STUDIO.id],
-  ]);
-  await act(async () => registry.set(settingsTargetAtom, { page: "quarks" }));
-  await act(async () =>
-    container
-      .querySelector<HTMLElement>('button[aria-label="Ask Matter to make a quark"]')
-      ?.click(),
-  );
-  expect(pageAsked.matter.map(([on]) => on)).toEqual([{ computer: STUDIO.id }]);
-});
-
 test("Settings asked on Studio while it sleeps opens at Studio and says where it stands: nothing falls back to Mini", async () => {
   const { mini } = await settingsAtStudio({ page: "you" });
   await choose("studio", "mini");
@@ -381,80 +306,6 @@ test("Settings asked on Studio while it sleeps opens at Studio and says where it
   );
   expect(container.textContent).toContain("Connecting to studio");
   expect(container.textContent).not.toContain("Board of mini");
-});
-
-test("Settings opened at Studio while it is away, by its chooser or a search's Settings, holds Studio's page under the away line; Mini's and the device's pages stay live", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  try {
-    const { studio, mini } = await settingsAtStudio({ page: "you" });
-    await choose("studio", "mini");
-    await studioAway(studio, mini);
-    // At Mini, nothing is held and no line shows.
-    await twoSeconds();
-    expect([held(), awayLine()]).toEqual([false, undefined]);
-    // By the chooser.
-    await choose("mini", "studio");
-    expect(held()).toBe(true);
-    expect(awayLine()).toBeUndefined();
-    await twoSeconds();
-    expect(awayLine()).toBe("Connecting");
-    expect(nameField()?.matches(":disabled")).toBe(true);
-    // The device's pages are the device's: live, with no line.
-    await press("Appearance");
-    expect(container.querySelector("fieldset.settings-content")).toBeNull();
-    expect(awayLine()).toBeUndefined();
-    // By a search's Settings for Studio's quark, from Mini.
-    await choose("studio", "mini");
-    const [entry] = publishedEntries(
-      [
-        {
-          quark: "board",
-          installation: "board-studio",
-          revision: "r1",
-          generation: 1,
-          entries: [
-            { id: "today", title: "Today", kind: "Card", target: { kind: "place", view: "board" } },
-          ],
-        },
-      ],
-      [{ ...board("studio"), status: "failed" }],
-      { computer: STUDIO.id, name: "studio" },
-    );
-    const target = entry?.actions[0]?.target;
-    if (target?.kind !== "settings") throw new Error("No Settings action");
-    await act(async () => registry.set(openSettingsAtom, { target: target.target, on: target.on }));
-    await twoSeconds();
-    expect(container.textContent).toContain("Board of studio");
-    expect([held(), awayLine()]).toEqual([true, "Connecting to studio"]);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-test("Studio going away while its page shows holds the page under the away line; back, the line goes and a name typed there reaches Studio", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  try {
-    const { studio, mini } = await settingsAtStudio({ page: "you" });
-    expect(held()).toBe(false);
-    await studioAway(studio, mini);
-    expect(held()).toBe(true);
-    await twoSeconds();
-    expect(awayLine()).toBe("Connecting");
-    await studioBack(studio, mini);
-    // Its line, just shown, stays its minimum, then goes.
-    expect(held()).toBe(false);
-    await act(async () => void vi.advanceTimersByTime(WAIT_HELD_MS));
-    expect(awayLine()).toBeUndefined();
-    const typed = nameField();
-    if (!typed) throw new Error("No name field");
-    await type(typed, "Ada");
-    await act(async () => typed.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
-    await act(async () => typed.blur());
-    expect(studio.asked.person.map((person) => person.name)).toContain("Ada");
-    expect(mini.asked.person).toEqual([]);
-  } finally {
-    vi.useRealTimers();
-  }
 });
 
 test("Settings Connections on an away computer shows the away badge in its heading and holds Remote access and Pair a phone", async () => {

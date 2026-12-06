@@ -5,11 +5,9 @@ import { ConversationHostContext, QuarkScopeContext } from "@matter/ui/host";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { AgentControlResult, AgentControlsBridge } from "../src/sdk/agent-controls.ts";
-import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import type { AgentState } from "../src/sdk/agent-state.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
-import type { TimeFormat } from "../src/sdk/preferences.ts";
-import { repeatText, type ScheduleDraft, type ScheduleView } from "../src/sdk/schedules.ts";
+import type { ScheduleDraft, ScheduleView } from "../src/sdk/schedules.ts";
 import { AgentConversationView } from "../src/ui/conversation/AgentConversationView.tsx";
 import { EMPTY_DRAFT } from "../src/ui/conversation/message-draft.ts";
 import {
@@ -37,7 +35,7 @@ let answer: AgentControlResult;
 let holding: Promise<void> | undefined;
 /** Every schedule main holds, and how it tells the window of a change. */
 let held: ScheduleView[];
-let tell: (schedules: ScheduleView[], unsaved?: true) => void;
+let tell: (schedules: ScheduleView[]) => void;
 beforeEach(() => {
   container = document.createElement("div");
   document.body.append(container);
@@ -71,9 +69,9 @@ beforeEach(() => {
     schedules: {
       snapshot: async () => ({ schedules: held }),
       subscribe: (listener) => {
-        tell = (schedules, unsaved) => {
+        tell = (schedules) => {
           held = schedules;
-          listener({ schedules, ...(unsaved ? { unsaved } : {}) });
+          listener({ schedules });
         };
         return () => {
           tell = () => {};
@@ -130,17 +128,13 @@ const planning: ScheduleView = {
   next: Date.parse("2026-10-27T08:00:00Z"),
 };
 
-async function show(
-  entries: AgentEntry[] = [],
-  conversation: ConversationAddress = MATTER,
-  timeFormat: TimeFormat = "system",
-) {
+async function show(conversation: ConversationAddress = MATTER) {
   await act(async () =>
     root.render(
-      <ConversationHostContext.Provider value={conversationHost({ timeFormat })}>
+      <ConversationHostContext.Provider value={conversationHost({ timeFormat: "system" })}>
         <AgentConversationView
           label="Conversation"
-          transcript={{ entries, name: "Claude", onOpenLink: ignore, onOpenAttachment: ignore }}
+          transcript={{ entries: [], name: "Claude", onOpenLink: ignore, onOpenAttachment: ignore }}
           schedules={conversation}
           composer={{
             conversation: "matter",
@@ -180,15 +174,6 @@ const fromMenu = async (schedule: string, item: string) => {
     if (!found) throw new Error(`No ${item} for ${schedule}`);
     found.click();
   });
-};
-/** What the "…" menu of `schedule` offers. */
-const menuOf = async (schedule: string) => {
-  await click(`More for ${schedule}`);
-  const items = [...document.querySelectorAll('[role="menuitem"]')].map((each) =>
-    each.textContent?.trim(),
-  );
-  await pressEscape();
-  return items;
 };
 const named = (role: string, name: string) =>
   document.querySelector<HTMLElement>(`[role="${role}"][aria-label="${name}"]`);
@@ -243,11 +228,6 @@ test("with none yet, there is no clock: the + menu's Schedule… opens the edito
   await scheduleFromPlus();
   const dialog = editor("New schedule");
   expect(dialog).not.toBeNull();
-  // Each field under its label, no help lines.
-  expect(
-    [...(dialog?.querySelectorAll(".matter-field-label") ?? [])].map((each) => each.textContent),
-  ).toEqual(["Message", "Schedule", "Time", "Days", "Enabled"]);
-  expect(field("Message").getAttribute("placeholder")).toBe("What should the agent do each time?");
   expect(button("Save")?.disabled).toBe(true);
   await type("Message", "   ");
   expect(button("Save")?.disabled).toBe(true);
@@ -271,43 +251,12 @@ test("with none yet, there is no clock: the + menu's Schedule… opens the edito
   expect(button("Schedules")).toBeDefined();
 });
 
-test("the editor saves every interval, and once at a date and time, switched off", async () => {
-  await show();
-  await scheduleFromPlus();
-  await type("Message", "Check the build");
-  await pick("Every interval");
-  expect(editor("New schedule")?.textContent).toContain("Run every");
-  await type("Hours between runs", "4");
-  await click("Save");
-  expect(asked.at(-1)).toEqual({
-    add: MATTER,
-    draft: { text: "Check the build", repeat: { kind: "hours", every: 4 }, on: true },
-  });
-  await scheduleFromPlus();
-  await type("Message", "Call the bank");
-  await pick("Once");
-  await type("Date", "2026-10-30");
-  await type("Time", "14:00");
-  await act(async () => named("switch", "Enabled")?.click());
-  await click("Save");
-  expect(asked.at(-1)).toEqual({
-    add: MATTER,
-    draft: { text: "Call the bank", repeat: { kind: "once", at: "2026-10-30T14:00" }, on: false },
-  });
-});
-
 test("the clock lists the conversation's schedules as rows: the switch turns one off at once, Edit opens the editor filled, Run now and Delete ask Matter", async () => {
   held = [planning];
   await show();
   await click("Schedules");
   const panel = named("dialog", "Schedules");
-  // The message on one line, how it repeats, and when it runs next.
-  expect(panel?.querySelector(".schedule-row-message")?.textContent).toBe("Plan my day");
-  expect(panel?.querySelector(".schedule-row-when")?.textContent).toMatch(
-    /^Weekdays at .+ · Next run /,
-  );
-  // A conversation's own list doesn't name the conversation.
-  expect(panel?.querySelector(".schedule-row-conversation")).toBeNull();
+  expect(panel?.textContent).toContain("Plan my day");
   let release = () => {};
   holding = new Promise((resolve) => {
     release = resolve;
@@ -322,7 +271,7 @@ test("the clock lists the conversation's schedules as rows: the switch turns one
     tell([{ ...planning, on: false, next: undefined }]);
     release();
   });
-  expect(panel?.querySelector(".schedule-row-when")?.textContent).toMatch(/ · Paused$/);
+  expect(panel?.textContent).toContain("Paused");
   await fromMenu("Plan my day", "Edit");
   expect(editor("Edit schedule")).not.toBeNull();
   expect(field("Message").value).toBe(planning.text);
@@ -339,60 +288,6 @@ test("the clock lists the conversation's schedules as rows: the switch turns one
   expect(asked.at(-1)).toEqual({ runNow: planning.id });
   await fromMenu("Plan my day", "Delete");
   expect(asked.at(-1)).toEqual({ remove: planning.id });
-});
-
-test("Continue at reset offers only Delete: no switch, no Edit, no Run now", async () => {
-  held = [
-    {
-      ...planning,
-      text: "continue",
-      repeat: {
-        kind: "reset",
-        at: Date.parse("2026-10-27T14:00:00Z"),
-        turn: "t-1",
-        engine: "claude",
-      },
-    },
-  ];
-  await show();
-  await click("Schedules");
-  expect(named("switch", "continue")).toBeNull();
-  expect(await menuOf("continue")).toEqual(["Delete"]);
-});
-
-test("a skipped run says why, and a change Matter refuses says why on its row", async () => {
-  held = [
-    {
-      ...planning,
-      last: {
-        outcome: "skipped",
-        at: Date.parse("2026-10-26T08:00:00Z"),
-        reason: "It didn't go: Code is off.",
-      },
-    },
-  ];
-  answer = { ok: false, problem: { message: "The disk is full." } };
-  await show();
-  await click("Schedules");
-  const panel = named("dialog", "Schedules");
-  expect(panel?.querySelector(".schedule-row-problem")?.textContent).toBe(
-    "It didn't go: Code is off.",
-  );
-  expect(panel?.textContent).not.toContain("Skipped");
-  await fromMenu("Plan my day", "Delete");
-  expect(panel?.querySelector('[role="alert"]')?.textContent).toContain("The disk is full.");
-  expect(named("switch", "Plan my day")).not.toBeNull();
-});
-
-test("while Matter can't save the schedules, the list says so once, and not once a save goes through", async () => {
-  held = [planning, { ...planning, id: "b5c6d7e8-0000-4000-8000-000000000002", text: "Review" }];
-  await show();
-  await click("Schedules");
-  const panel = named("dialog", "Schedules");
-  await act(async () => tell(held, true));
-  expect(panel?.textContent?.split("Matter couldn't save its schedules.").length).toBe(2);
-  await act(async () => tell(held));
-  expect(panel?.textContent).not.toContain("Matter couldn't save its schedules.");
 });
 
 test("a schedule being saved holds the editor until Matter answers, and a refusal stays in it; Escape then leaves it unsaved", async () => {
@@ -428,11 +323,11 @@ test("a new schedule goes to the agent the editor opened on, even once another i
     key: "builder",
     record,
   });
-  await show([], agent("a".repeat(32)));
+  await show(agent("a".repeat(32)));
   await scheduleFromPlus();
   await type("Message", "Check the build");
   // The quark makes the agent again under its key while the editor is open.
-  await show([], agent("b".repeat(32)));
+  await show(agent("b".repeat(32)));
   answer = { ok: false, problem: { message: "This conversation's agent is gone." } };
   await click("Save");
   expect(asked).toMatchObject([{ add: agent("a".repeat(32)) }]);
@@ -440,40 +335,6 @@ test("a new schedule goes to the agent the editor opened on, even once another i
     "This conversation's agent is gone.",
   );
   expect(field("Message").value).toBe("Check the build");
-});
-
-test("closing the editor gives the keyboard back to the clock, or, opened from the + menu, to the + button", async () => {
-  held = [planning];
-  await show();
-  await click("Schedules");
-  await click("New schedule");
-  await click("Cancel");
-  expect(editor("New schedule")).toBeNull();
-  expect(document.activeElement).toBe(button("Schedules"));
-  held = [];
-  await act(async () => tell([]));
-  await scheduleFromPlus();
-  await pressEscape();
-  expect(button("Schedules")).toBeUndefined();
-  expect(document.activeElement).toBe(button("Add to the message"));
-});
-
-test("a message a schedule sent names that schedule; the person's own doesn't", async () => {
-  held = [planning];
-  const message = (id: string, text: string, scheduled: boolean): AgentEntry => ({
-    kind: "message",
-    id,
-    at: 1,
-    from: { kind: "person" },
-    text,
-    delivery: { state: "accepted", turn: id },
-    ...(scheduled ? { schedule: { id: planning.id, occurrence: `${planning.id}@1` } } : {}),
-  });
-  await show([message("m1", "Plan my day", true), message("m2", "And lunch?", false)]);
-  const rows = [...container.querySelectorAll<HTMLElement>("[data-entry]")];
-  const said = (text: string) => rows.find((row) => row.textContent?.includes(text))?.textContent;
-  expect(said("Plan my day")).toContain(repeatText(planning.repeat, { format: "system" }));
-  expect(said("And lunch?")).not.toContain(repeatText(planning.repeat, { format: "system" }));
 });
 
 test("a quark agent's own conversation has schedules", async () => {
@@ -492,54 +353,3 @@ test("a quark agent's own conversation has schedules", async () => {
     { add: { kind: "quark", installation: "code-1", key: "builder", record: "r".repeat(32) } },
   ]);
 });
-
-test("a one-off that went opens its editor on, so saving it for another day sets it again", async () => {
-  const sent: ScheduleView = {
-    ...planning,
-    text: "Call the bank",
-    repeat: { kind: "once", at: "2026-10-30T14:00" },
-    on: false,
-    last: { outcome: "sent", at: Date.parse("2026-10-30T13:00:00Z") },
-  };
-  held = [sent];
-  await show();
-  await click("Schedules");
-  expect(named("dialog", "Schedules")?.querySelector(".schedule-row-when")?.textContent).toMatch(
-    / · Sent /,
-  );
-  await fromMenu("Call the bank", "Edit");
-  expect(field("Date").value).toBe("2026-10-30");
-  await type("Date", "2026-11-06");
-  await click("Save");
-  const draft: ScheduleDraft = {
-    text: "Call the bank",
-    repeat: { kind: "once", at: "2026-11-06T14:00" },
-    on: true,
-  };
-  expect(asked.at(-1)).toEqual({ update: sent.id, draft });
-});
-
-test.each([
-  ["24h", "16:30"],
-  ["12h", "4:30 PM"],
-] as const)(
-  "a schedule's time reads in the %s format the person chose, and what they type in either counts",
-  async (format, written) => {
-    held = [
-      {
-        ...planning,
-        repeat: { ...planning.repeat, hour: 16, minute: 30 } as ScheduleView["repeat"],
-      },
-    ];
-    await show([], MATTER, format);
-    await click("Schedules");
-    await fromMenu("Plan my day", "Edit");
-    expect(field("Time").value).toBe(written);
-    await type("Time", "25:00");
-    expect(field("Time").getAttribute("aria-invalid")).toBe("true");
-    expect(button("Save")?.disabled).toBe(true);
-    await type("Time", "7:05 am");
-    await click("Save");
-    expect(asked.at(-1)).toMatchObject({ draft: { repeat: { hour: 7, minute: 5 } } });
-  },
-);

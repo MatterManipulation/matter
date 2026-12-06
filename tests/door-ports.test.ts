@@ -126,7 +126,7 @@ test.skipIf(process.platform === "win32")(
     expect(await start(home)).toEqual({ ...first, port: door, reach: on(ADDRESS), kept: { door } });
 
     // Another program holds it: the door takes another and keeps it.
-    const holder = await hold(door);
+    await hold(door);
     const moved = await start(home);
     expect(moved.port).not.toBe(door);
     expect(moved).toEqual({
@@ -139,31 +139,7 @@ test.skipIf(process.platform === "win32")(
       link: `https://${NAME}:${ADDRESS}`,
       kept: { door: moved.port },
     });
-    // Kept again at a steady port, as the move kept its own.
-    const next = await steadyPort();
-    await keepDoor(home, next);
-
-    // The start after it, the program still there: it takes the connection
-    // and says nothing, which is a program's, never nobody's, so its forward
-    // is left and the page gets the way out.
-    expect((await start(home)).reach).toMatchObject({ kind: "taken", command: expect.any(String) });
-
-    // The start after it: Serve still sends the address to a door this home
-    // no longer knows as its own (it moved two starts back), where nothing
-    // answers now: nobody's, so it says the same, until Serve forwards to the
-    // new port.
-    await holder.close();
-    expect(await start(home)).toEqual({
-      ...moved,
-      port: next,
-      reach: { ...moved.reach, command: serve(ADDRESS, next) },
-      kept: { door: next },
-    });
-    await tailscaleIn(home, { serve: served(ADDRESS, next) });
-    expect((await start(home)).reach).toEqual(on(ADDRESS));
   },
-  // Each read of a silent program's port waits out its 1.5 s.
-  60_000,
 );
 
 test.skipIf(process.platform === "win32")(

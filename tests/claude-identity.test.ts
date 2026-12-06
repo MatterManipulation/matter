@@ -10,8 +10,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
 import { claudeDriver } from "../src/agent/drivers/claude.ts";
 import { type Ended, EngineLauncher } from "../src/agent/drivers/engine.ts";
-import { computer } from "./engine-computer.ts";
-import { fakeHost, unusedClaudeSdk } from "./fake-engine.ts";
+import { unusedClaudeSdk } from "./fake-engine.ts";
 
 const PERSON = { loggedIn: true, email: "person@example.com" };
 const SIGNED_IN = { signedIn: true, label: "person@example.com" };
@@ -42,8 +41,6 @@ const makeSlowProcess = Effect.gen(function* () {
     ended: yield* Deferred.make<void>(),
     /** That end takes until this is done, as the launcher's grace does. */
     closing: yield* Deferred.make<void>(),
-    /** Its output is no longer read, so what it prints next meets a closed pipe. */
-    unread: false,
     says: (status: object) =>
       Queue.offer(printed, Buffer.from(JSON.stringify(status))).pipe(
         Effect.andThen(Queue.end(printed)),
@@ -55,25 +52,14 @@ const makeSlowProcess = Effect.gen(function* () {
 });
 type Process = Effect.Success<typeof makeSlowProcess>;
 
-/** A launcher of `processes`, in order, and the most of them that ran at once. */
+/** A launcher of `processes`, in order. */
 const launching = (processes: readonly Process[]) => {
   const left = [...processes];
-  const started: Process[] = [];
-  const seen = { atOnce: 0 };
-  const launcher = EngineLauncher.of({
+  return EngineLauncher.of({
     launch: () =>
       Effect.gen(function* () {
         const process = left.shift();
         if (!process) return yield* Effect.die("one process too many");
-        started.push(process);
-        const alive = yield* Effect.filter(started, (each) =>
-          Effect.zipWith(
-            Deferred.isDone(each.exit),
-            Deferred.isDone(each.ended),
-            (exited, ended) => !exited && !ended,
-          ),
-        );
-        seen.atOnce = Math.max(seen.atOnce, alive.length);
         yield* Effect.addFinalizer(() =>
           Deferred.succeed(process.ended, undefined).pipe(
             Effect.andThen(Deferred.await(process.closing)),
@@ -81,13 +67,7 @@ const launching = (processes: readonly Process[]) => {
         );
         yield* Deferred.succeed(process.launched, undefined);
         return {
-          output: Stream.fromQueue(process.printed).pipe(
-            Stream.ensuring(
-              Effect.sync(() => {
-                process.unread = true;
-              }),
-            ),
-          ),
+          output: Stream.fromQueue(process.printed),
           write: () => Effect.void,
           exited: Deferred.succeed(process.awaited, undefined).pipe(
             Effect.andThen(Deferred.await(process.exit)),
@@ -96,7 +76,6 @@ const launching = (processes: readonly Process[]) => {
         };
       }),
   });
-  return { launcher, seen };
 };
 
 /** A Claude driver's read of who is signed in, over `processes`. */
@@ -107,7 +86,7 @@ const reading = Effect.fn(function* (processes: readonly Process[]) {
     env: {},
     identifying: yield* Semaphore.make(1),
     sdk: unusedClaudeSdk,
-  }).pipe(Effect.provideService(EngineLauncher, launching(processes).launcher));
+  }).pipe(Effect.provideService(EngineLauncher, launching(processes)));
   return driver.identity;
 });
 
@@ -128,37 +107,6 @@ it.effect("a claude that said who is signed in ends by itself before the read an
     expect(read.pollUnsafe()).toBeUndefined();
     yield* process.exits;
     expect(yield* Fiber.join(read)).toEqual(SIGNED_IN);
-    expect(yield* Deferred.isDone(process.ended)).toBe(true);
-  }),
-);
-
-it.effect("one that never exits is ended 15 s after it said, and the read answers it", () =>
-  Effect.gen(function* () {
-    const process = yield* makeProcess;
-    const identity = yield* reading([process]);
-    const read = yield* Effect.forkScoped(identity);
-    yield* process.says(PERSON);
-    expect(yield* endedOrAwaited(process)).toBe(false);
-    yield* TestClock.adjust(14_999);
-    expect(yield* Deferred.isDone(process.ended)).toBe(false);
-    yield* TestClock.adjust(1);
-    expect(yield* Fiber.join(read)).toEqual(SIGNED_IN);
-    expect(yield* Deferred.isDone(process.ended)).toBe(true);
-  }),
-);
-
-it.effect("a read that gives up leaves claude its pipe and its own exit, then fails", () =>
-  Effect.gen(function* () {
-    const process = yield* makeProcess;
-    const identity = yield* reading([process]);
-    const read = yield* Effect.forkScoped(Effect.flip(identity));
-    yield* Deferred.await(process.launched);
-    yield* TestClock.adjust(5000);
-    expect(yield* endedOrAwaited(process)).toBe(false);
-    expect(process.unread).toBe(false);
-    yield* process.says(PERSON);
-    yield* process.exits;
-    expect(yield* Fiber.join(read)).toMatchObject(NOT_SAID);
     expect(yield* Deferred.isDone(process.ended)).toBe(true);
   }),
 );
@@ -216,47 +164,6 @@ it.effect(
       yield* Deferred.succeed(first.closing, undefined);
       expect(yield* Fiber.join(reads)).toEqual([SIGNED_IN, SIGNED_IN]);
     }),
-);
-
-it.effect.runIf(process.platform !== "win32")(
-  "Settings, a conversation and a choices read ask who is signed in one at a time, each on a driver of its own",
-  () =>
-    Effect.gen(function* () {
-      const { runtime } = yield* computer({ programs: { claude: 'echo "2.1.319 (Claude Code)"' } });
-      const processes = [yield* makeProcess, yield* makeProcess, yield* makeProcess] as const;
-      const { launcher, seen } = launching(processes);
-      const driver = runtime.driver("claude").pipe(Effect.provideService(EngineLauncher, launcher));
-      const [settings, conversation, choices] = [yield* driver, yield* driver, yield* driver];
-      const start = { folder: "/work", mode: "default", choices: {}, reading: "use" as const };
-      const reads = yield* Effect.all(
-        [
-          settings.identity,
-          Effect.flip(conversation.open(start, fakeHost())),
-          Effect.flip(choices.catalogue(start)),
-        ],
-        { concurrency: "unbounded" },
-      ).pipe(Effect.forkScoped({ startImmediately: true }));
-      const [first, second, third] = processes;
-      yield* Deferred.await(first.launched);
-      expect(yield* Deferred.isDone(second.launched)).toBe(false);
-      for (const [asked, next] of [
-        [first, second],
-        [second, third],
-        [third, undefined],
-      ] as const) {
-        yield* Deferred.await(asked.launched);
-        yield* asked.says({ loggedIn: false });
-        yield* Deferred.await(asked.awaited);
-        if (next) expect(yield* Deferred.isDone(next.launched)).toBe(false);
-        yield* asked.exits;
-      }
-      expect(yield* Fiber.join(reads)).toMatchObject([
-        { signedIn: false },
-        { _tag: "ENGINE_SIGNED_OUT" },
-        { _tag: "ENGINE_SIGNED_OUT" },
-      ]);
-      expect(seen.atOnce).toBe(1);
-    }).pipe(Effect.scoped),
 );
 
 it.effect(

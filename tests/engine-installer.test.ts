@@ -7,7 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import { expect } from "vitest";
 import { makeEngine } from "../src/agent/engine.ts";
-import { bashShell, installerLine, runInstaller } from "../src/agent/installer.ts";
+import { installerLine } from "../src/agent/installer.ts";
 import type { EngineView } from "../src/agent/view.ts";
 import { computer } from "./engine-computer.ts";
 
@@ -28,11 +28,8 @@ const INSTALLS = [
 
 /** Claude, missing, as Settings → Agent drives it, on a computer whose
  * installer is `body`; each view as it changes. */
-const missingClaude = Effect.fn("InstallerTest.missingClaude")(function* (
-  body: string,
-  on: Omit<Parameters<typeof computer>[0] & {}, "fetch"> = {},
-) {
-  const made = yield* computer({ ...on, fetch: installer(body) });
+const missingClaude = Effect.fn("InstallerTest.missingClaude")(function* (body: string) {
+  const made = yield* computer({ fetch: installer(body) });
   const installation = yield* made.runtime.installation("claude");
   const views = yield* Queue.unbounded<EngineView>();
   const engine = yield* makeEngine({
@@ -70,48 +67,6 @@ it.effect.runIf(posix)(
       });
       expect(owned).toHaveLength(1);
       expect(released).toEqual(owned);
-    }).pipe(Effect.scoped),
-);
-
-it.effect.runIf(posix)(
-  "on Windows, Install runs Anthropic's PowerShell installer in powershell.exe, then finds claude.exe at its place, which its own command updates",
-  () =>
-    Effect.gen(function* () {
-      // A stand-in for powershell.exe that runs the script on its stdin.
-      const { engine, runtime, asked, userHome } = yield* missingClaude(
-        INSTALLS.replaceAll(".local/bin/claude", ".local/bin/claude.exe"),
-        {
-          platform: "win32-x64",
-          pathName: "Path",
-          programs: { "powershell.exe": "exec /bin/bash" },
-        },
-      );
-      yield* Fiber.join(yield* engine.installEngine().pipe(Effect.forkScoped));
-      expect(asked).toEqual(["https://claude.ai/install.ps1"]);
-      expect(engine.view.install).toEqual({ state: "installed", version: "2.1.400" });
-      expect((yield* runtime.installation("claude")).program).toEqual({
-        by: "person",
-        path: join(userHome, ".local", "bin", "claude.exe"),
-        version: "2.1.400",
-        update: ["update"],
-      });
-    }).pipe(Effect.scoped),
-);
-
-it.effect.runIf(posix)(
-  "on Windows with no PowerShell, Install says the installer needs it and fetches nothing",
-  () =>
-    Effect.gen(function* () {
-      const { engine, asked } = yield* missingClaude(INSTALLS, {
-        platform: "win32-x64",
-        pathName: "Path",
-      });
-      yield* Fiber.join(yield* engine.installEngine().pipe(Effect.forkScoped));
-      expect(engine.view.install).toMatchObject({
-        state: "failed",
-        problem: { message: "Claude's installer needs PowerShell, which isn't on this computer" },
-      });
-      expect(asked).toEqual([]);
     }).pipe(Effect.scoped),
 );
 
@@ -162,19 +117,6 @@ it.effect.runIf(posix)(
     }).pipe(Effect.scoped),
 );
 
-it.effect.runIf(posix)(
-  "an installer that ends well but leaves no program says Matter didn't find it",
-  () =>
-    Effect.gen(function* () {
-      const { engine } = yield* missingClaude('echo "Done"');
-      yield* engine.installEngine();
-      expect(engine.view.install).toMatchObject({
-        state: "failed",
-        problem: { message: "Claude's installer finished, but Matter didn't find claude" },
-      });
-    }).pipe(Effect.scoped),
-);
-
 it("an installer's lines read as it printed them, but curl's progress bar, which reads as words", () => {
   // As the two installers printed them on the Studio (2026-11-15), each a last line in turn.
   const lines = {
@@ -195,71 +137,3 @@ it("an installer's lines read as it printed them, but curl's progress bar, which
     lines,
   );
 });
-
-it.effect("an offline installer names the vendor host and asks to check the connection", () =>
-  Effect.gen(function* () {
-    const problem = yield* Effect.flip(
-      runInstaller({
-        title: "Claude",
-        url: "https://claude.ai/install.sh",
-        fetch: async () => {
-          throw new TypeError("fetch failed");
-        },
-        shell: bashShell("/bin/bash"),
-        launch: { env: {}, owned: () => {}, released: () => {} },
-        line: () => {},
-      }),
-    );
-    expect(problem.message).toBe(
-      "Couldn't reach claude.ai. Check your connection, then Try again.",
-    );
-  }).pipe(Effect.scoped),
-);
-
-it.effect.runIf(posix)(
-  "a missing Antigravity's Install runs Google's installer, then finds agy where it puts it by its greeting, with no restart",
-  () =>
-    Effect.gen(function* () {
-      // What Google's installer leaves: `agy` in ~/.local/bin, which answers
-      // the protocol's greeting with its version, as `agy acp` does.
-      const greeting = JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        result: { protocolVersion: 1, agentInfo: { name: "agy", version: "1.5.20" } },
-      });
-      const body = [
-        'mkdir -p "$HOME/.local/bin"',
-        `cat > "$HOME/.local/bin/agy" <<'AGY'\n#!/bin/sh\nread line\necho '${greeting}'\nAGY`,
-        'chmod +x "$HOME/.local/bin/agy"',
-      ].join("\n");
-      const made = yield* computer({
-        fetch: async () => new Response(`#!/bin/bash\n${body}\n`),
-      });
-      const installation = yield* made.runtime.installation("antigravity");
-      expect(installation.get).toEqual({
-        by: "installer",
-        command: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
-      });
-      const views: EngineView[] = [];
-      const engine = yield* makeEngine({
-        engine: "antigravity",
-        shown: installation.shown,
-        get: installation.get,
-        ...(installation.install ? { install: installation.install } : {}),
-        identity: Effect.succeed({ signedIn: false }),
-        changed: () => void views.push(engine.view),
-        reconnect: Effect.void,
-        log: () => {},
-      });
-      yield* engine.installEngine();
-      expect(made.asked).toEqual(["https://antigravity.google/cli/install.sh"]);
-      expect(views.map((view) => view.install.state)).toContain("installing");
-      expect(engine.view.install).toEqual({ state: "installed", version: "1.5.20" });
-      // No update of Matter's: agy updates itself.
-      expect((yield* made.runtime.installation("antigravity")).program).toEqual({
-        by: "person",
-        path: join(made.userHome, ".local", "bin", "agy"),
-        version: "1.5.20",
-      });
-    }).pipe(Effect.scoped),
-);

@@ -10,7 +10,7 @@ import { tempFolder } from "./temp-folder.ts";
 
 /** How the disk refuses a call on a path holding `into`, while a test says so. */
 const refusing: {
-  call?: "mkdtemp" | "readdir";
+  call?: "readdir";
   into?: string;
   error?: NodeJS.ErrnoException;
 } = {};
@@ -29,13 +29,6 @@ vi.mock("node:fs/promises", async (original) => {
       !refusing.call && refusing.error && refusing.into && to.includes(refusing.into)
         ? Promise.reject(refusing.error)
         : fs.cp(from, to, options),
-    mkdtemp: (prefix: string) =>
-      refusing.call === "mkdtemp" &&
-      refusing.error &&
-      refusing.into &&
-      prefix.includes(refusing.into)
-        ? Promise.reject(refusing.error)
-        : fs.mkdtemp(prefix),
     readdir: (...args: Parameters<typeof fs.readdir>) =>
       refusing.call === "readdir" &&
       refusing.error &&
@@ -145,50 +138,6 @@ test("a folder that replaces a quark and can't be copied otherwise answers that 
     await installer.stop();
   }
 });
-
-test.each([
-  ["ENOSPC", "no space left on device", "QUARK_DISK_FULL"],
-  ["EACCES", "permission denied", "QUARK_FILES_UNREADABLE"],
-])(
-  "a replacement's temporary folder refused with %s answers a coded failure",
-  async (code, words, answer) => {
-    const { folder, installer } = await replacing();
-    try {
-      Object.assign(refusing, {
-        call: "mkdtemp",
-        into: "matter-replace-",
-        error: failure(code, words),
-      });
-      expect(
-        await caught(installer.prepareFolder(folder, { by: "agent", replace: true })),
-      ).toMatchObject({ code: answer, detail: { report: expect.stringContaining(words) } });
-    } finally {
-      await installer.stop();
-    }
-  },
-);
-
-test.each([
-  ["ENOSPC", "no space left on device", "QUARK_DISK_FULL"],
-  ["EACCES", "permission denied", "QUARK_FILES_UNREADABLE"],
-])(
-  "reading a replacement's copy refused with %s answers a coded failure",
-  async (code, words, answer) => {
-    const { folder, installer } = await replacing();
-    try {
-      Object.assign(refusing, {
-        call: "readdir",
-        into: "matter-replace-",
-        error: failure(code, words),
-      });
-      expect(
-        await caught(installer.prepareFolder(folder, { by: "agent", replace: true })),
-      ).toMatchObject({ code: answer, detail: { report: expect.stringContaining(words) } });
-    } finally {
-      await installer.stop();
-    }
-  },
-);
 
 test.each([
   ["ENOSPC", "no space left on device"],

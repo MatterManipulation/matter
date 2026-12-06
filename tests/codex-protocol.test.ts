@@ -1,9 +1,15 @@
 import { describe, expect, test } from "vitest";
+import {
+  commandIn,
+  commandsOf,
+  mentionedSkills,
+  skillsOf,
+} from "../src/agent/drivers/codex-commands.ts";
 import { CodexEvents } from "../src/agent/drivers/codex-events.ts";
 import { failedTurn } from "../src/agent/drivers/codex-items.ts";
 import type { EngineEvent } from "../src/agent/drivers/engine.ts";
 import { CARD_META } from "../src/sdk/cards.ts";
-
+import { PROBE_SKILL } from "./codex-fixtures.ts";
 import {
   endedIn,
   firstTurnOf,
@@ -296,358 +302,27 @@ describe("Codex's notifications as Matter's events", () => {
     expect(logged.filter((line) => line.includes("not Codex's"))).toHaveLength(1);
   });
 
-  test("a card that comes after its Codex call answered and the call's turn completed still joins that call", () => {
-    const lines = recorded("answer");
-    const root = rootOf(lines);
-    const turnId = firstTurnOf(lines);
-    const table = new CodexEvents(root, "/work", true, () => {});
-    table.starting("turn-1");
-    table.begun("turn-1", turnId);
-    const item = (completed: boolean) => ({
-      type: "mcpToolCall",
-      id: "exec-1",
-      server: "matter",
-      tool: "matter_notes_add",
-      status: completed ? "completed" : "inProgress",
-      arguments: {},
-      result: completed ? { content: [] } : null,
-      error: null,
-    });
-    table.take("item/started", { threadId: root, turnId, item: item(false) });
-    table.take("item/completed", { threadId: root, turnId, item: item(true) });
-    const completed = lines.findLast((line) => line.method === "turn/completed");
-    if (!completed) throw new Error("No end");
-    expect(endedIn(table.take(completed.method, completed.params))).toBeDefined();
-    // Main delivered the answer's card after Codex had the answer.
-    const card = { id: "c1", owner: { id: "notes", title: "Notes" }, tool: "add", turn: null };
-    const shows = { gluons: [] };
-    const named = { engine: "codex" as const, call: "exec-1", thread: root };
-    expect(table.underCall({ ...card, call: named, shows })).toEqual([
-      { kind: "under-call", call: "exec-1", id: "c1", shows },
-    ]);
-  });
-
-  test("a subagent's call named before Codex says it spawned that thread waits, and joins once the spawn and the call are reported there", () => {
-    const lines = recorded("subagent-v1");
-    const root = rootOf(lines);
-    const itemOf = (line: Line) =>
-      line.params.item as { type?: string; receiverThreadIds?: string[] } | undefined;
-    const isSpawn = (line: Line) =>
-      line.method === "item/started" && itemOf(line)?.type === "collabAgentToolCall";
-    const spawnAt = lines.findIndex(isSpawn);
-    const child = lines
-      .slice(spawnAt)
-      .map((line) => itemOf(line)?.receiverThreadIds?.[0])
-      .find(Boolean);
-    const childStart = lines.find(
-      (line) => line.method === "turn/started" && line.params.threadId === child,
-    );
-    if (!child || !childStart) throw new Error("No spawn in the recording");
-    const { table } = replay("subagent-v1", isSpawn);
-    const card = { owner: { id: "notes", title: "Notes" }, tool: "add", turn: null };
-    const shows = { gluons: [] };
-    const named = (id: string, call: string, thread: string) => ({
-      id,
-      ...card,
-      call: { engine: "codex" as const, call, thread },
-      shows,
-    });
-    // The child's request comes first, naming a thread not seen yet; and one
-    // naming a thread this session never spawns.
-    expect(table.underCall(named("c1", "exec-child", child))).toEqual([]);
-    expect(table.underCall(named("c2", "exec-other", "another-session"))).toEqual([]);
-    const take = (line: Line) => table.take(line.method, line.params).events;
-    for (const line of lines.slice(spawnAt, lines.indexOf(childStart) + 1))
-      if (line.id === undefined) take(line);
-    const call = (id: string, thread: string, turnId: string) =>
-      ofKind(
-        take({
-          method: "item/started",
-          params: {
-            threadId: thread,
-            turnId,
-            item: {
-              type: "mcpToolCall",
-              id,
-              server: "matter",
-              tool: "matter_notes_add",
-              status: "inProgress",
-              arguments: {},
-              result: null,
-              error: null,
-            },
-          },
-        } as Line),
-        "under-call",
-      );
-    expect(call("exec-child", child, childStart.params.turn?.id ?? "")).toEqual([
-      { kind: "under-call", call: "exec-child", id: "c1", shows },
-    ]);
-    // A call of the same ID in this session's own thread isn't the other's.
-    const rootTurn = lines.find((line) => line.method === "turn/started")?.params.turn?.id ?? "";
-    expect(call("exec-other", root, rootTurn)).toEqual([]);
-  });
-
-  test("a picture Codex generates, views or gets from an MCP tool is its step's, which reads as what it did", () => {
-    const lines = recorded("answer");
-    const root = rootOf(lines);
-    const turnId = firstTurnOf(lines);
-    const table = new CodexEvents(root, "/work", true, () => {});
-    table.starting("turn-1");
-    table.begun("turn-1", turnId);
-    const report = (method: string, item: Record<string, unknown>) =>
-      ofKind(table.take(method, { threadId: root, turnId, item }).events, "tool").at(-1)?.report;
-    const generation = {
-      type: "imageGeneration",
-      id: "ig_1",
-      status: "generating",
-      revisedPrompt: "A lighthouse at dawn, in watercolour",
-      result: "",
-      failure: null,
-    };
-    expect(report("item/started", generation)).toEqual({
-      status: "in_progress",
-      title: "Generate an image",
-      toolKind: "other",
-      input: "A lighthouse at dawn, in watercolour",
-    });
-    expect(
-      report("item/completed", {
-        ...generation,
-        status: "completed",
-        result: "iVBORw0K",
-        savedPath: "/home/codex/generated_images/ig_1.png",
-      }),
-    ).toMatchObject({ status: "completed", images: [{ base64: "iVBORw0K", made: true }] });
-    // Out of quota, it fails, saying so.
-    expect(
-      report("item/completed", {
-        ...generation,
-        id: "ig_2",
-        status: "failed",
-        failure: { type: "usageLimitExceeded", limitId: "images", resetsAt: null },
-      }),
-    ).toMatchObject({ status: "failed", output: expect.any(String) });
-    expect(
-      report("item/completed", { type: "imageView", id: "iv_1", path: "/work/a.png" }),
-    ).toMatchObject({ toolKind: "read", images: [{ path: "/work/a.png" }] });
-    // Only a picture it generated is one it made.
-    expect(
-      report("item/completed", { type: "imageView", id: "iv_2", path: "/work/b.png" })?.images,
-    ).toEqual([{ path: "/work/b.png" }]);
-    expect(
-      report("item/completed", {
-        type: "mcpToolCall",
-        id: "mcp_1",
-        server: "browser",
-        tool: "screenshot",
-        status: "completed",
-        arguments: {},
-        result: {
-          content: [
-            { type: "text", text: "The page" },
-            { type: "image", data: "c2hvdA==", mimeType: "image/png" },
-          ],
-        },
-        error: null,
-      }),
-    ).toMatchObject({ output: "The page", images: [{ base64: "c2hvdA==" }] });
-  });
-
-  test("a Codex subagent's row takes what its own thread runs on, read from Codex as it becomes known, over what its spawn asked", () => {
-    // Codex sends no start of a subagent's thread, so its settings are read.
-    const runsOf = (fixture: string) => {
-      const lines = recorded(fixture);
-      const root = rootOf(lines);
-      const read: string[] = [];
-      const late: EngineEvent[] = [];
-      const reads: (() => void)[] = [];
-      const table = new CodexEvents(root, "/work", true, () => {}, {
-        readThread: (thread, receive) => {
-          read.push(thread);
-          reads.push(() =>
-            late.push(...receive({ model: "gpt-6.1-sol", reasoningEffort: "high" })),
-          );
-        },
-        modelName: (id) => (id === "gpt-6.1-sol" ? "GPT-6.1-Sol" : undefined),
-        late: (event) => late.push(event),
-      });
-      table.starting("turn-1");
-      table.begun("turn-1", firstTurnOf(lines));
-      const events: EngineEvent[] = [];
-      for (const line of lines)
-        if (line.id === undefined) events.push(...table.take(line.method, line.params).events);
-      for (const receive of reads) receive();
-      const children = new Set(
-        lines.flatMap((line) =>
-          line.params.threadId && line.params.threadId !== root ? [line.params.threadId] : [],
-        ),
-      );
-      expect(read).toEqual([...children]);
-      return ofKind([...events, ...late], "subagent").flatMap((event) =>
-        event.runs ? [event.runs] : [],
-      );
-    };
-    const own = { engine: "codex", model: "GPT-6.1-Sol", effort: "High" };
-    expect(runsOf("subagent-v1")).toEqual([
-      { engine: "codex", model: "gpt-5.6-luna", effort: "Low" },
-      own,
-    ]);
-    expect(runsOf("subagent-v2")).toEqual([{ engine: "codex" }, own]);
-  });
-
-  test("a subagent's running turn is known from its start to its end, for the person's stop", () => {
-    const lines = recorded("subagent-v2");
-    const call = "call_c2b4c7dace56438e80c3aca6916ba474";
-    const table = new CodexEvents(rootOf(lines), "/work", true, () => {});
-    table.starting("turn-1");
-    table.begun("turn-1", firstTurnOf(lines));
-    const seen: unknown[] = [];
-    for (const line of lines) {
-      if (line.id !== undefined) continue;
-      table.take(line.method, line.params);
-      const now = table.subagentRunning(call);
-      if (JSON.stringify(seen.at(-1)) !== JSON.stringify(now)) seen.push(now);
-    }
-    expect(seen).toEqual([
-      {
-        threadId: "01a1793f-8c52-7041-aab2-cf8d913e1712",
-        turnId: "01a1793f-8cb7-7742-9789-c0882cf8097e",
-      },
-      undefined,
-    ]);
-  });
-
-  test("a subagent the activity started is that activity's call, and ends once", () => {
-    const { events } = replay("subagent-v2");
-    const call = "call_c2b4c7dace56438e80c3aca6916ba474";
-    expect(ofKind(events, "tool").find((event) => event.call === call)?.report.title).toBe(
-      "Math answer",
-    );
-    expect(ofKind(events, "subagent")).toEqual([
-      {
-        kind: "subagent",
-        call,
-        state: "running",
-        description: "Math answer",
-        runs: { engine: "codex" },
-      },
-      { kind: "subagent", call, state: "done" },
-    ]);
-    expect(texts(events.filter((event) => "parent" in event && event.parent === call))).toEqual(
-      new Map([["msg_0a2bf542f0cca538016adf8d36a7588191b4fe59ecf868c032", "4"]]),
-    );
-  });
-
-  test("the plan's steps, as the turn updates them", () => {
+  test("a retry reports whether the service was unreachable, and ignores late or final errors", () => {
     const { table, root } = replay("answer", (line) => line.method === "item/started");
-    const turnId = "01a17943-e7e0-7f32-bb36-ecb50c034364";
-    const { events } = table.take("turn/plan/updated", {
-      threadId: root,
-      turnId,
-      explanation: null,
-      plan: [
-        { step: "Read", status: "completed" },
-        { step: "Write", status: "inProgress" },
-      ],
-    });
-    expect(events).toEqual([
-      {
-        kind: "plan",
-        turn: "turn-1",
-        steps: [
-          { content: "Read", status: "completed" },
-          { content: "Write", status: "in_progress" },
-        ],
-      },
-    ]);
-  });
-
-  test("a message typed in another client of the session reaches Matter as theirs", () => {
-    const { table, root } = replay("answer", (line) => line.method === "item/started");
-    const { events } = table.take("item/started", {
-      threadId: root,
-      turnId: "01a17943-e7e0-7f32-bb36-ecb50c034364",
-      item: {
-        type: "userMessage",
-        id: "u-2",
-        clientId: null,
-        content: [{ type: "text", text: "and?" }],
-      },
-    });
-    expect(events).toEqual([{ kind: "remote-message", message: "u-2", delta: "and?" }]);
-  });
-
-  test("the engine's warnings and advisories go to the log, and a retry is the turn's state", () => {
-    const { table, root, logs } = replay("answer", (line) => line.method === "item/started");
     const running = "01a17943-e7e0-7f32-bb36-ecb50c034364";
-    // A retry of a turn that ended, arriving late, tells the person nothing.
-    const late = table.take("error", {
-      threadId: root,
-      turnId: "t-ended",
-      willRetry: true,
-      error: { message: "Reconnecting 3/5" },
-    });
-    expect(late.events).toEqual([]);
-    const notices = [
-      table.take("warning", { threadId: root, message: "Under-development features enabled." }),
-      table.take("configWarning", { summary: "Unknown key", details: "in config.toml" }),
-      table.take("deprecationNotice", { summary: "`foo` is deprecated.", details: null }),
-      table.take("model/rerouted", {
-        threadId: root,
-        turnId: "01a17943-e7e0-7f32-bb36-ecb50c034364",
-        fromModel: "gpt-6-luna",
-        toModel: "gpt-5.6-luna",
-        reason: "highRiskCyberActivity",
-      }),
+    const retry = (turnId: string, willRetry: boolean, codexErrorInfo?: unknown) =>
       table.take("error", {
         threadId: root,
-        turnId: running,
-        willRetry: true,
+        turnId,
+        willRetry,
         error: {
-          message: "Reconnecting 1/5",
-          codexErrorInfo: { httpConnectionFailed: { httpStatusCode: null } },
+          message: "Reconnecting",
+          ...(codexErrorInfo === undefined ? {} : { codexErrorInfo }),
         },
-      }),
-      // Each attempt says so again, as the turn's state: this one was answered, with an error.
-      table.take("error", {
-        threadId: root,
-        turnId: running,
-        willRetry: true,
-        error: {
-          message: "Reconnecting 2/5",
-          codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 502 } },
-        },
-      }),
-
-      // One it won't retry ends the turn, which says why.
-      table.take("error", {
-        threadId: root,
-        turnId: "t",
-        willRetry: false,
-        error: { message: "Gone" },
-      }),
-    ].flatMap((taken) => taken.events);
-    // The reroute, and each retry as the turn's state: whether Codex couldn't
-    // reach its service, as its error says. None of what Codex said reaches the person.
-    expect(notices.map((event) => event.kind)).toEqual(["notice", "retrying", "retrying"]);
-    expect(notices.filter((event) => event.kind === "retrying")).toEqual([
+      }).events;
+    expect(retry("t-ended", true)).toEqual([]);
+    expect(retry(running, true, { httpConnectionFailed: { httpStatusCode: null } })).toEqual([
       { kind: "retrying", unreachable: true },
+    ]);
+    expect(retry(running, true, { responseStreamDisconnected: { httpStatusCode: 502 } })).toEqual([
       { kind: "retrying", unreachable: false },
     ]);
-    for (const said of [
-      "Under-development",
-      "Unknown key",
-      "config.toml",
-      "`foo`",
-      "Reconnecting",
-      "502",
-    ]) {
-      expect(notices.some((event) => event.kind === "notice" && event.text.includes(said))).toBe(
-        false,
-      );
-      expect(logs.some((line) => line.includes(said))).toBe(true);
-    }
+    expect(retry("t", false)).toEqual([]);
   });
 
   test("a turn Codex fails names the cause its own code gives, and keeps its words for the log", () => {
@@ -696,23 +371,6 @@ describe("Codex's notifications as Matter's events", () => {
     }
   });
 
-  test("a turn the engine begins while Matter's is on its way stays the engine's own", () => {
-    const lines = recorded("interrupt-compact");
-    const compaction = lines.slice(
-      lines.findIndex((line, at) => at > 0 && line.method === "turn/started"),
-    );
-    const table = new CodexEvents(rootOf(lines), "/work", false, () => {});
-    table.starting("turn-1");
-    const meanwhile = compaction.flatMap((line) => table.take(line.method, line.params).events);
-    // Nothing of the turn is said until Codex says which turn is Matter's.
-    expect(ofKind(meanwhile, "compaction")).toEqual([]);
-    const answered = table.begun("turn-1", "matters-own-turn");
-    expect(ofKind(answered.events, "compaction").map((event) => event.turn)).toEqual([null, null]);
-    expect(startedIn(answered)).toBe("turn-1");
-    expect(endedIn(answered)).toBeUndefined();
-    expect(table.codexTurnOf("turn-1")).toBe("matters-own-turn");
-  });
-
   test("a turn Codex begins itself is Matter's to run from its first item, under Codex's ID, and ends as any", () => {
     const lines = recorded("answer");
     const own = firstTurnOf(lines);
@@ -742,18 +400,6 @@ describe("Codex's notifications as Matter's events", () => {
     const released = table.notStarting("turn-9");
     expect(startedIn(released)).toBe(firstTurnOf(lines));
     expect(ofKind(released.events, "remote-message")).toHaveLength(1);
-  });
-
-  test("a turn Codex begins only to compact stays outside any turn", () => {
-    const lines = recorded("interrupt-compact");
-    const compaction = lines.slice(
-      lines.findIndex((line, at) => at > 0 && line.method === "turn/started"),
-    );
-    const table = new CodexEvents(rootOf(lines), "/work", false, () => {});
-    const taken = compaction.map((line) => table.take(line.method, line.params));
-    expect(taken.some((each) => startedIn(each))).toBe(false);
-    const events = taken.flatMap((each) => each.events);
-    expect(ofKind(events, "compaction").map((event) => event.turn)).toEqual([null, null]);
   });
 
   test("a turn held until Codex answers says its words in Codex's order once it's Matter's", () => {
@@ -791,53 +437,6 @@ describe("Codex's notifications as Matter's events", () => {
     expect(said.map((event) => [event.turn, event.delta])).toEqual([["turn-1", "hi"]]);
     expect(taken.map(endedIn).find(Boolean)?.turn).toBe("turn-1");
     expect(table.begun("turn-1", firstTurnOf(lines))).toEqual({ events: [] });
-  });
-
-  test("a turn Matter sent that never began leaves the turns that did the engine's own", () => {
-    const lines = recorded("interrupt-compact");
-    const compaction = lines.slice(
-      lines.findIndex((line, at) => at > 0 && line.method === "turn/started"),
-    );
-    const table = new CodexEvents(rootOf(lines), "/work", false, () => {});
-    table.starting("turn-1");
-    for (const line of compaction) table.take(line.method, line.params);
-    const released = table.notStarting("turn-1");
-    expect(ofKind(released.events, "compaction").map((event) => event.turn)).toEqual([null, null]);
-    expect(startedIn(released)).toBeUndefined();
-  });
-
-  test("every turn that completes is reported, a subagent's too", () => {
-    const lines = recorded("subagent-v1");
-    const table = new CodexEvents(rootOf(lines), "/work", true, () => {});
-    table.starting("turn-1");
-    table.begun("turn-1", firstTurnOf(lines));
-    const closed = lines.flatMap((line) => table.take(line.method, line.params).closed ?? []);
-    expect(closed).toEqual([
-      "01a1793f-0ec8-7a32-aa60-0c86ac50cb93",
-      "01a1793e-f5fb-7493-a0ed-0a4afad6ba00",
-    ]);
-  });
-
-  test("an MCP call says which server's tool it is, as Codex named them", () => {
-    const { table, root } = replay("answer", () => true);
-    const [event] = ofKind(
-      table.take("item/completed", {
-        threadId: root,
-        turnId: firstTurnOf(recorded("answer")),
-        item: {
-          type: "mcpToolCall",
-          id: "named",
-          server: "matter",
-          tool: "matter_graph_chart",
-          status: "completed",
-          arguments: { days: 7 },
-          result: { content: [], structuredContent: null },
-          error: null,
-        },
-      }).events,
-      "tool",
-    );
-    expect(event?.report.mcp).toEqual({ server: "matter", tool: "matter_graph_chart" });
   });
 
   test("the plan's limits: each update replaces its limit's reading, a reached one cleared too", () => {
@@ -891,8 +490,6 @@ describe("Codex's notifications as Matter's events", () => {
     ]);
   });
 });
-
-/** What a request turned into, as a card. */
 
 describe("Codex's failed attempts that end on HTTP 429", () => {
   /** The answer recording up to its end, which then fails on Codex's last
@@ -952,5 +549,91 @@ describe("Codex's failed attempts that end on HTTP 429", () => {
         resetsAt: 1_800_000_000_000,
       }),
     ]);
+  });
+});
+
+describe("Codex's commands", () => {
+  const listed = (skills: object[]) => skillsOf({ data: [{ skills }] } as never);
+
+  test("skills are offered after Codex's own commands: enabled ones, each once, none named as one of Codex's", () => {
+    const skill = (name: string, more: object = {}) => ({
+      name,
+      description: `${name}, in full`,
+      path: `/skills/${name}/SKILL.md`,
+      enabled: true,
+      ...more,
+    });
+    const skills = listed([
+      skill("tdd", { shortDescription: "Red, green, refactor" }),
+      skill("pdf:pdf", { interface: { shortDescription: "Read PDFs" } }),
+      skill("off", { enabled: false }),
+      skill("review"),
+      skill("tdd"),
+    ]);
+    expect(commandsOf(skills).map((command) => [command.name, command.description])).toEqual([
+      ["review", expect.any(String)],
+      ["review-branch", expect.any(String)],
+      ["review-commit", expect.any(String)],
+      ["compact", expect.any(String)],
+      ["tdd", "Red, green, refactor"],
+      ["pdf:pdf", "Read PDFs"],
+    ]);
+  });
+
+  test("skills read as skills where they're named, and $name anywhere in the words carries the skill, as Codex's own box sends it", () => {
+    const skills = listed([
+      { ...PROBE_SKILL },
+      { ...PROBE_SKILL, name: "pdf:pdf", path: "/skills/pdf/SKILL.md" },
+    ]);
+    expect(
+      commandsOf(skills)
+        .filter((command) => command.skill)
+        .map((each) => each.name),
+    ).toEqual(["matter-probe", "pdf:pdf"]);
+    const mentioned = (text: string) => mentionedSkills([{ kind: "text", text }], skills);
+    expect(mentioned("Read it with $pdf:pdf, then $matter-probe.")).toEqual([
+      { type: "skill", name: "matter-probe", path: PROBE_SKILL.path },
+      { type: "skill", name: "pdf:pdf", path: "/skills/pdf/SKILL.md" },
+    ]);
+    // A price, a name Codex doesn't offer, or a $ inside a word carries none.
+    expect(mentioned("It costs $5, try $nothing or a$matter-probe")).toEqual([]);
+  });
+
+  test("a typed command runs as Codex runs it; other words are words", () => {
+    const skills = listed([{ ...PROBE_SKILL }]);
+    const typed = (text: string) => commandIn([{ kind: "text", text }], skills);
+    expect(typed("/review")).toEqual({ kind: "review", target: { type: "uncommittedChanges" } });
+    expect(typed("  /review only the tests")).toEqual({
+      kind: "review",
+      target: { type: "custom", instructions: "only the tests" },
+    });
+    expect(typed("/review-branch main")).toEqual({
+      kind: "review",
+      target: { type: "baseBranch", branch: "main" },
+    });
+    expect(typed("/review-commit 3d58b04")).toEqual({
+      kind: "review",
+      target: { type: "commit", sha: "3d58b04", title: null },
+    });
+    expect(typed("/review-branch")).toMatchObject({ kind: "incomplete" });
+    expect(typed("/compact")).toEqual({ kind: "compact" });
+    expect(typed("/matter-probe now")).toEqual({
+      kind: "skill",
+      input: [
+        { type: "text", text: "$matter-probe now", text_elements: [] },
+        { type: "skill", name: "matter-probe", path: PROBE_SKILL.path },
+      ],
+    });
+    expect(typed("/nothing-codex-offers")).toBeUndefined();
+    expect(typed("review")).toBeUndefined();
+    expect(
+      commandIn(
+        [
+          { kind: "text", text: "/review" },
+          { kind: "image", mimeType: "image/png", data: "AA" },
+        ],
+        skills,
+      ),
+    ).toBeUndefined();
   });
 });

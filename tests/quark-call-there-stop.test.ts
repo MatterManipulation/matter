@@ -4,6 +4,7 @@
 // the cancel's answer and every read take.
 import { expect, it } from "@effect/vitest";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -16,7 +17,7 @@ import type { ComputerToolAnswer } from "../src/contract/computer-agents.ts";
 import { MATTER_AGENT } from "../src/quark-host/callers.ts";
 import { quarkCallThere } from "../src/quark-host/matter-tools/there.ts";
 import { MainRequests, type PortFailure } from "../src/quark-host/ports.ts";
-import { type StopThere, Tasks } from "../src/quark-host/tasks.ts";
+import { Tasks } from "../src/quark-host/tasks.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 
@@ -48,73 +49,6 @@ const macDoor = (
   } as unknown as MainRequests["Service"];
   return { asked, main };
 };
-
-/** The call there run by a Tasks that only hands it the stop's hook: what
- * the call settles it with, however it ends. */
-const stopOfCall = (main: MainRequests["Service"]) =>
-  Effect.gen(function* () {
-    let stop: Effect.Effect<string | undefined> | undefined;
-    const tasks = {
-      answer: (
-        _call: unknown,
-        run: (turns: () => void, there: StopThere) => Effect.Effect<CallToolResult>,
-      ) =>
-        Effect.map(
-          run(
-            () => {},
-            (heard) => {
-              stop = heard;
-            },
-          ),
-          (result) => ({ kind: "answer" as const, result }),
-        ),
-    } as unknown as Tasks["Service"];
-    const ended = yield* quarkCallThere(
-      MAC,
-      { quark: "asks", operation: "get", input: {} },
-      MATTER_AGENT,
-    ).pipe(
-      Effect.provideService(Tasks, tasks),
-      Effect.provideService(MainRequests, main),
-      Effect.forkChild,
-    );
-    // Ended by itself, with its answer or its failure.
-    yield* Fiber.await(ended);
-    expect(stop).toBeDefined();
-    const settled = yield* Effect.forkChild(stop ?? Effect.void);
-    yield* Effect.yieldNow;
-    return settled;
-  });
-
-it.effect(
-  "a call there that ends by itself settles its stop: nothing left once it ended there, not known after a read failed for good",
-  () =>
-    Effect.gen(function* () {
-      let reads = 0;
-      const ends = macDoor((call) =>
-        call.tool === MATTER_TOOLS.quarkCall
-          ? Effect.succeed(waitingThere)
-          : Effect.succeed(said('{"shipped":true}')),
-      );
-      const done = yield* stopOfCall(ends.main);
-      expect(done.pollUnsafe()).toBeDefined();
-      expect(yield* Fiber.join(done)).toBeUndefined();
-      const fails = macDoor((call) => {
-        if (call.tool === MATTER_TOOLS.quarkCall) return Effect.succeed(waitingThere);
-        reads += 1;
-        return Effect.fail(
-          matterFailureOf({
-            code: "COMPUTER_UNPAIRED",
-            message: "Mac no longer lets this computer in.",
-          }),
-        );
-      });
-      const lost = yield* stopOfCall(fails.main);
-      expect(lost.pollUnsafe()).toBeDefined();
-      expect(yield* Fiber.join(lost)).toBe(LEFT);
-      expect(reads).toBe(1);
-    }),
-);
 
 /** Tasks as Matter runs them, and the call there started for this agent:
  * its task, once it is one. */
@@ -211,6 +145,91 @@ it.effect(
         yield* tasks.ended(task);
         const read = yield* Effect.flip(tasks.status(task, MATTER_AGENT));
         expect(read.message).toContain(LEFT);
+      }),
+    ),
+);
+
+it.effect(
+  "a task there whose reads nothing answers waits as it did, then after five minutes of them ends here saying that computer hasn't answered",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const door = macDoor((call) =>
+          call.tool === MATTER_TOOLS.quarkCall
+            ? Effect.succeed(waitingThere)
+            : Effect.fail(unreachable),
+        );
+        const tasks = Context.get(yield* Layer.build(Tasks.layer), Tasks);
+        const { task } = json(
+          yield* quarkCallThere(
+            MAC,
+            { quark: "asks", operation: "get", input: {} },
+            MATTER_AGENT,
+          ).pipe(
+            Effect.provideService(Tasks, tasks),
+            Effect.provideService(MainRequests, door.main),
+          ),
+        );
+        yield* TestClock.adjust(Duration.minutes(4));
+        expect(json(yield* tasks.status(task as string, MATTER_AGENT))).toMatchObject({
+          status: "waiting",
+        });
+        expect(door.asked.filter(({ tool }) => tool === MATTER_TOOLS.task).length).toBeGreaterThan(
+          1,
+        );
+        yield* TestClock.adjust(Duration.minutes(6));
+        yield* tasks.ended(task as string);
+        const ended = json(yield* tasks.status(task as string, MATTER_AGENT));
+        expect(ended).toMatchObject({ ok: false, code: "COMPUTER_TASK_UNANSWERED" });
+        expect(ended.message).toContain("Mac hasn't answered");
+        expect(`${ended.message} ${ended.guidance ?? ""}`).toContain("waiting for the person");
+      }),
+    ),
+);
+
+it.effect(
+  "a read there that nothing answered is asked again after a pause; one that says it is unpaired there ends the task here with that",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const readAt: number[] = [];
+        const door = macDoor((call) => {
+          if (call.tool === MATTER_TOOLS.quarkCall) return Effect.succeed(waitingThere);
+          return Effect.flatMap(Clock.currentTimeMillis, (now) => {
+            readAt.push(now);
+            return Effect.fail(
+              readAt.length === 1
+                ? unreachable
+                : matterFailureOf({
+                    code: "COMPUTER_UNPAIRED",
+                    message: "Mac no longer lets this computer in.",
+                  }),
+            );
+          });
+        });
+        const tasks = Context.get(yield* Layer.build(Tasks.layer), Tasks);
+        const { task } = json(
+          yield* quarkCallThere(
+            MAC,
+            { quark: "asks", operation: "get", input: {} },
+            MATTER_AGENT,
+          ).pipe(
+            Effect.provideService(Tasks, tasks),
+            Effect.provideService(MainRequests, door.main),
+          ),
+        );
+        yield* Effect.yieldNow;
+        expect(readAt).toHaveLength(1);
+        yield* TestClock.adjust(Duration.millis(900));
+        expect(readAt).toHaveLength(1);
+        yield* TestClock.adjust(Duration.seconds(3));
+        yield* tasks.ended(task as string);
+        expect(json(yield* tasks.status(task as string, MATTER_AGENT))).toMatchObject({
+          ok: false,
+          code: "COMPUTER_UNPAIRED",
+        });
+        expect(readAt).toHaveLength(2);
+        expect((readAt[1] ?? 0) - (readAt[0] ?? 0)).toBeGreaterThanOrEqual(1_000);
       }),
     ),
 );

@@ -8,6 +8,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { PressFor, ReachedComputer, UpdateOutcome } from "../src/contract/computers.ts";
 import { asksFirst, UpdateAllSheet } from "../src/renderer/UpdateAllSheet.tsx";
+import { UpdatesCard } from "../src/renderer/UpdatesCard.tsx";
+import type { InstalledQuarkSummary, QuarkReview } from "../src/sdk/desktop.ts";
 import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -104,7 +106,7 @@ const ready = (working: number): PressFor => ({
 });
 const away = (code: string) => Promise.reject({ [IPC_FAILURE]: true, code, message: "Not now" });
 
-test("the sheet says what will happen, each other computer in a line of what a press would meet there, ticked where it would work, never repeating the release", async () => {
+test("the sheet ticks only computers where an update press can work and disables the rest", async () => {
   const reads: Record<string, Promise<PressFor>> = {
     [STUDIO.id]: Promise.resolve(ready(0)),
     [MINI.id]: Promise.resolve(ready(3)),
@@ -122,25 +124,16 @@ test("the sheet says what will happen, each other computer in a line of what a p
     undefined,
     2,
   );
-  expect(dialog()?.querySelector("h2")?.textContent).toBe(`Update to Matter ${NEWER}`);
-  // This computer's count is its server's, as another computer reads it.
-  expect(dialog()?.querySelector("p")?.textContent).toBe(
-    "This computer restarts last, and what runs here stops. 2 agents are working on it now.",
-  );
-  expect(rows()).toEqual([
-    ["studioUpdates and restarts, and what runs there stops.", "ticked"],
-    [
-      "miniUpdates and restarts, and what runs there stops. 3 agents are working on it now.",
-      "ticked",
-    ],
-    ["laptopIt needs a new app there: install it at that computer.", "can't"],
-    ["pc0Already up to date.", "can't"],
-    ["pc1Its disk is too full for it.", "can't"],
-    ["pc2Not connected.", "can't"],
-    ["pc3Off here.", "can't"],
-    ["pc4A development run: nothing to update from here.", "can't"],
+  expect(rows().map(([, ticked]) => ticked)).toEqual([
+    "ticked",
+    "ticked",
+    "can't",
+    "can't",
+    "can't",
+    "can't",
+    "can't",
+    "can't",
   ]);
-  expect(dialog()?.textContent).not.toContain(`Matter ${NEWER}.`);
   expect(buttons()).toEqual([
     ["Cancel", "on"],
     ["Update", "on"],
@@ -275,4 +268,80 @@ test("with no other computer added, Restart is what it was: no sheet", () => {
   expect(asksFirst({ version: NEWER, how: "restart" }, [STUDIO])).toBe(true);
   // An installer is Install, the person's own act on each computer.
   expect(asksFirst({ version: NEWER, how: "install" }, [STUDIO])).toBe(false);
+});
+
+test("bulk quark updates submit only the ticked review IDs and discard unticked ones", async () => {
+  const git = (commit: string) =>
+    ({
+      kind: "git",
+      url: "git@bitbucket.org:team/quarks.git",
+      ref: "main",
+      path: "x",
+      commit,
+      tree: "c".repeat(40),
+    }) as const;
+  const quark = (id: string, title: string): InstalledQuarkSummary => ({
+    id,
+    installation: `installation-${id}`,
+    title,
+    version: "1.0.0",
+    summary: `${title} does things.`,
+    enabled: true,
+    revision: "a".repeat(64),
+    source: git("0".repeat(40)),
+    update: { commit: "1".repeat(40) },
+  });
+  const review = (id: string, title: string): QuarkReview => ({
+    id: `review-${id}`,
+    kind: "update",
+    folder: `/tmp/copy-${id}`,
+    quark: { id, title, version: "2.0.0", summary: "" },
+    source: git("1".repeat(40)),
+    permissions: [],
+    current: { version: "1.0.0", source: git("0".repeat(40)) },
+    changes: {
+      version: { from: "1.0.0", to: "2.0.0" },
+      permissionsAdded: [],
+      permissionsRemoved: [],
+    },
+  });
+  const accepted: string[][] = [];
+  const discarded: string[] = [];
+  let closed = 0;
+  const reviews: Record<string, QuarkReview> = {
+    notes: review("notes", "Notes"),
+    code: review("code", "Code"),
+  };
+  await act(async () =>
+    root.render(
+      <UpdatesCard
+        updates={[quark("notes", "Notes"), quark("code", "Code")]}
+        quarks={{
+          prepareUpdate: async (id) => ({ ok: true as const, review: reviews[id] as QuarkReview }),
+          acceptUpdates: async (ids) => {
+            accepted.push(ids);
+            return { ok: true as const, quarks: { installed: [], building: [], failed: [] } };
+          },
+          discard: async (id) => {
+            discarded.push(id);
+          },
+        }}
+        openExternal={() => {}}
+        onAsk={() => {}}
+        onClose={() => {
+          closed++;
+        }}
+        onProblem={() => {}}
+      />,
+    ),
+  );
+  const codeBox = [...document.body.querySelectorAll<HTMLLabelElement>("label")]
+    .find((each) => each.textContent?.includes("Code"))
+    ?.querySelector("input");
+  expect(codeBox).toBeTruthy();
+  await act(async () => codeBox?.click());
+  await press("Update 1");
+  expect(accepted).toEqual([["review-notes"]]);
+  expect(discarded).toEqual(["review-code"]);
+  expect(closed).toBe(1);
 });

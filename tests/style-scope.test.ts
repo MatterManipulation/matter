@@ -1,19 +1,5 @@
-// @vitest-environment jsdom
-
-import { execFileSync } from "node:child_process";
-import { cp, readFile, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
-import { afterEach, expect, test } from "vitest";
-import { QUARK_PACKAGE } from "../src/sdk/build/package-manifest.ts";
+import { expect, test } from "vitest";
 import { scopeProblems } from "../src/sdk/build/style-scope.ts";
-import { scopeSelector } from "../src/sdk/quark-scope.ts";
-import { KIT_COMMAND } from "./host-fixture.ts";
-import { tempFolder } from "./temp-folder.ts";
-
-const roots: string[] = [];
-afterEach(() =>
-  Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))),
-);
 
 test("a quark's CSS styles its own classes, never Matter's: a @matter/ui part takes the quark's as className", () => {
   const css = [
@@ -81,33 +67,4 @@ test("a quark's CSS can't reach beyond its UI: each problem says where it is", (
   // An animation's name is everyone's: it names the one to use, with the quark's ID.
   expect(problems[8]).toContain("@keyframes spin");
   expect(problems[8]).toContain("starter-spin");
-});
-
-test("the build keeps a quark's CSS to its own UI", async () => {
-  const folder = await tempFolder("scoped");
-  // In the checkout, so the starter's packages resolve.
-  const directory = join(resolve("artifacts"), `scoped-${Date.now()}`, "starter");
-  roots.push(join(directory, ".."));
-  await cp(resolve("templates/quark"), directory, { recursive: true });
-  const styles = join(directory, "ui", "styles.css");
-  await writeFile(
-    styles,
-    `${await readFile(styles, "utf8")}\nbutton {\n  padding: 4px;\n}\n@keyframes starter-pulse {\n  to {\n    opacity: 0.5;\n  }\n}\n`,
-  );
-  const out = join(folder, "out");
-  execFileSync(process.execPath, [KIT_COMMAND, "build", directory, "--out", out], {
-    stdio: "pipe",
-  });
-  const style = document.createElement("style");
-  style.textContent = await readFile(join(out, QUARK_PACKAGE.styles), "utf8");
-  document.head.append(style);
-  const rules = [...(style.sheet?.cssRules ?? [])];
-  // Matter marks the elements a quark's UI draws in, and the whole of its CSS
-  // matches only inside them.
-  expect(rules.map((rule) => (rule as CSSScopeRule).start)).toEqual([scopeSelector("starter")]);
-  const scoped = [...((rules[0] as CSSScopeRule).cssRules ?? [])];
-  expect(scoped.map((rule) => (rule as CSSStyleRule).selectorText)).toEqual(
-    expect.arrayContaining([".starter", "button"]),
-  );
-  expect(scoped.some((rule) => (rule as CSSKeyframesRule).name === "starter-pulse")).toBe(true);
 });

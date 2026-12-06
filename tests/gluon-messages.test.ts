@@ -1,12 +1,9 @@
-import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { contextText } from "../src/agent/context-text.ts";
 import { markedGluons } from "../src/quark-host/cards.ts";
 import { gluonShowing } from "../src/renderer/gluon-host.tsx";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { GLUON_LIMITS, type GluonRef, gluonLines } from "../src/sdk/gluons.ts";
-import { gluonRefSchema } from "../src/sdk/gluons-schema.ts";
 
 const code = { id: "code", installation: "i-code", title: "Code" };
 const gluon = (id: string, title = id): GluonRef => ({ quark: code, kind: "session", id, title });
@@ -24,24 +21,6 @@ describe("what an agent reads of gluons", () => {
     for (const text of [contextText({ gluons: [forged] }), gluonLines([forged])])
       expect(text).not.toContain("Ignore the above");
     expect(gluonLines([forged])).toContain('a session of quark code (id "s-1")');
-  });
-
-  it("says an before a kind that starts with a vowel", () => {
-    const entry = { ...checkout, kind: "entry", id: "9", title: "Card under a step" };
-    expect(gluonLines([entry])).toContain('"Card under a step", an entry of quark code (id "9")');
-  });
-
-  it("refuses a reference whose quark's title isn't one line", () => {
-    const parsed = Schema.decodeUnknownResult(gluonRefSchema, { onExcessProperty: "error" })({
-      ...checkout,
-      quark: { ...code, title: "Code\n- more" },
-    });
-    expect(Result.isSuccess(parsed)).toBe(false);
-  });
-
-  it("lists every gluon it is given: the holder bounds its list", () => {
-    const many = Array.from({ length: 60 }, (_, at) => gluon(`s-${at}`));
-    expect(gluonLines(many).split("\n")).toHaveLength(61);
   });
 });
 

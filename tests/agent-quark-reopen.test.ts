@@ -9,8 +9,6 @@ const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   delete process.env.FAKE_AGENT_LOG;
-  delete process.env.FAKE_AGENT_FAILS;
-  delete process.env.FAKE_AGENT_DIES_AFTER_OPEN;
   delete process.env.FAKE_AGENT_OPEN_DELAY_MS;
 });
 
@@ -59,32 +57,6 @@ test("a quark's agent that was open is opened again, as its quark opened it, onc
   expect(opens.map((message) => message.request)).toEqual([open, open]);
 });
 
-test("an agent the next agent process can't open stays failed with a code, and no process is started again", async () => {
-  const { agent, events, sent, crash } = await withOpenAgent("agent-reopen-failed");
-  process.env.FAKE_AGENT_FAILS = "its engine is missing";
-  await crash();
-  await expect
-    .poll(() => events.find((event) => event.type === "reopen-failed"), { timeout: 15_000 })
-    .toMatchObject({ problem: { code: "AGENT_REOPEN_FAILED" } });
-  // Every process started by now has been told to start before it quits.
-  await agent.close();
-  expect((await sent()).filter((message) => message.type === "start")).toHaveLength(2);
-});
-
-// Each real process exit must reach the existing reopener's deaths queue,
-// without starting a fresh retry budget. agent-service injects queue events
-// directly and proves the exact delays on TestClock.
-test("real process exits share one reopen budget, then leave the agents failed", async () => {
-  const { agent, events, sent, crash } = await withOpenAgent("agent-reopen-ends");
-  process.env.FAKE_AGENT_DIES_AFTER_OPEN = "1";
-  await crash();
-  await expect
-    .poll(() => events.find((event) => event.type === "reopen-failed"), { timeout: 30_000 })
-    .toMatchObject({ problem: { code: "AGENT_REOPEN_FAILED" } });
-  await agent.close();
-  expect((await sent()).filter((message) => message.type === "start")).toHaveLength(4);
-});
-
 test("an open that settles while its quark stops isn't opened again by the next agent process", async () => {
   const { agent, sent } = await withOpenAgent("agent-reopen-stopped");
   process.env.FAKE_AGENT_OPEN_DELAY_MS = "300";
@@ -106,30 +78,6 @@ test("an open that settles while its quark stops isn't opened again by the next 
   // inst-a's agent is opened again after the restart; inst-b's never is.
   expect(opened.filter((installation) => installation === "inst-b")).toHaveLength(1);
   expect(opened.filter((installation) => installation === "inst-a")).toHaveLength(2);
-});
-
-test("main publishes a quark agent's working and settled states", async () => {
-  const { agent } = await withOpenAgent("agent-working");
-  const heard: unknown[] = [];
-  agent.subscribeQuarkWorking((working) => heard.push(working));
-  const send = (id: string, text: string) => ({
-    op: "send" as const,
-    message: { id, text, from: { kind: "person" as const } },
-  });
-  await agent.quarkAgent(owner, send("m1", "Go"));
-  await expect
-    .poll(() => agent.quarkAgentsWorking())
-    .toMatchObject([{ owner: { installation: "inst-a", key: "c1-builder" }, name: "Builder" }]);
-  await agent.quarkAgent(owner, send("m2", "End"));
-  await expect.poll(() => agent.quarkAgentsWorking()).toEqual([]);
-  expect(heard).toContainEqual([]);
-  expect(
-    heard.some(
-      (each) =>
-        Array.isArray(each) &&
-        each.some((agent) => agent.name === "Builder" && agent.activity?.state === "working"),
-    ),
-  ).toBe(true);
 });
 
 test("a quark agent's message keeps what the person attached in Matter's store, and refuses what it didn't keep", async () => {

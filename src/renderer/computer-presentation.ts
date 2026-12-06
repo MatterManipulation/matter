@@ -26,7 +26,7 @@ const offlineExplains = (standing: Standing): boolean =>
 
 /** The one act a computer's state asks for: Update (or Update this
  * computer), Pair again, Turn on, Try now, or none. */
-export type Act = "update" | "pairAgain" | "turnOn" | "tryNow" | "none";
+type Act = "update" | "pairAgain" | "turnOn" | "tryNow" | "none";
 
 /** Where the device asking stands: how it adds a computer, whether it has a
  * network, and whether it is Matter's window, which alone updates or turns a
@@ -114,7 +114,7 @@ function standingOf(record: ComputerRecord, trying: ShownTry): Standing {
  * off here; Try now where it is offered (`tryNow`); nothing where all is
  * well or a press runs. Only Matter's window (`link`) updates or turns on.
  */
-export function actOf(standing: Standing, link: boolean, tryNow: boolean): Act {
+function actOf(standing: Standing, link: boolean, tryNow: boolean): Act {
   const orTry: Act = tryNow ? "tryNow" : "none";
   switch (standing.kind) {
     case "outdated":

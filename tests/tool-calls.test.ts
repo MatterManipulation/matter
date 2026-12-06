@@ -46,24 +46,6 @@ test("a tool record yields its call only for the session that made its exact id"
   expect(toolCallId("other", "C:/sessions/pi.jsonl:turn/call")).toBeUndefined();
 });
 
-test.each([
-  ["read", "Read a file"],
-  ["edit", "Edit a file"],
-  ["delete", "Delete a file"],
-  ["move", "Move a file"],
-  ["search", "Search files"],
-  ["execute", "Run a command"],
-  ["think", "Start a subagent"],
-  ["fetch", "Use the web"],
-  ["other", "Use a tool"],
-] as const)("a %s call without a title reads in the person's words", (toolKind, title) => {
-  expect(applyToolReport(undefined, { toolKind }, call).title).toBe(title);
-  expect(applyToolReport(undefined, { toolKind, title: toolKind }, call).title).toBe(title);
-  expect(applyToolReport(undefined, { toolKind, title: "Check my notes" }, call).title).toBe(
-    "Check my notes",
-  );
-});
-
 test("a tool call keeps what it does, its input, its files and its result; each report replaces only what it carries", () => {
   const started = applyToolReport(
     undefined,

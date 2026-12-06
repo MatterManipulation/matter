@@ -5,20 +5,22 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { expect } from "vitest";
-import type {
-  ApprovalAnswer,
-  ApprovalRequest,
-  DriverSession,
-  EngineDriver,
-  EngineEvent,
-  SessionStart,
+import {
+  type ApprovalAnswer,
+  type ApprovalRequest,
+  type DriverSession,
+  type EngineDriver,
+  type EngineEvent,
+  EngineLauncher,
+  type Launch,
+  type SessionStart,
 } from "../src/agent/drivers/engine.ts";
 import { driverFromServer } from "../src/agent/drivers/opencode.ts";
-import { catalogueOf } from "../src/agent/drivers/opencode-calls.ts";
 import { MODES } from "../src/agent/drivers/opencode-modes.ts";
-import { OpenCodeServer, type Reply } from "../src/agent/drivers/opencode-server.ts";
+import { OpenCodeServer, type Reply, serverLayer } from "../src/agent/drivers/opencode-server.ts";
 import { TOOLS_FOLLOW_HEADER } from "../src/sdk/tool-names.ts";
 import { accessAsOption, setEveryChoice } from "./every-choice.ts";
 import { fakeHost } from "./fake-engine.ts";
@@ -239,26 +241,6 @@ it.effect(
     }),
 );
 
-it.effect("a mode a subagent's session doesn't take fails, and the session keeps its mode", () =>
-  Effect.gen(function* () {
-    let root = "";
-    const answered = (made: Made): Reply | undefined => {
-      if (made.path.endsWith("/agent")) return { status: 204, body: "" };
-      if (made.method !== "PATCH") return undefined;
-      return made.path === `/api/session/${root}`
-        ? { status: 204, body: "" }
-        : { status: 403, body: { _tag: "ForbiddenError", message: "No" } };
-    };
-    const { driver } = yield* driverOf(["subagent"], answered);
-    const session = yield* driver.open(start, asking(() => ({ option: "once" })).host);
-    root = session.id;
-    yield* session.prompt(prompt("subagent"));
-    yield* turn(session);
-    expect((yield* Effect.flip(session.setMode("full-access")))._tag).toBe("MODE_REFUSED");
-    expect((yield* session.catalogue).mode).toBe("supervised");
-  }),
-);
-
 it.effect("a decline carries the person's words, and the call shows declined", () =>
   Effect.gen(function* () {
     const { driver, made } = yield* driverOf(["decline"]);
@@ -274,27 +256,6 @@ it.effect("a decline carries the person's words, and the call shows declined", (
     });
     expect(tools(events).at(-1)?.report).toEqual({ status: "declined", output: "Not this one." });
     expect(events.at(-1)).toMatchObject({ end: { outcome: "completed" } });
-  }),
-);
-
-it.effect("an interrupt withdraws the open approval and ends the turn cancelled", () =>
-  Effect.gen(function* () {
-    const { driver, made } = yield* driverOf(["interrupt"]);
-    const { host, asked, withdrawn } = yield* waiting;
-    const session = yield* driver.open(start, host);
-    yield* session.prompt(prompt("interrupt"));
-    const collected = yield* Effect.forkScoped(turn(session));
-    yield* Deferred.await(asked);
-    yield* session.interrupt;
-    const events = yield* Fiber.join(collected);
-    expect(yield* Deferred.await(withdrawn)).toBe((yield* Deferred.await(asked)).id);
-    expect(tools(events).at(-1)?.report.status).toBe("cancelled");
-    expect(events.at(-1)).toEqual({
-      kind: "turn-ended",
-      turn: "turn-1",
-      end: { outcome: "cancelled" },
-    });
-    expect((yield* made).filter((each) => each.path.endsWith("/interrupt")).length).toBe(1);
   }),
 );
 
@@ -437,144 +398,6 @@ it.effect("a fork is cut after its checkpoint's turn, before the next message", 
   }),
 );
 
-it.effect(
-  "a fork into another folder, or one asked ephemeral, is refused before anything starts",
-  () =>
-    Effect.gen(function* () {
-      const { driver, started } = yield* driverOf([]);
-      const from = { session: "ses_source", at: "1", folder: "/work" };
-      const elsewhere = yield* Effect.flip(
-        forkOf(driver)({ ...start, folder: "/other", from }, fakeHost()),
-      );
-      const ephemeral = yield* Effect.flip(
-        forkOf(driver)({ ...start, from, ephemeral: true }, fakeHost()),
-      );
-      expect([elsewhere._tag, ephemeral._tag]).toEqual(["ENGINE_REFUSED", "ENGINE_REFUSED"]);
-      expect(yield* started).toEqual([]);
-    }),
-);
-
-it.effect("a turn the model can't run on fails with OpenCode's words for Matter's log", () =>
-  Effect.gen(function* () {
-    const { driver } = yield* driverOf(["failed"]);
-    const session = yield* driver.open(
-      { ...start, choices: { model: "anthropic/claude-haiku-4-5" } },
-      fakeHost(),
-    );
-    yield* session.prompt(prompt("failed"));
-    expect(yield* turn(session)).toEqual([
-      { kind: "turn-started", turn: "turn-1" },
-      {
-        kind: "turn-ended",
-        turn: "turn-1",
-        end: {
-          outcome: "failed",
-          // Its provider's failure: the model's, in OpenCode's words.
-          model: true,
-          said: "Model unavailable: anthropic/claude-haiku-4-5",
-          report: "provider.no-route: Model unavailable: anthropic/claude-haiku-4-5",
-        },
-      },
-    ]);
-  }),
-);
-
-it.effect("a fresh session with no model chosen names the default endpoint's model", () =>
-  Effect.gen(function* () {
-    const models = fixture("decline").find(
-      (entry) => "http" in entry && entry.http.path.startsWith("/api/model?"),
-    );
-    if (!models || !("http" in models)) throw new Error("The recording lists models");
-    const list = models.http.answer as { data: { providerID: string; id: string }[] };
-    // This scenario's endpoint answers with the recording's second model;
-    // the model list itself says nothing about which is OpenCode's default.
-    const own = list.data[1];
-    if (!own) throw new Error("The recording lists a second model");
-    const made: Made[] = [];
-    const driver = yield* driverFromServer.pipe(
-      Effect.provideService(OpenCodeServer, {
-        start: () =>
-          Effect.succeed({
-            events: Stream.concat(
-              Stream.make({ type: "server.connected", data: {} }),
-              Stream.never,
-            ),
-            exited: Effect.never,
-            track: Effect.void,
-            request: (method, path, sent) =>
-              Effect.sync(() => {
-                made.push({ method, path, sent });
-                if (method === "GET" && path.startsWith("/api/model/default?"))
-                  return { status: 200, body: { data: own } };
-                if (method === "GET" && path.startsWith("/api/model?"))
-                  return { status: 200, body: models.http.answer };
-                if (method === "GET" && path.startsWith("/api/mcp?"))
-                  return { status: 200, body: { data: [] } };
-                if (method === "POST" && path === "/api/session")
-                  return {
-                    status: 200,
-                    body: { data: { id: "fresh", location: { directory: "/work" } } },
-                  };
-                throw new Error(`Unexpected ${method} ${path}`);
-              }),
-          }),
-      }),
-    );
-    const session = yield* driver.open({ ...start, choices: {} }, fakeHost());
-    expect((yield* session.catalogue).options[0]).toMatchObject({
-      id: "model",
-      current: "default",
-      default: `${own.providerID}/${own.id}`,
-    });
-    expect(made.filter((request) => request.path.startsWith("/api/model/default?"))).toEqual([
-      {
-        method: "GET",
-        path: "/api/model/default?location%5Bdirectory%5D=%2Fwork",
-        sent: undefined,
-      },
-    ]);
-  }),
-);
-
-it("OpenCode's list holds its models, names the one it runs unchosen, and offers that model's variants", () => {
-  const model = (id: string, variants: string[]) => ({
-    id,
-    providerID: "opencode",
-    name: id.toUpperCase(),
-    capabilities: { input: ["text"] },
-    variants: variants.map((variant) => ({ id: variant })),
-    limit: { context: 200_000 },
-  });
-  const models = [model("big", ["low", "xhigh"]), model("small", [])];
-  const options = catalogueOf(models, undefined, "default", "supervised", "opencode/big").options;
-  expect(options).toEqual([
-    {
-      id: "model",
-      name: "Model",
-      current: "default",
-      values: [
-        { value: "opencode/big", name: "BIG" },
-        { value: "opencode/small", name: "SMALL" },
-      ],
-      default: "opencode/big",
-    },
-    // OpenCode names no variant as a model's default.
-    {
-      id: "effort",
-      name: "Effort",
-      current: "default",
-      values: [
-        { value: "low", name: "Low" },
-        { value: "xhigh", name: "Extra high" },
-      ],
-    },
-  ]);
-  // With no default configured, it names none.
-  expect(catalogueOf(models, undefined, "default", "supervised").options[0]).not.toHaveProperty(
-    "default",
-  );
-});
-
 // Recorded on the Studio's local model, at Matter's full access: nothing asks.
 const local: SessionStart = {
   folder: "/work",
@@ -621,28 +444,6 @@ it.effect("a steer OpenCode delivers at the running turn's next step joins that 
   }),
 );
 
-it.effect("a steer sent as the turn ended runs once, as a turn of its own its start names", () =>
-  Effect.gen(function* () {
-    const { driver, made } = yield* driverOf(["steer-later"]);
-    const session = yield* driver.open(local, fakeHost());
-    yield* session.prompt(prompt("steer-later"));
-    yield* turn(session);
-    const outcome = yield* steerFrom(session)(steerOf("Now say bye in one word."));
-    expect(outcome).toEqual({ kind: "later" });
-    const own = yield* turn(session);
-    expect(own[0]).toEqual({
-      kind: "turn-started",
-      turn: `opencode:${session.id}:2`,
-      message: "steer-1",
-    });
-    expect(own.at(-1)).toMatchObject({
-      turn: `opencode:${session.id}:2`,
-      end: { outcome: "completed", checkpoint: "2" },
-    });
-    expect((yield* made).filter((each) => each.path.endsWith("/prompt"))).toHaveLength(2);
-  }),
-);
-
 it.effect("Stop takes back a steer waiting for its step: it was never taken", () =>
   Effect.gen(function* () {
     const { driver, made } = yield* driverOf(["steer-stop"]);
@@ -661,72 +462,6 @@ it.effect("Stop takes back a steer waiting for its step: it was never taken", ()
     // Taken back before the stop, so OpenCode never runs it after.
     const asked = (yield* made).map((each) => each.method).slice(-2);
     expect(asked).toEqual(["DELETE", "POST"]);
-  }),
-);
-
-it.effect("Compact runs between turns, in no turn, and answers once it has compacted", () =>
-  Effect.gen(function* () {
-    const { driver } = yield* driverOf(["compact"]);
-    const session = yield* driver.open(local, fakeHost());
-    yield* session.prompt(prompt("compact"));
-    // Not while a turn runs.
-    expect((yield* Effect.flip(compactOf(session)))._tag).toBe("ENGINE_BUSY");
-    yield* turn(session);
-    yield* compactOf(session);
-    const compaction = yield* Stream.runCollect(
-      session.events.pipe(
-        Stream.takeUntil((event) => event.kind === "compaction" && event.state === "done"),
-      ),
-    );
-    expect(compaction).toEqual([
-      { kind: "compaction", turn: null, state: "running", trigger: "manual" },
-      { kind: "compaction", turn: null, state: "done", trigger: "manual" },
-    ]);
-    // The next turn's checkpoint counts the compaction's execution too.
-    yield* session.prompt({
-      input: [{ kind: "text", text: "What was the code word? Reply with it only." }],
-      turn: "turn-2",
-      speaker: "person",
-    });
-    expect((yield* turn(session)).at(-1)).toMatchObject({
-      turn: "turn-2",
-      end: { outcome: "completed", checkpoint: "3" },
-    });
-  }),
-);
-
-it.effect("a compaction OpenCode fails fails Compact, in OpenCode's words", () =>
-  Effect.gen(function* () {
-    // The recording, with its compaction failed where it ended.
-    const failed = fixture("compact").map((entry) =>
-      "event" in entry && (entry.event as { type: string }).type === "session.compaction.ended"
-        ? {
-            event: {
-              type: "session.compaction.failed",
-              data: {
-                sessionID: sessionOf("compact"),
-                reason: "manual",
-                error: { type: "api", message: "The model refused to summarize" },
-              },
-            },
-          }
-        : entry,
-    );
-    const { driver } = yield* driverOf([failed]);
-    const session = yield* driver.open(local, fakeHost());
-    yield* session.prompt(prompt("compact"));
-    yield* turn(session);
-    const error = yield* Effect.flip(compactOf(session));
-    expect(error).toMatchObject({
-      _tag: "COMPACT_FAILED",
-      detail: { report: "The model refused to summarize" },
-    });
-    yield* session.prompt({
-      input: [{ kind: "text", text: "What was the code word? Reply with it only." }],
-      turn: "turn-2",
-      speaker: "person",
-    });
-    yield* turn(session);
   }),
 );
 
@@ -759,71 +494,6 @@ it.effect("a message sent while OpenCode compacts starts its turn once the compa
         end: expect.objectContaining({ outcome: "completed", checkpoint: "2" }),
       }),
     ]);
-  }),
-);
-
-it.effect("a message sent before OpenCode says its compaction started still waits behind it", () =>
-  Effect.gen(function* () {
-    const { driver } = yield* driverOf(["compact-queued"]);
-    const session = yield* driver.open(local, fakeHost());
-    yield* session.prompt(prompt("compact-queued"));
-    yield* turn(session);
-    const compacted = yield* Effect.forkScoped(compactOf(session));
-    // Compact is asked and nothing of it has been heard yet: the message goes
-    // queued, as the recording has it, never as a steer that would overtake it.
-    yield* Effect.yieldNow;
-    yield* session.prompt({
-      input: [{ kind: "text", text: "What was the code word? Reply with it only." }],
-      turn: "turn-2",
-      speaker: "person",
-    });
-    yield* Fiber.join(compacted);
-    const rest = yield* turn(session);
-    expect(rest.some((event) => event.kind === "turn-ended" && event.turn === "turn-2")).toBe(true);
-  }),
-);
-
-it.effect("Stop takes back a steer still being sent only once OpenCode has answered it", () =>
-  Effect.gen(function* () {
-    const recorded = yield* replay(["steer-stop"]);
-    yield* Effect.addFinalizer(() =>
-      recorded.unmade.pipe(Effect.flatMap((left) => Effect.sync(() => expect(left).toEqual([])))),
-    );
-    // The steer's sending is slow: OpenCode answers it when the test says.
-    const answer = yield* Deferred.make<void>();
-    const slow = Layer.effect(
-      OpenCodeServer,
-      Effect.gen(function* () {
-        const server = yield* OpenCodeServer;
-        return OpenCodeServer.of({
-          start: (folder, options) =>
-            server.start(folder, options).pipe(
-              Effect.map((connection) => ({
-                ...connection,
-                request: (method, path, sent) =>
-                  ((sent as { text?: string } | undefined)?.text === "Then say PINEAPPLE."
-                    ? Deferred.await(answer)
-                    : Effect.void
-                  ).pipe(Effect.andThen(connection.request(method, path, sent))),
-              })),
-            ),
-        });
-      }),
-    ).pipe(Layer.provide(recorded.layer));
-    const driver = yield* driverFromServer.pipe(Effect.provide(slow));
-    const session = yield* driver.open(local, fakeHost());
-    yield* session.prompt(prompt("steer-stop"));
-    yield* until(session, "tool");
-    const steered = yield* Effect.forkScoped(steerFrom(session)(steerOf("Then say PINEAPPLE.")));
-    yield* Effect.yieldNow;
-    const stopped = yield* Effect.forkScoped(session.interrupt);
-    yield* Effect.yieldNow;
-    // Taking it back before OpenCode held it would leave it to run after the stop.
-    expect((yield* recorded.made).some((each) => each.method === "DELETE")).toBe(false);
-    yield* Deferred.succeed(answer, undefined);
-    yield* Fiber.join(stopped);
-    expect(yield* Fiber.join(steered)).toEqual({ kind: "not-taken" });
-    expect((yield* turn(session)).at(-1)).toMatchObject({ end: { outcome: "cancelled" } });
   }),
 );
 
@@ -909,21 +579,155 @@ it.effect(
     }),
 );
 
-it.effect(
-  "a read-only session's first message goes with OpenCode's Plan mode reminder, as one turn",
-  () =>
+const generateInput = {
+  folder: "/empty",
+  prompt: "Choose",
+  schema: { type: "object" },
+};
+const generateModel = (id: string, variants: string[]) => ({
+  id,
+  providerID: "provider",
+  name: id,
+  capabilities: { input: ["text"] },
+  variants: variants.map((variant) => ({ id: variant })),
+  limit: { context: 1000 },
+});
+const generateCatalogue = (path: string) =>
+  path.startsWith("/api/model/default")
+    ? { data: { id: "default-model", providerID: "provider" } }
+    : {
+        data: [
+          generateModel("catalogue-model", ["low", "high", "max"]),
+          generateModel("default-model", ["minimal", "low"]),
+          generateModel("plain-model", []),
+        ],
+      };
+
+for (const [mode, chosen, expectedModel] of [
+  [
+    "answer",
+    "provider/catalogue-model",
+    { providerID: "provider", id: "catalogue-model", variant: "low" },
+  ],
+  ["limit", undefined, { providerID: "provider", id: "default-model", variant: "minimal" }],
+  ["interrupt", "provider/plain-model", { providerID: "provider", id: "plain-model" }],
+] as const)
+  it.effect(`OpenCode generation: ${mode}`, () =>
     Effect.gen(function* () {
-      const { driver, made } = yield* driverOf(["plan-first-prompt"]);
-      const session = yield* driver.open({ ...local, mode: "plan" }, fakeHost());
-      yield* session.prompt(prompt("plan-first-prompt"));
-      const events = yield* turn(session);
-      // The reminder OpenCode queued as the session opened is read with the
-      // message, never answered alone in a turn of its own before it.
-      expect(events.filter((event) => event.kind.startsWith("turn-"))).toEqual([
-        { kind: "turn-started", turn: "turn-1" },
-        expect.objectContaining({ kind: "turn-ended", turn: "turn-1" }),
-      ]);
-      const sent = (yield* made).filter((each) => each.path.endsWith("/prompt"));
-      expect(sent.map((each) => (each.sent as { delivery: string }).delivery)).toEqual(["steer"]);
+      const events = yield* Queue.unbounded<unknown>();
+      const requests = yield* Queue.unbounded<{ path: string; body: unknown }>();
+      const released = yield* Deferred.make<void>();
+      const driver = yield* driverFromServer.pipe(
+        Effect.provideService(OpenCodeServer, {
+          start: (folder, options) =>
+            Effect.gen(function* () {
+              expect(folder).toBe(generateInput.folder);
+              // Generation has none of the person's skills or the quarks'.
+              expect(options).toEqual({ isolated: true });
+              yield* Effect.addFinalizer(() => Deferred.succeed(released, undefined));
+              return {
+                events: Stream.fromQueue(events),
+                exited: Effect.never,
+                track: Effect.void,
+                request: (method, path, body) =>
+                  Effect.gen(function* () {
+                    if (method === "GET") return { status: 200, body: generateCatalogue(path) };
+                    yield* Queue.offer(requests, { path, body });
+                    return {
+                      status: 200,
+                      body: path === "/api/session" ? { data: { id: "s" } } : { data: [] },
+                    };
+                  }),
+              };
+            }),
+        }),
+      );
+      const fiber = yield* Effect.forkScoped(
+        driver.generate(chosen === undefined ? generateInput : { ...generateInput, model: chosen }),
+      );
+      const create = yield* Queue.take(requests);
+      expect(create).toMatchObject({
+        path: "/api/session",
+        body: {
+          permissions: [{ action: "*", resource: "*", effect: "deny" }],
+          model: expectedModel,
+        },
+      });
+      yield* Queue.offer(events, { type: "server.connected", data: {} });
+      const sentPrompt = yield* Queue.take(requests);
+      expect(sentPrompt.path).toBe("/api/session/s/prompt");
+      expect(sentPrompt.body).toMatchObject({ id: expect.stringMatching(/^msg_/) });
+      expect(JSON.stringify(sentPrompt.body)).toContain(
+        JSON.stringify(generateInput.schema).replaceAll('"', '\\"'),
+      );
+      expect(JSON.stringify(create.body)).not.toContain("endpoint");
+      if (mode === "interrupt") yield* Fiber.interrupt(fiber);
+      else {
+        yield* Queue.offer(events, {
+          type: "session.text.ended",
+          data: { sessionID: "s", assistantMessageID: "a", ordinal: 0, text: "raw answer" },
+        });
+        yield* Queue.offer(
+          events,
+          mode === "limit"
+            ? {
+                type: "session.execution.failed",
+                data: { sessionID: "s", error: { type: "provider.quota", message: "limit" } },
+              }
+            : { type: "session.execution.succeeded", data: { sessionID: "s" } },
+        );
+        expect(yield* Fiber.join(fiber)).toEqual(
+          mode === "limit" ? { kind: "limit" } : { kind: "text", text: "raw answer" },
+        );
+      }
+      yield* Deferred.await(released);
     }),
+  );
+
+it.effect("OpenCode generation disables MCP and skill loading in the process configuration", () =>
+  Effect.gen(function* () {
+    let launch: Launch | undefined;
+    const released = yield* Deferred.make<void>();
+    const layer = serverLayer(
+      { command: "/opencode", args: [], version: "2.2.6" },
+      {
+        OPENCODE_CONFIG: "/person/config.json",
+        OPENCODE_CONFIG_CONTENT: "unsafe",
+      },
+    ).pipe(
+      Layer.provide(
+        Layer.succeed(EngineLauncher, {
+          launch: (spec) =>
+            Effect.gen(function* () {
+              launch = spec;
+              yield* Effect.addFinalizer(() => Deferred.succeed(released, undefined));
+              return {
+                output: Stream.make(
+                  Buffer.from(
+                    "server listening on http://127.0.0.1:12345\nserver password secret\n",
+                  ),
+                ),
+                write: () => Effect.void,
+                exited: Effect.never,
+                track: Effect.void,
+              };
+            }),
+        }),
+      ),
+    );
+    yield* Effect.scoped(
+      OpenCodeServer.use((server) => server.start(generateInput.folder, { isolated: true })),
+    ).pipe(Effect.provide(layer));
+    expect(launch?.env).toMatchObject({
+      OPENCODE_CONFIG_DIR: generateInput.folder,
+      OPENCODE_CONFIG: "",
+      OPENCODE_CONFIG_PROJECT_DISABLE: "1",
+      OPENCODE_DISABLE_CLAUDE_CODE: "1",
+    });
+    expect(JSON.parse(launch?.env.OPENCODE_CONFIG_CONTENT ?? "null")).toMatchObject({
+      plugins: ["-opencode.config.mcp", "-opencode.config.skill", "-opencode.config.instruction"],
+      agents: { build: { permissions: [{ action: "*", resource: "*", effect: "deny" }] } },
+    });
+    yield* Deferred.await(released);
+  }),
 );

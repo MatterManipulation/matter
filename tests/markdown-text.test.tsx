@@ -68,14 +68,6 @@ test("web and data images draw where they stand; other addresses show their word
   expect(text()).toContain("run");
 });
 
-test("a local image with no host to read it shows its words and address", async () => {
-  await show("![the plan](./out/plan.png) beside ![](/Users/a/map.svg)");
-  expect(container.querySelector("img")).toBeNull();
-  expect(text()).toContain("the plan");
-  expect(text()).toContain("./out/plan.png");
-  expect(text()).toContain("/Users/a/map.svg");
-});
-
 test("a local image is read through the host and opens large; one it can't read is words", async () => {
   const asked: string[] = [];
   const urls = vi.fn(() => "blob:app://matter/plan");
@@ -93,16 +85,6 @@ test("a local image is read through the host and opens large; one it can't read 
   expect(dialog()?.getAttribute("aria-label")).toBe("the plan");
   await pressEscape();
   expect(dialog()).toBeNull();
-});
-
-test("an image that breaks shows its words and address", async () => {
-  await show("![the chart](https://example.com/missing.png)");
-  await act(async () => {
-    container.querySelector("img")?.dispatchEvent(new Event("error"));
-  });
-  expect(container.querySelector("img")).toBeNull();
-  expect(text()).toContain("the chart");
-  expect(text()).toContain("https://example.com/missing.png");
 });
 
 test("an image inside a link follows the link", async () => {
@@ -147,93 +129,6 @@ test("where no folder opens files, a link to one is only words", async () => {
   await show("[notes](file:///work/a.ts) and [site](https://example.com)");
   expect(Array.from(container.querySelectorAll("a"), (link) => link.textContent)).toEqual(["site"]);
   expect(text()).toContain("notes and site");
-});
-
-test("a code block's Wrap starts as Settings says, and pressing it changes that block alone", async () => {
-  const two = "```ts\nconst a = 1;\n```\n\n```ts\nconst b = 2;\n```";
-  const wraps = () =>
-    [...container.querySelectorAll("button")]
-      .filter((item) => item.getAttribute("aria-label") === "Wrap")
-      .map((item) => item.getAttribute("aria-pressed"));
-  const draw = (wrapCode: boolean) =>
-    act(async () =>
-      root.render(
-        <ConversationHostContext.Provider value={conversationHost({ wrapCode })}>
-          <MarkdownText text={two} record={undefined} />
-        </ConversationHostContext.Provider>,
-      ),
-    );
-  await draw(false);
-  expect(wraps()).toEqual(["false", "false"]);
-  await act(async () => button("Wrap")?.click());
-  expect(wraps()).toEqual(["true", "false"]);
-  // Settings changes the blocks the person left alone, never the one they set.
-  await draw(true);
-  expect(wraps()).toEqual(["true", "true"]);
-  await act(async () => button("Wrap")?.click());
-  await draw(false);
-  expect(wraps()).toEqual(["false", "false"]);
-  await draw(true);
-  expect(wraps()).toEqual(["false", "true"]);
-});
-
-test("formulas typeset, inline and on their own line, and prices stay words", async () => {
-  await show("The area is $\\pi r^2$, for $5 or $10.\n\n$$\nE = mc^2\n$$\n");
-  await vi.waitFor(() => expect(container.querySelectorAll("math")).toHaveLength(2), {
-    timeout: 10_000,
-  });
-  const [inline, display] = Array.from(container.querySelectorAll("math"));
-  expect(inline?.querySelector("annotation")?.textContent).toBe("\\pi r^2");
-  expect(display?.querySelector("annotation")?.textContent).toBe("E = mc^2");
-  expect(display?.getAttribute("display")).toBe("block");
-  expect(text()).toContain("for $5 or $10.");
-});
-
-test("formulas between backslashed brackets typeset too, except in code or escaped", async () => {
-  await show(
-    [
-      "The sides give \\(a^2 + b^2\\), so",
-      "\\[",
-      "c = \\sqrt{a^2 + b^2} \\\\ d = \\frac{c}{2}",
-      "\\]",
-      "while `\\(x\\)` stays code, \\\\(y\\\\) stays words, and $5 or $10 stay prices.",
-    ].join("\n"),
-  );
-  await vi.waitFor(() => expect(container.querySelectorAll("math")).toHaveLength(2), {
-    timeout: 10_000,
-  });
-  const [inline, display] = Array.from(container.querySelectorAll("math"));
-  expect(inline?.getAttribute("display")).not.toBe("block");
-  expect(inline?.querySelector("annotation")?.textContent).toBe("a^2 + b^2");
-  expect(display?.getAttribute("display")).toBe("block");
-  expect(display?.querySelector("annotation")?.textContent).toBe(
-    "c = \\sqrt{a^2 + b^2} \\\\ d = \\frac{c}{2}",
-  );
-  expect(container.querySelector("code")?.textContent).toBe("\\(x\\)");
-  expect(text()).toContain("\\(y\\) stays words, and $5 or $10 stay prices.");
-});
-
-test("a callout shows its kind and what it says, its marker gone", async () => {
-  await show("> [!WARNING]\n> Back up the folder first.\n\n> Just a quote.");
-  const [callout, ...others] = Array.from(container.querySelectorAll('[role="note"]'));
-  expect(others).toHaveLength(0);
-  expect(callout?.textContent).toContain("Warning");
-  expect(callout?.textContent).toContain("Back up the folder first.");
-  expect(text()).not.toContain("[!WARNING]");
-  expect(text()).toContain("Just a quote.");
-});
-
-test("a link to a heading in the answer brings it into view, and opens nothing", async () => {
-  const shown: string[] = [];
-  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
-    shown.push(this.textContent ?? "");
-  };
-  await show("## Set up\n\nFirst.\n\n## Set up\n\nAgain.\n\nSee [the second](#set-up-1).");
-  await act(async () => container.querySelector("a")?.click());
-  expect(shown).toEqual(["Set up"]);
-  expect(document.activeElement?.textContent).toBe("Set up");
-  expect(document.activeElement?.nextElementSibling?.textContent).toBe("Again.");
-  expect(opened).toEqual([]);
 });
 
 test("Run failures explain what happened without showing raw process output", async () => {

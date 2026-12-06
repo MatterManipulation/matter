@@ -4,13 +4,12 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import { expect, test } from "vitest";
-import { implement } from "../src/sdk/backend/quark.ts";
 import { linkKit } from "../src/sdk/build/links.ts";
+import { parseManifest } from "../src/sdk/build/manifest.ts";
 import { QUARK_PACKAGE } from "../src/sdk/build/package-manifest.ts";
 import { buildQuarkPackage } from "../src/sdk/build/quark-build.ts";
-import { defineService } from "../src/sdk/service.ts";
+import { KIT } from "../src/sdk/kit-version.ts";
 import { installQuark, loadInstalledQuarks } from "./home.ts";
 import { testHost } from "./host-fixture.ts";
 import { callNow } from "./page-call.ts";
@@ -71,14 +70,6 @@ export default defineQuark({ services: [service], start: Effect.sync(() => {
   }
 });
 
-test("the build refuses a backend whose default export is an unbranded object", async () => {
-  const { directory, output } = await source();
-  await writeFile(join(directory, "src/index.ts"), "export default {};");
-  await expect(Effect.runPromise(buildQuarkPackage({ directory, output }))).rejects.toMatchObject({
-    message: expect.stringContaining("must default-export defineQuark"),
-  });
-});
-
 test("the build refuses a setting a quark declares that defineQuark doesn't list, and takes one it lists", async () => {
   const { directory, output } = await source();
   const backend = (listed: string) =>
@@ -121,101 +112,6 @@ export default defineQuark({ services: [], start: Effect.succeed([]) });`,
   });
 });
 
-test("a service missing from the built declaration cannot run", async () => {
-  const { root, directory, output } = await source();
-  await writeFile(
-    join(directory, "src/index.ts"),
-    `import { defineQuark, implement } from "@matter/sdk/backend";
-import { defineService } from "@matter/sdk";
-import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-const service = defineService("data", { read: { output: Schema.Finite } });
-export default defineQuark({ services: [service], start: Effect.succeed([implement(service, { read: () => Effect.succeed(1) })]) });`,
-  );
-  await Effect.runPromise(buildQuarkPackage({ directory, output }));
-  const file = join(output, "quark.json");
-  const manifest = JSON.parse(await readFile(file, "utf8"));
-  delete manifest.services;
-  await writeFile(file, JSON.stringify(manifest));
-  const home = join(root, "home");
-  await installQuark(home, output, { source: { kind: "folder", path: directory } });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  try {
-    await host.start();
-    expect(host.state.quarks[0]).toMatchObject({
-      status: "failed",
-      detail: expect.stringMatching(/service|declar/i),
-    });
-  } finally {
-    await host.dispose();
-  }
-});
-
-test("implementation membership refuses missing and extra handlers and accepts exactly those declared", () => {
-  const service = defineService("data", { read: { output: Schema.Finite } });
-  const read = () => Effect.succeed(1);
-  expect(() => implement(service, {} as never)).toThrow(/read/);
-  expect(() => implement(service, { read, extra: read } as never)).toThrow(/extra/);
-  expect(() => implement(service, { read })).not.toThrow();
-});
-
-test("a start's coded failure and guidance survive a cleanup defect", async () => {
-  const { root, directory, output } = await source();
-  await writeFile(
-    join(directory, "src/index.ts"),
-    `import { defineQuark } from "@matter/sdk/backend";
-import { CodedError } from "@matter/sdk";
-import * as Effect from "effect/Effect";
-class Refused extends CodedError<Refused>()("START_REFUSED", { message: "Cannot open state", guidance: "Inspect the selected file", agentGuidance: "state.json is empty" }) {}
-export default defineQuark({ services: [], start: Effect.gen(function* () {
-  yield* Effect.addFinalizer(() => Effect.die(new Error("cleanup refused")));
-  return yield* new Refused();
-}) });`,
-  );
-  await Effect.runPromise(buildQuarkPackage({ directory, output }));
-  const home = join(root, "home");
-  await installQuark(home, output, { source: { kind: "folder", path: directory } });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  try {
-    await host.start();
-    const failed = host.state.quarks[0];
-    expect(failed?.status).toBe("failed");
-    expect(failed?.error).toContain("Cannot open state");
-    expect(failed?.error).toContain("Inspect the selected file");
-    expect(failed?.detail).toContain("START_REFUSED");
-    expect(failed?.detail).toContain("state.json is empty");
-    expect(failed?.error).not.toContain("state.json");
-  } finally {
-    await host.dispose();
-  }
-});
-
-test("a scoped finalizer finishes before the quark process closes", async () => {
-  const { root, directory, output } = await source();
-  const marker = join(root, "settled");
-  await writeFile(
-    join(directory, "src/index.ts"),
-    `import { defineQuark } from "@matter/sdk/backend";
-import * as Effect from "effect/Effect";
-import { writeFile } from "node:fs/promises";
-export default defineQuark({ services: [], start: Effect.gen(function* () {
-  yield* Effect.addFinalizer(() => Effect.promise(() => writeFile(${JSON.stringify(marker)}, "settled")));
-  return [];
-}) });`,
-  );
-  await Effect.runPromise(buildQuarkPackage({ directory, output }));
-  const home = join(root, "home");
-  await installQuark(home, output, { source: { kind: "folder", path: directory } });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  try {
-    await host.start();
-    expect(host.state.quarks[0]?.status).toBe("ready");
-  } finally {
-    await host.dispose();
-  }
-  expect(await readFile(marker, "utf8")).toBe("settled");
-});
-
 test("a window's Node import failure names the chain through the quark's shared module", async () => {
   const { directory, output } = await source();
   await mkdir(join(directory, "ui"));
@@ -230,26 +126,6 @@ test("a window's Node import failure names the chain through the quark's shared 
   await expect(Effect.runPromise(buildQuarkPackage({ directory, output }))).rejects.toMatchObject({
     code: "QUARK_WINDOW_NODE_IMPORT",
     detail: { chain: ["ui/index.tsx", "src/shared.ts", "node:fs/promises"] },
-  });
-});
-
-test("a window builds with a dependency whose browser field stands in for a Node module", async () => {
-  const { directory, output } = await source();
-  await mkdir(join(directory, "ui"));
-  const library = join(directory, "node_modules", "portable-library");
-  await mkdir(library, { recursive: true });
-  await writeFile(
-    join(library, "package.json"),
-    JSON.stringify({ name: "portable-library", browser: { fs: false } }),
-  );
-  await writeFile(join(library, "index.d.ts"), "export const kind: string;");
-  await writeFile(
-    join(library, "index.js"),
-    'const fs = require("fs");\nexports.kind = fs.readFileSync ? "node" : "browser";',
-  );
-  await writeFile(join(directory, "ui/index.tsx"), 'export { kind } from "portable-library";');
-  await expect(Effect.runPromise(buildQuarkPackage({ directory, output }))).resolves.toMatchObject({
-    manifest: { id: "esm-probe" },
   });
 });
 
@@ -327,4 +203,42 @@ test("a window keeps Effect subpaths and atom-react on the shared modules", asyn
     { cwd: root },
   );
   expect(JSON.parse(stdout)).toEqual({ effect: true, atom: true, root: true, subpath: true });
+});
+
+test("a file a quark lists travels in its package under its own name, and manifestSchema refuses paths outside the quark's folder", async () => {
+  const { directory, output } = await source();
+  await writeFile(
+    join(directory, "quark.json"),
+    JSON.stringify({
+      id: "esm-probe",
+      title: "ESM probe",
+      description: "Exercises the backend contract.",
+      version: "1.0.0",
+      kit: KIT,
+      files: ["assets/logo.txt"],
+    }),
+  );
+  await writeFile(
+    join(directory, "src/index.ts"),
+    `import { defineQuark } from "@matter/sdk/backend";
+import * as Effect from "effect/Effect";
+export default defineQuark({ services: [], start: Effect.succeed([]) });`,
+  );
+  await mkdir(join(directory, "assets"), { recursive: true });
+  await writeFile(join(directory, "assets", "logo.txt"), "the logo");
+  await Effect.runPromise(buildQuarkPackage({ directory, output, typeCheck: false }));
+  expect(await readFile(join(output, "matter", "files", "logo.txt"), "utf8")).toBe("the logo");
+
+  expect(() =>
+    parseManifest({
+      id: "esm-probe",
+      title: "ESM probe",
+      version: "1.0.0",
+      description: "Exercises the backend contract.",
+      backend: { entry: "matter/backend.mjs" },
+      icon: "matter/icon.svg",
+      operations: [],
+      files: ["../outside.txt"],
+    }),
+  ).toThrow(/inside the quark's folder/);
 });

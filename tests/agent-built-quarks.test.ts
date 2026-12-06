@@ -7,6 +7,8 @@ import { Permissions } from "../src/home/permissions.ts";
 import { identityOf } from "../src/quark-host/identity.ts";
 import { reachNew } from "../src/quark-host/matter-tools/installs.ts";
 import { fillKit } from "../src/sdk/build/fill-kit.ts";
+import { linkKit } from "../src/sdk/build/links.ts";
+import { buildQuarkPackage } from "../src/sdk/build/quark-build.ts";
 import type {
   ConfirmationInput,
   ConfirmationOutcome,
@@ -243,7 +245,7 @@ const editCheck = (folder: string, note: string) =>
 
 describe("an agent builds a quark", () => {
   test("a folder that takes longer to build than a call may run answers with a task, then what it installed", async () => {
-    const w = await workbench(1);
+    const w = await workbench(1, { keptBuilds: true });
     const folder = await watcher(w.home, "slow-watch");
     expect(await w.settle("matter_quark_install_folder", { folder })).toMatchObject({
       id: "slow-watch",
@@ -429,17 +431,8 @@ describe("an agent builds a quark", () => {
       return answer as { message: string; report?: string };
     };
 
-    const derived = await watcher(w.home, "derived");
-    const manifest = JSON.parse(await readFile(join(derived, "quark.json"), "utf8"));
-    await writeFile(join(derived, "quark.json"), JSON.stringify({ ...manifest, renderer: "x" }));
-    await refuse(derived, "QUARK_MANIFEST_INVALID");
-
-    const broken = await watcher(w.home, "broken");
-    await writeFile(join(broken, "src/check.ts"), "export const check = (;\n");
-    expect((await refuse(broken, "QUARK_BUILD_FAILED")).report).toContain("check.ts");
-
-    // Code that parses but doesn't type-check is refused too, at its file and
-    // line, also in a folder with no tsconfig.json of its own.
+    // Code that parses but doesn't type-check is refused at its file and line,
+    // also in a folder with no tsconfig.json of its own.
     const mistyped = await watcher(w.home, "mistyped");
     await rm(join(mistyped, "tsconfig.json"));
     await writeFile(
@@ -449,21 +442,6 @@ describe("an agent builds a quark", () => {
     expect((await refuse(mistyped, "QUARK_BUILD_FAILED")).report).toMatch(
       /src\/\w+\.ts\(\d+,\d+\): error TS\d+/,
     );
-
-    // Every problem at once: its fields and the parts its files make.
-    const many = await watcher(w.home, "many");
-    const written = JSON.parse(await readFile(join(many, "quark.json"), "utf8"));
-    await writeFile(
-      join(many, "quark.json"),
-      JSON.stringify({ ...written, id: "window", notes: "x" }),
-    );
-    await rm(join(many, "ui"), { recursive: true });
-    const problems = (await refuse(many, "QUARK_MANIFEST_INVALID")).report;
-    for (const named of ['"window"', "notes", "ui/index.tsx"]) expect(problems).toContain(named);
-    expect(await refuse(join(w.home, "workshop", "nowhere"), "NO_SUCH_FOLDER")).toMatchObject({
-      report: expect.stringContaining(join(w.home, "workshop", "nowhere")),
-      guidance: expect.stringContaining("absolute path"),
-    });
 
     const taken = await watcher(w.home, "other");
     expect(await refuse(taken, "QUARK_ID_TAKEN")).toMatchObject({
@@ -518,7 +496,7 @@ describe("an agent builds a quark", () => {
   });
 
   test("an agent removes a quark only once the person confirms, and its data stays", async () => {
-    const w = await workbench();
+    const w = await workbench(undefined, { keptBuilds: true });
     const folder = await watcher(w.home, "attempt");
     expect(await w.call("matter_quark_install_folder", { folder })).toMatchObject({
       running: true,
@@ -587,9 +565,10 @@ describe("an agent builds a quark", () => {
     expect(await installed()).toEqual(["attempt", "other"]);
   });
 
-  test("the type check counts the declaration files the quark's tsconfig includes", async () => {
-    const w = await workbench();
-    const folder = await watcher(w.home, "declared");
+  test("a build counts tsconfig declaration files and supplies a plain glyph when icon.svg is missing", async () => {
+    const root = await tempFolder("agent-build");
+    const folder = await watcher(root, "declared");
+    await rm(join(folder, "icon.svg"));
     // A name only a declaration file beside the code declares, as a module's types can be.
     await writeFile(
       join(folder, "src/globals.d.ts"),
@@ -599,45 +578,14 @@ describe("an agent builds a quark", () => {
       join(folder, "src/check.ts"),
       'export async function check(_signal: AbortSignal) {\n  return { ok: true, note: typeof BUILD_NOTE === "string" ? BUILD_NOTE : "declared" };\n}\n',
     );
-    expect(await w.call("matter_quark_install_folder", { folder })).toMatchObject({
-      running: true,
-    });
-  });
-
-  test("a quark that draws no glyph of its own gets a plain one", async () => {
-    const w = await workbench();
-    const folder = await watcher(w.home, "plain");
-    await rm(join(folder, "icon.svg"));
-    expect(await w.call("matter_quark_install_folder", { folder })).toMatchObject({
-      running: true,
-    });
-    const [installed] = (await loadInstalledQuarks(w.home)).filter(
-      (quark) => quark.manifest.id === "plain",
-    );
-    const icon = await readFile(
-      join(installed?.directory ?? "", installed?.manifest.icon ?? ""),
-      "utf8",
-    );
+    await Effect.runPromise(linkKit(folder, buildEnvironment.packages));
+    const output = join(root, "built");
+    const { manifest } = await Effect.runPromise(buildQuarkPackage({ directory: folder, output }));
+    const icon = await readFile(join(output, manifest.icon ?? ""), "utf8");
     expect(icon).toMatch(/^<svg [^>]*viewBox="0 0 24 24"/);
   });
 
-  test("one that builds but doesn't start answers with its startup error", async () => {
-    const w = await workbench(undefined, { keptBuilds: true });
-    const folder = await watcher(w.home, "failing");
-    const index = join(folder, "src/index.ts");
-    await writeFile(
-      index,
-      (await readFile(index, "utf8")).replace(
-        "const quark = yield* Quark;",
-        'const quark = yield* Quark; return yield* Effect.die(new Error("No config yet"));',
-      ),
-    );
-    const answer = await w.call("matter_quark_install_folder", { folder });
-    expect(answer).toMatchObject({ ok: false, code: "QUARK_START_FAILED" });
-    expect(answer.message).toContain("No config yet");
-  });
-
-  test("a failed quark that starts again on the same package isn't said to have changed nothing", async () => {
+  test("a failed quark answers with its startup error and starting again on the same package isn't said to have changed nothing", async () => {
     const w = await workbench(undefined, { keptBuilds: true });
     const folder = await watcher(w.home, "flaky");
     const index = join(folder, "src/index.ts");
@@ -653,9 +601,9 @@ describe("an agent builds a quark", () => {
     await writeFile(join(w.home, "quarks", "flaky", "broken"), "");
     // Data there before it was ever installed is taken up only on the person's yes.
     w.answers.push({ decision: "confirmed" });
-    expect(await w.settle("matter_quark_install_folder", { folder, replace: true })).toMatchObject({
-      code: "QUARK_START_FAILED",
-    });
+    const failed = await w.settle("matter_quark_install_folder", { folder, replace: true });
+    expect(failed).toMatchObject({ ok: false, code: "QUARK_START_FAILED" });
+    expect(failed.message).toContain("Broken for now");
     await rm(join(w.home, "quarks", "flaky", "broken"));
     const again = await w.call("matter_quark_install_folder", { folder });
     expect(again).toMatchObject({ running: true });
@@ -672,31 +620,5 @@ describe("an agent builds a quark", () => {
       running: false,
       guidance: expect.any(String),
     });
-  });
-
-  test("an install cancelled before it starts builds nothing", async () => {
-    const w = await workbench();
-    const folder = await watcher(w.home, "cancelled");
-    const before = await readdir(join(w.home, "packages"));
-    const aborted = new AbortController();
-    aborted.abort();
-    await expect(w.install({ folder, replace: false }, aborted.signal)).rejects.toThrow();
-    expect(await readdir(join(w.home, "packages"))).toEqual(before);
-  });
-
-  test("the guide points at the workshop", async () => {
-    const w = await workbench();
-    // Its index first, building a quark from the starter its first topic.
-    const index = await w.text("matter_quark_guide", {});
-    // 1,600 until the subagents topic's line (2026-11-30), what every start's
-    // answer carried before.
-    expect(Buffer.byteLength(index, "utf8")).toBeLessThanOrEqual(1_650);
-    expect(index.split("\n").find((line) => line.startsWith("- "))).toMatch(/^- build: /);
-    expect(await w.text("matter_quark_guide", { topic: "build" })).toContain(
-      join(w.home, "workshop"),
-    );
-    expect(await w.text("matter_quark_guide", { topic: "checking" })).toContain(
-      "QUARK_START_FAILED",
-    );
   });
 });

@@ -343,7 +343,7 @@ export class Grains {
 const byX = (a: Spot, b: Spot) => a.x - b.x;
 
 /** `count` of `items`, spread evenly across them. */
-export function evenly<T>(items: readonly T[], count: number): T[] {
+function evenly<T>(items: readonly T[], count: number): T[] {
   if (count <= 0) return [];
   const taken: T[] = [];
   const step = items.length / count;

@@ -157,7 +157,244 @@ async function main() {
     await tap(".conversation-attach");
     scenes.addMenu = await settle();
     scenes.carried = [await run("carried()"), await run("carried(240)"), await run("carried(700)")];
-    process.stdout.write(`REST ${JSON.stringify(scenes)}\n`);
+
+    const dir = dirname(file);
+    // 2) Short compact page composer layout (formerly phone-composer-layout).
+    const composerWindow = new BrowserWindow({
+      width: 800,
+      height: 360,
+      useContentSize: true,
+      show: true,
+      webPreferences: { contextIsolation: true, sandbox: true },
+    });
+    let composerLayout: unknown;
+    try {
+      const cPage = composerWindow.webContents;
+      await composerWindow.loadFile(join(dir, "phone-composer-layout.html"));
+      cPage.debugger.attach("1.3");
+      await cPage.debugger.sendCommand("Emulation.setTouchEmulationEnabled", {
+        enabled: true,
+        maxTouchPoints: 5,
+      });
+      await cPage.insertCSS("* { animation: none !important; transition: none !important; }");
+      const cMeasure = `(() => {
+        const height = window.innerHeight;
+        const subagents = document.querySelector(".conversation-now")?.getBoundingClientRect();
+        const box = document.querySelector(".conversation-composer").getBoundingClientRect();
+        const send = document.querySelector(".conversation-send");
+        const sendBox = send.getBoundingClientRect();
+        const at = document.elementFromPoint(
+          sendBox.left + sendBox.width / 2,
+          sendBox.top + sendBox.height / 2,
+        );
+        return {
+          subagents: subagents ? Math.round(subagents.height) : 0,
+          boxHeight: Math.round(box.height),
+          sendHeight: Math.round(sendBox.height),
+          sendInside: sendBox.top >= 0 && sendBox.bottom <= height + 0.5,
+          sendHit: sendBox.height > 0 && send.contains(at),
+        };
+      })()`;
+      const cSettle = async () => {
+        await cPage.executeJavaScript("new Promise(requestAnimationFrame)");
+        await cPage.executeJavaScript("new Promise(requestAnimationFrame)");
+        return cPage.executeJavaScript(cMeasure);
+      };
+      const landscape = await cSettle();
+      await cPage.executeJavaScript(
+        `document.querySelector(".conversation-composer textarea").focus()`,
+      );
+      const landscapeFocused = await cSettle();
+      composerWindow.setContentSize(800, 180);
+      const keyboard180 = await cSettle();
+      composerWindow.setContentSize(800, 150);
+      const keyboard150 = await cSettle();
+      composerWindow.setContentSize(360, 780);
+      const portraitFocused = await cSettle();
+      composerLayout = {
+        landscape,
+        landscapeFocused,
+        keyboard180,
+        keyboard150,
+        portraitFocused,
+      };
+    } finally {
+      composerWindow.destroy();
+    }
+
+    // 3) Phone subagents (formerly phone-subagents).
+    const subagentsWindow = new BrowserWindow({
+      show: true,
+      width: 360,
+      height: 780,
+      useContentSize: true,
+      frame: false,
+      webPreferences: { backgroundThrottling: false },
+    });
+    let phoneSubagents: unknown;
+    try {
+      const web = subagentsWindow.webContents;
+      await subagentsWindow.loadFile(join(dir, "phone-subagents.html"));
+      web.debugger.attach("1.3");
+      await web.debugger.sendCommand("Emulation.setTouchEmulationEnabled", {
+        enabled: true,
+        maxTouchPoints: 5,
+      });
+      const subScenes = await web.executeJavaScript("window.scenes()");
+      const sized: unknown[] = [];
+      for (;;) {
+        const nextSize = await web.executeJavaScript("window.wants?.shift()");
+        if (!nextSize) break;
+        const [width, height, , scale] = nextSize;
+        if (scale)
+          await web.debugger.sendCommand("Emulation.setDeviceMetricsOverride", {
+            width,
+            height,
+            deviceScaleFactor: scale,
+            mobile: true,
+          });
+        else subagentsWindow.setContentSize(width, height);
+        sized.push(await web.executeJavaScript(`window.sized(...${JSON.stringify(nextSize)})`));
+      }
+      phoneSubagents = { ...subScenes, sized };
+    } finally {
+      subagentsWindow.destroy();
+    }
+
+    // 4) Agent picker layout under a finger (formerly picker-layout).
+    const pickerWindow = new BrowserWindow({
+      width: 360,
+      height: 780,
+      useContentSize: true,
+      show: true,
+      webPreferences: { contextIsolation: true, sandbox: true },
+    });
+    let pickerLayout: unknown;
+    try {
+      const pPage = pickerWindow.webContents;
+      const pickerFile = join(dir, "picker-layout.html");
+      await pickerWindow.loadFile(pickerFile);
+      pPage.debugger.attach("1.3");
+      await pPage.debugger.sendCommand("Emulation.setTouchEmulationEnabled", {
+        enabled: true,
+        maxTouchPoints: 5,
+      });
+      const until = (expr: string) =>
+        pPage.executeJavaScript(`new Promise((done, fail) => {
+          let left = 300;
+          const at = () => (${expr}) ? done() : --left > 0 ? requestAnimationFrame(at) : fail(new Error("Not drawn: " + document.body.innerText.slice(0, 300)));
+          at();
+        })`);
+      const frames = () =>
+        pPage.executeJavaScript(
+          "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))",
+        );
+      const readPicker = () =>
+        pPage.executeJavaScript(`(() => {
+          const menu = document.querySelector('[role="dialog"][aria-label="Agent and model"]');
+          const box = menu.getBoundingClientRect();
+          const seen = (row) => {
+            const r = row.getBoundingClientRect();
+            const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return r.height > 0 && row.contains(at);
+          };
+          const group = (label) => {
+            const rows = [...(menu.querySelector('[role="radiogroup"][aria-label="' + label + '"]')?.querySelectorAll('.conversation-picker-row') ?? [])];
+            return { rows: rows.length, seen: rows.filter(seen).length };
+          };
+          const rail = menu.querySelector('.conversation-picker-rail');
+          const shownIn = rail.getBoundingClientRect();
+          const all = [...menu.querySelectorAll('.conversation-picker-agent')];
+          const tabs = all.every((tab) => {
+            const r = tab.getBoundingClientRect();
+            if (r.width < 39.5 || r.height < 39.5) return false;
+            if (r.top < shownIn.top || r.bottom > shownIn.bottom) return true;
+            const x = r.left + r.width / 2, y = r.top + r.height / 2;
+            return [[-19, 0], [19, 0], [0, -19], [0, 19]].every(([dx, dy]) =>
+              document.elementFromPoint(x + dx, y + dy)?.closest('.conversation-picker-agent') === tab);
+          });
+          const pane = menu.querySelector('.conversation-picker-pane');
+          const foot = menu.querySelector('.conversation-picker-foot');
+          const paneBox = pane?.getBoundingClientRect();
+          const footBox = foot && !foot.hidden ? foot.getBoundingClientRect() : null;
+          const plan = foot?.querySelector('button[aria-label="Permissions"]');
+          const planBox = plan?.getBoundingClientRect();
+          const planAt = planBox
+            ? document.elementFromPoint(planBox.left + planBox.width / 2, planBox.top + planBox.height / 2)
+            : null;
+          const fastSwitch = menu.querySelector('[role="switch"]');
+          const fastMode = Boolean(fastSwitch && fastSwitch.getBoundingClientRect().height > 0);
+          const effortGroup = menu.querySelector('.conversation-picker-values[data-effort]');
+          const effortShown = Boolean(effortGroup && effortGroup.getBoundingClientRect().height > 0);
+          return {
+            top: box.top, bottom: box.bottom, height: box.height,
+            models: group('Model'), effort: group('Effort'), tabs, tabCount: all.length,
+            focusMoved: menu.contains(document.activeElement),
+            fastMode,
+            effortShown,
+            paneAboveFoot: !footBox || !paneBox || paneBox.bottom <= footBox.top + 0.5,
+            planHit: !plan || (planBox.height > 0 && plan.contains(planAt)),
+          };
+        })()`);
+      const openPicker = async () => {
+        await until(
+          "matchMedia('(pointer: coarse)').matches && document.querySelector('button[aria-label=\"Agent and model\"]')",
+        );
+        await pPage.executeJavaScript(
+          `document.querySelector('button[aria-label="Agent and model"]').click()`,
+        );
+        await until("document.querySelectorAll('.conversation-picker-row').length >= 2");
+        await until(
+          "getComputedStyle(document.querySelector('[role=\"dialog\"][aria-label=\"Agent and model\"]')).opacity === '1'",
+        );
+        await frames();
+        return readPicker();
+      };
+      const opened = await openPicker();
+      await pPage.executeJavaScript(
+        `[...document.querySelectorAll('[role="radio"]')].find((b) => b.getAttribute('aria-label') === 'Codex').click()`,
+      );
+      await until(
+        "[...document.querySelectorAll('.conversation-picker-row')].some((row) => row.textContent.includes('codex model'))",
+      );
+      await frames();
+      const looking = await readPicker();
+      pickerWindow.setContentSize(360, 360);
+      await pickerWindow.loadFile(pickerFile);
+      const pKeyboard = await openPicker();
+      await pPage.executeJavaScript(`(() => {
+        const input = document.querySelector('input[aria-label="Search models"]');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "claude");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      })()`);
+      await frames();
+      const searched = await readPicker();
+      await pPage.executeJavaScript(`(() => {
+        const input = document.querySelector('input[aria-label="Search models"]');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      })()`);
+      await frames();
+      const cleared = await readPicker();
+      pickerWindow.setContentSize(800, 360);
+      await pickerWindow.loadFile(pickerFile);
+      const side = await openPicker();
+      pickerWindow.setContentSize(800, 230);
+      await pickerWindow.loadFile(pickerFile);
+      const short = await openPicker();
+      pickerLayout = {
+        upright: { height: 780, opened, looking },
+        keyboard: { height: 360, opened: pKeyboard, searched, cleared },
+        side: { height: 360, opened: side },
+        short: { height: 230, opened: short },
+      };
+    } finally {
+      pickerWindow.destroy();
+    }
+
+    process.stdout.write(
+      `REST ${JSON.stringify({ rest: scenes, composerLayout, phoneSubagents, pickerLayout })}\n`,
+    );
   } catch (error) {
     process.stderr.write(`${String(error)}\n`);
     process.exitCode = 1;

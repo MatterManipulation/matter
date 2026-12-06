@@ -14,7 +14,7 @@ import { openChannel, type Port } from "../src/quark-host/channel.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
 import { makeWorld } from "../src/quark-host/quark-natives.ts";
 import { NativeRpcs, QuarkRpcs } from "../src/quark-host/rpc.ts";
-import type { AgentState, AgentStatus } from "../src/sdk/agent-state.ts";
+import type { AgentStatus } from "../src/sdk/agent-state.ts";
 import { Call } from "../src/sdk/backend/services.ts";
 import { AgentForkRefused } from "../src/sdk/failures.ts";
 import { QUARK_LIMITS } from "../src/sdk/limits.ts";
@@ -349,28 +349,6 @@ it.effect(
 );
 
 it.effect(
-  "what the person wrote goes to the agent as theirs, by its id, with what they attached",
-  () =>
-    Effect.gen(function* () {
-      const { requests, native } = main();
-      const world = yield* makeWorld({ grants: {}, seen: true, connections: {} });
-      const agents = yield* agentsOf(native, world);
-      const worker = yield* agents.open({ key: "worker", name: "Worker", folder: "/work" });
-      const message = {
-        id: "first-message",
-        text: "Fix the build",
-        context: [{ kind: "text" as const, title: "Log", text: "exit 1" }],
-      };
-      yield* worker.send(message);
-      expect(requests.at(-1)).toEqual({
-        op: "send",
-        key: "worker",
-        message: { ...message, from: { kind: "person" } },
-      });
-    }),
-);
-
-it.effect(
   "the run keeps where each agent it opened stands, from its open and main's news, with no journal read",
   () =>
     Effect.gen(function* () {
@@ -435,104 +413,6 @@ it.effect(
       yield* one.delete();
       expect(Object.keys(yield* now((all) => !all.has("one")))).toEqual(["two"]);
       expect(requests.map(({ op }) => op)).toEqual(["open", "open", "delete"]);
-    }),
-);
-
-it.effect("an agent's status says the model it is on, and follows the person's change", () =>
-  Effect.gen(function* () {
-    const { native } = main();
-    const world = yield* makeWorld({ grants: {}, seen: true, connections: {} });
-    const agents = yield* agentsOf(native, world);
-    const status = (holds: (status: AgentStatus | undefined) => boolean) =>
-      agents.statuses.pipe(
-        Stream.map((all) => all.get("one")),
-        Stream.filter(holds),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
-      );
-    yield* agents.open({ key: "one", name: "One", folder: "/one" });
-    // An engine that says no model: none.
-    expect((yield* status((now) => now !== undefined))?.model).toBeUndefined();
-    const on = (value: string) => ({
-      ...resting,
-      options: [
-        {
-          id: "model",
-          name: "Model",
-          value,
-          values: [
-            { value: "gpt", name: "GPT" },
-            { value: "gpt-mini", name: "GPT mini" },
-          ],
-        },
-      ],
-    });
-    yield* PubSub.publish(world.agentNews, {
-      type: "change",
-      key: "one",
-      change: { seq: 1, state: on("gpt") },
-    });
-    expect((yield* status((now) => now?.model !== undefined))?.model).toEqual({
-      value: "gpt",
-      name: "GPT",
-    });
-    yield* PubSub.publish(world.agentNews, {
-      type: "change",
-      key: "one",
-      change: { seq: 2, state: on("gpt-mini") },
-    });
-    expect((yield* status((now) => now?.model?.value === "gpt-mini"))?.model).toEqual({
-      value: "gpt-mini",
-      name: "GPT mini",
-    });
-  }),
-);
-
-it.effect(
-  "an agent opened on a model says that model before its first turn, and not one it failed to take",
-  () =>
-    Effect.gen(function* () {
-      // As main answers the open: its engine's own model shown, the one it
-      // was opened with waiting for the connection.
-      const before = (choice: AgentState["options"][number]["choice"]) => ({
-        ...resting,
-        engine: "claude",
-        options: [
-          {
-            id: "model",
-            name: "Model",
-            value: "default",
-            values: [
-              { value: "default", name: "Default (recommended)" },
-              { value: "haiku", name: "Haiku 5.5" },
-            ],
-            ...(choice ? { choice } : {}),
-          },
-        ],
-      });
-      let state: unknown = before({ value: "haiku", state: "pending", when: "connection" });
-      const native = {
-        Agents: () => Effect.sync(() => ({ value: { seq: 0, state } })),
-      } as unknown as import("../src/quark-host/quark-natives.ts").Native;
-      const world = yield* makeWorld({ grants: {}, seen: true, connections: {} });
-      const agents = yield* agentsOf(native, world);
-      const model = (key: string) =>
-        agents.statuses.pipe(
-          Stream.filter((all) => all.has(key)),
-          Stream.runHead,
-          Effect.map((all) => Option.getOrThrow(all).get(key)?.model),
-        );
-      yield* agents.open({
-        key: "one",
-        name: "One",
-        folder: "/one",
-        engine: "claude",
-        choices: { model: "haiku" },
-      });
-      expect(yield* model("one")).toEqual({ value: "haiku", name: "Haiku 5.5" });
-      state = before({ value: "haiku", state: "failed", problem: { message: "No Haiku." } });
-      yield* agents.open({ key: "two", name: "Two", folder: "/two" });
-      expect(yield* model("two")).toEqual({ value: "default", name: "Default (recommended)" });
     }),
 );
 

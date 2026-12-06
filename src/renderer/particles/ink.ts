@@ -74,7 +74,7 @@ export function inkOf(
 }
 
 /** The lines `text` breaks into to fit `room` px, as `measure` says. */
-export function wrapped(text: string, room: number, measure: (line: string) => number): string[] {
+function wrapped(text: string, room: number, measure: (line: string) => number): string[] {
   const lines: string[] = [];
   let line = "";
   for (const word of text.split(" ")) {

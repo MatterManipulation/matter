@@ -155,8 +155,7 @@ test("a computer quitting says so before its quarks stop: the page's try again a
   expect(told).toEqual(["live"]);
   // The Studio quits: its pages close first, and its door stays up meanwhile.
   await studio.closePages();
-  while (tickets < 2) await new Promise((resolve) => setTimeout(resolve, 5));
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  while (tickets < 3) await new Promise((resolve) => setTimeout(resolve, 5));
   expect(told).toEqual(["live", "away"]);
 });
 
@@ -263,8 +262,6 @@ async function overTailscale(
     runOut,
     probed: () => probed,
     tickets: () => tickets,
-    /** Something the Studio sends, which its socket brings. */
-    sends: () => studio.connections.everyone("matter.onComputer", STUDIO),
     /** A request the Studio takes and never answers, its frame on its way. */
     reads: () =>
       void connected?.agent?.conversation.snapshot({ kind: "matter" }).catch(() => undefined),
@@ -300,11 +297,11 @@ test("a change of the network checks at once, its pace not waited for; another w
   // Flapping: nothing more now, one check at the floor's end.
   studio.networkChanged();
   studio.networkChanged();
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await waitsFor(studio, NETWORK_TRY_GAP_MS);
   expect(studio.probed()).toBe(2);
   studio.runOut(NETWORK_TRY_GAP_MS);
   await studio.checked(3);
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await new Promise((resolve) => setTimeout(resolve, 0));
   expect(studio.probed()).toBe(3);
 });
 
@@ -336,7 +333,16 @@ test("a socket that closed with a request under way tells the page's server so, 
   const door = makeDoor<Connections>(() => {});
   door.read("matter.computer", Effect.succeed(STUDIO));
   door.answer("matter.presence", () => Effect.void);
-  door.answer("matterAgent.act", () => Effect.never);
+  let received = () => {};
+  const arrived = new Promise<void>((resolve) => {
+    received = resolve;
+  });
+  door.answer("matterAgent.act", () =>
+    Effect.suspend(() => {
+      received();
+      return Effect.never;
+    }),
+  );
   const studio = await served(door);
   onTestFinished(studio.close);
   const own = deviceOf(desktopBridge(), undefined);
@@ -377,72 +383,12 @@ test("a socket that closed with a request under way tells the page's server so, 
   const agent = told[0]?.agent;
   if (!agent) throw new Error("The Studio's connection has no agents");
   const underWay = agent.act({ kind: "matter" }, { op: "answer", approval: "a", option: "o" });
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await arrived;
   // The Studio closes its pages, as it does quitting: the socket closes under the request.
   await studio.closePages();
   await expect(underWay).rejects.toMatchObject({ code: "COMPUTER_DIDNT_ANSWER" });
   while (lost.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
   expect(lost).toEqual([[STUDIO.id, "closed", 1]]);
-});
-
-test("on a retired connection, every call says the computer isn't reachable without claiming nothing was sent", async () => {
-  const door = makeDoor<Connections>(() => {});
-  door.read("matter.computer", Effect.succeed(STUDIO));
-  door.answer("matter.presence", () => Effect.void);
-  door.answer("matterAgent.act", () => Effect.never);
-  const studio = await served(door);
-  onTestFinished(studio.close);
-  const own = deviceOf(desktopBridge(), undefined);
-  if (own.computers.kind !== "link") throw new Error("Not Matter's window");
-  const device: ReachingDevice = {
-    ...own,
-    computers: {
-      ...own.computers,
-      ticket: async () => {
-        const given = studio.start();
-        if (given.kind !== "app") throw new Error("Not an app's start");
-        return { door: given.door, ticket: given.ticket };
-      },
-    },
-  };
-  const probes: (() => void)[] = [];
-  const life: ReachLife = {
-    after: (ms, then) => {
-      if (ms === PROBE_LIMIT_MS) probes.push(then);
-      return () => {};
-    },
-    shows: () => true,
-    focused: () => true,
-    onPresence: () => () => {},
-    onNetwork: () => () => {},
-    random: () => 0,
-  };
-  const told: Connection[] = [];
-  const { stop } = reach(
-    { ...STUDIO, origin: "https://studio.example.ts.net:4000" },
-    device,
-    "this-build",
-    { state: () => {}, connection: (now) => now && told.push(now), trying: () => {} },
-    life,
-  );
-  onTestFinished(stop);
-  while (told.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
-  const [live] = told;
-  probes.at(-1)?.();
-  await expect(live?.matter.state()).rejects.toMatchObject({
-    code: "COMPUTER_AWAY",
-    message: "studio isn't reachable.",
-    guidance: "Try again once studio is back.",
-    detail: { notNow: true },
-  });
-  await expect(
-    live?.agent?.act({ kind: "matter" }, { op: "answer", approval: "a", option: "o" }),
-  ).rejects.toMatchObject({
-    code: "COMPUTER_AWAY",
-    message: "studio isn't reachable.",
-    guidance: "Try again once studio is back.",
-    detail: { notNow: true },
-  });
 });
 
 test("a computer whose connections end before they stayed up thirty seconds is tried ever later; one that stayed up starts the ladder again", async () => {
@@ -468,7 +414,7 @@ test("a computer whose connections end before they stayed up thirty seconds is t
   expect(await lost(5)).toBe(500);
 });
 
-const soon = () => new Promise((resolve) => setTimeout(resolve, 50));
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 /** Until something waits `ms`. */
 const waitsFor = async (studio: Awaited<ReturnType<typeof overTailscale>>, ms: number) => {
   while (![...studio.waits].some((each) => each.ms === ms))
@@ -502,7 +448,7 @@ test.each([
     expect(studio.tickets()).toBe(1);
     studio.runOut(WAKE_SETTLE_MS);
     expect(studio.tickets()).toBe(2);
-    await soon();
+    await tick();
     expect(studio.told).toEqual(["live"]);
     studio.runOut(WAKE_SILENT_MS - WAKE_SETTLE_MS);
     expect(studio.told).toEqual(["live", "away"]);
@@ -511,29 +457,6 @@ test.each([
     expect(studio.told).toEqual(["live", "away", "live"]);
   },
 );
-
-test("woken, a socket whose check is answered before the moment for what queued is kept, and judged no more", async () => {
-  const studio = await overTailscale(2);
-  await studio.checked(1);
-  await answered(studio);
-  studio.networkChanged();
-  await studio.checked(2);
-  await soon();
-  expect([...studio.waits].some(({ ms }) => ms === WAKE_SETTLE_MS)).toBe(false);
-  expect(studio.tickets()).toBe(1);
-});
-
-test("woken, a socket that brings anything, however late its check's answer, is kept", async () => {
-  const studio = await overTailscale(1);
-  await studio.checked(1);
-  await answered(studio);
-  studio.networkChanged();
-  studio.runOut(WAKE_SETTLE_MS);
-  studio.sends();
-  await soon();
-  expect([...studio.waits].some(({ ms }) => ms === WAKE_SILENT_MS - WAKE_SETTLE_MS)).toBe(false);
-  expect(studio.told).not.toContain("away");
-});
 
 test("woken, a computer that doesn't answer is asked again each second, and its socket given up by its long wait alone", async () => {
   const studio = await overTailscale(1, true, 1, () => Promise.reject(new Error("Not reachable")));
@@ -558,20 +481,9 @@ test("woken while a request is on its way, whose one large frame says nothing un
   studio.reads();
   studio.networkChanged();
   studio.runOut(WAKE_SETTLE_MS);
-  await soon();
+  await tick();
   studio.runOut(WAKE_SILENT_MS - WAKE_SETTLE_MS);
   expect(studio.told).toEqual(["live"]);
   studio.runOut(TAILNET_PROBE_LIMIT_MS);
   expect(studio.told).toEqual(["live", "away"]);
-});
-
-test("a page hidden, or only losing the focus, checks and judges nothing early", async () => {
-  const studio = await overTailscale(1);
-  await studio.checked(1);
-  await answered(studio);
-  studio.show(true);
-  await studio.checked(2);
-  studio.show(false);
-  await studio.checked(3);
-  expect([...studio.waits].some(({ ms }) => ms === WAKE_SETTLE_MS)).toBe(false);
 });

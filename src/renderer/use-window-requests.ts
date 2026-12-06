@@ -192,7 +192,7 @@ export function useWindowRequests(bridge: Pick<DesktopBridge, "answerWindows">) 
 }
 
 /** What one request does to the window as `at` last showed it, answered through `replies`. */
-export function respond(request: ShellRequest, at: WindowsShown, replies: Replies) {
+function respond(request: ShellRequest, at: WindowsShown, replies: Replies) {
   const unknownWindow = (id: string) =>
     windowFailure("UNKNOWN_WINDOW", `No window is ${id}.`, "matter_windows lists the open ones.");
   if (request.action === "list")

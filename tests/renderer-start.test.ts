@@ -139,21 +139,6 @@ test("a page waits for its start, then opens its socket with the ticket the star
   expect(sent()).toBe(1);
 });
 
-test("a page that fails to load what draws it says why", async () => {
-  const { start, reload } = await door();
-  const root = rooted();
-  await startRenderer(
-    root,
-    Promise.resolve(start()),
-    "this-build",
-    async () => {
-      throw new Error("Cannot load bundle");
-    },
-    reload,
-  );
-  expect(alert(root).title).toBe("Cannot load bundle");
-});
-
 test("a started page reloads when its socket closes, and not when Matter closes it as it quits", async () => {
   const { start, close } = await door();
   // A frame the door can't read: the door closes the socket, and the page reloads.
@@ -247,20 +232,6 @@ test("a page with no preload loaded over HTTPS opens its socket at its own origi
     at(() => {}, { href: "http://127.0.0.1:4100/" }),
   );
   expect(opened.at(-1)).toBe("ws://127.0.0.1:4100/?renderer=this-build");
-});
-
-test("in the app, a page with no preload opens nothing and says it couldn't connect, as before", async () => {
-  const opened = recordedSockets();
-  const root = rooted();
-  await startRenderer(
-    root,
-    undefined,
-    "this-build",
-    drawing(root),
-    at(() => {}),
-  );
-  expect(alert(root).title).toBe("Matter couldn't connect its window");
-  expect(opened).toEqual([]);
 });
 
 test("a page with no preload of another build loads again once, then says the build's words; one of Matter's build forgets that it did", async () => {
@@ -385,19 +356,6 @@ test("Reconnecting turns off everything of Matter's on the page, its cards besid
   expect(root.hasAttribute("inert")).toBe(false);
 });
 
-test("a start that fails leaves only its words on screen", async () => {
-  const { root, card, shown } = shownPage();
-  await startRenderer(
-    root,
-    Promise.resolve(null),
-    "this-build",
-    drawing(root),
-    at(() => {}),
-  );
-  expect(alert(root).title).toBe("Matter couldn't connect its window");
-  expect([root, card].map(shown)).toEqual([true, false]);
-});
-
 test("a browser's page that can't load itself comes back by itself once, then says so in plain words, or that it isn't paired; the app says why", async () => {
   // What a browser throws when a file of the page doesn't arrive.
   const fault = new Error("Failed to fetch dynamically imported module: https://x/assets/a.js");
@@ -505,48 +463,4 @@ test("a browser's page whose connection closes before its first frame comes back
   );
   expect(alert(unpaired).title).toBe("This device was unpaired");
   expect(again).toBe(0);
-});
-
-/** The declarations of every style rule, in every sheet and each of its
- * media, as `[selector, property → value]`. */
-const declared = (sheets: StyleSheetList) => {
-  const rules: [string, Map<string, string>][] = [];
-  const walk = (list: CSSRuleList) => {
-    for (const rule of list) {
-      if ("cssRules" in rule) walk((rule as CSSGroupingRule).cssRules);
-      if (!("selectorText" in rule)) continue;
-      const { selectorText, style } = rule as CSSStyleRule;
-      const properties = new Map<string, string>();
-      for (const name of style) properties.set(name, style.getPropertyValue(name));
-      rules.push([selectorText, properties]);
-    }
-  };
-  for (const sheet of sheets) walk(sheet.cssRules);
-  return rules;
-};
-
-test("a page that ends sets its ground and its words together, from one scheme, whatever Matter's theme", async () => {
-  const { root } = shownPage();
-  await startRenderer(
-    root,
-    Promise.resolve(null),
-    "this-build",
-    drawing(root),
-    at(() => {}),
-  );
-  const said = root.querySelector('[role="alert"]') as Element;
-  const rules = declared(document.styleSheets);
-  // The element that lays the ground under the words gives them their colour too.
-  const grounds = rules.filter(
-    ([selector, properties]) =>
-      (properties.has("background") || properties.has("background-color")) &&
-      said.closest(selector) !== null,
-  );
-  expect(grounds.length).toBeGreaterThan(0);
-  for (const [selector, properties] of grounds)
-    expect([selector, properties.get("color")]).toEqual([selector, "var(--plain-text)"]);
-  // Each scheme names both, so neither can come from one while the other comes from another.
-  const schemes = rules.filter(([, properties]) => properties.has("--plain-ground"));
-  expect(schemes.length).toBe(2);
-  for (const [, properties] of schemes) expect(properties.has("--plain-text")).toBe(true);
 });

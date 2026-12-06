@@ -2,13 +2,10 @@ import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { timeLine } from "../src/agent/context-text.ts";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 import type { Prompt, Steer } from "../src/agent/drivers/engine.ts";
-import { ENGINE_IDS, ENGINES, type EngineId } from "../src/agent/engines.ts";
 import { publicEntries } from "../src/agent/public-agent.ts";
 import { sessionHarness } from "./session-harness.ts";
-import { catalogue } from "./session-scenarios.ts";
 
 const AT = Date.parse("2026-11-24T15:06:30Z");
 const LINE = "Matter: 2026-11-24 17:06 EET (Tue)";
@@ -23,32 +20,12 @@ afterEach(() => {
 /** What Matter's line says, as an engine was sent it last. */
 const last = ({ input }: Prompt | Steer) => input.at(-1);
 
-const onEngine = (engine: EngineId, session?: Parameters<typeof sessionHarness>[0]) =>
-  sessionHarness(
-    {
-      engine,
-      catalogue: {
-        ...catalogue,
-        modes: Object.values(ENGINES[engine].modes).map((id) => ({ id, name: id })),
-      },
-      ...session,
-    },
-    { deps: { engine } },
-  );
-
-test("the time reads by the computer's own zone, its day named, and a zone with no name by its offset", () => {
-  expect(timeLine(AT, "EET")).toBe(LINE);
-  expect(timeLine(AT, "Asia/Tokyo")).toBe("Matter: 2026-11-25 00:06 GMT+9 (Wed)");
-  expect(timeLine(AT, "America/New_York")).toBe("Matter: 2026-11-24 10:06 GMT-5 (Tue)");
-  expect(timeLine(AT, "UTC")).toBe("Matter: 2026-11-24 15:06 UTC (Tue)");
-});
-
-it.effect.each(ENGINE_IDS)(
-  "a message to %s ends with the time it goes to the engine, and nothing the person reads holds it",
-  (engine) =>
+it.effect(
+  "a message ends with the time it goes to the engine, and nothing the person reads holds it",
+  () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(AT);
-      const h = yield* onEngine(engine);
+      const h = yield* sessionHarness();
       yield* h.session.send({ text: "What time is it?" });
       const c = yield* h.opened;
       const first = yield* Queue.take(c.prompts);

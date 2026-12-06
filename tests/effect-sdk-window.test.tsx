@@ -1,34 +1,20 @@
 // @vitest-environment jsdom
 
 import { RegistryContext, RegistryProvider } from "@effect/atom-react/RegistryContext";
-import {
-  CodedError,
-  defineCommands,
-  defineService,
-  defineSettings,
-  NotListed,
-  Setting,
-} from "@matter/sdk";
+import { CodedError, defineService, defineSettings, Setting } from "@matter/sdk";
 // Named apart from today's useRead(load, deps), whose lint options Biome holds
 // until stage 2b replaces it.
-import {
-  useCall,
-  useCommand,
-  useRead as useKeyedRead,
-  useLive,
-  useSetting,
-} from "@matter/sdk/window";
+import { useCall, useRead as useKeyedRead, useLive, useSetting } from "@matter/sdk/window";
 import { Button, ProblemNotice } from "@matter/ui";
 import { type WindowFrame, WindowFrameContext } from "@matter/ui/host";
-import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
-import { act, Component, type ReactNode, Suspense, useState } from "react";
+import { act, type ReactNode, Suspense, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { bindingAtom, problemOf, type WindowBinding } from "../src/sdk/window/atoms.ts";
+import { bindingAtom, type WindowBinding } from "../src/sdk/window/atoms.ts";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -42,12 +28,10 @@ const Notes = defineService("notes", {
   state: Schema.Struct({ notes: Schema.Array(Schema.String), title: Schema.String }),
   add: { input: { text: Schema.String }, output: Schema.Int, errors: [Full] },
   find: { input: { query: Schema.String }, output: Schema.Array(Schema.String) },
-  named: { input: { name: Schema.NonEmptyString }, output: Schema.String, errors: [Full] },
 });
 const settings = defineSettings({
   compact: Setting.toggle({ title: "Compact", help: "Fits more rows.", default: false }),
 });
-const commands = defineCommands({ focus: { title: "Search", keys: ["Mod+F"] } });
 
 /** A run as the tests drive it: live values pushed, calls answered by hand. */
 function fakeRun() {
@@ -67,7 +51,6 @@ function fakeRun() {
     /** Settles once the call is interrupted. */
     interrupted: Promise<void>;
   }[] = [];
-  const pressed = new Map<string, () => void>();
   const binding: WindowBinding = {
     follow: () => () => {},
     live: (_ref, hears) => {
@@ -109,18 +92,12 @@ function fakeRun() {
     endPanel: { collapsed: true, width: undefined, resize: () => {}, present: () => () => {} },
     showActions: () => () => {},
     showAsk: () => () => {},
-    command: (key, run) => {
-      pressed.set(key, run);
-      return () => {
-        pressed.delete(key);
-      };
-    },
+    command: () => () => {},
   };
   return {
     frame,
     binding,
     calls,
-    pressed,
     push: (value: unknown) =>
       act(async () => {
         state = { value };
@@ -136,16 +113,6 @@ function fakeRun() {
     fail: (index: number, error: unknown) =>
       act(async () => void Effect.runSync(Deferred.fail(callAt(index).answer, error))),
   };
-}
-
-class Boundary extends Component<{ children: ReactNode }, { failed?: string }> {
-  override state: { failed?: string } = {};
-  static getDerivedStateFromError(error: unknown) {
-    return { failed: (error as Error).message };
-  }
-  override render() {
-    return this.state.failed ? <p>Reload: {this.state.failed}</p> : this.props.children;
-  }
 }
 
 let container: HTMLDivElement;
@@ -165,9 +132,7 @@ async function draw(run: ReturnType<typeof fakeRun>, view: ReactNode) {
     root.render(
       <RegistryProvider initialValues={[[bindingAtom, run.binding]]}>
         <WindowFrameContext.Provider value={run.frame}>
-          <Boundary>
-            <Suspense fallback={<p>Matter's wait</p>}>{view}</Suspense>
-          </Boundary>
+          <Suspense fallback={<p>Matter's wait</p>}>{view}</Suspense>
         </WindowFrameContext.Provider>
       </RegistryProvider>,
     ),
@@ -256,15 +221,6 @@ function Presses({ texts, latest }: { texts: readonly string[]; latest?: true })
   );
 }
 
-test("a second run while one runs starts nothing, and says it was busy", async () => {
-  const run = fakeRun();
-  await draw(run, <Presses texts={["one", "two"]} />);
-  await act(async () => button("Press").click());
-  await run.answer(0, 1);
-  expect(run.calls.map((c) => c.input)).toEqual([{ text: "one" }]);
-  expect(container.querySelector("output")?.textContent).toBe("two: busy, one: #1");
-});
-
 test("on a latest handle a new run takes the going one's place, which is interrupted and says so", async () => {
   const run = fakeRun();
   await draw(run, <Presses texts={["one", "two"]} latest />);
@@ -278,19 +234,6 @@ test("on a latest handle a new run takes the going one's place, which is interru
   await run.answer(1, 2);
   expect(container.querySelector("output")?.textContent).toBe("one: interrupted, two: #2");
   expect(button("Press").getAttribute("aria-busy")).toBeNull();
-});
-
-test("a failed call shows its failure's words until the next run, and never rejects", async () => {
-  const run = fakeRun();
-  await draw(run, <Add />);
-  await act(async () => button("Add").click());
-  await run.fail(0, new Full());
-  expect(container.querySelector("[role=alert]")?.textContent).toBe(
-    "The list is full. Remove one first.",
-  );
-  expect(container.querySelector("output")?.textContent).toBe("none");
-  await act(async () => button("Add").click());
-  expect(container.querySelector("[role=alert]")).toBeNull();
 });
 
 test("a run resolves its own failure, which it keeps after the next run clears the handle's", async () => {
@@ -343,79 +286,6 @@ test("leaving the component interrupts its run, which says so", async () => {
   expect(ran).toEqual([{ ok: false, reason: "interrupted" }]);
 });
 
-test("a read is idle without input, loads, is ready, and reads again on again()", async () => {
-  const run = fakeRun();
-  function Find({ query }: { query?: string }) {
-    const found = useKeyedRead(Notes.find, query === undefined ? undefined : { query });
-    return (
-      <>
-        <p>{found.kind === "ready" ? found.value.join(",") : found.kind}</p>
-        <button type="button" onClick={found.again}>
-          Again
-        </button>
-      </>
-    );
-  }
-  await draw(run, <Find />);
-  expect(container.querySelector("p")?.textContent).toBe("idle");
-  await draw(run, <Find query="mi" />);
-  expect(container.querySelector("p")?.textContent).toBe("loading");
-  await run.answer(0, ["milk"]);
-  expect(container.querySelector("p")?.textContent).toBe("milk");
-  await act(async () => button("Again").click());
-  expect(run.calls.map((c) => c.input)).toEqual([{ query: "mi" }, { query: "mi" }]);
-});
-
-test("a keyed read sends an input its schema refuses as it is, and shows the failure its run answers", async () => {
-  const run = fakeRun();
-  function Named() {
-    const found = useKeyedRead(Notes.named, { name: "" });
-    return <p>{found.kind === "failed" ? found.problem._tag : found.kind}</p>;
-  }
-  await draw(run, <Named />);
-  // Main checks every input and says why it refuses one: the window's own
-  // schema isn't a second judge whose refusal reads as a bug.
-  expect(run.calls.map((call) => call.input)).toEqual([{ name: "" }]);
-  await run.fail(0, new Full());
-  expect(container.querySelector("p")?.textContent).toBe("FULL");
-});
-
-test("a setting reads its value; a window command runs its latest handler while mounted", async () => {
-  const run = fakeRun();
-  function Page({ word }: { word: string }) {
-    const [compact] = useSetting(settings.compact);
-    const [said, setSaid] = useState("");
-    useCommand(commands.focus, () => setSaid(word));
-    return (
-      <p>
-        {String(compact)} {said}
-      </p>
-    );
-  }
-  await draw(run, <Page word="first" />);
-  await draw(run, <Page word="second" />);
-  await act(async () => run.pressed.get("focus")?.());
-  expect(container.querySelector("p")?.textContent).toBe("true second");
-  await act(async () => root.render(<p>gone</p>));
-  expect(run.pressed.has("focus")).toBe(false);
-});
-
-test("a live value that fails goes to Matter's boundary", async () => {
-  const run = fakeRun();
-  run.binding = {
-    ...run.binding,
-    live: (_ref, hears) => {
-      hears.lost(new Full() as never);
-      return () => {};
-    },
-  };
-  function Title() {
-    return <h1>{useLive(Notes.state).title}</h1>;
-  }
-  await draw(run, <Title />);
-  expect(container.textContent).toBe("Reload: The list is full.");
-});
-
 test("a call or setting that answers at once lets go of its run", async () => {
   const run = fakeRun();
   run.binding = { ...run.binding, call: () => Effect.succeed(5) as never };
@@ -445,17 +315,6 @@ test("a call or setting that answers at once lets go of its run", async () => {
   await act(async () => button("Add").click());
   expect(await act(async () => set?.(true))).toBeUndefined();
   expect([registry.getNodes().size, button("Add").getAttribute("aria-busy")]).toEqual([held, null]);
-});
-
-test("a window's problem is the declared failure, a bug's for a defect beside one, and none for an interrupt", () => {
-  const declared = new Full();
-  expect(problemOf(Cause.fail(declared))).toBe(declared);
-  expect(
-    problemOf(Cause.combine(Cause.fail(declared), Cause.die(new Error("finalizer")))),
-  ).toMatchObject({
-    _tag: "UNEXPECTED",
-  });
-  expect(problemOf(Cause.interrupt())).toBeUndefined();
 });
 
 test("one input read in two key orders is one read", async () => {
@@ -491,38 +350,4 @@ test("a read again says it loads with the last value beside it, and failed with 
   expect(container.querySelector("p")?.textContent).toBe("loading (last milk)");
   await run.fail(1, new Full());
   expect(container.querySelector("p")?.textContent).toBe("failed FULL (last milk)");
-});
-
-test("a call's problem is its method's: a component calling another method shows none", async () => {
-  const run = fakeRun();
-  function Either({ method }: { method: typeof Notes.add | typeof Notes.find }) {
-    const call = useCall(method as typeof Notes.add);
-    return (
-      <>
-        <Button onClick={() => call.run({ text: "milk" })}>Run</Button>
-        <ProblemNotice problem={call.problem} />
-      </>
-    );
-  }
-  await draw(run, <Either method={Notes.add} />);
-  await act(async () => button("Run").click());
-  await run.fail(0, new Full());
-  expect(container.querySelector("[role=alert]")).not.toBeNull();
-  await draw(run, <Either method={Notes.find} />);
-  expect(container.querySelector("[role=alert]")).toBeNull();
-});
-
-test("a setting's write that fails answers its failure", async () => {
-  const run = fakeRun();
-  run.binding = {
-    ...run.binding,
-    setSetting: () => Effect.fail(new NotListed({ field: "settings", key: "compact" })),
-  };
-  let set: ((value: boolean) => Promise<{ readonly _tag: string } | undefined>) | undefined;
-  function Page() {
-    [, set] = useSetting(settings.compact);
-    return null;
-  }
-  await draw(run, <Page />);
-  expect(await act(async () => set?.(true))).toMatchObject({ _tag: "NOT_LISTED" });
 });

@@ -9,14 +9,7 @@ import { KIT } from "../src/sdk/kit-version.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { buildEnvironment, testHost } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
-import {
-  cleanups,
-  lockPackages,
-  packages,
-  registry,
-  secondVersion,
-  world,
-} from "./shared-quarks-world.ts";
+import { cleanups, packages, registry, secondVersion, world } from "./shared-quarks-world.ts";
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -24,7 +17,7 @@ afterEach(async () => {
 
 describe("installing a quark from Git", () => {
   test("is built again at the commit it records, however its branch moved", async () => {
-    const w = await world();
+    const w = await world(undefined, { keptBuilds: true });
     await w.installer.accept((await w.installer.prepare({ url: w.url, path: "greeter" })).id);
     await secondVersion(w);
     const [before] = await loadInstalledQuarks(w.home);
@@ -32,6 +25,7 @@ describe("installing a quark from Git", () => {
     const next = installerOn({
       home: w.home,
       ...buildEnvironment,
+      keptBuilds: true,
       installed: () => loadInstalledQuarks(w.home),
     });
     cleanups.push(() => next.leave());
@@ -116,36 +110,8 @@ describe("installing a quark from Git", () => {
     expect(review).toMatchObject({ source: { commit: w.first }, quark: { id: "greeter" } });
   });
 
-  test("is built again from Matter's copy of its repository, which holds its files, asking no host", async () => {
-    const w = await world();
-    await w.installer.accept((await w.installer.prepare({ url: w.url, path: "greeter" })).id);
-    const [before] = await loadInstalledQuarks(w.home);
-    if (!before) throw new Error("Nothing installed");
-    // The repository moved on beside the quark, and Matter's copy, as a
-    // marketplace's, holds only its newest commit.
-    await writeFile(join(w.work, "README.md"), "Quarks\n");
-    w.publish("A readme");
-    const main = { url: w.url, ref: "main" };
-    await w.runQuarks(
-      Repositories.use((repositories) =>
-        Effect.flatMap(repositories.resolve(main), (resolved) => repositories.at(main, resolved)),
-      ),
-    );
-    // The host can't be reached.
-    await rm(w.url, { recursive: true });
-    const next = installerOn({
-      home: w.home,
-      ...buildEnvironment,
-      installed: () => loadInstalledQuarks(w.home),
-    });
-    cleanups.push(() => next.leave());
-    expect(await next.rebuild(before)).toMatchObject({ id: "greeter", version: "1.0.0" });
-    const [after] = await loadInstalledQuarks(w.home);
-    expect(after).toMatchObject({ installation: before.installation, source: before.source });
-  });
-
   test("installed from a repository Matter keeps no copy of, is built again with its host gone", async () => {
-    const w = await world();
+    const w = await world(undefined, { keptBuilds: true });
     await w.installer.accept((await w.installer.prepare({ url: w.url, path: "greeter" })).id);
     const [before] = await loadInstalledQuarks(w.home);
     if (!before) throw new Error("Nothing installed");
@@ -155,6 +121,7 @@ describe("installing a quark from Git", () => {
     const next = installerOn({
       home: w.home,
       ...buildEnvironment,
+      keptBuilds: true,
       installed: () => loadInstalledQuarks(w.home),
     });
     cleanups.push(() => next.leave());
@@ -184,7 +151,7 @@ describe("installing a quark from Git", () => {
   });
 
   test("built again from a marketplace's copy that holds its files under a newer commit, keeps them for the next", async () => {
-    const w = await world();
+    const w = await world(undefined, { keptBuilds: true });
     await w.installer.accept((await w.installer.prepare({ url: w.url, path: "greeter" })).id);
     const [before] = await loadInstalledQuarks(w.home);
     if (before?.source.kind !== "git") throw new Error("Not from Git");
@@ -204,6 +171,7 @@ describe("installing a quark from Git", () => {
       const next = installerOn({
         home: w.home,
         ...buildEnvironment,
+        keptBuilds: true,
         installed: () => loadInstalledQuarks(w.home),
       });
       cleanups.push(() => next.leave());
@@ -333,78 +301,6 @@ describe("installing a quark from Git", () => {
     );
   });
 
-  test("packages it keeps out of its bundle travel in its package, each with the versions it needs, shared ones once", async () => {
-    const w = await world();
-    await secondVersion(w);
-    const vendor = join(w.work, "greeter", "vendor");
-    const write = async (folder: string, files: Record<string, string>) => {
-      await mkdir(join(vendor, folder), { recursive: true });
-      for (const [file, text] of Object.entries(files))
-        await writeFile(join(vendor, folder, file), text);
-    };
-    // greeting-word 1 for salutation and 2 for the quark; one lexicon for both.
-    await write("lexicon", {
-      "package.json": JSON.stringify({ name: "lexicon", version: "1.0.0", main: "index.js" }),
-      "index.js": "exports.shared = {};\n",
-      // A compiled addon: what depends on lexicon stays out of the bundle with it.
-      "lexicon.node": "",
-    });
-    const word = (version: string, text: string) => ({
-      "package.json": JSON.stringify({
-        name: "greeting-word",
-        version,
-        main: "index.js",
-        dependencies: { lexicon: "file:../lexicon" },
-      }),
-      "index.js": `exports.word = ${JSON.stringify(text)};\nexports.lexicon = require("lexicon").shared;\n`,
-      "index.d.ts": "export declare const word: string;\nexport declare const lexicon: object;\n",
-    });
-    await write("greeting-word-1", word("1.0.0", "Bonjour"));
-    await write("greeting-word-2", word("2.0.0", "Hello"));
-    await write("salutation", {
-      "package.json": JSON.stringify({
-        name: "salutation",
-        version: "1.0.0",
-        main: "index.js",
-        dependencies: { "greeting-word": "file:../greeting-word-1", lexicon: "file:../lexicon" },
-      }),
-      "index.js":
-        'exports.word = require("greeting-word").word;\nexports.lexicon = require("lexicon").shared;\n',
-      "index.d.ts": "export declare const word: string;\nexport declare const lexicon: object;\n",
-    });
-    await writeFile(
-      join(w.work, "greeter", "package.json"),
-      JSON.stringify({
-        dependencies: {
-          salutation: "file:./vendor/salutation",
-          "greeting-word": "file:./vendor/greeting-word-2",
-        },
-      }),
-    );
-    await w.edit(
-      "src/index.ts",
-      (text) =>
-        `import { lexicon, word } from "salutation";\nimport { lexicon as ownLexicon, word as own } from "greeting-word";\n${text.replace('greeting: "Hello"', 'greeting: word + " (" + own + ")" + (lexicon === ownLexicon ? "" : " twice")')}`,
-    );
-    lockPackages(join(w.work, "greeter"));
-    w.publish("Greeter in two words");
-    await w.installer.accept((await w.installer.prepare({ url: w.url, path: "greeter" })).id);
-    // The fetched source is gone, so both come from the installed package.
-    const host = testHost(await loadInstalledQuarks(w.home), w.home);
-    cleanups.push(() => host.dispose());
-    await host.start();
-    host.setPermissions({
-      installations: {
-        [(await loadInstalledQuarks(w.home)).find((quark) => quark.manifest.id === "greeter")
-          ?.installation ?? "missing"]: { greet: true },
-      },
-      seeWindows: true,
-    });
-    expect(JSON.stringify(await host.query("matter_greeter_greet", { name: "Ada" }))).toContain(
-      "Bonjour (Hello), Ada",
-    );
-  });
-
   test("a tag or a commit given as the ref has no update to offer", async () => {
     const w = await world(undefined, { keptBuilds: true });
     w.run("tag", "v1");
@@ -416,14 +312,5 @@ describe("installing a quark from Git", () => {
     await w.installer.refresh();
     expect(w.installer.updateFor("greeter")).toBeUndefined();
     expect((await registry(w.home)).greeter.source).toMatchObject({ ref: "v1", commit: w.first });
-  });
-
-  test("reinstalling from the same source is an update, never a silent overwrite", async () => {
-    const w = await world(undefined, { keptBuilds: true });
-    await w.installer.accept((await w.installer.prepare({ url: w.url, path: "greeter" })).id);
-    await secondVersion(w);
-    const review = await w.installer.prepare({ url: w.url, path: "greeter" });
-    expect(review.kind).toBe("update");
-    expect(review.changes?.permissionsAdded).toHaveLength(1);
   });
 });

@@ -9,6 +9,7 @@ import {
   repliedOf,
 } from "../src/sdk/agent-questions.ts";
 import { answerSchema, questionOf, unfitFields } from "../src/sdk/agent-questions-schema.ts";
+import { contextItemSchema } from "../src/sdk/context-items-schema.ts";
 
 const asked = (properties: object, required: string[] = []) => ({
   mode: "form",
@@ -356,4 +357,20 @@ test("a field an engine's form names __proto__ is answered like any other", () =
   expect(Object.entries(answer)).toEqual([["__proto__", "ready"]]);
   expect(Object.getPrototypeOf(answer)).toBe(Object.prototype);
   expect(unfitFields(fields, answer).size).toBe(0);
+});
+
+test("context URLs and URI answers strip parser-ignored whitespace without normalizing spelling", () => {
+  const decodeLink = Schema.decodeUnknownSync(contextItemSchema, { onExcessProperty: "error" });
+  expect(decodeLink({ kind: "link", url: " https://exa\tmple.com/a\nb\rc " })).toEqual({
+    kind: "link",
+    url: "https://example.com/abc",
+  });
+  for (const url of ["https:example.com", "https:/example.com"])
+    expect(() => decodeLink({ kind: "link", url })).toThrow();
+  const schema = answerSchema([
+    { key: "url", title: "URL", required: true, kind: "text", format: "uri" },
+  ]);
+  expect(Schema.decodeUnknownSync(schema)({ url: " HTTPS://EXAMPLE.com/a\nb " })).toEqual({
+    url: "HTTPS://EXAMPLE.com/ab",
+  });
 });

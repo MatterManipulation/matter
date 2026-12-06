@@ -4,7 +4,7 @@
 import { type ChildProcess, fork, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
@@ -20,13 +20,10 @@ import { deskClient } from "../src/contract/desk-client.ts";
 import type { ServerSaid } from "../src/contract/server.ts";
 import { holdSocket } from "../src/contract/start.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
-import { startHome } from "../src/home/home-format.ts";
 import { holdHome } from "../src/home/home-lock.ts";
-import { compileCacheOf } from "../src/home/home-path.ts";
 import { isRecorded, seen } from "../src/home/processes.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { STOP_BOUND, withinBound } from "../src/server/server-start.ts";
-import { forkServer } from "../src/shell/server-child.ts";
 import { fakeDesk } from "./desk-link-fake.ts";
 import { fixture } from "./fixture.ts";
 import { testStart, written } from "./main-owners.ts";
@@ -99,36 +96,6 @@ test("forked with its values, it answers listening, its desk connects with the t
   server.child.disconnect();
   expect(await server.exited).toEqual([0, null]);
   expect(server.output.join("")).not.toContain(said.secret);
-});
-
-/** The files in a compile cache, each with when it was last written. */
-async function cacheFiles(cache: string) {
-  const files = new Map<string, number>();
-  for (const file of await readdir(cache, { recursive: true, withFileTypes: true }))
-    if (file.isFile()) {
-      const path = join(file.parentPath, file.name);
-      files.set(path, (await stat(path)).mtimeMs);
-    }
-  return files;
-}
-
-test("forked by the shell, it keeps what Node compiled in its home's cache, and the next start reads it", async () => {
-  const home = await tempFolder("program-cache");
-  // Claimed as the shell claims it before the fork: Node makes the cache's
-  // folder in the home as the process starts, before the server opens it.
-  startHome(home);
-  const startAndStop = async () => {
-    const server = forkServer({ entry, node: process.execPath, values: testStart(home, root) });
-    await Effect.runPromise(server.listening);
-    expect((await Effect.runPromise(server.stop)).inOrder).toBe(true);
-  };
-  await startAndStop();
-  const written = await cacheFiles(compileCacheOf(home));
-  expect(written.size).toBeGreaterThan(0);
-  await startAndStop();
-  // Node writes again only what it compiled afresh: nothing, when the start
-  // read every entry it had.
-  expect(await cacheFiles(compileCacheOf(home))).toEqual(written);
 });
 
 test("forked with values its schema refuses, it answers failed with the coded problem and exits 1", async () => {

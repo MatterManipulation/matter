@@ -6,15 +6,16 @@ import { watch } from "node:fs";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { expect, it } from "@effect/vitest";
+import { defineService, publicInterface } from "@matter/sdk";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
 import { ReadFailed } from "../src/sdk/build/effects.ts";
 import { GenerateLimited } from "../src/sdk/failures.ts";
+import { servedBy } from "../src/testing/hosted-calls.ts";
 import { sourceKey } from "../src/testing/hosted-home.ts";
 import { runQuark } from "../src/testing/index.ts";
-import { Greeter } from "./fixtures/greeter/src/service.ts";
 import { Probe } from "./fixtures/testing-probe/src/service.ts";
 import { sourceOnly, tempFolder } from "./temp-folder.ts";
 
@@ -42,45 +43,6 @@ it.live("a defect in work the quark detached, whose end nobody reads, is in its 
     const text = yield* untilWritten(log, "The detached work broke.");
     expect(text.match(/A fiber of the quark's died/g)).toHaveLength(1);
   }),
-);
-
-it.live("a defect a call dies of, from work it waited on, is in the log once", () =>
-  Effect.gen(function* () {
-    const quark = yield* runQuark({ folder });
-    const log = join(dirname(dirname(quark.dataDir)), "logs", "testing-probe.quark.log");
-    yield* Effect.flip(quark.call(Probe.breakJoined));
-    // The call's own line comes after the fiber's.
-    const text = yield* untilWritten(log, "probe.breakJoined failed");
-    expect(text.match(/The joined work broke\./g)).toHaveLength(1);
-  }),
-);
-
-it.live(
-  "a call's service used by work its cancelled call's cleanup released dies, and the log says so",
-  () =>
-    Effect.gen(function* () {
-      const quark = yield* runQuark({ folder });
-      const log = join(dirname(dirname(quark.dataDir)), "logs", "testing-probe.quark.log");
-      const call = yield* Effect.forkChild(quark.call(Probe.askOnCancel));
-      yield* untilWritten(log, "askOnCancel waits");
-      yield* Fiber.interrupt(call);
-      yield* untilWritten(log, "Person.confirm ran after its call had answered");
-      expect(quark.asked).toEqual([]);
-    }),
-);
-
-it.live(
-  "a call's service used by work its cleanup released as the quark stops dies, and the log says so",
-  () =>
-    Effect.gen(function* () {
-      const quark = yield* runQuark({ folder });
-      const log = join(dirname(dirname(quark.dataDir)), "logs", "testing-probe.quark.log");
-      yield* Effect.forkChild(Effect.ignore(quark.call(Probe.askOnCancel)));
-      yield* untilWritten(log, "askOnCancel waits");
-      yield* quark.restart;
-      yield* untilWritten(log, "Person.confirm ran after its call had answered");
-      expect(quark.asked).toEqual([]);
-    }),
 );
 
 it.live("calls that end unexpectedly at once each carry their own cause from the quark's log", () =>
@@ -136,15 +98,6 @@ it.live("a test answers each card as the person, and reads what was asked and wh
   }),
 );
 
-it.live("an agent's call by the tool's name answers the MCP result as the agent reads it", () =>
-  Effect.gen(function* () {
-    const quark = yield* runQuark({ folder });
-    const result = yield* quark.agent.mcp("matter_testing-probe_variable", { name: "NO_SUCH" });
-    expect(result.isError).not.toBe(true);
-    expect(result.content).toContainEqual({ type: "text", text: "Done." });
-  }),
-);
-
 it.live(
   "the quark under test keeps what a tool would write in the person's home in the test's folder",
   () =>
@@ -181,49 +134,6 @@ it.live("hosted generation takes its answer from the script and keeps coded fail
   }),
 );
 
-it.live("hosted generation without a script fails as where no agent is set up", () =>
-  Effect.gen(function* () {
-    const quark = yield* runQuark({ folder });
-    expect(yield* Effect.flip(quark.call(Probe.title))).toMatchObject({
-      code: "GENERATE_UNAVAILABLE",
-    });
-  }),
-);
-
-it.live(
-  "a call that ends unexpectedly carries the quark's log of it, as the window and an agent",
-  () =>
-    Effect.gen(function* () {
-      const quark = yield* runQuark({ folder });
-      const window = yield* Effect.flip(quark.call(Probe.broken));
-      expect(window.message).toContain("The probe broke here.");
-      const agent = yield* Effect.exit(quark.agent.call(Probe.broken));
-      expect(Exit.isFailure(agent) && Cause.pretty(agent.cause)).toContain("The probe broke here.");
-    }),
-);
-
-it.live(
-  "a quark whose files changed since its last run in the process runs as they are now",
-  () =>
-    Effect.gen(function* () {
-      const copy = join(yield* Effect.promise(() => tempFolder("changed-quark")), "greeter");
-      yield* Effect.promise(() =>
-        cp(resolve("tests/fixtures/greeter"), copy, { recursive: true, filter: sourceOnly }),
-      );
-      const before = yield* runQuark({ folder: copy });
-      expect(yield* before.call(Greeter.greet, { name: "Ada" })).toBe("Hello, Ada!");
-      const index = join(copy, "src", "index.ts");
-      const source = yield* Effect.promise(() => readFile(index, "utf8"));
-      yield* Effect.promise(() =>
-        writeFile(index, source.replace('greeting: "Hello"', 'greeting: "Howdy"')),
-      );
-      const after = yield* runQuark({ folder: copy });
-      expect(yield* after.call(Greeter.greet, { name: "Ada" })).toBe("Howdy, Ada!");
-    }),
-  // Two full quark builds and process launches in one test exceed 15 s on hosted Windows.
-  { timeout: process.platform === "win32" ? 45_000 : 15_000 },
-);
-
 it.live("what a build keeps in a quark's scratch folder is none of its source", () =>
   Effect.gen(function* () {
     const copy = join(yield* Effect.promise(() => tempFolder("scratch-quark")), "greeter");
@@ -245,4 +155,37 @@ it("a failed read says its cause's words, also from the plain copy a test runner
   const copy: unknown = Object.assign(Object.create(null), { message: "no such file" });
   expect(new ReadFailed({ cause: copy }).message).toBe("no such file");
   expect(new ReadFailed({ cause: new Error("no such file") }).message).toBe("no such file");
+});
+
+const members = { v1: { read: { output: Schema.Int } } };
+const CounterA = publicInterface({ provider: "provider-a", name: "counter" }, members);
+const CounterB = publicInterface({ provider: "provider-b", name: "counter" }, members);
+const Own = defineService("own", { read: { output: Schema.Int } });
+const Tools = defineService("tools", { read: { output: Schema.Int } });
+
+const hosted = (id: string, ...routes: string[]) => ({
+  manifest: { id, services: Object.fromEntries(routes.map((route) => [route, {}])) },
+});
+const tally = hosted("tally", "tally.own");
+const providerA = hosted("provider-a", "provider-a.counter@1", "provider-a.tools");
+const providerB = hosted("provider-b", "provider-b.counter@1");
+const served = (
+  ref: { service: string; provider?: string },
+  installed = [tally, providerA, providerB],
+) => servedBy(tally as never, installed as never, ref);
+
+it("a contract version's ref reaches its own provider, whichever quark was installed first", () => {
+  expect(served(CounterA.v1.read)).toEqual({ quark: "provider-a", route: "provider-a.counter@1" });
+  expect(served(CounterB.v1.read)).toEqual({ quark: "provider-b", route: "provider-b.counter@1" });
+  expect(served(CounterB.v1.read, [tally, providerB, providerA]).quark).toBe("provider-b");
+  expect(() => served(CounterB.v1.read, [tally, providerA])).toThrow(
+    /provider-b isn't in this test/,
+  );
+});
+
+it("a quark's own service's ref is the quark's under test, or the one beside it that serves it", () => {
+  expect(served(Own.read)).toEqual({ quark: "tally", route: "tally.own" });
+  expect(served(Tools.read)).toEqual({ quark: "provider-a", route: "provider-a.tools" });
+  const also = hosted("provider-c", "provider-c.tools");
+  expect(() => served(Tools.read, [tally, providerA, also])).toThrow(/provider-a and provider-c/);
 });

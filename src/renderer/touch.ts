@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import type { Device } from "./bridges.ts";
 
 /** The least time between two touches: a phone's shell drops one sooner. */
-export const TOUCH_GAP_MS = 100;
+const TOUCH_GAP_MS = 100;
 
 /**
  * The one owner of the device's touch and share for the shared parts

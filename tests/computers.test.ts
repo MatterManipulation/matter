@@ -7,6 +7,7 @@ import { expect, it, test } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
 import {
@@ -18,6 +19,7 @@ import {
   type ComputerPage,
   NOT_PAIRED_HEADER,
 } from "../src/contract/computer-paths.ts";
+import type { Computer } from "../src/contract/computers.ts";
 import { REMOVE_ASK_MS, REMOVE_SETTLE_MS } from "../src/contract/computers.ts";
 import {
   computerOrigins,
@@ -32,9 +34,12 @@ import type { Device } from "../src/door/devices.ts";
 import { Devices } from "../src/door/devices.ts";
 import { makeDoor } from "../src/door/dispatch.ts";
 import { ticketAdmitted } from "../src/door/session.ts";
-import { nameFor, startingName, ThisComputer } from "../src/home/computer.ts";
+import { nameFor, PLATFORM, startingName, ThisComputer } from "../src/home/computer.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
+import { Home } from "../src/home/home.ts";
+import { HomeFiles } from "../src/home/home-files.ts";
 import { startHome } from "../src/home/home-format.ts";
+import { detectedIcon } from "../src/sdk/computer-icons.ts";
 import { asThisPage, Computers } from "../src/server/computers.ts";
 import { type Handled, registerDoorHandlers } from "../src/server/door-handlers.ts";
 import { IMPORT_MAP, listenerServices, listening, NAME } from "./listener-fixture.ts";
@@ -103,6 +108,77 @@ test("a computer starts with the name its system shows people: a Mac's Computer 
   expect(nameFor({ platform: "darwin", host, macName: "é".repeat(80) })).toBe("é".repeat(64));
 });
 
+const thisComputer = (home: string) =>
+  ThisComputer.layer.pipe(Layer.provideMerge(HomeFiles.layer), Layer.provide(Home.layerTest(home)));
+
+const keptComputerIn = (home: string) =>
+  Effect.promise(
+    async () => JSON.parse(await readFile(join(home, "computer.json"), "utf8")) as unknown,
+  );
+
+it.effect(
+  "a home that keeps no icon reads with its system's; a picked one is kept, told and read again, and picking the system's keeps none",
+  () =>
+    Effect.gen(function* () {
+      const kept = { id: "00000000-0000-4000-8000-000000000001", name: "studio" };
+      const home = yield* Effect.promise(() => tempFolder("computer-icon"));
+      yield* Effect.promise(() => writeFile(join(home, "computer.json"), JSON.stringify(kept)));
+      const detected = detectedIcon(PLATFORM);
+      const other = detected === "server" ? "laptop" : "server";
+      yield* Effect.gen(function* () {
+        const self = yield* ThisComputer;
+        expect(yield* self.now).toMatchObject({ ...kept, icon: detected });
+        const told: Computer[] = [];
+        yield* self.heard((computer) => void told.push(computer));
+        expect(yield* self.change({ icon: other })).toMatchObject({ ...kept, icon: other });
+        expect(yield* keptComputerIn(home)).toEqual({ ...kept, icon: other });
+        expect(told.map(({ icon }) => icon)).toEqual([other]);
+        // A rename keeps the icon picked.
+        yield* self.change({ name: "workshop" });
+        expect(yield* keptComputerIn(home)).toEqual({ ...kept, name: "workshop", icon: other });
+      }).pipe(Effect.scoped, Effect.provide(thisComputer(home)));
+      // Read again as Matter starts: the pick stands.
+      yield* Effect.gen(function* () {
+        const self = yield* ThisComputer;
+        expect((yield* self.now).icon).toBe(other);
+        yield* self.change({ icon: detected });
+        expect(yield* keptComputerIn(home)).toEqual({ ...kept, name: "workshop" });
+        expect((yield* self.now).icon).toBe(detected);
+      }).pipe(Effect.provide(thisComputer(home)));
+    }),
+);
+
+it.effect(
+  "a name pairing would refuse is refused before it is kept: a break of any kind, a control character; one cut to its length ends in no space",
+  () =>
+    Effect.gen(function* () {
+      const kept = { id: "00000000-0000-4000-8000-000000000001", name: "studio" };
+      const home = yield* Effect.promise(() => tempFolder("computer-name"));
+      yield* Effect.promise(() => writeFile(join(home, "computer.json"), JSON.stringify(kept)));
+      yield* Effect.gen(function* () {
+        const self = yield* ThisComputer;
+        for (const name of [
+          "a\nb",
+          "a\r\nb",
+          "a\tb",
+          "a\u0000b",
+          "a\u0085b",
+          "a\u2028b",
+          "a\u2029b",
+        ])
+          expect(yield* Effect.flip(self.change({ name }))).toMatchObject({
+            code: "COMPUTER_NAME_NOT_ONE_LINE",
+          });
+        expect(yield* keptComputerIn(home)).toEqual(kept);
+        expect((yield* self.now).name).toBe("studio");
+        // At its edges a break is trimmed, as a space is.
+        expect((yield* self.change({ name: " attic\n" })).name).toBe("attic");
+        // The 64th character a space: the name ends before it.
+        expect((yield* self.change({ name: `${"x".repeat(63)} y` })).name).toBe("x".repeat(63));
+      }).pipe(Effect.provide(thisComputer(home)));
+    }),
+);
+
 /** A home whose `tailscale` says the fixture's name, holding `computers`. */
 async function homeWith(computers?: unknown) {
   const home = await tempFolder("computers");
@@ -142,6 +218,10 @@ it.effect.skipIf(process.platform === "win32")(
         const phone = testSides();
         const page = yield* connections.open("window", window.sides);
         const device = yield* connections.open({ device: "a-device" }, phone.sides);
+        const desk = yield* connections.open("desk", {
+          ...testSides().sides,
+          ask: () => Effect.void,
+        });
         const door = makeDoor<Handled>(() => {});
         yield* registerDoorHandlers(door);
         const self = yield* (yield* ThisComputer).now;
@@ -193,6 +273,16 @@ it.effect.skipIf(process.platform === "win32")(
             failure: { code: "COMPUTER_NAME_NOT_ONE_LINE" },
           });
         expect((yield* (yield* ThisComputer).now).name).toBe(self.name);
+
+        // Desk connection is refused renaming and picking the icon.
+        for (const [path, args] of [
+          ["matter.computers.rename", ["nope"]],
+          ["matter.computers.icon", ["laptop"]],
+        ] as const)
+          expect(yield* door.dispatch(desk, path, args)).toMatchObject({
+            ok: false,
+            failure: { code: "NOT_ALLOWED" },
+          });
 
         expect(yield* door.dispatch(page, "matter.computers.snapshot", [])).toEqual({
           ok: true,

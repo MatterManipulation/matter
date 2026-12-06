@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 /** The scroll that brings the span from `start` to `end` into a strip
  * `room` wide, moving as little as it can; its start wins where it is
  * wider than the strip. */
-export const scrollToShow = (scroll: number, room: number, start: number, end: number) =>
+const scrollToShow = (scroll: number, room: number, start: number, end: number) =>
   Math.min(Math.max(scroll, end - room), start);
 
 /** Both window and Settings tabs keep the chosen tab in view when the

@@ -2,15 +2,13 @@
 // the shared-quarks tests.
 
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { cpSync } from "node:fs";
 import { cp, readdir, readFile, writeFile } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import { fillKit } from "../src/sdk/build/fill-kit.ts";
 import { commandLine } from "../src/sdk/commands.ts";
 import { loadInstalledQuarks } from "./home.ts";
-import { buildEnvironment, KIT_COMMAND } from "./host-fixture.ts";
+import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn, runInstaller, type TestInstaller } from "./installer-services.ts";
 import { sourceOnly, tempFolder } from "./temp-folder.ts";
 
@@ -106,18 +104,6 @@ export const failure = <T>(promise: Promise<T>) =>
     },
     (error: { code?: string; message: string }) => error,
   );
-
-/** The Greeter built with the dev kit's command, as a quark's repository builds itself. */
-export function buildLocally(root: string) {
-  const output = join(root, "local");
-  const source = join(root, `local-source-${randomUUID()}`);
-  cpSync(FIXTURE, source, {
-    recursive: true,
-    filter: (path) => !["node_modules", ".matter-build"].includes(basename(path)),
-  });
-  execFileSync(process.execPath, [KIT_COMMAND, "build", source, "--out", output]);
-  return output;
-}
 
 /** v2 declares a permission, which its greet tool then needs. */
 export async function secondVersion(w: Awaited<ReturnType<typeof world>>) {

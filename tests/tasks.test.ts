@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as References from "effect/References";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
@@ -16,8 +17,7 @@ import { MATTER_AGENT, outsideCaller, quarkCaller } from "../src/quark-host/call
 import { taskReport } from "../src/quark-host/task-report.ts";
 import { type Task, Tasks, toolResult } from "../src/quark-host/tasks.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
-import { WAITING_AT_MOST } from "../src/sdk/confirmations.ts";
-import { failureContent, jsonContent } from "../src/sdk/mcp-results.ts";
+import { codedFailureIn, failureContent, jsonContent } from "../src/sdk/mcp-results.ts";
 import { confirmationQueue } from "./confirmation-queue.ts";
 import { testEndpoint } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
@@ -36,16 +36,10 @@ afterEach(async () => {
 const AFTER_MS = 200;
 
 /** A quark whose one tool calls `member`, served on Matter's endpoint with
- * Matter's tools, the person answering through `queue`. A slow one may run
- * past AFTER_MS and become a task for its time; any other has Matter's own
- * time, which its deadline never passes, so only asking the person makes it
- * a task, however loaded the machine. */
-async function served(member: string, options: { slow?: boolean } = {}) {
+ * Matter's tools, the person answering through `queue`. */
+async function served(member: string) {
   const root = await tempFolder("tasks");
-  const installed = await fixture(root, {
-    operationMember: member,
-    ...(options.slow ? { operationTimeoutMs: 60_000 } : {}),
-  });
+  const installed = await fixture(root, { operationMember: member });
   const queue = confirmationQueue();
   const host: QuarkHost = testHost(installed.installed, installed.home, {
     confirmations: (quarkId, input, signal) =>
@@ -57,10 +51,7 @@ async function served(member: string, options: { slow?: boolean } = {}) {
   });
   cleanups.push(() => host.dispose());
   await host.start();
-  const endpoint = await testEndpoint(host, installed.home, {
-    matter: true,
-    ...(options.slow ? { afterMs: AFTER_MS } : {}),
-  });
+  const endpoint = await testEndpoint(host, installed.home, { matter: true });
   const { tasks } = endpoint;
   const ended: Task[] = [];
   tasks.onEnded((task) => ended.push(task));
@@ -146,18 +137,6 @@ test("Matter's agent is told how its task ended, in Matter's words with the resu
     tool: "matter_fixture_get",
     status: "declined",
   });
-
-  // A quark's own word for a decline is still the person's decline: Matter saw the answer.
-  const ship = await served("ship");
-  await ship.call("matter_fixture_get", {}, "matter");
-  await expect.poll(() => ship.queue.snapshot()).toHaveLength(1);
-  ship.queue.resolve({ id: ship.queue.snapshot()[0]?.id ?? "", decision: "cancelled" });
-  await expect.poll(() => ship.ended.map((ended) => ended.status)).toEqual(["declined"]);
-
-  // A call that ends before it asks anything answers as it always has.
-  const quick = await served("getState");
-  expect(await quick.call("matter_fixture_get", {}, "matter")).toMatchObject({ value: 0 });
-  expect(quick.ended).toEqual([]);
 });
 
 test("a failed task's report says why, from the call's coded failure or its first line, and one that worked says nothing more", () => {
@@ -190,43 +169,6 @@ test("a failed task's report says why, from the call's coded failure or its firs
     reason: "boom",
   });
   expect(taskReport(task("failed")).task).toEqual({ ...about, status: "failed" });
-});
-
-test("a slow tool answers with a task once it has run its time, and cancelling the task cancels its call", async () => {
-  const { call, state } = await served("wait", { slow: true });
-  const started = await call("matter_fixture_get");
-  expect(started).toMatchObject({ ok: true, status: "running" });
-  await expect.poll(async () => (await state()).waiting).toBe(1);
-  expect(await call("matter_task_cancel", { task: started.task })).toEqual({
-    ok: true,
-    task: started.task,
-    status: "cancelled",
-  });
-  await expect.poll(async () => (await state()).cancellations).toBe(1);
-  expect(await call("matter_task", { task: started.task })).toMatchObject({
-    ok: false,
-    code: "TASK_CANCELLED",
-  });
-  expect(await call("matter_task_cancel", { task: started.task })).toMatchObject({
-    code: "TASK_ENDED",
-  });
-});
-
-test("a request the person is never asked answers at once, not as a task", async () => {
-  const { queue, call } = await served("deploy");
-  // The queue is full: the request is refused before anyone is asked.
-  const waiting = new AbortController();
-  for (let index = 0; index < WAITING_AT_MOST; index += 1)
-    queue.request(
-      { title: `Card ${index}?`, rows: [], confirmLabel: "Go" },
-      { id: `other-${index}`, installation: `other-${index}`, title: "Other" },
-      waiting.signal,
-    );
-  expect(await call("matter_fixture_get", {}, "matter")).toMatchObject({
-    ok: false,
-    code: "CONFIRMATION_BUSY",
-  });
-  waiting.abort();
 });
 
 test("cancelling a task that waits for the person takes its request off the queue", async () => {
@@ -431,22 +373,6 @@ it.effect("quitting ends a call that isn't a task yet, and it never becomes one"
   }),
 );
 
-test("quitting interrupts what still runs, and a task Matter doesn't know says so", async () => {
-  const { call, tasks, state } = await served("wait", { slow: true });
-  const started = await call("matter_fixture_get");
-  await expect.poll(async () => (await state()).waiting).toBe(1);
-  tasks.interrupt();
-  await expect.poll(async () => (await state()).cancellations).toBe(1);
-  expect(await call("matter_task", { task: started.task })).toMatchObject({
-    ok: false,
-    code: "TASK_INTERRUPTED",
-  });
-  expect(await call("matter_task", { task: "t-00000000" })).toMatchObject({
-    ok: false,
-    code: "UNKNOWN_TASK",
-  });
-});
-
 test("a task is read and cancelled by the agent it answers alone: to another there is no such task, and it runs on", async () => {
   const { queue, call, state } = await served("deploy");
   // An agent outside Matter starts it; Matter's own agent knows its ID.
@@ -581,4 +507,102 @@ it.effect(
       yield* Scope.close(scope, Exit.void);
       expect(yield* SubscriptionRef.get(tasks.working)).toEqual([]);
     }),
+);
+
+const done = jsonContent({ done: true });
+
+it.effect(
+  "closing Tasks' scope ends each running task as interrupted, told to no one, and a call after answers MATTER_QUITTING",
+  () =>
+    Effect.gen(function* () {
+      const scope = yield* Scope.make();
+      const tasks = Context.get(yield* Layer.buildWithScope(Tasks.layerAfter(1_000), scope), Tasks);
+      const told: Task[] = [];
+      yield* tasks.heard((task) => told.push(task));
+      const interrupted = yield* Deferred.make<void>();
+      const outcome = yield* tasks.answer(
+        { ...call, caller: MATTER_AGENT },
+        (turns) =>
+          Effect.sync(() => turns("asking")).pipe(
+            Effect.andThen(Effect.never),
+            Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined)),
+          ),
+        60_000,
+      );
+      if (outcome.kind !== "task") return expect.unreachable("it asked the person");
+      yield* Scope.close(scope, Exit.void);
+      yield* Deferred.await(interrupted);
+      expect(yield* tasks.status(outcome.task.id, MATTER_AGENT).pipe(Effect.flip)).toMatchObject({
+        code: "TASK_INTERRUPTED",
+      });
+      expect(told).toEqual([]);
+      const after = yield* tasks.answer(
+        { ...call, caller: MATTER_AGENT },
+        () => Effect.succeed(done),
+        60_000,
+      );
+      if (after.kind !== "answer") return expect.unreachable("nothing runs after quit");
+      expect(codedFailureIn(after.result)).toMatchObject({
+        code: "MATTER_QUITTING",
+        message: "Matter is quitting; nothing was run.",
+      });
+    }),
+);
+
+it.effect("a cancel interrupted once the task reads cancelled still ends its call", () =>
+  Effect.gen(function* () {
+    const tasks = yield* Tasks;
+    const interrupted = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    let wrote = false;
+    const outcome = yield* tasks.answer(
+      { ...call, caller: MATTER_AGENT },
+      (turns) =>
+        Effect.sync(() => turns("asking")).pipe(
+          Effect.andThen(Deferred.await(release)),
+          Effect.andThen(
+            Effect.sync(() => {
+              wrote = true;
+            }),
+          ),
+          Effect.as(done),
+          Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined)),
+        ),
+      60_000,
+    );
+    if (outcome.kind !== "task") return expect.unreachable("it asked the person");
+    // A small operation budget lets the cancel be interrupted between its steps.
+    const cancelling = yield* tasks
+      .cancel(outcome.task.id, MATTER_AGENT)
+      .pipe(Effect.provideService(References.MaxOpsBeforeYield, 16), Effect.forkScoped);
+    yield* tasks.ended(outcome.task.id);
+    yield* Fiber.interrupt(cancelling);
+    // A cancelled task's reply may already have reached its agent: its call must end.
+    yield* Deferred.succeed(release, undefined);
+    for (let n = 0; n < 10; n++) yield* Effect.yieldNow;
+    expect(wrote).toBe(false);
+    expect(yield* Deferred.isDone(interrupted)).toBe(true);
+  }).pipe(Effect.provide(Tasks.layerAfter(1_000))),
+);
+
+it.effect("a task whose call ends interrupted with no cancel or quit is ended interrupted", () =>
+  Effect.gen(function* () {
+    const tasks = yield* Tasks;
+    const stop = yield* Deferred.make<void>();
+    const outcome = yield* tasks.answer(
+      { ...call, caller: MATTER_AGENT },
+      (turns) =>
+        Effect.sync(() => turns("asking")).pipe(
+          Effect.andThen(Deferred.await(stop)),
+          Effect.andThen(Effect.interrupt),
+        ),
+      60_000,
+    );
+    if (outcome.kind !== "task") return expect.unreachable("it asked the person");
+    yield* Deferred.succeed(stop, undefined);
+    yield* tasks.ended(outcome.task.id);
+    expect(yield* tasks.status(outcome.task.id, MATTER_AGENT).pipe(Effect.flip)).toMatchObject({
+      code: "TASK_INTERRUPTED",
+    });
+  }).pipe(Effect.provide(Tasks.layerAfter(1_000))),
 );

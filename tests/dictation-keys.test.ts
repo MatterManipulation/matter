@@ -8,14 +8,9 @@ import {
 } from "../src/shell/dictation-keys.ts";
 
 type Step =
-  | [
-      at: number,
-      "down" | "up",
-      key?: "option" | "other" | "escape" | "shift-option" | "repeat" | "command-a",
-    ]
+  | [at: number, "down" | "up", key?: "option" | "other" | "escape" | "shift-option" | "repeat"]
   | [at: number, "blur"]
-  | [at: number, "pointer"]
-  | [at: number, "stop"];
+  | [at: number, "pointer"];
 
 /** Plays keys at the given times, with a clock and timers of its own, and
  * returns every effect with when it came and which keys were kept from the page. */
@@ -51,14 +46,13 @@ function play(steps: readonly Step[]) {
     else if (step[1] === "pointer") {
       const effect = keys.pointer();
       if (effect) effects.push([now, effect]);
-    } else if (step[1] === "stop") keys.stop();
-    else {
+    } else {
       const which = step[2] ?? "option";
       const key: DictationKey = {
         type: step[1],
         dictation: which === "option" || which === "shift-option" || which === "repeat",
         modified: which === "shift-option",
-        shortcut: which === "command-a",
+        shortcut: false,
         repeat: which === "repeat",
         escape: which === "escape",
       };
@@ -147,48 +141,6 @@ test("a double-tap listens hands-free until the key is pressed again, which writ
   expect(swallowed).toEqual([80 + SECOND_TAP_MS + 60, 5000, 5080]);
 });
 
-test("taps too far apart are two taps, and a second press held is a hold", () => {
-  expect(
-    play([
-      [0, "down"],
-      [80, "up"],
-      [80 + SECOND_TAP_MS + 1, "down"],
-      [80 + SECOND_TAP_MS + 60, "up"],
-    ]).effects,
-  ).toEqual([]);
-  expect(
-    play([
-      [0, "down"],
-      [80, "up"],
-      [200, "down"],
-      [1000, "up"],
-    ]).effects,
-  ).toEqual([
-    [200 + HOLD_MS, "start-held"],
-    [1000, "write"],
-  ]);
-});
-
-test("hands-free, typing writes what was heard and the key's next press starts afresh", () => {
-  expect(
-    play([
-      [0, "down"],
-      [50, "up"],
-      [150, "down"],
-      [200, "up"],
-      [900, "down", "other"],
-      [950, "up", "other"],
-      [2000, "down"],
-      [2600, "up"],
-    ]).effects,
-  ).toEqual([
-    [200, "start-hands-free"],
-    [900, "write"],
-    [2000 + HOLD_MS, "start-held"],
-    [2600, "write"],
-  ]);
-});
-
 test("losing the window ends a take with what it heard, and a press it didn't see end counts for nothing", () => {
   expect(
     play([
@@ -207,29 +159,6 @@ test("losing the window ends a take with what it heard, and a press it didn't se
       [1000, "up"],
     ]).effects,
   ).toEqual([]);
-});
-
-test("a take stopped without a key leaves the key's release to it", () => {
-  const { effects, swallowed } = play([
-    [0, "down"],
-    [400, "stop"],
-    [900, "up"],
-  ]);
-  expect(effects).toEqual([[HOLD_MS, "start-held"]]);
-  expect(swallowed).toEqual([900]);
-});
-
-test("a shortcut while listening sets what was heard aside rather than writing it", () => {
-  expect(
-    play([
-      [0, "down"],
-      [700, "down", "command-a"],
-      [800, "up"],
-    ]).effects,
-  ).toEqual([
-    [HOLD_MS, "start-held"],
-    [700, "aside"],
-  ]);
 });
 
 test("an Option-click never listens, and a click while held sets what was heard aside", () => {

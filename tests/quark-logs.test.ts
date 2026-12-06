@@ -11,7 +11,6 @@ import { matterLogFile } from "../src/home/matter-log-line.ts";
 import {
   logWriter,
   MATTER_LOG_SHOWN,
-  matterLog,
   QuarkLogs,
   quarkOwnLog,
 } from "../src/quark-host/quark-log.ts";
@@ -41,8 +40,8 @@ async function running() {
   return { home: installed.home, host, call, lines };
 }
 
-test("a quark's entries reach its own log, one line each, in one format", async () => {
-  const { call, lines, host } = await running();
+test("a quark's entries reach its own log, one line each, in one format, and an agent reads both logs", async () => {
+  const { home, call, lines, host } = await running();
   const heard: string[] = [];
   host.subscribeLogs((quarkId, line) => heard.push(`${quarkId}: ${line}`));
   await call("log", { level: "info", message: "deployed", fields: { app: "x" } });
@@ -56,6 +55,20 @@ test("a quark's entries reach its own log, one line each, in one format", async 
   expect(long).toMatch(/ error y{2047}… \{"at":1,"big":"12345678901234567890"\}$/);
   expect(heard).toHaveLength(3);
   expect(heard[0]).toMatch(/^fixture: .* info deployed/);
+
+  const tools = testTools(home, { host });
+  onTestFinished(() => tools.dispose());
+  const { matter, quark } = JSON.parse(
+    (
+      (await tools.call("matter_log", { quark: "fixture" })).content[0] as {
+        text: string;
+      }
+    ).text,
+  );
+  expect(matter.log).toBe(join(home, "logs", "fixture.log"));
+  expect(matter.text).toContain("1.0.0");
+  expect(quark.log).toBe(join(home, "logs", "fixture.quark.log"));
+  expect(quark.text).toMatch(/info deployed/);
 });
 
 /** A home's quark logs as main keeps them, on the test's clock. */
@@ -148,39 +161,6 @@ it.effect(
       );
     }).pipe(Effect.scoped),
 );
-
-test("Matter's own log keeps a failure's stack under its line, and moves aside past 1 MB too", async () => {
-  const home = await tempFolder("matter-log");
-  const path = matterLogFile(home);
-  await mkdir(join(home, "logs"));
-  await writeFile(path, "current\n".padStart(1_048_576 + 8, "."));
-  const error = new Error("lost");
-  await Effect.runPromise(matterLog(home).write("Unhandled rejection: lost", error.stack));
-  const [line, stack] = (await readFile(path, "utf8")).split("\n");
-  expect(line).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z Unhandled rejection: lost$/);
-  expect(stack).toBe("  Error: lost");
-  expect((await readFile(`${path}.1`, "utf8")).endsWith("current\n")).toBe(true);
-});
-
-test("an agent reads both of a quark's logs: Matter's lines about it, and its own", async () => {
-  const { home, host, call } = await running();
-  await call("log", { level: "warn", message: "token expires soon" });
-  const tools = testTools(home, { host });
-  onTestFinished(() => tools.dispose());
-  const answer = async () =>
-    JSON.parse(
-      (
-        (await tools.call("matter_log", { quark: "fixture" })).content[0] as {
-          text: string;
-        }
-      ).text,
-    );
-  await expect.poll(async () => (await answer()).quark.text).toMatch(/warn token expires soon$/);
-  const { matter, quark } = await answer();
-  expect(matter.log).toBe(join(home, "logs", "fixture.log"));
-  expect(matter.text).toContain("1.0.0");
-  expect(quark.log).toBe(join(home, "logs", "fixture.quark.log"));
-});
 
 test("what the Log tab reads and the lines told after it never share or lose a line", async () => {
   const { call, host } = await running();

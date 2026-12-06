@@ -10,8 +10,11 @@ import * as Schema from "effect/Schema";
 import { afterEach, describe, test, vi } from "vitest";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
+import type { InstalledQuark } from "../src/home/registry.ts";
 import { QuarkSecrets } from "../src/home/secrets.ts";
 import { homeServicesOn } from "../src/home/services.ts";
+import { SecretRequests } from "../src/quark-host/ports.ts";
+import { processSecrets } from "../src/quark-host/process-secrets.ts";
 import { secretRequest } from "../src/quark-host/secret-broker.ts";
 import { holdRename, renames } from "./held-rename.ts";
 import { onHome } from "./home.ts";
@@ -262,3 +265,46 @@ test("secret boundary rejects unknown fields and counts UTF-8 bytes", () => {
       ),
     ).toBe(false);
 });
+
+it.effect(
+  "a quark asking for a secret it doesn't declare is refused before the store, honoring exact and prefix-family keys",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const asked: string[] = [];
+        const quark = {
+          manifest: {
+            secrets: [
+              { key: "token", title: "Token", description: "API token" },
+              { prefix: "postgres:", title: "Postgres", description: "Database password" },
+            ],
+          },
+        } as unknown as InstalledQuark;
+        const { receive } = yield* processSecrets(
+          quark,
+          { id: "fixture", installation: "inst", revision: "1" },
+          () => false,
+        ).pipe(
+          Effect.provide(
+            Layer.succeed(SecretRequests, {
+              request: (_identity, req) =>
+                Effect.sync(() => {
+                  asked.push(req.key);
+                  return req.action === "get" ? null : undefined;
+                }),
+              hear: () => Effect.void,
+            }),
+          ),
+        );
+        expect(yield* receive({ action: "get", key: "token" })).toEqual({ value: null });
+        expect(yield* receive({ action: "get", key: "postgres:main" })).toEqual({ value: null });
+        for (const req of [
+          { action: "set" as const, key: "undeclared", value: "v" },
+          { action: "get" as const, key: "undeclared" },
+          { action: "get" as const, key: "main:postgres:" },
+        ])
+          expect(yield* Effect.flip(receive(req))).toMatchObject({ code: "SECRET_UNDECLARED" });
+        expect(asked).toEqual(["token", "postgres:main"]);
+      }),
+    ),
+);

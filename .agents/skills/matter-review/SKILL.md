@@ -26,7 +26,7 @@ Ordered by recent defect frequency:
 6. **Identity and boundaries.** Identity inferred from name, title, path or position; unparsed or unescaped external input; a limit without a named protection for the person, a security boundary or an upstream; a boundary failing open.
 7. **Exact record.** Follow a request from what the person saw to the write: verify identity and revision survive every hop and one gate sits on the dispatch path rather than per handler.
 8. **Weight.** Dead code, a layer with one user, extras nobody asked for, machinery where a plain rule would do.
-9. **Tests.** Name the bug each new test catches, and check that fixtures differ wherever the test tells them apart.
+9. **Tests.** Name the realistic future regression each new test catches and why existing checks miss it; flag any test that fails `matter-build`'s keep bar (delete, fold into an existing file or table, or move down a layer). Check that fixtures differ wherever the test tells them apart.
 10. **Representable.** Optional fields that only make sense together, a flag beside a state, members always provided yet optional, unreachable branches.
 11. **Effect** (`matter-build/effect.md`):
     - barrel imports from `effect` instead of subpaths; runtimes built per call or component; `run*` inside Effect code; forks other than `forkScoped` or `forkIn`;
@@ -54,6 +54,7 @@ Also check when touched:
 - Choices already recorded in `AGENTS.md`, a spec, code comments or a skill.
 - Requests for guarantees whose machinery would be fragile. Report cascading fixes in one seam as a design bug (`matter-build`, Cascades).
 - Refactors with no failure behind them. List any worth the maintainer's time separately as optional, with cost.
+- Requests for permanent tests on UI polish, copy, layout/focus/scroll/threshold tweaks, exotic edges, or narrow fixes already proved ephemerally.
 
 ## Report
 

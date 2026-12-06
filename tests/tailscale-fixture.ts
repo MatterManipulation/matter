@@ -14,7 +14,7 @@ export const NAME = "computer.example.ts.net";
 
 /** What `tailscale status --json` prints for a computer signed in, with
  * HTTPS on: only the keys Matter reads, beside one it doesn't. */
-export const RUNNING = JSON.stringify({
+const RUNNING = JSON.stringify({
   Version: "1.90.0",
   BackendState: "Running",
   Self: { DNSName: `${NAME}.`, CapMap: { https: null } },

@@ -11,9 +11,12 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
+import { makeWorld, type Native, nativesOf } from "../src/quark-host/quark-natives.ts";
+import { Call, Palette } from "../src/sdk/backend/services.ts";
 import { startQuark } from "../src/testing/index.ts";
 import Outboxes from "./fixtures/effect-sdk/outbox/src/index.ts";
 import { Outbox } from "./fixtures/effect-sdk/outbox/src/service.ts";
@@ -404,5 +407,138 @@ it.effect("a caller that stops waiting for its call ends the call", () =>
     yield* Fiber.interrupt(waiting);
     expect(Exit.hasInterrupts(yield* Deferred.await(held.ended))).toBe(true);
     expect(yield* quark.call(Desk.count)).toBe(42);
+  }),
+);
+
+it.effect("startQuark answers confirm, typed input and alternatives outside a call", () =>
+  Effect.gen(function* () {
+    let result: readonly unknown[] = [];
+    const card = { title: "Continue?", confirmLabel: "Allow" };
+    const definition = defineQuark({
+      services: [],
+      start: Effect.gen(function* () {
+        yield* Quark.confirm(card);
+        const typed = yield* Quark.ask({ ...card, input: { label: "Password", secret: true } });
+        const picked = yield* Quark.pick({ ...card, alternative: { label: "Always allow" } });
+        result = [Redacted.isRedacted(typed), Redacted.value(typed) === "test-credential", picked];
+        return [];
+      }),
+    });
+    const quark = yield* startQuark(definition, {
+      answer: (input) =>
+        input.input
+          ? { decision: "confirmed", inputValue: "test-credential" }
+          : input.alternative
+            ? { decision: "confirmed", alternative: true }
+            : "confirmed",
+    });
+    expect(result).toEqual([true, true, "alternative"]);
+    expect(quark.asked).toHaveLength(3);
+    expect(quark.asked[1]?.input.input).toEqual({ label: "Password", secret: true });
+  }),
+);
+
+const personNative = (outcome: Record<string, unknown>) =>
+  Effect.gen(function* () {
+    const asked: unknown[] = [];
+    const native = {
+      Confirm: ({ input }: { input: unknown }) =>
+        Effect.sync(() => {
+          asked.push(input);
+          return outcome;
+        }),
+    } as unknown as Native;
+    const world = yield* makeWorld({ grants: {}, seen: false, connections: {} });
+    const run = <A, E>(effect: Effect.Effect<A, E, Person | Call>) =>
+      effect.pipe(
+        Effect.provideService(Call, {
+          id: "c",
+          caller: { kind: "window" },
+          agent: undefined,
+          ownAgent: undefined,
+          attach: () => Effect.void,
+        }),
+        Effect.provide(nativesOf(native, world) as never),
+      ) as Effect.Effect<A, E>;
+    return { asked, run };
+  });
+
+it.effect(
+  "Person.ask redacts typed input, Person.pick distinguishes confirm vs alternative, and refusals map to DECLINED or ACTION_UNCONFIRMED",
+  () =>
+    Effect.gen(function* () {
+      const card = { title: "Sign in?", confirmLabel: "Sign in" };
+      const typed = yield* personNative({ decision: "confirmed", inputValue: "123456" });
+      const code = yield* typed.run(
+        Person.ask({
+          ...card,
+          danger: true,
+          input: {
+            label: "Code",
+            pattern: "^\\d{6}$",
+            source: { label: "Get a code", url: "https://example.com/code" },
+          },
+        }),
+      );
+      expect(Redacted.value(code)).toBe("123456");
+      expect(String(code)).not.toContain("123456");
+      expect(typed.asked).toEqual([
+        {
+          ...card,
+          danger: true,
+          rows: [],
+          input: {
+            label: "Code",
+            pattern: "^\\d{6}$",
+            source: { label: "Get a code", url: "https://example.com/code" },
+          },
+        },
+      ]);
+
+      const ask = { ...card, alternative: { label: "Always" } };
+      expect(
+        yield* (yield* personNative({ decision: "confirmed", alternative: true })).run(
+          Person.pick(ask),
+        ),
+      ).toBe("alternative");
+      expect(yield* (yield* personNative({ decision: "confirmed" })).run(Person.pick(ask))).toBe(
+        "confirm",
+      );
+
+      expect(
+        yield* Effect.flip(
+          (yield* personNative({ decision: "cancelled", note: "Not today" })).run(
+            Person.confirm(card),
+          ),
+        ),
+      ).toMatchObject({
+        _tag: "DECLINED",
+        note: "Not today",
+        agentGuidance: "The person said no, and wrote you `note`.",
+      });
+      expect(
+        yield* Effect.flip(
+          (yield* personNative({ decision: "timeout" })).run(Person.confirm(card)),
+        ),
+      ).toMatchObject({ _tag: "ACTION_UNCONFIRMED" });
+    }),
+);
+
+it.effect("Person.notify sends its place by the view's name", () =>
+  Effect.gen(function* () {
+    const sent: unknown[] = [];
+    const native = {
+      Notify: ({ notification }: { notification: unknown }) =>
+        Effect.sync(() => {
+          sent.push(notification);
+          return { outcome: "waiting" };
+        }),
+    } as unknown as Native;
+    const world = yield* makeWorld({ grants: {}, seen: false, connections: {} });
+    const view = { name: "entry", title: "Entry", params: Schema.Struct({ id: Schema.String }) };
+    yield* Person.notify({ title: "Due", place: Palette.open(view, { id: "a" }) }).pipe(
+      Effect.provide(nativesOf(native, world)),
+    );
+    expect(sent).toEqual([{ title: "Due", place: { view: "entry", params: { id: "a" } } }]);
   }),
 );

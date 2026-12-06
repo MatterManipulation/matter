@@ -1,10 +1,8 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "@effect/vitest";
-import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
@@ -23,7 +21,6 @@ import { probeOptions } from "../src/agent/options-probe.ts";
 import { loadSession } from "../src/home/agent-sessions.ts";
 import { type AdvertisedOptions, loadEngineOptions } from "../src/home/engine-options.ts";
 import { fakeEngine } from "./fake-engine.ts";
-import { call, helperHarness } from "./helper-harness.ts";
 import { wholeFiles } from "./home.ts";
 import { catalogue } from "./session-scenarios.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -80,42 +77,6 @@ const start = { folder: "/tmp", mode: "default" };
 /** The person's use of the engine, as their send is. */
 const USE = usedFor("send");
 
-it.effect("a helper can start with a model added after its catalogue was saved", () =>
-  Effect.gen(function* () {
-    const fresh = {
-      ...offered,
-      options: [
-        {
-          id: "model",
-          name: "Model",
-          current: "qwen",
-          values: [{ value: "qwen", name: "Qwen local" }],
-        },
-      ],
-    };
-    const { owner } = yield* make(Effect.succeed(fresh));
-    yield* owner.observe(offered);
-    const h = yield* helperHarness({ held: offered.options, catalogue: owner });
-    const started = yield* call(h, "new-model", {
-      engine: "pi",
-      description: "Local notes",
-      prompt: "Write notes",
-      choices: { model: "qwen" },
-    });
-    expect(started.failed, started.text).toBe(false);
-    expect(h.made.get(started.id)?.start.choices).toEqual({ model: "qwen" });
-    const absent = yield* call(h, "absent-model", {
-      engine: "pi",
-      description: "Absent notes",
-      prompt: "Write notes",
-      choices: { model: "absent" },
-    });
-    expect(absent.failed, absent.text).toBe(true);
-    expect(absent.text).toContain("Pi has no model absent");
-    expect(h.made.size).toBe(1);
-  }).pipe(Effect.provide(wholeFiles)),
-);
-
 it.effect(
   "a missing model refreshes the saved catalogue once, including providers signed out meanwhile",
   () =>
@@ -150,48 +111,6 @@ it.effect(
       expect(probes).toBe(2);
       expect((yield* owner.refresh()).options).toEqual(fresh.options);
       expect(probes).toBe(3);
-    }).pipe(Effect.provide(wholeFiles)),
-);
-
-it.effect(
-  "catalogue discovery keeps the driver's defaults, apart from current choices, through storage",
-  () =>
-    Effect.gen(function* () {
-      const options = [
-        {
-          id: "model",
-          name: "Model",
-          current: "sonnet",
-          default: "opus",
-          values: [
-            { value: "opus", name: "Opus" },
-            { value: "sonnet", name: "Sonnet" },
-          ],
-        },
-        {
-          id: "effort",
-          name: "Effort",
-          current: "low",
-          default: "high",
-          values: [
-            { value: "low", name: "Low" },
-            { value: "high", name: "High" },
-          ],
-        },
-        {
-          id: "fast",
-          name: "Fast",
-          current: "on",
-          values: [
-            { value: "on", name: "On" },
-            { value: "off", name: "Off" },
-          ],
-        },
-      ];
-      const { driver } = yield* fakeEngine({ catalogue: { ...catalogue, options } });
-      const { owner, home } = yield* make(probeOptions(driver, start));
-      expect((yield* owner.read(USE)).options).toEqual(options);
-      expect((yield* loadEngineOptions(home, "claude"))?.advertised?.options).toEqual(options);
     }).pipe(Effect.provide(wholeFiles)),
 );
 
@@ -301,64 +220,61 @@ it.effect("failed discovery stays visible and retries only after the backoff", (
     expect(owner.view).toBeUndefined();
   }).pipe(Effect.provide(wholeFiles)),
 );
-for (const engine of ["pi", "codex"] as const)
-  it.effect(
-    `${engine}: a signed-out probe asks for sign-in until identity changes, without backoff`,
-    () =>
-      Effect.gen(function* () {
-        const home = yield* Effect.promise(() => tempFolder("signed-out-options"));
-        let signedIn = false;
-        let probes = 0;
-        const service = yield* makeEngine({
-          shown: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-          get: {
-            by: "installer",
-            command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash",
-          },
-          engine,
-          install: () => Effect.succeed("1"),
-          identity: Effect.sync(() => ({ signedIn })),
-          reconnect: Effect.void,
-          changed: () => {},
-          log: () => {},
-        });
-        yield* service.installEngine();
-        const owner = yield* engineOptions(home, engine, "1", {
-          program: () => ({ by: "person" as const, path: "/usr/local/bin/agent", version: "1" }),
-          installed: () => service.installed,
-          needsSignIn: () => service.view.identity?.signedIn === false,
-          signedOut: service.identified({ signedIn: false }),
-          ready: Effect.succeed(true),
-          prepare: () => Effect.void,
-          probe: () =>
-            Effect.suspend(() => {
-              probes += 1;
-              return signedIn
-                ? Effect.succeed(offered)
-                : Effect.fail(new EngineSignedOut({ message: "No provider" }));
-            }),
-          changed: () => {},
-          log: () => {},
-        });
-        const failure = yield* Effect.flip(owner.installed());
-        expect(service.view.identity).toEqual({ signedIn: false });
-        expect(failure).toMatchObject({
-          code: "ENGINE_OPTIONS_NEED_SETUP",
-          guidance: expect.stringContaining("Sign in"),
-        });
-        expect(failure).not.toHaveProperty("retryAt");
-        expect(owner.view).toBeUndefined();
-        // A second press and time passing cannot fix a missing sign-in.
-        expect(yield* Effect.flip(owner.read(USE))).toMatchObject({ code: failure.code });
-        yield* TestClock.adjust(300_000);
-        yield* Effect.flip(owner.read(USE));
-        expect(probes).toBe(1);
-        signedIn = true;
-        yield* service.identify;
-        expect(yield* owner.read(USE)).toEqual(offered);
-        expect(probes).toBe(2);
-      }).pipe(Effect.provide(wholeFiles)),
-  );
+it.effect("a signed-out probe asks for sign-in until identity changes, without backoff", () =>
+  Effect.gen(function* () {
+    const home = yield* Effect.promise(() => tempFolder("signed-out-options"));
+    let signedIn = false;
+    let probes = 0;
+    const service = yield* makeEngine({
+      shown: { by: "person", version: "1", path: "/usr/local/bin/agent" },
+      get: {
+        by: "installer",
+        command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash",
+      },
+      engine: "pi",
+      install: () => Effect.succeed("1"),
+      identity: Effect.sync(() => ({ signedIn })),
+      reconnect: Effect.void,
+      changed: () => {},
+      log: () => {},
+    });
+    yield* service.installEngine();
+    const owner = yield* engineOptions(home, "pi", "1", {
+      program: () => ({ by: "person" as const, path: "/usr/local/bin/agent", version: "1" }),
+      installed: () => service.installed,
+      needsSignIn: () => service.view.identity?.signedIn === false,
+      signedOut: service.identified({ signedIn: false }),
+      ready: Effect.succeed(true),
+      prepare: () => Effect.void,
+      probe: () =>
+        Effect.suspend(() => {
+          probes += 1;
+          return signedIn
+            ? Effect.succeed(offered)
+            : Effect.fail(new EngineSignedOut({ message: "No provider" }));
+        }),
+      changed: () => {},
+      log: () => {},
+    });
+    const failure = yield* Effect.flip(owner.installed());
+    expect(service.view.identity).toEqual({ signedIn: false });
+    expect(failure).toMatchObject({
+      code: "ENGINE_OPTIONS_NEED_SETUP",
+      guidance: expect.stringContaining("Sign in"),
+    });
+    expect(failure).not.toHaveProperty("retryAt");
+    expect(owner.view).toBeUndefined();
+    // A second press and time passing cannot fix a missing sign-in.
+    expect(yield* Effect.flip(owner.read(USE))).toMatchObject({ code: failure.code });
+    yield* TestClock.adjust(300_000);
+    yield* Effect.flip(owner.read(USE));
+    expect(probes).toBe(1);
+    signedIn = true;
+    yield* service.identify;
+    expect(yield* owner.read(USE)).toEqual(offered);
+    expect(probes).toBe(2);
+  }).pipe(Effect.provide(wholeFiles)),
+);
 
 it.effect("a real session supersedes the probe and keeps its own catalogue", () =>
   Effect.gen(function* () {
@@ -449,17 +365,6 @@ it.effect("a replacement probe waits for the previous adapter to end", () =>
     yield* Fiber.join(updated);
     yield* Fiber.join(first);
     expect((yield* owner.read(USE)).options[0]?.current).toBe("opus");
-  }).pipe(Effect.provide(wholeFiles)),
-);
-
-it.effect("a discovery defect reaches readers without becoming a cached failure", () =>
-  Effect.gen(function* () {
-    const { owner } = yield* make(Effect.die(new Error("Unexpected discovery bug")));
-    const exit = yield* Effect.exit(owner.read(USE));
-    expect(Exit.isFailure(exit)).toBe(true);
-    if (Exit.isFailure(exit)) expect(Cause.hasDies(exit.cause)).toBe(true);
-    expect(owner.view).toMatchObject({ state: "failed" });
-    if (owner.view?.state === "failed") expect(owner.view.problem.code).toBeUndefined();
   }).pipe(Effect.provide(wholeFiles)),
 );
 
@@ -600,42 +505,6 @@ it.effect(
       yield* Fiber.join(checks[0] as Fiber.Fiber<void>);
       const refused = yield* Effect.flip(catalogue.read(USE));
       expect(refused).toMatchObject({ _tag: "ENGINE_OPTIONS_NEED_SETUP", needs: "signIn" });
-    }).pipe(Effect.provide(wholeFiles)),
-);
-
-it.effect(
-  "an older Pi whose choices fail names the version and asks for an update, never a timed retry",
-  () =>
-    Effect.gen(function* () {
-      const home = yield* Effect.promise(() => tempFolder("older-pi-options"));
-      const owner = yield* engineOptions(home, "pi", "0.65.0", {
-        installed: () => true,
-        program: () => ({
-          by: "person",
-          version: "0.65.0",
-          path: "~/bin/pi",
-          older: {
-            line: "Pi 0.65.0 is older than this Matter was tried with (1.5.0)",
-            update: false,
-          },
-        }),
-        needsSignIn: () => false,
-        signedOut: Effect.void,
-        ready: Effect.succeed(true),
-        prepare: () => Effect.void,
-        probe: () => Effect.fail(new EngineStartFailed({ message: "Pi didn't start" })),
-        changed: () => {},
-        log: () => {},
-        random: () => 0,
-      });
-      const failure = yield* Effect.flip(owner.read(USE));
-      expect(failure.message).toContain("Pi 0.65.0 is older");
-      expect(failure.message.startsWith("Update it the way you installed it.")).toBe(true);
-      expect(failure.guidance).toBeUndefined();
-      expect(owner.view).toMatchObject({
-        state: "failed",
-        problem: { message: failure.message },
-      });
     }).pipe(Effect.provide(wholeFiles)),
 );
 

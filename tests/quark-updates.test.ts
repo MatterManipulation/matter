@@ -193,20 +193,14 @@ describe("checking", () => {
     expect(w.installer.updateFor("greeter")).toEqual(found);
   });
 
-  test("a repository gone replaces an update found, and says why", async () => {
+  test("a repository gone replaces an update found and reports the problem when none was known", async () => {
     const w = await world({ keptBuilds: true });
     await w.bump("greeter");
     await w.installer.refresh();
     await rename(w.url, `${w.url}.gone`);
     await w.installer.refresh();
     expect(w.installer.updateFor("greeter")).toHaveProperty("problem");
-  });
-
-  test("a read that fails with no update known says why", async () => {
-    const w = await world({ keptBuilds: true });
-    await rename(w.url, `${w.url}.gone`);
-    await w.installer.refresh();
-    expect(w.installer.updateFor("greeter")).toHaveProperty("problem");
+    expect(w.installer.updateFor("other")).toHaveProperty("problem");
   });
 });
 
@@ -243,7 +237,7 @@ describe("updating a quark this Matter can't run as built", () => {
   });
 
   test("a reviewed version that doesn't build for this Matter is named as the one not to take, though a newer one came meanwhile, which is offered", async () => {
-    const w = await world();
+    const w = await world({ keptBuilds: true });
     const index = join(w.root, "work", "greeter", "src", "index.ts");
     const working = await readFile(index, "utf8");
     // Version A: written for an older kit, and it doesn't build.
@@ -314,7 +308,7 @@ describe("taking updates together", () => {
   });
 
   test("one that fails offers its update again, keeps what's installed and stops no other", async () => {
-    const w = await world();
+    const w = await world({ keptBuilds: true });
     await w.bump("other");
     // Its manifest reads for the review, and its build fails.
     await w.edit("greeter", (manifest) => {
@@ -355,7 +349,7 @@ describe("taking updates together, in order", () => {
   });
 
   test("taken again, the same failure shows again, even one dismissed", async () => {
-    const w = await world();
+    const w = await world({ keptBuilds: true });
     await w.edit("greeter", (manifest) => {
       manifest.version = "2.0.0";
     });

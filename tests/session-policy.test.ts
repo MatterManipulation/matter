@@ -6,6 +6,7 @@ import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
 import { MODES as CLAUDE_MODES } from "../src/agent/drivers/claude-sdk.ts";
+import { EngineEnded, ModeRefused } from "../src/agent/drivers/engine.ts";
 import { CHOICE_MS } from "../src/agent/engine-session.ts";
 import { SIDE_TOLD } from "../src/agent/own-conversations.ts";
 import { sessionHarness, textOf } from "./session-harness.ts";
@@ -515,5 +516,86 @@ it.effect(
       yield* h.whenView((v) => v.approvals.length === 2);
       yield* Fiber.interrupt(writing);
       yield* Fiber.interrupt(elsewhere);
+    }),
+);
+
+it.effect(
+  "an engine that ends as a choice applies refused nothing: the conversation stops, and no choice is asked for",
+  () =>
+    Effect.gen(function* () {
+      const h = yield* sessionHarness({
+        session: (c) =>
+          Effect.succeed({
+            setMode: () =>
+              c
+                .end("connection closed")
+                .pipe(
+                  Effect.andThen(Effect.fail(new EngineEnded({ message: "Connection closed" }))),
+                ),
+          }),
+      });
+      yield* h.session.open();
+      const result = yield* Effect.result(h.session.setMode("auto"));
+      expect(result._tag).toBe("Failure");
+      yield* h.whenView((v) => v.connection.state === "stopped");
+      if (result._tag === "Failure")
+        expect(result.failure).toMatchObject({ code: expect.not.stringMatching("MODE_REFUSED") });
+    }),
+);
+
+it.effect(
+  "an engine that ends before its session goes live fails where the person sees it, rather than reading as ready",
+  () =>
+    Effect.gen(function* () {
+      const h = yield* sessionHarness({
+        session: (c) => c.end("Ended while opening").pipe(Effect.as({})),
+      });
+      yield* h.session.open();
+      yield* h.whenView((v) => v.connection.state === "failed");
+    }),
+);
+
+it.effect("a reported mode fallback is a refusal, keeping the person's selected mode", () =>
+  Effect.gen(function* () {
+    const h = yield* sessionHarness({
+      session: () =>
+        Effect.succeed({
+          setMode: () => Effect.fail(new ModeRefused({ message: "Kept bypassPermissions" })),
+        }),
+    });
+    yield* h.session.open();
+    expect(yield* Effect.flip(h.session.setMode("auto"))).toMatchObject({ code: "MODE_REFUSED" });
+    expect(h.saved().mode).toBe("auto");
+    expect((yield* h.session.view).mode).toMatchObject({
+      current: "bypassPermissions",
+      choice: { state: "failed", value: "auto", problem: { code: "MODE_REFUSED" } },
+    });
+    yield* h.session.send({ text: "work" });
+    yield* h.session.setOption("model", "sonnet");
+    expect((yield* h.session.view).connection.state).toBe("needsChoice");
+    expect((yield* h.session.view).queued.map((m) => m.text)).toEqual(["work"]);
+  }),
+);
+
+it.effect(
+  "a read-only Plan session declines an external MCP form before it reaches the person",
+  () =>
+    Effect.gen(function* () {
+      const reader = yield* sessionHarness(
+        {},
+        { saved: { mode: "plan" }, deps: { readOnly: true } },
+      );
+      yield* reader.session.send({ text: "look" });
+      const c = yield* reader.opened;
+      yield* Queue.take(c.prompts);
+      const answer = yield* c.host.ask({
+        kind: "form",
+        id: "q1",
+        message: "Name?",
+        fields: [],
+        server: "github",
+      });
+      expect(answer).toEqual({ action: "decline" });
+      expect((yield* reader.session.view).questions).toEqual([]);
     }),
 );

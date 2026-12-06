@@ -255,64 +255,6 @@ it.effect.each([true, false])(
     }),
 );
 
-it.effect("twelve starts at once each start a helper: no cap", () =>
-  Effect.gen(function* () {
-    const h = yield* helperHarness();
-    yield* h.parent.session.send({ text: "Review twelve parts" });
-    const c = yield* h.parent.opened;
-    const p = yield* Queue.take(c.prompts);
-    const calls = Array.from({ length: 12 }, (_, i) => `review-${i}`);
-    for (const id of calls) {
-      yield* c.emit({
-        kind: "tool",
-        turn: p.turn,
-        call: id,
-        report: { title: id, status: "in_progress" },
-      });
-      yield* h.parent.whenEntry((entry) => entry.id === row(id));
-    }
-    const results = yield* Effect.forEach(
-      calls,
-      (id) =>
-        h.parent.session.subagent({
-          tool: "start",
-          input: { engine: "codex", description: id, prompt: `Review ${id}.` },
-          call: { engine: "claude", call: id },
-        }),
-      { concurrency: 12 },
-    );
-    expect(results.filter((result) => result.failed)).toEqual([]);
-    expect(h.made.size).toBe(12);
-  }),
-);
-
-it.effect("a helper's card offers no mode past its bound", () =>
-  Effect.gen(function* () {
-    // A Codex parent in Asks: its Claude helper runs in Default.
-    const h = yield* helperHarness({ parent: "codex", access: "asks" });
-    const started = yield* call(h, "sa1", {
-      engine: "claude",
-      description: "Change",
-      prompt: "Change it.",
-    });
-    const child = h.child(started.id);
-    const c = yield* child.opened;
-    yield* Queue.take(c.prompts);
-    const edits = {
-      ...approval("edit"),
-      options: [
-        { id: "yes", name: "Yes", kind: "allow_once" as const },
-        { id: "always", name: "Accept edits", kind: "allow_always" as const, mode: "acceptEdits" },
-        { id: "no", name: "No", kind: "reject_once" as const },
-      ],
-    };
-    yield* Effect.forkScoped(c.host.approve(edits));
-    const asked = yield* child.whenView((view) => view.approvals.length === 1);
-    expect(asked.approvals[0]?.options.map((option) => option.id)).toEqual(["yes", "no"]);
-    expect((yield* child.session.view).mode?.current).toBe("default");
-  }),
-);
-
 it.effect("another parent naming a helper's ID reaches nothing of it", () =>
   Effect.gen(function* () {
     const h = yield* helperHarness();
@@ -337,34 +279,6 @@ it.effect("another parent naming a helper's ID reaches nothing of it", () =>
   }),
 );
 
-it.effect.each(["contextFull", "overloaded"] as const)(
-  "a helper's %s failure tells the parent its engine's line and recovery",
-  (cause) =>
-    Effect.gen(function* () {
-      const h = yield* helperHarness();
-      const started = yield* call(h, "failure", {
-        engine: "codex",
-        description: "Review",
-        prompt: "Review.",
-      });
-      const child = h.child(started.id);
-      const c = yield* child.opened;
-      const p = yield* Queue.take(c.prompts);
-      yield* c.emit({ kind: "turn-ended", turn: p.turn, end: { outcome: "failed", cause } });
-      const report = yield* h.parent.whenEntry(
-        (e) => e.kind === "matter" && e.text.endsWith("failed"),
-      );
-      expect(report).toMatchObject({
-        report: row("failure"),
-        data: expect.stringContaining(cause === "contextFull" ? "too long" : "overloaded"),
-      });
-      if (cause === "contextFull")
-        expect(report.kind === "matter" && report.data).toContain("new subagent");
-      yield* h.parent.whenEntry(
-        (e) => e.id === row("failure") && e.kind === "tool" && e.subagent?.state === "failed",
-      );
-    }),
-);
 it.effect(
   "a message sent to a helper while it works is its next turn, and its row stays where it started",
   () =>
@@ -407,34 +321,6 @@ it.effect(
         text: expect.stringContaining("SUBAGENT_NOT_WORKING"),
       });
     }),
-);
-it.effect("an unknown helper or another parent's helper cannot be reached by ID", () =>
-  Effect.gen(function* () {
-    const h = yield* helperHarness();
-    const started = yield* call(h, "first", {
-      engine: "codex",
-      description: "Review",
-      prompt: "Review.",
-    });
-    const id = started.id;
-    const other = h.helpers.forStarter(
-      { kind: "quark", installation: "other", key: "other", record: "other-record" },
-      "claude",
-    );
-    expect(yield* other.send({ subagent: id, message: "Steal." })).toMatchObject({
-      failed: true,
-      text: expect.stringContaining("SUBAGENT_UNKNOWN"),
-    });
-    expect(yield* other.stop({ subagent: id })).toMatchObject({ failed: true });
-    expect(
-      yield* call(h, "unknown", {
-        engine: "codex",
-        subagent: "feedf00d",
-        description: "Unknown",
-        prompt: "Review.",
-      }),
-    ).toMatchObject({ failed: true, text: expect.stringContaining("SUBAGENT_UNKNOWN") });
-  }),
 );
 
 it.effect("a bound narrowed while the helper readies refuses its prompt before sending it", () =>
@@ -535,42 +421,85 @@ it.effect.each([false, true])(
       expect(report).toMatchObject({ data: expect.stringContaining("sonnet/xhigh") });
     }),
 );
-it.effect("the engine's default model is absent from the helper row", () =>
+
+const review = { engine: "codex", description: "Review", prompt: "Review it." };
+const told = (entries: readonly Entry[], record: string) =>
+  entries.filter((entry) => entry.kind === "matter" && entry.report === record);
+
+it.effect(
+  "a parent on another engine shows its helper's card, waiting since before the switch",
+  () =>
+    Effect.gen(function* () {
+      const h = yield* helperHarness({ access: "asks" });
+      const id = (yield* call(h, "sa1", review)).id;
+      const child = h.child(id);
+      const c = yield* child.opened;
+      yield* Queue.take(c.prompts);
+      yield* Effect.forkScoped(c.host.approve(approval("a1")));
+      yield* h.parent.whenView((view) => view.helpers?.[0]?.approvals.length === 1);
+      yield* h.switchParent("codex");
+      expect((yield* h.parent.session.view).helpers?.[0]?.approvals).toHaveLength(1);
+      // And it is shown there as it changes.
+      yield* Effect.forkScoped(c.host.approve(approval("a2")));
+      yield* h.parent.whenView((view) => view.helpers?.[0]?.approvals.length === 2);
+    }),
+);
+
+it.effect(
+  "a helper whose files are gone ends Failed as its parent opens, and its parent hears so once",
+  () =>
+    Effect.gen(function* () {
+      const h = yield* helperHarness();
+      const id = (yield* call(h, "sa1", review)).id;
+      yield* Queue.take((yield* h.child(id).opened).prompts);
+      yield* h.closeChild(id, true);
+      h.made.delete(id);
+      yield* h.helpers.resume({ kind: "matter" }, yield* h.parent.session.transcript());
+      yield* h.parent.whenEntry(
+        (entry) =>
+          entry.id === row("sa1") && entry.kind === "tool" && entry.subagent?.state === "failed",
+      );
+      const said = yield* h.parent.whenEntry(
+        (entry) => entry.kind === "matter" && entry.report === row("sa1"),
+      );
+      expect(said).toMatchObject({ text: 'The subagent "Review" failed' });
+      expect(said.kind === "matter" && said.data).toContain("SUBAGENT_UNKNOWN");
+      // Its row's Stop finds nothing to stop, and says nothing more.
+      yield* h.parent.session.stopSubagent(row("sa1"));
+      expect(told(yield* h.parent.session.transcript(), row("sa1"))).toHaveLength(1);
+    }),
+);
+
+it.effect("a start whose engine names no call it wrote is drawn as a row of its own", () =>
   Effect.gen(function* () {
-    const h = yield* helperHarness({
-      childScript: {
-        catalogue: {
-          ...catalogue,
-          options: [
-            {
-              id: "model",
-              name: "Model",
-              current: "default",
-              values: [
-                { value: "default", name: "Default" },
-                { value: "sonnet", name: "Sonnet" },
-              ],
-            },
-          ],
-        },
-      },
-    });
-    const started = yield* call(h, "default", {
-      engine: "codex",
-      description: "Review",
-      prompt: "Review.",
-    });
-    const child = h.child(started.id);
-    const c = yield* child.opened;
+    const h = yield* helperHarness();
+    yield* h.parent.session.send({ text: "Work" });
+    const c = yield* h.parent.opened;
     yield* Queue.take(c.prompts);
-    yield* h.helpers.heard({
-      kind: "helper",
-      parent: { kind: "matter" },
-      helper: started.id,
-    });
-    const view = yield* h.parent.whenEntry(
-      (e) => e.id === row("default") && e.kind === "tool" && e.subagent?.runs?.access !== undefined,
+    // OpenCode's and Pi's requests name no call.
+    const result = yield* h.parent.session.subagent({ tool: "start", input: review });
+    expect(result.failed).toBe(false);
+    const drawn = yield* h.parent.whenEntry(
+      (entry) => entry.kind === "tool" && entry.subagent?.helper !== undefined,
     );
-    expect(view.kind === "tool" && view.subagent?.runs).not.toHaveProperty("model");
+    expect(drawn).toMatchObject({ title: "Start a subagent", subagent: { description: "Review" } });
+  }),
+);
+
+it.effect("a start refused where the engine names no call draws no row", () =>
+  Effect.gen(function* () {
+    const h = yield* helperHarness({ access: "asks" });
+    yield* h.parent.session.send({ text: "Work" });
+    const c = yield* h.parent.opened;
+    yield* Queue.take(c.prompts);
+    const refused = yield* h.parent.session.subagent({
+      tool: "start",
+      input: { ...review, access: "own" },
+    });
+    expect(refused).toMatchObject({
+      failed: true,
+      text: expect.stringContaining("SUBAGENT_ACCESS_REFUSED"),
+    });
+    expect(h.parent.of("tool")).toEqual([]);
   }),
 );

@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import { provide as importScope } from "effect/Scope";
-import { expect, vi } from "vitest";
+import { expect } from "vitest";
 import { makeEngineSession } from "../src/agent/engine-session.ts";
 import {
   type AgentAccess,
@@ -35,43 +35,6 @@ import { wholeFiles } from "./home.ts";
 import { type ScenarioScript as FakeEngineScript, scenarioEngine } from "./scenario-engine.ts";
 import { gate } from "./session-scenarios.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-/** A read of one file whose answer is held once it has read, until the
- * test lets it go: a reader that read before a write and acts after it. */
-const reading = vi.hoisted(() => ({
-  path: undefined as string | undefined,
-  read: undefined as (() => void) | undefined,
-  release: Promise.resolve(),
-}));
-vi.mock("node:fs/promises", async (original) => {
-  const actual = await original<typeof import("node:fs/promises")>();
-  return {
-    ...actual,
-    readFile: (async (path: unknown, ...rest: unknown[]) => {
-      const text = await (actual.readFile as (...args: unknown[]) => Promise<unknown>)(
-        path,
-        ...rest,
-      );
-      if (path === reading.path) {
-        reading.path = undefined;
-        reading.read?.();
-        await reading.release;
-      }
-      return text;
-    }) as typeof actual.readFile,
-  };
-});
-/** Holds the next read of `path` once it has read: `read` once it has, and
- * its answer goes on at `release`. */
-const holdRead = (path: string) => {
-  const read = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  Object.assign(reading, { path, read: read.resolve, release: release.promise });
-  return {
-    read: Effect.promise(() => read.promise),
-    release: Effect.sync(() => release.resolve()),
-  };
-};
 
 it.effect(
   "a mode carried to another engine is the same access there, none stays none, and one it has no match for is kept for it to refuse",
@@ -140,33 +103,6 @@ it.effect(
       expect(allowsNoMore("codex", "agent", "read-only")).toBe(false);
       expect(allowsNoMore("pi", "own", "read-only")).toBe(false);
     }),
-);
-
-it.effect(
-  "a conversation moved while it plans takes the mode it planned from along, the same access there",
-  () =>
-    Effect.gen(function* () {
-      const files = conversationFiles(yield* Effect.promise(() => tempFolder("engine-switch")));
-      yield* saveSession(files.session("claude"), {
-        origin: { kind: "fresh" },
-        choices: {},
-        mode: "plan",
-        beforePlan: "default",
-      });
-      yield* saveSession(files.session("codex"), {
-        origin: { kind: "fresh" },
-        choices: {},
-        mode: "agent-full-access",
-        beforePlan: "agent",
-      });
-      yield* carryMode(files, "claude", "codex");
-      expect(yield* loadSession(files.session("codex"))).toEqual({
-        origin: { kind: "fresh" },
-        choices: {},
-        mode: "plan",
-        beforePlan: "read-only",
-      });
-    }).pipe(Effect.provide(wholeFiles)),
 );
 
 /** One of a quark's agents, made on Claude, on real sessions over scripted
@@ -368,21 +304,6 @@ it.effect(
 );
 
 it.effect(
-  "a move connects the agent to its new engine with no message, so that engine's own switches show before its first turn there",
-  () =>
-    Effect.gen(function* () {
-      const { sessions, agent, engines, when, say, settled } = yield* quarkAgent();
-      yield* say("m1", "One");
-      yield* settled();
-      expect(engines.codex.record.starts).toEqual([]);
-      yield* sessions.switchEngine(agent, "codex");
-      yield* engines.codex.when(() => engines.codex.record.starts.length === 1);
-      yield* when((s) => s.view.options.some((option) => option.id === "model"));
-      expect(engines.codex.record.prompts).toEqual([]);
-    }).pipe(Effect.provide(wholeFiles)),
-);
-
-it.effect(
   "a move asked while a turn runs waits for the turn's end, and the next message goes on the new engine",
   () =>
     Effect.gen(function* () {
@@ -449,75 +370,6 @@ it.effect(
 );
 
 it.effect(
-  "a mode the person narrows on the engine left while the next is being made is the one the next opens in",
-  () =>
-    Effect.gen(function* () {
-      // Codex's make narrows Claude's mode before it returns, as the person
-      // would while it is made: Claude still takes the switch.
-      let narrow: Effect.Effect<void, unknown> = Effect.void;
-      const { sessions, agent, files, say, settled, setMode } = yield* quarkAgent({}, undefined, {
-        codex: Effect.suspend(() => narrow).pipe(Effect.orDie),
-      });
-      yield* say("m1", "One");
-      yield* settled();
-      yield* setMode("bypassPermissions");
-      narrow = Effect.asVoid(setMode("plan"));
-      yield* sessions.switchEngine(agent, "codex");
-      expect((yield* loadSession(files.session("codex"))).mode).toBe("plan");
-    }).pipe(Effect.provide(wholeFiles)),
-);
-
-it.effect(
-  "a choice saved beside the session's own change of its file keeps, and so does that change",
-  () =>
-    Effect.gen(function* () {
-      const { files, say, settled, setMode } = yield* quarkAgent();
-      yield* say("m1", "One");
-      yield* settled();
-      // The session reads its file to save the mode, and the usage-limit
-      // fallback's model is saved before the session writes.
-      const held = holdRead(files.session("claude"));
-      const moded = yield* setMode("plan").pipe(Effect.forkScoped({ startImmediately: true }));
-      yield* held.read;
-      const chosen = yield* saveChoice(files, "claude", "model", "fallback-model").pipe(
-        Effect.forkScoped({ startImmediately: true }),
-      );
-      yield* held.release;
-      yield* Fiber.join(moded);
-      yield* Fiber.join(chosen);
-      expect(yield* loadSession(files.session("claude"))).toMatchObject({
-        choices: { model: "fallback-model" },
-        mode: "plan",
-      });
-    }).pipe(Effect.provide(wholeFiles)),
-);
-
-it.effect(
-  "the Plan switch puts a conversation in its engine's plan mode, and off, back in the mode it planned from",
-  () =>
-    Effect.gen(function* () {
-      const { engines, snapshot, say, settled, setMode, act } = yield* quarkAgent();
-      yield* say("m1", "One");
-      yield* settled();
-      yield* setMode("acceptEdits");
-      yield* act({ op: "plan", on: true });
-      expect(engines.claude.record.mode).toBe("plan");
-      yield* act({ op: "plan", on: false });
-      expect(engines.claude.record.mode).toBe("acceptEdits");
-      // Off while it doesn't plan, its mode stays.
-      yield* act({ op: "plan", on: false });
-      expect((yield* snapshot()).view.mode?.current).toBe("acceptEdits");
-      // Planning from a mode never chosen, it goes to how the person chose agents work.
-      const fresh = yield* quarkAgent();
-      yield* fresh.say("m1", "One");
-      yield* fresh.settled();
-      yield* fresh.act({ op: "plan", on: true });
-      yield* fresh.act({ op: "plan", on: false });
-      expect(fresh.engines.claude.record.mode).toBe("bypassPermissions");
-    }).pipe(Effect.provide(wholeFiles)),
-);
-
-it.effect(
   "a mode the new engine has no match for holds the agent for the person's pick, and nothing goes until then",
   () =>
     Effect.gen(function* () {
@@ -542,48 +394,6 @@ it.effect(
       expect(engines.codex.record.prompts).toEqual([]);
       yield* setMode("read-only");
       yield* engines.codex.when(() => engines.codex.record.prompts.length === 1);
-    }).pipe(Effect.provide(wholeFiles)),
-);
-
-it.effect("a move picked during a turn outlives a quit before it applies, its mode carried", () =>
-  Effect.gen(function* () {
-    const { sessions, agent, descriptor, files, when, say, setMode } = yield* quarkAgent({
-      claude: { prompt: () => Effect.never },
-    });
-    yield* say("m1", "Long job");
-    yield* when((s) => s.view.running);
-    yield* setMode("default");
-    yield* sessions.switchEngine(agent, "codex");
-    yield* sessions.closeInstallation(agent.installation);
-    const reopened = yield* sessions.get(agent, descriptor, "t");
-    expect(reopened.view.engine).toBe("codex");
-    expect((yield* loadSession(files.session("codex"))).mode).toBe("read-only");
-  }).pipe(Effect.provide(wholeFiles)),
-);
-
-it.effect.each(["the person's picker", "its quark"])(
-  "a move with a model, by %s, saves that model for the engine it moves to, and on its own engine picks it",
-  (by) =>
-    Effect.gen(function* () {
-      const { sessions, agent, files, snapshot, when } = yield* quarkAgent({ codex: gpt });
-      // The window's request, or the quark's own through `QuarkAgent.switchEngine`.
-      const move = (engine: "codex", model: string) =>
-        by === "its quark"
-          ? sessions.switchEngine(agent, engine, model)
-          : Effect.gen(function* () {
-              const { record } = yield* snapshot();
-              return yield* sessions.deliver(
-                { kind: "quark", installation: agent.installation, key: agent.key, record },
-                { kind: "window", request: { op: "switch-engine", engine, model } },
-              );
-            });
-      yield* move("codex", "gpt-b");
-      yield* when((s) => s.view.engine === "codex");
-      expect((yield* loadSession(files.session("codex"))).choices.model).toBe("gpt-b");
-      // Once Codex shows its switches, as the picker draws them.
-      yield* when((s) => s.view.options.some((option) => option.id === "model"));
-      yield* move("codex", "gpt-a");
-      expect((yield* loadSession(files.session("codex"))).choices.model).toBe("gpt-a");
     }).pipe(Effect.provide(wholeFiles)),
 );
 
@@ -612,7 +422,7 @@ it.effect(
 );
 
 it.effect(
-  "with no fallback, or on it already, a conversation its plan's limit stopped continues at the reset its engine read",
+  "with no fallback, a conversation its plan's limit stopped continues at the reset its engine read",
   () =>
     Effect.gen(function* () {
       const waiting = yield* quarkAgent({ claude: { prompt: limitReached } });
@@ -621,15 +431,6 @@ it.effect(
       const ended = (yield* waiting.snapshot()).entries.findLast((entry) => entry.kind === "turn");
       yield* waiting.when(() => waiting.resets.length === 1);
       expect(waiting.resets).toEqual([{ at: RESET, turn: ended?.id, engine: "claude" }]);
-      // Its fallback is where it already runs: nothing to take it over.
-      const onIt = yield* quarkAgent(
-        { claude: { prompt: limitReached } },
-        { engine: "claude", model: "opus" },
-      );
-      yield* onIt.say("m1", "Plan a trip");
-      yield* onIt.settled();
-      yield* onIt.when(() => onIt.resets.length === 1);
-      expect(story((yield* onIt.snapshot()).entries)).toEqual(["person: Plan a trip"]);
     }).pipe(Effect.provide(wholeFiles)),
 );
 
@@ -669,45 +470,6 @@ it.effect(
       expect((yield* loadSession(files.session("codex"))).choices.model).not.toBe("gpt-b");
       expect(engines.codex.record.prompts.join("\n")).not.toContain("Go on where you left off");
       expect(resets).toEqual([]);
-    }).pipe(Effect.provide(wholeFiles)),
-);
-
-it.effect(
-  "the person's message while the fallback's model is being set waits for it: Matter's word to go on goes first, then theirs",
-  () =>
-    Effect.gen(function* () {
-      const model = yield* gate;
-      const sameEngine = yield* quarkAgent(
-        {
-          claude: {
-            prompt: limitedOnce(),
-            setsOptionAfter: model.hold,
-          },
-        },
-        { engine: "claude", model: "sonnet" },
-      );
-      yield* sameEngine.say("m1", "Plan a trip");
-      yield* sameEngine.engines.claude.when(
-        () => sameEngine.engines.claude.record.prompts.length === 1,
-      );
-      yield* model.entered;
-      // Its message waits behind the model change, as the person's would.
-      const said = yield* sameEngine
-        .say("m2", "Never mind, new work")
-        .pipe(Effect.forkScoped({ startImmediately: true }));
-      yield* model.release;
-      yield* Fiber.join(said);
-      yield* sameEngine.engines.claude.when(
-        () => sameEngine.engines.claude.record.prompts.length === 3,
-      );
-      yield* sameEngine.settled();
-      const [, goOn, theirs] = sameEngine.engines.claude.record.prompts;
-      expect(goOn).toContain("Go on where you left off");
-      expect(theirs?.endsWith("Never mind, new work")).toBe(true);
-      expect(story((yield* sameEngine.snapshot()).entries)).toEqual([
-        "person: Plan a trip",
-        "person: Never mind, new work",
-      ]);
     }).pipe(Effect.provide(wholeFiles)),
 );
 

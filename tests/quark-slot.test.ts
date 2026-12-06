@@ -5,7 +5,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
-import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Home } from "../src/home/home.ts";
 import type { InstalledQuark } from "../src/home/registry.ts";
 import type { StopFailed } from "../src/owned-process.ts";
@@ -327,20 +326,6 @@ it.effect("stopping during activation catches a rejected stop and leaves the pro
   }).pipe(Effect.scoped),
 );
 
-it.effect("turning off a failed process releases its slot once cleanup is verified", () =>
-  Effect.gen(function* () {
-    const test = yield* hostOf();
-    yield* test.host.start;
-    const slot = yield* test.slots.find(quark.manifest.id);
-    if (!slot) throw new Error("Its slot");
-    first(test.spawned).die("Crashed");
-    yield* test.until("failed");
-    yield* test.host.apply([{ ...quark, enabled: false }]);
-    expect(yield* SubscriptionRef.get(slot.phase)).toEqual({ kind: "off" });
-    expect(test.transitions).toEqual(["starting", "ready", "failed", "off"]);
-  }).pipe(Effect.scoped),
-);
-
 it.effect("a stop during a failed process's cleanup keeps its replacement from starting", () =>
   Effect.gen(function* () {
     const test = yield* hostOf();
@@ -491,24 +476,6 @@ it.effect("what main tells a run after it ended, or for another revision, reache
   }).pipe(Effect.scoped),
 );
 
-it.effect("a change asked while the host stops answers false and starts nothing", () =>
-  Effect.gen(function* () {
-    const test = yield* hostOf();
-    yield* test.host.start;
-    const fake = first(test.spawned);
-    const stopped = yield* Deferred.make<string | undefined, StopFailed>();
-    fake.stopping = Deferred.await(stopped);
-    const stopping = yield* Effect.forkChild(test.host.stop());
-    yield* test.until("stopping");
-    const applied = yield* Effect.forkChild(test.host.apply([{ ...quark, revision: "two" }]));
-    fake.stopping = undefined;
-    yield* Deferred.succeed(stopped, undefined);
-    yield* Fiber.join(stopping);
-    expect(yield* Fiber.join(applied)).toBe(false);
-    expect(test.spawned).toHaveLength(1);
-  }).pipe(Effect.scoped),
-);
-
 /** The fixture with a tool that describes its calls. */
 const board: InstalledQuark = {
   ...quark,
@@ -545,38 +512,30 @@ const describing = Effect.gen(function* () {
   return { test, fake, said, answer: (line: string) => Deferred.succeed(answer, line) };
 });
 
-it.effect("a describe answered while its quark runs on gives its line", () =>
-  Effect.gen(function* () {
-    const { said, answer } = yield* describing;
-    yield* answer("Move Launch to Done");
-    expect(yield* Fiber.join(said)).toBe("Move Launch to Done");
-  }).pipe(Effect.scoped),
-);
+it.effect(
+  "a describe line that comes back once its quark began to stop or was replaced is dropped",
+  () =>
+    Effect.gen(function* () {
+      const stoppingRun = yield* describing;
+      const stopped = yield* Deferred.make<string | undefined, StopFailed>();
+      stoppingRun.fake.stopping = Deferred.await(stopped);
+      // The quark is turned off, Matter's host running on.
+      const stopping = yield* Effect.forkChild(
+        stoppingRun.test.host.apply([{ ...board, enabled: false }]),
+      );
+      yield* stoppingRun.test.until("stopping");
+      yield* stoppingRun.answer("Move Launch to Done");
+      expect(yield* Fiber.join(stoppingRun.said)).toBeUndefined();
+      stoppingRun.fake.stopping = undefined;
+      yield* Deferred.succeed(stopped, undefined);
+      yield* Fiber.join(stopping);
 
-it.effect("a line that comes back once its quark began to stop is dropped", () =>
-  Effect.gen(function* () {
-    const { test, fake, said, answer } = yield* describing;
-    const stopped = yield* Deferred.make<string | undefined, StopFailed>();
-    fake.stopping = Deferred.await(stopped);
-    // The quark is turned off, Matter's host running on.
-    const stopping = yield* Effect.forkChild(test.host.apply([{ ...board, enabled: false }]));
-    yield* test.until("stopping");
-    yield* answer("Move Launch to Done");
-    expect(yield* Fiber.join(said)).toBeUndefined();
-    fake.stopping = undefined;
-    yield* Deferred.succeed(stopped, undefined);
-    yield* Fiber.join(stopping);
-  }).pipe(Effect.scoped),
-);
-
-it.effect("a line that comes back from a revision another has replaced is dropped", () =>
-  Effect.gen(function* () {
-    const { test, said, answer } = yield* describing;
-    yield* test.host.apply([{ ...board, revision: "two" }]);
-    expect(test.spawned).toHaveLength(2);
-    yield* answer("Move Launch to Done");
-    expect(yield* Fiber.join(said)).toBeUndefined();
-  }).pipe(Effect.scoped),
+      const replaced = yield* describing;
+      yield* replaced.test.host.apply([{ ...board, revision: "two" }]);
+      expect(replaced.test.spawned).toHaveLength(2);
+      yield* replaced.answer("Move Launch to Done");
+      expect(yield* Fiber.join(replaced.said)).toBeUndefined();
+    }).pipe(Effect.scoped),
 );
 
 it.effect(

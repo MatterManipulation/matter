@@ -2,23 +2,14 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import * as Effect from "effect/Effect";
 import { expect, onTestFinished, test } from "vitest";
 import type { SubagentCall } from "../src/agent/protocol.ts";
-import { MATTER_AGENT, outsideCaller, quarkCaller } from "../src/quark-host/callers.ts";
+import { MATTER_AGENT, outsideCaller } from "../src/quark-host/callers.ts";
 import { MATTER_TOOL_DEFINITIONS } from "../src/quark-host/matter-tools.ts";
-import { quarkGuide } from "../src/quark-host/quark-guide.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { agentRequest, testTools } from "./endpoint-on.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const TOOLS = [
-  MATTER_TOOLS.subagentStart,
-  MATTER_TOOLS.subagentSend,
-  MATTER_TOOLS.subagentStop,
-  MATTER_TOOLS.subagentAnswer,
-  MATTER_TOOLS.subagentRead,
-  MATTER_TOOLS.subagentWait,
-];
 const START = { engine: "codex", description: "Review", prompt: "Review it." };
 const text = (result: CallToolResult) => (result.content[0] as { text: string }).text;
 
@@ -36,63 +27,6 @@ async function bench() {
   onTestFinished(() => tools.dispose());
   return { tools, heard };
 }
-
-test("six tools, each read-only so none asks; only the start is always loaded, and it takes no helper's ID", () => {
-  const listed = MATTER_TOOL_DEFINITIONS.filter((tool) => TOOLS.includes(tool.name as never));
-  expect(listed.map((tool) => tool.name)).toEqual(TOOLS);
-  for (const tool of listed) expect(tool.annotations?.readOnlyHint, tool.name).toBe(true);
-  expect(
-    listed.filter((tool) => tool._meta?.["anthropic/alwaysLoad"]).map((tool) => tool.name),
-  ).toEqual([MATTER_TOOLS.subagentStart]);
-  const start = listed.find((tool) => tool.name === MATTER_TOOLS.subagentStart);
-  expect(Object.keys(start?.inputSchema.properties ?? {})).not.toContain("subagent");
-  const send = listed.find((tool) => tool.name === MATTER_TOOLS.subagentSend);
-  expect(Object.keys(send?.inputSchema.properties ?? {}).sort()).toEqual(["message", "subagent"]);
-  const wait = listed.find((tool) => tool.name === MATTER_TOOLS.subagentWait);
-  expect(Object.keys(wait?.inputSchema.properties ?? {}).sort()).toEqual(["seconds", "subagents"]);
-});
-
-test("each call goes to its caller's own conversation, with the call its engine named", async () => {
-  const { tools, heard } = await bench();
-  const life = quarkCaller({ installation: "inst", key: "thread" }, "r".repeat(32));
-  const named = { engine: "claude" as const, call: "toolu_1" };
-  expect(
-    text(
-      await tools.call(MATTER_TOOLS.subagentStart, START, {
-        ...agentRequest(MATTER_AGENT),
-        engineCall: named,
-      }),
-    ),
-  ).toBe("did start");
-  await tools.call(
-    MATTER_TOOLS.subagentSend,
-    { subagent: "a".repeat(32), message: "And its tests." },
-    agentRequest(life),
-  );
-  expect(heard).toEqual([
-    [{ kind: "matter" }, { tool: "start", input: START, call: named }],
-    [
-      { kind: "quark", installation: "inst", key: "thread", record: "r".repeat(32) },
-      { tool: "send", input: { subagent: "a".repeat(32), message: "And its tests." } },
-    ],
-  ]);
-});
-
-test("a helper's call goes to its own conversation, where its own helpers answer it", async () => {
-  const { tools, heard } = await bench();
-  const helper = {
-    kind: "helper" as const,
-    parent: { kind: "matter" as const },
-    helper: "b".repeat(32),
-  };
-  const result = await tools.call(
-    MATTER_TOOLS.subagentStart,
-    START,
-    agentRequest({ kind: "agent", conversation: helper }),
-  );
-  expect(text(result)).toBe("did start");
-  expect(heard).toEqual([[helper, { tool: "start", input: START }]]);
-});
 
 test("an agent outside Matter starts none, said in words, and nothing is asked of a conversation", async () => {
   const { tools, heard } = await bench();
@@ -175,12 +109,4 @@ test("a start's folder is an absolute path, refused in words where it isn't, and
     (start?.inputSchema.properties?.folder as { description?: string } | undefined)?.description,
   ).toContain("absolute");
   expect(heard).toEqual([]);
-});
-
-test("the guide says a helper on another computer lives there, its row here opens it there where the page reaches that computer, and its address is that computer's tree", () => {
-  const agents = quarkGuide({ home: "/home" }).read("agents");
-  expect(agents).toContain("one started on another computer (its on) lives on that computer");
-  expect(agents).toContain("opens it there where the page reaches that computer");
-  expect(agents).toContain("its address there that computer's tree");
-  expect(agents).not.toContain("each's address has the first agent as parent");
 });

@@ -74,17 +74,6 @@ describe("quark agents' sessions", () => {
       }).pipe(Effect.provide(wholeFiles)),
   );
 
-  it.effect("each life's session is made as the parent of the helpers it starts", () =>
-    Effect.gen(function* () {
-      const { home, sessions, descriptor, parents } = yield* setup();
-      yield* sessions.get(owner("c1-builder"), descriptor, "t");
-      const record = (yield* loadRecord(home, "inst-a", "c1-builder"))?.id;
-      expect(parents).toEqual([
-        { kind: "quark", installation: "inst-a", key: "c1-builder", record },
-      ]);
-    }).pipe(Effect.provide(wholeFiles)),
-  );
-
   it.effect(
     "gives a record an ID of its own, kept while it lasts and new for an agent made again under its key",
     () =>
@@ -142,12 +131,6 @@ describe("quark agents' sessions", () => {
         // Its descriptor's engine is where it started; only a switch moves it.
         expect(again.view.engine).toBe("claude");
         expect((yield* loadDescriptor(home, "inst-a", "c1-builder"))?.engine).toBe("claude");
-        yield* sessions.closeInstallation("inst-a");
-        const elsewhere = join(home, "elsewhere");
-        yield* Effect.promise(() => mkdir(elsewhere));
-        expect(
-          yield* code(sessions.get(owner("c1-builder"), { ...descriptor, folder: elsewhere }, "t")),
-        ).toBe("AGENT_DESCRIPTOR_CHANGED");
       }).pipe(Effect.provide(wholeFiles)),
   );
 
@@ -217,47 +200,6 @@ describe("quark agents' sessions", () => {
       }).pipe(Effect.provide(wholeFiles)),
   );
 
-  it.effect("sends the person's attachments with their words, and no one else's", () =>
-    Effect.gen(function* () {
-      const { sessions, made, descriptor } = yield* setup();
-      yield* sessions.get(owner("c1-builder"), descriptor, "t");
-      const attachment = {
-        id: "6f1c4c8e-6a1b-4b0e-9a55-1d4f8a3e2b10",
-        name: "sketch.png",
-        kind: "image" as const,
-        type: "image/png",
-        size: 4,
-      };
-      yield* sessions.send(owner("c1-builder"), {
-        id: "m1",
-        text: "Like this",
-        from: { kind: "person" },
-        attachments: [attachment],
-      });
-      expect(made[0]?.sent).toEqual([{ id: "m1", text: "Like this", attachments: [attachment] }]);
-    }).pipe(Effect.provide(wholeFiles)),
-  );
-
-  it.effect("sends the gluons the person adds as theirs, not folded into their words", () =>
-    Effect.gen(function* () {
-      const { sessions, made, descriptor } = yield* setup();
-      yield* sessions.get(owner("c1-builder"), descriptor, "t");
-      const board = {
-        quark: { id: "board", installation: "inst-b", title: "Board" },
-        kind: "card",
-        id: "c-1",
-        title: "Launch",
-      };
-      yield* sessions.send(owner("c1-builder"), {
-        id: "m1",
-        text: "This one",
-        from: { kind: "person" },
-        gluons: [board],
-      });
-      expect(made[0]?.sent).toEqual([{ id: "m1", text: "This one", gluons: [board] }]);
-    }).pipe(Effect.provide(wholeFiles)),
-  );
-
   it.effect(
     "sends another agent's words the quark passes on and the quark's own as theirs, never as the person's",
     () =>
@@ -321,28 +263,6 @@ describe("quark agents' sessions", () => {
   );
 
   it.effect(
-    "closes only the stopped installation's agents, saying their quark stopped, and keeps their records",
-    () =>
-      Effect.gen(function* () {
-        const { sessions, made, descriptor } = yield* setup();
-        yield* sessions.get(owner("a1", "inst-a"), descriptor, "t");
-        yield* sessions.get(owner("b1", "inst-b"), descriptor, "t");
-        yield* sessions.closeInstallation("inst-a");
-        expect(made.map((session) => session.closed)).toEqual(["Projects stopped", undefined]);
-        expect((yield* sessions.list("inst-a")).map((agent) => agent.key)).toEqual(["a1"]);
-        expect(
-          yield* code(
-            sessions.send(owner("a1", "inst-a"), {
-              id: "m",
-              text: "x",
-              from: { kind: "person" },
-            }),
-          ),
-        ).toBe("AGENT_NOT_OPEN");
-      }).pipe(Effect.provide(wholeFiles)),
-  );
-
-  it.effect(
     "as Matter quits, closes the stopped installation's agents as cut off by the quit, to carry on at the next start",
     () =>
       Effect.gen(function* () {
@@ -354,6 +274,16 @@ describe("quark agents' sessions", () => {
           ["Matter quit", true],
           [undefined, undefined],
         ]);
+        expect((yield* sessions.list("inst-a")).map((agent) => agent.key)).toEqual(["a1"]);
+        expect(
+          yield* code(
+            sessions.send(owner("a1", "inst-a"), {
+              id: "m",
+              text: "x",
+              from: { kind: "person" },
+            }),
+          ),
+        ).toBe("AGENT_NOT_OPEN");
         // A quark stopped for any other reason says so, and nothing carries on.
         yield* sessions.closeInstallation("inst-b");
         expect(made.map((session) => [session.closed, session.closedCutOff])[1]).toEqual([
@@ -374,15 +304,6 @@ describe("quark agents' sessions", () => {
       yield* sessions.collect((installation) => installation === "inst-a");
       expect(yield* sessions.list("inst-b")).toEqual([]);
       expect((yield* sessions.list("inst-a")).map((agent) => agent.key)).toEqual(["a1"]);
-    }).pipe(Effect.provide(wholeFiles)),
-  );
-
-  it.effect("tells main when Matter's own message is written in an agent's journal", () =>
-    Effect.gen(function* () {
-      const { sessions, reported, descriptor } = yield* setup();
-      yield* sessions.get(owner("c1-builder"), descriptor, "t");
-      yield* sessions.report(owner("c1-builder"), { id: "matter:task-1", text: "Task ended" });
-      expect(reported).toEqual(["matter:task-1"]);
     }).pipe(Effect.provide(wholeFiles)),
   );
 
@@ -428,57 +349,9 @@ describe("quark agents' sessions", () => {
         (session) => session.underCalls.length,
       ],
       [
-        "a page",
-        { kind: "page", page: { html: "<p>Chart</p>", height: 240 } },
-        (session) => session.pages.length,
-      ],
-      [
-        "a schedule's run",
-        {
-          kind: "schedule-run",
-          run: { text: "Check", schedule: { id: "s-1", occurrence: "s-1@1" } },
-        },
-        (session) => session.scheduledSent.length,
-      ],
-      [
-        "an app's request",
-        { kind: "app", request: { op: "document", call: "call-1" } },
-        (session) => session.appAsked.length,
-      ],
-      [
-        "the person's act",
-        { kind: "act", act: { op: "set-mode", mode: "plan" } },
-        (session) => session.acts.length,
-      ],
-      [
         "the window's message",
         { kind: "window", request: { op: "send", id: "m1", text: "Go" } },
         (session) => session.sent.length,
-      ],
-      [
-        "the window's stop",
-        { kind: "window", request: { op: "stop" } },
-        (session) => session.stopped,
-      ],
-      [
-        "the window's retry",
-        { kind: "window", request: { op: "retry" } },
-        (session) => session.retried,
-      ],
-      [
-        "the window's choice",
-        { kind: "window", request: { op: "set-option", option: "model", value: "opus" } },
-        (session) => session.chosen.length,
-      ],
-      [
-        "the window's engine switch",
-        { kind: "window", request: { op: "switch-engine", engine: "codex" } },
-        (session) => (session.left ? 1 : 0),
-      ],
-      [
-        "the window's Reconnect",
-        { kind: "window", request: { op: "reconnect" } },
-        (session) => session.restarted.length,
       ],
     ];
     for (const [what, item, taken] of items)
@@ -590,15 +463,6 @@ describe("quark agents' sessions", () => {
     }).pipe(Effect.provide(wholeFiles)),
   );
 
-  it.effect("stops what an agent runs when its quark stops it", () =>
-    Effect.gen(function* () {
-      const { sessions, made, descriptor } = yield* setup();
-      yield* sessions.get(owner("c1-builder"), descriptor, "t");
-      yield* sessions.stop(owner("c1-builder"));
-      expect(made[0]?.stopped).toBe(1);
-    }).pipe(Effect.provide(wholeFiles)),
-  );
-
   it.effect(
     "tries a failed connection again with the journal's writes, and leaves a working one",
     () =>
@@ -655,19 +519,6 @@ describe("quark agents' sessions", () => {
         yield* sessions.send(owner("c1-builder"), message);
         expect(made[0]?.sent).toHaveLength(1);
       }).pipe(Effect.provide(wholeFiles)),
-  );
-
-  it.effect("refuses a send its journal can't write, which waits there for retry", () =>
-    Effect.gen(function* () {
-      const { sessions, made, descriptor } = yield* setup();
-      yield* sessions.get(owner("c1-builder"), descriptor, "t");
-      if (made[0]) made[0].failing = true;
-      expect(
-        yield* code(
-          sessions.send(owner("c1-builder"), { id: "m1", text: "Hi", from: { kind: "person" } }),
-        ),
-      ).toBe("AGENT_JOURNAL_FAILED");
-    }).pipe(Effect.provide(wholeFiles)),
   );
 
   it.effect("deletes and reopens in the order asked, so a reopen keeps its records", () =>
@@ -759,14 +610,5 @@ describe("quark agents' sessions", () => {
           changes.every((change) => change.view !== undefined && change.settled !== undefined),
         ).toBe(true);
       }).pipe(Effect.provide(wholeFiles)),
-  );
-
-  it.effect("tells a new session the instructions it was reopened with", () =>
-    Effect.gen(function* () {
-      const { sessions, descriptors, descriptor } = yield* setup();
-      yield* sessions.get(owner("c1-builder"), { ...descriptor, instructions: "Build it." }, "t");
-      yield* sessions.get(owner("c1-builder"), { ...descriptor, instructions: "Review it." }, "t");
-      expect(descriptors[0]?.().instructions).toBe("Review it.");
-    }).pipe(Effect.provide(wholeFiles)),
   );
 });

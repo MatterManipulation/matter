@@ -16,7 +16,7 @@ import { MarkCardRow } from "./MarkCardRow.tsx";
 import { leaveToMark } from "./motion.ts";
 
 /** How long a notification's card stays while nothing holds it. */
-export const CARD_MS = 6_000;
+const CARD_MS = 6_000;
 
 /**
  * What arrived while Matter was in front, on a glass card hanging from

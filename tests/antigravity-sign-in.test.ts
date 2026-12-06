@@ -1,7 +1,4 @@
 import { readFileSync } from "node:fs";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { it } from "@effect/vitest";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -10,10 +7,8 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { describe, expect, test } from "vitest";
-import { agyLoginEnv } from "../src/agent/drivers/antigravity-launch.ts";
 import { agyLoginCode, agyLoginLink } from "../src/agent/drivers/antigravity-sign-in.ts";
 import { type EngineCommand, signInUrl } from "../src/agent/engine-command.ts";
-import { ENGINES } from "../src/agent/engines.ts";
 import { sessionHarness } from "./session-harness.ts";
 
 // What `agy acp --login` 1.5.15 printed with no display, its link's secrets
@@ -55,14 +50,6 @@ describe("agy's sign-in link and code (recorded)", () => {
       "",
     ])
       expect(agyLoginCode(pasted, link)).toBeUndefined();
-  });
-});
-
-test("Antigravity signs in through Matter by agy's own login, which takes a pasted code", () => {
-  expect(ENGINES.antigravity.signIn).toMatchObject({
-    kind: "command",
-    args: ["acp", "--login"],
-    acceptsCode: true,
   });
 });
 
@@ -124,30 +111,4 @@ it.effect("a sign-in link that isn't Google's is never shown, and the sign-in en
     });
     expect(h.logs.join("\n")).not.toContain("example.com");
   }),
-);
-
-it.effect(
-  "agy's sign-in runs with no display, in a temporary folder of its own that goes with it",
-  () =>
-    Effect.gen(function* () {
-      const temps = yield* Effect.acquireRelease(
-        Effect.promise(() => mkdtemp(join(tmpdir(), "agy-login-test-"))),
-        (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true })),
-      );
-      const env = yield* Effect.scoped(
-        Effect.gen(function* () {
-          const env = yield* agyLoginEnv(
-            { PATH: "/usr/bin", DISPLAY: ":0", WAYLAND_DISPLAY: "wayland-0", HOME: "/home/sam" },
-            temps,
-          );
-          expect(yield* Effect.promise(() => readdir(temps))).toHaveLength(1);
-          return env;
-        }),
-      );
-      expect(env).not.toHaveProperty("DISPLAY");
-      expect(env).not.toHaveProperty("WAYLAND_DISPLAY");
-      expect(env).toMatchObject({ PATH: "/usr/bin", HOME: "/home/sam", PYTHONUNBUFFERED: "1" });
-      expect((env.TMPDIR ?? env.TEMP)?.startsWith(temps)).toBe(true);
-      expect(yield* Effect.promise(() => readdir(temps))).toEqual([]);
-    }).pipe(Effect.scoped),
 );

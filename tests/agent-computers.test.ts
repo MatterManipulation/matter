@@ -6,26 +6,21 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { afterEach, onTestFinished, test } from "vitest";
+import { onTestFinished } from "vitest";
 import { COMPUTER_PATH, NOT_PAIRED_HEADER } from "../src/contract/computer-paths.ts";
 import { Devices } from "../src/door/devices.ts";
 import { PLATFORM, ThisComputer } from "../src/home/computer.ts";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
-import { MATTER_AGENT } from "../src/quark-host/callers.ts";
 import { detectedIcon } from "../src/sdk/computer-icons.ts";
 import type { ConfirmationInput, ConfirmationOutcome } from "../src/sdk/confirmations.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
-import type { UpdatesView } from "../src/sdk/updates.ts";
 import { agentComputers } from "../src/server/agent-computers.ts";
 import { Computers } from "../src/server/computers.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { Updates } from "../src/updates/updates.ts";
-import { askOf } from "./confirmations-of.ts";
-import { agentRequest, testTools } from "./endpoint-on.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -46,8 +41,6 @@ const MINI = added(3, "mini", "mini.example.ts.net");
 const OLD = added(4, "old", "old.example.ts.net");
 const GONE = added(5, "gone", "gone.example.ts.net");
 
-const FAR = added(6, "far", "far.example.ts.net");
-
 /** How each computer's Matter answers who it is, by its address: as Matter
  * of this build, of another build, as one that no longer lets this one in,
  * not at all, or by closing the connection. */
@@ -57,10 +50,9 @@ const ANSWERS: { [host: string]: Answers } = {
   [new URL(MINI.origin).host]: "silent",
   [new URL(OLD.origin).host]: "other build",
   [new URL(GONE.origin).host]: "unpaired",
-  [new URL(FAR.origin).host]: "cut",
 };
 const BY_HOST = Object.fromEntries(
-  [STUDIO, MINI, OLD, GONE, FAR].map((each) => [new URL(each.origin).host, each]),
+  [STUDIO, MINI, OLD, GONE].map((each) => [new URL(each.origin).host, each]),
 );
 
 /** `each` answers who it is for this test, by the name it has here. */
@@ -222,48 +214,6 @@ it.effect(
         );
       }).pipe(Effect.provide(computersLayer(home, port)));
     }).pipe(Effect.scoped),
-);
-
-it.effect(
-  "the icon a computer says is kept on its record here, as its name is; one that says none keeps none",
-  () =>
-    Effect.gen(function* () {
-      const server = yield* computersAt(() => {});
-      const { port } = server.address() as { port: number };
-      const home = yield* Effect.promise(() => homeWith([STUDIO, OLD]));
-      yield* Effect.gen(function* () {
-        const agent = agentComputers(yield* Computers, yield* ThisComputer, () => undefined);
-        yield* agent.read;
-        const kept = JSON.parse(
-          yield* Effect.promise(() => readFile(join(home, "computers.json"), "utf8")),
-        ) as { computers: { id: string; icon?: string }[] };
-        expect(kept.computers.map(({ id, icon }) => ({ id, icon }))).toEqual([
-          { id: STUDIO.id, icon: "laptop" },
-          { id: OLD.id, icon: undefined },
-        ]);
-        expect((yield* (yield* Computers).listed).map(({ icon }) => icon)).toEqual([
-          "laptop",
-          undefined,
-        ]);
-      }).pipe(Effect.provide(computersLayer(home, port)));
-    }).pipe(Effect.scoped),
-);
-
-it.effect("with none added, the read says so and what adds one", () =>
-  Effect.gen(function* () {
-    const home = yield* Effect.promise(() => homeWith([]));
-    yield* Effect.gen(function* () {
-      const agent = agentComputers(yield* Computers, yield* ThisComputer, () => undefined);
-      expect(yield* agent.read).toEqual({
-        ok: true,
-        here: "tower",
-        icon: HERE_ICON,
-        updates: "Matter 0.0.0-test. It takes no updates.",
-        computers: [],
-        next: `No other computer is added. ${MATTER_TOOLS.computerAdd} shows the person their computers on their Tailscale network to add, or where to paste a pairing link; ${MATTER_TOOLS.computerRename} renames this one or changes its icon.`,
-      });
-    }).pipe(Effect.provide(computersLayer(home, 1)));
-  }),
 );
 
 it.effect(
@@ -562,187 +512,6 @@ it.effect(
           });
         expect(cards).toHaveLength(1);
         expect(yield* keptIn(home)).toEqual([STUDIO.id, twin.id]);
-      }).pipe(Effect.provide(computersLayer(home, 1)));
-    }),
-);
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
-/** Matter's computers tools as the endpoint serves them, over this computer
- * and two computers added here, studio answering and far not; the person's
- * answers to its cards in order. */
-async function bench() {
-  const server = await playing(() => {});
-  cleanups.push(() => stop(server));
-  const { port } = server.address() as { port: number };
-  const home = await homeWith([STUDIO, FAR]);
-  const runtime = ManagedRuntime.make(computersLayer(home, port));
-  cleanups.push(() => runtime.dispose());
-  const agent = agentComputers(
-    await runtime.runPromise(Computers),
-    await runtime.runPromise(ThisComputer),
-    () => undefined,
-  );
-  const answers: ConfirmationOutcome[] = [];
-  const cards: ConfirmationInput[] = [];
-  const remove = askOf(agent.remove, (input) => {
-    cards.push(input);
-    return { waiting: true, outcome: Promise.resolve(answers.shift() ?? { decision: "timeout" }) };
-  });
-  const tools = testTools(home, {
-    main: {
-      computers: {
-        read: () => runtime.runPromise(agent.read),
-        rename: (change) => runtime.runPromise(agent.rename(change)),
-        remove: (name, signal, turns, asker) => remove(name, signal, turns, asker),
-      },
-    },
-  });
-  cleanups.push(() => tools.dispose());
-  const json = async (tool: string, input: unknown) =>
-    JSON.parse(
-      ((await tools.call(tool, input, agentRequest(MATTER_AGENT))).content[0] as { text: string })
-        .text,
-    ) as Record<string, unknown>;
-  return {
-    home,
-    answers,
-    cards,
-    json,
-    /** A removal, answered with a task while the person decides: then what
-     * the agent hears once it ends. */
-    async remove(name: string) {
-      const answer = await json(MATTER_TOOLS.computerRemove, { name });
-      if (typeof answer.task !== "string") return answer;
-      await tools.tasks.ended(answer.task);
-      return JSON.parse(
-        (tools.tasks.status(answer.task, MATTER_AGENT).content[0] as { text: string }).text,
-      ) as Record<string, unknown>;
-    },
-  };
-}
-
-test("an agent reads the computers as the endpoint answers it: this computer, then each by name, host and where it stands, with what acts next", async () => {
-  const world = await bench();
-  expect(await world.json(MATTER_TOOLS.computers, {})).toEqual({
-    here: "tower",
-    icon: HERE_ICON,
-    updates: "Matter 0.0.0-test. It takes no updates.",
-    computers: [
-      {
-        id: STUDIO.id,
-        name: "studio",
-        icon: "laptop",
-        host: "studio.example.ts.net",
-        state: "Connected",
-      },
-      {
-        id: FAR.id,
-        name: "far",
-        host: "far.example.ts.net",
-        state: "Not reachable. Check Matter on far and Tailscale on both.",
-      },
-    ],
-    next: `${MATTER_TOOLS.computerAdd} shows the person their computers on their Tailscale network to add, or where to paste a pairing link; ${MATTER_TOOLS.computerRename} renames this one or changes its icon; ${MATTER_TOOLS.computerRemove} removes one and ${MATTER_TOOLS.computerUpdate} updates one on an older release, once the person confirms. A tool that takes on works on one of them: give it only when the person named that computer.`,
-  });
-  expect(await world.json(MATTER_TOOLS.computerRename, { name: "workshop" })).toEqual({
-    name: "workshop",
-    icon: HERE_ICON,
-  });
-  expect(await world.json(MATTER_TOOLS.computerRename, { icon: "server" })).toEqual({
-    name: "workshop",
-    icon: "server",
-  });
-  expect(await world.json(MATTER_TOOLS.computerRename, { icon: "toaster" })).toMatchObject({
-    ok: false,
-    code: "INVALID_INPUT",
-  });
-  expect(world.cards).toEqual([]);
-  // A read, in every mode: it takes nothing that acts, a check included.
-  expect(await world.json(MATTER_TOOLS.computers, { check: true })).toMatchObject({
-    ok: false,
-    code: "INVALID_INPUT",
-  });
-});
-
-test("an agent's removal waits for the person as a task: a refusal is the agent's coded answer and removes nothing, a yes removes it", async () => {
-  const world = await bench();
-  world.answers.push({ decision: "cancelled" });
-  expect(await world.remove("far")).toMatchObject({
-    ok: false,
-    code: "DECLINED",
-    message: "The person declined removing far.",
-  });
-  expect(await Effect.runPromise(keptIn(world.home))).toEqual([STUDIO.id, FAR.id]);
-  world.answers.push({ decision: "confirmed" });
-  // Far never answers here, so whether it still lists this one isn't known.
-  expect(await world.remove("far")).toEqual({ removed: true, there: "unconfirmed" });
-  expect(await Effect.runPromise(keptIn(world.home))).toEqual([STUDIO.id]);
-  expect(world.cards.map((card) => card.title)).toEqual(["Remove far?", "Remove far?"]);
-  expect(await world.remove("far")).toMatchObject({ ok: false, code: "COMPUTER_NOT_NAMED" });
-});
-
-/** This computer's updates as an agent's read finds them: `view` now, and
- * each check asked counted, which runs as `checking` says. */
-function updatesAt(
-  view: UpdatesView,
-  checking: (now: { view: UpdatesView }) => Effect.Effect<void>,
-) {
-  const now = { view, checks: 0 };
-  const service = Updates.of({
-    view: Effect.sync(() => now.view),
-    views: Stream.empty,
-    startedWell: Effect.void,
-    checkNow: Effect.suspend(() => {
-      now.checks += 1;
-      return checking(now);
-    }),
-    take: () => Effect.die("not taken here"),
-    release: view.version,
-    restartsInto: () => Effect.die("not restarted here"),
-  });
-  return { now, service };
-}
-
-it.effect(
-  "the read says where this computer's update stands, in Settings → About's words, and checks for none",
-  () =>
-    Effect.gen(function* () {
-      const home = yield* Effect.promise(() => homeWith([]));
-      yield* Effect.gen(function* () {
-        const agent = agentComputers(yield* Computers, yield* ThisComputer, () => undefined);
-        const said = (view: UpdatesView) =>
-          Effect.gen(function* () {
-            const at = updatesAt(view, () => Effect.void);
-            const read = yield* agent.read.pipe(Effect.provideService(Updates, at.service));
-            // A read in every mode: it never checks.
-            expect(at.now.checks).toBe(0);
-            return (read as { updates: string }).updates;
-          });
-        expect(
-          yield* said({
-            version: "2026.11.21.21",
-            status: { kind: "failed", message: "Matter 2026.11.21.22 couldn't be downloaded" },
-          }),
-        ).toBe("Matter 2026.11.21.21. Matter 2026.11.21.22 couldn't be downloaded.");
-        expect(
-          yield* said({
-            version: "2026.11.21.21",
-            status: { kind: "upToDate" },
-            ready: { version: "2026.11.21.22", how: "restart" },
-          }),
-        ).toBe(
-          "Matter 2026.11.21.21. Matter 2026.11.21.22 is ready: the person restarts into it from Settings → About.",
-        );
-        expect(
-          yield* said({
-            version: "2026.11.21.21",
-            status: { kind: "downloading", version: "2026.11.21.22", received: 1, size: 9 },
-          }),
-        ).toBe("Matter 2026.11.21.21. Downloading Matter 2026.11.21.22…");
       }).pipe(Effect.provide(computersLayer(home, 1)));
     }),
 );

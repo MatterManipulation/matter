@@ -32,7 +32,7 @@ const starterSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("helper"), parent: sideFromSchema, helper: helperIdSchema }),
 ]);
 
-export const followedSchema = Schema.Struct({
+const followedSchema = Schema.Struct({
   helper: helperIdSchema,
   computer: Schema.String.check(Schema.isUUID()),
   name: text(COMPUTER_NAME_MAX),

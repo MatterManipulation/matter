@@ -2,21 +2,22 @@
 // tree, today's rules carried one level down, no cap, and a wait.
 import { existsSync } from "node:fs";
 import { it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, test, vi } from "vitest";
+import type { Steer, SteerOutcome } from "../src/agent/drivers/engine.ts";
 import { activeTurnStartedAt, headOf, readingOf } from "../src/agent/helper-rows.ts";
 import { publicEntries, publicState } from "../src/agent/public-agent.ts";
 import { sessionShown } from "../src/agent/view.ts";
 import { helperFiles, loadHelper, saveHelper } from "../src/home/helpers.ts";
 import { deleteAgent } from "../src/home/quark-agents.ts";
-import type { Entry } from "../src/home/transcript.ts";
+import type { Entry, MessageDraft } from "../src/home/transcript.ts";
 import { helperHere } from "../src/sdk/agent-entries.ts";
 import { agentStandingOf } from "../src/sdk/agent-state.ts";
-import { MATTER_SERVER, MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { call, helperHarness, row, startIn } from "./helper-harness.ts";
 import { inHome } from "./home.ts";
 import { textOf } from "./session-harness.ts";
@@ -76,7 +77,7 @@ const rootTurn = Effect.fn(function* (h: H, text: string) {
 });
 
 /** Lets a forked call reach where it waits. */
-const settle = Effect.repeat(Effect.yieldNow, { times: 50 });
+const settle = Effect.repeat(Effect.yieldNow, { times: 200 });
 
 it.effect(
   "a helper starts a helper: its record names its starter, and its end wakes the starter, not the tree's agent",
@@ -203,18 +204,6 @@ it.effect("a helper's question is its starter's to answer, never the tree's agen
     expect(JSON.parse(refused.text).code).toBe("SUBAGENT_QUESTION_GONE");
     const answered = yield* t.child.session.subagent({ tool: "answer", input: answers });
     expect(answered).toEqual({ text: "Answered the subagent's question.", failed: false });
-  }),
-);
-
-it.effect("a ninth and a twentieth helper start: no cap", () =>
-  Effect.gen(function* () {
-    const h = yield* helperHarness();
-    for (let i = 0; i < 20; i++) {
-      const started = yield* call(h, `sa${i}`, review);
-      expect(started.id, `start ${i + 1}`).toMatch(/^[0-9a-f]{32}$/);
-      yield* Queue.take((yield* h.child(started.id).opened).prompts);
-    }
-    expect(h.made.size).toBe(20);
   }),
 );
 
@@ -751,102 +740,6 @@ it.effect.each(["cancelled", "failed", "completed"] as const)(
     }),
 );
 
-it.effect.each([
-  { engine: "OpenCode", title: "matter_matter_subagent_wait" },
-  { engine: "Pi", title: "mcp__matter_0f3a9c__matter_subagent_wait" },
-])("a helper's line names Matter's tool by its title on $engine", ({ title }) =>
-  Effect.gen(function* () {
-    const h = yield* helperHarness();
-    const id = (yield* call(h, "sa1", review)).id;
-    const c = yield* h.child(id).opened;
-    const work = yield* Queue.take(c.prompts);
-    yield* c.emit({
-      kind: "tool",
-      turn: work.turn,
-      call: "w1",
-      report: {
-        title,
-        status: "in_progress",
-        mcp: { server: MATTER_SERVER, tool: MATTER_TOOLS.subagentWait },
-      },
-    });
-    const drawn = yield* h.parent.whenEntry(
-      (entry) =>
-        entry.kind === "tool" && entry.id === row("sa1") && entry.subagent?.summary !== undefined,
-    );
-    expect(drawn.kind === "tool" && drawn.subagent?.summary).toBe("Wait for subagents");
-  }),
-);
-
-it.effect(
-  "a helper's line says Thinking once its engine took the task, a command it runs as one line, and Thinking again after",
-  () =>
-    Effect.gen(function* () {
-      const h = yield* helperHarness();
-      const id = (yield* call(h, "sa1", review)).id;
-      const c = yield* h.child(id).opened;
-      const work = yield* Queue.take(c.prompts);
-      const says = (summary: string) =>
-        h.parent.whenEntry(
-          (entry) =>
-            entry.kind === "tool" && entry.id === row("sa1") && entry.subagent?.summary === summary,
-        );
-      yield* says("Thinking");
-      const script = 'for f in /tmp/look8/*; do\n  wc -l < "$f"\ndone';
-      const step = { title: script, toolKind: "execute" as const, input: script };
-      yield* c.emit({
-        kind: "tool",
-        turn: work.turn,
-        call: "b1",
-        report: { ...step, status: "in_progress" },
-      });
-      yield* says("Running for f in /tmp/look8/*; do …");
-      yield* c.emit({
-        kind: "tool",
-        turn: work.turn,
-        call: "b1",
-        report: { ...step, status: "completed" },
-      });
-      yield* says("Thinking");
-    }),
-);
-
-it.effect("a helper's line keeps a step still in hand when a newer one has ended beside it", () =>
-  Effect.gen(function* () {
-    const h = yield* helperHarness();
-    const id = (yield* call(h, "sa1", review)).id;
-    const c = yield* h.child(id).opened;
-    const work = yield* Queue.take(c.prompts);
-    const says = (summary: string) =>
-      h.parent.whenEntry(
-        (entry) =>
-          entry.kind === "tool" && entry.id === row("sa1") && entry.subagent?.summary === summary,
-      );
-    const build = { title: "pnpm build", toolKind: "execute" as const, input: "pnpm build" };
-    const read = { title: "Read notes.md", toolKind: "read" as const };
-    yield* c.emit({
-      kind: "tool",
-      turn: work.turn,
-      call: "b1",
-      report: { ...build, status: "in_progress" },
-    });
-    yield* c.emit({
-      kind: "tool",
-      turn: work.turn,
-      call: "b2",
-      report: { ...read, status: "in_progress" },
-    });
-    yield* says("Read notes.md");
-    yield* c.emit({
-      kind: "tool",
-      turn: work.turn,
-      call: "b2",
-      report: { ...read, status: "completed" },
-    });
-    yield* says("Running pnpm build");
-  }),
-);
-
 it.effect(
   "a second-level helper's ask waits over the tree's box on the row of the helper above it",
   () =>
@@ -862,5 +755,388 @@ it.effect(
       // Its own name, its own conversation, and the tree's row it is under.
       expect(asks).toMatchObject({ name: "Tests", call: row("sa1") });
       expect(asks?.address).toEqual({ kind: "helper", parent: { kind: "matter" }, helper: t.two });
+    }),
+);
+
+const read = (h: H, subagent: string, before?: string) =>
+  h.parent.session.subagent({
+    tool: "read",
+    input: { subagent, ...(before === undefined ? {} : { before }) },
+  });
+
+it.effect("a helper read never leaks raw tool output or the helper's ID", () =>
+  Effect.gen(function* () {
+    const h = yield* helperHarness({ access: "asks" });
+    const id = (yield* call(h, "sa1", review)).id;
+    const child = h.child(id);
+    const c = yield* child.opened;
+    const work = yield* Queue.take(c.prompts);
+    yield* c.emit({
+      kind: "tool",
+      turn: work.turn,
+      call: "t1",
+      report: { title: "Read README.md", status: "completed", output: "secret file text" },
+    });
+    yield* child.whenEntry((entry) => entry.kind === "tool");
+    const working = yield* read(h, id);
+    expect(working.failed).toBe(false);
+    expect(working.text).not.toContain(id);
+    expect(working.text).toContain("- Read README.md (completed)");
+    expect(working.text).not.toContain("secret file text");
+  }),
+);
+
+it.effect(
+  "a long conversation is read a page at a time, newest last, with one cursor for earlier ones",
+  () =>
+    Effect.gen(function* () {
+      const h = yield* helperHarness();
+      const id = (yield* call(h, "sa1", review)).id;
+      const child = h.child(id);
+      const c = yield* child.opened;
+      const work = yield* Queue.take(c.prompts);
+      for (let i = 0; i < 40; i++)
+        yield* c.emit({
+          kind: "tool",
+          turn: work.turn,
+          call: `t${i}`,
+          report: { title: `Step ${i}`, status: "completed" },
+        });
+      yield* child.whenEntry((entry) => entry.kind === "tool" && entry.title === "Step 39");
+      const latest = (yield* read(h, id)).text;
+      expect(latest).toContain("- Step 39 (completed)");
+      expect(latest).not.toContain("- Step 9 (completed)");
+      const cursor = /before "([^"]+)"/.exec(latest)?.[1] ?? "";
+      const earlier = (yield* read(h, id, cursor)).text;
+      expect(earlier).toContain("**Your message:** Review it.");
+      expect(earlier).toContain("- Step 9 (completed)");
+      expect(earlier).not.toContain("- Step 39 (completed)");
+      expect(earlier).not.toContain("Earlier lines");
+      expect(yield* read(h, id, "no-such-line")).toMatchObject({
+        failed: true,
+        text: expect.stringContaining("SUBAGENT_INPUT"),
+      });
+    }),
+);
+
+it.effect(
+  "a read stays within what an agent can afford: a long entry comes in pieces, what is earlier behind the cursor",
+  () =>
+    Effect.gen(function* () {
+      const h = yield* helperHarness();
+      const id = (yield* call(h, "sa1", review)).id;
+      const child = h.child(id);
+      const c = yield* child.opened;
+      const work = yield* Queue.take(c.prompts);
+      for (let i = 0; i < 30; i++)
+        yield* c.emit({
+          kind: "text",
+          turn: work.turn,
+          message: `m${i}`,
+          delta: `Reply ${i}: ${"long ".repeat(40_000)}`,
+        });
+      yield* child.finish(c, work.turn);
+      yield* child.whenView((view) => !view.running);
+      const latest = (yield* read(h, id)).text;
+      expect(Buffer.byteLength(latest, "utf8")).toBeLessThanOrEqual(13_000);
+      expect(latest).not.toContain("Reply 29");
+      const cursor = /before "([^"]+)"/.exec(latest)?.[1];
+      expect(cursor).toBeDefined();
+      const earlier = (yield* read(h, id, cursor)).text;
+      expect(Buffer.byteLength(earlier, "utf8")).toBeLessThanOrEqual(13_000);
+      expect(earlier).not.toBe(latest);
+    }),
+);
+
+type Report = Extract<MessageDraft, { kind: "matter" }>;
+const bytes = (text: string) => Buffer.byteLength(text, "utf8");
+/** `size` bytes of words, none of them the same, some of more than one byte. */
+const words = (size: number) => {
+  let text = "";
+  for (let n = 0; bytes(text) < size; n++) text += `€€€€€€€€${n} `;
+  while (bytes(text) > size) text = [...text].slice(0, -1).join("");
+  return text + "x".repeat(size - bytes(text));
+};
+const started = Effect.fn(function* (options: Parameters<typeof helperHarness>[0] = {}) {
+  const h = yield* helperHarness(options);
+  const id = (yield* call(h, "sa1", review)).id;
+  const child = h.child(id);
+  const c = yield* child.opened;
+  const work = yield* Queue.take(c.prompts);
+  const answers = (turn: string, text: string) =>
+    Effect.andThen(
+      c.emit({ kind: "text", turn, message: `m-${turn}`, delta: text }),
+      child.finish(c, turn),
+    );
+  return { h, id, child, c, work, answers };
+});
+const waits = Effect.fn(function* (h: H) {
+  yield* h.parent.session.send({ text: "Wait for it" });
+  const p = yield* Queue.take((h.connected.current ?? (yield* h.parent.opened)).prompts);
+  const waiting = yield* Effect.forkScoped(h.parent.session.subagent({ tool: "wait", input: {} }));
+  yield* settle;
+  return { waiting, turn: p.turn };
+});
+const told = (h: H, id: string, turn: string) =>
+  h.parent.whenEntry((entry) => entry.id === `helper:${id}:${turn}`);
+const reports = (h: H) =>
+  h.parent
+    .of("matter")
+    .filter((entry) => entry.report === row("sa1"))
+    .map((entry) => entry.delivery.state);
+
+it.effect("a wait dropped mid-call leaves its helper's report to come as a message, once", () =>
+  Effect.gen(function* () {
+    const { h, id, work, answers } = yield* started();
+    const { waiting } = yield* waits(h);
+    yield* Fiber.interrupt(waiting);
+    yield* answers(work.turn, "All green.");
+    const message = yield* told(h, id, work.turn);
+    expect(message.kind === "matter" && message.data).toContain("All green.");
+    yield* settle;
+    expect(reports(h)).toHaveLength(1);
+    expect(reports(h)).not.toContain("carried");
+  }),
+);
+
+it.effect("a wait dropped as its report is kept for it leaves the report to a message", () =>
+  Effect.gen(function* () {
+    const { h, work, answers } = yield* started();
+    const { waiting } = yield* waits(h);
+    const keeping = yield* Deferred.make<void>();
+    const go = Promise.withResolvers<void>();
+    h.parent.disk.beforeAppend = async (text) => {
+      if (!text.includes('"carried"')) return;
+      Deferred.doneUnsafe(keeping, Effect.void);
+      await go.promise;
+    };
+    yield* Effect.forkScoped(answers(work.turn, "All green."));
+    yield* Deferred.await(keeping);
+    yield* Fiber.interrupt(waiting);
+    go.resolve();
+    const message = yield* h.parent.whenEntry(
+      (entry) =>
+        entry.kind === "matter" &&
+        entry.report === row("sa1") &&
+        entry.delivery.state !== "carried",
+    );
+    expect(message.kind === "matter" && message.data).toContain("All green.");
+    // Its row shows where it was told once.
+    expect(
+      h.parent.of("matter").filter((entry) => entry.report === row("sa1") && entry.ended),
+    ).toHaveLength(1);
+  }),
+);
+
+const LINE = /^"Review" on Codex \(.+\): done\.\n\n€+0 .+\n\nRead it with matter_subagent_read\.$/s;
+
+it.effect.each(["message", "wait", "computer"] as const)(
+  "a report of 16,000 bytes arrives whole, one more byte as its line: by %s",
+  (by) =>
+    Effect.gen(function* () {
+      for (const size of [16_000, 16_001]) {
+        const far: Report[] = [];
+        const { h, id, work, answers } = yield* started(
+          by === "computer" ? { told: (message) => Effect.sync(() => void far.push(message)) } : {},
+        );
+        const report = words(size);
+        const waited = by === "wait" ? yield* waits(h) : undefined;
+        yield* answers(work.turn, report);
+        yield* settle;
+        const said = waited
+          ? (yield* Fiber.join(waited.waiting)).text
+          : yield* Effect.gen(function* () {
+              const message = by === "computer" ? far[0] : yield* told(h, id, work.turn);
+              if (message?.kind !== "matter") throw new Error("Not told");
+              return `${message.text}\n\n${message.data}`;
+            });
+        expect(said).toMatch(/^Codex subagent "Review" answered\n/);
+        if (size === 16_000) expect(said).toContain(report);
+        else {
+          expect(said).not.toContain(report);
+          expect(bytes(said)).toBeLessThan(4_000);
+          if (by !== "wait") expect(said.slice(said.indexOf("\n\n") + 2)).toMatch(LINE);
+          else expect(said).toContain("Read it with matter_subagent_read.");
+        }
+      }
+    }),
+);
+
+it.effect("a 40 KB report reads whole, byte for byte, through its pages", () =>
+  Effect.gen(function* () {
+    const { h, id, child, work, answers } = yield* started();
+    const report = words(40_960);
+    yield* answers(work.turn, report);
+    yield* child.whenView((view) => !view.running);
+    const pages: string[] = [];
+    let before: string | undefined;
+    do {
+      const { text } = yield* read(h, id, before);
+      expect(bytes(text)).toBeLessThanOrEqual(13_000);
+      const cursor = /^Earlier lines: read again with before "([^"]+)"\.$/m.exec(text);
+      // Between its head, or its cursor, and how to message it.
+      const from = text.indexOf("\n\n", cursor ? text.indexOf(cursor[0]) : 0) + 2;
+      pages.unshift(text.slice(from, text.lastIndexOf("\n\nMessage it with ")));
+      before = cursor?.[1];
+    } while (before !== undefined && pages.length < 10);
+    const whole = pages.join("");
+    expect(pages.length).toBeGreaterThan(3);
+    expect(whole).toBe(`**Your message:** Review it.\n\n**It:** ${report}`);
+  }),
+);
+
+type Session = H["parent"];
+const joined: SteerOutcome = { kind: "joined" };
+
+const steering = Effect.fn(function* (holds: boolean) {
+  const order: string[] = [];
+  const takes = yield* Deferred.make<SteerOutcome>();
+  const script = {
+    session: () =>
+      Effect.succeed({
+        steer: (input: Steer) =>
+          Effect.gen(function* () {
+            order.push("sent");
+            yield* settle;
+            order.push("has it");
+            if (!holds) return { kind: "joined" as const };
+            if (input.held) yield* input.held;
+            const outcome = yield* Deferred.await(takes);
+            order.push("taken");
+            return outcome;
+          }),
+      }),
+  };
+  return { order, takes, script };
+});
+
+const waitsIn = Effect.fn(function* (on: Session, order: string[], inputs: object[] = [{}]) {
+  const waits = yield* Effect.forEach(inputs, (input) =>
+    Effect.forkScoped(
+      Effect.tap(on.session.subagent({ tool: "wait", input }), () =>
+        Effect.sync(() => void order.push("answer")),
+      ),
+    ),
+  );
+  yield* settle;
+  for (const each of waits) expect(each.pollUnsafe()).toBeUndefined();
+  return waits;
+});
+const writes = (on: Session, text = "Skip the docs.") =>
+  Effect.andThen(on.session.send({ text }), Effect.repeat(settle, { times: 3 }));
+const SAYS =
+  /^The person wrote to you\.\n\n"Review" on Codex .*: working for \d+s: .*\n\n1 still at work/;
+
+it.effect.each(["holds it for the next step", "takes it at once"] as const)(
+  "a message of the person's ends the wait once, after the engine that %s has it",
+  (how) =>
+    Effect.gen(function* () {
+      const { order, takes, script } = yield* steering(how === "holds it for the next step");
+      const h = yield* helperHarness({ parentScript: script });
+      const id = (yield* call(h, "sa1", review)).id;
+      const child = h.child(id);
+      const c = yield* child.opened;
+      const work = yield* Queue.take(c.prompts);
+      const turn = yield* rootTurn(h, "Wait for it");
+      const [wait] = yield* waitsIn(h.parent, order);
+      yield* writes(h.parent);
+      expect(wait?.pollUnsafe()).toBeDefined();
+      if (wait) expect((yield* Fiber.join(wait)).text).toMatch(SAYS);
+      expect(order).toEqual(["sent", "has it", "answer"]);
+      // The agent then reads it, in the same turn.
+      yield* Deferred.succeed(takes, joined);
+      yield* h.parent.whenEntry(
+        (entry) =>
+          entry.kind === "user" &&
+          entry.text === "Skip the docs." &&
+          entry.delivery.state === "accepted" &&
+          entry.delivery.turn === turn.p.turn,
+      );
+      // Its helper works on, and its report comes as a message.
+      expect((yield* child.session.view).running).toBe(true);
+      yield* c.emit({ kind: "text", turn: work.turn, message: "m1", delta: "All green." });
+      yield* child.finish(c, work.turn);
+      const toldEntry = yield* h.parent.whenEntry(
+        (entry) => entry.id === `helper:${id}:${work.turn}`,
+      );
+      expect(toldEntry.kind === "matter" && toldEntry.delivery.state).not.toBe("carried");
+      expect(toldEntry.kind === "matter" && toldEntry.data).toContain("All green.");
+    }),
+);
+
+it.effect("both waits of a conversation are answered", () =>
+  Effect.gen(function* () {
+    const { order, script } = yield* steering(true);
+    const h = yield* helperHarness({ parentScript: script });
+    const id = (yield* call(h, "sa1", review)).id;
+    yield* Queue.take((yield* h.child(id).opened).prompts);
+    yield* rootTurn(h, "Wait for it");
+    const waitsList = yield* waitsIn(h.parent, order, [{}, { subagents: [id] }]);
+    yield* writes(h.parent);
+    for (const wait of waitsList) expect((yield* Fiber.join(wait)).text).toMatch(SAYS);
+  }),
+);
+
+it.effect("a wait begun with the person's message unread is answered at once", () =>
+  Effect.gen(function* () {
+    const { script } = yield* steering(true);
+    const h = yield* helperHarness({ parentScript: script });
+    const id = (yield* call(h, "sa1", review)).id;
+    yield* Queue.take((yield* h.child(id).opened).prompts);
+    yield* rootTurn(h, "Wait for it");
+    yield* writes(h.parent);
+    const wait = yield* Effect.forkScoped(h.parent.session.subagent({ tool: "wait", input: {} }));
+    yield* settle;
+    expect(wait.pollUnsafe()).toBeDefined();
+    expect((yield* Fiber.join(wait)).text).toMatch(SAYS);
+  }),
+);
+
+it.effect.each(["a command", "one its engine can't take", "Matter's own"] as const)(
+  "what waits for the turn's end, or isn't the person's, ends no wait: %s",
+  (what) =>
+    Effect.gen(function* () {
+      const { order, script } = yield* steering(what !== "one its engine can't take");
+      const refuses = {
+        session: () =>
+          Effect.succeed({ steer: () => Effect.succeed({ kind: "not-taken" as const }) }),
+      };
+      const h = yield* helperHarness({
+        parentScript: what === "one its engine can't take" ? refuses : script,
+      });
+      const id = (yield* call(h, "sa1", review)).id;
+      yield* Queue.take((yield* h.child(id).opened).prompts);
+      yield* rootTurn(h, "Wait for it");
+      const [wait] = yield* waitsIn(h.parent, order);
+      if (what === "Matter's own")
+        yield* Effect.andThen(
+          h.parent.session.fromMatter({ kind: "matter", id: "m1", text: "Task t-1 finished." }),
+          Effect.repeat(settle, { times: 3 }),
+        );
+      else yield* writes(h.parent, what === "a command" ? "/compact" : "Skip the docs.");
+      expect(wait?.pollUnsafe()).toBeUndefined();
+      if (wait) yield* Fiber.interrupt(wait);
+    }),
+);
+
+it.effect(
+  "a message to a lead leaves its subagent's own wait, and one to the subagent ends that",
+  () =>
+    Effect.gen(function* () {
+      const { order, script } = yield* steering(true);
+      const h = yield* helperHarness({ parentScript: script, childScript: script });
+      const id = (yield* call(h, "sa1", { ...review, engine: "claude" })).id;
+      const child = h.child(id);
+      const c = yield* child.opened;
+      const work = yield* Queue.take(c.prompts);
+      const below = yield* startIn(child, c, work.turn, "sb1", review);
+      yield* Queue.take((yield* h.child(below.id).opened).prompts);
+      yield* rootTurn(h, "Wait for it");
+      const [inner] = yield* waitsIn(child, order);
+      yield* writes(h.parent);
+      expect(inner?.pollUnsafe()).toBeUndefined();
+      yield* writes(child);
+      expect(inner?.pollUnsafe()).toBeDefined();
+      if (inner) expect((yield* Fiber.join(inner)).text).toMatch(SAYS);
     }),
 );

@@ -3,9 +3,7 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
 import { MissingAttachment, UnreadableAttachment } from "../src/agent/attachment-blocks.ts";
-import type { EngineEvent } from "../src/agent/drivers/engine.ts";
 import { EngineEnded, EngineRefused, EngineUnreadable } from "../src/agent/drivers/engine.ts";
-import { turnFailure } from "../src/agent/engine-failures.ts";
 import { queuedEntry, STOP_SETTLE_MS } from "../src/agent/turns.ts";
 import {
   acknowledged,
@@ -47,84 +45,6 @@ test("a turn writes its message before sending it, streams verbatim, and settles
     expect(chat.of("tool")).toMatchObject([{ id: "s1:t1", status: "completed" }]);
     expect(chat.of("user")).toMatchObject([{ delivery: { state: "accepted" } }]);
     expect(chat.of("turn")).toMatchObject([{ outcome: "completed" }]);
-    expect(yield* turns.running).toBe(false);
-  }));
-
-test("a message is the person's when they wrote it, a schedule's included, and Matter's never is", () =>
-  Effect.gen(function* () {
-    const chat = conversation();
-    const { port, prompts, speakers } = connection({ steer: async () => ({ kind: "joined" }) });
-    const turns = turnsOf(chat.sink, "s1", "claude");
-    const run = (message: Parameters<typeof queuedEntry>[0]) =>
-      Effect.gen(function* () {
-        yield* wait(turns.start(port, queuedEntry(message, place)));
-        prompts.at(-1)?.answer({ outcome: "completed" });
-        yield* acknowledged();
-      });
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "hello" }, place)));
-    prompts.at(-1)?.start();
-    yield* acknowledged();
-    yield* wait(turns.steer({ kind: "user", text: "and this" }));
-    yield* wait(turns.steer({ kind: "matter", id: "m-1", text: "Task done." }));
-    yield* acknowledged();
-    prompts.at(-1)?.answer({ outcome: "completed" });
-    yield* acknowledged();
-    yield* wait(run({ kind: "matter", id: "m-2", text: "Task done." }));
-    yield* wait(
-      run({
-        kind: "user",
-        id: "m-3",
-        text: "Every morning",
-        schedule: { id: "s", occurrence: "o" },
-      }),
-    );
-    expect(speakers).toEqual(["person", "person", "other", "other", "person"]);
-  }));
-
-test("a turn keeps the tokens its engine reported, and none it didn't", () =>
-  Effect.gen(function* () {
-    const chat = conversation();
-    const { port, prompts } = connection();
-    const turns = turnsOf(chat.sink, "s1", "claude");
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "first" }, place)));
-    prompts[0]?.answer({
-      outcome: "completed",
-      usage: { totalTokens: 30, inputTokens: 10, outputTokens: 20 },
-    });
-    yield* acknowledged();
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "second" }, place)));
-    prompts[1]?.answer(done);
-    yield* acknowledged();
-    const [first, second] = chat.of("turn");
-    expect(first?.usage).toEqual({ totalTokens: 30, inputTokens: 10, outputTokens: 20 });
-    expect(second).not.toHaveProperty("usage");
-  }));
-
-test("a message typed in another client of the session is the person's, outside Matter's turns", () =>
-  Effect.gen(function* () {
-    const chat = conversation();
-    const { port, prompts } = connection();
-    const turns = turnsOf(chat.sink, "s1", "claude");
-    const typed = (delta: string): EngineEvent => ({
-      kind: "remote-message",
-      message: "u1",
-      delta,
-    });
-    // A Stop's muting ends: the engine runs new work.
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "long job" }, place)));
-    yield* wait(turns.stop());
-    prompts[0]?.answer({ outcome: "cancelled" });
-    yield* acknowledged();
-    yield* wait(turns.update(typed("Fix the "), port));
-    yield* wait(turns.update(typed("bug"), port));
-    yield* wait(turns.update(text("On it", "m", null), port));
-    expect(chat.of("user").filter((entry) => entry.remote)).toMatchObject([
-      { text: "Fix the bug", delivery: { state: "accepted" }, remote: true },
-    ]);
-    expect(
-      chat.written.some((entry) => entry.kind === "user" && entry.text === "Fix the bug"),
-    ).toBe(true);
-    expect(chat.of("agent")).toMatchObject([{ text: "On it", turn: null }]);
     expect(yield* turns.running).toBe(false);
   }));
 
@@ -252,23 +172,6 @@ test("a turn the engine begins while Matter's message is on its way runs first, 
     const mine = turnOf(chat.of("user")[0]);
     expect(chat.of("turn").map((entry) => entry.id)).toEqual(["e1", mine]);
     expect(chat.of("user")[0]).toMatchObject({ delivery: { state: "accepted" } });
-  }));
-
-test("a message typed in another client starts the turn the engine began for it", () =>
-  Effect.gen(function* () {
-    const chat = conversation();
-    const { port } = connection();
-    const turns = turnsOf(chat.sink, "s1", "claude");
-    yield* wait(turns.update({ kind: "turn-started", turn: "e1" }, port));
-    yield* wait(
-      turns.update({ kind: "remote-message", message: "u1", delta: "From my phone" }, port),
-    );
-    yield* wait(turns.update(text("On it", "m", "e1"), port));
-    yield* wait(turns.update({ kind: "turn-ended", turn: "e1", end: done }, port));
-    expect(chat.of("user")).toMatchObject([
-      { text: "From my phone", delivery: { state: "accepted", turn: "e1" }, remote: true },
-    ]);
-    expect(chat.of("turn")).toMatchObject([{ id: "e1", outcome: "completed" }]);
   }));
 
 test("a turn being stopped takes nothing into it, and settles as stopped when Matter quits or its connection ends", () =>
@@ -517,104 +420,6 @@ test("a turn the plan's usage limit failed keeps when it resets, and a finished 
     expect(chat.of("turn")[1]).not.toHaveProperty("checkpoint");
     // Its owner hears the usage limit's turn alone, once its end is written.
     expect(chat.limited).toEqual([chat.of("turn")[1]?.id]);
-  }));
-
-test("a failed turn reads as its engine's cause in the person's words, what the engine said only in the log", () =>
-  Effect.gen(function* () {
-    const said = 'API Error: 529 {"type":"error","request_id":"req_1"}';
-    for (const [engine, cause] of [
-      ["claude", "overloaded"],
-      ["codex", undefined],
-    ] as const) {
-      const chat = conversation();
-      const { port, prompts } = connection();
-      const turns = turnsOf(chat.sink, "s1", engine);
-      yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "hello" }, place)));
-      prompts[0]?.answer({ outcome: "failed", ...(cause ? { cause } : {}), report: said });
-      yield* acknowledged();
-      expect(chat.of("turn")).toEqual([
-        {
-          kind: "turn",
-          id: expect.any(String),
-          at: expect.any(Number),
-          engine,
-          outcome: "failed",
-          reason: turnFailure(engine, cause ? { cause } : {}),
-          // The cause is kept as the engine named it, beside the person's line.
-          ...(cause ? { cause: { kind: cause } } : {}),
-        },
-      ]);
-      expect(chat.logs.some((line) => line.includes(said))).toBe(true);
-    }
-    // The session ending under a turn: the person's line; why it ended is the session's to log.
-    const chat = conversation();
-    const { port, state } = connection();
-    const turns = turnsOf(chat.sink, "s1", "codex");
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "hello" }, place)));
-    state.ended = true;
-    yield* wait(turns.connectionEnded(turnFailure("codex")));
-    expect(chat.of("turn")).toEqual([
-      {
-        kind: "turn",
-        id: expect.any(String),
-        at: expect.any(Number),
-        engine: "codex",
-        outcome: "failed",
-        reason: turnFailure("codex"),
-      },
-    ]);
-  }));
-
-test("what the person's message carries goes after their words, in Matter's frame, and stays on their message", () =>
-  Effect.gen(function* () {
-    const chat = conversation();
-    const { port, prompts } = connection();
-    const turns = turnsOf(chat.sink, "s1", "claude");
-    const context = [
-      { kind: "link" as const, url: "https://example.org/lease", title: "The lease" },
-    ];
-    const clause = {
-      quark: { id: "pdf", installation: "a1", title: "PDF" },
-      kind: "clause",
-      id: "lease.pdf#14",
-      title: "Clause 14",
-    };
-    const gluons = [clause];
-    yield* wait(
-      turns.start(
-        port,
-        queuedEntry({ kind: "user", text: "Is this normal?", context, gluons }, place),
-      ),
-    );
-    expect(prompts[0]?.text.startsWith("Is this normal?")).toBe(true);
-    expect(prompts[0]?.text).toContain("<context>");
-    expect(prompts[0]?.text).toContain("The lease");
-    expect(prompts[0]?.text).toContain('a clause of quark pdf (id "lease.pdf#14")');
-    expect(chat.written[0]).toMatchObject({
-      kind: "user",
-      text: "Is this normal?",
-      context,
-      gluons,
-    });
-    prompts[0]?.answer(done);
-    yield* acknowledged();
-  }));
-
-test("a turn's start is written as the engine starts it, apart from when its message was written", () =>
-  Effect.gen(function* () {
-    const chat = conversation();
-    const { port, prompts } = connection({ holds: true });
-    const turns = turnsOf(chat.sink, "s1", "claude");
-    const queued = queuedEntry({ kind: "user", text: "hello" }, place);
-    yield* wait(turns.start(port, { ...queued, at: 1 }));
-    const [message] = chat.of("user");
-    expect(message?.at).toBe(1);
-    // On its way, the engine hasn't started it yet.
-    expect(chat.of("start")).toEqual([]);
-    prompts[0]?.start();
-    yield* acknowledged();
-    expect(chat.of("start")).toMatchObject([{ turn: turnOf(message), at: expect.any(Number) }]);
-    expect(chat.of("start")[0]?.at).toBeGreaterThan(1);
   }));
 
 test("what an ended turn's engine still says is dropped, never written under the turn running now", () =>

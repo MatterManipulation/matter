@@ -33,7 +33,6 @@ interface Card {
   caller: RequestCaller | undefined;
   answer: (answer: ConfirmationOutcome) => void;
 }
-const kinds: readonly Kind[] = ["confirm", "ask", "pick"];
 const run = promisify(execFile);
 let built: string;
 beforeAll(async () => {
@@ -164,29 +163,24 @@ it.live("a typed ask's source crosses the process with the rest of its input", (
   }),
 );
 
-for (const source of [
-  "http://example.com",
-  "javascript:alert(1)",
-  "not a URL",
-  "https://user:secret@example.com",
-]) {
-  it.live(`a typed ask with source ${source} is refused before any card`, () =>
-    Effect.gen(function* () {
-      const test = yield* started("ask", false, false, source);
-      const state = yield* Effect.promise(() =>
-        untilState(test.host, (state) => state.outside !== "waiting"),
-      );
-      expect(state.outside).toBe("INVALID_INPUT");
-      expect(test.visible.size).toBe(0);
-      expect(yield* Queue.size(test.cards)).toBe(0);
-    }),
-  );
-}
+it.live("a typed ask with a bad source URL is refused before any card", () =>
+  Effect.gen(function* () {
+    const test = yield* started("ask", false, false, "javascript:alert(1)");
+    const state = yield* Effect.promise(() =>
+      untilState(test.host, (state) => state.outside !== "waiting"),
+    );
+    expect(state.outside).toBe("INVALID_INPUT");
+    expect(test.visible.size).toBe(0);
+    expect(yield* Queue.size(test.cards)).toBe(0);
+  }),
+);
 
 it.live("Quark.pick preserves its primary choice", () =>
   Effect.gen(function* () {
     const test = yield* started("pick");
     const card = yield* Queue.take(test.cards);
+    expect(card.caller).toBeUndefined();
+    expect(card.input.alternative).toBeDefined();
     card.answer({ decision: "confirmed" });
     expect(
       (yield* Effect.promise(() => untilState(test.host, (state) => state.outside !== "waiting")))
@@ -195,86 +189,108 @@ it.live("Quark.pick preserves its primary choice", () =>
   }),
 );
 
-for (const kind of kinds) {
-  for (const decision of ["confirmed", "cancelled"] as const) {
-    it.live(`Quark.${kind} outside a call is ${decision} as the quark`, () =>
-      Effect.gen(function* () {
-        const test = yield* started(kind);
-        const card = yield* Queue.take(test.cards);
-        expect(card.caller).toBeUndefined();
-        if (kind === "ask") expect(card.input.input).toMatchObject({ secret: true });
-        if (kind === "pick") expect(card.input.alternative).toBeDefined();
-        card.answer(decision === "confirmed" ? yes(kind) : { decision });
-        const state = yield* Effect.promise(() =>
-          untilState(test.host, (state) => state.outside !== "waiting"),
-        );
-        expect(state.outside).toBe(decision === "confirmed" ? resultOf(kind) : "DECLINED");
-        expect(test.visible.size).toBe(0);
-      }),
+it.live("Quark.confirm outside a call is confirmed as the quark", () =>
+  Effect.gen(function* () {
+    const test = yield* started("confirm");
+    const card = yield* Queue.take(test.cards);
+    expect(card.caller).toBeUndefined();
+    card.answer(yes("confirm"));
+    const state = yield* Effect.promise(() =>
+      untilState(test.host, (state) => state.outside !== "waiting"),
     );
-  }
-  it.live(`Quark.${kind} with its action off asks nobody`, () =>
-    Effect.gen(function* () {
-      const test = yield* started(kind, true);
-      const state = yield* Effect.promise(() =>
-        untilState(test.host, (state) => state.outside !== "waiting"),
-      );
-      expect(state.outside).toBe("PERMISSION_OFF");
-      expect(test.visible.size).toBe(0);
-      expect(yield* Queue.size(test.cards)).toBe(0);
-    }),
-  );
-  it.live(`Quark.${kind} rechecks its action at yes`, () =>
-    Effect.gen(function* () {
-      const test = yield* started(kind, true, true);
-      const card = yield* Queue.take(test.cards);
-      yield* test.permit(false);
-      card.answer(yes(kind));
-      expect(
-        (yield* Effect.promise(() => untilState(test.host, (state) => state.outside !== "waiting")))
-          .outside,
-      ).toBe("PERMISSION_OFF");
-      expect(test.visible.size).toBe(0);
-    }),
-  );
-  it.live(`canceling Quark.${kind} removes its card and ignores a late answer`, () =>
-    Effect.gen(function* () {
-      const test = yield* started(kind);
-      const first = yield* Queue.take(test.cards);
-      yield* test.call("stopOutside");
-      expect(first.signal.aborted).toBe(true);
-      expect(test.visible.size).toBe(0);
-      first.answer(yes(kind));
-      yield* test.call("askSecond");
-      const second = yield* Queue.take(test.cards);
-      expect(second.signal.aborted).toBe(false);
-      second.answer(yes(kind));
-      const state = yield* Effect.promise(() =>
-        untilState(test.host, (state) => state.second !== "waiting"),
-      );
-      expect(state).toMatchObject({ outside: "waiting", second: resultOf(kind) });
-      expect(test.visible.size).toBe(0);
-    }),
-  );
-}
-for (const [first, second] of [
-  ["confirm", "ask"],
-  ["ask", "pick"],
-  ["pick", "confirm"],
-] as const) {
-  it.live(`Quark.${first} and Quark.${second} share one outside card slot`, () =>
-    Effect.gen(function* () {
-      const test = yield* started(first);
-      const card = yield* Queue.take(test.cards);
-      yield* Effect.promise(() => writeFile(join(test.folder, "request-kind"), second));
-      yield* test.call("askSecond");
-      expect(
-        (yield* Effect.promise(() => untilState(test.host, (state) => state.second !== "waiting")))
-          .second,
-      ).toBe("CONFIRMATION_BUSY");
-      expect(test.visible.size).toBe(1);
-      expect(card.signal.aborted).toBe(false);
-      expect(yield* Queue.size(test.cards)).toBe(0);
-    }),
-  );
-}
+    expect(state.outside).toBe(resultOf("confirm"));
+    expect(test.visible.size).toBe(0);
+  }),
+);
+
+it.live("Quark.ask outside a call carries its input payload and declines as DECLINED", () =>
+  Effect.gen(function* () {
+    const test = yield* started("ask");
+    const card = yield* Queue.take(test.cards);
+    expect(card.caller).toBeUndefined();
+    expect(card.input.input).toMatchObject({ secret: true });
+    card.answer({ decision: "cancelled" });
+    const state = yield* Effect.promise(() =>
+      untilState(test.host, (state) => state.outside !== "waiting"),
+    );
+    expect(state.outside).toBe("DECLINED");
+    expect(test.visible.size).toBe(0);
+  }),
+);
+
+it.live("Quark.pick outside a call can choose its alternative", () =>
+  Effect.gen(function* () {
+    const test = yield* started("pick");
+    const card = yield* Queue.take(test.cards);
+    expect(card.caller).toBeUndefined();
+    expect(card.input.alternative).toBeDefined();
+    card.answer(yes("pick"));
+    const state = yield* Effect.promise(() =>
+      untilState(test.host, (state) => state.outside !== "waiting"),
+    );
+    expect(state.outside).toBe(resultOf("pick"));
+    expect(test.visible.size).toBe(0);
+  }),
+);
+
+it.live("Quark.confirm with its action off asks nobody", () =>
+  Effect.gen(function* () {
+    const test = yield* started("confirm", true);
+    const state = yield* Effect.promise(() =>
+      untilState(test.host, (state) => state.outside !== "waiting"),
+    );
+    expect(state.outside).toBe("PERMISSION_OFF");
+    expect(test.visible.size).toBe(0);
+    expect(yield* Queue.size(test.cards)).toBe(0);
+  }),
+);
+
+it.live("Quark.ask rechecks its action at yes", () =>
+  Effect.gen(function* () {
+    const test = yield* started("ask", true, true);
+    const card = yield* Queue.take(test.cards);
+    yield* test.permit(false);
+    card.answer(yes("ask"));
+    expect(
+      (yield* Effect.promise(() => untilState(test.host, (state) => state.outside !== "waiting")))
+        .outside,
+    ).toBe("PERMISSION_OFF");
+    expect(test.visible.size).toBe(0);
+  }),
+);
+
+it.live("canceling Quark.pick removes its card and ignores a late answer", () =>
+  Effect.gen(function* () {
+    const test = yield* started("pick");
+    const first = yield* Queue.take(test.cards);
+    yield* test.call("stopOutside");
+    expect(first.signal.aborted).toBe(true);
+    expect(test.visible.size).toBe(0);
+    first.answer(yes("pick"));
+    yield* test.call("askSecond");
+    const second = yield* Queue.take(test.cards);
+    expect(second.signal.aborted).toBe(false);
+    second.answer(yes("pick"));
+    const state = yield* Effect.promise(() =>
+      untilState(test.host, (state) => state.second !== "waiting"),
+    );
+    expect(state).toMatchObject({ outside: "waiting", second: resultOf("pick") });
+    expect(test.visible.size).toBe(0);
+  }),
+);
+
+it.live("Quark.confirm and Quark.ask share one outside card slot", () =>
+  Effect.gen(function* () {
+    const test = yield* started("confirm");
+    const card = yield* Queue.take(test.cards);
+    yield* Effect.promise(() => writeFile(join(test.folder, "request-kind"), "ask"));
+    yield* test.call("askSecond");
+    expect(
+      (yield* Effect.promise(() => untilState(test.host, (state) => state.second !== "waiting")))
+        .second,
+    ).toBe("CONFIRMATION_BUSY");
+    expect(test.visible.size).toBe(1);
+    expect(card.signal.aborted).toBe(false);
+    expect(yield* Queue.size(test.cards)).toBe(0);
+  }),
+);

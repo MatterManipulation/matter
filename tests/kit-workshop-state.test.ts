@@ -13,16 +13,17 @@ import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
 import { Kit } from "../src/server/kit.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-/** The workshop's start and refresh as each test lets them end. */
+/** The kit's preparation and workshop's start/refresh as each test lets them end. */
 const workshop = vi.hoisted(() => ({
+  prepare: undefined as Effect.Effect<string> | undefined,
   start: undefined as unknown as Effect.Effect<{ unplaced?: WorkshopFailure }, WorkshopFailure>,
   changed: undefined as unknown as Effect.Effect<void, WorkshopFailure>,
 }));
 
-// The kit is ready at once; the workshop is made when the test says.
+// The kit is ready at once unless a test overrides it; the workshop is made when the test says.
 vi.mock("../src/installer/kit.ts", async (original) => ({
   ...(await original<typeof import("../src/installer/kit.ts")>()),
-  prepareKit: () => Effect.succeed("kit"),
+  prepareKit: () => workshop.prepare ?? Effect.succeed("kit"),
 }));
 vi.mock("../src/installer/workshop.ts", async (original) => ({
   ...(await original<typeof import("../src/installer/workshop.ts")>()),
@@ -92,4 +93,22 @@ it.live(
         expect(yield* said()).toBe("The examples couldn't be placed");
       }).pipe(Effect.provide(kitOn(home)), Effect.scoped);
     }),
+);
+
+it.live("a kit whose preparation dies says it failed, never preparing for good", () =>
+  Effect.gen(function* () {
+    workshop.prepare = Effect.die(new Error("The staging folder couldn't be removed"));
+    const home = yield* Effect.promise(() => tempFolder("kit-dies"));
+    yield* Effect.gen(function* () {
+      const kit = yield* Kit;
+      yield* Effect.exit(kit.packages);
+      expect(yield* SubscriptionRef.get(kit.state)).toMatchObject({ status: "failed" });
+    }).pipe(Effect.provide(kitOn(home)), Effect.scoped);
+  }).pipe(
+    Effect.ensuring(
+      Effect.sync(() => {
+        workshop.prepare = undefined;
+      }),
+    ),
+  ),
 );

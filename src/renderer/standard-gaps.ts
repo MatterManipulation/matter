@@ -8,10 +8,7 @@
 // imports nothing.
 
 /** `URL.canParse(url, base)` (URL): whether `new URL(url, base)` would parse. */
-export function urlCanParse(
-  url: string | URL,
-  base: string | URL | undefined = undefined,
-): boolean {
+function urlCanParse(url: string | URL, base: string | URL | undefined = undefined): boolean {
   try {
     new URL(url, base);
     return true;

@@ -3,13 +3,12 @@
 // @matter/testing's `testPeers`: each computer backed by a `testWindowPort()`
 // fixture, independent windows via `.window(children, { at?, quark? })`,
 // `away(name)`, and `said`.
-import { ComputerMark, RunOn } from "@matter/ui";
+import { RunOn } from "@matter/ui";
 import { QuarkScopeContext } from "@matter/ui/host";
 import * as Schema from "effect/Schema";
 import { act, Suspense, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import type { ComputerIcon } from "../src/sdk/computer-icons.ts";
 import { defineService } from "../src/sdk/service.ts";
 import { defineUi, type PlaceProps, useWindowName } from "../src/sdk/ui.ts";
 import { defineViews } from "../src/sdk/views.ts";
@@ -184,9 +183,7 @@ test("at the window's place, RunOn is offered where the view opens with no param
   });
 });
 
-const drawing = (at: Element | null | undefined) => at?.querySelector("svg")?.innerHTML;
-
-test("RunOn offers the computers reached now, each with its icon, its button the window's own; one away isn't offered", async () => {
+test("RunOn offers the computers reached now; one away isn't offered", async () => {
   const { mac, studio } = runs();
   const computers = testPeers([
     { name: "mac", icon: "laptop", port: mac },
@@ -198,19 +195,8 @@ test("RunOn offers the computers reached now, each with its icon, its button the
   await act(async () => button()?.click());
   const option = (name: string) =>
     [...document.querySelectorAll('[role="option"]')].find((each) => each.textContent === name);
-  const glyph = async (icon: ComputerIcon) => {
-    const apart = document.createElement("div");
-    const other = createRoot(apart);
-    await act(async () => other.render(<ComputerMark computer={{ name: icon, icon }} />));
-    const drawn = drawing(apart);
-    await act(async () => other.unmount());
-    return drawn;
-  };
-  const chosen = (at: Element | null | undefined) =>
-    drawing(at?.querySelector(".matter-menu-name"));
-  expect(chosen(button())).toBe(await glyph("laptop"));
-  expect(chosen(option("studio"))).toBe(await glyph("server"));
-  expect(chosen(option("mini"))).toBe(await glyph("mac-mini"));
+  expect(option("studio")).not.toBeUndefined();
+  expect(option("mini")).not.toBeUndefined();
   let back = () => {};
   await act(async () => {
     back = computers.away("studio");

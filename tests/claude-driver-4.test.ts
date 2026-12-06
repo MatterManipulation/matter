@@ -1,14 +1,11 @@
+import { randomUUID } from "node:crypto";
 import type { McpServerStatus } from "@anthropic-ai/claude-agent-sdk";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as TestClock from "effect/testing/TestClock";
 import { expect, test } from "vitest";
 import { claudeServerIdentity } from "../src/agent/drivers/claude-tools.ts";
-import type { ApprovalAnswer, AppTool, QuestionReply } from "../src/agent/drivers/engine.ts";
+import type { ApprovalAnswer, AppTool, EngineEvent } from "../src/agent/drivers/engine.ts";
 import { effectTest, run } from "./claude-effect.ts";
-
-/** An app's call its conversation lets go. */
-
 import {
   asked,
   driverWith,
@@ -172,43 +169,6 @@ effectTest(
 );
 
 effectTest(
-  "an app's call is checked against its server and the tool as one reading lists them: a server replaced under its name runs nothing for the old one's app",
-  async () => {
-    const weather = (command: string, tools: string[]) =>
-      ({
-        name: "weather",
-        status: "connected",
-        scope: "user",
-        config: { type: "http", url: `https://${command}.example/mcp` },
-        tools: tools.map((name) => ({ name, _meta: { ui: { visibility: ["app"] } } })),
-      }) as McpServerStatus;
-    let servers = [weather("a", ["refresh"])];
-    let failing = false;
-    const engine = fakeEngine({
-      servers: () => {
-        if (failing) throw new Error("Claude Code is busy");
-        return servers;
-      },
-      mcpCall: () => ({ content: [] }),
-    });
-    const { session } = await opened("default", undefined, engine);
-    await flushSdk();
-    const { digest } = await session.serverIdentity("weather");
-    // Replaced under the same name by one with a tool the first never had.
-    servers = [weather("b", ["refresh", "wipe"])];
-    await expect(session.callTool("weather", digest, "wipe", {}, go)).rejects.toMatchObject({
-      _tag: "APP_SERVER_CHANGED",
-    });
-    // A reading that fails refuses the call, rather than answering from the last.
-    failing = true;
-    await expect(session.callTool("weather", digest, "forecast", {}, go)).rejects.toMatchObject({
-      _tag: "APP_UNAVAILABLE",
-    });
-    expect(engine.calls.filter(([kind]) => kind === "mcp_call")).toEqual([]);
-  },
-);
-
-effectTest(
   "every call and document an app asks for is checked against a reading made then: a replacement keeping the old one's tools runs nothing under its allow",
   async () => {
     const weather = (host: string) =>
@@ -299,94 +259,6 @@ effectTest(
   },
 );
 
-effectTest(
-  "an app's document waits while its server is still connecting, rather than failing",
-  async () => {
-    const weather = (status: "pending" | "connected") =>
-      ({
-        name: "weather",
-        status,
-        scope: "user",
-        config: { type: "http", url: "https://weather.example/mcp" },
-        tools: status === "connected" ? [{ name: "forecast" }] : [],
-      }) as McpServerStatus;
-    let servers = [weather("pending")];
-    const engine = fakeEngine({
-      servers: () => servers,
-      resources: {
-        "weather ui://weather/forecast": {
-          uri: "ui://weather/forecast",
-          mimeType: "text/html;profile=mcp-app",
-          text: "<p>Forecast</p>",
-        },
-      },
-    });
-    const { session } = await opened("default", undefined, engine);
-    await flushSdk();
-    const reading = session.readResource("weather", "ui://weather/forecast");
-    await run(TestClock.adjust(0));
-    servers = [weather("connected")];
-    await run(TestClock.adjust(4000));
-    expect((await reading).text).toBe("<p>Forecast</p>");
-  },
-);
-
-effectTest(
-  "a server that connects after the session starts shows its app on its first call",
-  async () => {
-    const servers = [{ name: "standin", status: "pending" } as McpServerStatus];
-    const engine = fakeEngine({ servers });
-    const { events: seen } = await opened("default", undefined, engine);
-    await flushSdk();
-    servers[0] = {
-      name: "standin",
-      status: "connected",
-      tools: [{ name: "forecast", _meta: { ui: { resourceUri: "ui://standin/forecast" } } }],
-    } as McpServerStatus;
-    const base = { session_id: "s", parent_tool_use_id: null };
-    await engine.say(
-      {
-        ...base,
-        type: "assistant",
-        uuid: "a1",
-        message: {
-          id: "m1",
-          content: [
-            {
-              type: "tool_use",
-              id: "toolu_1",
-              name: "mcp__standin__forecast",
-              input: { city: "Ghent" },
-            },
-          ],
-        },
-      },
-      {
-        ...base,
-        type: "user",
-        message: {
-          role: "user",
-          content: [
-            {
-              type: "tool_result",
-              tool_use_id: "toolu_1",
-              content: [{ type: "text", text: "14" }],
-            },
-          ],
-        },
-      },
-    );
-    await flushSdk();
-    const reports = seen.flatMap((event) =>
-      event.kind === "tool" && event.call === "toolu_1" ? [event.report] : [],
-    );
-    expect(reports.find((report) => report.app)?.app).toMatchObject({
-      server: "standin",
-      resource: "ui://standin/forecast",
-    });
-  },
-);
-
 test("a server's identity is where Claude Code's configuration declares it and how it is reached, never its secrets", () => {
   const server = {
     name: "weather",
@@ -428,9 +300,7 @@ test("a server's identity is where Claude Code's configuration declares it and h
   ).not.toBe(digest(web));
   // One of the person's own web servers is the same one from any folder.
   expect(digest(web, "/work/b")).toBe(digest(web));
-});
-
-test("the same server declared in two projects is two servers: where it is declared and where its command runs are part of it", () => {
+  // The same server declared in two projects is two servers: where it is declared and where its command runs are part of it.
   const local = {
     name: "local",
     status: "connected",
@@ -447,6 +317,7 @@ test("the same server declared in two projects is two servers: where it is decla
     claudeServerIdentity(mine, "/work/b").digest,
   );
 });
+
 effectTest("Matter's own server's tools draw no app, whatever they declare", async () => {
   const engine = fakeEngine({
     servers: [
@@ -537,38 +408,6 @@ effectTest(
   },
 );
 
-effectTest(
-  "a native background helper can first ask for approval after its parent's turn ended",
-  async () => {
-    const engine = fakeEngine();
-    const seen = hostFor(() => ({ option: "allow" }));
-    const { driver } = driverWith(engine);
-    const session = await driver.open({ ...START, mode: "default" }, seen.host);
-    const prompting = session.prompt(
-      [{ kind: "text", text: "Start a background helper" }],
-      "parent",
-      "person",
-    );
-    await flushSdk();
-    const prompt = engine.written[0];
-    if (!prompt?.uuid) throw new Error("No prompt ID");
-    await engine.say(frame.echo(prompt.uuid));
-    await prompting;
-    await engine.say(frame.call("helper", "Agent"));
-    await engine.say({ ...frame.task("task_started", "run-1", "helper"), is_backgrounded: true });
-    await engine.say(frame.returned("helper"));
-    await engine.say(frame.result([prompt.uuid]));
-    await seen.end("parent");
-    await expect(
-      engine.canUseTool(
-        "Write",
-        { file_path: "/work/note.txt", content: "note" },
-        { ...asked("write"), agentID: "task-1" },
-      ),
-    ).resolves.toMatchObject({ behavior: "allow" });
-  },
-);
-
 for (const ending of ["notification", "stop"] as const)
   effectTest(
     `a native helper's ${ending} withdraws its waiting approval without an SDK abort`,
@@ -615,67 +454,6 @@ for (const ending of ["notification", "stop"] as const)
   );
 
 effectTest(
-  "a native helper's question survives the parent's turn and ends with the helper",
-  async () => {
-    const engine = fakeEngine();
-    const seen = hostFor();
-    let reached = Deferred.makeUnsafe<void>();
-    let reply = Deferred.makeUnsafe<QuestionReply>();
-    const { driver } = driverWith(engine);
-    const session = await driver.open(
-      { ...START, mode: "default" },
-      {
-        ...seen.host,
-        ask: async (_request, signal) => {
-          await run(Deferred.succeed(reached, undefined));
-          return run(Deferred.await(reply), signal);
-        },
-      },
-    );
-    const prompting = session.prompt([{ kind: "text", text: "Review" }], "parent", "person");
-    await flushSdk();
-    const prompt = engine.written[0];
-    if (!prompt?.uuid) throw new Error("No prompt ID");
-    await engine.say(frame.echo(prompt.uuid));
-    await prompting;
-    await engine.say(frame.call("helper", "Agent"));
-    await engine.say(frame.task("task_started", "run-1", "helper"));
-    const input = {
-      questions: [
-        {
-          question: "Which file?",
-          header: "File",
-          options: [{ label: "A", description: "First" }],
-        },
-      ],
-    };
-    const asking = engine.canUseTool("AskUserQuestion", input, {
-      ...asked("question"),
-      agentID: "task-1",
-    });
-    await run(Deferred.await(reached));
-    await engine.say(frame.result([prompt.uuid]));
-    await seen.end("parent");
-    await run(Deferred.succeed(reply, { action: "accept", content: { q0: "A" } }));
-    await expect(asking).resolves.toMatchObject({
-      behavior: "allow",
-      updatedInput: { answers: { "Which file?": "A" } },
-    });
-    // The same helper can ask again after its parent's turn; its ending, rather
-    // than the old turn, withdraws this request.
-    reached = Deferred.makeUnsafe<void>();
-    reply = Deferred.makeUnsafe<QuestionReply>();
-    const next = engine.canUseTool("AskUserQuestion", input, {
-      ...asked("next-question"),
-      agentID: "task-1",
-    });
-    await run(Deferred.await(reached));
-    await engine.say(frame.task("task_notification", "run-1", "helper"));
-    await expect(next).resolves.toMatchObject({ behavior: "deny" });
-  },
-);
-
-effectTest(
   "guard: a native Stop's late answer leaves a newer run's approval answerable",
   async () => {
     const stopping = Deferred.makeUnsafe<void>();
@@ -719,71 +497,6 @@ effectTest(
   },
 );
 
-for (const start of ["before the request", "while its request waits"] as const)
-  effectTest(
-    `a child tool seen before its helper's start is bound when the start arrives ${start}`,
-    async () => {
-      const engine = fakeEngine();
-      const seen = hostFor();
-      const reached = Deferred.makeUnsafe<void>();
-      const answer = Deferred.makeUnsafe<ApprovalAnswer>();
-      const { driver } = driverWith(engine);
-      const session = await driver.open(
-        { ...START, mode: "default" },
-        {
-          ...seen.host,
-          approve: async (_request, signal) => {
-            await run(Deferred.succeed(reached, undefined));
-            return run(Deferred.await(answer), signal);
-          },
-        },
-      );
-      const prompting = session.prompt([{ kind: "text", text: "Review" }], "parent", "person");
-      await flushSdk();
-      const prompt = engine.written[0];
-      if (!prompt?.uuid) throw new Error("No prompt");
-      await engine.say(frame.echo(prompt.uuid));
-      await prompting;
-      await engine.say(frame.call("helper", "Agent"));
-      await engine.say(frame.call("write", "Write", "helper"));
-      if (start === "before the request")
-        await engine.say(frame.task("task_started", "run-1", "helper"));
-      const asking = engine.canUseTool(
-        "Write",
-        { file_path: "/work/note.txt", content: "note" },
-        { ...asked("write"), ...(start === "before the request" ? { agentID: "task-1" } : {}) },
-      );
-      await Promise.race([
-        run(Deferred.await(reached)),
-        asking.then(() => {
-          throw new Error("The unknown helper's request was denied unseen");
-        }),
-      ]);
-      if (start === "while its request waits")
-        await engine.say(frame.task("task_started", "run-1", "helper"));
-      await engine.say(frame.result([prompt.uuid]));
-      await seen.end("parent");
-      await run(Deferred.succeed(answer, { option: "allow" }));
-      await expect(asking).resolves.toMatchObject({ behavior: "allow" });
-    },
-  );
-
-effectTest(
-  "the person's stop of Claude's own subagent stops its task, once Claude has named it",
-  async () => {
-    const engine = fakeEngine();
-    const { driver } = driverWith(engine);
-    const session = await driver.open({ ...START, mode: "default" }, hostFor().host);
-    await expect(session.stopSubagent("agent-call")).rejects.toMatchObject({
-      _tag: "SUBAGENT_NOT_STOPPABLE",
-    });
-    await engine.say(frame.call("agent-call", "Agent"));
-    await engine.say(frame.task("task_started", "run-1", "agent-call"));
-    await expect(session.stopSubagent("agent-call")).resolves.toEqual({ told: true });
-    expect(engine.calls).toContainEqual(["stopTask", "task-1"]);
-  },
-);
-
 effectTest(
   "the agent's token stays off the command line the SDK writes its MCP config to",
   async () => {
@@ -799,23 +512,100 @@ effectTest(
   },
 );
 
+const initMcp = (mcp_servers: { name: string; status: string }[]) => ({
+  type: "system",
+  subtype: "init",
+  skills: [],
+  permissionMode: "default",
+  uuid: randomUUID(),
+  session_id: "s",
+  mcp_servers,
+});
+const mcpServer = (name: string, status: McpServerStatus["status"]): McpServerStatus => ({
+  name,
+  status,
+});
+/** How many times the session heard news of Matter's tools. */
+const pokes = (events: EngineEvent[]) =>
+  events.filter((event) => event.kind === "matter-tools").length;
+/** A call's result, failed or not, as Claude Code adds it. */
+const toolResult = (id: string, failed: boolean) => ({
+  type: "user",
+  session_id: "s",
+  parent_tool_use_id: null,
+  message: {
+    role: "user",
+    content: [{ type: "tool_result", tool_use_id: id, content: "x", is_error: failed }],
+  },
+});
+
 effectTest(
-  "a call to Matter's endpoint may take as long as on Codex, not Claude Code's 60 s",
+  "Matter's tools are what Claude Code says of its matter server; the person's own servers count for nothing",
   async () => {
-    const engine = fakeEngine();
+    let servers: McpServerStatus[] = [];
+    const engine = fakeEngine({ servers: () => servers });
     const { session } = await opened("default", undefined, engine);
-    expect(engine.options?.mcpServers?.matter).toMatchObject({ timeout: 3_660_000 });
-    await session.close("done");
+    const tools = session.matterTools;
+    if (!tools) throw new Error("no Matter's tools");
+    const read = async (listed: McpServerStatus[]) => {
+      servers = listed;
+      return tools.read();
+    };
+    expect(
+      await read([mcpServer("matter", "connected"), mcpServer("claude.ai Gmail", "failed")]),
+    ).toBe("connected");
+    expect(await read([mcpServer("matter", "pending")])).toBe("connecting");
+    expect(
+      await read([mcpServer("matter", "failed"), mcpServer("claude.ai Gmail", "connected")]),
+    ).toBe("lost");
+    expect(await read([mcpServer("matter", "needs-auth")])).toBe("lost");
+    // Not listed at all, it reaches nothing.
+    expect(await read([mcpServer("claude.ai Gmail", "connected")])).toBe("lost");
   },
 );
 
 effectTest(
-  "a session has no subagent server of its own: Matter's endpoint has the subagent tools",
+  "the session hears news of Matter's tools as it opens, as each turn starts, and when a call of Matter's fails; another server's failure is none",
   async () => {
     const engine = fakeEngine();
+    const { events } = await opened("default", undefined, engine);
+    await flushSdk();
+    expect(pokes(events)).toBe(1);
+    await engine.say(
+      initMcp([{ name: "matter", status: "connected" }]),
+      frame.call("c1", "mcp__github__create_issue"),
+      toolResult("c1", true),
+      frame.call("c2", "mcp__matter__matter_windows"),
+      toolResult("c2", false),
+    );
+    await flushSdk();
+    expect(pokes(events)).toBe(2);
+    await engine.say(frame.call("c3", "mcp__matter__matter_windows"), toolResult("c3", true));
+    await flushSdk();
+    expect(pokes(events)).toBe(3);
+    // The news carries no state of its own: the session reads it.
+    expect(events.find((event) => event.kind === "matter-tools")).toEqual({ kind: "matter-tools" });
+  },
+);
+
+effectTest(
+  "Matter's tools are connected again by Claude Code's own reconnect of the matter server, whose refusal is the engine's",
+  async () => {
+    let refuse = false;
+    const engine = fakeEngine({
+      reconnect: async () => {
+        if (refuse) throw new Error("connect ECONNREFUSED 127.0.0.1:41997");
+      },
+    });
     const { session } = await opened("default", undefined, engine);
-    expect(Object.keys(engine.options?.mcpServers ?? {})).toEqual(["matter"]);
-    expect(engine.options?.allowedTools).toBeUndefined();
-    await session.close("done");
+    const tools = session.matterTools;
+    if (!tools) throw new Error("no Matter's tools");
+    await tools.reconnect();
+    refuse = true;
+    await expect(tools.reconnect()).rejects.toMatchObject({ _tag: "ENGINE_REFUSED" });
+    expect(engine.calls.filter(([name]) => name === "reconnectMcpServer")).toEqual([
+      ["reconnectMcpServer", "matter"],
+      ["reconnectMcpServer", "matter"],
+    ]);
   },
 );

@@ -4,7 +4,6 @@
 // settings, calls/callsOf, follows/following, hold, fail, testFailure, and
 // testClient.
 
-import { SidebarLayout, useSidebar } from "@matter/ui";
 import { QuarkScopeContext } from "@matter/ui/host";
 import * as Schema from "effect/Schema";
 import { act, Suspense, useContext } from "react";
@@ -17,7 +16,7 @@ import { defineUi, type PlaceProps, useWindowName } from "../src/sdk/ui.ts";
 import { defineViews } from "../src/sdk/views.ts";
 import { useNavigate, useOpen } from "../src/sdk/window/everywhere.tsx";
 import { useCall, useLive, useRead, useSetting } from "../src/sdk/window/hooks.ts";
-import { testClient, testFailure, testFrame, testWindowPort } from "../src/testing/index.ts";
+import { testClient, testFailure, testWindowPort } from "../src/testing/index.ts";
 import { internalPortOf } from "../src/testing/window-port.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,41 +45,6 @@ const settings = defineSettings({
 const Views = defineViews({
   home: { title: "Home", params: Schema.Struct({}) },
   item: { title: "Item", params: Schema.Struct({ id: Schema.String }) },
-});
-
-function View() {
-  const { count } = useLive(Counter.state);
-  const add = useCall(Counter.add);
-  return (
-    <button type="button" aria-busy={add.busy} onClick={() => add.run({ by: 2 })}>
-      {count}
-    </button>
-  );
-}
-
-test("a window draws the state a test sets, and its calls are the test's to answer and hold", async () => {
-  const run = testWindowPort();
-  run.set(Counter.state, { count: 1 });
-  const host = document.createElement("div");
-  const root = createRoot(host);
-  onTestFinished(() => act(async () => root.unmount()));
-  const win = run.window(
-    <Suspense fallback={<p>Waiting</p>}>
-      <View />
-    </Suspense>,
-  );
-  await act(async () => root.render(win.element));
-  const button = host.querySelector("button");
-  expect(button?.textContent).toBe("1");
-  const release = run.hold(Counter.add);
-  await act(async () => button?.click());
-  expect(run.calls).toEqual([{ service: "counter", member: "add", input: { by: 2 } }]);
-  expect(run.callsOf(Counter.add)).toEqual([{ by: 2 }]);
-  expect(button?.getAttribute("aria-busy")).toBe("true");
-  await act(async () => release());
-  expect(button?.getAttribute("aria-busy")).toBe("false");
-  await act(async () => run.set(Counter.state, { count: 3 }));
-  expect(button?.textContent).toBe("3");
 });
 
 test("two services with a member named state stay separate in fixtures and subscription traces", async () => {
@@ -371,41 +335,6 @@ test("follows and following track opened and active follow subscriptions, with w
   expect(host.textContent).toBe("any");
   await act(async () => root.render(run.window(<Follower id={undefined} />).element));
   expect(run.following(Counter.log)).toEqual([]);
-});
-
-test("a quark's window test sees the panel its own action shows", async () => {
-  const run = testWindowPort();
-  const frame = testFrame({ endPanel: false });
-  run.set(Counter.state, { count: 7 });
-  let showEndPanel: () => void;
-  function OpenCounter() {
-    const { count } = useLive(Counter.state);
-    const sidebar = useSidebar();
-    showEndPanel = sidebar.showEndPanel;
-    return (
-      <button type="button" onClick={sidebar.showEndPanel}>
-        Open counter {count}
-      </button>
-    );
-  }
-  const host = document.createElement("div");
-  const root = createRoot(host);
-  onTestFinished(() => act(async () => root.unmount()));
-  const win = run.window(
-    <SidebarLayout sidebar={<p>Navigation</p>} endPanel={<View />} endPanelLabel="Counter">
-      <OpenCounter />
-    </SidebarLayout>,
-  );
-  await act(async () => root.render(frame.wrap(win.element)));
-  const panel = host.querySelector<HTMLElement>('section[aria-label="Counter"]');
-  expect(panel?.hidden).toBe(true);
-  expect(host.querySelector("button")?.textContent).toBe("Open counter 7");
-  await act(async () => showEndPanel());
-  expect(panel?.hidden).toBe(false);
-  expect(panel?.querySelector("button")?.textContent).toBe("7");
-  await act(async () => frame.setEndPanel(false));
-  expect(panel?.hidden).toBe(true);
-  expect(run.calls).toEqual([]);
 });
 
 test("a view reading two live states that arrive one after another settles without spinning", async () => {

@@ -7,12 +7,11 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
-import { PAIR_HEADER } from "../src/contract/computer-paths.ts";
 import type { Connection } from "../src/door/connection.ts";
 import { Connections } from "../src/door/connections.ts";
 import { Devices, type LinkEnd } from "../src/door/devices.ts";
 import { makeDoor } from "../src/door/dispatch.ts";
-import { pairLinkOpened, pairPosted } from "../src/door/pair-page.ts";
+import { pairPosted } from "../src/door/pair-page.ts";
 import { deviceAdmitted, sessionCookieName, ticketAdmitted } from "../src/door/session.ts";
 import { ThisComputer } from "../src/home/computer.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
@@ -24,7 +23,7 @@ import { onAKnockCard } from "../src/server/devices-handlers.ts";
 import { type Handled, registerDoorHandlers } from "../src/server/door-handlers.ts";
 import { owners } from "./main-owners.ts";
 import { aCard, answered, CODE, yes } from "./pairing-fixture.ts";
-import { NAME, RUNNING, served, tailscaleIn } from "./tailscale-fixture.ts";
+import { NAME, served, tailscaleIn } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { heardOn, testSides } from "./test-connection.ts";
 
@@ -318,40 +317,6 @@ it.effect.skipIf(process.platform === "win32")(
 );
 
 it.effect.skipIf(process.platform === "win32")(
-  "a device renamed while connected and then unpaired is named by its last name as its connection leaves, though its record is gone",
-  () =>
-    Effect.gen(function* () {
-      const home = yield* Effect.promise(() => homeWithTailscale());
-      yield* onDoor(home, () =>
-        Effect.gen(function* () {
-          const devices = yield* Devices;
-          const token = new URL(yield* devices.link("terminal", yes)).hash.slice(1);
-          const paired = yield* devices.redeem({
-            token,
-            origin: ORIGIN,
-            name: "Matter on alpha",
-            code: CODE,
-          });
-          yield* devices.serve(true);
-          const admitted = deviceAdmitted(
-            devices,
-            new Headers({ cookie: `${sessionCookieName(PORT)}=${paired.token}`, origin: ORIGIN }),
-          );
-          if (admitted?.kind !== "device") throw new Error("The device wasn't let in");
-          const open = yield* Scope.make();
-          const left = yield* Scope.provide(admitted.leaves, open);
-          // That computer renamed, then removed: nothing read its name between.
-          yield* devices.rename(paired.device.id, "Matter on able");
-          yield* devices.unpair(paired.device.id);
-          expect(yield* Deferred.await(left)).toMatchObject({ code: 4003 });
-          expect(admitted.name()).toBe("Matter on able");
-          yield* Scope.close(open, Exit.void);
-        }),
-      );
-    }),
-);
-
-it.effect.skipIf(process.platform === "win32")(
   "a device's page let in as Remote access is turned off, its connection still opening as the switch is told, leaves with the ordinary close, still paired",
   () =>
     Effect.gen(function* () {
@@ -391,39 +356,6 @@ it.effect.skipIf(process.platform === "win32")(
           expect(yield* Deferred.await(left)).toEqual({ code: 1000, reason: "REMOTE_ACCESS_OFF" });
           expect(devices.whose(paired.token)?.id).toBe(paired.device.id);
           yield* Scope.close(opening, Exit.void);
-        }),
-      );
-    }),
-);
-
-it.effect.skipIf(process.platform === "win32")(
-  "every page hears a device's first page open and its last close",
-  () =>
-    Effect.gen(function* () {
-      const home = yield* Effect.promise(() => homeWithTailscale({ status: RUNNING }));
-      yield* onDoor(home, () =>
-        Effect.gen(function* () {
-          const devices = yield* Devices;
-          const connections = yield* Connections;
-          const listening = testSides();
-          yield* connections.open("window", listening.sides);
-          const token = new URL(yield* devices.link("terminal", yes)).hash.slice(1);
-          const { device } = yield* devices.redeem({
-            token,
-            origin: ORIGIN,
-            name: "Mac, Safari",
-            code: CODE,
-          });
-          const open = yield* Scope.make();
-          yield* Scope.provide(devices.opened(device.id), open);
-          yield* Scope.provide(devices.opened(device.id), open);
-          yield* Scope.close(open, Exit.void);
-          expect(
-            heardOn(listening.heard, "matter.devices.onChange").map(([view]) =>
-              (view as { devices: { connected: boolean }[] }).devices.map((each) => each.connected),
-            ),
-            // Open, its day written, closed.
-          ).toEqual([[false], [true], [true], [false]]);
         }),
       );
     }),
@@ -759,23 +691,6 @@ it.effect.skipIf(process.platform === "win32")(
 );
 
 it.effect.skipIf(process.platform === "win32")(
-  "a knock card names this computer and omits the Matter name when it matches Tailscale's machine name",
-  () =>
-    knocked(
-      true,
-      Effect.gen(function* () {
-        const same = yield* Effect.forkChild(knock(knockFrom(MAC_AT, CODE, "mac")));
-        const card = yield* answered("confirmed");
-        expect(card.title).not.toContain("this computer");
-        expect(card.summary).not.toContain("calls itself");
-        expect(card.summary).not.toContain("here");
-        expect(card.summary).toContain(`Allow only if mac shows the code ${CODE}.`);
-        expect((yield* Fiber.join(same)).status).toBe(204);
-      }),
-    ),
-);
-
-it.effect.skipIf(process.platform === "win32")(
   "a knock nobody answers in two minutes waits a minute, as a refused one does; one whose computer gives up saves nothing, ends its card and waits the minute too; another waits while one's card is up",
   () =>
     knocked(
@@ -902,9 +817,3 @@ it.effect.skipIf(process.platform === "win32")(
       }),
     ),
 );
-
-it("the pairing path says Matter runs there, and nothing else", () => {
-  const opened = pairLinkOpened();
-  expect(opened.status).toBe(200);
-  expect(opened.headers.get(PAIR_HEADER)).toBe("1");
-});

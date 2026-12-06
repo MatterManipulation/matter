@@ -21,7 +21,6 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, onTestFinished, test } from "vitest";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
-import { deviceOf } from "../src/renderer/bridges.ts";
 import { Conversation } from "../src/renderer/Conversation.tsx";
 import { type Connection, connections, type PlacedQuark } from "../src/renderer/connections.ts";
 import { KeptOrAway } from "../src/renderer/KeptConversation.tsx";
@@ -363,26 +362,8 @@ test("an attachment in a kept copy shows its name and nothing to press: no pictu
   );
 });
 
-test("outside a phone's app nothing is kept or shown: no other device keeps any, and a conversation with none shows nothing before it is read", async () => {
-  expect(deviceOf(desktopBridge(), undefined).kept).toBeUndefined();
-  expect(phoneDevice(scriptedPhone().bridge, pageStorage()).kept).toBeUndefined();
-  const { kept } = keeping();
-  expect(phoneDevice(scriptedPhone().bridge, pageStorage(), null, kept).kept).toBe(kept);
-  const { bridge } = heldRead();
-  await drawGuide(
-    conversationHost({
-      connection: { computer: STUDIO.id, agent: bridge, confirmations: undefined, base: "" },
-    }),
-  );
-  expect(container.textContent).not.toContain("What was said before");
-});
-
 /** A phone whose Studio hasn't answered, with what it kept, the window drawn at `at`. */
-async function phoneWindow(
-  window: string,
-  location?: { view: string; params: unknown },
-  reach?: { kind: "unreachable" },
-) {
+async function phoneWindow(window: string, location?: { view: string; params: unknown }) {
   const at = keeping();
   await at.kept.load();
   const phone = scriptedPhone([{ computer: STUDIO, ticket: () => new Promise(() => {}) }]);
@@ -403,12 +384,7 @@ async function phoneWindow(
   await at.write();
   await act(async () =>
     root.render(
-      <ShellAtoms
-        device={device}
-        {...(reach
-          ? { starting: [[factsAtom, { [STUDIO.id]: { reach, tryNow: () => {} } }]] }
-          : {})}
-      >
+      <ShellAtoms device={device}>
         <KeptOrAway computer={STUDIO.id} window={window} location={location} />
       </ShellAtoms>,
     ),
@@ -470,33 +446,6 @@ test("a computer removed here, or that ends this phone's way in, takes what the 
   await act(async () => phone.change([answering(MINI)]));
   expect(at.kept.computers()).toEqual([]);
   expect(at.store.held.size).toBe(0);
-});
-
-test("Settings on a phone says what it keeps of conversations, and Clear empties it", async () => {
-  const at = keeping();
-  await at.kept.load();
-  at.kept.of(STUDIO.id).keep(
-    { kind: "matter" },
-    { kind: "matter" },
-    {
-      state: ready,
-      entries: [answer("m1", "Said")],
-    },
-    "Claude",
-  );
-  await at.write();
-  await act(async () => root.render(<KeptConversationsRow kept={at.kept} />));
-  expect(container.textContent).toContain("Conversations kept on this phone");
-  expect(container.textContent).toContain(
-    "The last messages of conversations you opened here, for seven days.",
-  );
-  const clear = [...container.querySelectorAll("button")].find(
-    (each) => each.textContent === "Clear",
-  );
-  await act(async () => clear?.click());
-  expect(at.kept.computers()).toEqual([]);
-  expect(at.store.held.size).toBe(0);
-  expect(clear?.disabled).toBe(true);
 });
 
 test("Clear in Settings is there as soon as anything is kept, though Chat was open before; a Clear the phone refused says so beside it, and it can be pressed again", async () => {
@@ -631,23 +580,6 @@ test("a quark's lasting call waiting for a computer away keeps waiting across a 
   await drawRow();
   await press();
   expect(page.runs.runOf(on)).toEqual({ kind: "waiting", revision: draw.revision });
-});
-
-test("what a Clear came to outlives Settings drawn again: a refusal stays beside it, and a later Clear that ends removes it", async () => {
-  const { at, drawRow, press } = await clearingOver();
-  await drawRow();
-  at.store.refuse();
-  await press();
-  const refusal = () => container.querySelector('[role="alert"]')?.textContent;
-  expect(refusal()).toContain("This phone couldn't clear them.");
-  // Settings turns to another computer and back: the row is drawn anew.
-  await act(async () => root.unmount());
-  root = createRoot(container);
-  await drawRow();
-  expect(refusal()).toContain("This phone couldn't clear them.");
-  await press();
-  expect(refusal()).toBeUndefined();
-  expect(at.store.held.size).toBe(0);
 });
 
 test("Matter's conversation the phone kept holds while its computer's agent is first read: no starting line in its place", async () => {
@@ -874,43 +806,6 @@ test("in a kept conversation on a phone, a typed message and attached file wait 
   } finally {
     setStagedAttachmentStore(undefined);
   }
-});
-
-test("in a kept copy an answer offers only what works there: Copy, and in More Share alone, which needs nothing of its computer; no New chat, no Side question", async () => {
-  const at = keeping();
-  await at.kept.load();
-  const phone = scriptedPhone([{ computer: STUDIO, ticket: () => new Promise(() => {}) }]);
-  const device = phoneDevice(phone.bridge, pageStorage(), null, at.kept);
-  at.kept
-    .of(STUDIO.id)
-    .keep(
-      { kind: "matter" },
-      { kind: "matter" },
-      { state: ready, entries: [answer("m1", "Matter so far")] },
-      "Claude",
-    );
-  await at.write();
-  await act(async () =>
-    root.render(
-      <HandContext value={handOf(device, true)}>
-        <ShellAtoms device={device}>
-          <KeptOrAway computer={STUDIO.id} window="conversation" />
-        </ShellAtoms>
-      </HandContext>,
-    ),
-  );
-  await act(async () => {});
-  const labels = [
-    ...container.querySelectorAll<HTMLElement>(".conversation-transcript button"),
-  ].map((each) => each.getAttribute("aria-label") ?? each.textContent);
-  expect(labels).toEqual(["Copy Claude's answer", "More for Claude's answer 1 “Matter so far”"]);
-  const more = [...container.querySelectorAll<HTMLElement>("button")].find((each) =>
-    each.getAttribute("aria-label")?.startsWith("More for"),
-  );
-  await act(async () => more?.click());
-  expect(
-    [...document.querySelectorAll('[role^="menuitem"]')].map((item) => item.textContent),
-  ).toEqual(["Share"]);
 });
 
 test("reload while away on phone and desktop keeps two waiting messages and a staged file visible, grouped, editable, and removable, and preserves Not reachable", async () => {

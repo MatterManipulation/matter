@@ -1,9 +1,11 @@
+import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { expect, test } from "vitest";
 import { engineSelection } from "../src/agent/engine-selection.ts";
 import type { EngineId } from "../src/agent/engines.ts";
-
 import { runtime } from "./engine-runtime.ts";
+import { gate } from "./session-scenarios.ts";
 
 function selection() {
   const state: {
@@ -171,3 +173,26 @@ test("each pick says where it went: on the engine now, held for the running turn
   expect(await second).toBe("applied");
   expect(state.current).toBe("pi");
 });
+
+it.effect("closing a session interrupts its wait for an engine selection still being saved", () =>
+  Effect.gen(function* () {
+    const saving = yield* gate;
+    const service = engineSelection({
+      current: () => Effect.succeed("claude"),
+      running: () => Effect.succeed(false),
+      save: () => saving.hold,
+      apply: () => Effect.void,
+      changed: () => {},
+    });
+    const choosing = yield* service.choose("codex").pipe(Effect.forkScoped);
+    yield* saving.entered;
+    const draining = yield* Effect.forkScoped(service.beforeTurn("claude"), {
+      startImmediately: true,
+    });
+    yield* Fiber.interrupt(draining);
+    expect(service.choice).toEqual({ state: "applying", value: "codex" });
+    yield* saving.release;
+    yield* Fiber.join(choosing);
+    expect(service.choice).toBeUndefined();
+  }),
+);

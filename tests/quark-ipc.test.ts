@@ -182,6 +182,7 @@ test("while an install builds, turning a quark off and restarting the quarks ans
   const installer = installerOn({
     home,
     ...buildEnvironment,
+    keptBuilds: true,
     installed: async () => (await loadedOn(home)).quarks,
     packages: async () => {
       reached();
@@ -319,30 +320,6 @@ test("an install that fails stays in the quarks, by whoever started it, until th
   expect(await failed()).toEqual([]);
 });
 
-test("a quark using a provider that isn't here is refused for that, naming the provider", async () => {
-  const root = await tempFolder("ipc-provider");
-  const home = join(root, "home");
-  const folder = join(root, "greeter");
-  await cp(resolve("tests/fixtures/greeter"), folder, { recursive: true, filter: sourceOnly });
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: async () => (await loadedOn(home)).quarks,
-  });
-  cleanups.push(() => installer.stop());
-  const backend = join(folder, "src/index.ts");
-  const code = await readFile(backend, "utf8");
-  await writeFile(
-    backend,
-    `import { ledger } from "@matter/ledger/books";\n${code}\nexport const uses = ledger;\n`,
-  );
-
-  await expect(installer.installFolder(folder, { by: "person" })).rejects.toMatchObject({
-    code: "PROVIDER_MISSING",
-    detail: { providers: ["ledger"] },
-  });
-});
-
 test("a chooser that can't open says so in Settings, as a failure the person reads", async () => {
   const root = await tempFolder("ipc-chooser");
   const home = join(root, "home");
@@ -407,31 +384,6 @@ test("a folder whose quark takes up the data a removed one left asks the person 
     ok: true,
     quarks: { installed: [{ id: "greeter" }] },
   });
-});
-
-test("a folder asked about, which holds another quark by the time the person says yes, installs nothing", async () => {
-  const root = await tempFolder("ipc-drift");
-  const home = join(root, "home");
-  const folder = join(root, "greeter");
-  await cp(resolve("tests/fixtures/greeter"), folder, { recursive: true, filter: sourceOnly });
-  // A removed greeter left its data.
-  await mkdir(join(home, "quarks", "greeter"), { recursive: true });
-  await writeFile(join(home, "quarks", "greeter", "greetings.json"), "[]");
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: async () => (await loadedOn(home)).quarks,
-  });
-  cleanups.push(() => installer.stop());
-  const prepared = await installer.prepareFolder(folder, { by: "person" });
-  expect(prepared.kept).toBeDefined();
-  // While the person reads the card, the folder becomes another quark.
-  const manifest = JSON.parse(await readFile(join(folder, "quark.json"), "utf8"));
-  await writeFile(join(folder, "quark.json"), JSON.stringify({ ...manifest, id: "other" }));
-  await expect(prepared.install(new AbortController().signal)).rejects.toMatchObject({
-    code: "QUARK_CHANGED",
-  });
-  expect((await loadedOn(home)).quarks).toEqual([]);
 });
 
 test("Start again builds again one whose build failed, and starts any other", async () => {

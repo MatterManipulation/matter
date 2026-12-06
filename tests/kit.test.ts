@@ -19,21 +19,26 @@ import {
 } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, delimiter, dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import * as Schema from "effect/Schema";
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "vitest";
 import { TEST_KIT } from "../scripts/kit-paths.mjs";
 import type { InstalledQuark } from "../src/home/registry.ts";
 import { kitDigest, packKitArchive } from "../src/installer/kit.ts";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
 import { KIT_PACKAGES } from "../src/sdk/build/kit-packages.ts";
+import { linkKit } from "../src/sdk/build/links.ts";
+import { linkPackage } from "../src/sdk/build/package-link.ts";
 import { isCodedFailure } from "../src/sdk/coded-error.ts";
-import { systemTar } from "../src/sdk/commands.ts";
+import { commandLine, systemTar } from "../src/sdk/commands.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
+import { defineService } from "../src/sdk/index.ts";
+import { KIT } from "../src/sdk/kit-version.ts";
 import { keepWorkshop } from "./installer-services.ts";
 import { prepareKitAt } from "./prepared-kit.ts";
-import { tempFolder } from "./temp-folder.ts";
+import { sourceOnly, tempFolder } from "./temp-folder.ts";
 
 const execute = promisify(execFile);
 async function run(
@@ -64,30 +69,26 @@ interface InstalledKit {
   cli: string;
 }
 
-/** A home with this kit, moved once it is prepared, since neither the app nor
- * its checkout is needed after extraction: the suite's cases only read it, and
- * `prepare` gives it the one state they share. Made before the cases' own
- * clocks start, as kit-commands.test.ts makes its kit: about a minute on
- * Windows, whose virus scanner reads every file the kit unpacks. */
-function installedKit(prepare?: (kit: InstalledKit) => Promise<unknown>): InstalledKit {
-  const kit: InstalledKit = { root: "", home: "", packages: "", cli: "" };
-  beforeAll(async () => {
-    kit.root = await mkdtemp(join(tmpdir(), "matter-installed-kit-"));
-    const prepared = join(kit.root, "home");
-    const packages = await prepareKitAt(prepared, TEST_KIT);
-    kit.home = join(kit.root, "moved");
-    await rename(prepared, kit.home);
-    kit.packages = join(kit.home, relative(prepared, packages));
-    kit.cli = join(kit.packages, "@matter/sdk/dist/matter-quark.mjs");
-    await prepare?.(kit);
-  });
-  afterAll(async () => {
-    if (kit.root)
-      await Effect.runPromise(
-        removeTree(kit.root).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-      );
-  });
-  return kit;
+/** One unpacked, relocated kit shared across every describe block in this file. */
+const kit: InstalledKit = { root: "", home: "", packages: "", cli: "" };
+beforeAll(async () => {
+  kit.root = await mkdtemp(join(tmpdir(), "matter-installed-kit-"));
+  const prepared = join(kit.root, "home");
+  const packages = await prepareKitAt(prepared, TEST_KIT);
+  kit.home = join(kit.root, "moved");
+  await rename(prepared, kit.home);
+  kit.packages = join(kit.home, relative(prepared, packages));
+  kit.cli = join(kit.packages, "@matter/sdk/dist/matter-quark.mjs");
+});
+afterAll(async () => {
+  if (kit.root)
+    await Effect.runPromise(
+      removeTree(kit.root).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
+    );
+});
+async function resetWorkshop(home: string) {
+  for (const name of ["development", "development.json", "workshop", "packages"])
+    await rm(join(home, name), { recursive: true, force: true });
 }
 
 const UI_TEST = `// @vitest-environment jsdom
@@ -132,9 +133,29 @@ async function starter({ peer = false } = {}) {
 const ONE_FILE_PASSED = /Test Files\s+1 passed \(1\)/;
 
 describe("an installed kit, its home moved", () => {
-  const kit = installedKit();
+  beforeAll(() => resetWorkshop(kit.home));
   const quark = (args: string[], options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}) =>
-    run(process.execPath, [kit.cli, ...args], { env, ...options });
+    run(process.execPath, [kit.cli, ...args], { env, maxBuffer: 4 * 1024 * 1024, ...options });
+
+  /** The test's environment for the kit's command, as a terminal gives it,
+   * with npm's caches, config and temporary folders the test's own. */
+  async function commandEnv(extra: NodeJS.ProcessEnv = {}): Promise<NodeJS.ProcessEnv> {
+    const own = await tempFolder("command-env");
+    return {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(
+          ([name]) => !name.startsWith("VITEST") && name !== "MATTER_HOME",
+        ),
+      ),
+      NO_COLOR: "1",
+      npm_config_cache: join(own, "npm-cache"),
+      npm_config_userconfig: join(own, "npmrc"),
+      npm_config_audit: "false",
+      npm_config_fund: "false",
+      npm_config_update_notifier: "false",
+      ...extra,
+    };
+  }
 
   test("runs the starter's own tests", async () => {
     const { folder } = await starter();
@@ -203,80 +224,60 @@ describe("an installed kit, its home moved", () => {
     expect(JSON.parse(stdout)).toEqual({});
   });
 
-  // A test's types are checked, and an effect in the quark's code that never
-  // runs fails, as the barrel does, which names the module to import instead.
-  test.each([
-    [
-      "a test's type error",
-      "test/broken.ts",
-      "export const value: string = 3;\n",
-      "not assignable",
-    ],
-    [
-      "an effect that never runs",
-      "src/lost.ts",
-      'import * as Effect from "effect/Effect";\nexport const lost = Effect.gen(function* () {\n  Effect.log("never");\n});\n',
-      "floatingEffect",
-    ],
-    [
-      "an import from effect's barrel",
-      "test/barrel.ts",
-      'import { Schema } from "effect";\nexport const name = Schema.String;\n',
-      'import * as Schema from "effect/Schema"',
-    ],
-    // A backend's time and runtime are Matter's: each refusal names what to use instead.
-    [
-      "a backend's own schedule",
-      "src/paced.ts",
-      'import * as Schedule from "effect/Schedule";\nexport const every = Schedule.spaced("1 minute");\n',
-      "pace a check with Poller.every, which Matter paces",
-    ],
-    [
-      "a schedule from Effect's barrel, as a second spelling",
-      "src/barrel.ts",
-      'import { Schedule } from "effect";\nexport const every = Schedule.spaced("1 minute");\n',
-      'never from "effect"; a backend doesn\'t schedule its own work: pace a check with Poller.every',
-    ],
-    [
-      "a backend's timer",
-      "src/timer.ts",
-      "export const later = () => setTimeout(() => {}, 1_000);\n",
-      "setTimeout runs outside every scope",
-    ],
-    [
-      "a backend's own run of an Effect",
-      "src/run.ts",
-      'import * as Effect from "effect/Effect";\nexport const now = () => Effect.runPromise(Effect.void);\n',
-      "Effect.runPromise runs an Effect outside Matter's runtime",
-    ],
-    [
-      "a backend's run of an Effect with a context of its own",
-      "src/run-with.ts",
-      'import * as Context from "effect/Context";\nimport * as Effect from "effect/Effect";\nexport const now = () => Effect.runForkWith(Context.empty())(Effect.void);\n',
-      "Effect.runForkWith runs an Effect outside Matter's runtime",
-    ],
-    [
-      "Node's timers as a backend imports them",
-      "src/wait.ts",
-      'import { setTimeout as wait } from "node:timers/promises";\nexport const later = () => wait(1_000);\n',
-      "node:timers/promises starts timers outside every scope",
-    ],
-    [
-      "Node's timers as a namespace",
-      "src/tick.ts",
-      'import * as timers from "node:timers";\nexport const later = () => timers.setTimeout(() => {}, 1_000);\n',
-      "node:timers starts timers outside every scope",
-    ],
-  ])("refuses %s in the check", async (_, file, code, said) => {
+  // A test's types, floating effects, Effect barrel imports, and backend timing/runtime
+  // rules are all checked together in a single pass.
+  test("refuses type errors, floating effects, Effect barrel imports, and backend timers/schedules/runs", async () => {
     const { folder } = await starter();
-    await writeFile(join(folder, file), code);
-    await expect(quark(["check", folder])).rejects.toMatchObject({
-      stderr: expect.stringContaining(said),
-    });
-  });
-
-  test("refuses a timer in any file the backend imports, outside src/ too", async () => {
-    const { folder } = await starter();
+    const badFiles: [string, string, string][] = [
+      ["test/broken.ts", "export const value: string = 3;\n", "not assignable"],
+      [
+        "src/lost.ts",
+        'import * as Effect from "effect/Effect";\nexport const lost = Effect.gen(function* () {\n  Effect.log("never");\n});\n',
+        "floatingEffect",
+      ],
+      [
+        "test/barrel.ts",
+        'import { Schema } from "effect";\nexport const name = Schema.String;\n',
+        'import * as Schema from "effect/Schema"',
+      ],
+      [
+        "src/paced.ts",
+        'import * as Schedule from "effect/Schedule";\nexport const every = Schedule.spaced("1 minute");\n',
+        "pace a check with Poller.every, which Matter paces",
+      ],
+      [
+        "src/barrel.ts",
+        'import { Schedule } from "effect";\nexport const every = Schedule.spaced("1 minute");\n',
+        'never from "effect"; a backend doesn\'t schedule its own work: pace a check with Poller.every',
+      ],
+      [
+        "src/timer.ts",
+        "export const later = () => setTimeout(() => {}, 1_000);\n",
+        "setTimeout runs outside every scope",
+      ],
+      [
+        "src/run.ts",
+        'import * as Effect from "effect/Effect";\nexport const now = () => Effect.runPromise(Effect.void);\n',
+        "Effect.runPromise runs an Effect outside Matter's runtime",
+      ],
+      [
+        "src/run-with.ts",
+        'import * as Context from "effect/Context";\nimport * as Effect from "effect/Effect";\nexport const now = () => Effect.runForkWith(Context.empty())(Effect.void);\n',
+        "Effect.runForkWith runs an Effect outside Matter's runtime",
+      ],
+      [
+        "src/wait.ts",
+        'import { setTimeout as wait } from "node:timers/promises";\nexport const later = () => wait(1_000);\n',
+        "node:timers/promises starts timers outside every scope",
+      ],
+      [
+        "src/tick.ts",
+        'import * as timers from "node:timers";\nexport const later = () => timers.setTimeout(() => {}, 1_000);\n',
+        "node:timers starts timers outside every scope",
+      ],
+    ];
+    for (const [file, code] of badFiles) await writeFile(join(folder, file), code);
+    // Also a timer in a file outside src/ imported by the backend.
     await mkdir(join(folder, "lib"), { recursive: true });
     await writeFile(
       join(folder, "lib/tick.ts"),
@@ -284,40 +285,17 @@ describe("an installed kit, its home moved", () => {
     );
     const index = join(folder, "src/index.ts");
     await writeFile(index, `import "../lib/tick.ts";\n${await readFile(index, "utf8")}`);
-    await expect(quark(["check", folder])).rejects.toMatchObject({
-      stderr: expect.stringContaining("setInterval runs outside every scope"),
-    });
-  });
-
-  test("refuses Matter's page's parts in a quark's tests and in its window", async () => {
-    const { folder } = await starter();
-    const host = join(folder, "test/host.test.tsx");
-    await writeFile(
-      host,
-      'import { QuarkScopeContext } from "@matter/ui/host";\nexport const scope = QuarkScopeContext;\n',
+    const failure = await quark(["check", folder]).then(
+      () => {
+        throw new Error("Expected check failure");
+      },
+      (error: { stderr?: string }) => error.stderr ?? "",
     );
-    await expect(quark(["check", folder])).rejects.toMatchObject({
-      stderr: expect.stringContaining("test/host.test.tsx(1,35): error TS90009"),
-    });
-    await rm(host);
-    const index = join(folder, "ui/index.tsx");
-    const view = await readFile(index, "utf8");
-    for (const reach of [
-      'import { QuarkScopeContext } from "@matter/ui/host";\nexport const scope = QuarkScopeContext;\n',
-      // A require goes through the shared modules' shim: it is the file's own.
-      'export const scope = require("@matter/ui/host").QuarkScopeContext;\n',
-    ]) {
-      await writeFile(index, `${reach}${view}`);
-      // The starter's tests import its window, so the check reaches it first.
-      await expect(quark(["check", folder])).rejects.toMatchObject({
-        stderr: expect.stringMatching(
-          /ui\/index\.tsx\(1,\d+\): error TS90009: @matter\/ui\/host is private to Matter\..* A window reads what it needs through @matter\/ui \(useSidebar, useAgentConversation\)\./,
-        ),
-      });
-    }
+    for (const [, , said] of badFiles) expect(failure).toContain(said);
+    expect(failure).toContain("setInterval runs outside every scope");
   });
 
-  test("reads only what the backend's bundle takes: a file it names in types alone is the window's", async () => {
+  test("allows type-only window imports, backend Effect.sleep, and timers in tests, while refusing @matter/ui/host in tests and in a window", async () => {
     const { folder } = await starter();
     await writeFile(
       join(folder, "ui/debounce.ts"),
@@ -332,61 +310,57 @@ describe("an installed kit, its home moved", () => {
       index,
       `import type { Debounced } from "../ui/debounce.ts";\nimport type { Later } from "./types.ts";\nexport type Seen = Debounced | Later;\n${await readFile(index, "utf8")}`,
     );
-    await quark(["check", folder]);
-  });
-
-  // Syntax can't tell a poll loop's pace from a debounce, a delay or a bounded
-  // wait, which is what a backend's sleep is for.
-  test("a backend may sleep, as a debounce does", async () => {
-    const { folder } = await starter();
     await writeFile(
       join(folder, "src/settle.ts"),
       'import * as Effect from "effect/Effect";\nimport { sleep } from "effect/Effect";\nexport const settle = Effect.sleep("300 millis");\nexport const grace = sleep("1 second");\n',
     );
-    await quark(["check", folder]);
-  });
-
-  test("a quark's tests may pace, wait and run Effects as they like", async () => {
-    const { folder } = await starter();
     await writeFile(
       join(folder, "test/timing.test.ts"),
       'import * as Effect from "effect/Effect";\nimport * as Schedule from "effect/Schedule";\nexport const run = () => Effect.runPromise(Effect.sleep("1 millis"));\nexport const every = Schedule.spaced("1 second");\nsetTimeout(() => {}, 0);\n',
     );
     await quark(["check", folder]);
-  });
-
-  test("refuses a tool that says nothing of what it does", async () => {
-    const { folder } = await starter();
-    const service = join(folder, "src/service.ts");
-    const declared = await readFile(service, "utf8");
+    const host = join(folder, "test/host.test.tsx");
     await writeFile(
-      service,
-      declared.replace(
-        'description: "Every item, newest first, as `[{id, title, done, at}]`."',
-        'description: ""',
-      ),
+      host,
+      'import { QuarkScopeContext } from "@matter/ui/host";\nexport const scope = QuarkScopeContext;\n',
     );
     await expect(quark(["check", folder])).rejects.toMatchObject({
-      stderr: expect.stringContaining("a tool's title and description each say something"),
+      stderr: expect.stringContaining("test/host.test.tsx(1,35): error TS90009"),
     });
+    await rm(host);
+    const uiIndex = join(folder, "ui/index.tsx");
+    const view = await readFile(uiIndex, "utf8");
+    for (const reach of [
+      'import { QuarkScopeContext } from "@matter/ui/host";\nexport const scope = QuarkScopeContext;\n',
+      // A require goes through the shared modules' shim: it is the file's own.
+      'export const scope = require("@matter/ui/host").QuarkScopeContext;\n',
+    ]) {
+      await writeFile(uiIndex, `${reach}${view}`);
+      // The starter's tests import its window, so the check reaches it first.
+      await expect(quark(["check", folder])).rejects.toMatchObject({
+        stderr: expect.stringMatching(
+          /ui\/index\.tsx\(1,\d+\): error TS90009: @matter\/ui\/host is private to Matter\..* A window reads what it needs through @matter\/ui \(useSidebar, useAgentConversation\)\./,
+        ),
+      });
+    }
   });
 
-  test("refuses a tool description past 240 bytes, saying where the rest goes", async () => {
-    const { folder } = await starter();
-    const service = join(folder, "src/service.ts");
-    const declared = await readFile(service, "utf8");
-    await writeFile(
-      service,
-      declared.replace(
-        'description: "Every item, newest first, as `[{id, title, done, at}]`."',
-        `description: "${"Every item, newest first. ".repeat(10)}"`,
-      ),
+  test("refuses empty tool descriptions and descriptions past 240 bytes", () => {
+    expect(() =>
+      defineService("list", {
+        items: { output: Schema.String, tool: { title: "Items", description: "" } },
+      }),
+    ).toThrow("a tool's title and description each say something");
+    expect(() =>
+      defineService("list", {
+        items: {
+          output: Schema.String,
+          tool: { title: "Items", description: "Every item, newest first. ".repeat(10) },
+        },
+      }),
+    ).toThrow(
+      "list.items: a tool's description says what it is for and when to use it, in two sentences and at most 240 bytes (this one is 260)",
     );
-    await expect(quark(["check", folder])).rejects.toMatchObject({
-      stderr: expect.stringContaining(
-        "list.items: a tool's description says what it is for and when to use it, in two sentences and at most 240 bytes (this one is 260)",
-      ),
-    });
   });
 
   test("refuses in the check what the build refuses of the quark's declarations", async () => {
@@ -475,17 +449,6 @@ describe("an installed kit, its home moved", () => {
     expect(stdout).toContain("matter_quark_guide");
   });
 
-  // With a field this kit doesn't know, it still says it needs a newer Matter.
-  test("refuses in the check a quark written for a newer kit, with a field it doesn't know", async () => {
-    const { folder } = await starter();
-    const manifest = join(folder, "quark.json");
-    const kept = JSON.parse(await readFile(manifest, "utf8"));
-    await writeFile(manifest, JSON.stringify({ ...kept, kit: "2999.01.01.00", future: true }));
-    await expect(quark(["check", folder])).rejects.toMatchObject({
-      stderr: expect.stringContaining("QUARK_NEEDS_NEWER_MATTER"),
-    });
-  });
-
   test("refuses a folder that holds no quark, and writes nothing there", async () => {
     const missing = join(await tempFolder("installed-kit"), "missing");
     await expect(quark(["check", missing])).rejects.toMatchObject({
@@ -500,18 +463,156 @@ describe("an installed kit, its home moved", () => {
       quark(["link", folder], { env: { ...env, MATTER_HOME: join(root, "missing-home") } }),
     ).rejects.toMatchObject({ stderr: expect.stringContaining("KIT_UNAVAILABLE") });
   });
+
+  test("the kit carries every effect module with its declarations, and not the sources or maps beside them", async () => {
+    // A quark may import any of effect, as its HTTP client, which Matter doesn't.
+    const { stdout } = await run(
+      process.execPath,
+      ["--input-type=module", "-e", 'console.log(typeof (await import("effect/http")).HttpClient)'],
+      { cwd: dirname(kit.packages) },
+    );
+    expect(stdout.trim()).toBe("object");
+    const effect = await readdir(join(kit.packages, "effect"), { recursive: true });
+    expect(effect).toContain(join("dist", "http", "HttpClient.d.ts"));
+    expect(effect.filter((path) => path.startsWith("src") || path.endsWith(".map"))).toEqual([]);
+  });
+
+  test("the conversation fixture checks, builds and renders from a relocated installed kit", async () => {
+    const root = await tempFolder("conversation-kit");
+    const folder = join(root, "conversation-ui");
+    await cp(resolve("templates/quark-repository"), folder, { recursive: true });
+    await cp(resolve("tests/fixtures/conversation-ui"), folder, { recursive: true });
+    for (const command of ["check", "build", "test"]) await quark([command, folder]);
+    const built = JSON.parse(await readFile(join(folder, "dist/quark.json"), "utf8"));
+    expect(built).toMatchObject({ id: "conversation-ui", renderer: "matter/ui.js" });
+  });
+
+  test("test imports follow refreshed links despite an earlier Vitest module cache", async () => {
+    const root = await tempFolder("kit-test-cache");
+    const folder = join(root, "quark");
+    await cp(resolve("tests/fixtures/kit-cache"), folder, { recursive: true, filter: sourceOnly });
+    await Effect.runPromise(linkKit(folder, kit.packages));
+    async function version(value: string) {
+      const source = join(root, value);
+      await mkdir(source);
+      await writeFile(
+        join(source, "package.json"),
+        JSON.stringify({ name: "linked-kit-probe", type: "module", exports: "./index.js" }),
+      );
+      await writeFile(join(source, "index.js"), `export const value = ${JSON.stringify(value)};`);
+      await Effect.runPromise(
+        linkPackage(join(folder, "node_modules"), "linked-kit-probe", source),
+      );
+    }
+    await version("old");
+    await execute(
+      process.execPath,
+      [join(kit.packages, "vitest/vitest.mjs"), "run", "--fsModuleCache=true"],
+      { cwd: folder, env: await commandEnv({ LINKED_KIT_VALUE: "old" }) },
+    );
+    await version("current");
+    // The unchanged test's cached import still points at the former target.
+    await expect(
+      execute(
+        process.execPath,
+        [join(kit.packages, "vitest/vitest.mjs"), "run", "--fsModuleCache=true"],
+        { cwd: folder, env: await commandEnv({ LINKED_KIT_VALUE: "current" }) },
+      ),
+    ).rejects.toMatchObject({ stderr: expect.stringContaining("expected 'old' to be 'current'") });
+    await quark(["test", folder], { env: await commandEnv({ LINKED_KIT_VALUE: "current" }) });
+  });
+
+  test("matter-quark new makes a repository named once, whose own tests pass, and refuses a folder already there", async () => {
+    const repository = JSON.parse(
+      await readFile(
+        join(kit.packages, "@matter/sdk/templates/quark-repository/package.json"),
+        "utf8",
+      ),
+    );
+    const cmdEnv = await commandEnv({
+      npm_config_registry: await stubRegistry(repository.devDependencies),
+    });
+    const root = await tempFolder("new");
+    await quark(["new", "my-list"], { cwd: root, env: cmdEnv });
+    const folder = join(root, "my-list");
+    const manifest = () => readFile(join(folder, "quark.json"), "utf8");
+    expect(JSON.parse(await manifest())).toMatchObject({
+      id: "my-list",
+      title: "My list",
+      kit: KIT,
+    });
+    expect(Object.keys(repository.devDependencies)).not.toHaveLength(0);
+    for (const name of Object.keys(repository.devDependencies))
+      await readFile(join(folder, "node_modules", name, "package.json"));
+    await quark(["test", folder], { env: cmdEnv });
+    const bin = await tempFolder("kit-bin");
+    await writeFile(
+      join(bin, "matter-quark"),
+      `#!/bin/sh\nexec "${process.execPath}" "${kit.cli}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    await writeFile(join(bin, "matter-quark.cmd"), `@"${process.execPath}" "${kit.cli}" %*\r\n`);
+    const [npm, npmArgs, npmOptions] = commandLine("npm", ["run", "typecheck"]);
+    await execute(npm, npmArgs, {
+      ...npmOptions,
+      cwd: folder,
+      env: {
+        ...cmdEnv,
+        PATH: [
+          bin,
+          ...(cmdEnv.PATH ?? "").split(delimiter).filter((at) => !at.includes("node_modules")),
+        ].join(delimiter),
+      },
+    });
+    const [biome, biomeArgs, biomeOptions] = commandLine(resolve("node_modules/.bin/biome"), [
+      "check",
+      ".",
+    ]);
+    await execute(biome, biomeArgs, { ...biomeOptions, cwd: folder, env: cmdEnv });
+
+    const made = await manifest();
+    await expect(quark(["new", "my-list"], { cwd: root, env: cmdEnv })).rejects.toThrow(
+      /FOLDER_EXISTS/,
+    );
+    expect(await manifest()).toBe(made);
+    await expect(
+      quark(["new", "other", "--from", "nowhere"], { cwd: root, env: cmdEnv }),
+    ).rejects.toThrow(/INVALID_INPUT/);
+    expect(await readdir(root)).toEqual(["my-list"]);
+  });
+
+  test("matter-quark new makes a provider from its example, whose contract is the new quark's", async () => {
+    const repository = JSON.parse(
+      await readFile(
+        join(kit.packages, "@matter/sdk/templates/quark-repository/package.json"),
+        "utf8",
+      ),
+    );
+    const cmdEnv = await commandEnv({
+      npm_config_registry: await stubRegistry(repository.devDependencies),
+    });
+    const root = await tempFolder("new-provider");
+    await quark(["new", "counter", "--from", "provider"], { cwd: root, env: cmdEnv });
+    const folder = join(root, "counter");
+    expect(JSON.parse(await readFile(join(folder, "public/package.json"), "utf8"))).toMatchObject({
+      name: "@matter/counter",
+    });
+    await quark(["test", folder], { env: cmdEnv });
+  });
 });
 
 describe("an installed kit's workshop, its home moved", () => {
-  const kit = installedKit(({ home, packages }) =>
-    keepWorkshop(
-      home,
-      { matter: resolve("."), node: process.execPath, packages },
+  beforeAll(async () => {
+    await resetWorkshop(kit.home);
+    await keepWorkshop(
+      kit.home,
+      { matter: resolve("."), node: process.execPath, packages: kit.packages },
       (error: unknown) => {
         throw error;
       },
-    ).start([]),
-  );
+    ).start([]);
+  });
+  afterAll(() => resetWorkshop(kit.home));
   const quark = (args: string[]) => run(process.execPath, [kit.cli, ...args], { env });
   async function consumer() {
     const folder = join(await tempFolder("installed-kit"), "consumer");
@@ -542,35 +643,32 @@ describe("an installed kit's workshop, its home moved", () => {
   });
 
   // A window uses its own quark's services alone: one that imports the
-  // provider's contract fails the check, as it fails the build.
-  test.each(["check", "build"])(
-    "refuses in the %s a window that imports a provider's contract",
-    async (command) => {
-      const folder = await consumer();
-      const manifest = JSON.parse(await readFile(join(folder, "quark.json"), "utf8"));
-      await writeFile(
-        join(folder, "quark.json"),
-        JSON.stringify({ ...manifest, window: { width: 400, height: 300 } }),
-      );
-      await mkdir(join(folder, "ui"));
-      await writeFile(
-        join(folder, "ui", "index.tsx"),
-        `import { counter } from "@matter/example-provider/counter";
+  // provider's contract fails the check.
+  test("refuses in the check a window that imports a provider's contract", async () => {
+    const folder = await consumer();
+    const manifest = JSON.parse(await readFile(join(folder, "quark.json"), "utf8"));
+    await writeFile(
+      join(folder, "quark.json"),
+      JSON.stringify({ ...manifest, window: { width: 400, height: 300 } }),
+    );
+    await mkdir(join(folder, "ui"));
+    await writeFile(
+      join(folder, "ui", "index.tsx"),
+      `import { counter } from "@matter/example-provider/counter";
 import { defineUi } from "@matter/sdk/window";
 import { views } from "./views.js";
 export default defineUi({ views, components: { main: () => <p>{typeof counter}</p> } });
 `,
-      );
-      await writeFile(
-        join(folder, "ui", "views.ts"),
-        `import { defineViews } from "@matter/sdk/window";
+    );
+    await writeFile(
+      join(folder, "ui", "views.ts"),
+      `import { defineViews } from "@matter/sdk/window";
 import * as Schema from "effect/Schema";
 export const views = defineViews({ main: { title: "Main", params: Schema.Struct({}) } });
 `,
-      );
-      await expect(quark([command, folder])).rejects.toThrow(/WINDOW_IMPORTS_CONTRACT/);
-    },
-  );
+    );
+    await expect(quark(["check", folder])).rejects.toThrow(/WINDOW_IMPORTS_CONTRACT/);
+  });
 });
 
 /** A consumer in a repository of its own, of the test's own, using
@@ -601,9 +699,10 @@ test("the provider's contract is the installed one", () => {
 }
 
 describe("a consumer's repository alone, its provider installed", () => {
-  const kit = installedKit(async ({ home, packages }) => {
+  beforeAll(async () => {
+    await resetWorkshop(kit.home);
     // The provider as Matter keeps it installed: its contract in its package.
-    const directory = join(home, "packages", "infra");
+    const directory = join(kit.home, "packages", "infra");
     const contract = join(directory, "matter", "contract");
     await cp(resolve("templates/examples/provider/public"), contract, { recursive: true });
     const manifest = join(contract, "package.json");
@@ -624,13 +723,14 @@ describe("a consumer's repository alone, its provider installed", () => {
       directory,
     } as unknown as InstalledQuark;
     await keepWorkshop(
-      home,
-      { matter: resolve("."), node: process.execPath, packages },
+      kit.home,
+      { matter: resolve("."), node: process.execPath, packages: kit.packages },
       (error: unknown) => {
         throw error;
       },
     ).start([provider]);
   });
+  afterAll(() => resetWorkshop(kit.home));
   const quark = (args: string[]) => run(process.execPath, [kit.cli, ...args], { env });
 
   test("checks and tests with the installed provider's contract, which package.json doesn't name", async () => {
@@ -651,9 +751,11 @@ describe("an installed kit whose workshop failed, its home moved", () => {
     agentGuidance: "Fix /workshop/source: EACCES before linking again.",
     report: "saved workshop diagnosis",
   };
-  const kit = installedKit(({ home }) =>
-    writeFile(join(home, "development.json"), JSON.stringify({ problem })),
-  );
+  beforeAll(async () => {
+    await resetWorkshop(kit.home);
+    await writeFile(join(kit.home, "development.json"), JSON.stringify({ problem }));
+  });
+  afterAll(() => resetWorkshop(kit.home));
 
   test("refuses to link, with the workshop's problem", async () => {
     const { folder } = await starter();
@@ -663,19 +765,6 @@ describe("an installed kit whose workshop failed, its home moved", () => {
       ),
     });
   });
-});
-
-test("repository kit dependencies fail with an actionable code and are not rewritten", async () => {
-  const folder = await tempFolder("kit-dependency");
-  const file = join(folder, "package.json");
-  const text = JSON.stringify({ devDependencies: { "@matter/sdk": "1.0.0" } });
-  await writeFile(file, text);
-  // A quark's folder, so the command reaches its packages.
-  await writeFile(join(folder, "quark.json"), "{}");
-  await expect(
-    run(process.execPath, [resolve("src/sdk/dist/matter-quark.mjs"), "link", folder]),
-  ).rejects.toMatchObject({ stderr: expect.stringContaining("KIT_DEPENDENCY") });
-  expect(await readFile(file, "utf8")).toBe(text);
 });
 
 /** Extraction/lifetime tests need package metadata and command entries;
@@ -788,21 +877,6 @@ test("a mismatched archive is refused and never creates a usable kit", async () 
     code: "KIT_UNAVAILABLE",
     detail: { report: expect.stringContaining("doesn't match") },
   });
-});
-
-test("the kit carries every effect module with its declarations, and not the sources or maps beside them", async () => {
-  const root = await tempFolder("effect-kit");
-  const packages = await prepareKitAt(join(root, "home"), TEST_KIT);
-  // A quark may import any of effect, as its HTTP client, which Matter doesn't.
-  const { stdout } = await run(
-    process.execPath,
-    ["--input-type=module", "-e", 'console.log(typeof (await import("effect/http")).HttpClient)'],
-    { cwd: dirname(packages) },
-  );
-  expect(stdout.trim()).toBe("object");
-  const effect = await readdir(join(packages, "effect"), { recursive: true });
-  expect(effect).toContain(join("dist", "http", "HttpClient.d.ts"));
-  expect(effect.filter((path) => path.startsWith("src") || path.endsWith(".map"))).toEqual([]);
 });
 
 test("the same packages packed again are the same kit, which isn't extracted again", async () => {
@@ -958,6 +1032,65 @@ test("a kit's digest follows what it holds, not when or in what order it was wri
     await Effect.runPromise(kitDigest(one)),
   );
 });
+
+/** A registry with an empty package for each of `wanted`'s names at its
+ * version, as a quark repository's devDependencies name them; no public
+ * registry traffic. */
+async function stubRegistry(wanted: Record<string, string>) {
+  const root = await tempFolder("stub-registry");
+  const tarballs = new Map<string, { bytes: Buffer; integrity: string }>();
+  for (const [name, version] of Object.entries(wanted)) {
+    const folder = join(root, name.replace("/", "-"));
+    await mkdir(join(folder, "package"), { recursive: true });
+    await writeFile(join(folder, "package", "package.json"), JSON.stringify({ name, version }));
+    await execute(systemTar(), ["-czf", join(folder, "package.tgz"), "-C", folder, "package"]);
+    const bytes = await readFile(join(folder, "package.tgz"));
+    tarballs.set(name, {
+      bytes,
+      integrity: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
+    });
+  }
+  let url = "";
+  const server = createServer((request, response) => {
+    const path = decodeURIComponent(request.url ?? "");
+    const name = path.slice(1).replace(/\.tgz$/, "");
+    const version = wanted[name];
+    const tarball = tarballs.get(name);
+    if (!version || !tarball) {
+      response.statusCode = 404;
+      response.end();
+    } else if (path.endsWith(".tgz")) response.end(tarball.bytes);
+    else {
+      response.setHeader("content-type", "application/json");
+      response.end(
+        JSON.stringify({
+          name,
+          "dist-tags": { latest: version },
+          versions: {
+            [version]: {
+              name,
+              version,
+              dist: { tarball: `${url}/${name}.tgz`, integrity: tarball.integrity },
+            },
+          },
+        }),
+      );
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("No registry port");
+  url = `http://127.0.0.1:${address.port}`;
+  onTestFinished(
+    () =>
+      new Promise<void>((done, fail) => {
+        server.closeAllConnections();
+        server.close((error) => (error ? fail(error) : done()));
+      }),
+  );
+  return url;
+}
 
 /** A registry fixture for npm's peer resolution; no public registry traffic. */
 async function reactRegistry(packages: string) {

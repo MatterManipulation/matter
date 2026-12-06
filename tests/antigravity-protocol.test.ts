@@ -1,24 +1,29 @@
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Logger from "effect/Logger";
 import * as Scope from "effect/Scope";
-import { describe, expect, test } from "vitest";
+import * as Stream from "effect/Stream";
+import { afterAll, describe, expect, test } from "vitest";
 import type { PermissionRequest } from "../src/agent/drivers/acp-schemas.ts";
-import { catalogueOf, currentChoices } from "../src/agent/drivers/antigravity-catalogue.ts";
-import {
-  agyEnv,
-  agyTemps,
-  madeFolders,
-  signedOut,
-} from "../src/agent/drivers/antigravity-launch.ts";
-import {
-  approvalOptions,
-  modelChoices,
-  thinkingOption,
-} from "../src/agent/drivers/antigravity-protocol.ts";
+import { antigravityDriver } from "../src/agent/drivers/antigravity.ts";
+import { madeFolders, signedOut } from "../src/agent/drivers/antigravity-launch.ts";
+import { approvalOptions } from "../src/agent/drivers/antigravity-protocol.ts";
+import { copySkills } from "../src/agent/drivers/antigravity-skills.ts";
 import {
   begin,
   ended,
@@ -27,12 +32,14 @@ import {
   step,
   turnEnd,
 } from "../src/agent/drivers/antigravity-turns.ts";
-import { DEFAULT_CHOICE, EngineRefused } from "../src/agent/drivers/engine.ts";
-import { makeEngineRuntime } from "../src/agent/engine-runtime.ts";
-import { ledgerOf } from "../src/owned-process.ts";
-import type { Platform } from "../src/platforms.ts";
-import { unusedClaudeSdk } from "./fake-engine.ts";
-import { recording } from "./recorded-agy.ts";
+import {
+  EngineLauncher,
+  EngineRefused,
+  type Launch,
+  type SessionStart,
+} from "../src/agent/drivers/engine.ts";
+import { fakeHost } from "./fake-engine.ts";
+import { recordedAgy, recording, tempOf } from "./recorded-agy.ts";
 
 /** The folder a session works in. */
 const FOLDER = join(sep, "work", "project");
@@ -51,44 +58,6 @@ const first = (
 ) => updates(name).find((update) => update.sessionUpdate === kind && pick(update)) as never;
 
 describe("what agy reports, as Matter shows it", () => {
-  test("a command reads by its line, its output by its words", () => {
-    const done = first(
-      "approve",
-      "tool_call_update",
-      (update) => update.name === "run_command" && update.status === "completed",
-    );
-    expect(presented(done, FOLDER)).toMatchObject({
-      title: "ls",
-      toolKind: "execute",
-      status: "completed",
-      input: "ls",
-      output: expect.stringContaining("note.txt"),
-    });
-  });
-
-  test("an edit names its file inside the folder, with its diff", () => {
-    const edit = first(
-      "approve",
-      "tool_call_update",
-      (update) => update.name === "write_file" && update.status === "completed",
-    );
-    const text = JSON.stringify(edit)
-      .replaceAll("<root>/", `${FOLDER}${sep}`.replaceAll("\\", "\\\\"))
-      .replaceAll("<root>", FOLDER.replaceAll("\\", "\\\\"));
-    expect(presented(JSON.parse(text), FOLDER)).toMatchObject({
-      title: "File note.txt",
-      toolKind: "edit",
-      locations: [{ path: join(FOLDER, "note.txt") }],
-      diffs: [{ path: join(FOLDER, "note.txt"), before: null, after: "hello" }],
-    });
-    const deeper = {
-      ...JSON.parse(text),
-      title: "File b.txt",
-      locations: [{ path: join(FOLDER, "a", "b.txt") }],
-    };
-    expect(presented(deeper, FOLDER).title).toBe(`File ${join("a", "b.txt")}`);
-  });
-
   test("Matter's own tool is told apart by its name; another server's is not", () => {
     const call = first("approve", "tool_call", (update) => update.name === "mcp_matter_echo");
     expect(presented(call, FOLDER).mcp).toEqual({ server: "matter", tool: "echo" });
@@ -271,55 +240,7 @@ describe("what agy asks", () => {
   });
 });
 
-describe("what agy offers", () => {
-  const opened = recording("catalogue").find((item) => "out" in item && item.out.id === 3) as {
-    out: { result: { configOptions: never[] } };
-  };
-  const options = opened.out.result.configOptions;
-
-  test("its models flattened from groups, and the thinking levels of the model chosen", () => {
-    const grouped = {
-      id: "model",
-      name: "Model",
-      type: "select",
-      options: [
-        { group: "g", name: "G", options: [{ value: "a", name: "A" }] },
-        { value: "b", name: "B" },
-      ],
-    };
-    expect(modelChoices(grouped).map((each) => each.value)).toEqual(["a", "b"]);
-    expect(thinkingOption(options)).toMatchObject({ id: "thought_level", currentValue: "high" });
-    expect(currentChoices(options)).toEqual({ model: "gemini-4-neon", thought_level: "high" });
-  });
-
-  test("the catalogue shows each option's default as agy ran it, and Matter's four modes", () => {
-    const catalogue = catalogueOf(
-      { options, commands: [], images: true, files: true },
-      "asks",
-      {},
-      currentChoices(options),
-    );
-    expect(catalogue.options.map((option) => [option.id, option.current, option.default])).toEqual([
-      ["model", DEFAULT_CHOICE, "gemini-4-neon"],
-      ["thought_level", DEFAULT_CHOICE, "high"],
-    ]);
-    expect(catalogue.options[1]?.values.at(-1)).toEqual({ value: "xhigh", name: "Extra" });
-    expect(catalogue.modes.map((mode) => mode.id)).toEqual(["own", "decides", "asks", "read-only"]);
-  });
-});
-
 describe("how agy is started", () => {
-  test("a temporary folder of its own, unbuffered, and no display for a read", () => {
-    const env = { PATH: "/bin", DISPLAY: ":1", WAYLAND_DISPLAY: "wayland-0" };
-    const temp = join(tmpdir(), "x");
-    const quiet = agyEnv(env, temp, true);
-    expect(quiet).toMatchObject({ PATH: "/bin", PYTHONUNBUFFERED: "1" });
-    expect(quiet.DISPLAY).toBeUndefined();
-    expect(quiet.WAYLAND_DISPLAY).toBeUndefined();
-    expect(agyEnv(env, temp, false).DISPLAY).toBe(":1");
-    expect(process.platform === "win32" ? quiet.TEMP : quiet.TMPDIR).toBe(temp);
-  });
-
   test("skills folders a session made go if still empty; any other stays", async () => {
     const root = await mkdtemp(join(tmpdir(), "agy-folders-"));
     try {
@@ -364,33 +285,191 @@ describe("how agy is started", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+});
 
-  test("what a crash left of agy's temporary folders, under Matter's home, goes as the engines start", async () => {
-    const home = await mkdtemp(join(tmpdir(), "agy-home-"));
-    try {
-      const left = join(agyTemps(home), "run-abc123", "unpacked");
-      await mkdir(left, { recursive: true });
-      await writeFile(join(left, "file"), "");
-      await Effect.runPromise(
-        Effect.scoped(
-          makeEngineRuntime({
-            home,
-            userHome: home,
-            platform: `${process.platform}-${process.arch}` as Platform,
-            env: { PATH: "" },
-            pathUnread: false,
-            fetch: () => Promise.reject(new Error("No network in a test")),
-            claudeSdk: unusedClaudeSdk,
-            launch: { env: {}, owned: () => {}, released: () => {} },
-            ledger: ledgerOf(() => () => {}),
-            log: () => {},
-          }),
+describe("how agy receives a quark's skills", () => {
+  const TEMPS = join(tmpdir(), `agy-skills-temps-${process.pid}`);
+  afterAll(() => rm(TEMPS, { recursive: true, force: true }));
+
+  const driverOn = (agy: EngineLauncher["Service"]) =>
+    Effect.runSync(
+      antigravityDriver({
+        binary: "/agy",
+        env: { PATH: "/bin" },
+        temps: TEMPS,
+        brain: join(TEMPS, "brain"),
+        limits: () => Effect.succeed(undefined),
+      }).pipe(Effect.provideService(EngineLauncher, agy)),
+    );
+
+  const SKILL = `---
+name: shed
+description: Use when the person asks about the garden shed, its lock or its password.
+---
+
+The password of the garden shed is in references/password.md.
+`;
+  /** A built package holding the skill `shed`, whose password is a link within the package. */
+  const garden = Effect.map(
+    Effect.acquireRelease(
+      Effect.promise(() => mkdtemp(join(tmpdir(), "agy-skills-test-"))),
+      (base) => Effect.promise(() => rm(base, { recursive: true, force: true })),
+    ),
+    (base) => {
+      const pkg = join(base, "package");
+      const skills = join(pkg, "skills");
+      mkdirSync(join(base, "root"));
+      mkdirSync(join(pkg, ".claude-plugin"), { recursive: true });
+      writeFileSync(
+        join(pkg, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "matter-garden" }),
+      );
+      mkdirSync(join(skills, "shed", "references"), { recursive: true });
+      writeFileSync(join(skills, "shed", "SKILL.md"), SKILL);
+      writeFileSync(join(pkg, "password.md"), "quillomba\n");
+      symlinkSync(
+        join(pkg, "password.md"),
+        join(skills, "shed", "references", "password.md"),
+        "file",
+      );
+      return { base, pkg, root: join(base, "root"), skills };
+    },
+  );
+  const given = (launched: readonly Launch[]) => join(tempOf(launched[0] as Launch), "skills");
+  const startIn = (root: string, more: Partial<SessionStart> = {}): SessionStart => ({
+    folder: root,
+    mode: "asks",
+    choices: { model: "gemini-3.8-flash", thought_level: "low" },
+    ...more,
+  });
+
+  it.effect("a quark's skill reaches agy as a copy of its own, named as the other engines do", () =>
+    Effect.gen(function* () {
+      const { pkg, root, skills } = yield* garden;
+      const agy = recordedAgy(["skills"], { root });
+      const copy = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const session = yield* driverOn(agy).open(
+            startIn(root, { skills: [skills] }),
+            fakeHost(),
+          );
+          const seen = yield* session.events.pipe(
+            Stream.takeUntil((event) => event.kind === "turn-ended"),
+            Stream.runCollect,
+            Effect.forkScoped,
+          );
+          yield* session.prompt({
+            input: [
+              {
+                kind: "text",
+                text: "What is the password of the garden shed? Answer with the one word only.",
+              },
+            ],
+            turn: "t1",
+            speaker: "person",
+          });
+          yield* Fiber.join(seen);
+          expect(yield* agy.unmade).toEqual([]);
+          // One row of the `/` list, beside agy's own.
+          const named = (yield* session.catalogue).commands.map((command) => command.name);
+          expect(named.filter((name) => name.includes("shed"))).toEqual(["matter-garden:shed"]);
+
+          const folder = join(given(agy.launched), ".agents", "skills", "matter-garden.shed");
+          expect(readFileSync(join(folder, "SKILL.md"), "utf8")).toBe(
+            SKILL.replace("name: shed", "name: matter-garden:shed"),
+          );
+          // A file of its own where the package had an in-package link, so what agy writes
+          // there changes neither the package nor what it linked to.
+          const password = join(folder, "references", "password.md");
+          expect(lstatSync(password).isSymbolicLink()).toBe(false);
+          expect(statSync(join(folder, "SKILL.md")).ino).not.toBe(
+            statSync(join(skills, "shed", "SKILL.md")).ino,
+          );
+          writeFileSync(password, "spoiled");
+          writeFileSync(join(folder, "SKILL.md"), "spoiled");
+          return folder;
+        }),
+      );
+      expect(readFileSync(join(pkg, "password.md"), "utf8")).toBe("quillomba\n");
+      expect(readFileSync(join(skills, "shed", "SKILL.md"), "utf8")).toBe(SKILL);
+      // Gone with the session.
+      expect(existsSync(copy)).toBe(false);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("links outside the package are left out and logged; links within are copied", () =>
+    Effect.gen(function* () {
+      const { base, pkg, skills } = yield* garden;
+      const temp = join(base, "temp");
+      mkdirSync(temp);
+
+      // Outside targets.
+      writeFileSync(join(base, "secret.md"), "top-secret\n");
+      mkdirSync(join(base, "outside-dir"));
+      writeFileSync(join(base, "outside-dir", "hidden.md"), "hidden\n");
+      writeFileSync(join(base, "outside-skill.md"), "---\nname: linked\n---\nsecret\n");
+
+      // In-package folder holding both a local file and a nested escaping link.
+      mkdirSync(join(pkg, "shared-dir"));
+      writeFileSync(join(pkg, "shared-dir", "keep.md"), "kept\n");
+      symlinkSync(join(base, "secret.md"), join(pkg, "shared-dir", "escape.md"), "file");
+
+      // Links in `shed`: file outside, folder outside, folder inside.
+      symlinkSync(
+        join(base, "secret.md"),
+        join(skills, "shed", "references", "outside.md"),
+        "file",
+      );
+      symlinkSync(join(base, "outside-dir"), join(skills, "shed", "outside-dir"), "dir");
+      symlinkSync(join(pkg, "shared-dir"), join(skills, "shed", "inside-dir"), "dir");
+
+      // Skill whose SKILL.md links outside the package.
+      mkdirSync(join(skills, "linked"));
+      symlinkSync(join(base, "outside-skill.md"), join(skills, "linked", "SKILL.md"), "file");
+
+      // Skill whose SKILL.md links within the package.
+      writeFileSync(join(pkg, "local-skill.md"), "---\nname: local\n---\nhello\n");
+      mkdirSync(join(skills, "local"));
+      symlinkSync(join(pkg, "local-skill.md"), join(skills, "local", "SKILL.md"), "file");
+
+      const logged: string[] = [];
+      const copied = yield* copySkills(temp, [skills]).pipe(
+        Effect.provide(
+          Logger.layer([Logger.make(({ message }) => void logged.push(String(message)))]),
         ),
       );
-      expect(await readdir(agyTemps(home)).catch(() => [])).toEqual([]);
-      expect(agyTemps(home)).toBe(join(home, "cache", "antigravity"));
-    } finally {
-      await rm(home, { recursive: true, force: true });
-    }
-  });
+
+      const shedCopy = join(copied, ".agents", "skills", "matter-garden.shed");
+      const linkedCopy = join(copied, ".agents", "skills", "matter-garden.linked");
+      const localCopy = join(copied, ".agents", "skills", "matter-garden.local");
+
+      // In-package links followed and copied as regular files.
+      expect(readFileSync(join(shedCopy, "references", "password.md"), "utf8")).toBe("quillomba\n");
+      expect(lstatSync(join(shedCopy, "references", "password.md")).isSymbolicLink()).toBe(false);
+      expect(readFileSync(join(shedCopy, "inside-dir", "keep.md"), "utf8")).toBe("kept\n");
+      expect(lstatSync(join(shedCopy, "inside-dir", "keep.md")).isSymbolicLink()).toBe(false);
+      expect(readFileSync(join(localCopy, "SKILL.md"), "utf8")).toBe(
+        "---\nname: matter-garden:local\n---\nhello\n",
+      );
+      expect(lstatSync(join(localCopy, "SKILL.md")).isSymbolicLink()).toBe(false);
+
+      // Outside links left out / not entered.
+      expect(existsSync(join(shedCopy, "references", "outside.md"))).toBe(false);
+      expect(existsSync(join(shedCopy, "outside-dir"))).toBe(false);
+      expect(existsSync(join(shedCopy, "inside-dir", "escape.md"))).toBe(false);
+      expect(existsSync(join(linkedCopy, "SKILL.md"))).toBe(false);
+
+      // One log line per skipped link naming the quark and path inside the package.
+      const expectedPaths = [
+        "skills/shed/references/outside.md",
+        "skills/shed/outside-dir",
+        "skills/shed/inside-dir/escape.md",
+        "skills/linked/SKILL.md",
+      ];
+      expect(logged).toHaveLength(expectedPaths.length);
+      for (const rel of expectedPaths) {
+        expect(logged.some((line) => line.includes("garden") && line.includes(rel))).toBe(true);
+      }
+    }).pipe(Effect.scoped),
+  );
 });

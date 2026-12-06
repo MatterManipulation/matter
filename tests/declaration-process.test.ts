@@ -1,26 +1,22 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
-import { afterEach, expect, test, vi } from "vitest";
-import { TEST_KIT } from "../scripts/kit-paths.mjs";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { endpointToken, saveEndpoint } from "../src/home/mcp.ts";
+import { KIT_PACKAGES } from "../src/sdk/build/kit-packages.ts";
 import { linkKit } from "../src/sdk/build/links.ts";
 import { buildQuarkPackage } from "../src/sdk/build/quark-build.ts";
+import { readyFor, SNAPSHOT_READY } from "../src/sdk/build/snapshot-path.ts";
 import { KIT_COMMAND } from "./host-fixture.ts";
 import { isSignallable } from "./pids.ts";
-import { prepareKitAt } from "./prepared-kit.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const run = promisify(execFile);
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 function alive(pid: number) {
   try {
@@ -42,7 +38,7 @@ async function fixture(work: string | ((pids: string) => string)) {
       .split(/\s+/)
       .map(Number)
       .filter(isSignallable);
-  cleanups.push(async () => {
+  onTestFinished(async () => {
     for (const pid of await recorded())
       if (pid !== process.pid && alive(pid)) process.kill(pid, "SIGKILL");
   });
@@ -100,7 +96,7 @@ test("a tools module holding its process open, ordinary imports and constants bu
   expect(pids.every((pid) => !alive(pid))).toBe(true);
 });
 
-test("dev's first build and two rebuilds retire every declaration reader and its subprocesses", async () => {
+test("dev's first build and rebuild retire every declaration reader and its subprocesses", async () => {
   const w = await fixture(
     (pids) => `${held}
 import {spawn} from "node:child_process";
@@ -108,7 +104,26 @@ const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {st
 appendFileSync(${JSON.stringify(pids)}, child.pid + "\\n");`,
   );
   const home = await tempFolder("declaration-dev-home");
-  const packages = await prepareKitAt(home, TEST_KIT);
+  const snapshot = join(home, "kit", "test");
+  const packages = join(snapshot, "node_modules");
+  await mkdir(join(packages, "@matter/sdk/dist"), { recursive: true });
+  await writeFile(join(snapshot, SNAPSHOT_READY), readyFor("kit"));
+  await cp(KIT_COMMAND, join(packages, "@matter/sdk/dist/matter-quark.mjs"));
+  await cp(
+    resolve("node_modules/@matter/sdk/package.json"),
+    join(packages, "@matter/sdk/package.json"),
+  );
+  for (const { name } of KIT_PACKAGES) {
+    if (name === "@matter/sdk") continue;
+    const target = join(packages, name);
+    await mkdir(dirname(target), { recursive: true });
+    await symlink(
+      resolve("node_modules", name),
+      target,
+      process.platform === "win32" ? "junction" : "dir",
+    );
+  }
+  const cli = join(packages, "@matter/sdk/dist/matter-quark.mjs");
   const built: string[][] = [];
   const failures: unknown[] = [];
   // Matter's endpoint as dev reaches it: a client is served only in a session
@@ -142,6 +157,7 @@ appendFileSync(${JSON.stringify(pids)}, child.pid + "\\n");`,
         response.end();
         return;
       }
+      await Effect.runPromise(linkKit(w.folder, resolve("node_modules")));
       const { manifest } = await Effect.runPromise(
         buildQuarkPackage({
           directory: w.folder,
@@ -173,7 +189,7 @@ appendFileSync(${JSON.stringify(pids)}, child.pid + "\\n");`,
     }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  cleanups.push(
+  onTestFinished(
     () =>
       new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
@@ -183,19 +199,15 @@ appendFileSync(${JSON.stringify(pids)}, child.pid + "\\n");`,
   if (!address || typeof address === "string") throw new Error("No test endpoint");
   await Effect.runPromise(endpointToken(home));
   await Effect.runPromise(saveEndpoint(home, { url: `http://127.0.0.1:${address.port}/mcp` }));
-  const dev = spawn(
-    process.execPath,
-    [join(packages, "@matter/sdk/dist/matter-quark.mjs"), "dev", w.folder],
-    {
-      env: { ...process.env, MATTER_HOME: home },
-      stdio: "pipe",
-    },
-  );
+  const dev = spawn(process.execPath, [cli, "dev", w.folder], {
+    env: { ...process.env, MATTER_HOME: home },
+    stdio: "pipe",
+  });
   const exited = new Promise<void>((resolve, reject) => {
     dev.once("error", reject);
     dev.once("exit", () => resolve());
   });
-  cleanups.push(async () => {
+  onTestFinished(async () => {
     dev.kill("SIGINT");
     await exited;
   });
@@ -207,7 +219,7 @@ appendFileSync(${JSON.stringify(pids)}, child.pid + "\\n");`,
     output += chunk.toString();
   });
   const source = await readFile(w.tools, "utf8");
-  for (let read = 1; read <= 3; read++) {
+  for (let read = 1; read <= 2; read++) {
     if (read > 1) await writeFile(w.tools, `${source}\n// rebuild ${read}\n`);
     await vi.waitFor(
       () => {

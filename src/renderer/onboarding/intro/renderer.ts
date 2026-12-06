@@ -151,7 +151,7 @@ const SCREEN_PIXELS = 3840 * 2160;
 
 /** Device pixels per CSS pixel for a `width` × `height` window on a display of
  * `devicePixelRatio`: the display's, up to 2, within SCREEN_PIXELS. */
-export function pixelRatio(width: number, height: number, devicePixelRatio: number): number {
+function pixelRatio(width: number, height: number, devicePixelRatio: number): number {
   return Math.min(2, devicePixelRatio || 1, Math.sqrt(SCREEN_PIXELS / (width * height)));
 }
 

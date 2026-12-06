@@ -278,7 +278,7 @@ function LiveRow({
 }
 
 /** A turn's latest thought, over what it does now. */
-export function LiveThought({
+function LiveThought({
   record,
   doing,
   working = true,

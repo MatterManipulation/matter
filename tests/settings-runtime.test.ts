@@ -1,4 +1,4 @@
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, it } from "@effect/vitest";
@@ -82,65 +82,52 @@ it.effect("settings defaults, durable writes and resets reach backend reads and 
     yield* quark.call(hook.reset, { key: "compact" });
     expect(yield* quark.call(Probe.get)).toBe(false);
     expect(yield* saved(quark.dataDir)).toEqual({ color: "red" });
-  }),
-);
-it.effect("a setting rejects another key's value and an unlisted ref", () =>
-  Effect.gen(function* () {
-    const quark = yield* runQuark({ folder });
     expect((yield* Effect.flip(quark.call(hook.set, { key: "compact", value: "red" }))).code).toBe(
       "INVALID_INPUT",
     );
     expect((yield* Effect.flip(quark.call(Probe.missing))).code).toBe("NOT_LISTED");
-    expect(yield* saved(quark.dataDir)).toEqual({});
-  }),
-);
-it.effect("a stored obsolete value reads its default without rewriting it", () =>
-  Effect.gen(function* () {
-    const quark = yield* runQuark({
-      folder,
-      data: { "settings.json": '{"version":1,"data":{"compact":"old","color":"red"}}' },
-    });
-    expect(yield* quark.read(hook.compact)).toBe(false);
-    expect(yield* saved(quark.dataDir)).toEqual({ compact: "old", color: "red" });
-  }),
-);
-
-it.effect("Settings.changes emits defaults and committed values and refuses an unlisted ref", () =>
-  Effect.gen(function* () {
-    const root = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "matter-settings-"))),
-      (root) => removeTree(root).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
-    const { settings: backend, implementation } = yield* quarkSettings(definition).pipe(
-      Effect.provideService(State, quarkState(root)),
-    );
-    const ready = yield* Deferred.make<void>();
-    const changes = yield* backend.changes(settings.compact).pipe(
-      Stream.tap(() => Deferred.succeed(ready, undefined)),
-      Stream.take(2),
-      Stream.runCollect,
-      Effect.forkScoped,
-    );
-    yield* Deferred.await(ready);
-    const set = implementation?.handlers.set as unknown as (input: {
-      key: string;
-      value: unknown;
-    }) => Effect.Effect<void>;
-    yield* set({ key: "compact", value: true });
-    expect(yield* Fiber.join(changes)).toEqual([false, true]);
-    expect(
-      (yield* Effect.flip(backend.changes(unlisted().absent).pipe(Stream.runCollect))).code,
-    ).toBe("NOT_LISTED");
-  }),
-);
-
-it.effect("a value set back to its default is no longer kept, as Reset leaves it", () =>
-  Effect.gen(function* () {
-    const quark = yield* runQuark({ folder });
-    yield* quark.call(hook.set, { key: "color", value: "red" });
-    expect(yield* saved(quark.dataDir)).toEqual({ color: "red" });
     yield* quark.call(hook.set, { key: "color", value: "blue" });
     expect(yield* saved(quark.dataDir)).toEqual({});
     expect(yield* quark.read(hook.color)).toBe("blue");
   }),
+);
+
+it.effect(
+  "Settings.changes emits defaults and committed values, refuses unlisted refs, and keeps obsolete values untouched",
+  () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.acquireRelease(
+        Effect.promise(() => mkdtemp(join(tmpdir(), "matter-settings-"))),
+        (root) => removeTree(root).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
+      );
+      yield* Effect.promise(() =>
+        writeFile(
+          join(root, "settings.json"),
+          '{"version":1,"data":{"compact":"old","color":"red"}}',
+          "utf8",
+        ),
+      );
+      const { settings: backend, implementation } = yield* quarkSettings(definition).pipe(
+        Effect.provideService(State, quarkState(root)),
+      );
+      expect(yield* backend.get(settings.compact)).toBe(false);
+      expect(yield* saved(root)).toEqual({ compact: "old", color: "red" });
+      const ready = yield* Deferred.make<void>();
+      const changes = yield* backend.changes(settings.compact).pipe(
+        Stream.tap(() => Deferred.succeed(ready, undefined)),
+        Stream.take(2),
+        Stream.runCollect,
+        Effect.forkScoped,
+      );
+      yield* Deferred.await(ready);
+      const set = implementation?.handlers.set as unknown as (input: {
+        key: string;
+        value: unknown;
+      }) => Effect.Effect<void>;
+      yield* set({ key: "compact", value: true });
+      expect(yield* Fiber.join(changes)).toEqual([false, true]);
+      expect(
+        (yield* Effect.flip(backend.changes(unlisted().absent).pipe(Stream.runCollect))).code,
+      ).toBe("NOT_LISTED");
+    }),
 );

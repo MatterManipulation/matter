@@ -35,7 +35,6 @@ async function main() {
   try {
     await window.loadFile(process.argv.at(-1) ?? "");
     const page = window.webContents;
-    await page.insertCSS("* { animation: none !important; transition: none !important; }");
     const frame = () => page.executeJavaScript("new Promise(requestAnimationFrame)");
     const frames = async (count: number) => {
       for (let at = 0; at < count; at++) await frame();
@@ -44,29 +43,43 @@ async function main() {
       page.executeJavaScript(
         `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(name)}).click()`,
       );
-    await frames(10);
-    const asked = await page.executeJavaScript(MEASURE);
-    await press("Answer");
-    // The frame the card goes in, as drawn, and once all has settled.
-    await frame();
-    const gone = await page.executeJavaScript(MEASURE);
-    await frames(30);
-    const settled = await page.executeJavaScript(MEASURE);
-    await press("Flicker");
-    await frames(30);
-    const flickered = await page.executeJavaScript(MEASURE);
-    // The person scrolls down as far as the room left under the kept row goes.
-    await page.executeJavaScript(
-      `(() => { const view = document.querySelector(".conversation-transcript"); view.scrollTop = view.scrollHeight; })()`,
-    );
-    await frames(30);
-    const down = await page.executeJavaScript(MEASURE);
-    await press("More");
-    await frames(60);
-    const more = await page.executeJavaScript(MEASURE);
-    process.stdout.write(
-      `LAYOUT ${JSON.stringify({ asked, gone, settled, flickered, down, more })}\n`,
-    );
+    const measureAt = async (scale: number) => {
+      if (scale !== 1) {
+        page.debugger.attach("1.3");
+        await page.debugger.sendCommand("Emulation.setDeviceMetricsOverride", {
+          width: 900,
+          height: 700,
+          deviceScaleFactor: scale,
+          mobile: false,
+        });
+        await window.loadFile(process.argv.at(-1) ?? "");
+      }
+      await page.insertCSS("* { animation: none !important; transition: none !important; }");
+      await frames(10);
+      const dpr = await page.executeJavaScript("window.devicePixelRatio");
+      const asked = await page.executeJavaScript(MEASURE);
+      await press("Answer");
+      // The frame the card goes in, as drawn, and once all has settled.
+      await frame();
+      const gone = await page.executeJavaScript(MEASURE);
+      await frames(30);
+      const settled = await page.executeJavaScript(MEASURE);
+      await press("Flicker");
+      await frames(30);
+      const flickered = await page.executeJavaScript(MEASURE);
+      // The person scrolls down as far as the room left under the kept row goes.
+      await page.executeJavaScript(
+        `(() => { const view = document.querySelector(".conversation-transcript"); view.scrollTop = view.scrollHeight; })()`,
+      );
+      await frames(30);
+      const down = await page.executeJavaScript(MEASURE);
+      await press("More");
+      await frames(60);
+      const more = await page.executeJavaScript(MEASURE);
+      return { dpr, asked, gone, settled, flickered, down, more };
+    };
+    const runs = { 1: await measureAt(1), 3: await measureAt(3) };
+    process.stdout.write(`LAYOUT ${JSON.stringify(runs)}\n`);
   } catch (error) {
     process.stderr.write(`${String(error)}\n`);
     process.exitCode = 1;

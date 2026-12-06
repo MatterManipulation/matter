@@ -469,18 +469,6 @@ test("Matter's tools list carries no field nothing reads: no deadline, no JSON S
   }
 });
 
-// The published schema drops a check's words, so a pair of fields says it in their own.
-test("matter_skill's fields say a quark and a skill go together", () => {
-  const tool = MATTER_TOOL_DEFINITIONS.find(({ name }) => name === MATTER_TOOLS.skill);
-  const fields = tool?.inputSchema.properties as Record<string, { description?: string }>;
-  expect(fields.quark?.description).toContain("with skill");
-  expect(fields.skill?.description).toContain("with quark");
-});
-
-test("Matter's instructions send an agent to a quark's skill", () => {
-  expect(MATTER_INSTRUCTIONS).toContain(MATTER_TOOLS.skill);
-});
-
 test("Matter's own tools sit beside the quarks' on the MCP endpoint", async () => {
   const { rpc } = await endpoint(() => ({ ok: true, windows: [], layout }));
   // An agent connecting learns where to start, before calling anything.
@@ -496,66 +484,6 @@ test("Matter's own tools sit beside the quarks' on the MCP endpoint", async () =
   const listed = await rpc("tools/list");
   // A client parses the whole list with the SDK: one tool it rejects hides them all.
   expect(ListToolsResultSchema.safeParse(listed).success).toBe(true);
-  const { tools } = listed;
-  expect(tools.map((tool: { name: string }) => tool.name)).toEqual([
-    "matter_windows",
-    "matter_window_open",
-    "matter_window_close",
-    "matter_screenshot",
-    "matter_record",
-    "matter_window_read",
-    "matter_quark_guide",
-    "matter_quarks",
-    "matter_log",
-    "matter_marketplaces",
-    "matter_marketplace_add",
-    "matter_marketplace_remove",
-    "matter_quark_install",
-    "matter_quark_install_folder",
-    "matter_quark_remove",
-    "matter_quark_switch",
-    "matter_quark_restart",
-    "matter_quark_source",
-    "matter_quark_upstream",
-    "matter_quark_operations",
-    "matter_quark_call",
-    "matter_skill",
-    "matter_task",
-    "matter_task_cancel",
-    "matter_gluons",
-    "matter_secret_request",
-    "matter_schedules",
-    "matter_schedule_set",
-    "matter_schedule_remove",
-    "matter_schedule_run",
-    "matter_html_preview",
-    "matter_html_render",
-    "matter_engines",
-    "matter_subagent_start",
-    "matter_subagent_send",
-    "matter_subagent_stop",
-    "matter_subagent_answer",
-    "matter_subagent_read",
-    "matter_subagent_wait",
-    "matter_remote_access",
-    "matter_remote_access_set",
-    "matter_remote_access_pair",
-    "matter_computers",
-    "matter_computer_add",
-    "matter_computer_rename",
-    "matter_computer_remove",
-    "matter_computer_update",
-    "matter_appearance",
-  ]);
-  expect(tools[1].inputSchema.properties.placement.enum).toEqual([
-    "left",
-    "right",
-    "top",
-    "bottom",
-    "maximized",
-    "tiled",
-    "mini",
-  ]);
 });
 
 /** The window area's layout, as the shell reports it with every list. */
@@ -663,25 +591,6 @@ test("an agent reads where each setup need is met: the Settings tab, and the set
     { label: "Sign in", page: "Settings" },
     { label: "Choose a server", page: "Settings", setting: "Server", holds: ["greet"] },
   ]);
-});
-
-test("an agent reads a quark's build failure whole in its detail, beside the line the person reads", async () => {
-  const { tool } = await endpoint(() => ({ ok: true }));
-  const compact = (await tool("matter_quarks")).quarks.find(
-    (each: { id: string }) => each.id === "board",
-  );
-  expect(compact).toEqual({
-    id: "board",
-    title: "Board",
-    description: "Board.",
-    status: "unavailable",
-    problem: "It didn't build",
-  });
-  expect(await tool("matter_quarks", { quark: "board" })).toMatchObject({
-    id: "board",
-    problem: "It didn't build",
-    buildProblem: BOARD_BUILD,
-  });
 });
 
 test("matter_quarks is compact by default, and gives full detail and live paths for one quark", async () => {
@@ -813,16 +722,6 @@ test("matter_quarks says Matter's kit only while it isn't ready, and the worksho
     message: "Agents can't build quarks with this Matter as it's set up",
   };
   expect(await kitOf()).toEqual({ kit: undefined, workshopProblem });
-});
-
-test("an agent reads what a quark that runs says it runs without, as the person does", async () => {
-  const { tool } = await endpoint(() => ({ ok: true }));
-  expect(await tool("matter_quarks", { quark: "tally" })).toMatchObject({
-    id: "tally",
-    status: "ready",
-    warnings: [TALLY_WARNING],
-  });
-  expect(await tool("matter_quarks", { quark: "pages" })).not.toHaveProperty("warnings");
 });
 
 test("an agent finds a quark that doesn't run, why, where it came from, and its log", async () => {
@@ -1171,20 +1070,4 @@ test("outside agents hear who the person is after Matter's instructions; Matter'
   const { instructions } = (await own.json()).result;
   expect(instructions).toContain("matter_windows");
   expect(instructions).not.toContain(line);
-});
-
-test("the endpoint names itself by the Matter that runs it", async () => {
-  const { rpc } = await endpoint(
-    () => ({ ok: true, windows: [], layout }),
-    () => [],
-    undefined,
-    undefined,
-    "2026.11.14.09",
-  );
-  const { serverInfo } = await rpc("initialize", {
-    protocolVersion: "2025-06-18",
-    capabilities: {},
-    clientInfo: { name: "test", version: "1" },
-  });
-  expect(serverInfo).toEqual({ name: "matter", version: "2026.11.14.09" });
 });

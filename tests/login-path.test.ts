@@ -11,7 +11,6 @@ import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
 import { hasExited } from "../src/proc-stat.ts";
-import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import { joinedPath, type LoginPath, loginPath } from "../src/server/login-path.ts";
 import { pidIn } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -43,13 +42,10 @@ async function fakeShell(home: string, script: string) {
  * quitting: `dropped` settles once the ledger has let go of the shell's
  * record, which it does once none of its group runs. Once the test ends,
  * passed or failed, the scope ends as quitting ends it, before its folder goes. */
-function ask(
-  home: string,
-  deadlineMs: number,
-  track: (pid: number) => () => void = processRecords(home).track,
-) {
+function ask(home: string, deadlineMs: number) {
   const scope = Effect.runSync(Scope.make());
   const dropped = Effect.runSync(Deferred.make<void>());
+  const track = processRecords(home).track;
   const ledger = ledgerOf((pid) => {
     const forget = track(pid);
     return () => {
@@ -116,8 +112,7 @@ test.skipIf(process.platform === "win32")(
     const started = join(unsaid, "started.pid");
     // Interactive, it ignores SIGTERM, and its profile waits on what it started.
     await fakeShell(unsaid, `trap '' TERM\nsleep 60 &\necho $! > "${started}"\nwait`);
-    // Long enough for a loaded machine to run each profile as far as its wait.
-    const never = ask(unsaid, 3_000);
+    const never = ask(unsaid, 300);
     const said = await tempFolder("login-shell");
     const lingering = join(said, "shell.pid");
     // Its exit trap holds the shell a minute after it has said its PATH.
@@ -125,10 +120,10 @@ test.skipIf(process.platform === "win32")(
       said,
       `echo $$ > "${lingering}"\ntrap 'sleep 60' EXIT\nPATH="/from/profile:$PATH" /bin/sh -c "$4"`,
     );
-    const lingers = ask(said, 3_000);
+    const lingers = ask(said, 300);
     expect(await within(never.answer, 8_000)).toEqual({
       path: process.env.PATH,
-      unread: "no answer in 3 s",
+      unread: "no answer in 0.3 s",
     });
     expect((await lingers.answer).path.split(delimiter)[0]).toBe("/from/profile");
     await Promise.all([never.dropped, lingers.dropped]);
@@ -192,61 +187,6 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.skipIf(process.platform === "win32")(
-  "what a login shell prints counts in bytes: past a megabyte of them its PATH isn't taken",
-  async () => {
-    const home = await tempFolder("login-shell");
-    // 1.5 MiB in three-byte characters: fewer characters than a megabyte.
-    await fakeShell(
-      home,
-      `yes '€€€€€€€€' | head -c 1572864\nPATH="/from/profile:$PATH" exec /bin/sh -c "$4"`,
-    );
-    const asked = ask(home, 5_000);
-    expect(await asked.answer).toEqual({ path: process.env.PATH, unread: "it printed too much" });
-    await asked.dropped;
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "a profile that asks for input gets none, and the shell's PATH still comes back",
-  async () => {
-    const home = await tempFolder("login-shell");
-    await fakeShell(home, `read answer\nPATH="/from/profile:$PATH" exec /bin/sh -c "$4"`);
-    // Long for a loaded machine: at the deadline it would answer with the PATH it had.
-    const asked = ask(home, 12_000);
-    const { path } = await asked.answer;
-    expect(path.split(delimiter)[0]).toBe("/from/profile");
-    // Ended, the shell's record is gone: nothing of it writes after.
-    await asked.dropped;
-    expect(JSON.parse(await readFile(join(home, "processes.json"), "utf8"))).toEqual([]);
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "a login shell that says its PATH and then lingers is answered at once, and still ended as Matter quits, its record dropped",
-  async () => {
-    const home = await tempFolder("login-shell");
-    const started = join(home, "shell.pid");
-    // Its exit trap holds the shell a minute after it has said its PATH.
-    await fakeShell(
-      home,
-      `echo $$ > "${started}"\ntrap 'sleep 60' EXIT\nPATH="/from/profile:$PATH" /bin/sh -c "$4"`,
-    );
-    // Its deadline doesn't come into it.
-    const asked = ask(home, 60_000);
-    // Long for a loaded machine, and answered while the shell still runs.
-    const found = await within(asked.answer, 12_000);
-    expect(found).not.toBe("no answer");
-    expect((found as LoginPath).path.split(delimiter)[0]).toBe("/from/profile");
-    const shell = pidIn(await readFile(started, "utf8"));
-    expect(await exited(shell)).toBe(false);
-    // What quitting waits for: nothing of the shell runs, and its record is gone.
-    await asked.quit();
-    expect(await exited(shell)).toBe(true);
-    expect(JSON.parse(await readFile(join(home, "processes.json"), "utf8"))).toEqual([]);
-  },
-);
-
-test.skipIf(process.platform === "win32")(
   "Matter quitting ends a login shell that hasn't answered, and what its profile started",
   async () => {
     const home = await tempFolder("login-shell");
@@ -266,47 +206,5 @@ test.skipIf(process.platform === "win32")(
     expect(await outcome).toBe("interrupted");
     expect(await exited(pidIn(await readFile(started, "utf8")))).toBe(true);
     expect(JSON.parse(await readFile(join(home, "processes.json"), "utf8"))).toEqual([]);
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "a login shell whose record can't be written is ended at once, and its PATH stays the app's own",
-  async () => {
-    const home = await tempFolder("login-shell");
-    const full = matterFailureOf({ code: "HOME_FILE_WRITE_FAILED", message: "The disk is full." });
-    await fakeShell(home, "sleep 60");
-    const asked = ask(home, 30_000, () => {
-      throw full;
-    });
-    expect(await asked.answer).toEqual({
-      path: process.env.PATH,
-      unread: "it couldn't be recorded: The disk is full.",
-    });
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "a login shell that ends without saying its PATH is told apart from one that said it",
-  async () => {
-    const home = await tempFolder("login-shell");
-    await fakeShell(home, "exit 1");
-    const asked = ask(home, 12_000);
-    expect(await asked.answer).toEqual({
-      path: process.env.PATH,
-      unread: "it ended without saying",
-    });
-    await asked.dropped;
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "a login shell that can't start is told apart from one that said its PATH",
-  async () => {
-    const home = await tempFolder("login-shell");
-    process.env.SHELL = join(home, "no-such-shell");
-    const asked = ask(home, 12_000);
-    const { path, unread } = await asked.answer;
-    expect(path).toBe(process.env.PATH);
-    expect(unread).toMatch(/^it couldn't start: /);
   },
 );

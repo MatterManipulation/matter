@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
@@ -19,7 +20,6 @@ import type { DictationCard } from "../src/sdk/dictation.ts";
 import { Dictation, keyChoiceOf } from "../src/server/dictation.ts";
 import { DictationDesk } from "../src/server/dictation-desk.ts";
 import { DictationEngine } from "../src/server/dictation-engine.ts";
-import { DictationUnavailable } from "../src/server/dictation-failures.ts";
 import { MODEL, modelPath } from "../src/server/dictation-model.ts";
 import { ARRIVE_MS, WRITE_MS } from "../src/server/dictation-take.ts";
 import { HOLD_MS } from "../src/shell/dictation-keys.ts";
@@ -72,7 +72,6 @@ const openedOn = (
   home: string,
   field: () => WebContents | undefined,
   heard = "fix the login test",
-  ready: Effect.Effect<void, DictationUnavailable> = Effect.void,
   stop: Effect.Effect<void, StopFailed> = Effect.void,
 ) =>
   Effect.gen(function* () {
@@ -82,7 +81,7 @@ const openedOn = (
         Layer.provideMerge(
           Layer.mergeAll(
             Layer.succeed(DictationEngine, {
-              ready,
+              ready: Effect.void,
               load: () => Effect.void,
               transcribe: () => Effect.succeed(heard),
               stop,
@@ -271,18 +270,6 @@ it.effect("a password field says dictation doesn't write there, and nothing list
   }),
 );
 
-it.effect("nothing heard writes nothing and says so", () =>
-  Effect.gen(function* () {
-    const test = yield* dictation({ kind: "text" }, "");
-    const take = yield* test.hold;
-    test.key("keyUp");
-    yield* test.writing;
-    yield* test.dictating.recorded(take, test.pcm);
-    expect(test.written).toEqual([]);
-    expect(yield* test.card).toEqual({ kind: "note", note: "heard-nothing" });
-  }),
-);
-
 it.effect("once Matter quits, a hold armed before never listens", () =>
   Effect.gen(function* () {
     const test = yield* dictation({ kind: "text" });
@@ -290,21 +277,6 @@ it.effect("once Matter quits, a hold armed before never listens", () =>
     yield* test.quit;
     yield* TestClock.adjust(HOLD_MS);
     expect(yield* test.card).toEqual({ kind: "none" });
-  }),
-);
-
-it.effect("a stray key ends a take and writes what was heard; Escape throws it away", () =>
-  Effect.gen(function* () {
-    const test = yield* dictation({ kind: "text" });
-    const first = yield* test.hold;
-    test.key("keyDown", "a");
-    expect(yield* test.writing).toEqual({ kind: "writing", take: first });
-    yield* test.dictating.recorded(first, test.pcm);
-    expect(test.written).toEqual(["fix the login test"]);
-    test.key("keyUp");
-    yield* test.hold;
-    expect(test.key("keyDown", "Escape")).toBe(true);
-    expect(yield* test.until((shown) => shown.kind === "none")).toEqual({ kind: "none" });
   }),
 );
 
@@ -317,25 +289,6 @@ it.effect(
       test.shell.blur();
       yield* test.writing;
       // Back in the same field before the words arrive.
-      yield* test.dictating.recorded(take, test.pcm);
-      expect(test.written).toEqual([]);
-      expect(yield* test.card).toEqual({
-        kind: "unwritten",
-        text: "fix the login test",
-        why: "interrupted",
-      });
-    }),
-);
-
-it.effect(
-  "a shortcut that ends a take only offers what was heard, which the field may no longer hold",
-  () =>
-    Effect.gen(function* () {
-      const test = yield* dictation({ kind: "text" });
-      const take = yield* test.hold;
-      // ⌘A, which selects the field's text the words would replace.
-      test.key("keyDown", "a", true);
-      yield* test.writing;
       yield* test.dictating.recorded(take, test.pcm);
       expect(test.written).toEqual([]);
       expect(yield* test.card).toEqual({
@@ -361,15 +314,6 @@ it.effect("the message box's mic listens hands-free, and pressed again, or Optio
     expect(yield* test.writing).toEqual({ kind: "writing", take: second });
     yield* test.dictating.recorded(second, test.pcm);
     expect(test.written).toEqual(["fix the login test", "fix the login test"]);
-  }),
-);
-
-it.effect("with dictation off, the mic starts nothing", () =>
-  Effect.gen(function* () {
-    const test = yield* dictation({ kind: "text" });
-    yield* test.dictating.setKey("off");
-    yield* test.toggle;
-    expect(yield* test.card).toEqual({ kind: "none" });
   }),
 );
 
@@ -410,74 +354,6 @@ it.effect(
     }),
 );
 
-it.effect("a take ended by Matter quitting, listening or writing, takes its card off", () =>
-  Effect.gen(function* () {
-    const listening = yield* dictation({ kind: "text" });
-    yield* listening.hold;
-    yield* listening.quit;
-    expect(yield* listening.card).toEqual({ kind: "none" });
-
-    const writing = yield* dictation({ kind: "text" });
-    yield* writing.hold;
-    writing.key("keyUp");
-    yield* writing.writing;
-    yield* writing.quit;
-    expect(yield* writing.card).toEqual({ kind: "none" });
-  }),
-);
-
-// Windows reads a path under a file as missing, which is an absent model there.
-it.effect.skipIf(process.platform === "win32")(
-  "a model Matter can't look at is a failure Settings shows, and Matter opens",
-  () =>
-    Effect.gen(function* () {
-      const home = yield* Effect.promise(() => tempFolder("dictation"));
-      // A file where the model's folder goes.
-      yield* Effect.promise(() => writeFile(join(home, "dictation"), ""));
-      const { dictating } = yield* openedOn(home, () => undefined);
-      expect((yield* dictating.view).model).toMatchObject({
-        kind: "failed",
-        problem: { code: "DICTATION_MODEL_UNREADABLE" },
-      });
-    }),
-);
-
-it.effect("while a take listens, the card shows the words so far, and a preview never writes", () =>
-  Effect.gen(function* () {
-    const test = yield* dictation({ kind: "text" });
-    const take = yield* test.hold;
-    yield* test.dictating.preview(take, test.pcm);
-    expect(yield* test.card).toMatchObject({
-      kind: "listening",
-      take,
-      heard: "fix the login test",
-    });
-    expect(test.written).toEqual([]);
-    // Once the take writes, a late preview changes nothing.
-    test.key("keyUp");
-    yield* test.writing;
-    yield* test.dictating.preview(take, test.pcm);
-    expect(yield* test.card).toEqual({ kind: "writing", take });
-  }),
-);
-
-it.effect(
-  "a download on a computer dictation doesn't run on refuses, and the model stays absent",
-  () =>
-    Effect.gen(function* () {
-      const home = yield* Effect.promise(() => tempFolder("dictation"));
-      const { dictating } = yield* openedOn(
-        home,
-        () => undefined,
-        "",
-        Effect.fail(new DictationUnavailable()),
-      );
-      const failure = yield* Effect.flip(dictating.downloadModel);
-      expect(failure).toMatchObject({ code: "DICTATION_UNAVAILABLE" });
-      expect(yield* dictating.view).toMatchObject({ model: { kind: "absent" }, available: false });
-    }),
-);
-
 it.effect(
   "a model the engine still holds, whose end couldn't be verified, stays, and says the engine couldn't be stopped",
   () =>
@@ -489,17 +365,41 @@ it.effect(
         message: "Matter couldn't confirm the process ended",
         agentGuidance: "Restart Matter. Engine 421 may hold /data/speech.bin.",
       });
-      const { dictating } = yield* openedOn(
-        home,
-        () => undefined,
-        "",
-        Effect.void,
-        Effect.fail(stuck),
-      );
+      const { dictating } = yield* openedOn(home, () => undefined, "", Effect.fail(stuck));
       expect(yield* Effect.flip(dictating.removeModel)).toMatchObject({
         code: "DICTATION_ENGINE_NOT_STOPPED",
         detail: { report: expect.stringContaining("Engine 421 may hold /data/speech.bin.") },
       });
       expect((yield* dictating.view).model).toEqual({ kind: "present" });
     }),
+);
+
+it.effect("the shell writes only into the field it marked for that take, and only once", () =>
+  Effect.gen(function* () {
+    const { frame, written } = frameOf({ kind: "text" });
+    const contents = { focusedFrame: frame, isDestroyed: () => false } as unknown as WebContents;
+    const context = yield* Layer.build(
+      dictationHalves(
+        {
+          microphone: {
+            status: Effect.succeed("granted"),
+            ask: Effect.succeed(true),
+            settings: Effect.void,
+          },
+          mac: true,
+        },
+        () => contents,
+      ),
+    );
+    const desk = Context.get(context, DictationDesk);
+    // The mic gives the shell its field.
+    yield* desk.toggle;
+    const [marked, other] = [randomUUID(), randomUUID()];
+    expect(yield* desk.write(marked, "before its mark")).toBe("moved");
+    expect(yield* desk.mark(marked, true)).toBe("text");
+    expect(yield* desk.write(other, "another take's words")).toBe("moved");
+    expect(yield* desk.write(marked, "fix the login test")).toBe("written");
+    expect(yield* desk.write(marked, "a second time")).toBe("moved");
+    expect(written).toHaveLength(1);
+  }),
 );

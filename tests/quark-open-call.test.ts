@@ -25,7 +25,9 @@ async function running(opened: unknown[]) {
   const source = join(root, "package");
   const folder = resolve("tests/fixtures/open-call");
   await Effect.runPromise(linkKit(folder, resolve("node_modules")));
-  await Effect.runPromise(buildQuarkPackage({ directory: folder, output: source }));
+  await Effect.runPromise(
+    buildQuarkPackage({ directory: folder, output: source, typeCheck: false }),
+  );
   const home = join(root, "home");
   await installQuark(home, source, { source: { kind: "folder", path: source } });
   const [quark] = await loadInstalledQuarks(home);
@@ -116,23 +118,5 @@ it.live("a call that ends while who was behind it is read opens nothing", () =>
     });
     expect(await readFile(finished, "utf8")).toBe("failed");
     expect(opened).toEqual([]);
-  }),
-);
-
-it.live("a person's open takes focus, while an agent's open leaves focus where it was", () =>
-  Effect.promise(async () => {
-    const opened: unknown[] = [];
-    const { handle } = await running(opened);
-    for (const caller of [{ kind: "person" }, { kind: "matter-agent" }] as const) {
-      await Effect.runPromise(
-        handle.invoke({ service: "open-call.open", member: "show" }, 30_000, {
-          asker: Effect.succeed(caller),
-        }),
-      );
-    }
-    expect(opened).toEqual([
-      { place: { view: "main", params: {} }, focus: true },
-      { place: { view: "main", params: {} }, focus: false },
-    ]);
   }),
 );

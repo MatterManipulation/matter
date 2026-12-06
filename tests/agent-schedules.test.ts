@@ -137,17 +137,6 @@ async function scheduleBench() {
   };
 }
 
-test("a schedule an agent adds paused says so on its card", async () => {
-  const bench = await scheduleBench();
-  await bench.call(MATTER_TOOLS.scheduleSet, { ...ASK, on: false });
-  const card = bench.card();
-  expect(card.rows).toEqual([
-    { label: "When", value: "Weekdays at 9:00 am" },
-    { label: "Starts", value: "Paused, until you turn it on" },
-  ]);
-  expect(card.summary).toBe("Matter sends this to the agent as your message once you turn it on.");
-});
-
 test("an agent's schedule is saved on the person's yes alone, exactly as the card showed it, in its own conversation", async () => {
   const bench = await scheduleBench();
   const answer = await bench.call(MATTER_TOOLS.scheduleSet, ASK);
@@ -368,17 +357,6 @@ test("a change of another conversation's schedule, or of Continue at reset, is r
   expect(bench.queue.snapshot()).toEqual([]);
 });
 
-test("a new schedule needs its text and repeat, and a change needs something to change", async () => {
-  const bench = await scheduleBench();
-  const id = await bench.scheduler.add({ kind: "matter" }, { ...ASK, on: true });
-  for (const input of [{ text: ASK.text }, { repeat: WEEKDAYS_NINE }, { id }])
-    expect(await bench.call(MATTER_TOOLS.scheduleSet, input), JSON.stringify(input)).toMatchObject({
-      ok: false,
-      code: "INVALID_INPUT",
-    });
-  expect(bench.queue.snapshot()).toEqual([]);
-});
-
 test("an agent runs its own schedule now, unasked: its message goes in as the person's, under a run of its own", async () => {
   const bench = await scheduleBench();
   const id = await bench.scheduler.add({ kind: "matter" }, { ...ASK, on: false });
@@ -395,19 +373,6 @@ test("an agent runs its own schedule now, unasked: its message goes in as the pe
     code: "SCHEDULE_NOT_FOUND",
   });
   expect(bench.submitted).toHaveLength(1);
-});
-
-test("changing only the time names the weekdays once and shows the message as words", async () => {
-  const bench = await scheduleBench();
-  const id = await bench.scheduler.add({ kind: "matter" }, { ...ASK, on: false });
-  await bench.call(MATTER_TOOLS.scheduleSet, {
-    id,
-    repeat: { ...WEEKDAYS_NINE, hour: 10, minute: 30 },
-  });
-  expect(bench.card().rows).toEqual([
-    { label: "When", value: "Weekdays at 10:30 am (was 9:00 am)" },
-  ]);
-  expect(bench.card().details?.items).toEqual([{ body: ASK.text }]);
 });
 
 test("a run-now approval names the caller's schedule as Settings does, never another conversation's", () => {

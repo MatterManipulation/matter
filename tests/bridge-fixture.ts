@@ -401,7 +401,7 @@ export const noBranching: Pick<AgentBridge, "fork" | "side" | "files" | "keepDra
 };
 
 /** No palette entries, and none run. */
-export const noPalette: DesktopBridge["palette"] = {
+const noPalette: DesktopBridge["palette"] = {
   snapshot: async () => [],
   subscribe: nothing,
   run: async () => ({ ok: false, problem: { message: "No palette here" } }),

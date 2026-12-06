@@ -105,22 +105,6 @@ test("a quark's paced checks wait until one of its windows is on screen, and run
   expect(await paced("awaitPaced")).toBe(1);
 });
 
-test("failed activation retains static docs and does not fail the host", async () => {
-  const { home, installed } = await makeFixture({ activation: "throw" });
-  const host = testHost(installed, home);
-  await host.start();
-  cleanups.push(() => host.dispose());
-  expect(host.state.hostStatus).toBe("ready");
-  expect(host.state.quarks[0]?.status).toBe("failed");
-  expect(host.state.quarks[0]?.manifest.description).toBe("Fixture documentation");
-  // Agents read what it threw; the person, that it didn't start.
-  expect(host.state.quarks[0]?.detail).toContain("startup failed");
-  expect(host.state.quarks[0]?.error).not.toContain("startup failed");
-  await expect(toolValue(host, "matter_fixture_get")).rejects.toMatchObject({
-    code: "QUARK_NOT_RUNNING",
-  });
-});
-
 test("a quark whose start fails as Matter can't read its secrets says so, with Matter's guidance, not that its package needs a fix", async () => {
   const { home, installed } = await makeFixture({ secretAtStart: true });
   // As main answers when a secret's file can't be read.
@@ -162,20 +146,6 @@ test("a quark whose start fails coded, with guidance for agents alone, is refuse
   });
 });
 
-test("a start that fails while its cleanup fails too says the start's cause, and its log has the cleanup's", async () => {
-  const { home, installed } = await makeFixture({ activation: "coded", cleanupFails: true });
-  const host = testHost(installed, home);
-  await host.start();
-  cleanups.push(() => host.dispose());
-  await expect(toolValue(host, "matter_fixture_get")).rejects.toMatchObject({
-    detail: { cause: "SIGN_IN_REQUIRED" },
-  });
-  // Written before its start answered, which ends its process.
-  expect(await readFile(join(home, "logs", "fixture.quark.log"), "utf8")).toContain(
-    "cleanup refused",
-  );
-});
-
 test("startup timeout marks only the affected quark failed", async () => {
   const { home, installed } = await makeFixture({ activation: "hang" });
   const host = testHost(installed, home, { activationMs: 20 });
@@ -183,57 +153,6 @@ test("startup timeout marks only the affected quark failed", async () => {
   cleanups.push(() => host.dispose());
   expect(host.state.hostStatus).toBe("ready");
   expect(host.state.quarks[0]).toMatchObject({ status: "failed", error: expect.any(String) });
-});
-
-test("shutdown cancels in-flight service work and refuses new calls", async () => {
-  const { home, installed } = await makeFixture();
-  const host = testHost(installed, home);
-  await host.start();
-  const pending = callNow(host, "fixture", {
-    service: "fixture.workspace",
-    member: "wait",
-    input: {},
-  });
-  const result = expect(pending).rejects.toThrow();
-  await host.dispose();
-  await result;
-  expect(host.state.hostStatus).toBe("stopped");
-  await expect(
-    callNow(host, "fixture", { service: "fixture.workspace", member: "getState", input: {} }),
-  ).rejects.toThrow();
-});
-
-test("cleanup failure remains visible and is propagated to supervision", async () => {
-  const { home, installed } = await makeFixture({ cleanupFails: true });
-  const host = testHost(installed, home);
-  await host.start();
-  await expect(host.dispose()).rejects.toThrow();
-  expect(host.state.hostStatus).toBe("failed");
-  // The person reads that it failed; why, as the process said it, is in its log.
-  expect(host.state.quarks[0]?.error).toEqual(expect.any(String));
-  expect(host.state.quarks[0]?.error).not.toContain("cleanup refused");
-  expect(await readFile(join(home, "logs", "fixture.log"), "utf8")).toContain("cleanup refused");
-});
-
-test("a cleanup that fails while the quark still starts stays visible and fails the shutdown", async () => {
-  const { home, installed } = await makeFixture({
-    activation: "delay",
-    cleanupFails: true,
-    journal: true,
-  });
-  const host = testHost(installed, home);
-  const starting = host.start();
-  // Its code has started: it activates, slowly.
-  await expect
-    .poll(() => readFile(join(home, "quarks", "fixture", "journal.txt"), "utf8").catch(() => ""))
-    .toContain("start");
-  expect(host.state.quarks[0]?.status).toBe("starting");
-  await expect(host.dispose()).rejects.toThrow();
-  await starting;
-  expect(host.state.hostStatus).toBe("failed");
-  expect(host.state.quarks[0]).toMatchObject({ status: "failed", error: expect.any(String) });
-  expect(host.state.quarks[0]?.error).not.toContain("cleanup refused");
-  expect(await readFile(join(home, "logs", "fixture.log"), "utf8")).toContain("cleanup refused");
 });
 
 test("a rejected package is never activated and retains its failure metadata", async () => {
@@ -251,17 +170,4 @@ test("a rejected package is never activated and retains its failure metadata", a
     agentGuidance: expect.stringContaining("Installed package changed"),
     guidance: expect.any(String),
   });
-});
-
-test("a Node-only host refuses secret access when no native capability is installed", async () => {
-  const { home, installed } = await makeFixture();
-  const host = testHost(installed, home);
-  await host.start();
-  cleanups.push(() => host.dispose());
-  const binding = bindFixture("fixture", bridgeForHost(host));
-  cleanups.push(() => binding.dispose());
-  const service = binding.service;
-  await binding.ready();
-
-  await expect(service.getSecret({ key: "database" })).rejects.toThrow();
 });

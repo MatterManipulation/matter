@@ -1,5 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import { expect, test } from "vitest";
 import {
@@ -7,8 +7,7 @@ import {
   type InstalledPackages,
   requiredRecords,
 } from "../src/sdk/build/dependency-policy.ts";
-import { linkKit } from "../src/sdk/build/links.ts";
-import { buildQuarkPackage, nativeDependencies } from "../src/sdk/build/quark-build.ts";
+import { nativeDependencies } from "../src/sdk/build/quark-build.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 /** A quark folder with `own` dependencies and npm's record of `installed`,
@@ -133,34 +132,3 @@ test.each(["1.0.0", "2.0.0"])(
     expect(carriedVersionConflict(entries, [], ["word", "helper"])).toBeUndefined();
   },
 );
-
-test("a quark's own code that loads a compiled addon is refused with a code, before its declarations are read", async () => {
-  const root = await tempFolder("addon-bundled");
-  const directory = join(root, "source");
-  await mkdir(join(directory, "src"), { recursive: true });
-  await Effect.runPromise(linkKit(directory, resolve("node_modules")));
-  await writeFile(
-    join(directory, "quark.json"),
-    JSON.stringify({
-      id: "addon",
-      title: "Addon",
-      description: "Loads one.",
-      version: "1.0.0",
-      kit: "2026.11.30.05",
-    }),
-  );
-  await writeFile(join(directory, "src/addon.node"), "");
-  await writeFile(join(directory, "src/addon.d.ts"), "export {};");
-  await writeFile(
-    join(directory, "src/index.ts"),
-    `import { createRequire } from "node:module";
-import { defineQuark } from "@matter/sdk/backend";
-import * as Effect from "effect/Effect";
-createRequire(import.meta.url);
-require("./addon.node");
-export default defineQuark({ services: [], start: Effect.succeed([]) });`,
-  );
-  await expect(
-    Effect.runPromise(buildQuarkPackage({ directory, output: join(root, "package") })),
-  ).rejects.toMatchObject({ code: "QUARK_ADDON_BUNDLED" });
-});

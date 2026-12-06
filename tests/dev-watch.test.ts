@@ -1,30 +1,20 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-  utimes,
-  writeFile,
-} from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
-import { afterAll, beforeAll, describe, expect, onTestFinished, test, vi } from "vitest";
-import { TEST_KIT } from "../scripts/kit-paths.mjs";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { endpointToken, saveEndpoint } from "../src/home/mcp.ts";
 import type { PersonTurns } from "../src/quark-host/person-turns.ts";
+import { KIT_PACKAGES } from "../src/sdk/build/kit-packages.ts";
+import { readyFor, SNAPSHOT_READY } from "../src/sdk/build/snapshot-path.ts";
 import { watchFolder } from "../src/sdk/build/watch.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { searchKeysLabel } from "../src/sdk/search-keys.ts";
 import { testEndpoint } from "./endpoint-on.ts";
+import { KIT_COMMAND } from "./host-fixture.ts";
 import { pidOf } from "./pids.ts";
-import { prepareKitAt } from "./prepared-kit.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 /** The inotify watches process `pid` holds, on Linux, which counts them
@@ -180,32 +170,39 @@ test("with no birth time, a folder made again in the removed one's inode is watc
 });
 
 describe("matter-quark dev", () => {
-  // A home no Matter runs on: each install says so, which the test counts. Its
-  // kit is prepared before the test's own clock starts: about a minute on
-  // Windows, whose virus scanner reads every file the kit unpacks.
   let home = "";
-  let packages = "";
-  beforeAll(async () => {
-    home = await realpath(await mkdtemp(join(tmpdir(), "matter-dev-home-")));
-    packages = await prepareKitAt(home, TEST_KIT);
+  let cli = "";
+  beforeEach(async () => {
+    home = await tempFolder("dev-home");
+    const snapshot = join(home, "kit", "test");
+    const packages = join(snapshot, "node_modules");
+    await mkdir(join(packages, "@matter/sdk/dist"), { recursive: true });
+    await writeFile(join(snapshot, SNAPSHOT_READY), readyFor("kit"));
+    await cp(KIT_COMMAND, join(packages, "@matter/sdk/dist/matter-quark.mjs"));
+    await cp(
+      resolve("node_modules/@matter/sdk/package.json"),
+      join(packages, "@matter/sdk/package.json"),
+    );
+    for (const { name } of KIT_PACKAGES) {
+      if (name === "@matter/sdk") continue;
+      const target = join(packages, name);
+      await mkdir(dirname(target), { recursive: true });
+      await symlink(
+        resolve("node_modules", name),
+        target,
+        process.platform === "win32" ? "junction" : "dir",
+      );
+    }
+    cli = join(packages, "@matter/sdk/dist/matter-quark.mjs");
   });
-  afterAll(() =>
-    Effect.runPromise(
-      removeTree(home).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    ),
-  );
 
   test("matter-quark dev installs again on a change to the quark's own files, and watches none of its packages", async () => {
     const { folder } = await quarkFolder("dev");
     // A quark's folder: the command refuses one that holds none.
     await writeFile(join(folder, "quark.json"), "{}");
-    const dev = spawn(
-      process.execPath,
-      [join(packages, "@matter/sdk/dist/matter-quark.mjs"), "dev", folder],
-      {
-        env: { ...process.env, HOME: await tempFolder("unrelated-home"), MATTER_HOME: undefined },
-      },
-    );
+    const dev = spawn(process.execPath, [cli, "dev", folder], {
+      env: { ...process.env, HOME: await tempFolder("unrelated-home"), MATTER_HOME: undefined },
+    });
     onTestFinished(() => {
       dev.kill();
     });
@@ -270,11 +267,9 @@ describe("matter-quark dev", () => {
     await Effect.runPromise(endpointToken(home));
     await Effect.runPromise(saveEndpoint(home, { url: `http://127.0.0.1:${address.port}/mcp` }));
     const first = asked;
-    const dev = spawn(
-      process.execPath,
-      [join(packages, "@matter/sdk/dist/matter-quark.mjs"), "dev", folder],
-      { env: { ...process.env, MATTER_HOME: home } },
-    );
+    const dev = spawn(process.execPath, [cli, "dev", folder], {
+      env: { ...process.env, MATTER_HOME: home },
+    });
     onTestFinished(async () => {
       dev.kill();
       for (const end of held) end();
@@ -312,18 +307,15 @@ describe("matter-quark dev", () => {
     const { folder } = await quarkFolder("dev-waits");
     await writeFile(join(folder, "quark.json"), "{}");
     // A Matter ran on this home and recorded its address; nothing listens there yet.
-    onTestFinished(() => rm(join(home, "mcp.json"), { force: true }));
     const free = createServer();
     await new Promise<void>((listening) => free.listen(0, "127.0.0.1", listening));
     const { port } = free.address() as AddressInfo;
     await new Promise((closed) => free.close(closed));
     await Effect.runPromise(endpointToken(home));
     await Effect.runPromise(saveEndpoint(home, { url: `http://127.0.0.1:${port}/mcp` }));
-    const dev = spawn(
-      process.execPath,
-      [join(packages, "@matter/sdk/dist/matter-quark.mjs"), "dev", folder],
-      { env: { ...process.env, HOME: await tempFolder("unrelated-home"), MATTER_HOME: home } },
-    );
+    const dev = spawn(process.execPath, [cli, "dev", folder], {
+      env: { ...process.env, HOME: await tempFolder("unrelated-home"), MATTER_HOME: home },
+    });
     onTestFinished(() => {
       dev.kill();
     });
@@ -374,7 +366,6 @@ describe("matter-quark dev", () => {
     flags: string[],
     answers: (unknown | ((turns?: PersonTurns) => Promise<unknown>))[],
   ) {
-    onTestFinished(() => rm(join(home, "mcp.json"), { force: true }));
     const requests: unknown[] = [];
     const waiting: ((request: unknown) => void)[] = [];
     const endpoint = await testEndpoint(undefined, home, {
@@ -389,11 +380,9 @@ describe("matter-quark dev", () => {
       },
     });
     onTestFinished(() => endpoint.close());
-    const dev = spawn(
-      process.execPath,
-      [join(packages, "@matter/sdk/dist/matter-quark.mjs"), "dev", folder, ...flags],
-      { env: { ...process.env, HOME: await tempFolder("unrelated-home"), MATTER_HOME: home } },
-    );
+    const dev = spawn(process.execPath, [cli, "dev", folder, ...flags], {
+      env: { ...process.env, HOME: await tempFolder("unrelated-home"), MATTER_HOME: home },
+    });
     onTestFinished(() => {
       dev.kill();
     });
@@ -568,10 +557,7 @@ describe("matter-quark dev", () => {
 
   /** `matter-quark` run with `args`, to its end: its exit code and what it said. */
   async function ran(args: string[]) {
-    const run = spawn(process.execPath, [
-      join(packages, "@matter/sdk/dist/matter-quark.mjs"),
-      ...args,
-    ]);
+    const run = spawn(process.execPath, [cli, ...args]);
     let output = "";
     run.stdout.on("data", (chunk: Buffer) => {
       output += chunk.toString();

@@ -1,3 +1,4 @@
+import { it } from "@effect/vitest";
 import {
   CodedError,
   type CodedFailure,
@@ -5,12 +6,16 @@ import {
   isMatterFailure,
   publicInterface,
 } from "@matter/sdk";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { expect, test } from "vitest";
+import { attachedContent, checkedParts } from "../src/quark-host/call-parts.ts";
+import { contractsOf } from "../src/sdk/build/declared-contracts.ts";
 import { checkProvider } from "../src/sdk/build/provider.ts";
 import { memberFingerprints, wireJsonSchema } from "../src/sdk/build/wire.ts";
 import { inputJsonSchema } from "../src/sdk/build/wire-json-schema.ts";
 import { arrivedFailure } from "../src/sdk/failures.ts";
+import type { Wire } from "../src/sdk/service.ts";
 
 class Full extends CodedError<Full>()("FULL", {
   fields: { limit: Schema.Int },
@@ -213,3 +218,74 @@ test("an input keeps a non-empty string, code points and an array's length, as J
     },
   });
 });
+
+const countContract = (by: Wire) =>
+  publicInterface(
+    { provider: "provider", name: "count" },
+    {
+      v1: {
+        read: { output: Schema.Int },
+        add: { input: { by }, output: Schema.Int },
+        state: Schema.Int,
+      },
+    },
+  );
+const declarations = (service: ReturnType<typeof countContract>["v1"], provider: boolean) =>
+  contractsOf(provider ? "provider" : "consumer", {
+    services: provider ? [service] : [],
+    uses: provider ? [] : [service],
+  });
+
+test("a provider and consumer record matching member shapes and versions without bindings", () => {
+  const count = countContract(Schema.Int);
+  const offered = declarations(count.v1, true).exports?.["provider.count"]?.["1"];
+  const used = declarations(count.v1, false);
+  expect(Object.keys(offered ?? {})).toEqual(["read", "add", "state"]);
+  expect(used.optionalDependencies).toEqual({
+    provider: { "provider.count": { version: 1, members: offered } },
+  });
+  expect("bindings" in used).toBe(false);
+});
+
+test("fingerprints ignore descriptions but retain each member's wire shape", () => {
+  const shapes = (by: Wire) =>
+    declarations(countContract(by).v1, true).exports?.["provider.count"]?.["1"];
+  const before = shapes(Schema.Int);
+  expect(shapes(Schema.Int.annotate({ description: "An amount" }))).toEqual(before);
+  const changed = shapes(Schema.String);
+  expect(changed?.add).not.toBe(before?.add);
+  expect(changed?.read).toBe(before?.read);
+  expect(changed?.state).toBe(before?.state);
+});
+
+const oversizedImages = Array.from({ length: 64 }, () => ({
+  image: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64"),
+  mimeType: "image/png",
+}));
+
+test("a write's parts too many to pass say the write ran, so its caller checks before retrying", () => {
+  expect(() =>
+    checkedParts(oversizedImages, { manifest: { gluons: {} } } as never, "write"),
+  ).toThrow(expect.objectContaining({ code: "RESULT_TOO_LARGE", detail: { effect: "write" } }));
+});
+
+it.effect(
+  "a write's parts that fit as they came but not as the agent reads them say the write ran",
+  () =>
+    Effect.gen(function* () {
+      const parts = [
+        { text: "x".repeat(4_192_304) },
+        ...Array.from({ length: 99 }, () => ({ text: "" })),
+      ];
+      expect(
+        yield* Effect.flip(
+          attachedContent(
+            parts,
+            { manifest: { gluons: {} }, installation: "i" } as never,
+            () => Effect.succeed({}),
+            "write",
+          ),
+        ),
+      ).toMatchObject({ code: "RESULT_TOO_LARGE", detail: { effect: "write" } });
+    }),
+);

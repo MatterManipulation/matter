@@ -4,8 +4,6 @@ import { dirname, join, resolve } from "node:path";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
 import { afterEach, describe, expect, test } from "vitest";
 import { Permissions } from "../src/home/permissions.ts";
 import { InstalledQuarks } from "../src/home/registry.ts";
@@ -17,7 +15,6 @@ import type { ConfirmationInput } from "../src/sdk/confirmations.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { OFFICIAL_MARKETPLACE, officialRepositoryUrl } from "../src/sdk/marketplace.ts";
 import { LISTING_PATH } from "../src/sdk/marketplace-site.ts";
-import { quarkInstallFolderInputSchema } from "../src/sdk/quark-installs.ts";
 import { agentInstalls } from "../src/server/agent-installs.ts";
 import { unmoved } from "../src/unmoved.ts";
 import { askOf } from "./confirmations-of.ts";
@@ -522,16 +519,6 @@ describe("a quark the person changed from Matter's marketplace", () => {
         code: "QUARK_NO_UPSTREAM_UPDATE",
       });
       expect(await w.greeter()).toMatchObject({ revision: before.revision, source: before.source });
-      // It installs over the changed quark itself, never with replace.
-      expect(
-        Result.isSuccess(
-          Schema.decodeUnknownResult(quarkInstallFolderInputSchema, { onExcessProperty: "error" })({
-            folder: yours,
-            replace: true,
-            upstream: next,
-          }),
-        ),
-      ).toBe(false);
       // Checked, it installs only what was checked: not once the folder holds another quark,
       const checked = await w.installer.prepareFolder(yours, { by: "agent", upstream: next });
       await w.edit(yours, "quark.json", (text) => text.replace('"id": "greeter"', '"id": "other"'));
@@ -606,13 +593,14 @@ describe("a quark the person changed from Matter's marketplace", () => {
   test.skipIf(process.platform === "win32")(
     "clearing old asks follows no link out of Matter's home",
     async () => {
-      const w = await world();
-      const outside = join(w.root, "outside");
+      const root = await tempFolder("changed-collect");
+      const home = join(root, "home");
+      const outside = join(root, "outside");
       await mkdir(outside);
       await writeFile(join(outside, "precious.txt"), "keep\n");
-      await mkdir(join(w.home, "upstream"), { recursive: true });
-      await symlink(outside, join(w.home, "upstream", "greeter"));
-      await Effect.runPromise(collectUpstream(w.home, Date.now() + 48 * 60 * 60_000));
+      await mkdir(join(home, "upstream"), { recursive: true });
+      await symlink(outside, join(home, "upstream", "greeter"));
+      await Effect.runPromise(collectUpstream(home, Date.now() + 48 * 60 * 60_000));
       expect(await readdir(outside)).toEqual(["precious.txt"]);
     },
   );
