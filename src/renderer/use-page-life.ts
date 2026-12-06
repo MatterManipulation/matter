@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import type { Device } from "./bridges.ts";
 import { useComputerHubs } from "./ComputerScope.tsx";
 import type { Connections } from "./connections.ts";
-import { adoptedLookAtom } from "./shell/appearance.ts";
+import { adoptedLookAtom, agentLooksAtom } from "./shell/appearance.ts";
 import { ownNameAtom, reachersAtom } from "./shell/computers.ts";
 import { keepingQuarksAtom } from "./shell/keep-quarks.ts";
 import { pageRefreshAtom } from "./shell/page-refresh.ts";
@@ -41,6 +41,8 @@ export function usePageLife({
   useEffect(() => registry.mount(waitingBackAtom), [registry]);
   // A device that keeps its own look copies its first computer's, once.
   useEffect(() => registry.mount(adoptedLookAtom), [registry]);
+  // A look an agent chose is said, with its Undo.
+  useEffect(() => registry.mount(agentLooksAtom), [registry]);
   // A kept window closed as it failed twice in a row is said once, as the page opens.
   useEffect(() => {
     for (const name of closedAsFailing)

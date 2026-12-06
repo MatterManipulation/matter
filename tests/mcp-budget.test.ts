@@ -72,11 +72,15 @@ it.live(
       // 32,733 with matter_quarks's update warning and `{ quark }` pointers (+44).
       // 32,942 (2026-11-30) with `on` on matter_quark_install,
       // matter_quark_install_folder and matter_screenshot (+209).
-      expect(bytes({ tools: host })).toBeLessThanOrEqual(33_000);
+      // 33,090 (2026-12-06), past the old ceiling of 33,000, with Matter's
+      // look read and changed (matter_appearance, +916: its `on` and a
+      // background's quark and name are most of it).
+      expect(bytes({ tools: host })).toBeLessThanOrEqual(34_000);
       // Measured 33,559 bytes with the starter (2026-11-30; 33,350 before
       // adding `on` to install and screenshot tools). 33,251 with the starter's
       // toggle and remove tools (its own +642), against a host of 31,992.
-      expect(bytes({ tools })).toBeLessThanOrEqual(33 * 1024);
+      // 34,349 (2026-12-06) with matter_appearance, past the old 33 KiB.
+      expect(bytes({ tools })).toBeLessThanOrEqual(34 * 1024);
       // 638 bytes, with an installed quark that fits before a new one (625
       // before; 585 with Remote access's line alone, 1,613 before, 2,234 with
       // Appearance's skill listed).

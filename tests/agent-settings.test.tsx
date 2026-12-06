@@ -34,6 +34,7 @@ function settingsWith(preferences: AgentPreferences = {}) {
     appearance: DEFAULT_APPEARANCE,
     dictationKey: "either",
     seeWindows: false,
+    changeLook: true,
   };
   const state = {
     values,

@@ -3,6 +3,7 @@ import { Button, ListState, SettingsCard, SidebarLayout, StatusDot, WindowDock }
 import { WindowFrameContext } from "@matter/ui/host";
 import { type ReactNode, useContext, useState } from "react";
 import { toast } from "sonner";
+import { changesLook } from "../contract/look.ts";
 import type { Appearance } from "../sdk/appearance.ts";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
 import { standingWords } from "../sdk/quark-standing.ts";
@@ -10,6 +11,7 @@ import { ROWS_TAB, type SaidNeed } from "../sdk/setup.ts";
 import { shortcutLabel } from "../sdk/shortcuts.ts";
 import { QuarkIcon } from "../ui/QuarkIcon.tsx";
 import { WaitingLine } from "../ui/waiting.tsx";
+import { lookOf } from "./bridges.ts";
 import type { Connection } from "./connections.ts";
 import { quarkStanding } from "./matter-status.tsx";
 import { firstNeed, QuarkPage, type QuarkStatus, toastError } from "./QuarkPage.tsx";
@@ -169,6 +171,7 @@ export function SettingsView({
     appearance: useAtomValue(savedAppearanceAtom),
     dictationKey: "choice" in dictation.key ? dictation.key.choice : undefined,
     seeWindows: matter?.permissions.seeWindows,
+    changeLook: matter ? changesLook(matter.permissions) : undefined,
   };
   /** A row's Reset or Restore defaults: each store whose value changes saves.
    * A half of the preferences that couldn't be read gets the defaults written
@@ -184,6 +187,8 @@ export function SettingsView({
       void bridge?.dictation.setKey(next.dictationKey).catch(toastError);
     if (next.seeWindows !== undefined && next.seeWindows !== values.seeWindows)
       void bridge?.windows.setSeeWindows(next.seeWindows).catch(toastError);
+    if (next.changeLook !== undefined && next.changeLook !== values.changeLook)
+      void (bridge && lookOf(bridge).setChangeLook(next.changeLook).catch(toastError));
   };
 
   const mac = device?.platform === "darwin";

@@ -55,6 +55,12 @@ export interface SavedLook {
   readonly unread?: Problem;
 }
 
+/** A change of the look, with the look before it. */
+export interface LookChanged {
+  readonly before: Look;
+  readonly after: Look;
+}
+
 /**
  * How the person chose Matter to look. A missing file is the defaults; one
  * that can't be read is too, with why, and stays on disk untouched until the
@@ -68,6 +74,12 @@ export class Appearance extends Context.Service<
     readonly current: Effect.Effect<SavedLook>;
     readonly heard: Listeners<SavedLook>["heard"];
     readonly save: (appearance: Look) => Effect.Effect<void, Unsaved>;
+    /** Makes of the look, as it is saved when this change's turn comes,
+     * what `edit` answers, none leaving it; answers the look before and
+     * after, once saved. */
+    readonly change: <E>(
+      edit: (now: SavedLook) => Effect.Effect<Option.Option<Look>, E>,
+    ) => Effect.Effect<Option.Option<LookChanged>, E | Unsaved>;
     readonly setZoom: (level: number) => Effect.Effect<void, Unsaved>;
   }
 >()("@matter/Appearance") {
@@ -100,6 +112,24 @@ export class Appearance extends Context.Service<
             ),
           ),
         ),
+        // The zoom kept, as `save` keeps it.
+        change: (edit) =>
+          Effect.suspend(() => {
+            let before = DEFAULT_APPEARANCE;
+            return look
+              .change((saved) =>
+                Effect.map(
+                  edit(saved),
+                  Option.map((next) => {
+                    before = saved.appearance;
+                    return {
+                      appearance: toFormat({ ...next, zoom: saved.appearance.zoom }),
+                    };
+                  }),
+                ),
+              )
+              .pipe(Effect.map(Option.map(({ appearance: after }) => ({ before, after }))));
+          }),
         setZoom: Effect.fn("Appearance.setZoom")((level) =>
           Effect.asVoid(
             look.change((saved) =>

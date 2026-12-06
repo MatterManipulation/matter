@@ -15,6 +15,7 @@ import { Devices } from "../door/devices.ts";
 import { ThisComputer } from "../home/computer.ts";
 import { workshopOf } from "../home/conversation-files.ts";
 import { Home } from "../home/home.ts";
+import { Permissions } from "../home/permissions.ts";
 import { Person } from "../home/person.ts";
 import { ViewPreferences } from "../home/preferences.ts";
 import { InstalledQuarks } from "../home/registry.ts";
@@ -30,6 +31,7 @@ import { paletteTheme } from "../sdk/pages.ts";
 import { personLine } from "../sdk/person.ts";
 import { Updates } from "../updates/updates.ts";
 import { Agent } from "./agent.ts";
+import { agentAppearance } from "./agent-appearance.ts";
 import { agentComputers } from "./agent-computers.ts";
 import { agentInstalls } from "./agent-installs.ts";
 import { agentMarketplaces } from "./agent-marketplaces.ts";
@@ -63,7 +65,8 @@ const engineState = (view: EngineView | undefined): KnownEngine["state"] =>
  * removals and marketplaces, a quark's secret and a conversation's
  * schedules from the person, through main's one queue of cards; whether
  * devices reach Matter, and opening it to them on the person's card; the
- * computers this one reaches, its name, and removing one on their card; quarks'
+ * computers this one reaches, its name, and removing one on their card; its
+ * look, changed at once while the person allows it; quarks'
  * sources and what the update check found; its pages; and what the endpoint
  * tells. `locale` is the system's, read once as the server starts, which a
  * schedule's clock reads; `version`
@@ -130,6 +133,12 @@ export const mainRequestsLayer = (locale: string, version: string) =>
       const computing = yield* Computers;
       const updates = yield* Updates;
       const reached = agentComputers(computing, thisComputer, connections.window);
+      const look = agentAppearance({
+        looks,
+        quarks: Effect.map(SubscriptionRef.get(states.state), ({ quarks }) => quarks),
+        switches: yield* Permissions,
+        told: (before) => connections.everyone("matter.appearance.onAgentChange", before),
+      });
       /** The look the window paints in, for a page drawn hidden as it is shown. */
       const { painted } = looks;
       return MainRequests.of({
@@ -170,6 +179,8 @@ export const mainRequestsLayer = (locale: string, version: string) =>
           ),
         computerTool: (computer, call, withinMs) =>
           computing.tool(computer, call, Duration.millis(withinMs)),
+        appearance: look.read,
+        appearanceSet: look.set,
         installFailures: Effect.map(
           SubscriptionRef.get(progress.status),
           (status) => statusView(status).failed,

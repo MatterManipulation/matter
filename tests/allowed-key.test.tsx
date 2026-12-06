@@ -191,6 +191,8 @@ async function pageWith(into: HTMLElement, answer: () => Promise<void> = async (
         <AllowedActionsPage
           seeWindows={STATE.permissions.seeWindows}
           onSeeWindows={() => {}}
+          changeLook
+          onChangeLook={() => {}}
           quarks={quarkActions(STATE.quarks, STATE.permissions.installations)}
           onPermission={(installation, revision, id, on) => {
             asked.push(["setPermission", installation, revision, id, on]);
@@ -406,6 +408,8 @@ test("the arrows move between the switches that can change, and Escape closes th
   key()?.focus();
   await press(key());
   expect(focusedName()).toBe("Let agents see Matter's windows");
+  await keyDown("ArrowDown");
+  expect(focusedName()).toBe("Change Matter's look");
   await keyDown("ArrowDown");
   expect(focusedName()).toBe("Send mail");
   await keyDown("ArrowDown");

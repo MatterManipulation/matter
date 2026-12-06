@@ -23,6 +23,7 @@ import { type Caller, outsideCaller, type QuarkAgentCaller } from "../src/quark-
 import { endpointLayer } from "../src/quark-host/endpoint.ts";
 import { EndpointAccess, unavailableCause } from "../src/quark-host/endpoint-access.ts";
 import { Gluons } from "../src/quark-host/gluon-hub.ts";
+import type { LookChange } from "../src/quark-host/matter-tools/appearance.ts";
 import type { QuarkOffer } from "../src/quark-host/matter-tools/quarks.ts";
 import type { McpRequest, QuarkTools } from "../src/quark-host/matter-tools/table.ts";
 import { MatterTools } from "../src/quark-host/matter-tools.ts";
@@ -83,6 +84,11 @@ export interface TestMain {
     remove: Answer<string>;
     update?: Answer<string>;
     add?: Answer<undefined>;
+  };
+  /** This computer's look, read and changed. */
+  readonly look?: {
+    read(): Promise<unknown>;
+    set(change: LookChange): Promise<unknown>;
   };
   readonly gluons?: {
     search(quarkId: string, request: GluonSearch, signal?: AbortSignal): Promise<GluonPage>;
@@ -184,6 +190,19 @@ function mainOf(given: TestMain = {}): MainRequests["Service"] {
             return Effect.isEffect(answered) ? answered : Effect.succeed(answered);
           })
         : nothing.computerTool(computer, call, within),
+    appearance: given.look
+      ? (unmoved(() => given.look?.read() ?? Promise.resolve()) as Effect.Effect<
+          never,
+          PortFailure
+        >)
+      : nothing.appearance,
+    appearanceSet: (change) =>
+      given.look
+        ? (unmoved(() => given.look?.set(change) ?? Promise.resolve()) as Effect.Effect<
+            never,
+            PortFailure
+          >)
+        : nothing.appearanceSet(change),
     installFailures: Effect.sync(() => given.installFailures?.() ?? []),
     kit: given.kit ? Effect.sync(given.kit) : nothing.kit,
     source: (quarkId) =>

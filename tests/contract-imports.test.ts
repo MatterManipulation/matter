@@ -201,6 +201,7 @@ const HOME_READS = [
   "src/contract/computer-agents.ts",
   "src/contract/computer-agents-schema.ts",
   "src/contract/computers.ts",
+  "src/contract/look.ts",
   "src/contract/quark-identity.ts",
   "src/contract/queued-entries.ts",
   "src/contract/secrets.ts",

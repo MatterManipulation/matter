@@ -396,6 +396,7 @@ describe("Settings → About", () => {
               appearance: DEFAULT_APPEARANCE,
               dictationKey: "either",
               seeWindows: true,
+              changeLook: true,
             },
             apply: () => {},
             found: undefined,

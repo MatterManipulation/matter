@@ -17,6 +17,7 @@ const AT_DEFAULTS: SettingValues = {
   appearance: DEFAULT_APPEARANCE,
   dictationKey: "either",
   seeWindows: true,
+  changeLook: true,
 };
 
 const named = (hits: readonly SettingsHit[]) =>
@@ -78,12 +79,14 @@ test("a setting is changed when its value differs from its default, whatever ord
     appearance: { ...DEFAULT_APPEARANCE, density: "compact" },
     dictationKey: "right",
     seeWindows: false,
+    changeLook: false,
   };
   expect(changedSettings(changed).map((setting) => setting.id)).toEqual([
     "timeFormat",
     "density",
     "dictationKey",
     "seeWindows",
+    "changeLook",
   ]);
 });
 
@@ -98,6 +101,7 @@ test("a setting whose value can't be read is neither changed nor at its default,
     agents: undefined,
     dictationKey: undefined,
     seeWindows: undefined,
+    changeLook: undefined,
   };
   expect(changedSettings(unread)).toEqual([]);
   expect(unknownSettings(unread).map((setting) => setting.id)).toEqual([
@@ -111,6 +115,7 @@ test("a setting whose value can't be read is neither changed nor at its default,
     "fallback",
     "dictationKey",
     "seeWindows",
+    "changeLook",
   ]);
   expect(withDefaults(unread, unknownSettings(unread))).toEqual(AT_DEFAULTS);
 });
@@ -137,6 +142,7 @@ test("putting defaults back resets only the settings named, in each store", () =
     appearance: { ...DEFAULT_APPEARANCE, density: "compact", shape: "square" },
     dictationKey: "right",
     seeWindows: false,
+    changeLook: false,
   };
   const one = withDefaults(changed, [settingOf("timeFormat"), settingOf("density")]);
   expect(one.view).toEqual({ notify: "both" });
@@ -144,6 +150,7 @@ test("putting defaults back resets only the settings named, in each store", () =
   expect(one.appearance).toEqual({ ...DEFAULT_APPEARANCE, shape: "square" });
   expect(one.dictationKey).toBe("right");
   expect(one.seeWindows).toBe(false);
+  expect(one.changeLook).toBe(false);
   expect(withDefaults(changed, changedSettings(changed))).toEqual(AT_DEFAULTS);
 });
 
