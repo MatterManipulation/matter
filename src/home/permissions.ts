@@ -111,11 +111,15 @@ export class Permissions extends Context.Service<
       allowed: boolean,
     ) => Effect.Effect<void, Unsaved | PermissionsUnreadable>;
     /** Turns every allowed action of an installation off for its replacement,
-     * settling once the file says so, even when none was on, and keeps them
-     * off for the scope it is asked in: until the new package is recorded, or
-     * the replacement failed, so the new code never inherits one. One the
-     * person kept off (`false`) stays so. */
-    readonly replacing: (installation: string) => Effect.Effect<void, Unsaved, Scope.Scope>;
+     * but those `kept` names, settling once the file says so, even when none
+     * was on, and keeps them off for the scope it is asked in: until the new
+     * package is recorded, or the replacement failed, so the new code never
+     * inherits one the person didn't keep. One the person kept off (`false`)
+     * stays so. */
+    readonly replacing: (
+      installation: string,
+      kept: readonly string[],
+    ) => Effect.Effect<void, Unsaved, Scope.Scope>;
     /** Collects orphaned installations after their processes exit. */
     readonly collect: (
       installed: (installation: string) => boolean,
@@ -206,11 +210,14 @@ export class Permissions extends Context.Service<
             }),
           );
         }).pipe(Effect.uninterruptible);
-      /** Every action of `installation` turned on goes; one the person
-       * kept off stays off, so no card asks for it again after an update. */
-      const cleared = (installation: string) => (now: Switches) => {
+      /** Every action of `installation` turned on goes, but those `keep`
+       * names; one the person kept off stays off, so no card asks for it
+       * again after an update. */
+      const cleared = (installation: string, keep: readonly string[]) => (now: Switches) => {
         const { [installation]: switches, ...installations } = now.installations;
-        const kept = Object.entries(switches ?? {}).filter(([, allowed]) => !allowed);
+        const kept = Object.entries(switches ?? {}).filter(
+          ([id, allowed]) => !allowed || keep.includes(id),
+        );
         return {
           ...now,
           installations: kept.length
@@ -264,12 +271,12 @@ export class Permissions extends Context.Service<
             ? on((now) => ({ ...now, seeWindows: allowed }))
             : off((now) => ({ ...now, seeWindows: allowed }), true, asked),
         ),
-        replacing: Effect.fn("Permissions.replacing")(function* (installation) {
+        replacing: Effect.fn("Permissions.replacing")(function* (installation, kept) {
           yield* Effect.acquireRelease(
             Effect.sync(() => replaced.add(installation)),
             () => Effect.sync(() => replaced.delete(installation)),
           );
-          yield* off(cleared(installation), true, upkeep);
+          yield* off(cleared(installation, kept), true, upkeep);
         }),
         collect: Effect.fn("Permissions.collect")((installed) =>
           keepQuarks((installation) => (installed(installation) ? undefined : [])),

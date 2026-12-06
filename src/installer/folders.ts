@@ -11,6 +11,7 @@ import {
   type InstallTarget,
   identityConflict,
   idTakenError,
+  ownVersion,
   QuarkChangedError,
   QuarkHoldsAnotherError,
   type QuarkSource,
@@ -377,7 +378,11 @@ export const prepareFolder = (
     return {
       folder,
       quark: read.manifest,
-      replaces: { title: current.manifest.title, source: current.source },
+      replaces: {
+        title: current.manifest.title,
+        source: current.source,
+        ...(ownVersion(current.source, replacing) ? { yours: true as const } : {}),
+      },
       // Builds the copy over the quark from another source the person was
       // shown it replace, or refuses before it builds once another holds the ID.
       install: Effect.flatMap(buildKeys(read.manifest.id), (keys) =>

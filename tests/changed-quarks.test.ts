@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { afterEach, describe, expect, test } from "vitest";
+import { Permissions } from "../src/home/permissions.ts";
 import { InstalledQuarks } from "../src/home/registry.ts";
 import { collectUpstream } from "../src/installer/changed-quarks.ts";
 import { Repositories } from "../src/installer/repositories.ts";
@@ -383,6 +384,54 @@ describe("a quark the person changed from Matter's marketplace", () => {
           title: "Greeter",
         },
       });
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "the person's own version keeps their allowed actions it still declares, and the original installed over it turns them off",
+    async () => {
+      const w = await world();
+      await w.installer.accept((await w.installer.prepare({ url: OFFICIAL })).id);
+      const original = await w.greeter();
+      const switches = (change: (permissions: Permissions["Service"]) => Effect.Effect<void>) =>
+        w.installer.run(Permissions.use(change));
+      const held = async () =>
+        (await w.installer.run(Permissions.use((permissions) => permissions.current)))
+          .installations[original.installation];
+      await switches((permissions) =>
+        Effect.all([
+          Effect.orDie(permissions.set(original.installation, "greet", true)),
+          Effect.orDie(permissions.set(original.installation, "quiet", false)),
+          Effect.orDie(permissions.set(original.installation, "gone", true)),
+        ]),
+      );
+      const yours = join(w.root, "workshop", "greeter");
+      await w.installer.writeSource("greeter", yours);
+      // Their version declares two of them, and one more.
+      await w.edit(yours, "quark.json", (text) =>
+        text.replace(
+          '"version": "1.0.0",',
+          `"version": "1.0.0", "permissions": ${JSON.stringify([
+            { id: "greet", title: "Greet" },
+            { id: "quiet", title: "Stay quiet" },
+            { id: "wave", title: "Wave" },
+          ])},`,
+        ),
+      );
+      const replacing = await w.installer.prepareFolder(yours, { by: "agent", replace: true });
+      // The card the person accepts says so.
+      expect(replacing.replaces).toMatchObject({ title: "Greeter", yours: true });
+      await replacing.install(new AbortController().signal);
+      await replacing.discard();
+      // What it still declares is as they decided; what it dropped goes, and the new one is undecided.
+      expect(await held()).toEqual({ greet: true, quiet: false });
+
+      // The author's version, from another source, starts with every action off.
+      const theirs = await w.installer.prepareInstall({ url: OFFICIAL }, { replace: true });
+      expect(theirs.replaces).not.toHaveProperty("yours");
+      await theirs.install(new AbortController().signal);
+      await theirs.discard();
+      expect(await held()).toEqual({ quiet: false });
     },
   );
 

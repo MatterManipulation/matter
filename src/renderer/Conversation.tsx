@@ -2,8 +2,8 @@
 // are the ones each quark's conversation has.
 
 import { Button } from "@matter/ui";
-import { ConversationAt, useConversation } from "@matter/ui/host";
-import { memo, useEffect } from "react";
+import { ConversationAt, ConversationHostContext, useConversation } from "@matter/ui/host";
+import { memo, useContext, useEffect } from "react";
 import { engineSpec, isEngineId } from "../agent/engines.ts";
 import { problemLine } from "../sdk/errors.ts";
 import { Mark } from "../ui/conversation/marks.tsx";
@@ -32,6 +32,21 @@ export const Conversation = memo(function Conversation({
   const kept = useKeptMatter(useConnection()?.computer.id);
   // Opening it shows the transcript and connects the engine if it can.
   useEffect(() => void request({ type: "open" }), [request]);
+  // Opening it is the person's use of its engine too, as a new box's is
+  // (`chosen`): what the engine needs first, as Claude's download, readies
+  // now and is said meanwhile, then the conversation connects, so its
+  // models show before the first message.
+  const host = useContext(ConversationHostContext);
+  const engine = view?.session?.engine;
+  const needed = engine !== undefined && view?.engines[engine]?.firstUse?.state === "needed";
+  useEffect(() => {
+    if (!host || !engine || !needed) return;
+    // A download that failed is the engine's view's to say, with Try again.
+    host.engineOptions(engine, { chosen: true }).then(
+      () => void request({ type: "open" }),
+      () => {},
+    );
+  }, [host, engine, needed, request]);
   const computer = useConnection()?.computer.id ?? NOWHERE;
   const read = useConversation(MATTER).view;
   if (agent.ended)

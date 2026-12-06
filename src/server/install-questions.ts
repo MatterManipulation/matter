@@ -29,7 +29,9 @@ function installConfirmation(
     ? [
         {
           label: "Replaces",
-          value: `${replaces.title}, which you installed from somewhere else`,
+          value: replaces.yours
+            ? `${replaces.title}, which you installed from somewhere else. Your version keeps your allowed actions that it still has, and any new one starts off`
+            : `${replaces.title}, which you installed from somewhere else`,
           warn: true,
         },
       ]

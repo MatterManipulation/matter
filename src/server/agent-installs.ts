@@ -2,7 +2,12 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { shownDeviceName } from "../contract/computers.ts";
-import { type InstalledQuark, identityConflict, type QuarkSource } from "../home/registry.ts";
+import {
+  type InstalledQuark,
+  identityConflict,
+  ownVersion,
+  type QuarkSource,
+} from "../home/registry.ts";
 import { quarkStartFailed, REPLACE_GUIDANCE } from "../installer/failures.ts";
 import type { PreparedFolder } from "../installer/folders.ts";
 import type { Installer } from "../installer/installer.ts";
@@ -179,14 +184,17 @@ export interface InstallPorts {
 
 /** What an agent hears when an install built the package already running,
  * so nothing started again: that only its source changed, its allowed
- * actions off again as a replacement leaves them (`identityConflict`), or,
+ * actions as a replacement leaves them (`identityConflict`): kept for the
+ * person's own version (`ownVersion`), off again from anywhere else. Or,
  * from the same folder, that the edit may not be saved there. */
 const builtTheSame = (before: QuarkSource, now: QuarkSource): string =>
-  identityConflict({ source: before }, now)
-    ? "Its new source built the same package as the one running, so it didn't start again: only where it's installed from changed, and its allowed actions are off again until the person turns them on in Settings."
-    : now.kind === "folder"
-      ? "Its package built the same as the one running, so nothing changed and it didn't start again: check the edit is saved in the folder installed from."
-      : "Its package built the same as the one running, so nothing changed and it didn't start again.";
+  ownVersion(before, now)
+    ? "Its new source built the same package as the one running, so it didn't start again: only where it's installed from changed, to the person's own version, which keeps their allowed actions."
+    : identityConflict({ source: before }, now)
+      ? "Its new source built the same package as the one running, so it didn't start again: only where it's installed from changed, and its allowed actions are off again until the person turns them on in Settings."
+      : now.kind === "folder"
+        ? "Its package built the same as the one running, so nothing changed and it didn't start again: check the edit is saved in the folder installed from."
+        : "Its package built the same as the one running, so nothing changed and it didn't start again.";
 
 export const agentInstalls = (ports: InstallPorts) => {
   const installed = Effect.fn("AgentInstalls.installed")(function* (

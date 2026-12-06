@@ -458,7 +458,7 @@ A marketplace is a Git repository the person added (${MATTER_TOOLS.marketplaces}
     changing: {
       when: "changing a marketplace quark, or bringing one up to this kit",
       text: `# Changing a quark
-- ${MATTER_TOOLS.quarkSource}({quark}) writes a marketplace quark's exact source into ${workshop}/<id>/, with no Git. Change it there, and install it with ${MATTER_TOOLS.quarkInstallFolder} and replace: true, which the person accepts in Matter. It keeps its data and keys, its allowed actions start off, and Matter records what it was changed from: that original's updates are brought in by you, not installed over it (topic upstream).
+- ${MATTER_TOOLS.quarkSource}({quark}) writes a marketplace quark's exact source into ${workshop}/<id>/, with no Git. Change it there, and install it with ${MATTER_TOOLS.quarkInstallFolder} and replace: true, which the person accepts in Matter. It keeps its data and keys and the allowed actions the person decided that it still declares (new ones start off), and Matter records what it was changed from: that original's updates are brought in by you, not installed over it (topic upstream).
 - quark.json's kit is required and names the kit a quark was last made for, ${KIT} for this Matter's. A Matter older than its kit says it needs a newer Matter and doesn't install it. To bring an older quark made from a folder up to date, read ${MATTER_TOOLS.quarkGuide} from its index and bring its code (backend, window and tests) up to this kit as the guide describes, then set kit to ${KIT}. A marketplace quark takes its marketplace's update instead (its update in ${MATTER_TOOLS.quarks}), which the person accepts.`,
     },
     upstream: {

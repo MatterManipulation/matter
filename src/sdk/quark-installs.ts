@@ -104,7 +104,7 @@ export type GitSourceInput = typeof gitSourceInputSchema.Type;
 
 const replaceInput = Schema.optionalKey(Schema.Boolean).annotate({
   description:
-    "Take over its ID once the person accepts, from another source or a removed quark: data and keys stay, allowed actions start off.",
+    "Take over its ID once the person accepts, from another source or a removed quark: data and keys stay, allowed actions start off. The person's own version of a marketplace quark keeps those it still declares.",
 });
 
 /** A Git source the person reviews before installation. Its `ref` says

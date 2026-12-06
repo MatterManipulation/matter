@@ -2201,7 +2201,7 @@ A quark's identity is its ID and its source: a folder, or a Git URL and folder.
 | --- | --- |
 | Another source takes the ID | `QUARK_ID_TAKEN`, unless an agent's install passes `replace: true` and the person accepts, on a review naming the quark it replaces and its source. Accepting builds the copy of the folder taken for that review, over exactly that installation (`QUARK_CHANGED` if another holds it first) |
 | An update or turning it off | Installation, secrets, notification answer and allowed actions stay |
-| A replacement | The same, but every allowed action turns off, before the new package is recorded ([The endpoint](architecture/endpoint.md#reference)) |
+| A replacement | The same, but every allowed action turns off, before the new package is recorded ([The endpoint](architecture/endpoint.md#reference)). The person's own version of a marketplace quark (`upstream`) keeps their decisions for the actions its package still declares; a new one starts off |
 | Removal | Processes stop, writes drain, secrets and grants go; data stays unless the person deletes it |
 | The next install with that ID | Asks before using the data left, as the first row of its review or of the folder install's question (`QUARK_DATA_KEPT` for an agent without `replace`) |
 | Reinstall | A new installation that the old one's late answers can't reach |
