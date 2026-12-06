@@ -217,7 +217,6 @@ export async function drawRowWorkspace(
         {pointer && (
           <>
             <div className="intro-canvas" />
-            <div className="intro-shadow" />
             <div className="intro-dim" />
           </>
         )}

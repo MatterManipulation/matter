@@ -1,19 +1,19 @@
 // The first open's intro, drawn by its own director and renderer at any moment, for checking
-// it frame by frame (scripts/intro-frames.mjs serves it). ?at=<seconds from a particle being
-// picked> holds it there, the particles stepped up to it (none: the word, waiting); ?play plays on
-// from there; ?typed=<text> has typed that on the first screen; ?picking asks for a particle;
-// ?name=<text> is who picked (Ada unless given, none if empty); ?theme=<id> paints it in a theme
-// Matter ships; ?still shows the card that stands in for it where it can't play.
+// it frame by frame (scripts/intro-frames.mjs serves it). ?at=<seconds from the name being given>
+// holds it there, the particles stepped up to it (none: the word, waiting); ?play plays on from
+// there; ?typed=<text> has typed that on the first screen; ?name=<text> is the name given (Ada
+// unless given, none if empty); ?theme=<id> paints it in a theme Matter ships; ?still shows the
+// card that stands in for it where it can't play.
 // window.introReady says when the frame is drawn. Light themes read true only in Matter: a
 // headless Chromium doesn't dim the sky under the intro's light.
 import "../../src/renderer/index.css";
 import { createRoot } from "react-dom/client";
 import { applyAppearance } from "../../src/renderer/appearance.ts";
 import { markNow } from "../../src/renderer/clock.ts";
-import { STAGE_MARK_WIDTH, streamInks } from "../../src/renderer/nucleus-streams.ts";
+import { streamInks } from "../../src/renderer/nucleus-streams.ts";
 import { DARK, IntroDirector } from "../../src/renderer/onboarding/intro/director.ts";
 import { IntroStill } from "../../src/renderer/onboarding/intro/IntroStill.tsx";
-import { ASK, SCENES, TITLE, TOUR } from "../../src/renderer/onboarding/intro/timeline.ts";
+import { ASK, LINE, TITLE } from "../../src/renderer/onboarding/intro/timeline.ts";
 import {
   DEFAULT_APPEARANCE,
   parsePalette,
@@ -59,11 +59,10 @@ async function playIntro(palette: ThemePalette, at: number | null) {
   const holder = document.getElementById("intro") as HTMLElement;
   // Matter's window paints its backdrop on its root, under the intro (app-shell.css)
   holder.className = "app-root";
-  const picked = at !== null;
   holder.innerHTML = `
     <div class="intro-dim" style="opacity:${DARK}"></div>
     <div class="intro-stage"></div>
-    <div class="intro-title"${picked ? " data-hidden" : ""}><h1>${TITLE}</h1><p class="intro-line">${ASK}</p><div class="intro-way"></div></div>`;
+    <div class="intro-title"><h1>${TITLE}</h1><p class="intro-line">${at === null ? ASK : LINE}</p><div class="intro-way"></div></div>`;
   const dim = holder.querySelector<HTMLElement>(".intro-dim");
   const word = holder.querySelector("h1");
   const line = holder.querySelector(".intro-line");
@@ -76,7 +75,7 @@ async function playIntro(palette: ThemePalette, at: number | null) {
   });
   const font = getComputedStyle(root).getPropertyValue("--matter-font-display") || "sans-serif";
   await document.fonts.load(`600 40px ${font}`);
-  const intro = new IntroDirector(inks, palette, STAGE_MARK_WIDTH, font, () => ({
+  const intro = new IntroDirector(inks, palette, font, () => ({
     word: word?.getBoundingClientRect() ?? null,
     line: line?.getBoundingClientRect() ?? null,
   }));
@@ -100,26 +99,16 @@ async function playIntro(palette: ThemePalette, at: number | null) {
   });
   const frame = () => {
     requestAnimationFrame(frame);
-    // as the intro: its word shows once all the story draws has been drawn once
-    if (intro.prepare({ intro: true, page: false })) return;
+    // as the intro: its word shows once its shaders are ready
+    if (intro.prepare({ page: false })) return;
     if (!readied) {
       readied = true;
       intro.show("");
       if (typed !== null) intro.typed(typed);
-      if (query.has("picking")) {
-        intro.typed(name);
-        intro.named(name);
-      }
       if (at !== null) {
         intro.typed(name);
-        intro.named(name);
-        intro.pick(null);
+        intro.named();
         intro.hold(at);
-        // through each scene before the one it holds, as playing does: what shows in a scene can
-        // depend on the one it came from
-        SCENES.forEach((scene, index) => {
-          if (TOUR + scene.at <= at) intro.enter(index, markNow());
-        });
       }
     }
     if (held !== null && !query.has("play")) intro.hold(held);

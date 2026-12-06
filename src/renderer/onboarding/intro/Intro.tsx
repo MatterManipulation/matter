@@ -10,17 +10,7 @@ import { onboardingAtom } from "../../shell/onboarding.ts";
 import { personAtom } from "../../shell/person.ts";
 import { firstOpenTrial } from "../first-open-trial.ts";
 import { CONTEXT_FRAMES, DARK, IntroDirector } from "./director.ts";
-import {
-  ASK,
-  LINE,
-  PICK_WAIT,
-  pickLine,
-  spokenAt,
-  T,
-  TITLE,
-  TITLE_FORMS,
-  TOUR,
-} from "./timeline.ts";
+import { ASK, BEATS, LINE, spokenAt, TITLE, TITLE_FORMS } from "./timeline.ts";
 
 /** Whether this window can play the intro: motion isn't reduced, and it
  * knows WebGL2. Otherwise the first open shows it still (IntroStill). Its GPU
@@ -55,39 +45,35 @@ const cardLook = (palette: ThemePalette) => ({
   darkening: palette.mode === "light",
 });
 
-type Stage = "asking" | "picking" | "story" | "ending";
+type Stage = "asking" | "gathering" | "ending";
 
 /**
  * The first open, as particles. The word "Matter" gathers and asks what to call the person; what
- * they type reshapes it into their name, and they pick one of its particles. The view moves in on
- * it until it is one point of light: that's a quark. The view draws back out of the cloud a star
- * forms in, and the star's life plays on to a galaxy of theirs, which flies home to the title bar;
- * what is left writes "Matter" and "Yours to shape", which wait, and take whatever they type. The
- * particles stay, lying across the window under each card, until the first open ends.
+ * they type reshapes it into their name. Once they say it, or don't, their name and the question go
+ * back to dust, which gathers into "Matter" and "Yours to shape" under it, while the galaxy shows at
+ * rest in the title bar; the words wait, and take whatever they type. The particles stay, lying
+ * across the window under each card, until the first open ends.
  *
- * It says when the galaxy in the title bar should take over (`onHandOff`), when the first card drops
+ * It says when the galaxy in the title bar should show (`onShowMark`), when the first card drops
  * (`onCard`), and when it is over (`onEnd`).
  */
 export function Intro({
   inks,
   palette,
-  markWidth,
   home,
   onName,
-  onHandOff,
+  onShowMark,
   onCard,
   onEnd,
 }: {
   inks: StreamInks;
-  /** The theme, whose colours its nebulae glow in, and the particles on the cards as it changes. */
+  /** The theme: whether it is light, and the particles' colours on the cards as it changes. */
   palette: ThemePalette;
-  /** The galaxy's width at rest in the title bar. */
-  markWidth: number;
   /** Where the galaxy's middle is on the page: the particles go home there at the end. */
   home: { x: number; y: number };
   /** What the person is called, if they said. */
   onName(name: string): void;
-  onHandOff(): void;
+  onShowMark(): void;
   onCard(): void;
   onEnd(): void;
 }) {
@@ -102,22 +88,17 @@ export function Intro({
   const { step } = useAtomValue(onboardingAtom(computer));
   const { name } = useAtomValue(personAtom(computer));
   const [said, setSaid] = useState(name ?? "");
-  const shadow = useRef<HTMLDivElement>(null);
-  const tellHandOff = useEffectEvent(onHandOff);
+  const tellShowMark = useEffectEvent(onShowMark);
   const tellCard = useEffectEvent(onCard);
   const tellEnd = useEffectEvent(onEnd);
-  // Its colours for the story are the theme's as it starts; the first open has no other yet.
+  // Its colours until the cards are the theme's as it starts; the first open has no other yet.
   const firstInks = useRef(inks);
   const firstPalette = useRef(palette);
   const firstName = useRef(name ?? "");
-  // The mark it flies home to may change size while it plays: it follows, without starting over.
-  const firstMarkWidth = useRef(markWidth);
   const director = useRef<IntroDirector | null>(null);
+  const nameGiven = useRef<() => void>(() => {});
   const skipNow = useRef<() => void>(() => {});
   const goOn = useRef<() => void>(() => {});
-  const stageNow = useRef<Stage>("asking");
-  stageNow.current = now;
-  useEffect(() => director.current?.setMarkWidth(markWidth), [markWidth]);
 
   useEffect(() => {
     const holder = stage.current;
@@ -125,37 +106,29 @@ export function Intro({
     const font =
       getComputedStyle(document.documentElement).getPropertyValue("--matter-font-display") ||
       "sans-serif";
-    const intro = new IntroDirector(
-      firstInks.current,
-      firstPalette.current,
-      firstMarkWidth.current,
-      font,
-      () => ({
-        word: word.current?.getBoundingClientRect() ?? null,
-        line: line.current?.getBoundingClientRect() ?? null,
-      }),
-    );
+    const intro = new IntroDirector(firstInks.current, firstPalette.current, font, () => ({
+      word: word.current?.getBoundingClientRect() ?? null,
+      line: line.current?.getBoundingClientRect() ?? null,
+    }));
     director.current = intro;
     const trial = firstOpenTrial();
     let frame = 0;
     let alive = true;
-    const said = { formed: false, handOff: false, card: false, end: false, ending: false };
+    const said = { formed: false, mark: false, card: false, end: false, ending: false };
     const say = (beat: keyof typeof said, run: () => void) => {
       if (said[beat]) return;
       said[beat] = true;
       run();
     };
-    // A resize lays the bodies out again once, at the next frame, however many events it sends.
+    // A resize takes the window's size again once, at the next frame, however many events it sends.
     let laidOut = true;
     const step = (stamp?: number) => {
       // a context lost and not given back goes on as where there was none
       if (intro.withoutContext()) return giveUp();
-      // The word shows once its shaders are ready and all the story draws has been drawn once (or a
-      // second on, the rest drawn beside it), so the story's moments aren't lost to the GPU
-      // meeting something new.
+      // The word shows once its shaders are ready and the page has met what it draws later.
       const preparing = intro.prepare(trial);
       // The page composites the mark only while the blank canvas multiplies the sky: never once
-      // the word may show, however the preparing ended (its second's wait included).
+      // the word may show.
       holder.toggleAttribute("data-darkening", preparing?.darkening === true);
       if (preparing) return;
       intro.show(firstName.current);
@@ -164,36 +137,20 @@ export function Intro({
         intro.layout();
         laidOut = true;
       }
-      // the story's time, and the tour's within it
+      // the time since the name
       const t = intro.elapsed();
-      const tour = t - TOUR;
-      const {
-        dim: dark,
-        hole,
-        darkening,
-      } = intro.draw(stamp === undefined ? undefined : stamp / 1000);
+      const { dim: dark, darkening } = intro.draw(stamp === undefined ? undefined : stamp / 1000);
       holder.toggleAttribute("data-darkening", darkening);
       if (dim.current) dim.current.style.opacity = String(dark);
-      const disc = shadow.current;
-      if (disc) {
-        disc.style.opacity = hole ? String(hole.alpha) : "0";
-        if (hole)
-          disc.style.transform = `translate(${hole.x - hole.radius}px, ${hole.y - hole.radius}px) scale(${hole.radius / 100})`;
-      }
-      const words = t < 0 ? "" : spokenAt(t);
-      if (spoken.current && t >= 0 && spoken.current.textContent !== words)
+      const words = spokenAt(t);
+      if (spoken.current && spoken.current.textContent !== words)
         spoken.current.textContent = words;
-      if (tour >= T.rise + T.riseFor - T.handOff) say("handOff", tellHandOff);
       // its last frame drawn empty, it ends
       if (intro.gone()) say("end", tellEnd);
-      if (tour >= T.next)
-        say("ending", () => {
-          stageNow.current = "ending";
-          setNow("ending");
-        });
+      if (t >= BEATS.next) say("ending", () => setNow("ending"));
     };
     const fail = () => {
-      say("handOff", tellHandOff);
+      say("mark", tellShowMark);
       say("end", tellEnd);
     };
     const giveUp = () => {
@@ -241,9 +198,13 @@ export function Intro({
     const resize = () => {
       laidOut = false;
     };
+    nameGiven.current = () => {
+      intro.named();
+      say("mark", tellShowMark);
+    };
     skipNow.current = () => {
       intro.skip();
-      say("handOff", tellHandOff);
+      say("mark", tellShowMark);
       say("card", tellCard);
     };
     goOn.current = () => {
@@ -251,10 +212,10 @@ export function Intro({
       window.setTimeout(() => say("card", tellCard), LETTING_GO_MS);
     };
     const moved = (event: PointerEvent) => {
-      intro.pointAt({ x: event.clientX, y: event.clientY }, stageNow.current === "picking");
+      intro.pointAt({ x: event.clientX, y: event.clientY });
     };
     const left = () => {
-      intro.pointAt(null, false);
+      intro.pointAt(null);
     };
     window.addEventListener("pointermove", moved);
     document.documentElement.addEventListener("pointerleave", left);
@@ -275,27 +236,6 @@ export function Intro({
   useEffect(() => {
     director.current?.typed(said);
   }, [said]);
-
-  // Told to pick, it waits a while, then picks for them.
-  const pick = (spot: { x: number; y: number } | null) => {
-    if (stageNow.current !== "picking") return;
-    stageNow.current = "story";
-    director.current?.pick(spot);
-    setNow("story");
-  };
-  const pickForThem = useEffectEvent(() => pick(null));
-  useEffect(() => {
-    if (now !== "picking") return;
-    const timer = window.setTimeout(() => pickForThem(), PICK_WAIT * 1000);
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Enter" && !event.repeat) pickForThem();
-    };
-    window.addEventListener("keydown", key);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("keydown", key);
-    };
-  }, [now]);
 
   // At the end, and only there, what they type reshapes the word, in a field of its own that nothing
   // shows but the word: so a dead key, AltGr, a paste or an input method all work as anywhere.
@@ -346,22 +286,13 @@ export function Intro({
   return (
     <>
       <div ref={dim} className="intro-dim" style={{ opacity: DARK }} />
-      <div ref={shadow} className="intro-shadow" />
       <div ref={stage} />
       <p ref={spoken} className="intro-spoken" aria-live="polite" />
-      {now === "picking" && !onCards && (
-        <button
-          type="button"
-          className="intro-pick"
-          aria-label={pickLine(said.trim())}
-          onClick={(event) => pick({ x: event.clientX, y: event.clientY })}
-        />
-      )}
       {/* The words are drawn in particles where these set them; the words themselves are for reading aloud. */}
-      <div className="intro-title" data-hidden={now === "story" || finishing ? "" : undefined}>
+      <div className="intro-title" data-hidden={finishing ? "" : undefined}>
         <h1 ref={word}>{TITLE}</h1>
         <p ref={line} className="intro-line">
-          {now === "ending" ? LINE : ASK}
+          {now === "asking" ? ASK : LINE}
         </p>
         <div className="intro-way">
           {formed && now !== "ending" && (
@@ -373,9 +304,8 @@ export function Intro({
                 if (!asking) return;
                 const given = said.trim();
                 if (given) onName(given);
-                director.current?.named(given);
-                stageNow.current = "picking";
-                setNow("picking");
+                nameGiven.current();
+                setNow("gathering");
               }}
             >
               <TextField

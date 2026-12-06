@@ -9,7 +9,7 @@ export const FIGURES: Record<string, string> = {
     { title: "Your quark is ready", lines: ["ask again to change it"] },
   ]),
   "first-open": steps([
-    { who: "The intro", what: "About a minute." },
+    { who: "The intro", what: "Your name, then a few seconds." },
     {
       who: "Choose your agent",
       what: "An engine found on your computer is already selected. Choose when it asks you.",

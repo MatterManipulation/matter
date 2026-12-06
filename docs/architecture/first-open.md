@@ -18,7 +18,7 @@ Next and Later both go on to the next step. Each step is saved as it ends, so qu
 ## Rules
 
 - **The first open has the screen to itself.** Windows, pending requests, install and update notices, notifications and toasts wait until it ends, and so do the mark's menu, the search box, the shortcuts and the tray, since what they open would show to no one. Hiding them leaves them pending (`workspaceShows`, `src/renderer/onboarding/use-first-open.ts`).
-- **The order is one pure rule** (`stepAfter`, `src/renderer/onboarding/first-open.ts`). Later skips only the step it is on. The agent comes right after the intro's "Your agent needs one sentence.", and the workspace after it.
+- **The order is one pure rule** (`stepAfter`, `src/renderer/onboarding/first-open.ts`). Later skips only the step it is on. The agent comes right after the intro, and the workspace after it.
 - **`onboarding.json` has one owner**, `src/home/onboarding.ts`.
 - **Pressed is not chosen.** With no engine chosen, the agent card presses the first [engine](../glossary.md#engine) on this computer in Matter's order (`ENGINE_CHOICES`) and "Decides when to ask" (`PROPOSED_ACCESS`, `src/agent/engines.ts`), and shows the ways of working once an engine is pressed or chosen. When it asks is the card's own until a send keeps it: a press on a way changes it and sends nothing. Before Next the card asks the agent to `open` and nothing else, and reads no engine's choices. Later keeps nothing.
 - **The proposal is one rule.** The proposed engine and way stand only while the person has pressed nothing of them, no answer of this card took one, and the view says none is chosen or saved; once pressed or taken, that is the card's for the rest of the run, whatever a lagging view names. The proposal is drawn pressed as a press is, so Next never keeps what the person couldn't see selected: on a replay where nothing was ever saved (Later at the first open), Next keeps the proposal shown, as on a first open (decided).
@@ -34,13 +34,15 @@ Next and Later both go on to the next step. Each step is saved as it ends, so qu
 - **A name, and nothing else, is asked about the person.** The animated intro asks what to call them (`ASK`, `src/renderer/onboarding/intro/timeline.ts`); where it can't play, its still card asks nothing. About you and the look are Settings pages only. Where Settings → You doesn't say what the person does, the agent's greeting asks nothing about them (`firstOpenGreeting`, `src/sdk/first-open-greeting.ts`).
 - **Matter's agent is asked to greet once** (`greetingDue`), and only into a [conversation](../glossary.md#conversation) the person hasn't written to. `greeted` records it.
 - **Waiting isn't asking.** While the agent installs, nothing is asked of the person: the message box keeps its own words and takes theirs, and Send says why it is off. Only a step they must take (install, sign in, choose) blocks the box, in the warning colour, with words that name it (`readinessOf`, `src/renderer/engine-standing.ts`, through `ConversationHost.engineReadiness`).
-- **Later drawing is warmed early.** A GPU makes what it draws with (program, kind of target and blending) the first time it draws that way, and on a Mac with cold caches that stalled frames by a tenth of a second or more. So before its word shows, in the dark, the intro has the page multiply the sky by its blank canvas for two frames, as a light theme's card does, and composite the mark beside it, which holds a frame drawn clear (`onboarding.css`); then it warms the later story passes, one per frame (`PASSES`, `Renderer.warm`, `src/renderer/onboarding/intro/renderer.ts`). Grains, bloom down/up and the final composite (`warm: false`) first draw with the word. The word waits for that a second at most; what is left is drawn beside its first frames.
-- **From the story on, every frame.** The particles draw at no more than 60 a second only while the intro waits for the person to begin (`IntroDirector.waiting`); through the story, the end and the cards they keep the display's rate, as the cards' own motion does.
+- **From the name to Next in about four seconds.** Once the person gives their name, or goes on without one, it and the question go back to dust, which gathers into "Matter", then "Yours to shape" under it, and Next shows (`BEATS`, `src/renderer/onboarding/intro/timeline.ts`). The galaxy in the title bar, hidden while the name is asked, fades in at rest as they give it. The dust is the name screen's own: every particle, as bright and moving as it was. A screen reader hears "Matter. Yours to shape." (`spokenAt`).
+- **The mark is met before the word.** A GPU makes what it draws with (program, kind of target and blending) the first time it draws that way, and on a Mac with cold caches that stalled frames by a tenth of a second or more. So before its word shows, in the dark, the intro has the page multiply the sky by its blank canvas for two frames, as a light theme's card does, and composite the mark beside it, which holds a frame drawn clear (`onboarding.css`). Grains, bloom down/up and the final composite first draw with the word.
+- **From the name on, every frame.** The particles draw at no more than 60 a second only while the intro waits for the person's name (`IntroDirector.waiting`); from the name through the end and the cards they keep the display's rate, as the cards' own motion does.
 
 ## Why it is shaped this way
 
-- **The person lands in a working workspace.** The first open tells the story, gets a working agent in one press where one is on the computer, and ends with the agent saying what they can do and building a quark once they ask. Who they are and the look wait in Settings, unasked. Cost: the agent offers quarks for their work only where they told Settings → You what it is, and the greeting needs a connected agent, and waits for one ([decision](../decisions.md#the-first-open-ends-on-a-quark-of-the-persons-own)).
+- **The person lands in a working workspace.** The first open asks their name, gets a working agent in one press where one is on the computer, and ends with the agent saying what they can do and building a quark once they ask. Who they are and the look wait in Settings, unasked. Cost: the agent offers quarks for their work only where they told Settings → You what it is, and the greeting needs a connected agent, and waits for one ([decision](../decisions.md#the-first-open-ends-on-a-quark-of-the-persons-own)).
 - **Particles, not a story in text.** A subatomic opening was too abstract. The intro is one toy: a fixed number of particles that make every word and answer the pointer. Cost: it plays only with WebGL2 and motion allowed, and a still card says the same elsewhere ([decision](../decisions.md#the-intro-is-particles-not-a-story-in-text)).
+- **No story between the name and the agent.** The dive into a particle and a star's life to a galaxy held the person about fifty seconds before their agent. Cost: the particles no longer show what Matter is made of ([decision](../decisions.md#the-intro-goes-from-the-name-straight-to-the-word)).
 - **The greeting follows first open.** Once the cards end and the agent is ready, it gets one greeting turn. A failed greeting is spent: its instructions never accompany the person's first message.
 
 ## How it fails
@@ -48,7 +50,7 @@ Next and Later both go on to the next step. Each step is saved as it ends, so qu
 | What goes wrong | What the person sees | What Matter does |
 | --- | --- | --- |
 | No WebGL2, or reduced motion | A still card in place of the intro | Goes on as before. |
-| The GPU takes the intro's context away (a sleep, a GPU restart or reset) | The first open's dark ground, its words and cards where they were; then the particles again, where the story had got to | Builds its drawing again when the context comes back (`IntroDirector.attach`); a second without it, it goes on as where there is no WebGL2. |
+| The GPU takes the intro's context away (a sleep, a GPU restart or reset) | The first open's dark ground, its words and cards where they were; then the particles again, where the intro had got to | Builds its drawing again when the context comes back (`IntroDirector.attach`); a second without it, it goes on as where there is no WebGL2. |
 | The engine needs them (sign-in, a choice of how to sign in, a failed install, a model no longer offered) | Matter's conversation, where its first words will show, with the step to take | Blocks the message box with words that name it (`readinessOf`). |
 | A choice the card sent isn't taken | The card as it was, saying why above its actions | Sends nothing after it; Next tries again. |
 | The greeting's turn fails (an engine that couldn't run) | The failure line in Matter's conversation | Records `greeted` all the same: the greeting stays spent, and the person's next message works once the engine does. |
@@ -64,7 +66,7 @@ Next and Later both go on to the next step. Each step is saved as it ends, so qu
 
 | Step | What shows |
 | --- | --- |
-| `intro` | The intro (`src/renderer/onboarding/intro/`): it simulates and lights particles in WebGL2 from its director's timeline, and releases its GPU context when done. Elsewhere its still card (`IntroStill`, `canPlayIntro`). |
+| `intro` | The intro (`src/renderer/onboarding/intro/`): it simulates and lights particles in WebGL2 from its director's timeline, and releases its GPU context when done. Elsewhere its still card: "Matter", "Yours to shape" and Next (`IntroStill`, `canPlayIntro`). |
 | `agent` | One sentence on what an agent is for, which Matter's window says too while none is chosen (`AGENT_LINE`, `src/renderer/EngineCards.tsx`), then Matter's five engines ([Engines and drivers](agent-engines.md)), the first on this computer pressed, and under them when it asks (`AccessPicker`, later the message box’s picker), "Decides when to ask" pressed. Next sends `choose` and `set-access` for what is pressed and not yet chosen, which the agent process saves. |
 | `done` | The card's particles go home into the galaxy where it rests in the title row, each gone as it reaches it, all within about a second and a half; the intro ends on an empty frame (`leave`, `gone`). Matter's window opens meanwhile, and Matter's greeting shows its work there, not the empty conversation's mark. |
 
@@ -79,9 +81,8 @@ To compare the first open with and without what is drawn early, a debugger sets 
 
 | Key | What `false` leaves out |
 | --- | --- |
-| `intro` | The intro's passes drawn once before its word |
 | `page` | The page multiplying the sky by the blank canvas, and compositing the mark, before the word |
-| `everyFrame` | Drawing every frame from the story on: the end and the cards draw at 60 a second again |
+| `everyFrame` | Drawing every frame from the name on: the end and the cards draw at 60 a second again |
 
 </details>
 

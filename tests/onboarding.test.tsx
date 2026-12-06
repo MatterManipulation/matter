@@ -516,7 +516,8 @@ describe("the first open", () => {
 
   it("shows the intro's still card where the intro can't play, and goes on from it", async () => {
     const { saved } = await firstOpen();
-    expect(container.textContent).toContain("Yours to shape");
+    // the word, the line under it, and the way on: nothing more
+    expect(card()?.textContent).toBe("MatterYours to shapeNext");
     await click("Next");
     // The agent card comes next, whatever the sign-in.
     expect(saved.onboarding.at(-1)?.step).toBe("agent");

@@ -4,9 +4,8 @@ export interface Spot {
   y: number;
 }
 
-/** What the renderer gets for each grain: x, y (CSS px), size (CSS px), how bright, a phase and how
- * near it is (which sets how soon it flies past as the view moves in). */
-export const GRAIN_FLOATS = 6;
+/** What the renderer gets for each grain: x, y (CSS px), size (CSS px), how bright, and a phase. */
+export const GRAIN_FLOATS = 5;
 
 /** The simulation's fixed step: the same whatever the display's rate, so a moment plays the same
  * however it is reached. */
@@ -59,11 +58,8 @@ export class Grains {
   readonly nextLight: Float32Array;
   readonly wait: Float32Array;
   readonly phase: Float32Array;
-  readonly near: Float32Array;
   /** The shape it answers to, or LOOSE. */
   readonly owner: Int32Array;
-  /** The one held still, the one the view moves in on. */
-  pinned = -1;
   clock = 0;
   /** The pointer, how far it pushes what it meets, and how hard (the first open's push unless
    * told). */
@@ -93,7 +89,6 @@ export class Grains {
     this.nextLight = floats();
     this.wait = floats();
     this.phase = floats();
-    this.near = floats();
     this.owner = new Int32Array(count).fill(LOOSE);
     this.data = new Float32Array(count * GRAIN_FLOATS);
     for (let i = 0; i < count; i++) {
@@ -103,7 +98,6 @@ export class Grains {
       this.drift[i] = this.nextDrift[i] = LOOSE_DRIFT;
       this.stiff[i] = 26 + random() * 30;
       this.phase[i] = random() * 1000;
-      this.near[i] = random();
       this.wait[i] = -1;
     }
   }
@@ -158,7 +152,7 @@ export class Grains {
   ) {
     const mine = this.of(owner);
     // the loose ones are looked for only if it needs them: a word's kept letters don't
-    const spare = spots.length > mine.length ? this.of(LOOSE).filter((i) => i !== this.pinned) : [];
+    const spare = spots.length > mine.length ? this.of(LOOSE) : [];
     const wanted = Math.min(spots.length, mine.length + spare.length);
     // A shape with more spots than grains shows them thinner, evenly.
     const chosen = wanted === spots.length ? [...spots] : evenly([...spots].sort(byX), wanted);
@@ -205,7 +199,6 @@ export class Grains {
   /** A blow at `spot`: everything within `radius` px is thrown outward, hardest at the middle. */
   ripple(spot: Spot, radius: number, speed: number) {
     for (let i = 0; i < this.count; i++) {
-      if (i === this.pinned) continue;
       const dx = (this.x[i] as number) - spot.x;
       const dy = (this.y[i] as number) - spot.y;
       const r = Math.hypot(dx, dy) || 1;
@@ -239,7 +232,7 @@ export class Grains {
   step() {
     const dt = GRAIN_STEP;
     this.clock += dt;
-    const { pointer, pinned } = this;
+    const { pointer } = this;
     for (let i = 0; i < this.count; i++) {
       let wait = this.wait[i] as number;
       if (wait >= 0) {
@@ -268,7 +261,6 @@ export class Grains {
         this.size[i] = size;
       }
       if (light === 0 && lightTo === 0) continue;
-      if (i === pinned) continue;
       const x = this.x[i] as number;
       const y = this.y[i] as number;
       let vx = this.vx[i] as number;
@@ -343,27 +335,8 @@ export class Grains {
       d[o + 2] = this.size[i] as number;
       d[o + 3] = this.light[i] as number;
       d[o + 4] = this.phase[i] as number;
-      d[o + 5] = this.near[i] as number;
     }
     return d;
-  }
-
-  /** The grain nearest `spot` that shows, and how far off it is. */
-  nearest(spot: Spot, owners?: readonly number[]): { index: number; distance: number } | null {
-    let index = -1;
-    let best = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < this.count; i++) {
-      if ((this.light[i] as number) < 0.3) continue;
-      if (owners && !owners.includes(this.owner[i] as number)) continue;
-      const dx = (this.x[i] as number) - spot.x;
-      const dy = (this.y[i] as number) - spot.y;
-      const d = dx * dx + dy * dy;
-      if (d < best) {
-        best = d;
-        index = i;
-      }
-    }
-    return index < 0 ? null : { index, distance: Math.sqrt(best) };
   }
 }
 
