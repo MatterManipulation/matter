@@ -75,7 +75,7 @@ export type Reaches = Exclude<Roster, { kind: "none" }>;
 type DeviceLook =
   /** By its theme's ID, in its computer's home, painted from that computer's
    * themes: a computer's own window, or a browser it serves. */
-  | ({ readonly keeps: "id" } & DesktopBridge["appearance"])
+  | ({ readonly keeps: "id" } & Omit<DesktopBridge["appearance"], "setChangeLook">)
   /** With the chosen theme's palette, in the page's storage, painted with
    * every computer away: a phone. Its themes are Matter's own and the kept
    * one; a connected computer offers its quarks' while it is connected. */
@@ -149,6 +149,7 @@ export const deviceOf = (matter: DesktopBridge, agent: AgentBridge | undefined):
     },
     save: (appearance) => matter.appearance.save(appearance),
     onChange: (listener) => matter.appearance.onChange(listener),
+    onAgentChange: (listener) => matter.appearance.onAgentChange(listener),
   },
   viewPreferences: matter.viewPreferences,
   openExternal: matter.openExternal,

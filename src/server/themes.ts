@@ -122,6 +122,8 @@ export class Looks extends Context.Service<
     readonly heard: Listeners<AppearanceSnapshot>["heard"];
     /** Saves the person's look in the appearance store's write order. */
     readonly save: (look: Look) => Effect.Effect<void, Unsaved>;
+    /** Changes the look as it is saved then, in the same write order. */
+    readonly change: SavedAppearance["Service"]["change"];
     /** Saves the person's zoom in the appearance store's write order. */
     readonly setZoom: (level: number) => Effect.Effect<void, Unsaved>;
     /** Reads every theme again for `quarks`, the set installed now. It never
@@ -151,6 +153,7 @@ export class Looks extends Context.Service<
           painted,
           heard: changes.heard,
           save: saved.save,
+          change: saved.change,
           setZoom: saved.setZoom,
           refresh: (quarks) =>
             Effect.gen(function* () {

@@ -1,4 +1,4 @@
-import { type Appearance, DEFAULT_APPEARANCE } from "../../sdk/appearance.ts";
+import { type Appearance, CHANGE_LOOK, DEFAULT_APPEARANCE } from "../../sdk/appearance.ts";
 import type { DictationKeyChoice } from "../../sdk/dictation.ts";
 import {
   type AgentPreferences,
@@ -145,7 +145,8 @@ type Bound =
   | { store: "agents"; key: keyof AgentPreferences }
   | { store: "appearance"; key: AppearanceKey }
   | { store: "dictation" }
-  | { store: "seeWindows" };
+  | { store: "seeWindows" }
+  | { store: "changeLook" };
 
 export interface Setting {
   id: SettingId;
@@ -474,6 +475,14 @@ const CATALOG = [
     value: { store: "seeWindows" },
   },
   {
+    id: "changeLook",
+    page: "allowed",
+    name: CHANGE_LOOK.title,
+    help: "Its background, theme, dark or light and glass, as Appearance does, here or from your other computers. Matter says when an agent changes it, with Undo.",
+    words: ["appearance", "agents change", "other computers", "undo"],
+    value: { store: "changeLook" },
+  },
+  {
     id: "version",
     page: "about",
     name: "Version and updates",
@@ -559,6 +568,8 @@ export interface SettingValues {
   dictationKey: DictationKeyChoice | undefined;
   /** Unknown until Matter's state is read. */
   seeWindows: boolean | undefined;
+  /** Unknown until Matter's state is read. */
+  changeLook: boolean | undefined;
 }
 
 const DICTATION_DEFAULT: DictationKeyChoice = "either";
@@ -587,6 +598,8 @@ export function isUnknown(setting: Setting, values: SettingValues): boolean {
       return values.dictationKey === undefined;
     case "seeWindows":
       return values.seeWindows === undefined;
+    case "changeLook":
+      return values.changeLook === undefined;
     default:
       return false;
   }
@@ -608,6 +621,8 @@ export function isChanged(setting: Setting, values: SettingValues): boolean {
       return values.dictationKey !== DICTATION_DEFAULT;
     case "seeWindows":
       return values.seeWindows !== SEE_WINDOWS.default;
+    case "changeLook":
+      return values.changeLook !== CHANGE_LOOK.default;
   }
 }
 
@@ -622,7 +637,7 @@ export const unknownSettings = (values: SettingValues): Setting[] =>
 /** `values` with each of `settings` back at its default, one that can't be
  * read included: a half of the preferences that can't be read goes back whole. */
 export function withDefaults(values: SettingValues, settings: readonly Setting[]): SettingValues {
-  let { view, agents, appearance, dictationKey, seeWindows } = values;
+  let { view, agents, appearance, dictationKey, seeWindows, changeLook } = values;
   for (const { value: bound } of settings) {
     if (bound?.store === "view") {
       const { [bound.key]: _changed, ...rest } = view ?? {};
@@ -634,8 +649,9 @@ export function withDefaults(values: SettingValues, settings: readonly Setting[]
       appearance = { ...appearance, [bound.key]: DEFAULT_APPEARANCE[bound.key] };
     else if (bound?.store === "dictation") dictationKey = DICTATION_DEFAULT;
     else if (bound?.store === "seeWindows") seeWindows = SEE_WINDOWS.default;
+    else if (bound?.store === "changeLook") changeLook = CHANGE_LOOK.default;
   }
-  return { view, agents, appearance, dictationKey, seeWindows };
+  return { view, agents, appearance, dictationKey, seeWindows, changeLook };
 }
 
 // ━━ Search ━━

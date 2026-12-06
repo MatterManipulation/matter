@@ -13,11 +13,14 @@ import type { SaidNeed, SetupNeed } from "./setup.ts";
  * explicitly turned off or declined, absent undecided. */
 export type PermissionGrants = Readonly<Record<string, Readonly<Record<string, boolean>>>>;
 /** What the person allows agents to do as them: each quark's allowed
- * actions, and Matter's own "Let agents see Matter's windows", on until
- * turned off. */
+ * actions, and Matter's own "Let agents see Matter's windows" and "Change
+ * Matter's look", on until turned off. */
 export interface Permissions {
   readonly installations: PermissionGrants;
   readonly seeWindows: boolean;
+  /** "Change Matter's look": on unless `false`, so a file from before it
+   * reads as it did and one where it is on reads in a Matter before it. */
+  readonly changeLook?: false;
   /** `permissions.json` couldn't be read as Matter started: every action is
    * off, none is undecided, and no card asks to turn one on. Never stored. */
   readonly unreadable?: true;

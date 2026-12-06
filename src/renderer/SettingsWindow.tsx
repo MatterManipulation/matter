@@ -162,6 +162,8 @@ function SettingsPages({
   const openExternal = (url: string) => void device.openExternal(url);
   /** The allowed actions, which only Matter's window changes, for the person. */
   const setSeeWindows = (on: boolean) => void bridge?.windows.setSeeWindows(on).catch(toastError);
+  const setChangeLook = (on: boolean) =>
+    void bridge?.appearance.setChangeLook(on).catch(toastError);
   // A refusal is said in its row, or in a toast once its row is gone (`useAllowedChanges`).
   const setPermission = async (
     installation: string,
@@ -246,6 +248,8 @@ function SettingsPages({
           <AllowedActionsPage
             seeWindows={state.permissions.seeWindows}
             onSeeWindows={setSeeWindows}
+            changeLook={state.permissions.changeLook !== false}
+            onChangeLook={setChangeLook}
             {...(agentBridge ? { apps: agentBridge.apps } : {})}
             quarks={quarkActions(state.quarks, state.permissions.installations)}
             onPermission={setPermission}

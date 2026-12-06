@@ -1,5 +1,4 @@
 import { expect, test } from "vitest";
-import { withMode, withTheme } from "../src/renderer/look-choices.ts";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
 import {
   DEFAULT_APPEARANCE,
@@ -7,6 +6,7 @@ import {
   type ThemeRecord,
   type Themes,
 } from "../src/sdk/appearance.ts";
+import { withMode, withTheme } from "../src/sdk/look-choices.ts";
 import { DUSK, pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
 const dark = (id: string): ThemeRecord => ({

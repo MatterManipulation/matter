@@ -502,6 +502,9 @@ export const IPC = {
       snapshot: read("server", "onChange"),
       save: request("server", appearanceSchema),
       onChange: push("everyone"),
+      // The look from before an agent changed it, for its Undo.
+      onAgentChange: push("everyone"),
+      setChangeLook: request("server", Schema.Boolean),
     },
     onboarding: {
       snapshot: read("server", "onChange"),

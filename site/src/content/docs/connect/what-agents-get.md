@@ -33,11 +33,13 @@ When a quark is installed, updated, removed or turned off, Matter tells every co
 | Tasks | `matter_task`, `matter_task_cancel` |
 | Remote access | `matter_remote_access`, `matter_remote_access_set`, `matter_remote_access_pair` |
 | Computers | `matter_computers`, `matter_computer_add`, `matter_computer_rename`, `matter_computer_remove`, `matter_computer_update` |
+| Look | `matter_appearance`: the background, theme, dark or light and glass, and what's installed to choose from; a change applies at once, with **Undo** for you |
 | Agents | `matter_engines`: the agents you have, their models and options, for a subagent or a quark's agent |
 | Helpers | `matter_subagent_start`, `matter_subagent_send`, `matter_subagent_stop`, `matter_subagent_answer`, `matter_subagent_read`, `matter_subagent_wait`; only in Matter conversations |
 
 - `matter_screenshot`, `matter_record` and `matter_window_read` need **Let agents see Matter's windows** (including agents on your other computers when `matter_screenshot` names one with `on`). A window being recorded says Recording, with Stop; turning the allowed action off ends the recording and deletes it.
-- With `on`, agents can also reach another paired computer to list or call its quarks, open one of its quarks' windows here, read its engines, start a helper there, take a screenshot, or install a quark from Git or a folder. Every install on another computer asks on that computer's card before anything builds or runs, and cannot replace an existing quark.
+- A change by `matter_appearance` needs **Change Matter's look**, including from your other computers when it names one with `on`.
+- With `on`, agents can also reach another paired computer to list or call its quarks, open one of its quarks' windows here, read its engines, start a helper there, take a screenshot, change its look, or install a quark from Git or a folder. Every install on another computer asks on that computer's card before anything builds or runs, and cannot replace an existing quark.
 - Agents can't open or close Settings, the Marketplace or Matter's conversation.
 - An outside agent has no conversation in Matter, so it can check a page but not show one, and keeps no schedules.
 

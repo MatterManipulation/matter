@@ -39,4 +39,8 @@ Ask Matter's agent:
 Make me a dark theme in harbour blues, with a warm orange accent.
 ```
 
-It makes a quark holding the theme, which joins the list once the quark is installed. To write one yourself, see [Themes and backgrounds](/docs/make/themes-backgrounds).
+It makes a quark holding the theme, which joins the list once the quark is installed, and puts it on. To write one yourself, see [Themes and backgrounds](/docs/make/themes-backgrounds).
+
+## Ask an agent to change it
+
+Agents can change the background, theme, dark or light and glass on this computer, to anything these menus offer: "Put on the Sky background", "Make it light". The change shows at once, and **Look changed** comes up with **Undo**, which puts back how it looked before that change; after several quick changes, each **Undo** goes back one. Each computer keeps its own look, and a phone keeps its own. Turn **Change Matter's look** off in [Settings → Allowed actions](/docs/use/requests#change-matters-look) to keep agents from changing it.

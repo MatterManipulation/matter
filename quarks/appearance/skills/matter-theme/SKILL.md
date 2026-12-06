@@ -15,7 +15,7 @@ Keys other than these are kept but unused. A theme always comes in a quark, the 
 - copy `examples/appearance/test/readable.test.ts` into its `test/`: it checks every theme.
 Install with `matter_quark_install_folder({folder})`; its themes show as `<quark>/<name>`.
 
-The person picks it in Settings → Appearance → Theme. Look with `matter_screenshot` (no `id`).
+Apply it with `matter_appearance` (`theme: "<quark>/<name>"`): the person gets Undo, and can pick it in Settings → Appearance → Theme too. Look with `matter_screenshot` (no `id`).
 
 ## What Matter paints with each colour
 

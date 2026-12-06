@@ -41,7 +41,8 @@ export const COMPUTER_HELPERS_PATH = "/computer/helpers";
  * alone: `matter_engines` says what can run here; the quark tools list this
  * computer's quarks, read their operations, call one and install one (each
  * install on this computer's card); `matter_screenshot` captures this
- * computer's Matter windows under its allowed action; and
+ * computer's Matter windows under its allowed action; `matter_appearance`
+ * reads and changes this computer's look under its own; and
  * `matter_task_cancel` cancels a task one of those calls became. */
 export const PLAIN_TOOLS = [
   MATTER_TOOLS.engines,
@@ -51,6 +52,7 @@ export const PLAIN_TOOLS = [
   MATTER_TOOLS.quarkInstall,
   MATTER_TOOLS.quarkInstallFolder,
   MATTER_TOOLS.screenshot,
+  MATTER_TOOLS.appearance,
   MATTER_TOOLS.taskCancel,
 ] as const;
 

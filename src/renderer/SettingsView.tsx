@@ -169,6 +169,7 @@ export function SettingsView({
     appearance: useAtomValue(savedAppearanceAtom),
     dictationKey: "choice" in dictation.key ? dictation.key.choice : undefined,
     seeWindows: matter?.permissions.seeWindows,
+    changeLook: matter ? matter.permissions.changeLook !== false : undefined,
   };
   /** A row's Reset or Restore defaults: each store whose value changes saves.
    * A half of the preferences that couldn't be read gets the defaults written
@@ -184,6 +185,8 @@ export function SettingsView({
       void bridge?.dictation.setKey(next.dictationKey).catch(toastError);
     if (next.seeWindows !== undefined && next.seeWindows !== values.seeWindows)
       void bridge?.windows.setSeeWindows(next.seeWindows).catch(toastError);
+    if (next.changeLook !== undefined && next.changeLook !== values.changeLook)
+      void bridge?.appearance.setChangeLook(next.changeLook).catch(toastError);
   };
 
   const mac = device?.platform === "darwin";

@@ -471,8 +471,10 @@ function AllowedHere({
   return (
     <AllowedActionsList
       seeWindows={state.permissions.seeWindows}
+      changeLook={state.permissions.changeLook !== false}
       quarks={quarkActions(state.quarks, state.permissions.installations)}
       onSeeWindows={(on) => bridge.windows.setSeeWindows(on)}
+      onChangeLook={(on) => bridge.appearance.setChangeLook(on)}
       onPermission={(installation, revision, id, on) =>
         bridge.setPermission(installation, revision, id, on)
       }

@@ -122,6 +122,7 @@ async function openGeneral(preferences: ViewPreferences = {}) {
       appearance: DEFAULT_APPEARANCE,
       dictationKey: "either",
       seeWindows: true,
+      changeLook: true,
     });
     return (
       <SettingsStateContext.Provider

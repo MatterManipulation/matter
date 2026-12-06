@@ -140,7 +140,7 @@ flowchart TB
 | `appearance.json` can't be read | Matter's own look, and a notice in Settings | Leaves the file. The next look they choose replaces it. |
 | `onboarding.json` can't be read | The first open, from its start | Leaves the file until a step of the first open is saved over it. Why is in Matter's console. |
 | `person.json` can't be read | Nothing | Leaves the file. Agents hear nothing about the person until they say it again. |
-| `permissions.json` can't be read | Turning an allowed action on, or off: "Matter can't read your allowed actions, so all of them are off and it won't save over them." | Leaves the file. Starts with every allowed action off, "Let agents see Matter's windows" included (on for a first use, but here the person's choice is unknown); an off still holds, in memory (`PERMISSIONS_UNREADABLE`). |
+| `permissions.json` can't be read | Turning an allowed action on, or off: "Matter can't read your allowed actions, so all of them are off and it won't save over them." | Leaves the file. Starts with every allowed action off, Matter's own "Let agents see Matter's windows" and "Change Matter's look" included (on for a first use, but here the person's choice is unknown); an off still holds, in memory (`PERMISSIONS_UNREADABLE`). |
 | `schedules.json` can't be read | Changing a schedule: "Matter can't read your schedules, so none runs and it won't save over them." | Leaves the file. Runs no schedule (`SCHEDULES_UNREADABLE`). |
 | `notifications.json` can't be read | Answering whether a quark may notify: "Matter can't read which quarks may notify you, so each asks again and it won't save over them." | Leaves the file. No quark has an answer, so each asks again (`NOTIFICATION_ANSWERS_UNREADABLE`). |
 | `app-servers.json` can't be read | Letting an app act without asking: "Matter can't read which apps you let act without asking, so each asks again and it won't save over them." | Leaves the file. No app's changing tool runs without asking (`APP_SERVERS_UNREADABLE`). |
@@ -196,7 +196,7 @@ Every home record is decoded strictly (`onExcessProperty: "error"`), except `hom
 - **`marketplaces.json`** (`src/home/marketplaces.ts`): `[{ url, ref? }]`.
 - **`marketplace-listing.json`** (`src/home/listing-floor.ts`): `{ issued: int>=0 }`.
 - **`update-feed.json`** (`src/home/update-feed.ts`): `{ since: iso-8601 }`.
-- **`permissions.json`** (`src/home/permissions.ts`): `{ installations: Record<installation, Record<permissionId, boolean>>, seeWindows: boolean }` (`true` on, `false` explicitly off/declined, absent undecided).
+- **`permissions.json`** (`src/home/permissions.ts`): `{ installations: Record<installation, Record<permissionId, boolean>>, seeWindows: boolean, changeLook?: false }` (`true` on, `false` explicitly off/declined, absent undecided; `changeLook` is written only while it is off, so a file where it is on reads as format 7 always did).
 - **`notifications.json`** (`src/home/notifications.ts`): `Record<installation, boolean>`.
 - **`app-servers.json`** (`src/home/app-servers.ts`): `{ allowed: [{ engine, server, identity: { digest, declared, reached }, unasked: true }] }`.
 - **`schedules.json`** (`src/home/schedules.ts`): `[{ id: uuid, conversation, on: boolean, after: int, last?: { outcome: "sent" | "skipped", at: int, reason? }, text?, repeat }]`.

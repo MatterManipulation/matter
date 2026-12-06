@@ -498,6 +498,10 @@ export interface DesktopBridge {
     save(appearance: Appearance): Promise<void>;
     /** The saved look, themes and notices whenever the look or catalogue changes. */
     onChange(listener: (snapshot: AppearanceSnapshot) => void): () => void;
+    /** The look from before each change an agent made, after the change is told. */
+    onAgentChange(listener: (before: Appearance) => void): () => void;
+    /** Turns "Change Matter's look" on or off. */
+    setChangeLook(allowed: boolean): Promise<void>;
   };
   /** Where the first open is, and the keys already shown. */
   onboarding: {

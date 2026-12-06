@@ -3,9 +3,9 @@ import type { Appearance, ThemeRecord, Themes } from "../../sdk/appearance.ts";
 import type { BackgroundRef } from "../../sdk/backgrounds.ts";
 import type { ComputerIcon } from "../../sdk/computer-icons.ts";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
+import { withTheme } from "../../sdk/look-choices.ts";
 import type { PaletteRun } from "../../sdk/palette.ts";
 import type { BackgroundChoice } from "../backgrounds.tsx";
-import { withTheme } from "../look-choices.ts";
 import type { SettingsTarget } from "../SettingsView.tsx";
 import {
   pageLabel,

@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "rea
 import type { AgentBridge } from "../agent/bridge.ts";
 import type { AppServer } from "../home/app-servers.ts";
 import { agentEngineName } from "../sdk/agents.ts";
+import { CHANGE_LOOK } from "../sdk/appearance.ts";
 import type { PermissionGrants, QuarkDescriptor } from "../sdk/contracts.ts";
 import { type Problem, problemOf } from "../sdk/errors.ts";
 import { holdOf, type NeedPlace, placeOf } from "../sdk/setup.ts";
@@ -247,6 +248,8 @@ function AppAllowRows({ apps }: { apps: AgentBridge["apps"] }) {
 export function AllowedActionsPage({
   seeWindows,
   onSeeWindows,
+  changeLook,
+  onChangeLook,
   apps,
   quarks,
   onPermission,
@@ -255,6 +258,8 @@ export function AllowedActionsPage({
 }: {
   seeWindows: boolean;
   onSeeWindows(on: boolean): void;
+  changeLook: boolean;
+  onChangeLook(on: boolean): void;
   /** Where the apps the person allowed are kept, when Matter's agent runs here. */
   apps?: AgentBridge["apps"];
   quarks: readonly QuarkActions[];
@@ -269,6 +274,9 @@ export function AllowedActionsPage({
       <SettingsCard title="Matter">
         <Setting id="seeWindows">
           {(name) => <Switch label={name} checked={seeWindows} onChange={onSeeWindows} />}
+        </Setting>
+        <Setting id="changeLook">
+          {(name) => <Switch label={name} checked={changeLook} onChange={onChangeLook} />}
         </Setting>
       </SettingsCard>
       {apps && <AppAllowRows apps={apps} />}
@@ -326,14 +334,18 @@ export function AllowedActionsPage({
  * `onSetUp` opens a quark's page where a need is set up. */
 export function AllowedActionsList({
   seeWindows,
+  changeLook,
   quarks,
   onSeeWindows,
+  onChangeLook,
   onPermission,
   onSetUp,
 }: {
   seeWindows: boolean;
+  changeLook: boolean;
   quarks: readonly QuarkActions[];
   onSeeWindows(on: boolean): Promise<void>;
+  onChangeLook(on: boolean): Promise<void>;
   onPermission(installation: string, revision: string, id: string, on: boolean): Promise<void>;
   onSetUp(quark: string, tab: string, row?: string): void;
 }) {
@@ -342,9 +354,12 @@ export function AllowedActionsList({
       <AllowedGroup title="Matter" icon={<Icon name="matter" className="allowed-group-icon" />}>
         <QuarkActionRows
           owner="matter"
-          actions={[{ id: "seeWindows", title: SEE_WINDOWS.title, on: seeWindows }]}
+          actions={[
+            { id: "seeWindows", title: SEE_WINDOWS.title, on: seeWindows },
+            { id: "changeLook", title: CHANGE_LOOK.title, on: changeLook },
+          ]}
           running
-          onChange={(_, on) => onSeeWindows(on)}
+          onChange={(id, on) => (id === "changeLook" ? onChangeLook(on) : onSeeWindows(on))}
         />
       </AllowedGroup>
       {quarks.map(({ quark, running, actions }) => (

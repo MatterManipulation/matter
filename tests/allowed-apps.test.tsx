@@ -67,6 +67,8 @@ const page = (apps: AgentBridge["apps"]) =>
       <AllowedActionsPage
         seeWindows={false}
         onSeeWindows={() => {}}
+        changeLook
+        onChangeLook={() => {}}
         apps={apps}
         quarks={[]}
         onPermission={async () => {}}

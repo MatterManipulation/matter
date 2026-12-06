@@ -491,7 +491,8 @@ Each report of a subagent you started comes as Matter's message, which wakes you
       when: "a theme or background of the person's own",
       text: `# Themes and backgrounds
 - A theme comes in a quark of only themes, as examples/theme: quark.json, icon.svg, and themes/<name>/colors.toml for each theme, whose comments say what each colour is for. Installed, each joins Theme in Settings → Appearance by its folder name title-cased with spaces for hyphens (tokyo-night → Tokyo Night), and, for an added quark, its title. Appearance lists every installed quark declaring themes or backgrounds, on or off. How to choose its colours: the matter-theme skill (${MATTER_TOOLS.skill}).
-- A background is drawn by a quark's UI: quark.json's backgrounds, [{ name, title }], and defineUi({ backgrounds: { <name>: Component } }), whose component gets BackgroundProps from @matter/sdk/window. It needs no window or backend. Installed, each joins Background in Settings → Appearance as <id>/<name>. How to make one, in Matter's pixel style with @matter/ui's pixelArt: the matter-background skill (${MATTER_TOOLS.skill}), and Matter's own in examples/appearance.`,
+- A background is drawn by a quark's UI: quark.json's backgrounds, [{ name, title }], and defineUi({ backgrounds: { <name>: Component } }), whose component gets BackgroundProps from @matter/sdk/window. It needs no window or backend. Installed, each joins Background in Settings → Appearance as <id>/<name>. How to make one, in Matter's pixel style with @matter/ui's pixelArt: the matter-background skill (${MATTER_TOOLS.skill}), and Matter's own in examples/appearance.
+- Once one is installed, apply it with ${MATTER_TOOLS.appearance}: the person gets Undo.`,
     },
   });
 }

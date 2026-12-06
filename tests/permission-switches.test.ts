@@ -285,6 +285,24 @@ it.effect(
 );
 
 it.effect(
+  "letting agents change Matter's look is on until turned off, and the file names it only while it is off",
+  () =>
+    withSwitches((home, switches) =>
+      Effect.gen(function* () {
+        expect((yield* switches.current).changeLook).toBeUndefined();
+        yield* switches.setChangeLook(false);
+        expect((yield* switches.current).changeLook).toBe(false);
+        expect((yield* reopened(home)).changeLook).toBe(false);
+        yield* switches.setChangeLook(true);
+        expect((yield* switches.current).changeLook).toBeUndefined();
+        // A file where it is on is one a Matter from before it reads.
+        const file = JSON.parse(yield* Effect.promise(() => readFile(join(home, FILE), "utf8")));
+        expect(file).toEqual({ installations: {}, seeWindows: true });
+      }),
+    ),
+);
+
+it.effect(
   "an unreadable permissions file doesn't stop Matter: every action is off, a change the person asks is refused, and the file is left as it is",
   () =>
     Effect.gen(function* () {
@@ -298,6 +316,7 @@ it.effect(
         expect(yield* switches.current).toEqual({
           installations: {},
           seeWindows: false,
+          changeLook: false,
           unreadable: true,
         });
         expect(yield* Effect.flip(switches.set("aws", "assume", true))).toMatchObject({

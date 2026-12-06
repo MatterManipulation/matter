@@ -181,6 +181,7 @@ function ShortcutsBody(_: { main: ReturnType<typeof harness> }) {
     appearance: DEFAULT_APPEARANCE,
     dictationKey: "off" as const,
     seeWindows: true,
+    changeLook: true,
   };
   return (
     <SettingsStateContext.Provider
@@ -265,6 +266,7 @@ function RowsBody({
     appearance: DEFAULT_APPEARANCE,
     dictationKey: "off" as const,
     seeWindows: true,
+    changeLook: true,
   };
   return (
     <SettingsStateContext.Provider

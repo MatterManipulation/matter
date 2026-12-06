@@ -50,6 +50,7 @@ import type { Reachable } from "./agent-address.ts";
 import type { StampedAgentsRequest } from "./agents-broker.ts";
 import type { AgentDescription, AgentGone, Caller, QuarkAgentCaller } from "./callers.ts";
 import type { QuarkIdentity } from "./identity.ts";
+import type { LookChange, LookReply } from "./matter-tools/appearance.ts";
 import type { ScheduleAsk, ScheduleAskReply, SecretAsk } from "./matter-tools/asks.ts";
 import type {
   ComputerAddReply,
@@ -317,6 +318,10 @@ class ComputersUnavailable extends matterFailure<ComputersUnavailable>()("COMPUT
   message: "Matter reaches no other computers here",
   guidance: HERE,
 }) {}
+class LookUnavailable extends matterFailure<LookUnavailable>()("LOOK_UNAVAILABLE", {
+  message: "Matter has no look to change here",
+  guidance: HERE,
+}) {}
 class SourcesUnavailable extends matterFailure<SourcesUnavailable>()("SOURCES_UNAVAILABLE", {
   message: "Matter can't write quarks' sources here",
   guidance: HERE,
@@ -336,6 +341,7 @@ export interface KitNow {
  * marketplaces, quarks' secrets and conversations' schedules from the person,
  * whether devices reach Matter and, at the person's yes, opening it to them,
  * the computers this one reaches, its name, and removing one at their yes,
+ * its look,
  * its pages, quarks' sources and what its update check found, and what the
  * endpoint tells: a call's card to the conversation that made it, and who the
  * person is to an outside agent. A request's bound is the endpoint's; a reply
@@ -418,6 +424,11 @@ export class MainRequests extends Context.Service<
       call: ComputerToolCall,
       withinMs: number,
     ) => Effect.Effect<ComputerToolAnswer, PortFailure>;
+    /** This computer's look, with what Settings → Appearance offers. */
+    readonly appearance: Effect.Effect<LookReply, PortFailure>;
+    /** Changes this computer's look at once, as Settings → Appearance
+     * does, while the person allows it, and offers Undo in their window. */
+    readonly appearanceSet: (change: LookChange) => Effect.Effect<LookReply, PortFailure>;
     /** The installs and updates that failed, by whoever started them, until
      * their quark builds again. */
     readonly installFailures: Effect.Effect<readonly QuarkInstallFailure[]>;
@@ -498,6 +509,8 @@ export class MainRequests extends Context.Service<
     computerUpdate: () => Effect.fail(new ComputersUnavailable()),
     computerOn: () => Effect.fail(new ComputersUnavailable()),
     computerTool: () => Effect.fail(new ComputersUnavailable()),
+    appearance: Effect.suspend(() => Effect.fail(new LookUnavailable())),
+    appearanceSet: () => Effect.fail(new LookUnavailable()),
     installFailures: Effect.succeed([]),
     // A host with no Matter about it builds with the kit it was given.
     kit: Effect.succeed<KitNow>({ kit: { status: "ready" } }),

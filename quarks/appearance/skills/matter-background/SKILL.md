@@ -9,7 +9,7 @@ A background is a component a quark's UI draws, behind every window.
 - `quark.json` names it: `"backgrounds": [{ "name": "drift", "title": "Drift" }]`.
 - `ui/index.tsx` draws it: `export default defineUi({ backgrounds: { drift: Drift } })`, with `defineUi` from `@matter/sdk/window` and a component for each name `quark.json` gives.
 - It needs no backend and no window. Start from Matter's own, `examples/appearance` in Matter's workshop (`matter_quark_guide` gives its path): copy it to a folder of your own, change `id`, `title` and `description` in `quark.json`, delete its `themes/`, `skills/` and `test/readable.test.ts`, then replace its backgrounds, art, tests and README with yours.
-- Install it with `matter_quark_install_folder({folder})`. Ask the person to pick it in Settings → Appearance → Background.
+- Install it with `matter_quark_install_folder({folder})`, then apply it with `matter_appearance` (`background: { quark, name }`): the person gets Undo.
 - Look at it with `matter_screenshot` (no `id`: all of Matter).
 
 `Drift` gets `BackgroundProps`: `palette` (the theme's colours), `viewport` (the stage in CSS px), `titleRow` (`{ left, right }`, the top row free of the window's buttons), `compact` (Matter's page is one window under one row, as on a phone), `still` (reduced motion) and `clock` (Matter's clock, `{ ms, now(), subscribe(step => …) }`, 8 steps a second, none while hidden or covered). Phones draw it too.

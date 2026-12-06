@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import type { Answers } from "../door/dispatch.ts";
 import { Onboarding } from "../home/onboarding.ts";
+import { Permissions } from "../home/permissions.ts";
 import { Person } from "../home/person.ts";
 import { AgentPreferences, ViewPreferences } from "../home/preferences.ts";
 import { downloadPage, MATTER_SITE } from "../updates/site.ts";
@@ -13,10 +14,11 @@ import { Looks } from "./themes.ts";
 
 /** What a settings read reaches: synchronous, so the first frame is already right. */
 type Read = Answers<Settings>["read"];
-type Settings = Looks | Onboarding | ViewPreferences | AgentPreferences | Person;
+type Settings = Looks | Onboarding | ViewPreferences | AgentPreferences | Person | Permissions;
 
 /**
- * Settings as Matter's window reads and changes them: how Matter looks, the
+ * Settings as Matter's window reads and changes them: how Matter looks and
+ * whether agents may change it, the
  * first open's beats, the preferences' two halves (the view's and the
  * computer's agents'), each saved and reset on its own, who the person is,
  * quarks' notifications, and Matter's own update.
@@ -33,6 +35,9 @@ export function registerSettingsIpc(
     Looks.use((looks) => looks.painted),
   );
   answer("matter.appearance.save", (chosen) => Looks.use((looks) => looks.save(chosen)));
+  answer("matter.appearance.setChangeLook", (allowed) =>
+    Permissions.use((switches) => switches.setChangeLook(allowed)),
+  );
   // Synchronous so the first frame is already the right beat of the first open.
   read(
     "matter.onboarding.snapshot",

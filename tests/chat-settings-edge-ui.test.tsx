@@ -22,6 +22,7 @@ test("Chat has a Wrap code switch that saves a sparse preference", async () => {
       appearance: DEFAULT_APPEARANCE,
       dictationKey: "either",
       seeWindows: true,
+      changeLook: true,
     });
     return (
       <SettingsStateContext.Provider
@@ -67,6 +68,7 @@ test("Tool activity reads as Zen for someone who said they don't write code, and
       appearance: DEFAULT_APPEARANCE,
       dictationKey: "either",
       seeWindows: true,
+      changeLook: true,
     });
     return (
       <SettingsStateContext.Provider

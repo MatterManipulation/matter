@@ -11,6 +11,7 @@ import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { PICKER_PAGE } from "../src/renderer/gluon-host.tsx";
 import { started } from "../src/renderer/window-area.ts";
+import type { Appearance } from "../src/sdk/appearance.ts";
 import type { BackgroundRef } from "../src/sdk/backgrounds.ts";
 import type { MatterState, QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
 import type { DesktopBridge, QuarkChange } from "../src/sdk/desktop.ts";
@@ -1422,6 +1423,45 @@ describe("generic Matter shell", () => {
       // Turned light, the dark theme it leaves is kept for turning back.
       otherTheme: "tokyo-night",
       density: "compact",
+    });
+  });
+
+  it("says each look an agent chose, whose Undo saves the look from before that change", async () => {
+    let told: ((before: Appearance) => void) | undefined;
+    const desktop = bridge(
+      { quarks: [], hostStatus: "ready" },
+      {
+        appearance: {
+          onAgentChange: (listener) => {
+            told = listener;
+            return () => {};
+          },
+        },
+      },
+    );
+    const save = vi.spyOn(desktop.appearance, "save");
+    await render(<MatterApp bridge={desktop} />);
+    const start = appearanceSnapshot().appearance;
+    const lighter = { ...start, theme: "catppuccin-latte", otherTheme: "tokyo-night" };
+    // Two quick changes: each says so, with its own Undo.
+    await act(async () => {
+      told?.(start);
+      told?.(lighter);
+      await new Promise((turn) => setTimeout(turn, 0));
+    });
+    const undos = () =>
+      [...document.querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button")].filter(
+        (each) => each.textContent === "Undo",
+      );
+    expect(document.body.textContent).toContain("Look changed");
+    expect(undos()).toHaveLength(2);
+    // The newest goes back one; the oldest, to the look before both.
+    await click(undos()[0] ?? null);
+    expect(save).toHaveBeenLastCalledWith(lighter);
+    await click(undos().at(-1) ?? null);
+    expect(save).toHaveBeenLastCalledWith(start);
+    await act(async () => {
+      toast.dismiss();
     });
   });
 

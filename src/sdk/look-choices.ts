@@ -1,4 +1,4 @@
-import { type Appearance, resolveTheme, type Themes } from "../sdk/appearance.ts";
+import { type Appearance, resolveTheme, type Themes } from "./appearance.ts";
 
 /** `appearance` with theme `id` chosen: one of the other mode keeps the
  * theme it leaves as that mode's (`otherTheme`), so turning back finds it. */

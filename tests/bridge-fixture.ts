@@ -225,6 +225,8 @@ export function desktopBridge({
     appearance: {
       snapshot: look,
       onChange: looks.onChange,
+      onAgentChange: nothing,
+      setChangeLook: async () => {},
       ...appearance,
       save: async (next) => {
         await appearance?.save?.(next);

@@ -38,7 +38,7 @@ While one is on, a key shows under each message box. It opens the same switches 
 
 | Section | Holds |
 | --- | --- |
-| **Matter** | **Let agents see Matter's windows**. |
+| **Matter** | **Let agents see Matter's windows** and **Change Matter's look**. |
 | **MCP apps allowed without asking** | The servers you chose **Always allow …'s app** for. **Ask each time** takes that back. |
 | Each quark | Its actions, each starting off. They go off again when an agent replaces the quark with one from somewhere else. |
 
@@ -46,7 +46,11 @@ An action that needs the quark set up says what's missing, with a link to set it
 
 ### Let agents see Matter's windows
 
-The one allowed action that starts on. With it on, agents can take pictures of what's on screen, Settings included, and the window flashes each time. Agents can open and close quarks' windows either way.
+It starts on. With it on, agents can take pictures of what's on screen, Settings included, and the window flashes each time. Agents can open and close quarks' windows either way.
+
+### Change Matter's look
+
+It starts on too. With it on, agents can change the background, theme, dark or light and glass, choosing only what **Settings → Appearance** offers. Each change shows at once, and Matter says **Look changed** with **Undo**, which puts back how it looked before that change. Off, an agent's change is refused, and it tells you where to turn it on.
 
 ## Who can answer
 
