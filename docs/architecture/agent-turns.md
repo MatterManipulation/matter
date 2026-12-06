@@ -21,7 +21,7 @@ stateDiagram-v2
     interrupted --> [*]
 ```
 
-A turn is cut off when Matter quits, its quark stops, or the engine begins another turn. A turn stopped before the engine started it writes no turn record: the person's message comes back to the box, another sender's is dropped. If the connection ends before the engine said whether it took the message, the message reads as unknown instead.
+A turn is cut off when Matter quits, its quark stops, or the engine begins another turn. A turn stopped before the engine started it writes no turn record: the person's message comes back to the box and another sender's is dropped, even when Stop ends an unresponsive engine after 5 s. If the connection ends without a Stop before the engine said whether it took the message, the message reads as unknown instead.
 
 ## Rules
 
