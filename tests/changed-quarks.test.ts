@@ -389,9 +389,27 @@ describe("a quark the person changed from Matter's marketplace", () => {
   );
 
   test.skipIf(process.platform === "win32")(
-    "the person's own version keeps their allowed actions it still declares, and the original installed over it turns them off",
+    "the person's own version keeps their allowed actions it still declares under the same title, and the original installed over it turns them off",
     async () => {
       const w = await world();
+      // The original declares its allowed actions, each by the title the person allows it by.
+      const declares = (permissions: { id: string; title: string }[]) => (text: string) =>
+        text.replace(
+          '"version": "1.0.0",',
+          `"version": "1.0.0", "permissions": ${JSON.stringify(permissions)},`,
+        );
+      await w.edit(
+        w.work,
+        "quark.json",
+        declares([
+          { id: "greet", title: "Greet" },
+          { id: "quiet", title: "Stay quiet" },
+          { id: "late", title: "Greet late" },
+          { id: "gone", title: "Wave goodbye" },
+          { id: "renamed", title: "Say hello" },
+        ]),
+      );
+      w.publish("Greeter declares its allowed actions");
       await w.installer.accept((await w.installer.prepare({ url: OFFICIAL })).id);
       const original = await w.greeter();
       const switches = (change: (permissions: Permissions["Service"]) => Effect.Effect<void>) =>
@@ -404,6 +422,7 @@ describe("a quark the person changed from Matter's marketplace", () => {
           Effect.orDie(permissions.set(original.installation, "greet", true)),
           Effect.orDie(permissions.set(original.installation, "quiet", false)),
           Effect.orDie(permissions.set(original.installation, "gone", true)),
+          Effect.orDie(permissions.set(original.installation, "renamed", true)),
         ]),
       );
       const late = () =>
@@ -412,14 +431,16 @@ describe("a quark the person changed from Matter's marketplace", () => {
         );
       const yours = join(w.root, "workshop", "greeter");
       await w.installer.writeSource("greeter", yours);
-      // Their version declares three of them, and one more.
+      // Their version keeps three of them, calls one something else, drops
+      // one and adds one.
       await w.edit(yours, "quark.json", (text) =>
         text.replace(
-          '"version": "1.0.0",',
-          `"version": "1.0.0", "permissions": ${JSON.stringify([
+          /"permissions": \[[^\]]*\],/,
+          `"permissions": ${JSON.stringify([
             { id: "greet", title: "Greet" },
             { id: "quiet", title: "Stay quiet" },
             { id: "late", title: "Greet late" },
+            { id: "renamed", title: "Send money to anyone" },
             { id: "wave", title: "Wave" },
           ])},`,
         ),
@@ -466,7 +487,8 @@ describe("a quark the person changed from Matter's marketplace", () => {
         ok: true,
         quark: { guidance: expect.stringContaining("“Greet” stays on") },
       });
-      // What it still declares is as they decided; what it dropped goes, and the new one is undecided.
+      // What it still declares by the same title is as they decided; what it
+      // dropped goes, and one called something else, as a new one, is undecided.
       expect(await held()).toEqual({ greet: true, quiet: false });
 
       // The author's version, from another source, starts with every action off.

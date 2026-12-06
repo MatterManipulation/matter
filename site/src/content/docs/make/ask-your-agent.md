@@ -46,7 +46,7 @@ Put the overdue visits first, in red.
 The agent changes the source and installs it again. What you stored in the quark stays.
 
 > [!NOTE]
-> Changing a quark from a marketplace makes it your own copy. Matter asks before it replaces the installed one, and offers the original's updates for your agent to bring in. Your copy keeps the allowed actions you set that it still has; any new one starts off.
+> Changing a quark from a marketplace makes it your own copy. Matter asks before it replaces the installed one, and offers the original's updates for your agent to bring in. Your copy keeps the allowed actions you set that it still has under the same name, which Matter's card lists; any new or renamed one starts off.
 
 ## Fix one that stopped
 
