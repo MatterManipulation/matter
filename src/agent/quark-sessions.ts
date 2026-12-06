@@ -120,7 +120,6 @@ export type QuarkSession = Pick<
   | "uncarried"
   | "underCall"
   | "turnNow"
-  | "withhold"
   | "scheduled"
   | "note"
   | "limitOf"

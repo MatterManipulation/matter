@@ -422,7 +422,6 @@ export interface SupervisorOptions extends TestPorts {
   sources?: TestMain["sources"];
   outsideTold?: TestMain["outsideTold"];
   underCalls?: TestMain["underCalls"];
-  withheld?: TestMain["withheld"];
   turnNow?: TestMain["turnNow"];
   /** Hears each outside session that ends, by its public ID. */
   outsideEnded?: (session: string) => void;

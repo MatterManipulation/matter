@@ -596,12 +596,6 @@ export default defineQuark({
       }),
     };
     const readAgent = Effect.fn(function* () {
-      for (const { image, audience } of options.mcp?.pictures ?? [])
-        yield* Call.attach({
-          image: Buffer.from(image, "base64"),
-          mimeType: "image/png",
-          ...(audience ? { audience } : {}),
-        });
       return options.mcp ? (options.mcp.result as JsonValue) : yield* getState();
     });
     const agent = {

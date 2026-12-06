@@ -23,13 +23,7 @@ export interface FixtureOptions {
    * the quark is still stopping. */
   cleanupWaitsFor?: string;
   operationDefinitions?: import("@modelcontextprotocol/sdk/types.js").Tool[];
-  mcp?: {
-    effect: "read" | "write";
-    result: unknown;
-    annotations: Record<string, unknown>;
-    /** PNGs its agents' reads attach after the result, in base64. */
-    pictures?: { image: string; audience?: "agent" }[];
-  };
+  mcp?: { effect: "read" | "write"; result: unknown; annotations: Record<string, unknown> };
   dependency?: {
     quark: string;
     service: string;

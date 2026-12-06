@@ -15,7 +15,7 @@ import type { HelperElsewhere } from "../sdk/agent-entries.ts";
 import type { Attachment } from "../sdk/attachments.ts";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import { failureAccount, type Problem } from "../sdk/errors.ts";
-import { TOOL_IMAGES_PER_CALL, type ToolImage } from "../sdk/images.ts";
+import type { ToolImage } from "../sdk/images.ts";
 import { MATTER_SERVER } from "../sdk/matter-names.ts";
 import { catchUp } from "./catch-up.ts";
 import { boundCommands } from "./commands.ts";
@@ -122,11 +122,8 @@ export interface SessionDeps {
     files: boolean,
   ): Effect.Effect<InputPart[], StoredFailure>;
   /** Keeps copies of the pictures a call reported with the conversation
-   * (`tool-images.ts`), but those `withheld`: the records of those it kept. */
-  keepImages(
-    images: readonly ReportedImage[],
-    withheld: ReadonlySet<string>,
-  ): Effect.Effect<ToolImage[]>;
+   * (`tool-images.ts`): the records of those it kept. */
+  keepImages(images: readonly ReportedImage[]): Effect.Effect<ToolImage[]>;
   cwd: string;
   /** The view changed. */
   changed(): void;
@@ -276,9 +273,6 @@ export interface EngineSession
   readonly view: Effect.Effect<SessionView>;
   /** The turn running now, by Matter's ID for it; `null` between turns. */
   turnNow(): Effect.Effect<string | null>;
-  /** Pictures a call answered for its agent alone, by `ToolImage.id`: the
-   * session keeps no copy of them when its engine reports them. */
-  withhold(pictures: readonly string[]): Effect.Effect<void>;
   /** The whole conversation, as written. */
   transcript(): Effect.Effect<Entry[]>;
   load(): Effect.Effect<void, SessionError>;
@@ -305,9 +299,6 @@ export interface EngineSession
    * answer: none for a conversation that starts none. */
   subagent(call: SubagentCall): Effect.Effect<SubagentResult>;
 }
-
-/** The most pictures a session remembers withholding: four calls' worth. */
-const WITHHELD_KEPT = 4 * TOOL_IMAGES_PER_CALL;
 
 export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
   deps: SessionDeps,
@@ -336,9 +327,6 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
   // compaction, connection, apps. What a part calls on one built after it
   // comes through `above`, filled once as the last of those is built.
   const above = yield* Deferred.make<Above>();
-  /** The last pictures withheld from the conversation (`withhold`): enough
-   * for a few calls' worth, each reported right after main names it. */
-  const withheld = yield* Ref.make<readonly string[]>([]);
   const up = <A, E>(use: (parts: Above) => Effect.Effect<A, E>) =>
     Deferred.await(above).pipe(Effect.flatMap(use));
   const drain = () => up((parts) => parts.drain());
@@ -425,8 +413,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
       place: records.place,
       moved: shared.turned,
       // It leaves out what it can't keep, saying so in the log: it never fails.
-      keepImages: (images) =>
-        Effect.flatMap(Ref.get(withheld), (pictures) => deps.keepImages(images, new Set(pictures))),
+      keepImages: deps.keepImages,
       log: deps.log,
       // Its recovery holds what waits until it decides, in this lane task,
       // before any drain can take it; with no recovery, nothing is held.
@@ -922,8 +909,6 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     answerQuestion: asks.answerQuestion,
     underCall: apps.underCall,
     turnNow: () => Effect.map(turns.turn, (turn) => turn ?? null),
-    withhold: (pictures) =>
-      Ref.update(withheld, (now) => [...now, ...pictures].slice(-WITHHELD_KEPT)),
     appDocument: apps.appDocument,
     appCall: apps.appCall,
     appClosed: apps.appClosed,

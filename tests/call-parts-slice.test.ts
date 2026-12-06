@@ -5,7 +5,7 @@ import { runQuark } from "../src/testing/index.ts";
 import { Greeter } from "./fixtures/greeter/src/service.ts";
 
 it.live(
-  "an agent reads the value then attachments in order; direct calls read only the value",
+  "an agent reads the value then attachments in order, a tool's pictures for the agent unchanged; direct calls read only the value",
   () =>
     Effect.gen(function* () {
       const quark = yield* runQuark({ folder: "tests/fixtures/greeter" });
@@ -14,12 +14,6 @@ it.live(
         { type: "text", text: "value" },
         { type: "text", text: "caption" },
         { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" },
-        {
-          type: "image",
-          data: "iVBORw0KGgoB",
-          mimeType: "image/png",
-          annotations: { audience: ["assistant"] },
-        },
       ]);
       expect(yield* quark.agent.call(Greeter.screenshot)).toBe("value");
       expect(yield* quark.call(Greeter.screenshot)).toBe("value");

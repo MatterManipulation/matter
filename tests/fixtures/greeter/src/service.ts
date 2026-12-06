@@ -11,7 +11,13 @@ export const Greeter = defineService("greeter", {
   }),
   screenshot: {
     output: Schema.String,
-    tool: { title: "Screenshot", description: "Returns an image.", read: true },
+    // Its picture is for the agent: the model gets it unchanged all the same.
+    tool: {
+      title: "Screenshot",
+      description: "Returns an image.",
+      read: true,
+      picturesFor: "agent",
+    },
   },
   unknownGluon: {
     tool: { title: "Unknown", description: "Attaches an invalid gluon.", read: true },

@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import {
@@ -1616,65 +1615,6 @@ it.live(
       expect(shown.slice(4).map(({ to }) => to)).toEqual(
         shown.slice(4).map(() => ({ kind: "quark", ...builder, record: "life-1" })),
       );
-    }),
-);
-
-it.live(
-  "a call's pictures for its agent alone reach the agent marked for the model, and its conversation hears them withheld before the answer",
-  () =>
-    Effect.promise(async () => {
-      const person = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).toString("base64");
-      const agentOnly = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1]).toString("base64");
-      const { home, installed } = await fixture(await root(), {
-        mcp: {
-          effect: "read",
-          result: "Looked",
-          annotations: {},
-          pictures: [{ image: person }, { image: agentOnly, audience: "agent" }],
-        },
-      });
-      const events: string[] = [];
-      const withheld: { to: unknown; pictures: readonly string[] }[] = [];
-      const { supervisor, rpc } = await matter(installed, home, {
-        underCalls: () => {},
-        withheld: (to, pictures) => {
-          events.push("withheld");
-          withheld.push({ to, pictures });
-        },
-      });
-      const { url, agentToken } = await supervisor.mcpEndpoint();
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${agentToken}`,
-          "content-type": "application/json",
-          accept: "application/json, text/event-stream",
-        },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "tools/call",
-          params: { name: "matter_fixture_get", arguments: {} },
-        }),
-      });
-      events.push("answered");
-      const { content } = (await response.json()).result;
-      // The model gets both pictures, unchanged; the agent's is marked as MCP marks one for it.
-      expect(content.slice(1)).toEqual([
-        { type: "image", data: person, mimeType: "image/png" },
-        {
-          type: "image",
-          data: agentOnly,
-          mimeType: "image/png",
-          annotations: { audience: ["assistant"] },
-        },
-      ]);
-      const sha = createHash("sha256").update(Buffer.from(agentOnly, "base64")).digest("hex");
-      expect(withheld).toEqual([{ to: { kind: "matter" }, pictures: [sha] }]);
-      expect(events).toEqual(["withheld", "answered"]);
-      // An agent outside Matter has no conversation here to withhold them from.
-      await rpc("tools/call", { name: "matter_fixture_get", arguments: {} });
-      expect(withheld).toHaveLength(1);
     }),
 );
 

@@ -55,6 +55,10 @@ export type ToolSpec = (ReadTool | WriteTool) & {
   /** Only agents this quark opened (and their helpers) see and may call this
    * tool. Every other caller does not see it and gets `UNKNOWN_OPERATION`. */
   readonly ownAgents?: true;
+  /** The pictures its calls attach (`Call.attach`) are for the agent, which
+   * checks its own work by them (a `look` tool's): the model gets them, and
+   * the person's conversation draws none of them under the call. */
+  readonly picturesFor?: "agent";
 };
 
 /** A method: what it takes, answers and fails with, and who may run it. */

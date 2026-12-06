@@ -346,7 +346,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       engine,
       transcript: of.journal,
       attach: keptAttachments(home),
-      keepImages: (images, withheld) => keepToolImages(of.files.folder, images, said, withheld),
+      keepImages: (images) => keepToolImages(of.files.folder, images, said),
       changeSession: (change) => inHome(changeSession(path, change)),
       installed: () => engineOf(engine).installed,
       // A read-only agent saved its mode when made, so it stays read-only.

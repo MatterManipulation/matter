@@ -453,17 +453,12 @@ export class MainRequests extends Context.Service<
     ) => Effect.Effect<SubagentResult, PortFailure>;
     /** What a quark tool's call shows, for the conversation that called:
      * which of its turns runs as the call starts (`null` when none, or when
-     * it can't say), each showing under the call, and the pictures of its
-     * answer that are the agent's alone (`agentOnlyPictures`), which that
-     * conversation keeps no copy of. None where no conversation shows it. */
+     * it can't say), and each showing under the call. None where no
+     * conversation shows it. */
     readonly underCall:
       | {
           readonly turnNow: (to: ConversationAddress) => Effect.Effect<string | null>;
           readonly show: (to: ConversationAddress, shown: UnderCall) => Effect.Effect<void>;
-          readonly withhold: (
-            to: ConversationAddress,
-            pictures: readonly string[],
-          ) => Effect.Effect<void>;
         }
       | undefined;
     /** What outside agents are told after Matter's instructions, such as who

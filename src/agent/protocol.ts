@@ -363,9 +363,6 @@ export type ConversationItem =
    * so what the call shows later is that turn's (`UnderCall.turn`).
    * Answered with a `TurnNow`. */
   | { kind: "turn-now" }
-  /** Pictures a call of its agent's answered for the agent alone, by their
-   * bytes' SHA-256 (`ToolImage.id`): the conversation keeps no copy of them. */
-  | { kind: "withhold"; pictures: string[] }
   /** A page its agent showed (`matter_html_render`). */
   | { kind: "page"; page: PageDraft }
   /** A schedule's run, for its queue as the person's message. */

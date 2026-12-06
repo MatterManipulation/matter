@@ -566,11 +566,7 @@ const program = Effect.gen(function* () {
         for (const part of attached)
           parts.push(
             "image" in part
-              ? {
-                  image: Buffer.from(part.image).toString("base64"),
-                  mimeType: part.mimeType,
-                  ...(part.audience === "agent" ? { audience: "agent" as const } : {}),
-                }
+              ? { image: Buffer.from(part.image).toString("base64"), mimeType: part.mimeType }
               : part,
           );
       }),

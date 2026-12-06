@@ -155,7 +155,7 @@ Matter never sends `unknown` again by itself. `returning` waits until a message 
 | `transcript.jsonl` | `src/home/transcript.ts` |
 | `engine.json` | `src/home/conversation-files.ts` |
 | `session.<engine>.json`: origin, choices, mode, `beforePlan`, `seen`, `told`, advertised options | `src/home/agent-sessions.ts` |
-| `images/<sha256>.<ext>`: each picture a call reported, but those its quark's answer marked for the agent alone (`withhold`) | `src/home/tool-images.ts` |
+| `images/<sha256>.<ext>` | `src/home/tool-images.ts` |
 | `agent.json` | `src/home/quark-agents.ts` |
 | `helpers/<id>/`: a helper's own conversation's files, and `helper.json`, its row in this one, its words, the access asked for and the copy it works in | `src/home/helpers.ts` |
 

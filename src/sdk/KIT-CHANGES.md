@@ -10,7 +10,7 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 
 The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.05.17:
 
-- An image `Call.attach` takes may say `audience: "agent"`, for a picture the agent checks its own work by: the model gets it as before, and the person's conversation keeps and draws none of it.
+- A method's `tool` may say `picturesFor: "agent"`, for a tool whose pictures the agent checks its own work by: the model gets the pictures its calls attach as before, and the person's conversation draws none of them.
 - A gluon kind's `describe` may answer `newer`, the ID of the item of its kind that supersedes it (a newer version or round): the panel beside a conversation showing the item goes to that one by itself.
 
 Since 2026.12.04.15:

@@ -6,7 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
-- A picture a quark's tool attaches with `audience: "agent"`, one its agent checks its own work by, reaches the model as before and no longer shows large in the conversation, which keeps no copy of it (kit 2026.12.06.08).
+- A quark's tool may say its pictures are for the agent (`picturesFor: "agent"`), as a tool the agent checks its own work by: they reach the model as before and no longer show large in the conversation (kit 2026.12.06.08).
 - An item open beside a conversation goes to the newer one its quark says supersedes it, a newer version or round, by itself and again for the one after: a gluon's `describe` may answer `newer` (kit 2026.12.06.08).
 - Matter reads a quark's files and Claude's SDK, unpacks its update and packs a release with tar 8.1.3, which fixes nineteen advisories against tar 7; tar 7 is left only in packaging's electron-builder and node-gyp and in the npm Matter ships.
 - Open on a call's card or a held item brings the quark's window you were in last to that item, rather than opening a second window beside it. After an approval, the newest task's card shows open, with its items' previews; an older card in a conversation shows its preview at a press on its chevron. On a narrow page the window's title pill ends with a chevron that says it opens the window's actions, and no longer has a hairline after it. In a light theme a tiled window keeps at least 80% of its colour under thin glass, so its title and words read over a dark background. With Solid glass a window no longer pays for a backdrop filter, which cost about a core per maximized window under software drawing. The kit has a `redo` glyph, Undo's pair.

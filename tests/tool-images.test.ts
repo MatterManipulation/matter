@@ -68,7 +68,7 @@ test("a call keeps no picture past the cap, none past the count, and none from a
   ).toEqual([]);
   expect(
     await Effect.runPromise(
-      keepToolImages(folder, [{ path: "\\\\server\\share\\a.png" }], log, new Set(), "win32"),
+      keepToolImages(folder, [{ path: "\\\\server\\share\\a.png" }], log, "win32"),
     ),
   ).toEqual([]);
   const many = Array.from({ length: TOOL_IMAGES_PER_CALL + 2 }, (_, index) => ({
