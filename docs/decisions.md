@@ -2840,7 +2840,7 @@ A built package records `runtime`: `PACKAGE_EPOCH` (`src/installer/package-runti
 
 ### The first open ends on a quark of the person's own
 
-The first open asks the person's name and forms the word, gets a working agent, lets Matter know who the person is, and ends with the agent offering a first quark, or asking what the person does when it doesn't know.
+The first open asks the person's name and ends on it, gets a working agent, lets Matter know who the person is, and ends with the agent offering a first quark, or asking what the person does when it doesn't know.
 
 **Why:** the first open should show why Matter exists by leaving the person with a working quark of their own.
 

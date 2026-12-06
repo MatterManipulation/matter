@@ -107,7 +107,7 @@ async function playIntro(palette: ThemePalette, at: number | null) {
       if (typed !== null) intro.typed(typed);
       if (at !== null) {
         intro.typed(name);
-        intro.named();
+        intro.named(name);
         intro.hold(at);
       }
     }

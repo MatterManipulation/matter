@@ -12,7 +12,7 @@ import {
 } from "../../particles/grains.ts";
 import { balanced, inkOf, lettersOf, widthOf } from "../../particles/ink.ts";
 import { type GrainFrame, type Lin, Renderer } from "./renderer.ts";
-import { ASK, BEATS, clamp, easeInOutSine, LINE, TITLE } from "./timeline.ts";
+import { ASK, BEATS, clamp, easeInOutSine, endFor, TITLE } from "./timeline.ts";
 
 /** The time of the frame being drawn, the display's own, which moves on evenly from one frame to
  * the next as the time a frame's work happens to start doesn't; between frames, the time now. */
@@ -82,6 +82,8 @@ export class IntroDirector {
   /** When the word first showed, and when the person gave their name: before then, it asks. */
   shown: number | null = null;
   started: number | null = null;
+  /** The name the person gave, which the intro ends on; empty, it ends on "Matter". */
+  name = "";
   renderer?: Renderer;
   width = window.innerWidth;
   height = window.innerHeight;
@@ -195,23 +197,28 @@ export class IntroDirector {
     return this.shown === null ? 0 : now() - this.shown;
   }
 
-  /** The person's name so far: the word reshapes into it as they type; nothing gives "Matter" back,
-   * and what they take back blows apart, its dust there for the next letter. */
+  /** The person's name so far, or at the end anything: the word reshapes into it as they type;
+   * nothing gives back the word it stands in for, and what they take back blows apart, its dust
+   * there for the next letter. */
   typed(text: string) {
-    const word = text.trim().normalize("NFC") || TITLE;
+    const blank = this.started === null ? TITLE : endFor(this.name).word;
+    const word = text.trim().normalize("NFC") || blank;
     if (word === this.wordText) return;
     const shrank =
-      lettersOf(word).length < lettersOf(this.wordText).length && this.wordText !== TITLE;
+      lettersOf(word).length < lettersOf(this.wordText).length && this.wordText !== blank;
     this.writeWord(word, shrank, 0, true);
   }
 
-  /** The person said who they are, or didn't: what they wrote and what was asked go back to dust,
-   * which gathers into the word and the line under it (`cue`). */
-  named() {
+  /** The person said who they are (`name`), or didn't: what was asked goes back to dust, which
+   * gathers into the line under the word (`cue`). Their name stays as they wrote it; with none, the
+   * word goes back to dust too and gathers into "Matter" again. */
+  named(name: string) {
     if (this.started !== null) return;
     this.started = now();
-    for (const owner of this.letterOwners) this.grains.loosen(this.grains.of(owner), DUST);
+    this.name = name.trim().normalize("NFC");
     this.grains.loosen(this.grains.of(OWN_LINE), DUST);
+    if (this.name && this.wordText === this.name) return;
+    for (const owner of this.letterOwners) this.grains.loosen(this.grains.of(owner), DUST);
     this.letterOwners = [];
     this.wordText = "";
   }
@@ -230,10 +237,10 @@ export class IntroDirector {
     this.lettingGo = now();
   }
 
-  /** The way on at the end: what the person wrote there settles back into "Matter". */
+  /** The way on at the end: what the person wrote there settles back into the end's word. */
   letGo() {
     this.lettingGo = now();
-    this.writeWord(TITLE, false, 0);
+    this.writeWord(endFor(this.name).word, false, 0);
   }
 
   /** The cards have come: the particles, thrown out by the landing of the one at `card`, lie
@@ -412,15 +419,16 @@ export class IntroDirector {
   }
 
   /** The beats the particles act on, which `t`, seconds from the name, has reached: the dust
-   * gathers into the word, then into the line under it. */
+   * gathers into the word, if it went, then into the line under it, at once under a name. */
   private cue(t: number) {
+    const end = endFor(this.name);
     if (!this.wordBack && t >= BEATS.word) {
       this.wordBack = true;
-      this.writeWord(TITLE, false, 0);
+      if (this.wordText !== end.word) this.writeWord(end.word, false, 0);
     }
-    if (!this.underBack && t >= BEATS.under) {
+    if (!this.underBack && t >= (this.name ? BEATS.word : BEATS.under)) {
       this.underBack = true;
-      this.writeLine(LINE, this.lineY(), 0);
+      this.writeLine(end.line, this.lineY(), 0);
     }
   }
 

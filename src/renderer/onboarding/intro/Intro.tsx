@@ -10,7 +10,7 @@ import { onboardingAtom } from "../../shell/onboarding.ts";
 import { personAtom } from "../../shell/person.ts";
 import { firstOpenTrial } from "../first-open-trial.ts";
 import { CONTEXT_FRAMES, DARK, IntroDirector } from "./director.ts";
-import { ASK, BEATS, LINE, spokenAt, TITLE, TITLE_FORMS } from "./timeline.ts";
+import { ASK, BEATS, endFor, spokenAt, TITLE, TITLE_FORMS } from "./timeline.ts";
 
 /** Whether this window can play the intro: motion isn't reduced, and it
  * knows WebGL2. Otherwise the first open shows it still (IntroStill). Its GPU
@@ -49,9 +49,9 @@ type Stage = "asking" | "gathering" | "ending";
 
 /**
  * The first open, as particles. The word "Matter" gathers and asks what to call the person; what
- * they type reshapes it into their name. Once they say it, or don't, their name and the question go
- * back to dust, which gathers into "Matter" and "Yours to shape" under it, while the galaxy shows at
- * rest in the title bar; the words wait, and take whatever they type. The particles stay, lying
+ * they type reshapes it into their name. Once they say it, the question goes back to dust, which
+ * gathers into "Matter is yours to shape" under their name (without one, the word goes too and
+ * gathers into "Matter" and "Yours to shape"), while the galaxy shows at rest in the title bar; the words wait, and take whatever they type. The particles stay, lying
  * across the window under each card, until the first open ends.
  *
  * It says when the galaxy in the title bar should show (`onShowMark`), when the first card drops
@@ -96,7 +96,7 @@ export function Intro({
   const firstPalette = useRef(palette);
   const firstName = useRef(name ?? "");
   const director = useRef<IntroDirector | null>(null);
-  const nameGiven = useRef<() => void>(() => {});
+  const nameGiven = useRef<(given: string) => void>(() => {});
   const skipNow = useRef<() => void>(() => {});
   const goOn = useRef<() => void>(() => {});
 
@@ -142,7 +142,7 @@ export function Intro({
       const { dim: dark, darkening } = intro.draw(stamp === undefined ? undefined : stamp / 1000);
       holder.toggleAttribute("data-darkening", darkening);
       if (dim.current) dim.current.style.opacity = String(dark);
-      const words = spokenAt(t);
+      const words = spokenAt(t, intro.name);
       if (spoken.current && spoken.current.textContent !== words)
         spoken.current.textContent = words;
       // its last frame drawn empty, it ends
@@ -198,8 +198,8 @@ export function Intro({
     const resize = () => {
       laidOut = false;
     };
-    nameGiven.current = () => {
-      intro.named();
+    nameGiven.current = (given) => {
+      intro.named(given);
       say("mark", tellShowMark);
     };
     skipNow.current = () => {
@@ -292,7 +292,7 @@ export function Intro({
       <div className="intro-title" data-hidden={finishing ? "" : undefined}>
         <h1 ref={word}>{TITLE}</h1>
         <p ref={line} className="intro-line">
-          {now === "asking" ? ASK : LINE}
+          {now === "asking" ? ASK : endFor(said.trim()).line}
         </p>
         <div className="intro-way">
           {formed && now !== "ending" && (
@@ -304,7 +304,7 @@ export function Intro({
                 if (!asking) return;
                 const given = said.trim();
                 if (given) onName(given);
-                nameGiven.current();
+                nameGiven.current(given);
                 setNow("gathering");
               }}
             >

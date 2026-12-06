@@ -172,4 +172,5 @@ test("a screen reader hears the word and the line under it once they gather, and
   expect(spokenAt(BEATS.word - 0.1)).toBe("");
   expect(spokenAt(BEATS.word)).toBe(`${TITLE}. ${LINE}.`);
   expect(spokenAt(BEATS.next + 10)).toBe("Matter. Yours to shape.");
+  expect(spokenAt(BEATS.word, "Alex")).toBe("Alex. Matter is yours to shape.");
 });

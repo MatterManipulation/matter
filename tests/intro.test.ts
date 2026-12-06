@@ -216,7 +216,7 @@ describe("the particles draw at 60 a second only before the name", () => {
     expect(intro.waiting()).toBe(false);
     intro.show("");
     expect(intro.waiting()).toBe(true);
-    intro.named();
+    intro.named("");
     expect(intro.waiting()).toBe(false);
     intro.skip();
     intro.toCards(new DOMRect(400, 200, 620, 400), {
@@ -260,7 +260,8 @@ function scatteredInk() {
 describe("from the name to the way on", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  test("what was written goes back to dust, which gathers into the word, then the line, every grain still lit", () => {
+  /** An intro asking, with "Ada" typed, and how to read what its grains write. */
+  function typedAda() {
     scatteredInk();
     let clock = 1000;
     vi.spyOn(performance, "now").mockImplementation(() => clock);
@@ -305,11 +306,16 @@ describe("from the name to the way on", () => {
     intro.show("");
     intro.typed("Ada");
     frames(4);
+    return { intro, frames, written, lit, word, line };
+  }
+
+  test("with no name, what was written goes back to dust, which gathers into the word, then the line, every grain still lit", () => {
+    const { intro, frames, written, lit, word, line } = typedAda();
     expect(written(word)).toBeGreaterThan(100);
     expect(written(line)).toBeGreaterThan(100);
     const dust = lit();
     expect(dust).toBe(9000);
-    intro.named();
+    intro.named("");
     frames(BEATS.word - 0.05);
     expect(written(word)).toBe(0);
     expect(written(line)).toBe(0);
@@ -317,6 +323,19 @@ describe("from the name to the way on", () => {
     expect(written(word)).toBeGreaterThan(100);
     expect(written(line)).toBe(0);
     frames(BEATS.next - BEATS.under + 1);
+    expect(written(word)).toBeGreaterThan(100);
+    expect(written(line)).toBeGreaterThan(100);
+    expect(lit()).toBe(dust);
+  });
+
+  test("with a name, the name stays where it is and only the question goes to dust, which gathers into the line under it", () => {
+    const { intro, frames, written, lit, word, line } = typedAda();
+    const dust = lit();
+    intro.named("Ada");
+    frames(BEATS.word - 0.05);
+    expect(written(word)).toBeGreaterThan(100);
+    expect(written(line)).toBe(0);
+    frames(BEATS.next - BEATS.word + 1);
     expect(written(word)).toBeGreaterThan(100);
     expect(written(line)).toBeGreaterThan(100);
     expect(lit()).toBe(dust);
@@ -420,7 +439,7 @@ describe("a lost graphics context", () => {
 
   test("lost after the name and given back: nothing of it shows meanwhile, and the intro goes on from its place", () => {
     const { intro, canvas, ways, frame, lose } = playing();
-    intro.named();
+    intro.named("");
     for (let i = 0; i < 120; i++) frame();
     const at = intro.elapsed();
     const kept = { lost: false };
