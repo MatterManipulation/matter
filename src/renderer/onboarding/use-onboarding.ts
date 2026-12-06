@@ -11,9 +11,9 @@ import { canPlayIntro } from "./intro/Intro.tsx";
 
 /**
  * The first open of the computer it is drawn for: where it is, saved as each beat ends, so quitting part-way
- * resumes at that card; whether the intro plays,
- * drawing the galaxy in the title bar meanwhile (where it can't, its still
- * card shows at the intro's step); whether its agent card is getting the
+ * resumes at that card; whether the intro plays (where it can't, its still
+ * card shows at the intro's step), and whether the galaxy in the title bar
+ * shows yet, which the intro shows once the person gives their name; whether its agent card is getting the
  * engine ready (the galaxy is then a black hole); and whether Matter has asked
  * its agent to greet the person after it.
  */

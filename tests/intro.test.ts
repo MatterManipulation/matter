@@ -2,13 +2,17 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { streamInks } from "../src/renderer/nucleus-streams.ts";
-import { CONTEXT_FRAMES, IntroDirector } from "../src/renderer/onboarding/intro/director.ts";
 import {
-  type Frame,
-  Layer,
+  CONTEXT_FRAMES,
+  type IntroBoxes,
+  IntroDirector,
+} from "../src/renderer/onboarding/intro/director.ts";
+import {
+  type GrainFrame,
   pixelRatio,
   Renderer,
 } from "../src/renderer/onboarding/intro/renderer.ts";
+import { BEATS } from "../src/renderer/onboarding/intro/timeline.ts";
 import { GRAIN_FLOATS } from "../src/renderer/particles/grains.ts";
 import { parsePalette } from "../src/sdk/appearance.ts";
 import { themeFile } from "./appearance-fixture.ts";
@@ -154,185 +158,65 @@ function recordingGl() {
   return { canvas, ways, clears, loops, grains: () => grains };
 }
 
-const layerOf = (count: number) => {
-  const layer = new Layer();
-  for (let i = 0; i < count; i++) layer.put(0, 0, 0, 10, [1, 1, 1], 1);
-  return layer;
-};
+/** A frame of particles, as the director gives the renderer one. */
+const grainFrame = (darkening: boolean): GrainFrame => ({
+  data: new Float32Array(GRAIN_FLOATS * 4),
+  time: 0,
+  ink: [1, 1, 1],
+  glint: [1, 1, 1],
+  darkening,
+  inkWas: [1, 1, 1],
+  glintWas: [1, 1, 1],
+  wave: 1,
+});
 
-/** Every frame the renderer can be asked for: each of its choices on and off. */
-function everyFrame(): Frame[] {
-  const choices = [
-    "touring",
-    "stars",
-    "soft",
-    "lensing",
-    "volume",
-    "shafts",
-    "dust",
-    "back",
-    "hole",
-    "front",
-    "top",
-    "grains",
-  ] as const;
-  return Array.from({ length: 2 ** choices.length }, (_, bits) => {
-    const on = (choice: (typeof choices)[number]) => (bits & (1 << choices.indexOf(choice))) !== 0;
-    return {
-      touring: on("touring"),
-      stars: on("stars"),
-      soft: on("soft"),
-      lensing: on("lensing"),
-      volume: on("volume"),
-      shafts: on("shafts") ? { x: 1, y: 1, radius: 1, strength: 1, color: [1, 1, 1] } : null,
-      dust: on("dust") ? 1 : 0,
-      layers: {
-        back: layerOf(on("back") ? 1 : 0),
-        hole: layerOf(on("hole") ? 1 : 0),
-        front: layerOf(on("front") ? 1 : 0),
-        top: layerOf(on("top") ? 1 : 0),
-      },
-      grains: on("grains")
-        ? {
-            data: new Float32Array(GRAIN_FLOATS * 4),
-            from: [0, 0],
-            to: [0, 0],
-            zoom: 1,
-            time: 0,
-            ink: [1, 1, 1],
-            glint: [1, 1, 1],
-            fade: 1,
-            darkening: false,
-            inkWas: [1, 1, 1],
-            glintWas: [1, 1, 1],
-            wave: 1,
-          }
-        : null,
-      scene: {},
-      post: { exposure: 1, bloom: 1, chroma: 0, ripples: [], shadow: [0, 0, 0], grain: 0, time: 0 },
-    };
-  });
-}
-
-/** Warms `renderer` to its end, answering the ways each call drew. */
-function warmed(renderer: Renderer, ways: string[]) {
-  const steps: string[][] = [];
-  for (let at = ways.length; renderer.warm(); at = ways.length) steps.push(ways.slice(at));
-  return steps;
-}
-
-describe("before the story, the intro draws each way it will draw once", () => {
-  test("every way any frame draws was met by the warm-up or the word's first frame, and none samples what it draws into", () => {
-    const { canvas, ways, loops } = recordingGl();
-    const renderer = new Renderer(canvas);
-    renderer.resize(1440, 891, 2);
-    const warm = new Set(warmed(renderer, ways).flat());
-    expect(loops).toEqual([]);
-    // the word's first frame: still dust, nothing else
-    const frames = everyFrame();
-    const word = frames.find(
-      (frame) =>
-        frame.grains &&
-        Object.values(frame).every((value) => value !== true) &&
-        !frame.shafts &&
-        !frame.dust &&
-        Object.values(frame.layers).every((layer) => !layer.count),
-    );
-    if (!word) throw new Error("no frame of the word alone");
-    ways.length = 0;
-    renderer.render(word);
-    for (const way of ways) warm.add(way);
-    ways.length = 0;
-    // twice over, so each frame follows one that left its textures bound
-    for (const frame of [...frames, ...frames]) renderer.render(frame);
-    const drawn = new Set(ways);
-    expect(drawn.size).toBeGreaterThan(20);
-    expect([...drawn].filter((way) => !warm.has(way))).toEqual([]);
-    expect(loops).toEqual([]);
-  });
-
-  test("a pass a frame, into each of its targets, and the canvas left blank", () => {
-    const { canvas, ways, clears } = recordingGl();
-    const renderer = new Renderer(canvas);
-    renderer.resize(1440, 891, 2);
-    const steps = warmed(renderer, ways);
-    // one program and one blending each: the bloom passes into each level, the noise each layer
-    const pass = (way: string) =>
-      way
-        .split(" ")
-        .filter((_, at) => at !== 1)
-        .join(" ");
-    for (const step of steps) expect(new Set(step.map(pass)).size).toBe(1);
-    expect(steps.length).toBeLessThan(20);
-    expect(clears).toEqual(steps.map(() => "0,0,0,1"));
-    expect(renderer.warm()).toBe(false);
-  });
+test("a frame draws the particles, their bloom and the picture, and none samples what it draws into", () => {
+  const { canvas, ways, loops } = recordingGl();
+  const renderer = new Renderer(canvas);
+  renderer.resize(1440, 891, 2);
+  // twice over each way, so each frame follows one that left its textures bound
+  for (const darkening of [false, true, false, true]) renderer.render(grainFrame(darkening));
+  expect(ways.filter((way) => way.endsWith("POINTS")).length).toBe(4);
+  expect(ways.filter((way) => way.includes(" canvas ")).length).toBe(4);
+  expect(loops).toEqual([]);
 });
 
 const palette = parsePalette(readFileSync(themeFile("tokyo-night"), "utf8"));
 const inks = streamInks(palette, { warn: "#e0af68", danger: "#f7768e" });
-const director = () =>
-  new IntroDirector(inks, palette, 120, "sans-serif", () => ({ word: null, line: null }));
-const ALL = { intro: true, page: true };
+const director = (boxes: IntroBoxes = { word: null, line: null }) =>
+  new IntroDirector(inks, palette, "sans-serif", () => boxes);
+const ALL = { page: true };
 
-describe("the intro's word waits for its warm-up", () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  test("the page multiplying the sky by the blank canvas, then the passes, then the word", () => {
+describe("before its word, the page meets what it draws later", () => {
+  test("the page multiplies the sky by the blank canvas a few frames, drawing nothing, then the word shows", () => {
     const { canvas, ways, clears } = recordingGl();
     const intro = director();
     intro.attach(canvas);
-    const frames: { darkening: boolean; drew: number }[] = [];
-    for (let at = ways.length, now = intro.prepare(ALL); now; ) {
-      frames.push({ darkening: now.darkening, drew: ways.length - at });
-      at = ways.length;
-      now = intro.prepare(ALL);
-    }
-    const darkened = frames.filter((frame) => frame.darkening);
-    expect(darkened.length).toBeGreaterThan(0);
-    // first, drawing nothing, the canvas white
-    expect(frames.slice(0, darkened.length)).toEqual(darkened);
-    expect(darkened.every((frame) => frame.drew === 0)).toBe(true);
-    expect(clears.slice(0, darkened.length)).toEqual(darkened.map(() => "1,1,1,1"));
-    const passes = frames.slice(darkened.length);
-    expect(passes.length).toBeGreaterThan(10);
-    expect(passes.every((frame) => frame.drew > 0 && !frame.darkening)).toBe(true);
+    const frames: boolean[] = [];
+    for (let now = intro.prepare(ALL); now; now = intro.prepare(ALL)) frames.push(now.darkening);
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames.every(Boolean)).toBe(true);
+    expect(clears).toEqual(frames.map(() => "1,1,1,1"));
+    expect(ways).toEqual([]);
     expect(intro.prepare(ALL)).toBeNull();
   });
 
-  test("past a second, the word shows and the rest is drawn beside it", () => {
-    const { canvas, ways } = recordingGl();
-    let clock = 1000;
-    vi.spyOn(performance, "now").mockImplementation(() => clock);
-    const intro = director();
-    intro.attach(canvas);
-    expect(intro.prepare(ALL)).toEqual({ darkening: true });
-    expect(intro.prepare(ALL)).toEqual({ darkening: true });
-    expect(intro.prepare(ALL)).toEqual({ darkening: false });
-    clock += 1000;
-    const before = ways.length;
-    expect(intro.prepare(ALL)).toBeNull();
-    intro.show("");
-    expect(intro.prepare(ALL)).toBeNull();
-    expect(ways.length).toBeGreaterThan(before);
-  });
-
-  test("a trial without them shows the word at once", () => {
+  test("a trial without it shows the word at once", () => {
     const { canvas, ways } = recordingGl();
     const intro = director();
     intro.attach(canvas);
-    expect(intro.prepare({ intro: false, page: false })).toBeNull();
+    expect(intro.prepare({ page: false })).toBeNull();
     expect(ways).toEqual([]);
   });
 });
 
-describe("the particles draw at 60 a second only before the story", () => {
-  test("waiting to begin, it may skip frames; before its word, and from the story on, it draws each", () => {
+describe("the particles draw at 60 a second only before the name", () => {
+  test("waiting for it, it may skip frames; before its word, and from the name on, it draws each", () => {
     const intro = director();
     expect(intro.waiting()).toBe(false);
     intro.show("");
     expect(intro.waiting()).toBe(true);
-    intro.pick(null);
+    intro.named("");
     expect(intro.waiting()).toBe(false);
     intro.skip();
     intro.toCards(new DOMRect(400, 200, 620, 400), {
@@ -346,8 +230,9 @@ describe("the particles draw at 60 a second only before the story", () => {
   });
 });
 
-/** A 2D context whose every pixel is ink, so a word written in the particles has grains. */
-function inkEverywhere() {
+/** A 2D context with ink on about one pixel in seven, all over, so a word written in the particles
+ * has grains, about as many as real type gives it. */
+function scatteredInk() {
   const real = HTMLCanvasElement.prototype.getContext;
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
     this: HTMLCanvasElement,
@@ -364,24 +249,111 @@ function inkEverywhere() {
       measureText: (text: string) => ({ width: text.length * size * 0.6 }),
       fillText: () => {},
       getImageData: (_x: number, _y: number, width: number, height: number) => ({
-        data: new Uint8ClampedArray(width * height * 4).fill(255),
+        data: Uint8ClampedArray.from({ length: width * height * 4 }, (_, at) =>
+          Math.imul(at >> 2, 2654435761) >>> 0 < 2 ** 32 / 7 ? 255 : 0,
+        ),
       }),
     } as unknown as CanvasRenderingContext2D;
   } as typeof HTMLCanvasElement.prototype.getContext);
 }
+
+describe("from the name to the way on", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** An intro asking, with "Ada" typed, and how to read what its grains write. */
+  function typedAda() {
+    scatteredInk();
+    let clock = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+    const gl = recordingGl();
+    const word = new DOMRect(320, 200, 384, 100);
+    const line = new DOMRect(300, 540, 424, 50);
+    const intro = director({ word, line });
+    intro.attach(gl.canvas);
+    while (intro.prepare({ page: false })) clock += 8;
+    const frames = (seconds: number) => {
+      for (let t = 0; t < seconds; t += 1 / 120) {
+        clock += 1000 / 120;
+        intro.draw(clock / 1000);
+      }
+    };
+    /** The grains lit as a word's are, within `box` and a little round it. */
+    const written = (box: DOMRect) => {
+      const data = gl.grains();
+      let count = 0;
+      for (let i = 0; i < data.length; i += GRAIN_FLOATS) {
+        const x = data[i] as number;
+        const y = data[i + 1] as number;
+        if (
+          (data[i + 3] as number) > 0.9 &&
+          x > box.left - 30 &&
+          x < box.right + 30 &&
+          y > box.top - 30 &&
+          y < box.bottom + 30
+        )
+          count += 1;
+      }
+      return count;
+    };
+    /** The grains lit at least as the name's dust is. */
+    const lit = () => {
+      const data = gl.grains();
+      let count = 0;
+      for (let i = 0; i < data.length; i += GRAIN_FLOATS)
+        if ((data[i + 3] as number) > 0.12) count += 1;
+      return count;
+    };
+    intro.show("");
+    intro.typed("Ada");
+    frames(4);
+    return { intro, frames, written, lit, word, line };
+  }
+
+  test("with no name, what was written goes back to dust, which gathers into the word, then the line, every grain still lit", () => {
+    const { intro, frames, written, lit, word, line } = typedAda();
+    expect(written(word)).toBeGreaterThan(100);
+    expect(written(line)).toBeGreaterThan(100);
+    const dust = lit();
+    expect(dust).toBe(9000);
+    intro.named("");
+    frames(BEATS.word - 0.05);
+    expect(written(word)).toBe(0);
+    expect(written(line)).toBe(0);
+    frames(BEATS.under - BEATS.word);
+    expect(written(word)).toBeGreaterThan(100);
+    expect(written(line)).toBe(0);
+    frames(BEATS.next - BEATS.under + 1);
+    expect(written(word)).toBeGreaterThan(100);
+    expect(written(line)).toBeGreaterThan(100);
+    expect(lit()).toBe(dust);
+  });
+
+  test("with a name, the name stays where it is and only the question goes to dust, which gathers into the line under it", () => {
+    const { intro, frames, written, lit, word, line } = typedAda();
+    const dust = lit();
+    intro.named("Ada");
+    frames(BEATS.word - 0.05);
+    expect(written(word)).toBeGreaterThan(100);
+    expect(written(line)).toBe(0);
+    frames(BEATS.next - BEATS.word + 1);
+    expect(written(word)).toBeGreaterThan(100);
+    expect(written(line)).toBeGreaterThan(100);
+    expect(lit()).toBe(dust);
+  });
+});
 
 describe("the first open's end", () => {
   afterEach(() => vi.restoreAllMocks());
 
   /** An intro on the agent card, as Next finds it. */
   function onTheLastCard() {
-    inkEverywhere();
+    scatteredInk();
     let clock = 1000;
     vi.spyOn(performance, "now").mockImplementation(() => clock);
     const gl = recordingGl();
     const intro = director();
     intro.attach(gl.canvas);
-    while (intro.prepare({ intro: false, page: false })) clock += 8;
+    while (intro.prepare({ page: false })) clock += 8;
     const frames = (seconds: number, each?: () => void) => {
       for (let t = 0; t < seconds; t += 1 / 120) {
         clock += 1000 / 120;
@@ -465,9 +437,9 @@ describe("a lost graphics context", () => {
     return { intro, canvas: gl.canvas, ways: gl.ways, frame, lose };
   }
 
-  test("lost in the story and given back: nothing of it shows meanwhile, and the story goes on from its place", () => {
+  test("lost after the name and given back: nothing of it shows meanwhile, and the intro goes on from its place", () => {
     const { intro, canvas, ways, frame, lose } = playing();
-    intro.pick(null);
+    intro.named("");
     for (let i = 0; i < 120; i++) frame();
     const at = intro.elapsed();
     const kept = { lost: false };
@@ -491,7 +463,7 @@ describe("a lost graphics context", () => {
       if (ways.length > drawn && !canvas.hidden) break;
     }
     expect(back).toBeLessThan(10);
-    // where it was, and on: no story from the start, no warm-up's show again
+    // where it was, and on: nothing from the start, no darkening again
     expect(intro.elapsed()).toBeGreaterThan(at + 0.5);
     expect(darkened).not.toContain(true);
     expect(intro.withoutContext()).toBe(false);

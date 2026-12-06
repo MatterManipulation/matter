@@ -1,8 +1,7 @@
 import type { OnboardingStep } from "../../sdk/onboarding.ts";
 
 /** The step after `step` once it ends, by its Next or its Later alike. The
- * agent comes right after the intro's "Your agent needs one sentence.", and
- * the workspace after the agent. */
+ * agent comes right after the intro, and the workspace after the agent. */
 export function stepAfter(step: OnboardingStep): OnboardingStep {
   switch (step) {
     case "intro":
