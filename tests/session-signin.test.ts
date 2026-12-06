@@ -173,3 +173,26 @@ it.effect(
       expect(h.setup.view.identity).toEqual({ signedIn: true, label: "Claude account" });
     }),
 );
+
+it.effect(
+  "a sign-in, or a read that finds someone after one found nobody, leaves a conversation at work going and connects one at rest again",
+  () =>
+    Effect.gen(function* () {
+      const h = yield* sessionHarness();
+      yield* h.session.open();
+      const first = yield* h.opened;
+      yield* h.session.send({ text: "Build it" });
+      const turn = yield* Queue.take(first.prompts);
+      yield* h.whenView((view) => view.running);
+      // At work: the turn and its connection go on.
+      yield* h.session.signedIn();
+      expect((yield* h.session.view).running).toBe(true);
+      expect(yield* Queue.size(h.engine.opened)).toBe(0);
+      yield* h.finish(first, turn.turn);
+      yield* h.whenView((view) => !view.running);
+      // At rest: it connects again, as whoever signed in.
+      yield* h.session.signedIn();
+      yield* h.opened;
+      expect((yield* h.session.view).connection).toEqual({ state: "ready" });
+    }),
+);

@@ -516,31 +516,48 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
     return takenOf(latest);
   });
 
+  /** Whether its live connection has work under way: a turn runs, the
+   * engine or a subagent works in the background, something waits in the
+   * queue, or the person is asked. Ending that connection would cut it. */
+  const atWork = Effect.gen(function* () {
+    return (
+      (yield* port.turns.busy) ||
+      (yield* port.view).background === true ||
+      // Not every engine says its own subagents work in the background.
+      port.deps.transcript
+        .list()
+        .some((entry) => entry.kind === "tool" && entry.subagent?.state === "running") ||
+      port.deps.transcript.queued().length > 0 ||
+      (yield* port.view).approvals.length > 0 ||
+      (yield* port.view).questions.length > 0
+    );
+  });
+
   /** Ends a connection that has nothing to do, keeping its session: the next
-   * work connects again and resumes it. Nothing ends while a turn runs, the
-   * engine or a subagent works in the background, something waits in the queue, or the
-   * person is asked. */
+   * work connects again and resumes it. Nothing ends while it is at work. */
   const rest = Effect.fn("SessionMessages.rest")(function* () {
     return yield* port.lane(
       Effect.gen(function* () {
         const live = yield* port.live;
-        if (
-          (yield* port.closed) ||
-          !live ||
-          (yield* port.turns.busy) ||
-          (yield* port.view).background ||
-          // Not every engine says its own subagents work in the background.
-          port.deps.transcript
-            .list()
-            .some((entry) => entry.kind === "tool" && entry.subagent?.state === "running") ||
-          port.deps.transcript.queued().length > 0 ||
-          (yield* port.view).approvals.length > 0 ||
-          (yield* port.view).questions.length > 0
-        )
-          return;
+        if ((yield* port.closed) || !live || (yield* atWork)) return;
         yield* port.end(live, { how: "replaced", reason: "Nothing to do" });
       }),
     );
+  });
+
+  /** Someone signed in to its engine, or a read of who is signed in found
+   * someone after one found nobody: it connects again, as whoever signed
+   * in, unless its live connection is at work, which a restart would cut
+   * (its turn, its subagents, its background work). A read that wrongly
+   * found nobody, as while Claude renews a login, cuts nothing; work that
+   * truly needed the sign-in failed already, and connects at its Try again. */
+  const signedIn = Effect.fn("SessionMessages.signedIn")(function* () {
+    const working = yield* port.lane(
+      Effect.gen(function* () {
+        return (yield* port.live) !== undefined && (yield* atWork);
+      }),
+    );
+    if (!working) yield* port.restart("Signed in");
   });
 
   /** A page the agent showed (`matter_html_render`), in its running turn. One
@@ -578,6 +595,7 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
     takeBack,
     copyBack,
     rest,
+    signedIn,
     page,
   };
 });

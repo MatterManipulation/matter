@@ -1095,16 +1095,16 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
     }
   });
   /** Someone signed in to `engine`: its choices are read again and every
-   * conversation on it connects again, as whoever signed in. The sign-in is
-   * done whatever becomes of this: a conversation that can't connect shows
-   * that itself. */
+   * conversation on it not at work connects again, as whoever signed in
+   * (`signedIn`). The sign-in is done whatever becomes of this: a
+   * conversation that can't connect shows that itself. */
   const reconnected = (engine: EngineId): Effect.Effect<void> =>
     Effect.gen(function* () {
       // Signing in isn't using it: its choices are listed.
       yield* spawn(catalogueOf(engine).refresh());
-      yield* spawn(quarks.onEngine(engine, (session) => session.restart("Signed in")));
+      yield* spawn(quarks.onEngine(engine, (session) => session.signedIn()));
       const session = matter.session;
-      if (session && (yield* session.view).engine === engine) yield* session.restart("Signed in");
+      if (session && (yield* session.view).engine === engine) yield* session.signedIn();
     }).pipe(
       Effect.catch((error) => Effect.logWarning("Reconnecting after a sign-in failed", error)),
     );

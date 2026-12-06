@@ -263,6 +263,7 @@ export interface EngineSession
       | "takeBack"
       | "copyBack"
       | "rest"
+      | "signedIn"
       | "page"
     >,
     Pick<Options, "setMode" | "plan" | "followAccess" | "setOption" | "implement">,
@@ -281,7 +282,6 @@ export interface EngineSession
    * (`Use`), which this start carries: a choice of it, a helper's work. */
   use(use: Use): Effect.Effect<void, SessionError>;
   reconnect(): Effect.Effect<void, SessionError>;
-  restart(reason: string): Effect.Effect<void, SessionError>;
   close(reason: string, cutOff?: boolean): Effect.Effect<void, SessionError>;
   leave(): Effect.Effect<void, SessionError>;
   retryWrites(): Effect.Effect<void, SessionError>;
@@ -879,7 +879,6 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
         if (yield* turns.running) yield* turns.stop();
         yield* connection.reconnect;
       }),
-    restart: connection.restart,
     close: connection.close,
     leave: () => connection.leave,
     send: messages.send,
@@ -898,6 +897,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     takeBack: messages.takeBack,
     copyBack: messages.copyBack,
     rest: messages.rest,
+    signedIn: messages.signedIn,
     page: messages.page,
     setMode: options.setMode,
     plan: options.plan,

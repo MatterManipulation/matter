@@ -50,7 +50,7 @@ describe("quark agents' sessions", () => {
         yield* sessions.onEngine("claude", (session) => session.open());
         expect([claude.opened - (opened[0] ?? 0), codex.opened - (opened[1] ?? 0)]).toEqual([1, 0]);
         expect(resting.opened).toBe(0);
-        yield* sessions.onEngine("codex", (session) => session.restart("Signed in"));
+        yield* sessions.onEngine("codex", (session) => session.signedIn());
         expect([claude.restarted, codex.restarted]).toEqual([[], ["Signed in"]]);
       }).pipe(Effect.provide(wholeFiles)),
   );
