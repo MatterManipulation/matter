@@ -12,7 +12,8 @@ import { Tooltip } from "../Tooltip.tsx";
  * in its owner's words over the owner's view, which fills the panel, with
  * the way to its window and Close. Once its owner says a newer item
  * supersedes it (`newer`), `onNewer` gets that item's ID, at once, whatever
- * the person is doing in the view.
+ * the person is doing in the view; the panel's owner follows it only to an
+ * item it hasn't shown since it opened.
  */
 export function HeldBeside({
   gluon,
