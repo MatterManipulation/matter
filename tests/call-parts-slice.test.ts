@@ -14,6 +14,12 @@ it.live(
         { type: "text", text: "value" },
         { type: "text", text: "caption" },
         { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" },
+        {
+          type: "image",
+          data: "iVBORw0KGgoB",
+          mimeType: "image/png",
+          annotations: { audience: ["assistant"] },
+        },
       ]);
       expect(yield* quark.agent.call(Greeter.screenshot)).toBe("value");
       expect(yield* quark.call(Greeter.screenshot)).toBe("value");

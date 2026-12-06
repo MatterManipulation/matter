@@ -16,6 +16,11 @@ export default defineQuark({
           yield* Call.attach(
             { text: "caption" },
             { image: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), mimeType: "image/png" },
+            {
+              image: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1]),
+              mimeType: "image/png",
+              audience: "agent",
+            },
           );
           return "value";
         }),

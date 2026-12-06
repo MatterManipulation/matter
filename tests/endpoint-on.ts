@@ -110,6 +110,8 @@ export interface TestMain {
     read(engine: string): AgentEngineOptions | undefined;
   };
   readonly underCalls?: (to: ConversationAddress, shown: UnderCall) => void;
+  /** The pictures main tells a conversation are its agent's alone. */
+  readonly withheld?: (to: ConversationAddress, pictures: readonly string[]) => void;
   /** A call of the subagent tools, as the caller's conversation answers it. */
   readonly subagents?: (to: ConversationAddress, call: SubagentCall) => SubagentResult;
   /** The turn a conversation says runs as a call starts; none by default. */
@@ -203,6 +205,7 @@ function mainOf(given: TestMain = {}): MainRequests["Service"] {
     underCall: underCalls && {
       turnNow: (to) => Effect.sync(() => given.turnNow?.(to) ?? null),
       show: (to, shown) => Effect.sync(() => underCalls(to, shown)),
+      withhold: (to, pictures) => Effect.sync(() => given.withheld?.(to, pictures)),
     },
     outsideTold: Effect.sync(() => outsideTold?.()),
     version: given.version ?? nothing.version,

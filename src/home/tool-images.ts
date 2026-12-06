@@ -37,11 +37,13 @@ export const toolImagePath = (folder: string, image: ToolImage): string =>
 /** Keeps the pictures a call reported, in order, each one once and at most
  * `TOOL_IMAGES_PER_CALL`: a copy in `folder` unless it is there already.
  * One that isn't a PNG, JPEG, GIF or WebP, is larger than `IMAGE_MAX_BYTES`,
- * or can't be read or written is left out, and `log` says why. */
+ * or can't be read or written is left out, and `log` says why. One whose ID
+ * is `withheld`, its answer's for the agent alone, is left out unsaid. */
 export const keepToolImages = Effect.fn("keepToolImages")(function* (
   folder: string,
   images: readonly ReportedImage[],
   log: (text: string) => void,
+  withheld: ReadonlySet<string> = new Set(),
   platform: string = process.platform,
 ) {
   const kept: ToolImage[] = [];
@@ -61,8 +63,10 @@ export const keepToolImages = Effect.fn("keepToolImages")(function* (
         log("a call's picture was left out: it isn't a PNG, JPEG, GIF or WebP");
         return;
       }
+      const id = createHash("sha256").update(read).digest("hex");
+      if (withheld.has(id)) return;
       const one: ToolImage = {
-        id: createHash("sha256").update(read).digest("hex"),
+        id,
         type,
         ...(image.made ? { made: true } : {}),
       };

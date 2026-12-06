@@ -128,6 +128,12 @@ export class FakeSession implements QuarkSession {
   turnNow() {
     return Effect.succeed(null);
   }
+  withheld: string[] = [];
+  withhold(pictures: readonly string[]) {
+    return Effect.sync(() => {
+      this.withheld.push(...pictures);
+    });
+  }
   appAsked: unknown[][] = [];
   appDocument(call: string) {
     return Effect.sync(() => {

@@ -6,7 +6,8 @@
 export type GluonShowing =
   /** Asked, not answered yet: the saved title shows at once. */
   | { state: "opening" }
-  | { state: "live"; title: string; status?: string; needsYou: boolean }
+  /** `newer`: the ID of the item of its kind its owner says supersedes it. */
+  | { state: "live"; title: string; status?: string; needsYou: boolean; newer?: string }
   /** Its owner confirmed it no longer exists. */
   | { state: "gone" }
   /** Its owner couldn't tell now, with what it said to do: the person may ask again. */

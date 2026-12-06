@@ -80,6 +80,9 @@ describe("where a gluon stands, as its row says it", () => {
       status: "Working",
       needsYou: true,
     });
+    // The item its owner says supersedes it goes with its words.
+    const superseded = { ...described, description: { ...described.description, newer: "c-2" } };
+    expect(gluonShowing(checkout, quark(), superseded)).toMatchObject({ newer: "c-2" });
   });
 
   it("is why the owner can't answer: off, starting, not running, or removed", () => {

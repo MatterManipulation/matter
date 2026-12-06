@@ -21,6 +21,7 @@ import { failureContent } from "../sdk/mcp-results.ts";
 import type { QuarkPlace } from "../sdk/places.ts";
 import { PERMISSION_META, TIMEOUT_META, TOOL_NAME_META } from "../sdk/tool-names.ts";
 import { type AgentTool, AgentTools } from "./agent-tools.ts";
+import { agentOnlyPictures } from "./call-parts.ts";
 import { type Caller, HOST_VIEWER, type ToolViewer } from "./callers.ts";
 import { type CallMoment, drawsRunning, shownOf } from "./cards.ts";
 import { identityOf } from "./identity.ts";
@@ -231,11 +232,20 @@ export const callQuarkTool = <E, R>(
           ? { ...result, _meta: { ...result._meta, [CARD_META]: id } }
           : result,
       );
+    /** The calling conversation hears which of the answer's pictures are the
+     * agent's alone before its agent reads them, and keeps no copy of those. */
+    const withhold = (result: CallToolResult) => {
+      const pictures = agentOnlyPictures(result);
+      return pictures.length && caller.kind === "agent" && main.underCall
+        ? main.underCall.withhold(caller.conversation, pictures)
+        : Effect.void;
+    };
     /** How a call that went on as a task ended shows: a card that ran shows
      * its end where it ran, and the report of one that finished carries what
      * it shows, which its line draws wherever the conversation drew none. */
     const ended = (result: CallToolResult, done: boolean) =>
       Effect.gen(function* () {
+        yield* withhold(result);
         if (drawsRunning(tool)) yield* Effect.flatten(show({ result }));
         if (!done) return undefined;
         const shown = yield* shownOf(tool, caller, id, input, { result }).pipe(
@@ -310,6 +320,7 @@ export const callQuarkTool = <E, R>(
         Effect.onInterrupt(() => (drawsRunning(tool) ? Effect.asVoid(show("ended")) : Effect.void)),
       );
     if (outcome.kind === "answer") {
+      yield* withhold(outcome.result);
       yield* Effect.asVoid(show({ result: outcome.result }));
       return yield* named(outcome.result);
     }

@@ -1,4 +1,5 @@
-import type { ContentBlock } from "@modelcontextprotocol/sdk/types.js";
+import { createHash } from "node:crypto";
+import type { CallToolResult, ContentBlock } from "@modelcontextprotocol/sdk/types.js";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -71,7 +72,13 @@ export const attachedContent = <E>(
     for (const part of checkedParts(parts, quark, effect)) {
       if ("text" in part) content.push({ type: "text", text: part.text });
       else if ("image" in part) {
-        content.push({ type: "image", data: part.image, mimeType: part.mimeType });
+        content.push({
+          type: "image",
+          data: part.image,
+          mimeType: part.mimeType,
+          // MCP's word for a block meant for the model, not the person.
+          ...(part.audience === "agent" ? { annotations: { audience: ["assistant"] } } : {}),
+        });
       } else {
         const { kind, id } = part.gluon;
         if (!Object.hasOwn(quark.manifest.gluons ?? {}, kind))
@@ -99,4 +106,16 @@ export const attachedContent = <E>(
     return { content, gluons };
   }).pipe(
     Effect.catchDefect((error) => (isCodedFailure(error) ? Effect.fail(error) : Effect.die(error))),
+  );
+
+/** The pictures of an answer meant for the agent alone, as a conversation
+ * names its kept copies (`ToolImage.id`, the bytes' SHA-256): it keeps none
+ * of these. */
+export const agentOnlyPictures = (result: CallToolResult): string[] =>
+  result.content.flatMap((block) =>
+    block.type === "image" &&
+    block.annotations?.audience?.length === 1 &&
+    block.annotations.audience[0] === "assistant"
+      ? [createHash("sha256").update(Buffer.from(block.data, "base64")).digest("hex")]
+      : [],
   );

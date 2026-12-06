@@ -35,6 +35,9 @@ export const deliver = Effect.fn("Conversation.deliver")(function* (
       return;
     case "turn-now":
       return { turn: yield* session.turnNow() };
+    case "withhold":
+      yield* session.withhold(item.pictures);
+      return;
     case "page":
       yield* session.page(item.page);
       return;
@@ -120,6 +123,7 @@ type ConversationSession = Pick<
   EngineSession,
   | "underCall"
   | "turnNow"
+  | "withhold"
   | "page"
   | "scheduled"
   | "limitOf"

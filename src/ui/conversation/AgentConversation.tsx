@@ -582,6 +582,12 @@ export function ConversationAt({
     if (side) setHeldBeside(undefined);
   }
   const shownBeside = heldBeside && gluonKey(heldBeside.gluon);
+  // The newer item its owner says supersedes it takes its place, where the
+  // focus goes back to on Close kept.
+  const followNewer = useCallback(
+    (id: string) => setHeldBeside((held) => held && { ...held, gluon: { ...held.gluon, id } }),
+    [],
+  );
   // A side question is itself beside a conversation: nothing opens beside it.
   const beside = useMemo<Beside | null>(
     () =>
@@ -955,6 +961,7 @@ export function ConversationAt({
                       <HeldBeside
                         key={shownBeside}
                         gluon={heldBeside.gluon}
+                        onNewer={followNewer}
                         onClose={() => {
                           setHeldBeside(undefined);
                           focusBack(heldBeside.from);

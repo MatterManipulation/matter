@@ -234,6 +234,12 @@ export const mainRequestsLayer = (locale: string, version: string) =>
           // Bounded: the call's answer waits for it.
           turnNow: (to) => turnNow(agent, to),
           show: (to, shown) => Effect.ignore(agent.showUnderCall(to, shown)),
+          // Bounded too, and before the answer goes: the agent's report of it
+          // finds the pictures already withheld.
+          withhold: (to, pictures) =>
+            agent
+              .toConversation(to, { kind: "withhold", pictures: [...pictures] })
+              .pipe(Effect.timeoutOption(TURN_NOW_WAIT), Effect.ignore),
         },
         outsideTold: Effect.map(person.current, personLine),
         version,
