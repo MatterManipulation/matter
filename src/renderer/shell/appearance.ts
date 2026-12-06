@@ -15,7 +15,7 @@ import type { QuarkDescriptor } from "../../sdk/contracts.ts";
 import { problemOf } from "../../sdk/errors.ts";
 import { keptCatalogue } from "../appearance.ts";
 import { addedAtom } from "./computers.ts";
-import { asked, request, saying, started } from "./main.ts";
+import { asked, request, saying, settled, started } from "./main.ts";
 import { saidQuarksAtom } from "./matter-state.ts";
 import { connectionsAtom, deviceOfPage, matterOn } from "./registry.tsx";
 
@@ -161,6 +161,25 @@ export const keepAppearanceAtom = request((get) => {
   const { registry } = get;
   return (next: Appearance) =>
     Effect.suspend(() => saved(registry, keep, next, shown(registry, next)));
+});
+
+/**
+ * Each look an agent chose for the page's computer, said as it comes, for
+ * the page's life, where the device paints that computer's look: its Undo
+ * keeps the look from before that change, so each toast's goes back one.
+ * A device that keeps its own look heard of none of it.
+ */
+export const agentLooksAtom = Atom.make((get) => {
+  const look = deviceOfPage(get).appearance;
+  if (look.keeps !== "id") return;
+  const keep = get(keepAppearanceAtom);
+  get.addFinalizer(
+    look.onAgentChange((before) =>
+      toast("Look changed", {
+        action: { label: "Undo", onClick: () => void settled(keep(before)) },
+      }),
+    ),
+  );
 });
 
 /**

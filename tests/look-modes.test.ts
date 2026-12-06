@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { withMode, withTheme } from "../src/renderer/look-choices.ts";
+import { withMode, withTheme } from "../src/contract/look.ts";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
 import {
   DEFAULT_APPEARANCE,

@@ -8,6 +8,6 @@ The themes and backgrounds Matter comes with. It can be turned off in Settings �
   - **Sky**: a pixel night sky with a turning quasar and a planet spinning in the corner.
   - **Solar system**: the Sun and the planets where they really are today, then a year an hour.
 
-Pick them in Settings → Appearance → Theme and Background.
+Pick them in Settings → Appearance → Theme and Background, or ask an agent to put one on.
 
 Its skills teach agents to make more: `matter-theme` for a theme's colours, `matter-background` for a background in Matter's style.

@@ -54,6 +54,7 @@ export const MATTER_TOOLS = {
   computerRename: "matter_computer_rename",
   computerRemove: "matter_computer_remove",
   computerUpdate: "matter_computer_update",
+  appearance: "matter_appearance",
 } as const;
 export const MATTER_TOOL_NAMES: readonly string[] = Object.values(MATTER_TOOLS);
 /** The tools an engine that holds Matter's tools back keeps loaded: the one
@@ -111,6 +112,7 @@ export const MATTER_TOOL_TITLES: Readonly<Record<MatterToolName, string>> = {
   [MATTER_TOOLS.computerRename]: "Rename this computer",
   [MATTER_TOOLS.computerRemove]: "Remove a computer",
   [MATTER_TOOLS.computerUpdate]: "Update Matter on a computer",
+  [MATTER_TOOLS.appearance]: "Matter's look",
 };
 /** What a call of `server`'s MCP tool `tool` reads as to people, as its step
  * in a conversation names it: one of Matter's own by its title, any other by

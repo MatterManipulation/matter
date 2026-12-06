@@ -545,6 +545,7 @@ test("Matter's own tools sit beside the quarks' on the MCP endpoint", async () =
     "matter_computer_rename",
     "matter_computer_remove",
     "matter_computer_update",
+    "matter_appearance",
   ]);
   expect(tools[1].inputSchema.properties.placement.enum).toEqual([
     "left",

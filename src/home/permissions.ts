@@ -8,9 +8,10 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import type { Switches } from "../contract/look.ts";
 import { type Listeners, listeners } from "../listeners.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
-import type { PermissionGrants, Permissions as Switches } from "../sdk/contracts.ts";
+import type { PermissionGrants } from "../sdk/contracts.ts";
 import { SEE_WINDOWS } from "../sdk/windows.ts";
 import type { Unsaved } from "./file.ts";
 import { HomeFiles, opened } from "./home-files.ts";
@@ -23,6 +24,7 @@ const permissionsSchema = Schema.Struct({
     Schema.Record(Schema.String, Schema.Boolean),
   ),
   seeWindows: Schema.Boolean,
+  changeLook: Schema.optionalKey(Schema.Literal(false)),
 });
 
 /** The quarks' grants with one switch changed: both `true` (on) and `false`
@@ -110,6 +112,10 @@ export class Permissions extends Context.Service<
     readonly setSeeWindows: (
       allowed: boolean,
     ) => Effect.Effect<void, Unsaved | PermissionsUnreadable>;
+    /** Matter's own "Change Matter's look". */
+    readonly setChangeLook: (
+      allowed: boolean,
+    ) => Effect.Effect<void, Unsaved | PermissionsUnreadable>;
     /** Turns every allowed action of an installation off for its replacement,
      * but those `kept` names, settling once the file says so, even when none
      * was on, and keeps them off for the scope it is asked in: until the new
@@ -140,9 +146,9 @@ export class Permissions extends Context.Service<
         permissionsSchema,
         { installations: {}, seeWindows: SEE_WINDOWS.default },
         () => new PermissionsUnreadable(),
-        // What the person chose is unknown: "Let agents see Matter's windows"
-        // starts on for a first use, and is off here with the rest.
-        { installations: {}, seeWindows: false },
+        // What the person chose is unknown: Matter's own actions start on
+        // for a first use, and are off here with the rest.
+        { installations: {}, seeWindows: false, changeLook: false },
       );
       /** Over a file Matter couldn't read nothing is saved: a change the
        * person asked is told so (`asked`); Matter's own upkeep isn't. */
@@ -270,6 +276,12 @@ export class Permissions extends Context.Service<
           allowed
             ? on((now) => ({ ...now, seeWindows: allowed }))
             : off((now) => ({ ...now, seeWindows: allowed }), true, asked),
+        ),
+        // Kept only while off, so a file where it is on reads as before it.
+        setChangeLook: Effect.fn("Permissions.setChangeLook")((allowed) =>
+          allowed
+            ? on(({ changeLook: _off, ...now }) => now)
+            : off((now) => ({ ...now, changeLook: false }), true, asked),
         ),
         replacing: Effect.fn("Permissions.replacing")(function* (installation, kept) {
           yield* Effect.acquireRelease(

@@ -2,6 +2,7 @@ import { createElement } from "react";
 import type { AgentBridge } from "../src/agent/bridge.ts";
 import { asksOf, publicEntries, publicState, settledOf } from "../src/agent/public-agent.ts";
 import { type AgentView, type Entry, isQueued, keepEntry } from "../src/agent/view.ts";
+import type { PageBridge } from "../src/contract/channels.ts";
 import { APP_SERVED } from "../src/contract/start.ts";
 import type { AboutBridge, UpdatesBridge } from "../src/renderer/bridges.ts";
 import type {
@@ -100,10 +101,8 @@ function keeping<T>() {
   };
 }
 
-type Settings = Pick<
-  DesktopBridge,
-  "appearance" | "onboarding" | "person" | "viewPreferences" | "agentPreferences"
->;
+type Settings = Pick<PageBridge, "appearance"> &
+  Pick<DesktopBridge, "onboarding" | "person" | "viewPreferences" | "agentPreferences">;
 type BridgeOverrides = Partial<Omit<DesktopBridge, keyof Settings>> & {
   [K in keyof Settings]?: Partial<Settings[K]>;
 } & {
@@ -225,6 +224,8 @@ export function desktopBridge({
     appearance: {
       snapshot: look,
       onChange: looks.onChange,
+      onAgentChange: nothing,
+      setChangeLook: async () => {},
       ...appearance,
       save: async (next) => {
         await appearance?.save?.(next);

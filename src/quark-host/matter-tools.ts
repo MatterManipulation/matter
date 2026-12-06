@@ -20,6 +20,7 @@ import { isThrown } from "../unmoved.ts";
 import { boundedResult } from "./answer-size.ts";
 import { makeDeadlineWheel } from "./deadline-wheel.ts";
 import { JsonCheck } from "./json-check.ts";
+import { appearanceTools } from "./matter-tools/appearance.ts";
 import { askTools } from "./matter-tools/asks.ts";
 import { computersTools } from "./matter-tools/computers.ts";
 import { engineTools } from "./matter-tools/engines.ts";
@@ -91,6 +92,7 @@ const TOOLS = {
   [MATTER_TOOLS.computerRename]: computersTools[MATTER_TOOLS.computerRename],
   [MATTER_TOOLS.computerRemove]: computersTools[MATTER_TOOLS.computerRemove],
   [MATTER_TOOLS.computerUpdate]: computersTools[MATTER_TOOLS.computerUpdate],
+  [MATTER_TOOLS.appearance]: appearanceTools[MATTER_TOOLS.appearance],
 } satisfies Record<MatterToolName, { readonly description: string }>;
 
 /** Any tool of the table, as the one way in reads it. */

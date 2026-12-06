@@ -12,6 +12,7 @@ import {
   FOLLOW_WAIT_MAX_MS,
   type PLAIN_TOOLS,
 } from "../../contract/computer-agents.ts";
+import { CHANGE_LOOK } from "../../contract/look.ts";
 import { matterFailure } from "../../sdk/coded-error.ts";
 import { MATTER_REQUESTER } from "../../sdk/confirmations.ts";
 import { QUARK_LIMITS } from "../../sdk/limits.ts";
@@ -81,6 +82,24 @@ export const askedThere = (
       namedThere(computer, answer),
     ),
   );
+
+/** `matter_appearance` on `computer`: that computer's look, read or changed
+ * under its own "Change Matter's look" switch, and a change refused there
+ * by that switch naming `computer`, whose Settings turns it on. */
+export const appearanceThere = (computer: Named, input: unknown) =>
+  Effect.map(askedThere(computer, MATTER_TOOLS.appearance, input), (answer) => {
+    const result = thereResult(answer);
+    if (codedFailureIn(result)?.code === "LOOK_CHANGE_OFF")
+      return failureContent(
+        refusal({
+          ok: false,
+          code: "LOOK_CHANGE_OFF",
+          message: `The person turned off agents changing Matter's look on ${computer.name}.`,
+          guidance: `Ask them to turn “${CHANGE_LOOK.title}” on in Settings → Allowed actions on ${computer.name}, or to choose in Settings → Appearance there.`,
+        }),
+      );
+    return result;
+  });
 
 /** A coded failure answered on `computer`, as this computer's agent reads
  * it: its code and fields as they came, its words saying where it happened,

@@ -10,6 +10,7 @@ import {
   Switch,
 } from "@matter/ui";
 import { type CSSProperties, useEffect, useState } from "react";
+import { glassPreset, withMode, withTheme } from "../contract/look.ts";
 import {
   type Appearance,
   GLASS_PRESETS,
@@ -27,7 +28,6 @@ import type { Problem } from "../sdk/errors.ts";
 import { FONTS, type FontChoice, fontStack, resolveFont } from "../sdk/fonts.ts";
 import type { BackgroundCatalogue } from "./backgrounds.tsx";
 import { loadFont } from "./fonts.ts";
-import { withMode, withTheme } from "./look-choices.ts";
 import { QuarkRow } from "./QuarksPanel.tsx";
 import { Advanced, Setting } from "./settings/Setting.tsx";
 import { savedAppearanceAtom, themeCatalogueAtom } from "./shell/appearance.ts";
@@ -66,16 +66,6 @@ function Swatch({ theme }: { theme: ThemeRecord }) {
     </span>
   );
 }
-
-/** The preset `glass` is, if it is one: Custom shows while it is none. */
-const glassPreset = (glass: Glass) =>
-  GLASS_PRESETS.find(
-    ({ glass: entry }) =>
-      entry.blur === glass.blur &&
-      entry.brightness === glass.brightness &&
-      entry.saturation === glass.saturation &&
-      entry.density === glass.density,
-  );
 
 /** Glass's four settings, each on its own slider. */
 function GlassSliders({

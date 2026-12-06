@@ -57,7 +57,7 @@ Each computer has a card under **Computers**. Press its icon tile on **This comp
 
 With Settings at another computer, **Settings → Connections** shows that computer's **Remote access** and, under **Devices**, every phone and computer it lets in, each with **Remove**. The computer you sit at has none. Your computers are listed at the computer you sit at.
 
-Your agents can also work on another connected computer by name: list or call its quarks, install a quark after you approve the card on that computer, take a screenshot while **Let agents see Matter's windows** is on there, or start a helper there ([What agents get](/docs/connect/what-agents-get#matters-tools)).
+Your agents can also work on another connected computer by name: list or call its quarks, install a quark after you approve the card on that computer, take a screenshot while **Let agents see Matter's windows** is on there, change its look while **Change Matter's look** is, or start a helper there ([What agents get](/docs/connect/what-agents-get#matters-tools)).
 
 ## Open Matter again
 
