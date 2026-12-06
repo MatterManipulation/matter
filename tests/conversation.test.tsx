@@ -2216,6 +2216,66 @@ test("a message typed as the engine connects goes at once, and waits there for i
   expect(await draft()).toBe("");
 });
 
+/** Matter's conversation resting on Claude, whose first use stands at `firstUse`. */
+const resting = (firstUse: NonNullable<EngineView["firstUse"]> | undefined): AgentView => {
+  const view = agentView({ ...ready, connection: { state: "stopped" }, options: [] });
+  const { claude } = view.engines;
+  if (!claude) throw new Error("No Claude");
+  return { ...view, engines: { ...view.engines, claude: { ...claude, firstUse } } };
+};
+
+test("opened on an engine that needs its first use, the conversation readies it as a new box does, says so meanwhile, then connects", async () => {
+  const agent = fakeBridge();
+  const reads: [string, boolean][] = [];
+  let finish = () => {};
+  agent.bridge.options = (engine, read) => {
+    reads.push([engine, read?.chosen === true]);
+    return new Promise((resolve) => {
+      finish = () => resolve({ ok: true, options: { options: [] } });
+    });
+  };
+  await show(agent.bridge);
+  await agent.push({ type: "view", view: resting({ state: "needed" }) });
+  // Its read is the person's use, as a box open on it reads it.
+  expect(reads).toEqual([["claude", true]]);
+  await agent.push({
+    type: "view",
+    view: resting({ state: "downloading", doing: "Downloading Claude's SDK" }),
+  });
+  expect(onScreen()).toContain("Getting Claude ready");
+  expect(onScreen()).not.toContain("gets ready when you send");
+  expect(agent.asked).toEqual([{ type: "open" }]);
+  // Ready, it connects, and its choices are the engine's own.
+  await act(async () => finish());
+  await agent.push({ type: "view", view: resting(undefined) });
+  expect(agent.asked).toEqual([{ type: "open" }, { type: "open" }]);
+  // Ready, nothing readies it again.
+  expect(reads.filter(([, chosen]) => chosen)).toHaveLength(1);
+});
+
+test("opened while another surface downloads its engine, the conversation is opened again once the engine is ready", async () => {
+  const agent = fakeBridge();
+  const reads: boolean[] = [];
+  agent.bridge.options = async (_engine, read) => {
+    reads.push(read?.chosen === true);
+    return { ok: true, options: { options: [] } };
+  };
+  await show(agent.bridge);
+  // A new conversation's box started the download before this window opened.
+  await agent.push({
+    type: "view",
+    view: resting({ state: "downloading", doing: "Downloading Claude's SDK" }),
+  });
+  expect(onScreen()).toContain("Getting Claude ready");
+  expect(reads).not.toContain(true);
+  expect(agent.asked).toEqual([{ type: "open" }]);
+  await agent.push({ type: "view", view: resting(undefined) });
+  expect(agent.asked).toEqual([{ type: "open" }, { type: "open" }]);
+  // Ready already, a view that changes nothing of it opens nothing more.
+  await agent.push({ type: "view", view: resting(undefined) });
+  expect(agent.asked).toEqual([{ type: "open" }, { type: "open" }]);
+});
+
 test("a failed engine takes a message, which starts it again, and says so", async () => {
   const agent = fakeBridge();
   await show(agent.bridge);

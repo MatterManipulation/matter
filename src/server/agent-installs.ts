@@ -4,6 +4,7 @@ import type * as Scope from "effect/Scope";
 import { shownDeviceName } from "../contract/computers.ts";
 import { type InstalledQuark, identityConflict, type QuarkSource } from "../home/registry.ts";
 import { quarkStartFailed, REPLACE_GUIDANCE } from "../installer/failures.ts";
+import type { Replaced } from "../installer/fetch.ts";
 import type { PreparedFolder } from "../installer/folders.ts";
 import type { Installer } from "../installer/installer.ts";
 import type { PreparedInstall } from "../installer/reviews.ts";
@@ -30,6 +31,8 @@ type InstallFailure = Effect.Error<ReturnType<Installer["Service"]["prepareFolde
  * was prepared for it lives in the ask's scope. */
 interface ReadyInstall {
   readonly install: Effect.Effect<QuarkManifest, InstallFailure>;
+  /** The quark from another source it replaces, as the person's card showed it. */
+  readonly replaces?: Replaced;
 }
 
 const codedFailure = (error: unknown): Effect.Effect<CodedEnvelope> => {
@@ -122,8 +125,11 @@ const readiedInstall = Effect.fn("AgentInstalls.readied")(function* (
       } satisfies CodedEnvelope;
     return failed;
   }
-  const ready: ReadyInstall = { install: prepared.success.install };
   const made = prepared.success;
+  const ready: ReadyInstall = {
+    install: made.install,
+    ...(made.replaces ? { replaces: made.replaces } : {}),
+  };
   const kept = "review" in made ? made.review.kept : made.kept;
   const quarkId = "review" in made ? made.review.quark.id : made.quark.id;
   if (kept && (fromComputer || (!replace && !("review" in made))))
@@ -178,15 +184,25 @@ export interface InstallPorts {
 }
 
 /** What an agent hears when an install built the package already running,
- * so nothing started again: that only its source changed, its allowed
- * actions off again as a replacement leaves them (`identityConflict`), or,
- * from the same folder, that the edit may not be saved there. */
+ * so nothing started again: that only its source changed (a replacement,
+ * `identityConflict`, whose allowed actions `grantsAfter` says), or, from
+ * the same folder, that the edit may not be saved there. */
 const builtTheSame = (before: QuarkSource, now: QuarkSource): string =>
   identityConflict({ source: before }, now)
-    ? "Its new source built the same package as the one running, so it didn't start again: only where it's installed from changed, and its allowed actions are off again until the person turns them on in Settings."
+    ? "Its new source built the same package as the one running, so it didn't start again: only where it's installed from changed."
     : now.kind === "folder"
       ? "Its package built the same as the one running, so nothing changed and it didn't start again: check the edit is saved in the folder installed from."
       : "Its package built the same as the one running, so nothing changed and it didn't start again.";
+
+/** What every replacement's answer says of its allowed actions: those the
+ * person's own version keeps on, by title, as their card named them, or all
+ * off from anywhere else. */
+const grantsAfter = ({ keeps }: Replaced): string =>
+  !keeps
+    ? "It replaced a quark from another source, so all its allowed actions are off until the person turns them on in Settings."
+    : keeps.length
+      ? `It's the person's own version now: ${keeps.map(({ title }) => `“${title}”`).join(", ")} ${keeps.length === 1 ? "stays" : "stay"} on, and every other allowed action starts off.`
+      : "It's the person's own version now: none of its allowed actions was on, and each starts off.";
 
 export const agentInstalls = (ports: InstallPorts) => {
   const installed = Effect.fn("AgentInstalls.installed")(function* (
@@ -259,6 +275,9 @@ export const agentInstalls = (ports: InstallPorts) => {
       : entry?.enabled === false
         ? "It's turned off in Settings → Quarks; the person turns it on there."
         : undefined;
+    const guidance = [ready.replaces && grantsAfter(ready.replaces), waiting]
+      .filter(Boolean)
+      .join(" ");
     // The consumers it doesn't offer what they were built for: each runs
     // without it, and its calls' refusal says which quark to update.
     const provider = deps.running().find((quark) => quark.manifest.id === id);
@@ -284,7 +303,7 @@ export const agentInstalls = (ports: InstallPorts) => {
         ),
         tools: manifest.operations.map((operation) => operation.name),
         running: runs,
-        ...(waiting ? { guidance: waiting } : {}),
+        ...(guidance ? { guidance } : {}),
         ...(rebuild.length ? { rebuild } : {}),
       },
     };

@@ -2,8 +2,8 @@
 // are the ones each quark's conversation has.
 
 import { Button } from "@matter/ui";
-import { ConversationAt, useConversation } from "@matter/ui/host";
-import { memo, useEffect } from "react";
+import { ConversationAt, ConversationHostContext, useConversation } from "@matter/ui/host";
+import { memo, useContext, useEffect, useRef } from "react";
 import { engineSpec, isEngineId } from "../agent/engines.ts";
 import { problemLine } from "../sdk/errors.ts";
 import { Mark } from "../ui/conversation/marks.tsx";
@@ -32,6 +32,28 @@ export const Conversation = memo(function Conversation({
   const kept = useKeptMatter(useConnection()?.computer.id);
   // Opening it shows the transcript and connects the engine if it can.
   useEffect(() => void request({ type: "open" }), [request]);
+  // Opening it is the person's use of its engine too, as a new box's is
+  // (`chosen`): what the engine needs first, as Claude's download, readies
+  // now and is said meanwhile.
+  const host = useContext(ConversationHostContext);
+  const engine = view?.session?.engine;
+  const firstUse = engine ? view?.engines[engine]?.firstUse : undefined;
+  const needed = firstUse?.state === "needed";
+  useEffect(() => {
+    if (!host || !engine || !needed) return;
+    // A download that failed is the engine's view's to say, with Try again.
+    host.engineOptions(engine, { chosen: true }).catch(() => {});
+  }, [host, engine, needed]);
+  // Once its engine is ready, whoever readied it (this window, a new box,
+  // Settings' Try again), it is opened again, so it connects and its models
+  // show before the first message.
+  const ready = engine !== undefined && firstUse === undefined;
+  const before = useRef<{ engine: string | undefined; ready: boolean } | undefined>(undefined);
+  useEffect(() => {
+    const was = before.current;
+    before.current = { engine, ready };
+    if (ready && was?.engine === engine && !was.ready) void request({ type: "open" });
+  }, [engine, ready, request]);
   const computer = useConnection()?.computer.id ?? NOWHERE;
   const read = useConversation(MATTER).view;
   if (agent.ended)

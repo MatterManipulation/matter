@@ -238,7 +238,7 @@ export const isNotSelfContained = (error: unknown): error is Coded<"QUARK_NOT_SE
 
 /** How an agent changes a quark installed from another source. */
 export const REPLACE_GUIDANCE =
-  "To change that quark, install with replace: true, which Matter puts to the person; it keeps its data and keys, and its allowed actions start off. For a new quark, give it another ID.";
+  "To change that quark, install with replace: true, which Matter puts to the person; it keeps its data and keys. Its allowed actions start off, but the person's own version of a marketplace quark keeps those it still declares by the same title. For a new quark, give it another ID.";
 
 /** Nothing of the review asked for is open now: `reviewed` is what was
  * open, a quark or the updates. */

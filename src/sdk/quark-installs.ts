@@ -104,7 +104,7 @@ export type GitSourceInput = typeof gitSourceInputSchema.Type;
 
 const replaceInput = Schema.optionalKey(Schema.Boolean).annotate({
   description:
-    "Take over its ID once the person accepts, from another source or a removed quark: data and keys stay, allowed actions start off.",
+    "Take over its ID once the person accepts, from another source or a removed quark: data and keys stay, allowed actions start off. The person's own version of a marketplace quark keeps those it still declares by the same title.",
 });
 
 /** A Git source the person reviews before installation. Its `ref` says
@@ -168,7 +168,9 @@ export const quarkInstallReplySchema = Schema.Union([
           /** Its agent tools' names. */
           tools: Schema.mutable(Schema.Array(Schema.String)),
           running: Schema.Boolean,
-          /** Why it doesn't run: turned off, or waiting for the quarks to restart. */
+          /** Why it doesn't run (turned off, or waiting for the quarks to
+           * restart), why nothing started again, and, after a replacement,
+           * which of its allowed actions stay on. */
           guidance: Schema.optional(Schema.String),
           /** The quarks built against what it offered before, which no longer fit it. */
           rebuild: Schema.optional(Schema.mutable(Schema.Array(Schema.String))),

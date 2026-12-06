@@ -121,8 +121,10 @@ export function sourceFollows(
 function sourceIdentity(source: QuarkSource): string {
   if (source.kind === "folder") return `folder:${source.path}`;
   if (source.kind === "matter") return "matter";
-  return `git:${source.url}:${source.path ?? ""}`;
+  return gitIdentity(source);
 }
+const gitIdentity = (source: { url: string; path?: string | undefined }) =>
+  `git:${source.url}:${source.path ?? ""}`;
 
 interface InstalledPackage {
   manifest: QuarkManifest;
@@ -364,6 +366,20 @@ export function identityConflict(installed: { source: QuarkSource }, source: Qua
   return sourceIdentity(installed.source) !== sourceIdentity(source);
 }
 
+/** Whether installing from `source` over `installed` makes it the person's
+ * own version of that same quark: a folder that records, as what it was
+ * changed from, the Git source it replaces. The allowed actions the person
+ * decided for it that it still declares stay as they are; a replacement from
+ * anywhere else starts with every action off. */
+export function ownVersion(installed: QuarkSource, source: QuarkSource): boolean {
+  return (
+    installed.kind === "git" &&
+    source.kind === "folder" &&
+    source.upstream !== undefined &&
+    gitIdentity(source.upstream) === gitIdentity(installed)
+  );
+}
+
 /** Where a quark came from, as people read it. */
 export function sourceText(source: QuarkSource): string {
   if (source.kind === "folder") return source.path;
@@ -496,10 +512,15 @@ export interface InstallOptions<E = never> {
   readonly target: InstallTarget;
   /** Lets it replace the quark installed under its ID from another source,
    * which keeps its installation, unless that quark comes with Matter. It
-   * runs with that installation before the registry records the new package,
-   * and one that fails installs nothing; what it holds in its scope is
-   * released once the registry is written, or failed to be. */
-  readonly replace?: (installation: string) => Effect.Effect<void, E, Scope.Scope>;
+   * runs with that installation, and the allowed actions whose decisions
+   * stay (`kept`: the new package's, for the person's own version, else
+   * none), before the registry records the new package, and one that fails
+   * installs nothing; what it holds in its scope is released once the
+   * registry is written, or failed to be. */
+  readonly replace?: (
+    installation: string,
+    kept: readonly string[],
+  ) => Effect.Effect<void, E, Scope.Scope>;
 }
 
 export type InstallRefused =
@@ -679,7 +700,13 @@ export class InstalledQuarks extends Context.Service<
             Effect.succeed(undefined),
           );
           const stored = Effect.gen(function* () {
-            if (replaced && options.replace) yield* options.replace(replaced.installation);
+            if (replaced && options.replace)
+              yield* options.replace(
+                replaced.installation,
+                ownVersion(replaced.source, source)
+                  ? (manifest.permissions ?? []).map(({ id }) => id)
+                  : [],
+              );
             yield* save({
               ...registry,
               [manifest.id]: {
