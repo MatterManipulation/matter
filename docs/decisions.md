@@ -2840,7 +2840,7 @@ A built package records `runtime`: `PACKAGE_EPOCH` (`src/installer/package-runti
 
 ### The first open ends on a quark of the person's own
 
-The first open tells the story, gets a working agent, lets Matter know who the person is, and ends with the agent offering a first quark, or asking what the person does when it doesn't know.
+The first open asks the person's name and ends on it, gets a working agent, lets Matter know who the person is, and ends with the agent offering a first quark, or asking what the person does when it doesn't know.
 
 **Why:** the first open should show why Matter exists by leaving the person with a working quark of their own.
 
@@ -2931,3 +2931,11 @@ A marketplace is a Git repository of quarks, added by address; each Matter sees 
 **Why:** friends share by making marketplaces of their own, and work quarks stay in a company's own repository, never shown outside it.
 
 **Turned down:** no sharing between Matters. → [Quark updates and marketplaces](architecture/quark-updates.md)
+
+### The intro goes from the name straight to the word
+
+After the name, the dust gathers into "Matter" and "Yours to shape", the galaxy already at rest in the title bar, and Next shows about four seconds on. The still card says only the word and the line. With no story passes left to warm, only the page's blend and the mark are met before the word.
+
+**Why:** the story held the person about fifty seconds before their agent.
+
+**Turned down:** the story between them: picking a particle, the dive into it, a star's life to a galaxy, the galaxy's flight to the title bar, and its five lines. **Cost:** the particles no longer show what Matter is made of. → [The first open](architecture/first-open.md)

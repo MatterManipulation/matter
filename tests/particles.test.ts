@@ -1,13 +1,5 @@
 import { expect, test } from "vitest";
-import {
-  LINE,
-  pickLine,
-  SCRIPT,
-  spokenAt,
-  T,
-  TITLE,
-  TOUR,
-} from "../src/renderer/onboarding/intro/timeline.ts";
+import { BEATS, LINE, spokenAt, TITLE } from "../src/renderer/onboarding/intro/timeline.ts";
 import {
   evenly,
   GRAIN_STEP,
@@ -92,18 +84,6 @@ test("the pointer pushes a word's grains away, and they come back", () => {
   );
 });
 
-test("the grain held still doesn't move, whatever hits it", () => {
-  const grains = made();
-  grains.shape(5, spots(100), look, () => 0);
-  settle(grains, 6);
-  const i = grains.of(5)[10] as number;
-  const x = grains.x[i];
-  grains.pinned = i;
-  grains.ripple({ x: (x as number) + 1, y: grains.y[i] as number }, 300, 2000);
-  settle(grains, 0.5);
-  expect(grains.x[i]).toBe(x);
-});
-
 test("each shape can stray as far as it is told", () => {
   const grains = made();
   grains.shape(5, spots(100), { ...look, drift: 9 }, () => 0);
@@ -179,24 +159,18 @@ test("a line breaks where it must and nowhere else", () => {
 
 test("a line that must break leaves no word alone below", () => {
   const measure = (line: string) => line.length * 10;
-  const text = "It took gravity billions of years to shape quarks into a galaxy.";
-  expect(wrapped(text, 560, measure).at(-1)).toBe("galaxy.");
+  const text = "Every word here is written in the same particles, which drift.";
+  expect(wrapped(text, 560, measure).at(-1)).toBe("drift.");
   const lines = balanced(text, 560, measure);
   expect(lines).toHaveLength(2);
   expect(lines.join(" ")).toBe(text);
   expect((lines[1] as string).split(" ").length).toBeGreaterThan(3);
 });
 
-test("it asks them to pick by name, or just asks", () => {
-  expect(pickLine("Ada")).toBe("Ada, pick a particle.");
-  expect(pickLine("")).toBe("Pick a particle.");
-});
-
-test("a screen reader hears what the story says, while it's said", () => {
-  expect(spokenAt((SCRIPT[0]?.at ?? 0) - 0.1)).toBe("");
-  expect(spokenAt(SCRIPT[0]?.at ?? 0)).toBe(SCRIPT[0]?.line);
-  // the star's life has no words
-  expect(spokenAt(TOUR + 10)).toBe("");
-  expect(spokenAt(SCRIPT[3]?.at ?? 0)).toBe(SCRIPT[3]?.line);
-  expect(spokenAt(TOUR + T.word)).toBe(`${TITLE}. ${LINE}.`);
+test("a screen reader hears the word and the line under it once they gather, and nothing before", () => {
+  expect(spokenAt(-1)).toBe("");
+  expect(spokenAt(BEATS.word - 0.1)).toBe("");
+  expect(spokenAt(BEATS.word)).toBe(`${TITLE}. ${LINE}.`);
+  expect(spokenAt(BEATS.next + 10)).toBe("Matter. Yours to shape.");
+  expect(spokenAt(BEATS.word, "Alex")).toBe("Alex. Matter is yours to shape.");
 });

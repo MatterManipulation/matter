@@ -3,12 +3,10 @@
  * debugger sets `window.matterFirstOpenTrial` to an object with any of these keys `false`.
  * Nothing in Matter sets it, so a person's first open always has them all. */
 export interface FirstOpenTrial {
-  /** Each pass the intro draws, drawn once before its word shows (`Renderer.warm`). */
-  intro: boolean;
   /** The page multiplying the sky by the blank canvas before the word shows, as it does under a
    * light theme's card, and compositing the mark, unseen, beside it. */
   page: boolean;
-  /** The particles drawn every frame from the story on; off, at 60 a second on the cards and at
+  /** The particles drawn every frame from the name on; off, at 60 a second on the cards and at
    * the end, as before. */
   everyFrame: boolean;
 }
@@ -18,5 +16,5 @@ export function firstOpenTrial(): FirstOpenTrial {
   const set: unknown = Reflect.get(window, "matterFirstOpenTrial");
   const on = (key: keyof FirstOpenTrial) =>
     typeof set !== "object" || set === null || Reflect.get(set, key) !== false;
-  return { intro: on("intro"), page: on("page"), everyFrame: on("everyFrame") };
+  return { page: on("page"), everyFrame: on("everyFrame") };
 }

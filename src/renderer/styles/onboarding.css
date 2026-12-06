@@ -186,21 +186,6 @@
 [data-darkening] > .intro-canvas {
   mix-blend-mode: multiply;
 }
-/* The black hole's shadow: light can't darken the sky, so this does. Drawn
-   at 200 px and scaled to the horizon. */
-.intro-shadow {
-  position: fixed;
-  z-index: 394;
-  top: 0;
-  left: 0;
-  width: 200px;
-  height: 200px;
-  border-radius: 50%;
-  background: #000;
-  opacity: 0;
-  transform-origin: 0 0;
-  pointer-events: none;
-}
 .intro-dim {
   position: fixed;
   z-index: 394;
@@ -233,38 +218,17 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* Picking a particle: anywhere the pointer is, the nearest one answers. */
-.intro-pick {
-  position: fixed;
-  z-index: 397;
-  inset: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-/* The intro, still, where it can't play: the word and what the story says. */
+/* The intro, still, where it can't play: the word and the line under it. */
 .intro-still-name {
   text-align: center;
-}
-.intro-still-lines {
-  display: grid;
-  gap: 10px;
-  margin: 10px 0 6px;
-  text-align: center;
-}
-.intro-still-lines p {
-  margin: 0;
-  color: var(--matter-text-secondary);
-  font-size: 13px;
 }
 .intro-still-title {
   margin-top: 14px;
   text-align: center;
 }
 
-/* While the intro plays it draws the galaxy itself; the one in the title bar
-   fades in as it hands over. */
+/* While the intro asks the person's name, the galaxy in the title bar waits;
+   it fades in as they give it. */
 .nucleus {
   transition: opacity 400ms ease;
 }
@@ -273,7 +237,7 @@
 }
 /* Before its word shows, the intro has the page multiply the sky by its blank canvas for two
    frames (data-darkening): the mark, holding a frame drawn clear, is composited then too, so
-   the GPU meets it there rather than at the hand-over. Nothing of it shows. */
+   the GPU meets it there rather than as it fades in. Nothing of it shows. */
 .app-root[data-intro]:has([data-darkening]) .nucleus {
   opacity: 0.5;
   transition: none;
@@ -282,8 +246,8 @@
   pointer-events: none;
 }
 
-/* The name the first open waits on, in the dark, until the person begins; then
-   it gives way to the grains that carry it on into the intro. */
+/* The words the particles write, set in place over the whole window: the name the
+   first open waits on, in the dark, and the word and line it ends on. */
 .intro-title {
   position: fixed;
   z-index: 397;

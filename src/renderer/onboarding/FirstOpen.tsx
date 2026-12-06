@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 import type { ThemePalette } from "../../sdk/appearance.ts";
-import { STAGE_MARK_WIDTH, type StreamInks } from "../nucleus-streams.ts";
+import type { StreamInks } from "../nucleus-streams.ts";
 import { Intro } from "./intro/Intro.tsx";
 import { Onboarding } from "./Onboarding.tsx";
 import type { useFirstOpen } from "./use-first-open.ts";
@@ -33,7 +33,6 @@ export function FirstOpen({
         <Intro
           inks={inks}
           palette={palette}
-          markWidth={STAGE_MARK_WIDTH}
           home={home}
           onName={(name) => {
             const named = { ...person, name };
@@ -41,7 +40,7 @@ export function FirstOpen({
               if (failed) toast.error(`Your name was not saved: ${failed.message}`);
             });
           }}
-          onHandOff={firstOpen.showMark}
+          onShowMark={firstOpen.showMark}
           onCard={advanceFirstOpen}
           onEnd={firstOpen.introEnded}
         />
