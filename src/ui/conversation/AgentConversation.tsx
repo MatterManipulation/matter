@@ -575,13 +575,30 @@ export function ConversationAt({
   );
   // The held item open beside it, in the side question's place while it
   // shows; a side question asked after it takes the place back.
-  const [heldBeside, setHeldBeside] = useState<{ gluon: GluonRef; from: Element | null }>();
+  // `seen` holds each item it showed since it opened, so a `newer` that
+  // leads back to one (a to b to a) stops on the last new item.
+  const [heldBeside, setHeldBeside] = useState<{
+    gluon: GluonRef;
+    from: Element | null;
+    seen: readonly string[];
+  }>();
   const [sideAsked, setSideAsked] = useState(side?.side);
   if (side?.side !== sideAsked) {
     setSideAsked(side?.side);
     if (side) setHeldBeside(undefined);
   }
   const shownBeside = heldBeside && gluonKey(heldBeside.gluon);
+  // The newer item its owner says supersedes it takes its place, where the
+  // focus goes back to on Close kept; never one it showed already.
+  const followNewer = useCallback(
+    (id: string) =>
+      setHeldBeside((held) =>
+        !held || held.seen.includes(id)
+          ? held
+          : { ...held, gluon: { ...held.gluon, id }, seen: [...held.seen, id] },
+      ),
+    [],
+  );
   // A side question is itself beside a conversation: nothing opens beside it.
   const beside = useMemo<Beside | null>(
     () =>
@@ -589,7 +606,8 @@ export function ConversationAt({
         ? null
         : {
             shown: shownBeside,
-            open: (gluon) => setHeldBeside({ gluon, from: document.activeElement }),
+            open: (gluon) =>
+              setHeldBeside({ gluon, from: document.activeElement, seen: [gluon.id] }),
           },
     [at.kind, shownBeside],
   );
@@ -955,6 +973,7 @@ export function ConversationAt({
                       <HeldBeside
                         key={shownBeside}
                         gluon={heldBeside.gluon}
+                        onNewer={followNewer}
                         onClose={() => {
                           setHeldBeside(undefined);
                           focusBack(heldBeside.from);

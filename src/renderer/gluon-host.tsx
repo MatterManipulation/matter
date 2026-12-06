@@ -44,6 +44,7 @@ export function gluonShowing(
     title: description.title,
     ...(description.status ? { status: description.status } : {}),
     needsYou: description.needsYou === true,
+    ...(description.newer ? { newer: description.newer } : {}),
   };
 }
 
