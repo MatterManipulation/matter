@@ -15,6 +15,13 @@ export interface RemoteInstallAsk {
   readonly from: string;
 }
 
+/** The allowed actions the person's own version keeps on, each by its
+ * title, whole: a card that warns is never cut (`.confirm-row[data-warn]`). */
+const staysOn = (keeps: readonly { title: string }[]) =>
+  keeps.length
+    ? `${keeps.map(({ title }) => `“${title}”`).join(", ")}. Every other allowed action starts off`
+    : "No allowed action: each starts off";
+
 /** What an install asks the person: what installs, from where, the data a
  * removed quark left that it takes up, and the quark installed from
  * elsewhere it replaces. */
@@ -29,11 +36,12 @@ function installConfirmation(
     ? [
         {
           label: "Replaces",
-          value: replaces.yours
-            ? `${replaces.title}, which you installed from somewhere else. Your version keeps your allowed actions that it still has, and any new one starts off`
-            : `${replaces.title}, which you installed from somewhere else`,
+          value: `${replaces.title}, which you installed from somewhere else`,
           warn: true,
         },
+        ...(replaces.keeps
+          ? [{ label: "Stays on", value: staysOn(replaces.keeps), warn: true }]
+          : []),
       ]
     : [];
   const prefix = remote ? `Requested by an agent on ${remote.from}. ` : "";
@@ -46,11 +54,12 @@ function installConfirmation(
     title: remote ? `${verb} ${quark.title} on ${remote.computer}?` : `${verb} ${quark.title}?`,
     summary: warning ? `${prefix}${quark.summary} ${warning}` : `${prefix}${quark.summary}`,
     rows: [
+      // What it replaces, and what of it stays on, before anything else.
+      ...replacing,
       // A confirmation can't open a link, so the code's link stays on the install card.
       ...rows
         .filter((row) => !row.link)
         .map(({ label, value, warn }) => ({ label, value, ...(warn ? { warn } : {}) })),
-      ...replacing,
     ],
     confirmLabel: verb,
   };

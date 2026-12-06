@@ -3,7 +3,7 @@
 
 import { Button } from "@matter/ui";
 import { ConversationAt, ConversationHostContext, useConversation } from "@matter/ui/host";
-import { memo, useContext, useEffect } from "react";
+import { memo, useContext, useEffect, useRef } from "react";
 import { engineSpec, isEngineId } from "../agent/engines.ts";
 import { problemLine } from "../sdk/errors.ts";
 import { Mark } from "../ui/conversation/marks.tsx";
@@ -34,19 +34,26 @@ export const Conversation = memo(function Conversation({
   useEffect(() => void request({ type: "open" }), [request]);
   // Opening it is the person's use of its engine too, as a new box's is
   // (`chosen`): what the engine needs first, as Claude's download, readies
-  // now and is said meanwhile, then the conversation connects, so its
-  // models show before the first message.
+  // now and is said meanwhile.
   const host = useContext(ConversationHostContext);
   const engine = view?.session?.engine;
-  const needed = engine !== undefined && view?.engines[engine]?.firstUse?.state === "needed";
+  const firstUse = engine ? view?.engines[engine]?.firstUse : undefined;
+  const needed = firstUse?.state === "needed";
   useEffect(() => {
     if (!host || !engine || !needed) return;
     // A download that failed is the engine's view's to say, with Try again.
-    host.engineOptions(engine, { chosen: true }).then(
-      () => void request({ type: "open" }),
-      () => {},
-    );
-  }, [host, engine, needed, request]);
+    host.engineOptions(engine, { chosen: true }).catch(() => {});
+  }, [host, engine, needed]);
+  // Once its engine is ready, whoever readied it (this window, a new box,
+  // Settings' Try again), it is opened again, so it connects and its models
+  // show before the first message.
+  const ready = engine !== undefined && firstUse === undefined;
+  const before = useRef<{ engine: string | undefined; ready: boolean } | undefined>(undefined);
+  useEffect(() => {
+    const was = before.current;
+    before.current = { engine, ready };
+    if (ready && was?.engine === engine && !was.ready) void request({ type: "open" });
+  }, [engine, ready, request]);
   const computer = useConnection()?.computer.id ?? NOWHERE;
   const read = useConversation(MATTER).view;
   if (agent.ended)

@@ -497,6 +497,8 @@ describe("an agent builds a quark", () => {
       id: "other",
       running: true,
       source: { kind: "folder", path: folder },
+      // Said on every replacement, as the card left them.
+      guidance: expect.stringContaining("all its allowed actions are off"),
     });
     expect(await loadInstalledQuarks(w.home)).toMatchObject([
       { installation: other.installation, source: { kind: "folder", path: folder } },

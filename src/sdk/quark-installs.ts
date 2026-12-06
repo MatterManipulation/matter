@@ -168,7 +168,9 @@ export const quarkInstallReplySchema = Schema.Union([
           /** Its agent tools' names. */
           tools: Schema.mutable(Schema.Array(Schema.String)),
           running: Schema.Boolean,
-          /** Why it doesn't run: turned off, or waiting for the quarks to restart. */
+          /** Why it doesn't run (turned off, or waiting for the quarks to
+           * restart), why nothing started again, and, after a replacement,
+           * which of its allowed actions stay on. */
           guidance: Schema.optional(Schema.String),
           /** The quarks built against what it offered before, which no longer fit it. */
           rebuild: Schema.optional(Schema.mutable(Schema.Array(Schema.String))),

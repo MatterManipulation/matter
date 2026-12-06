@@ -369,6 +369,14 @@ export const prepareFolder = (
       id: read.manifest.id,
       over: { installation: current.installation, revision: current.revision },
     };
+    // What the card names as staying on is what stays on: one turned on
+    // while it waits goes, as from anywhere else.
+    const on = (yield* ctx.permissions.current).installations[current.installation] ?? {};
+    const keeps = ownVersion(current.source, replacing)
+      ? (read.manifest.permissions ?? [])
+          .filter(({ id }) => on[id] === true)
+          .map(({ id, title }) => ({ id, title }))
+      : undefined;
     const what = {
       quark: read.manifest.id,
       title: read.manifest.title,
@@ -381,7 +389,7 @@ export const prepareFolder = (
       replaces: {
         title: current.manifest.title,
         source: current.source,
-        ...(ownVersion(current.source, replacing) ? { yours: true as const } : {}),
+        ...(keeps ? { keeps } : {}),
       },
       // Builds the copy over the quark from another source the person was
       // shown it replace, or refuses before it builds once another holds the ID.
@@ -399,6 +407,7 @@ export const prepareFolder = (
                 target,
                 read,
                 replacing: true,
+                ...(keeps ? { keeps: keeps.map(({ id }) => id) } : {}),
                 by: "agent",
               });
               yield* dropOffer(ctx, manifest.id);

@@ -23,9 +23,10 @@ import { checkSelfContained, readSourceText, recordedSource } from "./sources.ts
 export interface Replaced {
   title: string;
   source: QuarkSource;
-  /** The install makes it the person's own version of this quark, which
-   * keeps the allowed actions they decided that it still declares (`ownVersion`). */
-  yours?: true;
+  /** The install makes it the person's own version of this quark
+   * (`ownVersion`): the allowed actions on now that its package still
+   * declares, by title, which alone stay on. The card names each. */
+  keeps?: readonly { id: string; title: string }[];
 }
 
 /** A commit fetched and read, waiting to be built: its files written out to
