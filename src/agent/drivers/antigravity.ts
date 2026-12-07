@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -671,9 +672,20 @@ const session = Effect.fn("Antigravity.session")(function* (
       let end = result.failed;
       if (!end.cause) {
         const fromDb = check ? yield* check("error") : undefined;
-        const fromText =
-          fromDb ?? (end.report ? classifyErrorText(end.report, Date.now())?.end : undefined);
-        if (fromText) end = fromText;
+        const fromText = end.report
+          ? classifyErrorText(end.report, yield* Clock.currentTimeMillis)?.end
+          : undefined;
+        const specific = (candidate: Extract<TurnEnd, { outcome: "failed" }> | undefined) =>
+          Boolean(
+            candidate &&
+              (candidate.cause || candidate.sessionBroken || candidate.said || candidate.model),
+          );
+        const classified = specific(fromDb)
+          ? fromDb
+          : specific(fromText)
+            ? fromText
+            : (fromDb ?? fromText);
+        if (classified) end = classified;
         if (end.cause === "signedOut") yield* emit([{ kind: "identity", signedIn: false }]);
       }
       return yield* endTurn(end);
