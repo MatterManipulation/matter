@@ -189,13 +189,91 @@ describe("watchPromptOutcome", () => {
           resetsAt: Date.parse("2026-11-09T01:05:00Z"),
         });
 
-        // Non-quota 400 error step is not misclassified as usageLimit.
+        // Non-quota 400 error step fails visibly and is never misclassified as usageLimit.
         expect(
           yield* turn([
             [USER_INPUT, input],
             [ERROR_MESSAGE, INVALID_ARGUMENT_ERROR],
           ]),
-        ).toBeUndefined();
+        ).toEqual({
+          outcome: "failed",
+          said: "Request contains an invalid argument.",
+          report: "INVALID_ARGUMENT (400): Request contains an invalid argument.",
+        });
+
+        // Newer HTTP JSON body for quota exhaustion ("reason": "QUOTA_EXHAUSTED").
+        const jsonQuota = errorPayload(
+          'Error 429, Message: Quota exhausted., Status: RESOURCE_EXHAUSTED, Body: {"error":{"details":[{"reason":"QUOTA_EXHAUSTED","metadata":{"quotaResetTimeStamp":"2026-11-09T02:00:00Z"}}]}}',
+        );
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [ERROR_MESSAGE, jsonQuota],
+          ]),
+        ).toMatchObject({
+          outcome: "failed",
+          cause: "usageLimit",
+          resetsAt: Date.parse("2026-11-09T02:00:00Z"),
+        });
+
+        // Corrupted Claude thinking signature marks the session broken so Matter resets fresh.
+        const badSig = errorPayload(
+          "Error 400, Message: messages.4.content.0: Invalid `signature` in `thinking` block, Status: INVALID_ARGUMENT",
+        );
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [ERROR_MESSAGE, badSig],
+          ]),
+        ).toMatchObject({
+          outcome: "failed",
+          sessionBroken: true,
+        });
+
+        // Google account VALIDATION_REQUIRED surfaces the HTTPS verification URL.
+        const validation = errorPayload(
+          '{"error":{"code":403,"status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","domain":"cloudcode-pa.googleapis.com","reason":"VALIDATION_REQUIRED","metadata":{"validation_url":"https://accounts.google.com/verify"}}]}}',
+        );
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [ERROR_MESSAGE, validation],
+          ]),
+        ).toMatchObject({
+          outcome: "failed",
+          said: "Verify your Google account (https://accounts.google.com/verify), then send again",
+        });
+
+        // 503 UNAVAILABLE maps to overloaded; 404 before vs. after a model reply sets denied appropriately.
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [
+              ERROR_MESSAGE,
+              errorPayload("Error 503, Message: Service unavailable., Status: UNAVAILABLE"),
+            ],
+          ]),
+        ).toMatchObject({ outcome: "failed", cause: "overloaded" });
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [
+              ERROR_MESSAGE,
+              errorPayload("Error 404, Message: Model not found., Status: NOT_FOUND"),
+            ],
+          ]),
+        ).toMatchObject({ outcome: "failed", model: true, denied: true });
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [PLANNER_RESPONSE, reply],
+            [ERROR_MESSAGE, errorPayload("Error 404, Message: Edge error., Status: NOT_FOUND")],
+          ]),
+        ).toEqual({
+          outcome: "failed",
+          model: true,
+          report: "NOT_FOUND (404): Edge error.",
+        });
 
         // Typed stopReason: "refusal" fails as usageLimit even with no new DB step.
         const refused = yield* turn([], "refusal");

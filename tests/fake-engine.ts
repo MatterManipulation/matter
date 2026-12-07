@@ -77,6 +77,7 @@ type Members = Partial<
     | "setOption"
     | "prompt"
     | "catalogue"
+    | "carriesInstructions"
   >
 >;
 

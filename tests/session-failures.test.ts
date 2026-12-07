@@ -188,3 +188,33 @@ it.effect(
       ]);
     }),
 );
+
+it.effect(
+  "a turn that ends with sessionBroken resets to a fresh session so the next turn does not resume the broken one",
+  () =>
+    Effect.gen(function* () {
+      const h = yield* sessionHarness();
+      yield* h.session.send({ text: "first" });
+      const first = yield* h.opened;
+      const p1 = yield* Queue.take(first.prompts);
+      yield* h.finish(first, p1.turn);
+      expect(h.saved().origin).toEqual({ kind: "resume", session: "fake-1" });
+
+      yield* h.session.send({ text: "second" });
+      const p2 = yield* Queue.take(first.prompts);
+      yield* first.emit({
+        kind: "turn-ended",
+        turn: p2.turn,
+        end: {
+          outcome: "failed",
+          sessionBroken: true,
+          said: "Invalid thinking signature.",
+        },
+      });
+      yield* h.whenEntry((entry) => entry.kind === "turn" && entry.outcome === "failed");
+      // The broken session is replaced by a fresh one, not resumed.
+      const replacement = yield* h.opened;
+      expect("resume" in replacement.start).toBe(false);
+      expect(h.saved().origin).toEqual({ kind: "fresh" });
+    }),
+);

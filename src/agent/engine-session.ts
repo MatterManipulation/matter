@@ -722,6 +722,16 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
         // A tool may start processes of its own as it is announced or starts
         // to run: they are looked for then, and again as the turn ends.
         yield* turns.update(event, port(live));
+        if (
+          event.kind === "turn-ended" &&
+          event.end.outcome === "failed" &&
+          event.end.sessionBroken
+        )
+          yield* spawn(
+            up((parts) =>
+              parts.restart("The engine's saved conversation can no longer be resumed", true),
+            ),
+          );
     }
   });
   const events = yield* Scope.provide(

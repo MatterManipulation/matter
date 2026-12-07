@@ -558,3 +558,57 @@ for (const [what, change] of [
       expect(cards).toEqual([]);
     }).pipe(Effect.scoped),
   );
+
+it.effect(
+  "appends session instructions natively when initialize advertises systemPrompt.append (scene)",
+  () =>
+    Effect.gen(function* () {
+      const root = yield* folder;
+      const instructions = "Follow Matter rules.";
+      const opened = through(recording("turn"), answers(5));
+      const withAppend: Item[] = opened.map((item) => {
+        if ("out" in item && item.out.id === 1 && typeof item.out.result === "object") {
+          const result = item.out.result as Record<string, unknown>;
+          const caps = (result.agentCapabilities ?? {}) as Record<string, unknown>;
+          return {
+            out: {
+              ...item.out,
+              result: {
+                ...result,
+                agentCapabilities: {
+                  ...caps,
+                  _meta: { antigravity: { systemPrompt: { append: true } } },
+                },
+              },
+            },
+          };
+        }
+        if ("in" in item && item.in.method === "session/new") {
+          return {
+            in: {
+              ...item.in,
+              params: {
+                ...(item.in.params as Record<string, unknown>),
+                _meta: { antigravity: { systemPrompt: { append: instructions } } },
+              },
+            },
+          };
+        }
+        return item;
+      });
+
+      const agyWith = recordedAgy([withAppend], { root });
+      const carried = yield* driverOn(agyWith).open(startIn(root, { instructions }), fakeHost());
+      expect(carried.carriesInstructions).toBe(instructions);
+      expect(yield* agyWith.unmade).toEqual([]);
+
+      // Without the capability, session/new omits _meta and leaves carriesInstructions unset.
+      const agyWithout = recordedAgy([opened], { root });
+      const fallback = yield* driverOn(agyWithout).open(
+        startIn(root, { instructions }),
+        fakeHost(),
+      );
+      expect(fallback.carriesInstructions).toBeUndefined();
+      expect(yield* agyWithout.unmade).toEqual([]);
+    }).pipe(Effect.scoped),
+);

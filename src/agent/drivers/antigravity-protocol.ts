@@ -18,6 +18,9 @@ const TOOL_TEXT_LIMIT = 8_000;
 const TOOL_TEXT_TRUNCATED = "[Earlier output truncated]\n\n";
 const COMMAND_LINE_TRUNCATED = "\n\n[Command truncated]";
 const QUESTION_LABEL_LIMIT = 512;
+const EDIT_TEXT_BUDGET = 256 * 1024;
+const QUESTION_KEY = /^q\d+$/;
+const SCHEDULE_TITLES = new Set(["Run schedule", "Running schedule"]);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -84,11 +87,15 @@ export function formOf(
     });
   }
   if (fields.length === 0) return undefined;
+  // `agy` sends `ask_question` keys in lexical order (`q1`, `q10`, `q2`): restore numeric order.
+  const ordered = fields.every((field) => QUESTION_KEY.test(field.key))
+    ? fields.toSorted((left, right) => Number(left.key.slice(1)) - Number(right.key.slice(1)))
+    : fields;
   return {
-    request: { kind: "agent", id, call, fields },
+    request: { kind: "agent", id, call, fields: ordered },
     answer: (reply) =>
       reply.action === "accept"
-        ? { action: "accept", content: formContent(fields, reply.content) }
+        ? { action: "accept", content: formContent(ordered, reply.content) }
         : { action: reply.action },
   };
 }
@@ -182,3 +189,107 @@ export const thinkingOption = (options: readonly ConfigOption[]) => {
   const option = options.find((candidate) => candidate.category === "thought_level");
   return option?.type === "select" ? option : undefined;
 };
+
+/** Strips `agy`'s injected `toolSummary` field from tool input objects before display. */
+export function stripToolSummary(rawInput: unknown): unknown {
+  if (!isRecord(rawInput)) return rawInput;
+  const omit = (record: Record<string, unknown>) => {
+    if (!("toolSummary" in record)) return record;
+    const { toolSummary: _summary, ...rest } = record;
+    return rest;
+  };
+  let next = omit(rawInput);
+  for (const nestedKey of ["Arguments", "arguments"] as const) {
+    const nested = next[nestedKey];
+    if (isRecord(nested) && "toolSummary" in nested) {
+      next = { ...next, [nestedKey]: omit(nested) };
+    }
+  }
+  return next;
+}
+
+/** Synthesizes bounded file diffs from `agy`'s edit/write `rawInput` when ACP
+ * sent no `diff` content block (e.g. approval cards before execution). */
+export function editDiffsOf(
+  rawInput: unknown,
+  locationPath?: string,
+): { path: string; before: string | null; after: string }[] {
+  if (!isRecord(rawInput)) return [];
+  const path =
+    locationPath?.trim() ||
+    textOf(rawInput, "Path")?.trim() ||
+    textOf(rawInput, "TargetFile")?.trim() ||
+    textOf(rawInput, "target_file")?.trim() ||
+    textOf(rawInput, "file_path")?.trim() ||
+    textOf(rawInput, "path")?.trim();
+  if (!path) return [];
+
+  const chunkOf = (value: unknown): { before: string; after: string } | undefined => {
+    if (!isRecord(value)) return undefined;
+    const before =
+      textOf(value, "TargetContent") ??
+      textOf(value, "target_content") ??
+      textOf(value, "Target") ??
+      textOf(value, "target");
+    const after =
+      textOf(value, "ReplacementContent") ??
+      textOf(value, "replacement_content") ??
+      textOf(value, "Replacement") ??
+      textOf(value, "replacement");
+    return before !== undefined && after !== undefined ? { before, after } : undefined;
+  };
+
+  const list =
+    rawInput.ReplacementChunks ?? rawInput.replacement_chunks ?? rawInput.Edits ?? rawInput.edits;
+  if (Array.isArray(list) && list.length > 0) {
+    const diffs: { path: string; before: string | null; after: string }[] = [];
+    let total = 0;
+    for (const entry of list) {
+      const chunk = chunkOf(entry);
+      if (!chunk) return [];
+      total += chunk.before.length + chunk.after.length;
+      if (total > EDIT_TEXT_BUDGET) return [];
+      diffs.push({ path, before: chunk.before, after: chunk.after });
+    }
+    return diffs;
+  }
+
+  const single = chunkOf(rawInput);
+  if (single) {
+    return single.before.length + single.after.length <= EDIT_TEXT_BUDGET
+      ? [{ path, before: single.before, after: single.after }]
+      : [];
+  }
+
+  const content =
+    textOf(rawInput, "CodeContent") ??
+    textOf(rawInput, "code_content") ??
+    textOf(rawInput, "Content") ??
+    textOf(rawInput, "content");
+  if (content !== undefined && rawInput.Append !== true && content.length <= EDIT_TEXT_BUDGET) {
+    return [{ path, before: null, after: content }];
+  }
+  return [];
+}
+
+/** Whether a call is `agy`'s native `schedule` timer (which outlives its prompt). */
+export function isScheduleCall(
+  name: string | undefined,
+  title: string | null | undefined,
+): boolean {
+  return name === "schedule" || (typeof title === "string" && SCHEDULE_TITLES.has(title.trim()));
+}
+
+/** Whether a tool call can continue running after `session/prompt` settles:
+ * non-daemon `execute` commands and `schedule` wakes (daemons run indefinitely). */
+export function outlivingKind(call: {
+  readonly kind?: string | null;
+  readonly name?: string;
+  readonly title?: string | null;
+  readonly rawInput?: unknown;
+}): "command" | "schedule" | undefined {
+  if (isScheduleCall(call.name, call.title)) return "schedule";
+  if (call.kind === "execute" && !(isRecord(call.rawInput) && call.rawInput.IsDaemon === true))
+    return "command";
+  return undefined;
+}

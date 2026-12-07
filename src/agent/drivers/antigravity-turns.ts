@@ -4,7 +4,14 @@ import * as Schema from "effect/Schema";
 import type { TurnUsage } from "../../sdk/agent-entries.ts";
 import { MATTER_SERVER } from "../../sdk/matter-names.ts";
 import { type PromptEnded, type SessionUpdate, type ToolCall, toolContent } from "./acp-schemas.ts";
-import { commandLine, commandOutput, savedImagePath } from "./antigravity-protocol.ts";
+import {
+  commandLine,
+  commandOutput,
+  editDiffsOf,
+  outlivingKind,
+  savedImagePath,
+  stripToolSummary,
+} from "./antigravity-protocol.ts";
 import type { ChildEnd } from "./antigravity-subagents.ts";
 import type { EngineEvent, ReportedImage, ToolReport, TurnEnd } from "./engine.ts";
 import { shownPath } from "./shown-path.ts";
@@ -43,6 +50,18 @@ export interface AgyTurns {
   readonly refused: Refusal | null;
   /** The step Read only declined with no words from `agy` since (`TurnEnd`). */
   readonly declined: string | null;
+  /** Non-daemon commands and `schedule` calls still running (may outlive their prompt). */
+  readonly outliving: ReadonlyMap<string, Outliving>;
+  /** Whether Matter was told background work is running outside a turn. */
+  readonly background: boolean;
+}
+
+/** An `agy` command or schedule that can keep running after `session/prompt` settles. */
+export interface Outliving {
+  readonly call: string;
+  readonly turn: string;
+  readonly kind: "command" | "schedule";
+  readonly command?: string;
 }
 
 /** A subagent as its launching call shows it, and how many of its reports
@@ -72,6 +91,8 @@ export const NO_TURN: AgyTurns = {
   said: false,
   refused: null,
   declined: null,
+  outliving: new Map(),
+  background: false,
 };
 
 export interface Step {
@@ -136,6 +157,14 @@ function refusalOf(words: string): Refusal | undefined {
   return { ...(tool ? { tool } : {}), report: words.trim() };
 }
 
+const EDIT_TOOL_NAMES = new Set([
+  "edit_file",
+  "replace_file_content",
+  "multi_replace_file_content",
+  "write_file",
+  "write_to_file",
+]);
+
 /** A call as Matter shows it, from what `agy` says of it, in `folder`. Each
  * field `agy` left out is left out, so it keeps what it was. */
 export function presented(call: Omit<ToolCall, "toolCallId">, folder: string): ToolReport {
@@ -144,11 +173,17 @@ export function presented(call: Omit<ToolCall, "toolCallId">, folder: string): T
     const decoded = decodeContent(part);
     return decoded._tag === "Some" ? [decoded.value] : [];
   });
-  const diffs = parts.flatMap((part) =>
+  const acpDiffs = parts.flatMap((part) =>
     part.type === "diff"
       ? [{ path: part.path, before: part.oldText ?? null, after: part.newText }]
       : [],
   );
+  const diffs =
+    acpDiffs.length > 0
+      ? acpDiffs
+      : call.kind === "edit" || (call.name !== undefined && EDIT_TOOL_NAMES.has(call.name))
+        ? editDiffsOf(call.rawInput, call.locations?.[0]?.path)
+        : [];
   const words = parts.flatMap((part) =>
     part.type === "content" && part.content.text !== undefined ? [part.content.text] : [],
   );
@@ -170,6 +205,7 @@ export function presented(call: Omit<ToolCall, "toolCallId">, folder: string): T
     path: location.path,
     ...(typeof location.line === "number" ? { line: location.line } : {}),
   }));
+  const cleanedInput = call.rawInput !== undefined ? stripToolSummary(call.rawInput) : undefined;
   return {
     ...(title ? { title: shownTitle(title, call.locations?.[0]?.path, folder) } : {}),
     ...(call.status && STATUSES.has(call.status)
@@ -180,9 +216,9 @@ export function presented(call: Omit<ToolCall, "toolCallId">, folder: string): T
       : {}),
     ...(command
       ? { input: command }
-      : call.rawInput !== undefined
+      : cleanedInput !== undefined
         ? // An engine's input, shown as JSON text.
-          { input: JSON.stringify(call.rawInput) }
+          { input: JSON.stringify(cleanedInput) }
         : {}),
     ...(locations && locations.length > 0 ? { locations } : {}),
     ...(diffs.length > 0 ? { diffs } : {}),
@@ -202,6 +238,17 @@ function shownTitle(title: string, path: string | undefined, folder: string): st
     : title;
 }
 
+/** The running non-daemon background commands, for Matter's `commands` event. */
+export function backgroundCommands(
+  outliving: ReadonlyMap<string, Outliving>,
+): readonly { call: string; command: string }[] {
+  const list: { call: string; command: string }[] = [];
+  for (const entry of outliving.values())
+    if (entry.kind === "command" && entry.command)
+      list.push({ call: entry.call, command: entry.command });
+  return list;
+}
+
 /** A turn starts: Matter's `turn`, or a minted UUID for `agy`'s own turn. */
 export function begin(turns: AgyTurns, turn?: string): Step {
   const id = turn ?? randomUUID();
@@ -210,6 +257,8 @@ export function begin(turns: AgyTurns, turn?: string): Step {
       ...NO_TURN,
       launched: turns.launched,
       children: turns.children,
+      outliving: turns.outliving,
+      background: turns.background,
       turn: id,
       own: turn === undefined,
       messages: turns.messages,
@@ -218,21 +267,35 @@ export function begin(turns: AgyTurns, turn?: string): Step {
   };
 }
 
-/** The turn's end reported, and nothing of it left but its subagents. `agy`
- * holds a prompt open while one works, so a prompt's end is theirs, as Stop
- * is; a turn of its own ends while they go on. */
+/** The turn's end reported, and nothing of it left but its subagents and any
+ * background commands or schedules still running. `agy` holds a prompt open
+ * while a subagent works, so a prompt's end is theirs unless background work
+ * outlives it, as Stop is; a turn of its own ends while they go on. */
 export function ended(turns: AgyTurns, end: TurnEnd): Step {
   const done = end.outcome === "completed";
-  const theirs = !(turns.own && done);
+  const outliving = done ? turns.outliving : new Map<string, Outliving>();
+  const theirs = !(done && (turns.own || outliving.size > 0));
   const left = [...turns.launched].filter(([, each]) => theirs && each.running);
   const launched = new Map(turns.launched);
   for (const [id, each] of left) launched.set(id, { ...each, running: false });
+  const bgNow = outliving.size > 0;
+  const commands = backgroundCommands(outliving);
+  const bgEvents: EngineEvent[] = [];
+  if (bgNow) {
+    if (commands.length > 0) bgEvents.push({ kind: "commands", commands });
+    if (!turns.background) bgEvents.push({ kind: "background", running: true });
+  } else if (turns.background) {
+    bgEvents.push({ kind: "commands", commands: [] });
+    bgEvents.push({ kind: "background", running: false });
+  }
   return {
     turns: {
       ...NO_TURN,
       messages: turns.messages,
       launched,
       children: turns.children,
+      outliving,
+      background: bgNow,
     },
     events: [
       ...left.map(
@@ -243,8 +306,25 @@ export function ended(turns: AgyTurns, end: TurnEnd): Step {
         }),
       ),
       ...(turns.turn ? [{ kind: "turn-ended", turn: turns.turn, end } as const] : []),
+      ...bgEvents,
     ],
   };
+}
+
+/** Drops held background commands (leaving `schedule` calls) when `agy` drops
+ * their terminal update, or drops all outliving calls on explicit Stop. */
+export function clearOutliving(turns: AgyTurns, kind: "commands" | "all"): Step {
+  if (turns.outliving.size === 0 && !turns.background) return NOTHING(turns);
+  const outliving =
+    kind === "all"
+      ? new Map<string, Outliving>()
+      : new Map([...turns.outliving].filter(([, entry]) => entry.kind !== "command"));
+  const bgNow = outliving.size > 0;
+  const events: EngineEvent[] = [];
+  if (outliving.size !== turns.outliving.size || (!bgNow && turns.background))
+    events.push({ kind: "commands", commands: backgroundCommands(outliving) });
+  if (turns.background && !bgNow) events.push({ kind: "background", running: false });
+  return { turns: { ...turns, outliving, background: bgNow }, events };
 }
 
 /** The subagents `agy`'s own records say ended, reported on their calls. */
@@ -308,7 +388,26 @@ export function step(turns: AgyTurns, update: SessionUpdate, folder: string): St
     }
     case "tool_call":
     case "tool_call_update": {
-      const known = turns.calls.get(update.toolCallId);
+      // Progress or completion for a command/schedule that outlived its prompt
+      // updates its original call without opening a synthetic turn.
+      const bg = !turns.turn ? turns.outliving.get(update.toolCallId) : undefined;
+      if (bg && update.sessionUpdate === "tool_call_update") {
+        const report = presented(update, folder);
+        const terminal = update.status === "completed" || update.status === "failed";
+        const outliving = new Map(turns.outliving);
+        const cmd = commandLine(update.rawInput) ?? bg.command;
+        if (terminal) outliving.delete(update.toolCallId);
+        else outliving.set(update.toolCallId, { ...bg, ...(cmd ? { command: cmd } : {}) });
+        const bgNow = outliving.size > 0;
+        const events: EngineEvent[] = [{ kind: "tool", turn: bg.turn, call: bg.call, report }];
+        if (terminal || cmd !== bg.command) {
+          events.push({ kind: "commands", commands: backgroundCommands(outliving) });
+          if (turns.background && !bgNow) events.push({ kind: "background", running: false });
+        }
+        return { turns: { ...turns, outliving, background: bgNow }, events };
+      }
+      const known =
+        turns.calls.get(update.toolCallId) ?? turns.outliving.get(update.toolCallId)?.call;
       // An update for a call this turn never started is dropped.
       if (!known && update.sessionUpdate === "tool_call_update") return NOTHING(turns);
       const started = turns.turn ? NOTHING(turns) : begin(turns);
@@ -326,9 +425,30 @@ export function step(turns: AgyTurns, update: SessionUpdate, folder: string): St
       const owner = now.launched.get(launch);
       const call = known ?? `${turn}/${update.toolCallId}`;
       const open = new Set(now.open);
-      if (update.status === "completed" || update.status === "failed")
-        open.delete(update.toolCallId);
+      const terminal = update.status === "completed" || update.status === "failed";
+      if (terminal) open.delete(update.toolCallId);
       else open.add(update.toolCallId);
+      const outliving = new Map(now.outliving);
+      if (terminal) {
+        outliving.delete(update.toolCallId);
+      } else if (!owner) {
+        const existing = outliving.get(update.toolCallId);
+        const kind = existing?.kind ?? outlivingKind(update);
+        const isDaemon =
+          typeof update.rawInput === "object" &&
+          update.rawInput !== null &&
+          (update.rawInput as Record<string, unknown>).IsDaemon === true;
+        if (isDaemon) outliving.delete(update.toolCallId);
+        else if (kind) {
+          const cmd = commandLine(update.rawInput) ?? existing?.command;
+          outliving.set(update.toolCallId, {
+            call,
+            turn: existing?.turn ?? turn,
+            kind,
+            ...(cmd ? { command: cmd } : {}),
+          });
+        }
+      }
       const launched = new Map(now.launched);
       const events: EngineEvent[] = [];
       if (owner && !owner.running) {
@@ -354,10 +474,17 @@ export function step(turns: AgyTurns, update: SessionUpdate, folder: string): St
           runs: { engine: "antigravity" },
         });
       }
+      const bgNow = now.background && outliving.size > 0;
+      if (now.background && outliving.size !== now.outliving.size) {
+        events.push({ kind: "commands", commands: backgroundCommands(outliving) });
+        if (!bgNow) events.push({ kind: "background", running: false });
+      }
       return {
         turns: {
           ...now,
           launched,
+          outliving,
+          background: bgNow,
           calls: known ? now.calls : new Map(now.calls).set(update.toolCallId, call),
           open,
           questions:

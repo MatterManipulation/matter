@@ -28,6 +28,7 @@ export const initialized = Schema.Struct({
         sessionCapabilities: Schema.optional(
           Schema.NullOr(Schema.Struct({ additionalDirectories: Schema.optional(Schema.Unknown) })),
         ),
+        _meta: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown))),
       }),
     ),
   ),

@@ -235,3 +235,38 @@ it.effect("the window hears a start that fails, and one that waits for how agent
     expect(waiting.connections.at(-1)).toBe("needsAccess");
   }),
 );
+
+it.effect(
+  "a fresh session that carries instructions natively skips repeating them on turn 1, and sends them if they later change",
+  () =>
+    Effect.gen(function* () {
+      let current = "Always be concise.";
+      const h = yield* sessionHarness(
+        {
+          session: (connection) =>
+            Effect.succeed({ carriesInstructions: connection.start.instructions }),
+        },
+        {
+          deps: {
+            announced: "Matter's current instructions.",
+            instructions: () => current,
+          },
+        },
+      );
+      yield* h.session.send({ text: "hello" });
+      const c = yield* h.opened;
+      expect(c.start.instructions).toBe("Always be concise.");
+      const p1 = yield* Queue.take(c.prompts);
+      expect(textOf(p1)).toBe("hello");
+      expect(h.saved().told).toBeTruthy();
+      yield* h.finish(c, p1.turn);
+
+      // When instructions change later, the next turn carries the update.
+      current = "Be thorough instead.";
+      yield* h.session.send({ text: "next" });
+      const p2 = yield* Queue.take(c.prompts);
+      expect(textOf(p2)).toContain("Be thorough instead.");
+      expect(textOf(p2)).toContain("next");
+      yield* h.finish(c, p2.turn);
+    }),
+);

@@ -192,6 +192,15 @@ export const launchAgy = Effect.fn("Antigravity.launch")(function* (
         ),
       ),
     );
+  const antigravityMeta = hello.agentCapabilities?._meta?.antigravity;
+  const systemPromptAppend =
+    typeof antigravityMeta === "object" &&
+    antigravityMeta !== null &&
+    "systemPrompt" in antigravityMeta &&
+    typeof antigravityMeta.systemPrompt === "object" &&
+    antigravityMeta.systemPrompt !== null &&
+    "append" in antigravityMeta.systemPrompt &&
+    antigravityMeta.systemPrompt.append === true;
   return {
     peer,
     launched,
@@ -199,6 +208,7 @@ export const launchAgy = Effect.fn("Antigravity.launch")(function* (
     images: hello.agentCapabilities?.promptCapabilities?.image === true,
     files: hello.agentCapabilities?.promptCapabilities?.embeddedContext === true,
     folders: hello.agentCapabilities?.sessionCapabilities?.additionalDirectories != null,
+    systemPromptAppend,
   };
 });
 
