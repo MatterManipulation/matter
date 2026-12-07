@@ -67,7 +67,7 @@ export const subagentInput = Schema.Struct({
       }),
     ),
   ).annotate({
-    description: "With on, an absolute path there; none: where its Matter works.",
+    description: "Only with on (omit locally): absolute path there; none: where its Matter works.",
   }),
 });
 

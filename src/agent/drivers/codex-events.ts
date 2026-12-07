@@ -482,7 +482,23 @@ export class CodexEvents {
     const type = item.type;
     if (!Object.hasOwn(codex.items, type)) return [];
     const owner = this.ownerOf(threadId, turnId);
-    if (!owner) return this.dropped(`${type} ${item.id} of turn ${turnId}, which isn't running`);
+    if (!owner) {
+      // A subagent that outlives the turn that spawned it still reports its
+      // end on that turn; transition its row instead of dropping the update.
+      if (type === "subAgentActivity") {
+        const turn = this.state.turns.get(turnId);
+        if (turn?.ended && turn.thread === threadId) {
+          const parsed = parse(codex.items.subAgentActivity, item);
+          if (!parsed.success) {
+            this.log(`a ${type} item came in a shape Matter can't read: ${parsed.error.message}`);
+            return [];
+          }
+          if (parsed.data.kind === "completed" || parsed.data.kind === "interrupted")
+            return this.subagentEnded(parsed.data);
+        }
+      }
+      return this.dropped(`${type} ${item.id} of turn ${turnId}, which isn't running`);
+    }
     const parsed = parse(codex.items[type as keyof typeof codex.items], item);
     if (!parsed.success) {
       this.log(`a ${type} item came in a shape Matter can't read: ${parsed.error.message}`);
@@ -796,11 +812,27 @@ export class CodexEvents {
       return [...events, ...said];
     }
     if (!this.first(item.id)) return [];
+    // A child interacting with the root thread names `this.root`, which is
+    // never a child row: the root thread's state comes from its own turns.
+    if (item.agentThreadId === this.root) return [];
     const child = this.state.children.get(item.agentThreadId);
     if (!child) return this.dropped(`news of subagent ${item.agentThreadId}, which never started`);
     const state =
       item.kind === "completed" ? "done" : item.kind === "interrupted" ? "stopped" : "running";
     return this.subagentIs(child, state);
+  }
+  /** A late subagent completion or interruption reported on an already-ended turn. */
+  private subagentEnded(
+    item: Schema.Schema.Type<typeof codex.items.subAgentActivity>,
+  ): EngineEvent[] {
+    if (item.agentThreadId === this.root) return [];
+    const child = this.state.children.get(item.agentThreadId);
+    if (!child) return this.dropped(`news of subagent ${item.agentThreadId}, which never started`);
+    if (item.kind === "interrupted") return this.subagentIs(child, "stopped");
+    // While a turn is running on the child's own thread, that thread's own
+    // `turn/completed` owns settling it so a stale completion never cuts it short.
+    if (child.running !== undefined || child.state === "failed") return [];
+    return this.subagentIs(child, "done");
   }
   /** The thread and turn of the subagent the call started, while its thread runs one. */
   subagentRunning(call: string):
