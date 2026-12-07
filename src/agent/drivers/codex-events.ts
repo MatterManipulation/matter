@@ -761,7 +761,7 @@ export class CodexEvents {
     if (item.tool === "sendInput") {
       for (const thread of item.receiverThreadIds) {
         const child = this.state.children.get(thread);
-        if (child) child.parentTurn = turnId;
+        if (child && child.state !== "running") child.parentTurn = turnId;
       }
       return [];
     }
@@ -833,7 +833,7 @@ export class CodexEvents {
     if (item.agentThreadId === this.root) return [];
     const child = this.state.children.get(item.agentThreadId);
     if (!child) return this.dropped(`news of subagent ${item.agentThreadId}, which never started`);
-    if (item.kind === "interacted") child.parentTurn = turnId;
+    if (item.kind === "interacted" && child.state !== "running") child.parentTurn = turnId;
     const state =
       item.kind === "completed" ? "done" : item.kind === "interrupted" ? "stopped" : "running";
     return this.subagentIs(child, state);
@@ -846,10 +846,11 @@ export class CodexEvents {
     if (item.agentThreadId === this.root) return [];
     const child = this.state.children.get(item.agentThreadId);
     if (!child) return this.dropped(`news of subagent ${item.agentThreadId}, which never started`);
-    // Ignore a stale end from an earlier turn once a follow-up has started.
+    if (item.kind === "interrupted") return this.subagentIs(child, "stopped");
+    // Ignore a stale completion from an earlier turn once a follow-up has woken the child.
     if (child.parentTurn !== turnId) return [];
-    if (child.state === "failed" && item.kind === "completed") return [];
-    return this.subagentIs(child, item.kind === "completed" ? "done" : "stopped");
+    if (child.state === "failed") return [];
+    return this.subagentIs(child, "done");
   }
   /** The thread and turn of the subagent the call started, while its thread runs one. */
   subagentRunning(call: string):

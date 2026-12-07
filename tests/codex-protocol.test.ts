@@ -222,6 +222,22 @@ describe("Codex's notifications as Matter's events", () => {
     );
     if (!parentEnd) throw new Error("No parent turn/completed");
     table.take(parentEnd.method, parentEnd.params);
+    // A second turn queueing a message while the child is still running keeps turn 1's completion valid.
+    table.starting("turn-1b");
+    table.begun("turn-1b", "codex-turn-1b");
+    expect(
+      table.take("item/completed", {
+        threadId: root,
+        turnId: "codex-turn-1b",
+        item: {
+          type: "subAgentActivity",
+          id: "call_queued_message",
+          kind: "interacted",
+          agentThreadId: childThread,
+          agentPath: "/root/math_answer",
+        },
+      }).events,
+    ).toEqual([]);
     // Late subAgentActivity completed arrives on the already-ended parent turn (both started & completed).
     const lateItem = {
       threadId: root,
@@ -240,7 +256,12 @@ describe("Codex's notifications as Matter's events", () => {
       { kind: "subagent", call: "call_c2b4c7dace56438e80c3aca6916ba474", state: "done" },
     ]);
     expect(second).toEqual([]);
-    // A follow-up turn wakes the child; a stale completion from the ended first turn is ignored.
+    // A follow-up turn wakes the now-done child; a stale completion from the ended first turn is ignored,
+    // while a late interruption reported on the interrupting turn still stops it.
+    table.take("turn/completed", {
+      threadId: root,
+      turn: { id: "codex-turn-1b", status: "completed", error: null },
+    });
     table.starting("turn-2");
     table.begun("turn-2", "codex-turn-2");
     const woke = table.take("item/completed", {
@@ -263,6 +284,25 @@ describe("Codex's notifications as Matter's events", () => {
         item: { ...lateItem.item, id: "subagent-completed-stale" },
       }).events,
     ).toEqual([]);
+    table.take("turn/completed", {
+      threadId: root,
+      turn: { id: "codex-turn-2", status: "completed", error: null },
+    });
+    expect(
+      table.take("item/completed", {
+        threadId: root,
+        turnId: "codex-turn-1b",
+        item: {
+          type: "subAgentActivity",
+          id: "subagent-interrupted-late",
+          kind: "interrupted",
+          agentThreadId: childThread,
+          agentPath: "/root/math_answer",
+        },
+      }).events,
+    ).toEqual([
+      { kind: "subagent", call: "call_c2b4c7dace56438e80c3aca6916ba474", state: "stopped" },
+    ]);
     expect(logs).toEqual([]);
   });
 
