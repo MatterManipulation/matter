@@ -1,5 +1,12 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test } from "vitest";
-import { QUARK_GROUPS, quarksToCheck } from "../scripts/ci/quark-groups.ts";
+import {
+  neededProviders,
+  QUARK_GROUPS,
+  type QuarkContractInfo,
+  quarksToCheck,
+} from "../scripts/ci/quark-groups.ts";
 
 const LISTED = ["slides", "draw", "pdf", "code", "terminal", "browser"];
 const GROUPS = [["browser", "code", "terminal"], ["slides"], ["pdf", "draw"]];
@@ -54,10 +61,28 @@ test("a group is refused when CI runs another number of groups, or out of range"
   expect(quarksToCheck(LISTED, ["--group", "1/3", "code"], GROUPS)).toMatchObject({ ok: false });
 });
 
-test("CI's groups hold no quark twice", () => {
+test("CI's groups hold no quark twice and match check.yml's matrix", () => {
   const grouped = QUARK_GROUPS.flat();
   expect(new Set(grouped).size).toBe(grouped.length);
   expect(quarksToCheck(grouped, ["--group", `1/${QUARK_GROUPS.length}`])).toMatchObject({
     ok: true,
   });
+  const workflow = readFileSync(resolve(".github/workflows/check.yml"), "utf8");
+  const expectedMatrix = `group: [${QUARK_GROUPS.map((_, i) => i + 1).join(", ")}]`;
+  expect(workflow).toContain(expectedMatrix);
+});
+
+test("neededProviders discovers direct and transitive providers outside the selected group", () => {
+  const listed = ["slides", "code", "terminal", "browser", "base"];
+  const info = new Map<string, QuarkContractInfo>([
+    ["slides", { dependencies: [] }],
+    ["code", { dependencies: ["@matter/browser", "@matter/terminal", "better-sqlite3"] }],
+    ["terminal", { contract: "@matter/terminal", dependencies: ["@matter/base"] }],
+    ["browser", { contract: "@matter/browser", dependencies: [] }],
+    ["base", { contract: "@matter/base", dependencies: [] }],
+  ]);
+
+  expect(neededProviders(listed, ["code"], info)).toEqual(["terminal", "browser", "base"]);
+  expect(neededProviders(listed, ["code", "browser"], info)).toEqual(["terminal", "base"]);
+  expect(neededProviders(listed, ["slides"], info)).toEqual([]);
 });

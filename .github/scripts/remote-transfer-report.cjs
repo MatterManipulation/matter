@@ -71,6 +71,32 @@ function readReportDir(dir) {
   }
 }
 
+/** Renders a compact standalone table for `$GITHUB_STEP_SUMMARY` inside CI. */
+function renderSummary(report) {
+  const rows = [];
+  let overBudget = 0;
+  for (const spec of METRIC_SPECS) {
+    const current = report.metrics[spec.key];
+    if (!current) continue;
+    const ok = current.value <= current.budget;
+    if (!ok) overBudget += 1;
+    rows.push(
+      `| ${spec.label} | **${formatValue(current.value, spec.unit)}** | ≤ ${formatValue(current.budget, spec.unit)} | ${ok ? "PASS" : "FAIL"} |`,
+    );
+  }
+  const heading =
+    overBudget === 0
+      ? "### Remote Transfer Budget — PASS"
+      : `### Remote Transfer Budget — FAIL (${overBudget} over budget)`;
+  return [
+    heading,
+    "",
+    "| Metric | Value | Budget | Status |",
+    "|---|---:|---:|:---:|",
+    ...rows,
+  ].join("\n");
+}
+
 function renderComment({
   prReport,
   baselineReport,
@@ -251,6 +277,9 @@ async function publish({ github, context, core }) {
   } else {
     await github.rest.issues.createComment({ owner, repo, issue_number: pullNumber, body });
   }
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${body}\n`);
+  }
 }
 
 module.exports = {
@@ -258,6 +287,7 @@ module.exports = {
   COMMENT_MARKER,
   METRIC_SPECS,
   parseReport,
+  renderSummary,
   renderComment,
   resolve,
   publish,

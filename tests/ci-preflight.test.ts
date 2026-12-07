@@ -14,14 +14,18 @@ const CHECK_JOB_NAMES = [
   "Linux (matter 1/3)",
   "Linux (matter 2/3)",
   "Linux (matter 3/3)",
-  "Linux (builds 1/2)",
-  "Linux (builds 2/2)",
+  "Linux (builds 1/3)",
+  "Linux (builds 2/3)",
+  "Linux (builds 3/3)",
   "Linux (electron)",
   "macOS",
+  "macOS (matter 2/2)",
   "Windows",
-  "Quarks 1/3",
-  "Quarks 2/3",
-  "Quarks 3/3",
+  "Quarks 1/5",
+  "Quarks 2/5",
+  "Quarks 3/5",
+  "Quarks 4/5",
+  "Quarks 5/5",
   "Whole check",
 ] as const;
 
@@ -139,7 +143,7 @@ test("refuses a CI run whose Whole check or a group of Quarks skipped, or that h
   });
 
   const groupSkipped = greenJobs("check / ", {
-    "Quarks 2/3": { status: "completed", conclusion: "skipped" },
+    "Quarks 2/5": { status: "completed", conclusion: "skipped" },
   });
   expect(runPassedWholeCheck(run, groupSkipped, SHA).ok).toBe(false);
 
