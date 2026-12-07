@@ -61,6 +61,10 @@ export interface Live {
   /** How many times Matter's tools had moved (`SessionDeps.toolsMoved`) as
    * its engine last listed them: as it opened, or as it last relisted. */
   toolsListed: number;
+  /** Exact profile instructions currently active via this connection's native
+   * system prompt (`session.carriesInstructions`); cleared once a later prompt
+   * overrides or clears them so restoring the original text sends an update. */
+  nativeInstructions?: string;
 }
 
 import type { AdvertisedOptions } from "../../home/engine-options.ts";
@@ -364,6 +368,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       resumable: !session.fresh && saved.origin.kind !== "fork",
       id: session.id,
       toolsListed,
+      ...(session.carriesInstructions ? { nativeInstructions: session.carriesInstructions } : {}),
     };
     const summarize = saved.origin.kind === "fork" && saved.origin.compactFirst === true;
     const attached = yield* port.moveConnection((now) =>

@@ -195,9 +195,12 @@ export function makeTurnRecords(
         case "tool": {
           if (!(yield* records.owns(event, session))) return;
           const parent = records.parentId(event.parent, session);
-          yield* records.endStreams(parent);
           const key = toolEntryId(session, event.call);
           const previous = yield* records.toolRecord(key);
+          // Updating an earlier call from outside the active turn must not
+          // split a currently streaming foreground reply.
+          const outOfTurn = event.turn === null && previous !== undefined;
+          if (!outOfTurn) yield* records.endStreams(parent);
           // A call the agent starts after a steer has read it.
           if (!parent && !previous) yield* turns.read();
           const { images, ...report } = event.report;
@@ -238,7 +241,7 @@ export function makeTurnRecords(
           if (final(reported.status)) {
             yield* Ref.set(state.refs.tools, withoutKey(yield* Ref.get(state.refs.tools), key));
             // Its result goes to the engine's next request, with what was steered meanwhile.
-            if (!parent) yield* turns.boundary();
+            if (!parent && !outOfTurn) yield* turns.boundary();
           } else
             yield* Ref.set(
               state.refs.tools,

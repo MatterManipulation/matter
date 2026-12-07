@@ -43,7 +43,7 @@ import {
   signedOut,
 } from "./antigravity-launch.ts";
 import type { LimitsWhen } from "./antigravity-limits.ts";
-import { type OutcomeCheck, watchPromptOutcome } from "./antigravity-outcome.ts";
+import { classifyErrorText, type OutcomeCheck, watchPromptOutcome } from "./antigravity-outcome.ts";
 import { approvalOptions, formOf, thinkingOption } from "./antigravity-protocol.ts";
 import { copySkills } from "./antigravity-skills.ts";
 import { endsOf, launchOf } from "./antigravity-subagents.ts";
@@ -666,10 +666,21 @@ const session = Effect.fn("Antigravity.session")(function* (
       return;
     }
     if (prompt.steer) yield* Deferred.succeed(prompt.steer, { kind: "joined" } as const);
-    if ("failed" in result) return yield* endTurn(result.failed);
-    const now = yield* Ref.get(turns);
     const check = yield* Ref.getAndSet(outcome, null);
+    if ("failed" in result) {
+      let end = result.failed;
+      if (!end.cause) {
+        const fromDb = check ? yield* check("error") : undefined;
+        const fromText =
+          fromDb ?? (end.report ? classifyErrorText(end.report, Date.now())?.end : undefined);
+        if (fromText) end = fromText;
+        if (end.cause === "signedOut") yield* emit([{ kind: "identity", signedIn: false }]);
+      }
+      return yield* endTurn(end);
+    }
+    const now = yield* Ref.get(turns);
     const quotaFailure = check ? yield* check(result.answer.stopReason) : undefined;
+    if (quotaFailure?.cause === "signedOut") yield* emit([{ kind: "identity", signedIn: false }]);
     yield* endTurn(turnEnd(result.answer, now.refused, now.declined, quotaFailure));
   });
   const send = Effect.fn("Antigravity.send")(function* (
@@ -775,37 +786,12 @@ const session = Effect.fn("Antigravity.session")(function* (
       const held = yield* Ref.getAndSet(unsent, null);
       if (held) yield* Deferred.succeed(held, undefined);
       const now = yield* Ref.get(turns);
-      if (!now.turn) {
-        if (now.outliving.size === 0) return;
-        yield* cancelHold;
-        yield* peer.notify("session/cancel", { sessionId });
-        yield* settle(clearOutliving(yield* Ref.get(turns), "all"));
-        return;
-      }
+      if (!now.turn) return;
       yield* cancelHold;
       yield* withdrawAll;
       yield* peer.notify("session/cancel", { sessionId });
       // A turn of `agy`'s own has no prompt whose answer would end it.
       if (now.own) yield* endTurn({ outcome: "cancelled" });
-    }),
-    stopCommand: Effect.fn("Antigravity.stopCommand")(function* (call: string) {
-      const now = yield* Ref.get(turns);
-      let found = false;
-      for (const entry of now.outliving.values()) {
-        if (entry.call === call && entry.kind === "command") {
-          found = true;
-          break;
-        }
-      }
-      if (!found) return { stopped: false };
-      if (now.turn)
-        return yield* new EngineRefused({
-          message: "Stop the running turn to stop Antigravity's background commands",
-        });
-      yield* cancelHold;
-      yield* peer.notify("session/cancel", { sessionId });
-      yield* settle(clearOutliving(yield* Ref.get(turns), "all"));
-      return { stopped: true };
     }),
     steer: Effect.fn("Antigravity.steer")(function* ({ input }) {
       const now = yield* Ref.get(turns);

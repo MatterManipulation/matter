@@ -247,11 +247,15 @@ export function classifyOutcome(
   if (errorText === undefined && stopReason !== "refusal") return undefined;
   const text = errorText ?? "";
   const apiError = API_ERROR.exec(text) ?? statusError(text) ?? jsonApiError(text);
+  const snippet = text
+    .replace(/\p{Cc}+/gu, " ")
+    .trim()
+    .slice(0, 240);
   const report = apiError
     ? `${apiError[3] ?? ""} (${apiError[1] ?? ""}): ${(apiError[2] ?? "").trim()}`
     : stopReason === "refusal"
       ? "Antigravity stopped with refusal (quota exhausted)"
-      : "Antigravity stopped with an error step";
+      : snippet || "Antigravity stopped with an error step";
 
   // Corrupted Claude thinking signature in saved session: reset to fresh session.
   // Checked before generic `stopReason === "refusal"` so explicit evidence wins.
@@ -302,8 +306,14 @@ export function classifyOutcome(
     return { end: { outcome: "failed", report } };
   }
 
-  const [, httpStatus, message, status] = apiError;
+  const [, httpStatus, , status] = apiError;
   const upperStatus = (status ?? "").toUpperCase();
+  if (httpStatus === "401" || upperStatus === "UNAUTHENTICATED") {
+    return { end: { outcome: "failed", cause: "signedOut", report } };
+  }
+  if (httpStatus === "403" || upperStatus === "PERMISSION_DENIED") {
+    return { end: { outcome: "failed", model: true, denied: true, report } };
+  }
   if (
     httpStatus === "529" ||
     httpStatus === "503" ||
@@ -325,14 +335,21 @@ export function classifyOutcome(
   if (Number(httpStatus) >= 500) {
     return { end: { outcome: "failed", model: true, report } };
   }
-  const trimmed = (message ?? "").trim();
-  return {
-    end: {
-      outcome: "failed",
-      ...(trimmed ? { said: trimmed } : {}),
-      report,
-    },
-  };
+  // Never put raw API error prose into `TurnEnd.said`; keep it in `report` for logs.
+  return { end: { outcome: "failed", report } };
+}
+
+/** Classifies a raw JSON-RPC prompt error message using the same outcome rules. */
+export function classifyErrorText(
+  text: string,
+  nowMs: number | undefined,
+): OutcomeFailure | undefined {
+  if (!text.trim()) return undefined;
+  return classifyOutcome(
+    "error",
+    { type: ERROR_STEP_TYPE, payload: new TextEncoder().encode(text) },
+    nowMs,
+  );
 }
 
 export const classifyQuotaOutcome = classifyOutcome;

@@ -277,6 +277,14 @@ it.effect(
       expect(textOf(p3)).toContain("after-clear");
       yield* h.finish(c, p3.turn);
 
+      // Restoring the original startup instructions on the same live session sends them again.
+      current = "Always be concise.";
+      yield* h.session.send({ text: "restored" });
+      const pRestore = yield* Queue.take(c.prompts);
+      expect(textOf(pRestore)).toContain("Always be concise.");
+      expect(textOf(pRestore)).toContain("restored");
+      yield* h.finish(c, pRestore.turn);
+
       // Resuming with new instructions carried natively does not duplicate them in the next prompt.
       yield* h.session.rest();
       current = "Resumed rules.";

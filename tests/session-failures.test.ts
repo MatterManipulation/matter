@@ -1,4 +1,5 @@
 import { it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import { expect } from "vitest";
@@ -213,7 +214,6 @@ it.effect(
         },
       });
       yield* h.whenEntry((entry) => entry.kind === "turn" && entry.outcome === "failed");
-      // Even with a queued message and a competing reconnect, the broken session is never resumed.
       const replacement = yield* h.opened;
       expect("resume" in replacement.start).toBe(false);
       const queuedPrompt = yield* Queue.take(replacement.prompts);
@@ -224,5 +224,51 @@ it.effect(
       ).toBe(true);
       yield* h.finish(replacement, queuedPrompt.turn);
       expect(h.saved().origin).toEqual({ kind: "resume", session: "fake-2" });
+    }),
+);
+
+it.effect(
+  "a competing Reconnect during sessionBroken recovery opens fresh and delivers queued work instead of stranding it",
+  () =>
+    Effect.gen(function* () {
+      let opens = 0;
+      const secondOpening = yield* Deferred.make<void>();
+      const h = yield* sessionHarness({
+        session: () => {
+          opens += 1;
+          if (opens === 2)
+            return Deferred.succeed(secondOpening, undefined).pipe(Effect.andThen(Effect.never));
+          return Effect.succeed({});
+        },
+      });
+      yield* h.session.send({ text: "first" });
+      const first = yield* h.opened;
+      const p1 = yield* Queue.take(first.prompts);
+      yield* h.finish(first, p1.turn);
+
+      yield* h.session.send({ text: "second" });
+      const p2 = yield* Queue.take(first.prompts);
+      yield* h.session.send({ text: "queued-during-race" });
+      yield* first.emit({
+        kind: "turn-ended",
+        turn: p2.turn,
+        end: { outcome: "failed", sessionBroken: true, said: "Invalid thinking signature." },
+      });
+      // Competing Reconnect arrives while the recovery replacement is still opening.
+      yield* Deferred.await(secondOpening);
+      const interrupted = yield* h.opened;
+      expect("resume" in interrupted.start).toBe(false);
+      yield* h.session.reconnect();
+
+      const live = yield* h.opened;
+      expect("resume" in live.start).toBe(false);
+      const queuedPrompt = yield* Queue.take(live.prompts);
+      expect(
+        queuedPrompt.input.some(
+          (part) => part.kind === "text" && part.text.includes("queued-during-race"),
+        ),
+      ).toBe(true);
+      yield* h.finish(live, queuedPrompt.turn);
+      expect((yield* h.session.view).connection).toEqual({ state: "ready" });
     }),
 );

@@ -614,7 +614,7 @@ it.effect(
 );
 
 it.effect(
-  "stopCommand cancels an idle outliving background command via session/cancel (scene)",
+  "an outliving background command keeps background running across idle interrupt and clears on completion (scene)",
   () =>
     Effect.gen(function* () {
       const root = yield* folder;
@@ -638,7 +638,31 @@ it.effect(
           },
         },
         { out: { jsonrpc: "2.0", id: 6, result: { stopReason: "end_turn" } } },
-        { in: { jsonrpc: "2.0", method: "session/cancel", params: { sessionId: sid } } },
+        // Gate the late completion behind a harmless option update so `t1` settles first.
+        {
+          in: {
+            jsonrpc: "2.0",
+            id: 7,
+            method: "session/set_config_option",
+            params: { sessionId: sid, configId: "thought_level", value: "medium" },
+          },
+        },
+        { out: { jsonrpc: "2.0", id: 7, result: { configOptions: [] } } },
+        {
+          out: {
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: {
+              sessionId: sid,
+              update: {
+                sessionUpdate: "tool_call_update",
+                toolCallId: "cmd-bg-1",
+                status: "completed",
+                rawOutput: { output: "done" },
+              },
+            },
+          },
+        },
       ];
       const agy = recordedAgy([scene], { root });
       const session = yield* driverOn(agy).open(startIn(root), fakeHost());
@@ -655,17 +679,18 @@ it.effect(
       );
       yield* say(session, "t1", "Reply with the single word: hi");
       yield* Deferred.await(bgUp);
-      const stop = session.stopCommand;
-      expect(stop).toBeDefined();
-      if (!stop) return;
-      expect(yield* stop("t1/unknown")).toEqual({ stopped: false });
-      expect(yield* stop("t1/cmd-bg-1")).toEqual({ stopped: true });
+      // Idle interrupt does not emit session/cancel or clear background work.
+      yield* session.interrupt;
+      yield* session.setOption({ id: "thought_level", value: "medium" });
       const events = [...(yield* Fiber.join(eventsFiber))];
+      expect(events).toContainEqual({ kind: "background", running: true });
       expect(events).toContainEqual({
-        kind: "commands",
-        commands: [{ call: "t1/cmd-bg-1", command: "sleep 30" }],
+        kind: "tool",
+        turn: null,
+        call: "t1/cmd-bg-1",
+        report: { status: "completed", output: "done" },
       });
-      expect(events).toContainEqual({ kind: "commands", commands: [] });
+      expect(events).toContainEqual({ kind: "background", running: false });
       expect(yield* agy.unmade).toEqual([]);
     }).pipe(Effect.scoped),
 );

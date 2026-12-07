@@ -238,18 +238,6 @@ function shownTitle(title: string, path: string | undefined, folder: string): st
     : title;
 }
 
-/** The running non-daemon background commands outliving an earlier turn, for Matter's `commands` event. */
-export function backgroundCommands(
-  outliving: ReadonlyMap<string, Outliving>,
-  activeTurn: string | null = null,
-): readonly { call: string; command: string }[] {
-  const list: { call: string; command: string }[] = [];
-  for (const entry of outliving.values())
-    if (entry.kind === "command" && entry.command && entry.turn !== activeTurn)
-      list.push({ call: entry.call, command: entry.command });
-  return list;
-}
-
 /** A turn starts: Matter's `turn`, or a minted UUID for `agy`'s own turn. */
 export function begin(turns: AgyTurns, turn?: string): Step {
   const id = turn ?? randomUUID();
@@ -282,20 +270,14 @@ export function ended(turns: AgyTurns, end: TurnEnd): Step {
     : cancelledOrExited
       ? new Map<string, Outliving>()
       : new Map([...turns.outliving].filter(([, entry]) => entry.turn !== turns.turn));
-  const theirs = !(done && (turns.own || outliving.size > 0));
+  const theirs = !(done && turns.own);
   const left = [...turns.launched].filter(([, each]) => theirs && each.running);
   const launched = new Map(turns.launched);
   for (const [id, each] of left) launched.set(id, { ...each, running: false });
-  const commands = backgroundCommands(outliving);
-  const bgNow = commands.length > 0;
+  const bgNow = outliving.size > 0;
   const bgEvents: EngineEvent[] = [];
-  if (bgNow) {
-    bgEvents.push({ kind: "commands", commands });
-    if (!turns.background) bgEvents.push({ kind: "background", running: true });
-  } else if (turns.background) {
-    bgEvents.push({ kind: "commands", commands: [] });
-    bgEvents.push({ kind: "background", running: false });
-  }
+  if (bgNow && !turns.background) bgEvents.push({ kind: "background", running: true });
+  else if (!bgNow && turns.background) bgEvents.push({ kind: "background", running: false });
   return {
     turns: {
       ...NO_TURN,
@@ -327,11 +309,8 @@ export function clearOutliving(turns: AgyTurns, kind: "commands" | "all"): Step 
     kind === "all"
       ? new Map<string, Outliving>()
       : new Map([...turns.outliving].filter(([, entry]) => entry.kind !== "command"));
-  const commands = backgroundCommands(outliving, turns.turn);
-  const bgNow = commands.length > 0;
+  const bgNow = outliving.size > 0;
   const events: EngineEvent[] = [];
-  if (outliving.size !== turns.outliving.size || (!bgNow && turns.background))
-    events.push({ kind: "commands", commands });
   if (turns.background && !bgNow) events.push({ kind: "background", running: false });
   return { turns: { ...turns, outliving, background: bgNow }, events };
 }
@@ -405,19 +384,21 @@ export function step(turns: AgyTurns, update: SessionUpdate, folder: string): St
           ? turns.outliving.get(update.toolCallId)
           : undefined;
       if (bg) {
-        const report = presented(update, folder);
         const terminal = update.status === "completed" || update.status === "failed";
         const outliving = new Map(turns.outliving);
         const cmd = commandLine(update.rawInput) ?? bg.command;
         if (terminal) outliving.delete(update.toolCallId);
         else outliving.set(update.toolCallId, { ...bg, ...(cmd ? { command: cmd } : {}) });
-        const commands = backgroundCommands(outliving, turns.turn);
-        const bgNow = commands.length > 0;
-        const events: EngineEvent[] = [{ kind: "tool", turn: null, call: bg.call, report }];
-        if (terminal || cmd !== bg.command) {
-          if (turns.background || bgNow) events.push({ kind: "commands", commands });
-          if (turns.background && !bgNow) events.push({ kind: "background", running: false });
+        const bgNow = outliving.size > 0;
+        const events: EngineEvent[] = [];
+        // Only apply terminal updates to the already-closed row so late
+        // progress never flips a settled row back to in_progress (which would
+        // stick if the hold later expires or the engine exits).
+        if (terminal) {
+          const report = presented(update, folder);
+          events.push({ kind: "tool", turn: null, call: bg.call, report });
         }
+        if (turns.background && !bgNow) events.push({ kind: "background", running: false });
         return { turns: { ...turns, outliving, background: bgNow }, events };
       }
       const known = turns.calls.get(update.toolCallId);
@@ -564,7 +545,19 @@ export function turnEnd(
       ...(refused.tool ? { tool: refused.tool } : {}),
       report: refused.report,
     };
-  if (quotaFailure) return quotaFailure;
+  // A Read-only decline completes cleanly unless a typed engine/service failure occurred.
+  if (
+    quotaFailure &&
+    !(
+      declined !== null &&
+      answer.stopReason === "end_turn" &&
+      !quotaFailure.cause &&
+      !quotaFailure.sessionBroken &&
+      !quotaFailure.said &&
+      !quotaFailure.model
+    )
+  )
+    return quotaFailure;
   switch (answer.stopReason) {
     case "max_tokens":
     case "max_turn_requests":

@@ -741,7 +741,8 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
             ),
           );
           yield* up((parts) => parts.end(live, { how: "replaced", reason }));
-          yield* spawn(up((parts) => parts.restart(reason, true)));
+          // Open (or join any competing Reconnect already opening) a fresh session.
+          yield* spawn(up((parts) => parts.open));
         }
     }
   });

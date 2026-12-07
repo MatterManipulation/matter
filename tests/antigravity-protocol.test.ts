@@ -582,10 +582,6 @@ describe("Antigravity edit diffs, question ordering, toolSummary stripping, and 
       FOLDER,
     );
     const settled = ended(cur.turns, { outcome: "completed" });
-    expect(settled.events).toContainEqual({
-      kind: "commands",
-      commands: [{ call: "t1/cmd-1", command: "pnpm test" }],
-    });
     expect(settled.events).toContainEqual({ kind: "background", running: true });
 
     // A later transient failure on turn 2 preserves turn 1's outliving work.
@@ -597,7 +593,7 @@ describe("Antigravity edit diffs, question ordering, toolSummary stripping, and 
     expect(t2Failed.turns.outliving.has("sched-1")).toBe(true);
     expect(t2Failed.turns.background).toBe(true);
 
-    // An old progress update during a newer agy-owned wake emits turn: null and never blocks usage_update.
+    // An old progress update during a newer agy-owned wake never reopens the row or blocks usage_update.
     let wake = step(
       t2Failed.turns,
       {
@@ -616,14 +612,7 @@ describe("Antigravity edit diffs, question ordering, toolSummary stripping, and 
       },
       FOLDER,
     );
-    expect(wake.events).toEqual([
-      {
-        kind: "tool",
-        turn: null,
-        call: "t1/cmd-1",
-        report: { status: "in_progress", output: "still running" },
-      },
-    ]);
+    expect(wake.events).toEqual([]);
     expect(wake.turns.open.size).toBe(0);
     const wakeDone = step(
       wake.turns,
@@ -632,7 +621,7 @@ describe("Antigravity edit diffs, question ordering, toolSummary stripping, and 
     );
     expect(wakeDone.turns.turn).toBeNull();
 
-    // Completing the background command between turns updates its original call with turn: null and clears background.
+    // Completing the background command between turns updates its original call with turn: null.
     const cmdDone = step(
       wakeDone.turns,
       {
@@ -646,12 +635,10 @@ describe("Antigravity edit diffs, question ordering, toolSummary stripping, and 
     expect(cmdDone.turns.turn).toBeNull();
     expect(cmdDone.events).toEqual([
       { kind: "tool", turn: null, call: "t1/cmd-1", report: { status: "completed", output: "ok" } },
-      { kind: "commands", commands: [] },
-      { kind: "background", running: false },
     ]);
-    // Schedule stays tracked for late updates without holding background open with no expiry.
+    // Schedule is still open, keeping background true so Matter doesn't rest the connection.
     expect(cmdDone.turns.outliving.has("sched-1")).toBe(true);
-    expect(cmdDone.turns.background).toBe(false);
+    expect(cmdDone.turns.background).toBe(true);
     const schedDone = step(
       cmdDone.turns,
       {
@@ -662,18 +649,21 @@ describe("Antigravity edit diffs, question ordering, toolSummary stripping, and 
       FOLDER,
     );
     expect(schedDone.turns.outliving.size).toBe(0);
+    expect(schedDone.turns.background).toBe(false);
     expect(schedDone.events).toEqual([
       { kind: "tool", turn: null, call: "t1/sched-1", report: { status: "completed" } },
+      { kind: "background", running: false },
     ]);
 
-    // Hold expiry drops held commands and clears background while keeping schedules tracked.
+    // Hold expiry drops held commands while keeping schedules (and their background keepalive).
     const expired = clearOutliving(t2Failed.turns, "commands");
     expect(expired.turns.outliving.has("cmd-1")).toBe(false);
     expect(expired.turns.outliving.has("sched-1")).toBe(true);
-    expect(expired.turns.background).toBe(false);
-    expect(expired.events).toEqual([
-      { kind: "commands", commands: [] },
-      { kind: "background", running: false },
-    ]);
+    expect(expired.turns.background).toBe(true);
+    expect(expired.events).toEqual([]);
+    // Clearing all outliving work turns background off.
+    const allCleared = clearOutliving(expired.turns, "all");
+    expect(allCleared.turns.background).toBe(false);
+    expect(allCleared.events).toEqual([{ kind: "background", running: false }]);
   });
 });

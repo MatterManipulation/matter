@@ -197,7 +197,6 @@ describe("watchPromptOutcome", () => {
           ]),
         ).toEqual({
           outcome: "failed",
-          said: "Request contains an invalid argument.",
           report: "INVALID_ARGUMENT (400): Request contains an invalid argument.",
         });
 
@@ -326,6 +325,25 @@ describe("watchPromptOutcome", () => {
             ],
           ]),
         ).toMatchObject({ outcome: "failed", cause: "overloaded" });
+        // 401 maps to signedOut; non-verification 403 maps to model denied.
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [
+              ERROR_MESSAGE,
+              errorPayload("Error 401, Message: Token expired., Status: UNAUTHENTICATED"),
+            ],
+          ]),
+        ).toMatchObject({ outcome: "failed", cause: "signedOut" });
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [
+              ERROR_MESSAGE,
+              errorPayload("Error 403, Message: Forbidden., Status: PERMISSION_DENIED"),
+            ],
+          ]),
+        ).toMatchObject({ outcome: "failed", model: true, denied: true });
       }).pipe(Effect.scoped),
   );
 
