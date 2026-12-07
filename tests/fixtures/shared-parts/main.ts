@@ -29,12 +29,19 @@ app.whenReady().then(async () => {
       signal.style.background = "${expected ? "#00ff00" : "#ff00ff"}";
     })()`);
     for (;;) {
-      const frame = await contents.capturePage({ x: 2, y: 2, width: 1, height: 1 });
-      const [blue = 0, green = 0, red = 0] = frame.toBitmap();
-      if (
-        expected ? green > red + 100 && green > blue + 100 : red > green + 100 && blue > green + 100
-      )
-        return;
+      try {
+        const frame = await contents.capturePage({ x: 2, y: 2, width: 1, height: 1 });
+        const [blue = 0, green = 0, red = 0] = frame.toBitmap();
+        if (
+          expected
+            ? green > red + 100 && green > blue + 100
+            : red > green + 100 && blue > green + 100
+        )
+          return;
+      } catch (error) {
+        // Native resize/zoom can briefly invalidate Viz's copy-output surface on headless Xvfb.
+        if (!String(error).includes("UnknownVizError")) throw error;
+      }
       await contents.executeJavaScript("new Promise(done => requestAnimationFrame(() => done()))");
     }
   };
