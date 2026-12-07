@@ -14,6 +14,7 @@ import { isCodedFailure } from "../src/sdk/coded-error.ts";
 import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
+import { wireMatterState } from "../src/server/wire-state.ts";
 import {
   fakeAgent,
   INSTALLED,
@@ -51,7 +52,8 @@ async function pageWith(state: MatterState | null, bridge: Partial<DesktopBridge
   const root = createRoot(document.createElement("div"));
   onTestFinished(() => act(() => root.unmount()));
   const page = desktopBridge({
-    state: () => (state ? Promise.resolve(state) : new Promise<MatterState>(() => {})),
+    state: () =>
+      state ? Promise.resolve(wireMatterState(state)) : new Promise<MatterState>(() => {}),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -74,7 +76,8 @@ async function pageWith(state: MatterState | null, bridge: Partial<DesktopBridge
   };
   const push = (next: MatterState) =>
     act(async () => {
-      for (const listener of listeners) listener(next);
+      const wired = wireMatterState(next);
+      for (const listener of listeners) listener(wired);
       await settle();
     });
   return { now, push };

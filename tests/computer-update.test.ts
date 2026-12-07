@@ -559,6 +559,9 @@ it.live(
       yield* Deferred.await(restarted);
       expect(intoAsked).toEqual([HERE]);
       expect((yield* Effect.promise(() => send("GET", COMPUTER_PATH, asDevice))).status).toBe(503);
+      expect(
+        (yield* Effect.promise(() => send("POST", COMPUTER_TICKET_PATH, asDevice))).status,
+      ).toBe(503);
       expect(yield* asked(OLDER, HERE)).toEqual({ restarts: true });
       expect(restarts).toEqual(["restart"]);
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
@@ -819,10 +822,10 @@ it.live(
                   if (request.url === PAIR_PATH && request.method === "POST")
                     return response.writeHead(204, { "set-cookie": `${cookie}; Path=/` }).end();
                   // Another computer, whichever session asks: not studio.
-                  if (request.url === COMPUTER_PATH)
-                    return response.end(
-                      JSON.stringify({ id: OTHER, name: "tower", build: __MATTER_BUILD__ }),
-                    );
+                  const other = { id: OTHER, name: "tower", build: __MATTER_BUILD__ };
+                  if (request.url === COMPUTER_PATH) return response.end(JSON.stringify(other));
+                  if (request.url === COMPUTER_TICKET_PATH && request.method === "POST")
+                    return response.end(JSON.stringify({ ticket: "t", computer: other }));
                   response.writeHead(404).end();
                 });
               });

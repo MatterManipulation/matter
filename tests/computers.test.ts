@@ -361,19 +361,18 @@ it.effect.skipIf(process.platform === "win32")(
     }),
 );
 
-/** A computer asleep: it takes each connection and answers nothing, or
- * answers who it is and then nothing. `asked` hears each request. */
-const asleep = (answersWho: boolean, asked: (path: string) => void) =>
+/** A computer asleep: it takes each connection and answers nothing, or (as an
+ * older Matter that omits `computer` from its ticket) answers the ticket and
+ * then nothing when asked who it is. `asked` hears each request. */
+const asleep = (answersTicketOnly: boolean, asked: (path: string) => void) =>
   Effect.acquireRelease(
     Effect.promise(
       () =>
         new Promise<Server>((listening) => {
           const server = createHttpServer((request, response) => {
             asked(request.url ?? "");
-            if (answersWho && request.url === COMPUTER_PATH)
-              response.end(
-                JSON.stringify({ id: KEPT.id, name: "studio", build: __MATTER_BUILD__ }),
-              );
+            if (answersTicketOnly && request.url === COMPUTER_TICKET_PATH)
+              response.end(JSON.stringify({ ticket: "t" }));
           });
           server.listen(0, "127.0.0.1", () => listening(server));
         }),
@@ -479,12 +478,12 @@ it.effect.skipIf(process.platform === "win32")(
   "a computer asleep reads as not reachable once ten seconds pass, by the clock, whether it says nothing of who it is or nothing of the ticket",
   () =>
     Effect.gen(function* () {
-      for (const [answersWho, waitsAt] of [
-        [false, COMPUTER_PATH],
-        [true, COMPUTER_TICKET_PATH],
+      for (const [answersTicketOnly, waitsAt] of [
+        [false, COMPUTER_TICKET_PATH],
+        [true, COMPUTER_PATH],
       ] as const) {
         const reached = yield* Deferred.make<void>();
-        const server = yield* asleep(answersWho, (path) => {
+        const server = yield* asleep(answersTicketOnly, (path) => {
           if (path === waitsAt) Deferred.doneUnsafe(reached, Effect.void);
         });
         const { port } = server.address() as { port: number };
@@ -703,8 +702,9 @@ it.effect(
         ).toBe(404);
       }
       const said = yield* Effect.promise(() => send("GET", COMPUTER_PATH, asDevice));
+      const saidBody = JSON.parse(said.body.toString());
       // A development run's: its version orders nothing.
-      expect(JSON.parse(said.body.toString())).toEqual({
+      expect(saidBody).toEqual({
         ...self,
         build: __MATTER_BUILD__,
         version: "0.0.0-test",
@@ -715,7 +715,11 @@ it.effect(
       });
       expect(said.headers["set-cookie"]).toBeUndefined();
       const bought = yield* Effect.promise(() => send("POST", COMPUTER_TICKET_PATH, asDevice));
-      const { ticket } = JSON.parse(bought.body.toString()) as { ticket: string };
+      const { ticket, computer } = JSON.parse(bought.body.toString()) as {
+        ticket: string;
+        computer: unknown;
+      };
+      expect(computer).toEqual(saidBody);
       expect(ticketAdmitted(devices, tickets.redeem(ticket), new Headers())).toMatchObject({
         kind: "device",
         device: paired.id,
@@ -971,10 +975,10 @@ it.live.skipIf(process.platform === "win32")(
       // Away, or unpaired there and not saved: unknown, and nothing more is asked.
       expect(yield* removed(503)).toEqual({ there: "unconfirmed", asked: once });
       expect(yield* removed(500)).toEqual({ there: "unconfirmed", asked: once });
-      // Asked who it is, as a socket's ticket first asks: here, it no longer lets this one in.
+      // Asked for a ticket, as the socket fallback first asks: here, it no longer lets this one in.
       expect(yield* removed(404)).toEqual({
         there: "already",
-        asked: [...once, `GET ${COMPUTER_PATH}`],
+        asked: [...once, `POST ${COMPUTER_TICKET_PATH}`],
       });
     }),
 );

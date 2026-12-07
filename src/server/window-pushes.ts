@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { encodeValue } from "../contract/codec.ts";
 import { Connections } from "../door/connections.ts";
 import { Devices } from "../door/devices.ts";
 import { AppServers } from "../home/app-servers.ts";
@@ -29,10 +31,41 @@ import { QuarkChanges } from "./quark-changes.ts";
 import { QuarkNotices } from "./quark-notifications.ts";
 import { Scheduler } from "./scheduler.ts";
 import { Looks } from "./themes.ts";
+import { wireMatterState } from "./wire-state.ts";
 
 /** Each change after the first, which the window reads with its snapshot. */
 const later = <A>(ref: SubscriptionRef.SubscriptionRef<A>) =>
   Stream.drop(SubscriptionRef.changes(ref), 1);
+
+const errorText = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+/** A 32-byte SHA-256 fingerprint of `value`'s CBOR wire bytes, or `undefined`
+ * if encoding fails (never throws, so a bad emission cannot kill a push fiber). */
+const wireDigest = (channel: string, value: unknown): Effect.Effect<Buffer | undefined> =>
+  Effect.try({
+    try: () => createHash("sha256").update(encodeValue(value)).digest(),
+    catch: errorText,
+  }).pipe(
+    Effect.catch((message) =>
+      Effect.as(Effect.logWarning(`Skipped wire digest on ${channel}: ${message}`), undefined),
+    ),
+  );
+
+/** Sends one push, containing any transport/encoding error so the subscriber
+ * fiber stays alive for later valid updates. Returns whether the push ran. */
+const tryTell = <A>(channel: string, tell: (value: A) => void, value: A): Effect.Effect<boolean> =>
+  Effect.try({
+    try: () => {
+      tell(value);
+      return true;
+    },
+    catch: errorText,
+  }).pipe(
+    Effect.catch((message) =>
+      Effect.as(Effect.logWarning(`Push on ${channel} failed: ${message}`), false),
+    ),
+  );
 
 /**
  * Everyone's state, told to every connection for as long as Matter runs: for
@@ -56,10 +89,57 @@ export const windowPushesLayer = Layer.effectDiscard(
     /** Pushes each value of `stream` on `channel`. */
     const pushed = <A>(stream: Stream.Stream<A>, tell: (value: A) => void) =>
       Stream.runForEach(stream, (value) => Effect.sync(() => tell(value))).pipe(Effect.forkScoped);
+    /** Pushes each value of `stream` whose 32-byte wire digest differs from
+     * the last successfully broadcast value. */
+    const pushedDistinct = <A>(
+      channel: string,
+      stream: Stream.Stream<A>,
+      tell: (value: A) => void,
+    ) => {
+      let last: Buffer | undefined;
+      return Stream.runForEach(stream, (value) =>
+        Effect.gen(function* () {
+          const next = yield* wireDigest(channel, value);
+          if (next === undefined) {
+            last = undefined;
+            return;
+          }
+          if (last?.equals(next)) return;
+          last = (yield* tryTell(channel, tell, value)) ? next : undefined;
+        }),
+      ).pipe(Effect.forkScoped);
+    };
+    /** Pushes each change of `ref` after its initial value, skipping no-op
+     * updates whose 32-byte wire digest matches what was last broadcast. */
+    const pushedChanges = <A>(
+      channel: string,
+      ref: SubscriptionRef.SubscriptionRef<A>,
+      tell: (value: A) => void,
+    ) => {
+      let seeded = false;
+      let last: Buffer | undefined;
+      return Stream.runForEach(SubscriptionRef.changes(ref), (value) =>
+        Effect.gen(function* () {
+          const next = yield* wireDigest(channel, value);
+          if (!seeded) {
+            seeded = true;
+            last = next;
+            return;
+          }
+          if (next === undefined) {
+            last = undefined;
+            return;
+          }
+          if (last?.equals(next)) return;
+          last = (yield* tryTell(channel, tell, value)) ? next : undefined;
+        }),
+      ).pipe(Effect.forkScoped);
+    };
 
-    yield* pushed(later((yield* Scheduler).published), (book) =>
+    yield* pushedChanges("matterAgent.schedules.subscribe", (yield* Scheduler).published, (book) =>
       push("matterAgent.schedules.subscribe", book),
     );
+    // `agent.waiting` and `agent.activity` are already deduplicated at source (`kept.ts`).
     yield* pushed(later(agent.waiting), (waiting) =>
       push("matterAgent.quarkAgents.subscribe", waiting),
     );
@@ -67,14 +147,16 @@ export const windowPushesLayer = Layer.effectDiscard(
       push("matterAgent.quarkActivity.subscribe", activity),
     );
     yield* pushed((yield* Dictation).views, (view) => push("matter.dictation.subscribe", view));
-    yield* pushed((yield* Marketplaces).changes, (snapshot) =>
-      push("matter.marketplaces.subscribe", snapshot),
+    yield* pushedDistinct(
+      "matter.marketplaces.subscribe",
+      (yield* Marketplaces).changes,
+      (snapshot) => push("matter.marketplaces.subscribe", snapshot),
     );
     yield* pushed((yield* Updates).views, (view) => push("matter.updates.subscribe", view));
     yield* pushed(Stream.drop(notices.views, 1), (view) =>
       push("matter.notifications.subscribe", view),
     );
-    yield* pushed(later((yield* QuarkChanges).snapshot), (quarks) =>
+    yield* pushedChanges("matter.quarks.subscribe", (yield* QuarkChanges).snapshot, (quarks) =>
       push("matter.quarks.subscribe", quarks),
     );
     // What waits for the person shows in every connection and draws them, as each card comes and goes.
@@ -84,11 +166,30 @@ export const windowPushesLayer = Layer.effectDiscard(
         notice.confirmations(requests),
       ),
     ).pipe(Effect.forkScoped);
-    // Matter's state: the window's, the palette's quarks, and what notices
-    // keep only for quarks still installed.
-    yield* Stream.runForEach(later(states.state), (state) =>
+    // Matter's state: the window's (trimmed to wire fields, deduplicated),
+    // the palette's quarks, and what notices keep only for quarks still installed.
+    let seededState = false;
+    let lastState: Buffer | undefined;
+    yield* Stream.runForEach(SubscriptionRef.changes(states.state), (state) =>
       Effect.gen(function* () {
-        push("matter.subscribe", state);
+        const wired = wireMatterState(state);
+        const next = yield* wireDigest("matter.subscribe", wired);
+        if (!seededState) {
+          seededState = true;
+          lastState = next;
+          return;
+        }
+        if (next === undefined) {
+          lastState = undefined;
+        } else if (!lastState?.equals(next)) {
+          lastState = (yield* tryTell(
+            "matter.subscribe",
+            (value) => push("matter.subscribe", value),
+            wired,
+          ))
+            ? next
+            : undefined;
+        }
         const installed = yield* Ref.get(states.installed);
         const has = (installation: string) =>
           installed.some((quark) => quark.installation === installation);
