@@ -1,19 +1,26 @@
 import { KeptPerComputer, ListState } from "@matter/ui/host";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { lazy, Suspense } from "react";
 import { toast } from "sonner";
 import { AwayWindow, NoComputerWindow } from "./AwayWindow.tsx";
 import { Conversation } from "./Conversation.tsx";
 import { type Connections, connectionOf, isKept } from "./connections.ts";
 import { KeptOrAway } from "./KeptConversation.tsx";
-import { MarketplaceWindow } from "./MarketplaceWindow.tsx";
 import { OnTheComputer } from "./on-the-computer.tsx";
 import type { useQuarkRuntimes } from "./QuarkLoaders.tsx";
-import { firstNeed } from "./QuarkPage.tsx";
 import { QuarkWindowView } from "./QuarkWindowView.tsx";
+import { firstNeed } from "./quark-page-helpers.ts";
 import { showing } from "./quark-runtime.tsx";
 import { QuarkOnScreen } from "./SeenQuarks.tsx";
-import { SetupCard } from "./SettingsView.tsx";
-import { SettingsWindow } from "./SettingsWindow.tsx";
+import { SetupCard } from "./SetupCard.tsx";
+
+const LazySettingsWindow = lazy(() =>
+  import("./SettingsWindow.tsx").then((m) => ({ default: m.SettingsWindow })),
+);
+const LazyMarketplaceWindow = lazy(() =>
+  import("./MarketplaceWindow.tsx").then((m) => ({ default: m.MarketplaceWindow })),
+);
+
 import type { OpensOn } from "./shell/settings.ts";
 import { unreachedOf, unreadOf } from "./spans-line.ts";
 import type { useUpdates } from "./Updates.tsx";
@@ -88,19 +95,21 @@ export function windowContents({
     // its connection, the one it is at (`settingsComputerAtom`).
     if (id === "settings")
       return (
-        <SettingsWindow
-          scope={scopeOf}
-          shown={frames.some((frame) => frame.id === "settings" && frame.onScreen)}
-          appearance={appearance}
-          changeAppearance={changeAppearance}
-          previewAppearance={setPreview}
-          backgrounds={backgrounds}
-          replayOnboarding={here ? replayOnboarding : undefined}
-          askToFix={askToFix}
-          askMatter={askMatter}
-          updating={{ applying, ...updateActions }}
-          showConversation={showConversation}
-        />
+        <Suspense fallback={null}>
+          <LazySettingsWindow
+            scope={scopeOf}
+            shown={frames.some((frame) => frame.id === "settings" && frame.onScreen)}
+            appearance={appearance}
+            changeAppearance={changeAppearance}
+            previewAppearance={setPreview}
+            backgrounds={backgrounds}
+            replayOnboarding={here ? replayOnboarding : undefined}
+            askToFix={askToFix}
+            askMatter={askMatter}
+            updating={{ applying, ...updateActions }}
+            showConversation={showConversation}
+          />
+        </Suspense>
       );
     // The Marketplace is the app's own computer's in this slice; none on a
     // page with no computer of its own. Matter's conversation is any
@@ -114,21 +123,23 @@ export function windowContents({
     if (id === "marketplace" && here)
       return scopeOf(
         here,
-        <MarketplaceWindow
-          marketplaces={here.matter.marketplaces}
-          quarks={here.matter.quarks}
-          platform={here.matter.machine}
-          onOpen={(quarkId) => {
-            if (windowed.quarks.some((quark) => quark.manifest.id === quarkId)) {
-              const result = openedForPerson(openQuarkWindow({ action: "open", quark: quarkId }));
-              if (!result.ok) toast.error(result.failure.message);
-            } else if (quarks.some((quark) => quark.manifest.id === quarkId)) {
-              showQuark(quarkId);
-            } else showSettings({ target: { page: "quarks" }, on: atHere });
-          }}
-          onAsk={(draft) => askMatter(atHere, draft)}
-          openExternal={openExternal}
-        />,
+        <Suspense fallback={null}>
+          <LazyMarketplaceWindow
+            marketplaces={here.matter.marketplaces}
+            quarks={here.matter.quarks}
+            platform={here.matter.machine}
+            onOpen={(quarkId) => {
+              if (windowed.quarks.some((quark) => quark.manifest.id === quarkId)) {
+                const result = openedForPerson(openQuarkWindow({ action: "open", quark: quarkId }));
+                if (!result.ok) toast.error(result.failure.message);
+              } else if (quarks.some((quark) => quark.manifest.id === quarkId)) {
+                showQuark(quarkId);
+              } else showSettings({ target: { page: "quarks" }, on: atHere });
+            }}
+            onAsk={(draft) => askMatter(atHere, draft)}
+            openExternal={openExternal}
+          />
+        </Suspense>,
       );
     // Matter's conversation is the one of the computer it shows, drawn in that computer's scope.
     if (id === "conversation") {

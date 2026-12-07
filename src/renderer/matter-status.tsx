@@ -2,7 +2,7 @@ import { StatusDot } from "@matter/ui";
 import type { CSSProperties } from "react";
 import type { MatterState, QuarkDescriptor } from "../sdk/contracts.ts";
 import type { UnseenNotification } from "../sdk/notifications.ts";
-import { firstNeed } from "./QuarkPage.tsx";
+import { firstNeed } from "./quark-page-helpers.ts";
 import {
   bindingLost,
   hasUi,

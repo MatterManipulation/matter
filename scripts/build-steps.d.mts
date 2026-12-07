@@ -11,6 +11,7 @@ interface Built {
 
 export function buildVendor(
   outdir?: string,
+  startupEntries?: readonly string[],
 ): Promise<import("esbuild").BuildResult<{ metafile: true }>>;
 export function buildRenderer(options?: { quiet?: boolean }): Promise<Built>;
 export function serverProgram(

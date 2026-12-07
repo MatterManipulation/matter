@@ -4,7 +4,7 @@ import type { Appearance } from "../sdk/appearance.ts";
 import type { ShownConversation } from "../sdk/desktop.ts";
 import type { Placement } from "../sdk/windows.ts";
 import type { Device } from "./bridges.ts";
-import { OVERVIEW_TAB } from "./QuarkPage.tsx";
+import { OVERVIEW_TAB } from "./quark-page-helpers.ts";
 import type { WindowActions } from "./ShownWindow.tsx";
 import { runtimeAtom } from "./shell/runtimes.ts";
 import type { stageWindows } from "./stage-windows.ts";

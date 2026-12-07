@@ -81,6 +81,8 @@ builtTest(
       visit(entry);
       for (const url of application) visit(url);
       expect([...preloads].sort()).toEqual([...closure].sort());
+      // Guard against vendor chunk fragmentation regressing cold-load HTTP/1.1 round trips.
+      expect(preloads.length).toBeLessThanOrEqual(48);
       const later = [...closure]
         .flatMap((url) =>
           module(url)
@@ -151,10 +153,9 @@ builtTest("startup JavaScript stays within the first-chunk and shared byte budge
       .map(({ file, bytes }) => ({ file, bytes, growth: bytes - (baseline.shared[file] ?? 0) }))
       .sort((a, b) => b.growth - a.growth)
       .slice(0, 10);
-    // Raised from 880,000 on 2026-11-14: the helper's conversation view, the question card's
-    // scroll and the double tap's listener together reached 880,111. A guard against a stray
-    // large import, not a target: the next rise names what came in.
-    const firstCap = 1_000_000;
+    // Tightened from 1,000,000 after lazy-loading Settings, Marketplace, and Onboarding
+    // (~523 KB first chunk). Guards against pulling heavy non-startup panels back in.
+    const firstCap = 650_000;
     const release = 1_759_933;
     const growthCap = 500_000;
     const sharedCap = release + growthCap;
