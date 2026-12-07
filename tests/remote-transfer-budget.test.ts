@@ -2,16 +2,16 @@
 // phone connections over Matter's real door HTTP + WebSocket
 // (`perMessageDeflate: true`) transport. Uses 100% synthetic, deterministic
 // fixtures calibrated to heavy real-world quark-fleet and conversation sizes.
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer, request as httpRequest, type Server } from "node:http";
 import { type AddressInfo, createConnection, createServer as createTcpServer } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { expect, onTestFinished, test } from "vitest";
+import { afterAll, expect, onTestFinished, test } from "vitest";
 import { encodeValue } from "../src/contract/codec.ts";
 import { COMPUTER_PATH, COMPUTER_TICKET_PATH } from "../src/contract/computer-paths.ts";
 import { doorClient } from "../src/contract/door-client.ts";
@@ -69,6 +69,25 @@ const BUDGET = {
   /** Idle reconnect (`missedSince` with no missed entries) encoded reply frame bytes. Measured: ~60 B. */
   idleResumeReplyBytes: 128,
 } as const;
+
+type MetricKey = keyof typeof BUDGET;
+type MetricUnit = "bytes" | "count";
+const collectedMetrics: Partial<
+  Record<MetricKey, { readonly value: number; readonly budget: number; readonly unit: MetricUnit }>
+> = {};
+const recordMetric = (key: MetricKey, value: number, unit: MetricUnit = "bytes") => {
+  collectedMetrics[key] = { value, budget: BUDGET[key], unit };
+};
+
+afterAll(async () => {
+  const reportPath = process.env.MATTER_TRANSFER_REPORT_PATH;
+  if (!reportPath || Object.keys(collectedMetrics).length === 0) return;
+  await mkdir(dirname(reportPath), { recursive: true });
+  await writeFile(
+    reportPath,
+    `${JSON.stringify({ version: 1, metrics: collectedMetrics }, null, 2)}\n`,
+  );
+});
 
 /** Narrow client layer for `Computers` that never spawns `owners()` or alters `PATH`. */
 function clientComputersLayer(home: string, port: number) {
@@ -444,6 +463,8 @@ test("journalWindow and missedSince bound cold conversation open and keep idle r
 
   expect(coldWindow.entries.length).toBeGreaterThan(0);
   expect(coldWindow.entries.some((entry) => entry.kind === "message")).toBe(true);
+  recordMetric("coldConversationReplyBytes", coldReplyBytes);
+  recordMetric("idleResumeReplyBytes", idleReplyBytes);
   expect(coldReplyBytes).toBeLessThanOrEqual(BUDGET.coldConversationReplyBytes);
   expect(idleResume?.entries).toEqual([]);
   expect(idleReplyBytes).toBeLessThanOrEqual(BUDGET.idleResumeReplyBytes);
@@ -698,6 +719,8 @@ test.skipIf(process.platform === "win32")(
       Computers.use((computers) => computers.ticket(REMOTE_ID)),
     );
     const handshake = proxy.totals();
+    recordMetric("handshakeHttpRequests", handshake.httpPaths.length, "count");
+    recordMetric("handshakeWireBytes", handshake.toClient + handshake.toServer);
     expect(handshake.httpPaths).toEqual([`POST ${COMPUTER_TICKET_PATH}`]);
     expect(handshake.httpPaths).toHaveLength(BUDGET.handshakeHttpRequests);
     expect(handshake.toClient + handshake.toServer).toBeLessThanOrEqual(BUDGET.handshakeWireBytes);
@@ -714,16 +737,20 @@ test.skipIf(process.platform === "win32")(
     const client = doorClient(held, async () => undefined);
     await client.snapshot;
     const connectWire = proxy.totals();
+    recordMetric("connectSnapshotWireBytes", connectWire.toClient);
     expect(connectWire.wsExtensions.some((ext) => ext.includes("permessage-deflate"))).toBe(true);
     expect(connectWire.toClient).toBeLessThanOrEqual(BUDGET.connectSnapshotWireBytes);
 
     proxy.reset();
     const state = (await client.call("matter.state", [])) as MatterState;
     const stateReplyWire = proxy.totals();
+    const stateReplyDecoded = encodeValue(state).byteLength;
+    recordMetric("stateReplyWireBytes", stateReplyWire.toClient);
+    recordMetric("stateReplyDecodedBytes", stateReplyDecoded);
     expect(state.quarks).toHaveLength(15);
     expect(shellServing(state.quarks).kind).toBe("one");
     expect(stateReplyWire.toClient).toBeLessThanOrEqual(BUDGET.stateReplyWireBytes);
-    expect(encodeValue(state).byteLength).toBeLessThanOrEqual(BUDGET.stateReplyDecodedBytes);
+    expect(stateReplyDecoded).toBeLessThanOrEqual(BUDGET.stateReplyDecodedBytes);
 
     // 3) Single quark status change push (`matter.subscribe`).
     const pushedStatuses: (string | undefined)[] = [];
@@ -758,9 +785,12 @@ test.skipIf(process.platform === "win32")(
     );
     const failedState = await failedArrived;
     const singlePushWire = proxy.totals();
+    const singlePushDecoded = encodeValue(failedState).byteLength;
+    recordMetric("singlePushWireBytes", singlePushWire.toClient);
+    recordMetric("singlePushDecodedBytes", singlePushDecoded);
     expect(failedState.quarks[0]?.status).toBe("failed");
     expect(singlePushWire.toClient).toBeLessThanOrEqual(BUDGET.singlePushWireBytes);
-    expect(encodeValue(failedState).byteLength).toBeLessThanOrEqual(BUDGET.singlePushDecodedBytes);
+    expect(singlePushDecoded).toBeLessThanOrEqual(BUDGET.singlePushDecodedBytes);
 
     // 4) No-op update + unencodable CBOR emission followed by a distinct valid state:
     //    neither the no-op nor the bad emission may emit a push or kill the push fiber,

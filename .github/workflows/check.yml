@@ -139,7 +139,26 @@ jobs:
 
       - name: Test
         timeout-minutes: 25
+        env:
+          MATTER_TRANSFER_REPORT_PATH: ${{ runner.temp }}/remote-transfer-report.json
         run: ${{ matrix.command }}
+
+      - name: Check remote transfer report
+        id: transfer-report
+        if: always() && startsWith(matrix.name, 'matter ')
+        run: |
+          if [ -f "$RUNNER_TEMP/remote-transfer-report.json" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload remote transfer report
+        if: always() && steps.transfer-report.outputs.present == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: remote-transfer-report
+          path: ${{ runner.temp }}/remote-transfer-report.json
+          retention-days: 30
+          if-no-files-found: ignore
 
   platform:
     name: ${{ matrix.name }}${{ github.event_name == 'pull_request' && ' (short)' || '' }}
