@@ -8,7 +8,7 @@
  * each quark the marketplace lists exactly once, or every group fails. */
 export const QUARK_GROUPS: readonly (readonly string[])[] = [
   ["browser", "code", "terminal"],
-  ["slides", "jira", "deep-time"],
+  ["slides", "screens", "jira", "deep-time"],
   ["pdf", "draw", "devices", "projects"],
 ];
 
