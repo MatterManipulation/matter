@@ -92,9 +92,79 @@ async function placed(from, to, filter = () => true) {
   return files;
 }
 
-/** The modules the shell shares with every quark renderer, split together. */
-export async function buildVendor(outdir = at("dist/renderer/vendor")) {
+const DEFAULT_STARTUP_VENDOR = [
+  "react",
+  "react/jsx-runtime",
+  "react/jsx-dev-runtime",
+  "react-dom",
+  "react-dom/client",
+  "@effect/atom-react",
+  "@effect/atom-react/Hooks",
+  "@effect/atom-react/RegistryContext",
+  "effect/Effect",
+  "effect/Schema",
+  "effect/Stream",
+  "effect/reactivity/Atom",
+  "effect/reactivity/AtomRegistry",
+];
+
+/** Discovers the exact `effect/*` and `@effect/*` specifiers statically
+ * reachable from the renderer's startup chunks and `@matter/ui`. */
+function startupVendorSpecifiers(uiOutputs, chunks) {
+  const chunkByFile = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+  const seenChunks = new Set();
+  const specifiers = new Set();
+  let usesUi = false;
+  const visitChunk = (fileName) => {
+    if (seenChunks.has(fileName)) return;
+    seenChunks.add(fileName);
+    const chunk = chunkByFile.get(fileName);
+    if (!chunk) return;
+    for (const imp of chunk.imports) {
+      if (imp === "@matter/ui" || imp === "@matter/ui/host") usesUi = true;
+      else if (isShared(imp)) specifiers.add(imp);
+      else visitChunk(imp);
+    }
+  };
+  for (const entry of chunks.filter((chunk) => chunk.isEntry)) {
+    visitChunk(entry.fileName);
+    for (const dyn of entry.dynamicImports) visitChunk(dyn);
+  }
+  if (usesUi) {
+    const uiEntry = Object.keys(uiOutputs).find(
+      (file) => resolve(file) === at("dist/renderer/vendor/matter-ui.js"),
+    );
+    const seenUi = new Set();
+    const visitUi = (file) => {
+      if (!file || seenUi.has(file)) return;
+      seenUi.add(file);
+      const output = uiOutputs[file];
+      if (!output) return;
+      for (const edge of output.imports) {
+        if (edge.kind !== "import-statement") continue;
+        if (edge.external) {
+          if (isShared(edge.path)) specifiers.add(edge.path);
+        } else {
+          visitUi(edge.path);
+        }
+      }
+    };
+    visitUi(uiEntry);
+  }
+  return [...specifiers];
+}
+
+/** The modules the shell shares with every quark renderer, split together.
+ * Modules reachable from `startupEntries` (Effect / `@effect/atom-react` used
+ * at startup) are merged into a single `effect-startup.js` chunk so cold loads
+ * don't fire 130+ tiny micro-chunk HTTP requests, while non-startup Effect
+ * subpaths stay lazy and share the exact same runtime instances. */
+export async function buildVendor(
+  outdir = at("dist/renderer/vendor"),
+  startupEntries = DEFAULT_STARTUP_VENDOR,
+) {
   await mkdir(at("dist/renderer"), { recursive: true });
+  await mkdir(outdir, { recursive: true });
   const scratch = await mkdtemp(at("dist/renderer/vendor-src-"));
   try {
     const entries = {};
@@ -109,17 +179,97 @@ export async function buildVendor(outdir = at("dist/renderer/vendor")) {
       );
       entries[vendorName(name)] = file;
     }
-    return await build({
-      entryPoints: entries,
-      outdir,
-      bundle: true,
-      splitting: true,
-      format: "esm",
-      platform: "browser",
+    const startupEffectEntries = Object.fromEntries(
+      startupEntries
+        .filter((name) => name.startsWith("effect/") || name.startsWith("@effect/"))
+        .map((name) => [vendorName(name), entries[vendorName(name)]])
+        .filter(([, file]) => file !== undefined),
+    );
+    const startupFiles = new Set();
+    if (Object.keys(startupEffectEntries).length > 0) {
+      const probe = await build({
+        entryPoints: startupEffectEntries,
+        outdir: join(scratch, "probe"),
+        bundle: true,
+        splitting: true,
+        format: "esm",
+        platform: "browser",
+        define: { "process.env.NODE_ENV": '"production"' },
+        write: false,
+        metafile: true,
+        logLevel: "silent",
+      });
+      for (const file of Object.keys(probe.metafile.inputs)) {
+        const abs = resolve(file);
+        if (!abs.startsWith(scratch)) startupFiles.add(abs);
+      }
+    }
+    const built = await viteBuild({
+      configFile: false,
+      root,
+      logLevel: "silent",
       define: { "process.env.NODE_ENV": '"production"' },
-      minify: true,
-      metafile: true,
+      build: {
+        outDir: outdir,
+        emptyOutDir: false,
+        minify: true,
+        sourcemap: false,
+        modulePreload: false,
+        rolldownOptions: {
+          input: entries,
+          preserveEntrySignatures: "exports-only",
+          output: {
+            format: "esm",
+            entryFileNames: "[name].js",
+            chunkFileNames: "chunk-[hash].js",
+            codeSplitting: {
+              groups: [
+                {
+                  name: "effect-startup",
+                  test: (id) => startupFiles.has(resolve(id.split("?")[0])),
+                  priority: 20,
+                },
+              ],
+            },
+          },
+        },
+      },
     });
+    const outputChunks = [built]
+      .flat()
+      .flatMap((result) => result.output)
+      .filter((item) => item.type === "chunk");
+    const inputs = {};
+    const outputs = {};
+    for (const chunk of outputChunks) {
+      const outPath = relative(root, join(outdir, chunk.fileName)).split(sep).join("/");
+      const chunkInputs = {};
+      for (const [id, mod] of Object.entries(chunk.modules)) {
+        if (!id || id.startsWith("\0")) continue;
+        const clean = id.split("?")[0];
+        if (!clean) continue;
+        const rel = relative(root, clean).split(sep).join("/");
+        if (!inputs[rel]) inputs[rel] = { bytes: mod.originalLength ?? 0, imports: [] };
+        chunkInputs[rel] = { bytesInOutput: mod.renderedLength ?? 0 };
+      }
+      outputs[outPath] = {
+        bytes: Buffer.byteLength(chunk.code),
+        inputs: chunkInputs,
+        imports: [
+          ...chunk.imports.map((imp) => ({
+            path: relative(root, join(outdir, imp)).split(sep).join("/"),
+            kind: "import-statement",
+            external: false,
+          })),
+          ...chunk.dynamicImports.map((imp) => ({
+            path: relative(root, join(outdir, imp)).split(sep).join("/"),
+            kind: "dynamic-import",
+            external: false,
+          })),
+        ],
+      };
+    }
+    return { metafile: { inputs, outputs } };
   } finally {
     await Effect.runPromise(
       removeTree(scratch).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
@@ -175,7 +325,7 @@ function startupPreloads(html, metadata, chunks) {
 /** The shell renderer and `@matter/ui`. */
 export async function buildRenderer({ quiet = false } = {}) {
   const contract = await desktopContract(root);
-  const vendor = await buildVendor();
+  await rm(at("dist/renderer/vendor"), { recursive: true, force: true });
   const ui = await buildUi(at("dist/renderer/vendor/matter-ui.js"));
   const record = viteRecord();
   const outputs = [
@@ -189,8 +339,12 @@ export async function buildRenderer({ quiet = false } = {}) {
     .flat()
     .flatMap((result) => result.output);
   const index = at("dist/renderer/index.html");
-  const metadata = { ...vendor.metafile.outputs, ...ui.metafile.outputs };
   const chunks = outputs.filter((output) => output.type === "chunk");
+  const vendor = await buildVendor(
+    at("dist/renderer/vendor"),
+    startupVendorSpecifiers(ui.metafile.outputs, chunks),
+  );
+  const metadata = { ...vendor.metafile.outputs, ...ui.metafile.outputs };
   await writeFile(index, startupPreloads(await readFile(index, "utf8"), metadata, chunks));
   // The page's own assets; the fonts among them carry their licences beside them.
   const assets = await placed(at("src/renderer/assets"), at("dist/renderer/assets"));

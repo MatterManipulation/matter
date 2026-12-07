@@ -83,6 +83,13 @@ async function openMenu() {
 async function openSettings() {
   await openMenu();
   await click(container.querySelector('button[aria-label="Settings"]'));
+  await vi.waitFor(
+    () =>
+      expect(
+        container.querySelector<HTMLInputElement>('input[aria-label="Search settings"]'),
+      ).toBeTruthy(),
+    { timeout: 5_000 },
+  );
 }
 
 /** The palette's field, while it is open. */
@@ -403,7 +410,7 @@ describe("generic Matter shell", () => {
   it("keeps a page the quark asks for in view as the pages above it draw, once for pages drawn together", async () => {
     const { scrolled, arrive } = await pagesThatWait();
     await click(button("Open storage"));
-    expect(scrolled).toEqual([{ to: "Storage", above: false }]);
+    await vi.waitFor(() => expect(scrolled).toEqual([{ to: "Storage", above: false }]));
     await arrive("connections", "guides", "storage");
     // Drawn, the pages above push Storage down: it is brought back into view, once.
     expect(scrolled).toEqual([
@@ -415,7 +422,7 @@ describe("generic Matter shell", () => {
   it("brings in the first page when it is asked for, and a page asked for again", async () => {
     const { scrolled, arrive } = await pagesThatWait();
     await click(button("Open connections"));
-    expect(scrolled.map(({ to }) => to)).toEqual(["Connections"]);
+    await vi.waitFor(() => expect(scrolled.map(({ to }) => to)).toEqual(["Connections"]));
     await arrive("connections", "guides", "storage");
     scrolled.length = 0;
     // Asked again while Settings shows it, as after the person scrolled away.
@@ -429,7 +436,7 @@ describe("generic Matter shell", () => {
   it("stops bringing a page in once the person scrolls or grabs the scrollbar, and a page below it never does", async () => {
     const { scrolled, arrive } = await pagesThatWait();
     await click(button("Open guides"));
-    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]);
+    await vi.waitFor(() => expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]));
     // Storage, below it, draws: Review guides doesn't move.
     await arrive("storage");
     expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]);

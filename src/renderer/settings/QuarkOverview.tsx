@@ -13,11 +13,10 @@ import { Icon } from "../../ui/icons.tsx";
 import { changedLine } from "../changed-quark.tsx";
 import { canAskToFix } from "../QuarkProblem.tsx";
 import { startsAgain, uiFailureWords } from "../quark-runtime.tsx";
+import { sentence } from "../SetupCard.tsx";
 import { useComputerId } from "../shell/connection.tsx";
 import { notificationsAtom } from "../shell/facts.ts";
 import { quarkAtom } from "../shell/matter-state.ts";
-
-export const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 /** A Git address as people know a repository, without its scheme, account
  * or `.git`: "github.com/acme/quarks". */

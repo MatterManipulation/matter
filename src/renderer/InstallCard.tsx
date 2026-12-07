@@ -5,7 +5,7 @@ import type { QuarkBuilding, QuarkInstallFailure, QuarksSnapshot } from "../sdk/
 import { sentence } from "../sdk/errors.ts";
 import { markLayout, STAGE_MARK_WIDTH } from "./nucleus-streams.ts";
 import { canAskToFix } from "./QuarkProblem.tsx";
-import { STEP_WORDS, stoppable, TOOLS_WORDS } from "./QuarksPanel.tsx";
+import { STEP_WORDS, stoppable, TOOLS_WORDS } from "./quark-build-words.ts";
 
 /** What didn't happen, beside the quark's name. A quark Matter couldn't build
  * again for this Matter has nothing more to say there than its reason, under

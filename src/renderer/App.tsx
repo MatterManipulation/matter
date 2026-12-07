@@ -4,7 +4,7 @@ import { Button, ListState, ProblemNotice } from "@matter/ui";
 import { HandContext, LoopbackContext, QuarkRunsContext, WebPagesContext } from "@matter/ui/host";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { CSSProperties, ReactNode } from "react";
-import { useCallback, useContext, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useContext, useMemo, useState } from "react";
 import { Toaster } from "sonner";
 import type { AgentBridge } from "../agent/bridge.ts";
 import { saveArea, savedArea } from "../home/window-area.ts";
@@ -20,8 +20,12 @@ import { FileSheet } from "./FileSheet.tsx";
 import { FolderChooserSheet } from "./FolderChooser.tsx";
 import { MarkCards, useMarkCards } from "./MarkCards.tsx";
 import { WEB_PAGES_NOWHERE } from "./on-the-computer.tsx";
-import { FirstOpen } from "./onboarding/FirstOpen.tsx";
 import { useFirstOpen } from "./onboarding/use-first-open.ts";
+
+const LazyFirstOpen = lazy(() =>
+  import("./onboarding/FirstOpen.tsx").then((m) => ({ default: m.FirstOpen })),
+);
+
 import { Pour } from "./Pour.tsx";
 import { QuarkLoaders, useQuarkRuntimes } from "./QuarkLoaders.tsx";
 import { defaultLoadQuark, type LoadQuark, QuarkLogContext } from "./quark-runtime.tsx";
@@ -438,14 +442,18 @@ export function MatterWorkspace({
         compact={compact}
         workspaceShows={workspaceShows}
       />
-      <FirstOpen
-        first={first}
-        inks={look.nightInks}
-        palette={theme.palette}
-        home={titleRow.middle}
-        top={row.mark.drop}
-        openExternal={openExternal}
-      />
+      {(first.firstOpen.introPlaying || first.onboarding.step !== "done") && (
+        <Suspense fallback={null}>
+          <LazyFirstOpen
+            first={first}
+            inks={look.nightInks}
+            palette={theme.palette}
+            home={titleRow.middle}
+            top={row.mark.drop}
+            openExternal={openExternal}
+          />
+        </Suspense>
+      )}
       {pours.length > 0 && <Pour pours={pours} inks={look.inks} onDone={poured} />}
       <WorkspaceMark
         palette={theme.palette}

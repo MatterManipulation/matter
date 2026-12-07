@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
-import { Button, ListState, SettingsCard, SidebarLayout, StatusDot, WindowDock } from "@matter/ui";
+import { Button, ListState, SettingsCard, SidebarLayout, WindowDock } from "@matter/ui";
 import { WindowFrameContext } from "@matter/ui/host";
 import { type ReactNode, useContext, useState } from "react";
 import { toast } from "sonner";
@@ -7,7 +7,7 @@ import { changesLook } from "../contract/look.ts";
 import type { Appearance } from "../sdk/appearance.ts";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
 import { standingWords } from "../sdk/quark-standing.ts";
-import { ROWS_TAB, type SaidNeed } from "../sdk/setup.ts";
+import { ROWS_TAB } from "../sdk/setup.ts";
 import { shortcutLabel } from "../sdk/shortcuts.ts";
 import { QuarkIcon } from "../ui/QuarkIcon.tsx";
 import { WaitingLine } from "../ui/waiting.tsx";
@@ -28,7 +28,7 @@ import {
   type SettingValues,
 } from "./settings/catalog.ts";
 import { PAGE_ICONS } from "./settings/page-icons.tsx";
-import { QuarkFacts, sentence } from "./settings/QuarkOverview.tsx";
+import { QuarkFacts } from "./settings/QuarkOverview.tsx";
 import { ExtraDefaults, useQuarkSettings } from "./settings/QuarkSettings.tsx";
 import { RemoveQuark } from "./settings/RemoveQuark.tsx";
 import { PageOwnerContext, SettingsPane, SettingsStateContext } from "./settings/Setting.tsx";
@@ -80,32 +80,6 @@ const targetOf = (hit: SettingsHit): SettingsTarget =>
         : hit.kind === "page"
           ? { page: hit.page }
           : { quark: hit.quark };
-
-export function SetupCard({
-  quark,
-  need,
-  onSetUp,
-}: {
-  quark: QuarkDescriptor;
-  need: SaidNeed;
-  onSetUp: () => void;
-}) {
-  return (
-    <div className="quark-setup-card" role="status">
-      <StatusDot tone="warn" />
-      <div className="quark-setup-text">
-        Finish setting up {quark.manifest.title}
-        <span>
-          {sentence(need.label)}
-          {need.detail ? ` ${need.detail}` : ""}
-        </span>
-      </div>
-      <Button variant="primary" size="sm" onClick={onSetUp}>
-        Set up
-      </Button>
-    </div>
-  );
-}
 
 /** A quark's standing: as the menu says it until it runs, then what it still needs set up. */
 function quarkStatus(quark: QuarkDescriptor, runtime: Runtime | undefined): QuarkStatus {

@@ -6,13 +6,14 @@ import { toast } from "sonner";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
 import { problemOf } from "../sdk/errors.ts";
 import { preference } from "../sdk/preferences.ts";
-import { type NeedPlace, placeOf, quarkNeeds, ROWS_TAB, type SaidNeed } from "../sdk/setup.ts";
+import { quarkNeeds, ROWS_TAB } from "../sdk/setup.ts";
 import { QuarkIcon } from "../ui/QuarkIcon.tsx";
 import { type AllowedAction, QuarkActionRows, quarkActions } from "./AllowedActions.tsx";
 import type { Connection } from "./connections.ts";
 import { DataFolder } from "./DataFolder.tsx";
 import { QuarkLog } from "./QuarkLog.tsx";
 import { QuarkUpdateNotice } from "./QuarkUpdate.tsx";
+import { firstNeed, OVERVIEW_TAB } from "./quark-page-helpers.ts";
 import {
   bindingLost,
   QuarkContribution,
@@ -34,11 +35,11 @@ import { deviceAtom } from "./shell/registry.tsx";
 import { settingsTargetAtom } from "./shell/settings.ts";
 import { useRequest } from "./shell/use-request.ts";
 
+export { firstNeed, OVERVIEW_TAB };
+
 /** A failure main gave, said where the person is. */
 export const toastError = (cause: unknown) => toast.error(problemOf(cause).message);
 
-/** Tabs around the settings pages. Page IDs cannot contain a colon. */
-export const OVERVIEW_TAB = ":overview";
 const ALLOWED_TAB = ":allowed";
 const TOOLS_TAB = ":tools";
 const LOG_TAB = ":log";
@@ -57,16 +58,6 @@ const settingsPagesOf = (quark: QuarkDescriptor): readonly QuarkSettingsPage[] =
 export interface QuarkStatus {
   label: string;
   tone?: "ok" | "warn" | "danger";
-}
-
-/** The first thing a quark still needs set up, with where it is set up:
- * the card in its own windows and Matter's menu offer it. */
-export function firstNeed(
-  quark: QuarkDescriptor,
-): { place: NeedPlace; need: SaidNeed } | undefined {
-  const [need] = quarkNeeds(quark.setup);
-  const place = need && placeOf(need, quark.manifest);
-  return need && place ? { place, need } : undefined;
 }
 
 /** Says agents can't reach the quark's tools or allowed actions now. */
