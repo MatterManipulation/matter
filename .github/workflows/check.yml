@@ -96,10 +96,12 @@ jobs:
             command: pnpm vitest run --project matter --shard=2/3
           - name: matter 3/3
             command: pnpm vitest run --project matter --shard=3/3
-          - name: builds 1/2
-            command: pnpm vitest run --project builds --shard=1/2
-          - name: builds 2/2
-            command: pnpm vitest run --project builds --shard=2/2
+          - name: builds 1/3
+            command: pnpm vitest run --project builds --shard=1/3
+          - name: builds 2/3
+            command: pnpm vitest run --project builds --shard=2/3
+          - name: builds 3/3
+            command: pnpm vitest run --project builds --shard=3/3
           - name: electron
             command: xvfb-run -a pnpm vitest run --project electron
     steps:
@@ -146,9 +148,12 @@ jobs:
       - name: Check remote transfer report
         id: transfer-report
         if: always() && startsWith(matrix.name, 'matter ')
+        env:
+          REPORT_PATH: ${{ runner.temp }}/remote-transfer-report.json
         run: |
-          if [ -f "$RUNNER_TEMP/remote-transfer-report.json" ]; then
+          if [ -f "$REPORT_PATH" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
+            node -e 'const fs = require("node:fs"); const r = require("./.github/scripts/remote-transfer-report.cjs"); const parsed = r.parseReport(JSON.parse(fs.readFileSync(process.env.REPORT_PATH, "utf8"))); if (parsed && process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${r.renderSummary(parsed)}\n`);'
           fi
 
       - name: Upload remote transfer report
@@ -168,7 +173,7 @@ jobs:
         include:
           - name: macOS
             runner: macos-15
-            test: pnpm test
+            test: node --test phone/network.test.mjs && pnpm vitest run --project matter --shard=1/2
           # Once the Windows hosted-runner hang is diagnosed and `matter` is
           # turned on here, shard it (3–4 shards) with `--maxWorkers=2`
           # (vitest.config.ts's 50% on a 4-vCPU runner): 4 workers timed out
@@ -235,6 +240,52 @@ jobs:
         timeout-minutes: 10
         run: pnpm vitest run --project built
 
+  # Runs the second half of `matter` on macOS for non-PR runs (push to main,
+  # Release) so `macOS` doesn't spend ~9 min running the full suite unsharded.
+  macos-matter-2:
+    name: macOS (matter 2/2)
+    if: github.event_name != 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Electron cache path
+        run: |
+          {
+            echo "ELECTRON_CACHE=$RUNNER_TEMP/electron"
+            echo "electron_config_cache=$RUNNER_TEMP/electron"
+          } >> "$GITHUB_ENV"
+
+      - name: Electron cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/electron
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Test
+        timeout-minutes: 25
+        run: pnpm vitest run --project matter --shard=2/2
+
   # The official marketplace's quarks in groups side by side, one job each:
   # scripts/ci/quark-groups.ts holds the groups. Each job picks its group by
   # its place in the matrix, so every group runs once, and fails unless the
@@ -247,7 +298,7 @@ jobs:
       fail-fast: false
       matrix:
         # One entry for each group in scripts/ci/quark-groups.ts.
-        group: [1, 2, 3]
+        group: [1, 2, 3, 4, 5]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -264,6 +315,22 @@ jobs:
       # the job.
       - name: Clone official quarks
         run: node scripts/ci/clone-quarks.ts "$RUNNER_TEMP/quarks"
+
+      - name: Hash quark lockfiles
+        id: quarks-lock
+        run: |
+          hash=$(LC_ALL=C sha256sum "$RUNNER_TEMP/quarks"/*/package-lock.json | sha256sum | awk '{print $1}')
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+      # scripts/ci/kit-home.ts directs quarks' npm ci to ${XDG_CACHE_HOME:-~/.cache}/npm.
+      - name: Quark npm cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/npm
+          key: quarks-npm-${{ runner.os }}-${{ matrix.group }}-${{ steps.quarks-lock.outputs.hash }}
+          restore-keys: |
+            quarks-npm-${{ runner.os }}-${{ matrix.group }}-
+            quarks-npm-${{ runner.os }}-
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -306,7 +373,7 @@ jobs:
 
   whole-check:
     name: Whole check
-    needs: [linux, linux-tests, platform, quarks]
+    needs: [linux, linux-tests, platform, macos-matter-2, quarks]
     # Runs whatever the jobs it needs did, so a required status check fails
     # rather than skips when one of them did not succeed.
     if: ${{ always() }}
@@ -318,13 +385,21 @@ jobs:
       - name: Verify every check job succeeded
         id: done
         env:
+          EVENT_NAME: ${{ github.event_name }}
           LINUX: ${{ needs.linux.result }}
           LINUX_TESTS: ${{ needs.linux-tests.result }}
           PLATFORM: ${{ needs.platform.result }}
+          MACOS_MATTER_2: ${{ needs.macos-matter-2.result }}
           QUARKS: ${{ needs.quarks.result }}
         run: |
-          if [ "$LINUX" != "success" ] || [ "$LINUX_TESTS" != "success" ] || [ "$PLATFORM" != "success" ] || [ "$QUARKS" != "success" ]; then
-            echo "::error::Whole check failed (linux=$LINUX, linux-tests=$LINUX_TESTS, platform=$PLATFORM, quarks=$QUARKS)"
+          macos_ok=false
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$MACOS_MATTER_2" = "skipped" ]; then
+            macos_ok=true
+          elif [ "$MACOS_MATTER_2" = "success" ]; then
+            macos_ok=true
+          fi
+          if [ "$LINUX" != "success" ] || [ "$LINUX_TESTS" != "success" ] || [ "$PLATFORM" != "success" ] || [ "$macos_ok" != "true" ] || [ "$QUARKS" != "success" ]; then
+            echo "::error::Whole check failed (linux=$LINUX, linux-tests=$LINUX_TESTS, platform=$PLATFORM, macos-matter-2=$MACOS_MATTER_2, quarks=$QUARKS)"
             exit 1
           fi
           echo "passed=true" >> "$GITHUB_OUTPUT"

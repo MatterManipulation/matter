@@ -2,15 +2,54 @@
 // every one it lists, the ones named, or one of CI's groups, which
 // .github/workflows/check.yml checks side by side, a job each.
 
-/** CI's groups. A quark goes with the providers whose contracts it uses, built
- * in the same run: Code with Browser and Terminal, whose three checks take
- * most of the time, so the other groups share the rest. Together they hold
- * each quark the marketplace lists exactly once, or every group fails. */
+/** CI's groups, balanced by wall time so heavy quarks (`code`, `slides`) get a
+ * dedicated runner while lighter quarks share a shard. Needed provider
+ * contracts are discovered and built automatically by `scripts/ci/quarks.ts`.
+ * Together the groups hold each quark the marketplace lists exactly once, or
+ * every group fails. */
 export const QUARK_GROUPS: readonly (readonly string[])[] = [
-  ["browser", "code", "terminal"],
-  ["slides", "screens", "jira", "deep-time"],
-  ["pdf", "draw", "devices", "projects"],
+  ["code"],
+  ["slides"],
+  ["deep-time", "screens"],
+  ["jira", "devices", "pdf"],
+  ["browser", "terminal", "draw", "projects"],
 ];
+
+export interface QuarkContractInfo {
+  readonly contract?: string;
+  readonly dependencies: readonly string[];
+}
+
+/** Provider quarks outside `selected` whose contracts `selected` (directly or
+ * transitively) depend on, in `listed` order. `scripts/ci/quarks.ts` builds
+ * only their contracts so a heavy consumer like `code` can validate solo
+ * without sharing CPU with its providers' test suites. */
+export function neededProviders(
+  listed: readonly string[],
+  selected: readonly string[],
+  info: ReadonlyMap<string, QuarkContractInfo>,
+): string[] {
+  const providerByContract = new Map<string, string>();
+  for (const name of listed) {
+    const contract = info.get(name)?.contract;
+    if (contract) providerByContract.set(contract, name);
+  }
+  const seen = new Set(selected);
+  const needed = new Set<string>();
+  const queue = [...selected];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    if (!current) continue;
+    for (const dep of info.get(current)?.dependencies ?? []) {
+      const provider = providerByContract.get(dep);
+      if (!provider || seen.has(provider)) continue;
+      seen.add(provider);
+      needed.add(provider);
+      queue.push(provider);
+    }
+  }
+  return listed.filter((name) => needed.has(name));
+}
 
 export type Selection =
   | { readonly ok: true; readonly names: readonly string[] }

@@ -1,6 +1,11 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { COMMENT_MARKER, parseReport, renderComment } = require("./remote-transfer-report.cjs");
+const {
+  COMMENT_MARKER,
+  parseReport,
+  renderComment,
+  renderSummary,
+} = require("./remote-transfer-report.cjs");
 
 test("parseReport accepts valid allowlisted metrics and drops unknown or invalid entries", () => {
   const parsed = parseReport({
@@ -86,4 +91,19 @@ test("renderComment works cleanly before main has a baseline artifact", () => {
   assert.ok(body.includes("Remote Transfer Budget — PASS"));
   assert.ok(body.includes("| Handshake HTTP RTTs | — | **1** | — | ≤ 1 | PASS |"));
   assert.ok(body.includes("Baseline: none on `main` yet"));
+});
+
+test("renderSummary produces a standalone pass/fail markdown table for step summaries", () => {
+  const report = parseReport({
+    version: 1,
+    metrics: {
+      handshakeHttpRequests: { value: 1, budget: 1 },
+      coldConversationReplyBytes: { value: 14028, budget: 32768 },
+    },
+  });
+  const summary = renderSummary(report);
+  assert.ok(summary.includes("Remote Transfer Budget — PASS"));
+  assert.ok(
+    summary.includes("| Cold conversation reply CBOR | **13.7 KiB** | ≤ 32.0 KiB | PASS |"),
+  );
 });
