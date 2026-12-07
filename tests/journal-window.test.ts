@@ -7,7 +7,15 @@ import type { Entry } from "../src/home/transcript.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import { AgentJournalKeeper } from "../src/sdk/agent-journal.ts";
 import type { AgentState } from "../src/sdk/agent-state.ts";
-import { journalWindow, missedSince, RESUME_BYTES, WINDOW } from "../src/server/journal-window.ts";
+import { MATTER_SERVER, MATTER_TOOLS } from "../src/sdk/matter-names.ts";
+import { quarkCallTool } from "../src/sdk/quark-call.ts";
+import {
+  journalWindow,
+  missedSince,
+  RESUME_BYTES,
+  trimForWindow,
+  WINDOW,
+} from "../src/server/journal-window.ts";
 
 /** What the agent is doing isn't what these read. */
 const state = {} as AgentState;
@@ -379,3 +387,96 @@ effectIt.effect.prop(
     }),
   { arbitrary: { seed: "matter-window-20261125", runs: 200 } },
 );
+
+describe("lazy trimming of folded tool outputs and thoughts", () => {
+  const ended = new Set(["t-done"]);
+
+  test("trims completed non-subagent tools while preserving diff locations, char counts, and quarkCall routing", () => {
+    const bigInput = JSON.stringify({
+      quark: "code",
+      operation: "search",
+      input: { query: "x".repeat(600) },
+    });
+    const bigOutput = "line of output\n".repeat(100);
+    const edit = step("edit-1", {
+      toolKind: "edit",
+      input: bigInput,
+      output: bigOutput,
+      diffs: [
+        { path: "/repo/a.ts", before: "old\n".repeat(100), after: "new\n".repeat(100) },
+        { path: "/repo/b.ts", before: null, after: "created\n".repeat(50) },
+      ],
+      locations: [{ path: "/repo/a.ts", line: 10 }],
+      mcp: { server: MATTER_SERVER, tool: MATTER_TOOLS.quarkCall },
+    });
+    const result = trimForWindow(edit, ended);
+    expect(result.trimmed).toBe(true);
+    expect(result.entry.kind).toBe("tool");
+    if (result.entry.kind !== "tool") return;
+    expect(result.entry.output).toBeUndefined();
+    expect(result.entry.diffs).toBeUndefined();
+    expect(result.entry.locations).toEqual([
+      { path: "/repo/a.ts", line: 10 },
+      { path: "/repo/b.ts" },
+    ]);
+    expect(result.entry.inputChars).toBe(bigInput.length);
+    expect(result.entry.outputChars).toBe(bigOutput.length);
+    // Quark tool routing survives trimming.
+    expect(quarkCallTool(result.entry.input)).toBe("matter_code_search");
+  });
+
+  test("never trims running, failed, subagent, parent, think, card, or tiny tool calls", () => {
+    const big = "x".repeat(2_000);
+    expect(trimForWindow(step("live", { status: "in_progress", output: big }), ended).trimmed).toBe(
+      false,
+    );
+    expect(trimForWindow(step("fail", { status: "failed", output: big }), ended).trimmed).toBe(
+      false,
+    );
+    expect(
+      trimForWindow(step("sub", { output: big, subagent: { state: "done" } as never }), ended)
+        .trimmed,
+    ).toBe(false);
+    expect(
+      trimForWindow(step("parent-sub", { output: big }), ended, new Set(["parent-sub"])).trimmed,
+    ).toBe(false);
+    expect(trimForWindow(step("think", { toolKind: "think", output: big }), ended).trimmed).toBe(
+      false,
+    );
+    expect(
+      trimForWindow(
+        step("card", { output: big, card: { quark: "q", view: "v", data: {} } as never }),
+        ended,
+      ).trimmed,
+    ).toBe(false);
+    expect(trimForWindow(step("tiny", { output: "ok" }), ended).trimmed).toBe(false);
+  });
+
+  test("trims long thoughts of ended turns to first-line preview and keeps active-turn thoughts whole", () => {
+    const longThought = (turn: string): AgentEntry => ({
+      kind: "thought",
+      id: `th-${turn}`,
+      at: 1,
+      turn,
+      text: `First reasoning line\n${"more reasoning details ".repeat(40)}`,
+    });
+    const closed = trimForWindow(longThought("t-done"), ended);
+    expect(closed.trimmed).toBe(true);
+    expect(closed.entry.kind === "thought" && closed.entry.text).toBe("First reasoning line");
+    const active = trimForWindow(longThought("t-live"), ended);
+    expect(active.trimmed).toBe(false);
+  });
+
+  test("journalWindow marks trimmed entry IDs without altering ordering or pagination", () => {
+    const full = step("s1", { output: "full output\n".repeat(80) });
+    const entries: AgentEntry[] = [words("m0"), full, reply("r0")];
+    const window = journalWindow(entries, placesIn(entries));
+    expect(window.trimmed).toEqual(["s1"]);
+    expect(ids(window.entries)).toEqual(["m0", "s1", "r0"]);
+    const trimmedStep = window.entries[1];
+    expect(trimmedStep?.kind === "tool" && trimmedStep.output).toBeUndefined();
+    expect(trimmedStep?.kind === "tool" && trimmedStep.outputChars).toBe(
+      "full output\n".repeat(80).length,
+    );
+  });
+});

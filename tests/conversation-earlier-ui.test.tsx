@@ -83,6 +83,8 @@ async function drawn(journal: AgentEntry[], left?: string) {
     asks,
   });
   let read: () => ConversationRead | Promise<ConversationRead> = () => whole("f");
+  const entryCalls: (readonly string[])[] = [];
+  let entryFailure: string | undefined;
   window.matterAgent = agentBridge({
     conversation: {
       ...noConversation,
@@ -95,6 +97,15 @@ async function drawn(journal: AgentEntry[], left?: string) {
       earlier: (_of, before) => {
         befores.push(before);
         return new Promise((resolve) => waiting.push(resolve));
+      },
+      entries: async (_of, ids) => {
+        entryCalls.push([...ids]);
+        if (entryFailure) return { ok: false, problem: { message: entryFailure } };
+        const wanted = new Set(ids);
+        const found = journal.filter((each) => wanted.has(each.id));
+        return found.length > 0
+          ? { ok: true, entries: found }
+          : { ok: false, problem: { message: "Entry not found" } };
       },
       news: (listener) => {
         listeners.add(listener);
@@ -157,6 +168,10 @@ async function drawn(journal: AgentEntry[], left?: string) {
       }),
     fail: () =>
       act(async () => waiting.shift()?.({ ok: false, problem: { message: "It went away." } })),
+    entryCalls: () => [...entryCalls],
+    setEntryFailure: (message: string | undefined) => {
+      entryFailure = message;
+    },
   };
 }
 const log = () => container.querySelector('[role="log"]')?.textContent ?? "";
@@ -340,4 +355,135 @@ test("left in the latest part, or at the end, nothing more is read to open", asy
   forgetConversations();
   forgetKeptPlaces();
   expect((await drawn(turns(25))).asks()).toBe(0);
+});
+
+test("expanding trimmed tool calls and grouped thoughts fetches full payloads in batches and retries cleanly after failure", async () => {
+  const fullOutput = `FULL_TOOL_OUTPUT_MARKER\n${"line ".repeat(120)}`;
+  const firstThought = `First thought heading\nFIRST_THOUGHT_BODY_MARKER ${"reasoning ".repeat(40)}`;
+  const secondThought = `Second thought heading\nSECOND_THOUGHT_BODY_MARKER ${"more reasoning ".repeat(40)}`;
+  const journal: AgentEntry[] = [
+    {
+      kind: "message",
+      id: "m0",
+      at: 1,
+      from: { kind: "person" },
+      text: "Check the file",
+      delivery: { state: "accepted" },
+    },
+    { kind: "start", id: "s0", at: 2, turn: "t0" },
+    { kind: "thought", id: "th-1", at: 3, turn: "t0", text: firstThought },
+    { kind: "thought", id: "th-2", at: 4, turn: "t0", text: secondThought },
+    {
+      kind: "tool",
+      id: "call-1",
+      at: 5,
+      turn: "t0",
+      title: "Read example.ts",
+      toolKind: "read",
+      status: "completed",
+      input: JSON.stringify({ path: "example.ts" }),
+      output: fullOutput,
+    },
+    { kind: "reply", id: "r0", at: 6, turn: "t0", text: "Checked example.ts." },
+    { kind: "turn", id: "t0", at: 7, outcome: "completed" },
+  ];
+  const page = await drawn(journal);
+  expect(log()).not.toContain("FULL_TOOL_OUTPUT_MARKER");
+  expect(log()).not.toContain("FIRST_THOUGHT_BODY_MARKER");
+  expect(log()).not.toContain("SECOND_THOUGHT_BODY_MARKER");
+  expect(page.entryCalls()).toEqual([]);
+
+  // Open the completed turn fold first, then expand the tool row; fail the first fetch.
+  const turnFoldBtn = container.querySelector<HTMLButtonElement>('button[aria-expanded="false"]');
+  expect(turnFoldBtn).toBeTruthy();
+  await act(async () => turnFoldBtn?.click());
+
+  page.setEntryFailure("Temporary network error");
+  const toolBtn = [
+    ...container.querySelectorAll<HTMLButtonElement>("button.conversation-tool-row"),
+  ].find((btn) => btn.textContent?.includes("Read example.ts"));
+  expect(toolBtn).toBeTruthy();
+  await act(async () => toolBtn?.click());
+  expect(page.entryCalls()).toEqual([["call-1"]]);
+  expect(log()).toContain("Temporary network error");
+
+  // Retry succeeds and hydrates full output in place.
+  page.setEntryFailure(undefined);
+  const retryBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+    (btn) => btn.textContent?.trim() === "Try again",
+  );
+  expect(retryBtn).toBeTruthy();
+  await act(async () => retryBtn?.click());
+  expect(page.entryCalls()).toEqual([["call-1"], ["call-1"]]);
+  expect(log()).toContain("FULL_TOOL_OUTPUT_MARKER");
+
+  // Collapsing and reopening uses the hydrated entry with 0 extra fetches.
+  await act(async () => toolBtn?.click());
+  await act(async () => toolBtn?.click());
+  expect(page.entryCalls()).toEqual([["call-1"], ["call-1"]]);
+
+  // Expanding a grouped thought hydrates ALL trimmed member thoughts in 1 batched call.
+  const thoughtBtn = [
+    ...container.querySelectorAll<HTMLButtonElement>("button.conversation-tool-row"),
+  ].find((btn) => btn.textContent?.includes("Thinking"));
+  expect(thoughtBtn).toBeTruthy();
+  await act(async () => thoughtBtn?.click());
+  expect(page.entryCalls()).toEqual([["call-1"], ["call-1"], ["th-1", "th-2"]]);
+  expect(log()).toContain("FIRST_THOUGHT_BODY_MARKER");
+  expect(log()).toContain("SECOND_THOUGHT_BODY_MARKER");
+});
+
+test("Find hydrates trimmed tool outputs and matches text inside them", async () => {
+  const { findOwner, runFind } = await import("../src/ui/conversation/find-owner.ts");
+  const fullOutput = `prefix\n${"padding ".repeat(60)}\nFIND_NEEDLE_IN_TRIMMED_OUTPUT\n`;
+  const journal: AgentEntry[] = [
+    {
+      kind: "message",
+      id: "m0",
+      at: 1,
+      from: { kind: "person" },
+      text: "Search for the error",
+      delivery: { state: "accepted" },
+    },
+    { kind: "start", id: "s0", at: 2, turn: "t0" },
+    {
+      kind: "tool",
+      id: "call-find",
+      at: 3,
+      turn: "t0",
+      title: "Run diagnostic",
+      toolKind: "execute",
+      status: "completed",
+      input: JSON.stringify({ command: "check" }),
+      output: fullOutput,
+    },
+    { kind: "reply", id: "r0", at: 4, turn: "t0", text: "Done." },
+    { kind: "turn", id: "t0", at: 5, outcome: "completed" },
+  ];
+  const page = await drawn(journal);
+  expect(page.entryCalls()).toEqual([]);
+
+  const area = findOwner(document.body);
+  expect(area).toBeTruthy();
+  await act(async () => {
+    if (area) runFind(area);
+  });
+
+  const input = container.querySelector<HTMLInputElement>(
+    'input[aria-label="Find in conversation"]',
+  );
+  expect(input).toBeTruthy();
+  await act(async () => {
+    if (!input) return;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    setter?.call(input, "FIND_NEEDLE_IN_TRIMMED_OUTPUT");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+
+  expect(page.entryCalls()).toEqual([["call-find"]]);
+  expect(log()).toContain("FIND_NEEDLE_IN_TRIMMED_OUTPUT");
+  expect(container.textContent).toContain("1 of 1");
 });

@@ -27,7 +27,7 @@ export type AskedEntry = Extract<Entry, { kind: "asked" }>;
 /** One part of the agent's output, in the order it arrived. */
 export type Part =
   | { kind: "text"; key: string; text: string; turn: string | null }
-  | { kind: "thought"; key: string; text: string }
+  | { kind: "thought"; key: string; text: string; ids?: readonly string[] }
   /** A call, with the work of the subagent it started under it, as it came,
    * and, for one that started a subagent, its row's line (`subagentPreview`). */
   | { kind: "tool"; key: string; call: ToolEntry; work: Part[]; preview?: string }

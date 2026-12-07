@@ -64,8 +64,8 @@ const BUDGET = {
   singlePushWireBytes: 4_608,
   /** Single `matter.subscribe` push decoded CBOR bytes. Measured: ~46 KiB (was ~1.7 MB). */
   singlePushDecodedBytes: 65_536,
-  /** Cold conversation window (`journalWindow`) encoded reply frame bytes. Measured: ~187 KiB. */
-  coldConversationReplyBytes: 262_144,
+  /** Cold conversation window (`journalWindow`) encoded reply frame bytes. Measured: ~14 KiB (was ~187 KiB). */
+  coldConversationReplyBytes: 32_768,
   /** Idle reconnect (`missedSince` with no missed entries) encoded reply frame bytes. Measured: ~60 B. */
   idleResumeReplyBytes: 128,
 } as const;
@@ -455,6 +455,15 @@ test("journalWindow and missedSince bound cold conversation open and keep idle r
   const journal = syntheticHeavyJournal(15);
   const coldWindow = journalWindow(journal.entries, journal.places);
   const coldReplyBytes = written({ type: "reply", id: 1, value: coldWindow }).byteLength;
+  const untrimmedWindowBytes = written({
+    type: "reply",
+    id: 1,
+    value: {
+      entries: journal.entries.slice(-coldWindow.entries.length),
+      start: coldWindow.start,
+      older: coldWindow.older,
+    },
+  }).byteLength;
   const idleResume = missedSince(journal.entries, journal, {
     feed: journal.feed,
     seq: journal.seq,
@@ -463,6 +472,8 @@ test("journalWindow and missedSince bound cold conversation open and keep idle r
 
   expect(coldWindow.entries.length).toBeGreaterThan(0);
   expect(coldWindow.entries.some((entry) => entry.kind === "message")).toBe(true);
+  expect(coldWindow.trimmed?.length ?? 0).toBeGreaterThan(0);
+  expect(coldReplyBytes / untrimmedWindowBytes).toBeLessThan(0.15);
   recordMetric("coldConversationReplyBytes", coldReplyBytes);
   recordMetric("idleResumeReplyBytes", idleReplyBytes);
   expect(coldReplyBytes).toBeLessThanOrEqual(BUDGET.coldConversationReplyBytes);

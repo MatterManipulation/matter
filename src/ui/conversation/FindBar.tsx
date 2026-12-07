@@ -1,5 +1,6 @@
 import {
   type RefObject,
+  useContext,
   useEffect,
   useEffectEvent,
   useId,
@@ -15,6 +16,7 @@ import { Tooltip } from "../Tooltip.tsx";
 import { type ConversationMatch, findAcross, findRows } from "./find.ts";
 import type { Row } from "./flow-types.ts";
 import type { QuarkTools } from "./tool-steps.ts";
+import { EntryDetailsContext } from "./transcript-context.tsx";
 
 /** The highlights a find draws, as conversation.css styles them. */
 const FOUND = "conversation-found";
@@ -128,6 +130,25 @@ export function FindBar({
   onClose(): void;
 }) {
   const [query, setQuery] = useState("");
+  const details = useContext(EntryDetailsContext);
+  const trimmedToLoad =
+    query.trim() && details
+      ? [...details.trimmed].filter((id) => !details.loading.has(id) && !details.failed.has(id))
+      : [];
+  const trimmedKey = trimmedToLoad.join("\0");
+  useEffect(() => {
+    if (trimmedKey) void details?.load(trimmedKey.split("\0"));
+  }, [trimmedKey, details]);
+  const pendingDetails = Boolean(
+    query.trim() && details && (details.loading.size > 0 || trimmedToLoad.length > 0),
+  );
+  const unreadDetails = Boolean(
+    query.trim() && details && details.trimmed.size > 0 && !pendingDetails,
+  );
+  const effectiveRest =
+    rest === "loading" || pendingDetails
+      ? "loading"
+      : (rest ?? (unreadDetails ? "unread" : undefined));
   // A layer of its conversation's window: Escape there, or the page's Back, closes it.
   useEscapeToClose(onClose, true, () => within.current);
   const matches = useMemo(
@@ -230,10 +251,10 @@ export function FindBar({
       <span id={status} className="conversation-find-count" role="status">
         {query.trim()
           ? matches.length
-            ? `${current + 1} of ${matches.length}${rest ? "+" : ""}`
-            : rest === "loading"
+            ? `${current + 1} of ${matches.length}${effectiveRest ? "+" : ""}`
+            : effectiveRest === "loading"
               ? "Searching…"
-              : rest
+              : effectiveRest
                 ? "No matches loaded"
                 : "No matches"
           : ""}

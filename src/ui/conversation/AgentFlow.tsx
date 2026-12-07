@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useContext, useEffect } from "react";
 import { firstLine } from "../../sdk/turn-answer.ts";
 import { Icon } from "../icons.tsx";
 import { keyed } from "./Diff.tsx";
@@ -11,7 +11,7 @@ import { QuestionJournal, questionAsker } from "./question-asker.ts";
 import { answeredWords, askedLines } from "./requests.ts";
 import { SubagentRun } from "./SubagentRows.tsx";
 import { CardRow, WorkRun } from "./ToolRows.tsx";
-import { FindFold, SubagentJournal, useOpen } from "./transcript-context.tsx";
+import { EntryDetailsContext, FindFold, SubagentJournal, useOpen } from "./transcript-context.tsx";
 
 /** Parts as they read in order, one under another. Thinking reads only where
  * it is asked for (`opened`), inside its counted work line while a turn runs. What the person chose not to see of the work stays out
@@ -70,7 +70,15 @@ function PartView({
       );
     case "thought":
       // Its reasoning opens from one quiet word; the model's own sentences are inside.
-      return <Thought text={part.text} record={part.key} title="Thinking" working={thinking} />;
+      return (
+        <Thought
+          text={part.text}
+          record={part.key}
+          ids={part.ids}
+          title="Thinking"
+          working={thinking}
+        />
+      );
     // A call alone draws as the run it starts once another follows (keyed
     // alike, `foldParts`), so it stays the same row as the run grows.
     case "tool":
@@ -131,15 +139,31 @@ function Answered({ answer, entry }: { answer: AnswerEntry; entry?: string }) {
 export function Thought({
   text,
   record,
+  ids,
   title,
   working = false,
 }: {
   text: string;
   record: string;
+  ids?: readonly string[];
   title?: string;
   working?: boolean;
 }) {
   const [open, setOpen] = useOpen(`thought:${record}`, () => false);
+  const details = useContext(EntryDetailsContext);
+  const memberIds = ids ?? [record];
+  const trimmedIds = details ? memberIds.filter((id) => details.trimmed.has(id)) : [];
+  const isTrimmed = trimmedIds.length > 0;
+  const detailFailure = details
+    ? trimmedIds.map((id) => details.failed.get(id)).find((msg) => msg !== undefined)
+    : undefined;
+  const toLoad = details
+    ? trimmedIds.filter((id) => !details.loading.has(id) && !details.failed.has(id))
+    : [];
+  const toLoadKey = toLoad.join("\0");
+  useEffect(() => {
+    if (open && toLoadKey) void details?.load(toLoadKey.split("\0"));
+  }, [open, toLoadKey, details]);
   return (
     <div className="conversation-tool conversation-thought" data-entry={record}>
       <button
@@ -153,7 +177,24 @@ export function Thought({
         <Chevron direction="right" />
       </button>
       <FindFold foldKey={`thought:${record}`} open={open} className="conversation-thought-text">
-        <MarkdownText text={text} record={record} />
+        {isTrimmed ? (
+          detailFailure ? (
+            <div className="conversation-tool-body">
+              <span className="conversation-tool-label">{detailFailure}</span>
+              <button
+                type="button"
+                className="conversation-details"
+                onClick={() => void details?.load(trimmedIds)}
+              >
+                Try again
+              </button>
+            </div>
+          ) : (
+            <span className="conversation-tool-label">Loading…</span>
+          )
+        ) : (
+          <MarkdownText text={text} record={record} />
+        )}
       </FindFold>
     </div>
   );

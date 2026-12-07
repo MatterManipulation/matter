@@ -1,5 +1,5 @@
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/web/src/components/chat/TimelineWorkGroupRows.tsx
-import { type ReactNode, useContext, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { AGENT_STANDING_WORDS } from "../../sdk/agent-state.ts";
 import type { ConversationAddress } from "../../sdk/conversations.ts";
 import type { ToolImage } from "../../sdk/images.ts";
@@ -20,6 +20,7 @@ import {
   AnsweredUnder,
   AskedNow,
   AskedUnder,
+  EntryDetailsContext,
   FindFold,
   Folds,
   LatestAnswer,
@@ -133,46 +134,74 @@ function ToolCard({ call }: { call: ToolEntry }) {
   const pictures = images && owner && host?.toolImage && (
     <ToolImages images={images} owner={owner} read={host.toolImage} label={label} />
   );
-  const hasDetails = Boolean(
-    call.input || call.output || call.diffs?.length || (call.locations?.length ?? 0) > 1,
-  );
+  const details = useContext(EntryDetailsContext);
+  const isTrimmed = Boolean(details?.trimmed.has(call.id));
+  const detailFailure = details?.failed.get(call.id);
+  const hasDetails =
+    isTrimmed ||
+    Boolean(call.input || call.output || call.diffs?.length || (call.locations?.length ?? 0) > 1);
   const opens = hasDetails || pictures !== undefined;
   const expanded = pictures ? shown : open;
+  useEffect(() => {
+    if (open && isTrimmed && !details?.loading.has(call.id) && !detailFailure)
+      void details?.load([call.id]);
+  }, [open, isTrimmed, details, call.id, detailFailure]);
   const askedNow = useContext(AskedNow);
   // Once answered, how, in a word at the row's end, and the reason given for a decline under it.
   const said = answer && waiting.length === 0 ? answeredWords(answer) : "";
   // What went in, then what came out.
   const inside = (
     <FindFold foldKey={`step:${call.id}`} open={open}>
-      {((call.locations?.length ?? 0) > 1 || !!call.diffs?.length || !!call.input) && (
+      {isTrimmed ? (
         <div className="conversation-tool-body">
-          {(call.locations?.length ?? 0) > 1 && (
-            <ul className="conversation-tool-files">
-              {call.locations?.map((location) => (
-                <li key={where(location)}>{where(location)}</li>
-              ))}
-            </ul>
-          )}
-          {keyed(call.diffs ?? [], (diff) => diff.path).map(({ key, item }) => (
-            <Diff key={key} diff={item} />
-          ))}
-          {call.input && (
+          {detailFailure ? (
             <>
-              <span className="conversation-tool-label">
-                input <Size chars={call.inputChars} />
-              </span>
-              <pre>{call.input}</pre>
+              <span className="conversation-tool-label">{detailFailure}</span>
+              <button
+                type="button"
+                className="conversation-details"
+                onClick={() => void details?.load([call.id])}
+              >
+                Try again
+              </button>
             </>
+          ) : (
+            <span className="conversation-tool-label">Loading…</span>
           )}
         </div>
-      )}
-      {call.output && !call.diffs?.length && (
-        <div className="conversation-tool-body">
-          <span className="conversation-tool-label">
-            result <Size chars={call.outputChars} />
-          </span>
-          <Output text={call.output} running={running} />
-        </div>
+      ) : (
+        <>
+          {((call.locations?.length ?? 0) > 1 || !!call.diffs?.length || !!call.input) && (
+            <div className="conversation-tool-body">
+              {(call.locations?.length ?? 0) > 1 && (
+                <ul className="conversation-tool-files">
+                  {call.locations?.map((location) => (
+                    <li key={where(location)}>{where(location)}</li>
+                  ))}
+                </ul>
+              )}
+              {keyed(call.diffs ?? [], (diff) => diff.path).map(({ key, item }) => (
+                <Diff key={key} diff={item} />
+              ))}
+              {call.input && (
+                <>
+                  <span className="conversation-tool-label">
+                    input <Size chars={call.inputChars} />
+                  </span>
+                  <pre>{call.input}</pre>
+                </>
+              )}
+            </div>
+          )}
+          {call.output && !call.diffs?.length && (
+            <div className="conversation-tool-body">
+              <span className="conversation-tool-label">
+                result <Size chars={call.outputChars} />
+              </span>
+              <Output text={call.output} running={running} />
+            </div>
+          )}
+        </>
       )}
     </FindFold>
   );

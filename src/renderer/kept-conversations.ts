@@ -83,18 +83,38 @@ const keyOf = (computer: string, conversation: ConversationTarget) =>
 const opensOn = (conversation: ConversationTarget) =>
   conversation.kind === "matter" || conversation.kind === "quark";
 
+/** Whether an already-kept entry holds fuller content than a freshly trimmed snapshot entry. */
+function isFullerKeptEntry(kept: AgentEntry, incoming: AgentEntry): boolean {
+  if (kept.kind !== incoming.kind) return false;
+  if (kept.kind === "thought" && incoming.kind === "thought") {
+    return kept.text.length > incoming.text.length && kept.text.startsWith(incoming.text);
+  }
+  if (kept.kind === "tool" && incoming.kind === "tool") {
+    if (kept.status !== incoming.status || kept.title !== incoming.title) return false;
+    const lostOutput = incoming.output === undefined && kept.output !== undefined;
+    const lostDiffs = incoming.diffs === undefined && kept.diffs !== undefined;
+    return lostOutput || lostDiffs;
+  }
+  return false;
+}
+
 /**
  * The newest part of `entries` the phone keeps, each by the fields it keeps
  * (`keptEntry`): the last `ENTRIES_KEPT`, and fewer while they take more
  * than `CONVERSATION_BYTES`.
  */
-function newestPart(entries: readonly AgentEntry[]): readonly AgentEntry[] {
+function newestPart(
+  entries: readonly AgentEntry[],
+  previous?: ReadonlyMap<string, AgentEntry>,
+): readonly AgentEntry[] {
   const kept: AgentEntry[] = [];
   let bytes = 2;
   for (let index = entries.length - 1; index >= 0 && kept.length < ENTRIES_KEPT; index--) {
     const given = entries[index];
-    const entry = given && keptEntry(given);
-    if (entry === undefined) continue;
+    const base = given && keptEntry(given);
+    if (base === undefined) continue;
+    const prior = previous?.get(base.id);
+    const entry = prior && isFullerKeptEntry(prior, base) ? prior : base;
     bytes += bytesOf(entry) + 1;
     if (bytes > CONVERSATION_BYTES) break;
     kept.push(entry);
@@ -382,6 +402,13 @@ export function phoneKept(
       const next = new Map(records);
       for (const [key, each] of unwritten) {
         const place = places.get(key);
+        const existing = next.get(key)?.record;
+        const previous =
+          existing &&
+          targetKey(existing.conversation) === targetKey(each.conversation) &&
+          JSON.stringify(existing.owner) === JSON.stringify(each.owner)
+            ? new Map(existing.entries.map((entry) => [entry.id, entry]))
+            : undefined;
         const record = recordOf({
           format: 1,
           computer: each.computer,
@@ -390,7 +417,7 @@ export function phoneKept(
           name: each.name,
           at: each.at,
           ...(place ? { place } : {}),
-          entries: newestPart(each.journal.entries),
+          entries: newestPart(each.journal.entries, previous),
         });
         const held = record._tag === "Some" ? heldOf(record.value) : undefined;
         if (held) next.set(key, held);
