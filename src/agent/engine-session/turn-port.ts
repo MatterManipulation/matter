@@ -94,15 +94,28 @@ export function turnPort(port: Port, live: Live): TurnPort {
         yield* mayGo(send);
         return yield* link.scoped(session.prompt({ input, turn, speaker }));
       }
-      const instructions =
-        [port.deps.instructions?.(), copy].filter(Boolean).join("\n\n") || undefined;
+      const profile = port.deps.instructions?.();
+      const instructions = [profile, copy].filter(Boolean).join("\n\n") || undefined;
       const known = [port.deps.announced, instructions].filter(Boolean).join("\n\n");
       const digest = known ? createHash("sha256").update(known).digest("hex") : undefined;
       const changed = digest !== undefined && digest !== (yield* Ref.get(port.told));
+      // If the session already carries `profile` natively in its system prompt,
+      // don't repeat it in the prompt; if profile instructions were cleared,
+      // tell the live session so stale system-prompt text no longer applies.
+      const nativeMatches =
+        session.carriesInstructions !== undefined && session.carriesInstructions === profile;
+      const profileToTell = nativeMatches
+        ? undefined
+        : session.carriesInstructions !== undefined && !profile
+          ? "Your earlier conversation instructions were cleared and no longer apply."
+          : profile;
+      const unheardInstructions = [profileToTell, copy].filter(Boolean).join("\n\n") || undefined;
+      const unheardKnown =
+        [port.deps.announced, unheardInstructions].filter(Boolean).join("\n\n") || undefined;
       const telling = changed
         ? (yield* Ref.get(port.heardAnnounced))
-          ? instructions
-          : known
+          ? unheardInstructions
+          : unheardKnown
         : undefined;
       const missed = yield* Ref.getAndSet(port.unread, undefined);
       const heard = yield* Ref.get(port.heardTools);

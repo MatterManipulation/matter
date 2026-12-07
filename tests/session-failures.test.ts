@@ -202,6 +202,7 @@ it.effect(
 
       yield* h.session.send({ text: "second" });
       const p2 = yield* Queue.take(first.prompts);
+      yield* h.session.send({ text: "queued-after-broken" });
       yield* first.emit({
         kind: "turn-ended",
         turn: p2.turn,
@@ -212,9 +213,16 @@ it.effect(
         },
       });
       yield* h.whenEntry((entry) => entry.kind === "turn" && entry.outcome === "failed");
-      // The broken session is replaced by a fresh one, not resumed.
+      // Even with a queued message and a competing reconnect, the broken session is never resumed.
       const replacement = yield* h.opened;
       expect("resume" in replacement.start).toBe(false);
-      expect(h.saved().origin).toEqual({ kind: "fresh" });
+      const queuedPrompt = yield* Queue.take(replacement.prompts);
+      expect(
+        queuedPrompt.input.some(
+          (part) => part.kind === "text" && part.text.includes("queued-after-broken"),
+        ),
+      ).toBe(true);
+      yield* h.finish(replacement, queuedPrompt.turn);
+      expect(h.saved().origin).toEqual({ kind: "resume", session: "fake-2" });
     }),
 );

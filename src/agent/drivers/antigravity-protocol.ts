@@ -266,7 +266,17 @@ export function editDiffsOf(
     textOf(rawInput, "code_content") ??
     textOf(rawInput, "Content") ??
     textOf(rawInput, "content");
-  if (content !== undefined && rawInput.Append !== true && content.length <= EDIT_TEXT_BUDGET) {
+  // Without ACP's diff block we don't know the previous file contents, so only
+  // synthesize an additions-only diff for new writes (never overwrites/appends,
+  // where hiding rawInput would conceal removed text and the Overwrite flag).
+  if (
+    content !== undefined &&
+    rawInput.Append !== true &&
+    rawInput.append !== true &&
+    rawInput.Overwrite !== true &&
+    rawInput.overwrite !== true &&
+    content.length <= EDIT_TEXT_BUDGET
+  ) {
     return [{ path, before: null, after: content }];
   }
   return [];

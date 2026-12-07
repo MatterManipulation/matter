@@ -279,6 +279,53 @@ describe("watchPromptOutcome", () => {
         const refused = yield* turn([], "refusal");
         expect(refused).toMatchObject({ outcome: "failed", cause: "usageLimit" });
         expect(refused?.resetsAt).toBeUndefined();
+
+        // Explicit signature or verification evidence wins even if stopReason is "refusal".
+        expect(
+          yield* turn(
+            [
+              [USER_INPUT, input],
+              [ERROR_MESSAGE, badSig],
+            ],
+            "refusal",
+          ),
+        ).toMatchObject({ outcome: "failed", sessionBroken: true });
+        expect(
+          yield* turn(
+            [
+              [USER_INPUT, input],
+              [ERROR_MESSAGE, validation],
+            ],
+            "refusal",
+          ),
+        ).toMatchObject({
+          outcome: "failed",
+          said: "Verify your Google account (https://accounts.google.com/verify), then send again",
+        });
+
+        // Body-only JSON 429 RESOURCE_EXHAUSTED and HTTP 503 Service Unavailable classify cleanly.
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [
+              ERROR_MESSAGE,
+              errorPayload(
+                '{"error":{"code":429,"message":"Too many requests","status":"RESOURCE_EXHAUSTED"}}',
+              ),
+            ],
+          ]),
+        ).toMatchObject({ outcome: "failed", cause: "usageLimit" });
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [
+              ERROR_MESSAGE,
+              errorPayload(
+                "Error 503, Message: The service is currently unavailable., Status: 503 Service Unavailable",
+              ),
+            ],
+          ]),
+        ).toMatchObject({ outcome: "failed", cause: "overloaded" });
       }).pipe(Effect.scoped),
   );
 

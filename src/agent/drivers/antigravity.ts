@@ -590,8 +590,16 @@ const session = Effect.fn("Antigravity.session")(function* (
       yield* known(childOf(change.toolCallId), `call:${change.toolCallId}`);
     if (change.sessionUpdate === "usage_update") yield* readEnds;
     const now = yield* Ref.get(turns);
-    // What a compaction says is not a turn of `agy`'s own.
-    if (!now.turn && change.sessionUpdate !== "usage_update" && (yield* Ref.get(compacting)))
+    const outlivingUpdate =
+      change.sessionUpdate === "tool_call_update" && now.outliving.has(change.toolCallId);
+    // What a compaction says is not a turn of `agy`'s own, but late updates
+    // for already-outliving background commands/schedules still land.
+    if (
+      !now.turn &&
+      change.sessionUpdate !== "usage_update" &&
+      !outlivingUpdate &&
+      (yield* Ref.get(compacting))
+    )
       return;
     // A thought frame with no turn open never starts a synthetic turn.
     if (
@@ -621,12 +629,7 @@ const session = Effect.fn("Antigravity.session")(function* (
       yield* rest;
       yield* syncHold;
       yield* readLimits("turn");
-    } else if (
-      !now.turn &&
-      !next.turns.turn &&
-      change.sessionUpdate === "tool_call_update" &&
-      now.outliving.has(change.toolCallId)
-    ) {
+    } else if (!now.turn && !next.turns.turn && outlivingUpdate) {
       yield* syncHold;
     }
   });
@@ -784,6 +787,25 @@ const session = Effect.fn("Antigravity.session")(function* (
       yield* peer.notify("session/cancel", { sessionId });
       // A turn of `agy`'s own has no prompt whose answer would end it.
       if (now.own) yield* endTurn({ outcome: "cancelled" });
+    }),
+    stopCommand: Effect.fn("Antigravity.stopCommand")(function* (call: string) {
+      const now = yield* Ref.get(turns);
+      let found = false;
+      for (const entry of now.outliving.values()) {
+        if (entry.call === call && entry.kind === "command") {
+          found = true;
+          break;
+        }
+      }
+      if (!found) return { stopped: false };
+      if (now.turn)
+        return yield* new EngineRefused({
+          message: "Stop the running turn to stop Antigravity's background commands",
+        });
+      yield* cancelHold;
+      yield* peer.notify("session/cancel", { sessionId });
+      yield* settle(clearOutliving(yield* Ref.get(turns), "all"));
+      return { stopped: true };
     }),
     steer: Effect.fn("Antigravity.steer")(function* ({ input }) {
       const now = yield* Ref.get(turns);

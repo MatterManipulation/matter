@@ -701,6 +701,11 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     requested?: Use,
   ): Effect.fn.Return<void, SessionError> {
     if (yield* closed) return;
+    if (fresh)
+      yield* port.updateSession(({ seen: _seen, told: _told, ...file }) => ({
+        ...file,
+        origin: { kind: "fresh" },
+      }));
     const start = yield* Ref.updateAndGet(latest, (last) => last + 1);
     const now = yield* read;
     if (now.kind === "opening" || now.kind === "live") yield* Fiber.interrupt(now.fiber);
@@ -718,11 +723,6 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       );
     }
     if ((yield* closed) || !port.deps.installed() || (yield* Ref.get(latest)) !== start) return;
-    if (fresh)
-      yield* port.updateSession(({ seen: _seen, told: _told, ...file }) => ({
-        ...file,
-        origin: { kind: "fresh" },
-      }));
     yield* begin(start, requested);
   });
   /** The person's Reconnect, as their Try again on a start that failed: the

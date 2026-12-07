@@ -238,13 +238,14 @@ function shownTitle(title: string, path: string | undefined, folder: string): st
     : title;
 }
 
-/** The running non-daemon background commands, for Matter's `commands` event. */
+/** The running non-daemon background commands outliving an earlier turn, for Matter's `commands` event. */
 export function backgroundCommands(
   outliving: ReadonlyMap<string, Outliving>,
+  activeTurn: string | null = null,
 ): readonly { call: string; command: string }[] {
   const list: { call: string; command: string }[] = [];
   for (const entry of outliving.values())
-    if (entry.kind === "command" && entry.command)
+    if (entry.kind === "command" && entry.command && entry.turn !== activeTurn)
       list.push({ call: entry.call, command: entry.command });
   return list;
 }
@@ -273,16 +274,23 @@ export function begin(turns: AgyTurns, turn?: string): Step {
  * outlives it, as Stop is; a turn of its own ends while they go on. */
 export function ended(turns: AgyTurns, end: TurnEnd): Step {
   const done = end.outcome === "completed";
-  const outliving = done ? turns.outliving : new Map<string, Outliving>();
+  const cancelledOrExited = end.outcome === "cancelled" || (end.outcome === "failed" && end.ended);
+  // Explicit Stop or process exit ends all outliving work; an ordinary failed
+  // turn (e.g. a later 503) only drops calls started in that failed turn.
+  const outliving = done
+    ? turns.outliving
+    : cancelledOrExited
+      ? new Map<string, Outliving>()
+      : new Map([...turns.outliving].filter(([, entry]) => entry.turn !== turns.turn));
   const theirs = !(done && (turns.own || outliving.size > 0));
   const left = [...turns.launched].filter(([, each]) => theirs && each.running);
   const launched = new Map(turns.launched);
   for (const [id, each] of left) launched.set(id, { ...each, running: false });
-  const bgNow = outliving.size > 0;
   const commands = backgroundCommands(outliving);
+  const bgNow = commands.length > 0;
   const bgEvents: EngineEvent[] = [];
   if (bgNow) {
-    if (commands.length > 0) bgEvents.push({ kind: "commands", commands });
+    bgEvents.push({ kind: "commands", commands });
     if (!turns.background) bgEvents.push({ kind: "background", running: true });
   } else if (turns.background) {
     bgEvents.push({ kind: "commands", commands: [] });
@@ -319,10 +327,11 @@ export function clearOutliving(turns: AgyTurns, kind: "commands" | "all"): Step 
     kind === "all"
       ? new Map<string, Outliving>()
       : new Map([...turns.outliving].filter(([, entry]) => entry.kind !== "command"));
-  const bgNow = outliving.size > 0;
+  const commands = backgroundCommands(outliving, turns.turn);
+  const bgNow = commands.length > 0;
   const events: EngineEvent[] = [];
   if (outliving.size !== turns.outliving.size || (!bgNow && turns.background))
-    events.push({ kind: "commands", commands: backgroundCommands(outliving) });
+    events.push({ kind: "commands", commands });
   if (turns.background && !bgNow) events.push({ kind: "background", running: false });
   return { turns: { ...turns, outliving, background: bgNow }, events };
 }
@@ -388,26 +397,30 @@ export function step(turns: AgyTurns, update: SessionUpdate, folder: string): St
     }
     case "tool_call":
     case "tool_call_update": {
-      // Progress or completion for a command/schedule that outlived its prompt
-      // updates its original call without opening a synthetic turn.
-      const bg = !turns.turn ? turns.outliving.get(update.toolCallId) : undefined;
-      if (bg && update.sessionUpdate === "tool_call_update") {
+      // Progress or completion for a command/schedule that outlived an earlier
+      // prompt updates its original call with `turn: null` (so Turns.owns accepts
+      // it) without opening a synthetic turn or polluting a newer turn's `open`.
+      const bg =
+        update.sessionUpdate === "tool_call_update" && !turns.calls.has(update.toolCallId)
+          ? turns.outliving.get(update.toolCallId)
+          : undefined;
+      if (bg) {
         const report = presented(update, folder);
         const terminal = update.status === "completed" || update.status === "failed";
         const outliving = new Map(turns.outliving);
         const cmd = commandLine(update.rawInput) ?? bg.command;
         if (terminal) outliving.delete(update.toolCallId);
         else outliving.set(update.toolCallId, { ...bg, ...(cmd ? { command: cmd } : {}) });
-        const bgNow = outliving.size > 0;
-        const events: EngineEvent[] = [{ kind: "tool", turn: bg.turn, call: bg.call, report }];
+        const commands = backgroundCommands(outliving, turns.turn);
+        const bgNow = commands.length > 0;
+        const events: EngineEvent[] = [{ kind: "tool", turn: null, call: bg.call, report }];
         if (terminal || cmd !== bg.command) {
-          events.push({ kind: "commands", commands: backgroundCommands(outliving) });
+          if (turns.background || bgNow) events.push({ kind: "commands", commands });
           if (turns.background && !bgNow) events.push({ kind: "background", running: false });
         }
         return { turns: { ...turns, outliving, background: bgNow }, events };
       }
-      const known =
-        turns.calls.get(update.toolCallId) ?? turns.outliving.get(update.toolCallId)?.call;
+      const known = turns.calls.get(update.toolCallId);
       // An update for a call this turn never started is dropped.
       if (!known && update.sessionUpdate === "tool_call_update") return NOTHING(turns);
       const started = turns.turn ? NOTHING(turns) : begin(turns);
@@ -474,17 +487,11 @@ export function step(turns: AgyTurns, update: SessionUpdate, folder: string): St
           runs: { engine: "antigravity" },
         });
       }
-      const bgNow = now.background && outliving.size > 0;
-      if (now.background && outliving.size !== now.outliving.size) {
-        events.push({ kind: "commands", commands: backgroundCommands(outliving) });
-        if (!bgNow) events.push({ kind: "background", running: false });
-      }
       return {
         turns: {
           ...now,
           launched,
           outliving,
-          background: bgNow,
           calls: known ? now.calls : new Map(now.calls).set(update.toolCallId, call),
           open,
           questions:

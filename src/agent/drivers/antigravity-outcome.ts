@@ -41,6 +41,17 @@ const INVALID_THINKING_SIGNATURE =
 /** Newer Antigravity builds attach the HTTP JSON body to the error step. */
 const ERROR_JSON_START = /\{\s*"error"\s*:/g;
 
+const decodeJsonApiError = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      error: Schema.Struct({
+        code: Schema.Number,
+        message: Schema.optionalKey(Schema.String),
+        status: Schema.optionalKey(Schema.String),
+      }),
+    }),
+  ),
+);
 const decodeVerificationError = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
@@ -151,6 +162,24 @@ function statusError(text: string) {
   return match === null ? null : ([match[0], match[2], match[3], match[1]] as const);
 }
 
+/** Extracts an API error tuple from a raw JSON `{"error": {...}}` payload. */
+function jsonApiError(text: string) {
+  for (const match of text.matchAll(ERROR_JSON_START)) {
+    const json = balancedJsonObject(text, match.index);
+    if (json === undefined) continue;
+    const parsed = Option.getOrUndefined(decodeJsonApiError(json));
+    if (parsed !== undefined) {
+      return [
+        json,
+        String(parsed.error.code),
+        parsed.error.message ?? "",
+        parsed.error.status ?? "",
+      ] as const;
+    }
+  }
+  return null;
+}
+
 function balancedJsonObject(text: string, start: number): string | undefined {
   let depth = 0;
   let inString = false;
@@ -217,31 +246,15 @@ export function classifyOutcome(
       : undefined;
   if (errorText === undefined && stopReason !== "refusal") return undefined;
   const text = errorText ?? "";
-  const apiError = API_ERROR.exec(text) ?? statusError(text);
+  const apiError = API_ERROR.exec(text) ?? statusError(text) ?? jsonApiError(text);
   const report = apiError
     ? `${apiError[3] ?? ""} (${apiError[1] ?? ""}): ${(apiError[2] ?? "").trim()}`
     : stopReason === "refusal"
       ? "Antigravity stopped with refusal (quota exhausted)"
       : "Antigravity stopped with an error step";
 
-  // Quota exhaustion / 429 / RESOURCE_EXHAUSTED.
-  const quota = stopReason === "refusal" || QUOTA_EXHAUSTED.test(text);
-  const rateLimited =
-    apiError !== null && (apiError[1] === "429" || apiError[3] === "RESOURCE_EXHAUSTED");
-  if (quota || rateLimited) {
-    const reset = parseResetAt(text, nowMs);
-    return {
-      end: {
-        outcome: "failed",
-        cause: "usageLimit",
-        ...(reset ? { resetsAt: reset.resetsAt } : {}),
-        report,
-      },
-      ...(reset ? { resetSource: reset.source } : {}),
-    };
-  }
-
   // Corrupted Claude thinking signature in saved session: reset to fresh session.
+  // Checked before generic `stopReason === "refusal"` so explicit evidence wins.
   if (INVALID_THINKING_SIGNATURE.test(text)) {
     return {
       end: {
@@ -268,12 +281,35 @@ export function classifyOutcome(
     };
   }
 
+  // Quota exhaustion / 429 / RESOURCE_EXHAUSTED (or generic refusal fallback).
+  const quota = stopReason === "refusal" || QUOTA_EXHAUSTED.test(text);
+  const rateLimited =
+    apiError !== null && (apiError[1] === "429" || apiError[3] === "RESOURCE_EXHAUSTED");
+  if (quota || rateLimited) {
+    const reset = parseResetAt(text, nowMs);
+    return {
+      end: {
+        outcome: "failed",
+        cause: "usageLimit",
+        ...(reset ? { resetsAt: reset.resetsAt } : {}),
+        report,
+      },
+      ...(reset ? { resetSource: reset.source } : {}),
+    };
+  }
+
   if (apiError === null) {
     return { end: { outcome: "failed", report } };
   }
 
   const [, httpStatus, message, status] = apiError;
-  if (httpStatus === "529" || status === "UNAVAILABLE" || status === "OVERLOADED") {
+  const upperStatus = (status ?? "").toUpperCase();
+  if (
+    httpStatus === "529" ||
+    httpStatus === "503" ||
+    upperStatus === "UNAVAILABLE" ||
+    upperStatus === "OVERLOADED"
+  ) {
     return { end: { outcome: "failed", cause: "overloaded", report } };
   }
   if (httpStatus === "404") {

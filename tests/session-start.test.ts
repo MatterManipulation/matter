@@ -237,10 +237,10 @@ it.effect("the window hears a start that fails, and one that waits for how agent
 );
 
 it.effect(
-  "a fresh session that carries instructions natively skips repeating them on turn 1, and sends them if they later change",
+  "a fresh session that carries instructions natively skips repeating them on turn 1, sends updates or clears, and avoids duplicating on resume",
   () =>
     Effect.gen(function* () {
-      let current = "Always be concise.";
+      let current: string | undefined = "Always be concise.";
       const h = yield* sessionHarness(
         {
           session: (connection) =>
@@ -268,5 +268,25 @@ it.effect(
       expect(textOf(p2)).toContain("Be thorough instead.");
       expect(textOf(p2)).toContain("next");
       yield* h.finish(c, p2.turn);
+
+      // Clearing instructions tells the live session so stale system-prompt text no longer applies.
+      current = undefined;
+      yield* h.session.send({ text: "after-clear" });
+      const p3 = yield* Queue.take(c.prompts);
+      expect(textOf(p3)).toContain("cleared and no longer apply");
+      expect(textOf(p3)).toContain("after-clear");
+      yield* h.finish(c, p3.turn);
+
+      // Resuming with new instructions carried natively does not duplicate them in the next prompt.
+      yield* h.session.rest();
+      current = "Resumed rules.";
+      yield* h.session.send({ text: "resumed-turn" });
+      const resumed = yield* h.opened;
+      expect(resumed.start).toMatchObject({ resume: "fake-1", instructions: "Resumed rules." });
+      const p4 = yield* Queue.take(resumed.prompts);
+      expect(textOf(p4)).toContain("Matter's current instructions.");
+      expect(textOf(p4)).not.toContain("Resumed rules.");
+      expect(textOf(p4)).toContain("resumed-turn");
+      yield* h.finish(resumed, p4.turn);
     }),
 );

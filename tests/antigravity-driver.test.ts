@@ -612,3 +612,60 @@ it.effect(
       expect(yield* agyWithout.unmade).toEqual([]);
     }).pipe(Effect.scoped),
 );
+
+it.effect(
+  "stopCommand cancels an idle outliving background command via session/cancel (scene)",
+  () =>
+    Effect.gen(function* () {
+      const root = yield* folder;
+      const sid = "4cd34aa7-0476-4af7-88d4-850b2654f443";
+      const scene: Item[] = [
+        ...through(recording("turn"), sends("session/prompt")),
+        {
+          out: {
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: {
+              sessionId: sid,
+              update: {
+                sessionUpdate: "tool_call",
+                toolCallId: "cmd-bg-1",
+                kind: "execute",
+                status: "in_progress",
+                rawInput: { CommandLine: "sleep 30" },
+              },
+            },
+          },
+        },
+        { out: { jsonrpc: "2.0", id: 6, result: { stopReason: "end_turn" } } },
+        { in: { jsonrpc: "2.0", method: "session/cancel", params: { sessionId: sid } } },
+      ];
+      const agy = recordedAgy([scene], { root });
+      const session = yield* driverOn(agy).open(startIn(root), fakeHost());
+      const bgUp = yield* Deferred.make<void>();
+      const eventsFiber = yield* session.events.pipe(
+        Stream.tap((event) =>
+          event.kind === "background" && event.running
+            ? Deferred.succeed(bgUp, undefined)
+            : Effect.void,
+        ),
+        Stream.takeUntil((event) => event.kind === "background" && event.running === false),
+        Stream.runCollect,
+        Effect.forkScoped,
+      );
+      yield* say(session, "t1", "Reply with the single word: hi");
+      yield* Deferred.await(bgUp);
+      const stop = session.stopCommand;
+      expect(stop).toBeDefined();
+      if (!stop) return;
+      expect(yield* stop("t1/unknown")).toEqual({ stopped: false });
+      expect(yield* stop("t1/cmd-bg-1")).toEqual({ stopped: true });
+      const events = [...(yield* Fiber.join(eventsFiber))];
+      expect(events).toContainEqual({
+        kind: "commands",
+        commands: [{ call: "t1/cmd-bg-1", command: "sleep 30" }],
+      });
+      expect(events).toContainEqual({ kind: "commands", commands: [] });
+      expect(yield* agy.unmade).toEqual([]);
+    }).pipe(Effect.scoped),
+);

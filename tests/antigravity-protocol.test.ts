@@ -525,9 +525,25 @@ describe("Antigravity edit diffs, question ordering, toolSummary stripping, and 
     );
     expect(nonEdit.diffs).toBeUndefined();
     expect(nonEdit.input).toBe(JSON.stringify({ path: "note.md", content: "hello" }));
+
+    // An overwrite without ACP's diff keeps rawInput visible instead of disguising it as a new file.
+    const overwrite = presented(
+      {
+        name: "write_to_file",
+        kind: "edit",
+        rawInput: {
+          TargetFile: join(FOLDER, "app.ts"),
+          CodeContent: "replacement",
+          Overwrite: true,
+        },
+      },
+      FOLDER,
+    );
+    expect(overwrite.diffs).toBeUndefined();
+    expect(overwrite.input).toContain('"Overwrite":true');
   });
 
-  test("non-daemon background commands and schedules outlive a completed prompt without opening a synthetic turn", () => {
+  test("non-daemon background commands and schedules outlive a completed prompt without opening or stalling turns", () => {
     let cur = begin(NO_TURN, "t1");
     // A daemon command does not keep background running after the prompt settles.
     cur = step(
@@ -572,9 +588,53 @@ describe("Antigravity edit diffs, question ordering, toolSummary stripping, and 
     });
     expect(settled.events).toContainEqual({ kind: "background", running: true });
 
-    // Completing the background command between turns updates its original call without starting a new turn.
+    // A later transient failure on turn 2 preserves turn 1's outliving work.
+    const t2Failed = ended(begin(settled.turns, "t2").turns, {
+      outcome: "failed",
+      cause: "overloaded",
+    });
+    expect(t2Failed.turns.outliving.has("cmd-1")).toBe(true);
+    expect(t2Failed.turns.outliving.has("sched-1")).toBe(true);
+    expect(t2Failed.turns.background).toBe(true);
+
+    // An old progress update during a newer agy-owned wake emits turn: null and never blocks usage_update.
+    let wake = step(
+      t2Failed.turns,
+      {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "wake" },
+      },
+      FOLDER,
+    );
+    wake = step(
+      wake.turns,
+      {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "cmd-1",
+        status: "in_progress",
+        rawOutput: { output: "still running" },
+      },
+      FOLDER,
+    );
+    expect(wake.events).toEqual([
+      {
+        kind: "tool",
+        turn: null,
+        call: "t1/cmd-1",
+        report: { status: "in_progress", output: "still running" },
+      },
+    ]);
+    expect(wake.turns.open.size).toBe(0);
+    const wakeDone = step(
+      wake.turns,
+      { sessionUpdate: "usage_update", used: 10, size: 1000 },
+      FOLDER,
+    );
+    expect(wakeDone.turns.turn).toBeNull();
+
+    // Completing the background command between turns updates its original call with turn: null and clears background.
     const cmdDone = step(
-      settled.turns,
+      wakeDone.turns,
       {
         sessionUpdate: "tool_call_update",
         toolCallId: "cmd-1",
@@ -585,13 +645,33 @@ describe("Antigravity edit diffs, question ordering, toolSummary stripping, and 
     );
     expect(cmdDone.turns.turn).toBeNull();
     expect(cmdDone.events).toEqual([
-      { kind: "tool", turn: "t1", call: "t1/cmd-1", report: { status: "completed", output: "ok" } },
+      { kind: "tool", turn: null, call: "t1/cmd-1", report: { status: "completed", output: "ok" } },
       { kind: "commands", commands: [] },
+      { kind: "background", running: false },
     ]);
-    // Schedule is still open, so background stays true until cleared or completed.
-    expect(cmdDone.turns.background).toBe(true);
-    const cleared = clearOutliving(cmdDone.turns, "all");
-    expect(cleared.events).toEqual([
+    // Schedule stays tracked for late updates without holding background open with no expiry.
+    expect(cmdDone.turns.outliving.has("sched-1")).toBe(true);
+    expect(cmdDone.turns.background).toBe(false);
+    const schedDone = step(
+      cmdDone.turns,
+      {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "sched-1",
+        status: "completed",
+      },
+      FOLDER,
+    );
+    expect(schedDone.turns.outliving.size).toBe(0);
+    expect(schedDone.events).toEqual([
+      { kind: "tool", turn: null, call: "t1/sched-1", report: { status: "completed" } },
+    ]);
+
+    // Hold expiry drops held commands and clears background while keeping schedules tracked.
+    const expired = clearOutliving(t2Failed.turns, "commands");
+    expect(expired.turns.outliving.has("cmd-1")).toBe(false);
+    expect(expired.turns.outliving.has("sched-1")).toBe(true);
+    expect(expired.turns.background).toBe(false);
+    expect(expired.events).toEqual([
       { kind: "commands", commands: [] },
       { kind: "background", running: false },
     ]);
