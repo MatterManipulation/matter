@@ -72,6 +72,9 @@ class QuarkNotInstalled extends matterFailure<QuarkNotInstalled>()("QUARK_NOT_IN
 class AgentGone extends matterFailure<AgentGone>()("AGENT_GONE", {
   message: "That agent isn't there any more.",
 }) {}
+class EntryNotFound extends matterFailure<EntryNotFound>()("ENTRY_NOT_FOUND", {
+  message: "That step is no longer available.",
+}) {}
 class ForkUnsupported extends matterFailure<ForkUnsupported>()("FORK_UNSUPPORTED", {
   message: "This quark can't start a new chat from here.",
 }) {}
@@ -201,6 +204,17 @@ export function registerAgentIpc(
       const { seq, entries } = publicSnapshot(held);
       const part = journalWindow(entries, held.places, before);
       return { ok: true as const, page: { seq, feed: held.feed, ...part } };
+    }).pipe(Effect.catch((error) => Effect.succeed(failed(error)))),
+  );
+  // Full entries of that life's journal, fetched on demand when trimmed rows expand or Find runs.
+  answer("matterAgent.conversation.entries", (of, ids) =>
+    Effect.gen(function* () {
+      const held = yield* heldOf(of);
+      if (!sameConversation(lifeOf(of, held), of)) return yield* new AgentGone({});
+      const wanted = new Set(ids);
+      const entries = publicSnapshot(held).entries.filter((each) => wanted.has(each.id));
+      if (entries.length === 0) return yield* new EntryNotFound({});
+      return { ok: true as const, entries };
     }).pipe(Effect.catch((error) => Effect.succeed(failed(error)))),
   );
   // What changes a conversation names the life the window shows, and only that one takes it.

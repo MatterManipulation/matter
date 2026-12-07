@@ -1,5 +1,6 @@
 import type { AppServer } from "../home/app-servers.ts";
 import type { AgentControlsBridge } from "../sdk/agent-controls.ts";
+import type { AgentEntry } from "../sdk/agent-entries.ts";
 import type { AgentEngineOptions } from "../sdk/agent-state.ts";
 import type {
   ConversationAddress,
@@ -22,10 +23,16 @@ export type AgentEvent =
   | { type: "view"; view: AgentView | null }
   | { type: "ended"; problem?: Problem };
 
+type EntriesRead = { ok: true; entries: readonly AgentEntry[] } | { ok: false; problem: Problem };
+
 /** The window's way to the agent, through main. It lives beside the desktop
  * bridge rather than in it, because the SDK is the quarks' kit and the agent
  * is Matter's own. */
 export interface AgentBridge extends AgentControlsBridge {
+  conversation: AgentControlsBridge["conversation"] & {
+    /** Full entries of that life's journal, by ID, for expanding trimmed rows or Find. */
+    entries(of: ConversationAddress, ids: readonly string[]): Promise<EntriesRead>;
+  };
   request(request: AgentRequest): Promise<AgentReply>;
   /** The choices `engine` offers (its models, effort and the rest), as its
    * catalogue last read them, or why they can't be read (not downloaded, or

@@ -7,7 +7,6 @@ import { APP_SERVED } from "../src/contract/start.ts";
 import type { AboutBridge, UpdatesBridge } from "../src/renderer/bridges.ts";
 import type {
   AgentControlResult,
-  AgentControlsBridge,
   AgentWindowRequest,
   ConversationNews,
   ConversationRead,
@@ -459,9 +458,10 @@ export function agentBridge(overrides: Partial<AgentBridge> = {}): AgentBridge {
 }
 
 /** No conversation to read: a test of something else. */
-export const noConversation: AgentControlsBridge["conversation"] = {
+export const noConversation: AgentBridge["conversation"] = {
   snapshot: async () => ({ ok: false, problem: { message: "No conversation here" } }),
   earlier: async () => ({ ok: false, problem: { message: "No conversation here" } }),
+  entries: async () => ({ ok: false, problem: { message: "No conversation here" } }),
   request: async () => ({ ok: false, problem: { message: "No conversation here" } }),
   news: () => () => {},
 };
@@ -516,7 +516,7 @@ export function matterConversation() {
   const conversation: {
     asked: AgentWindowRequest[];
     answer(request: AgentWindowRequest): Promise<AgentControlResult>;
-    group: AgentControlsBridge["conversation"];
+    group: AgentBridge["conversation"];
     view(next: AgentView | null): void;
     entries(entries: readonly Entry[], reset?: boolean): void;
   } = {
@@ -526,6 +526,7 @@ export function matterConversation() {
     group: {
       snapshot: async () => read(),
       earlier: noConversation.earlier,
+      entries: noConversation.entries,
       request: (_to, request) => {
         asked.push(request);
         if (request.op === "send") minted.set(request.text, request.id);

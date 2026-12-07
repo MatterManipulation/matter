@@ -1,13 +1,12 @@
 import { useCallback, useContext, useSyncExternalStore } from "react";
 import type {
   AgentControlResult,
-  AgentControlsBridge,
   AgentWindowRequest,
   ConversationAsks,
   ConversationNews,
   ConversationRead,
 } from "../../sdk/agent-controls.ts";
-import type { AgentJournal } from "../../sdk/agent-entries.ts";
+import type { AgentEntry, AgentJournal } from "../../sdk/agent-entries.ts";
 import { AgentJournalKeeper, keptWhereEqual, stateAfter } from "../../sdk/agent-journal.ts";
 import {
   type ConversationAddress,
@@ -19,6 +18,7 @@ import { type Problem, problemOf } from "../../sdk/errors.ts";
 import { useComputerAway } from "./away.ts";
 import {
   ConversationHostContext,
+  type HostAgentBridge,
   type KeptConversations,
   type KeptJournal,
   useConversationComputer,
@@ -41,7 +41,16 @@ export type ConversationView =
       owner: ConversationAddress;
       asks: ConversationAsks;
       earlier?: EarlierPart;
+      entryDetails?: EntryDetailsPart;
     };
+
+/** Which held entries are still trimmed on the wire, currently loading on
+ * expand, or failed to load. */
+export interface EntryDetailsPart {
+  trimmed: ReadonlySet<string>;
+  loading: ReadonlySet<string>;
+  failed: ReadonlyMap<string, string>;
+}
 
 /** What of a conversation's journal isn't held, before what is: its entries
  * kept from there (`older`), which lists and the turn read and the transcript
@@ -59,7 +68,7 @@ interface Shown {
   /** The connection its journal was read over, whole: a newer one (its
    * computer back after it was away) has it read again, the view before
    * shown meanwhile. */
-  over?: AgentControlsBridge;
+  over?: HostAgentBridge;
 }
 
 const LOADING: ConversationView = { status: "loading" };
@@ -79,11 +88,82 @@ const unavailable: Problem = {
   guidance: "Open this window in Matter.",
 };
 
+/** Reads the optional wire `trimmed` ID list carried on a window or page. */
+const trimmedOf = (value: unknown): readonly string[] => {
+  if (!value || typeof value !== "object" || !("trimmed" in value)) return [];
+  const raw = (value as { trimmed?: unknown }).trimmed;
+  return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : [];
+};
+
+/** Overlays on-demand hydrated entries onto `AgentJournalKeeper`'s output
+ * without modifying the kit's `AgentJournalKeeper` declarations. */
+class EntryOverlay {
+  trimmed: ReadonlySet<string> = new Set();
+  private hydrated = new Map<string, AgentEntry>();
+  private version = 0;
+  private cachedBase: AgentJournal | undefined;
+  private cachedVersion = -1;
+  private cachedValue: AgentJournal | undefined;
+
+  reset(trimmed: readonly string[]) {
+    this.trimmed = new Set(trimmed);
+    this.hydrated.clear();
+    this.version += 1;
+  }
+
+  mergeEarlier(trimmed: readonly string[], heldBefore: ReadonlySet<string>) {
+    if (trimmed.length === 0) return;
+    const next = new Set(this.trimmed);
+    for (const id of trimmed) if (!heldBefore.has(id)) next.add(id);
+    this.trimmed = next;
+  }
+
+  onChange(entries: readonly AgentEntry[] | undefined) {
+    if (!entries?.length || (this.trimmed.size === 0 && this.hydrated.size === 0)) return;
+    let nextTrimmed: Set<string> | undefined;
+    let changedHydrated = false;
+    for (const entry of entries) {
+      if (this.trimmed.has(entry.id)) {
+        nextTrimmed ??= new Set(this.trimmed);
+        nextTrimmed.delete(entry.id);
+      }
+      if (this.hydrated.delete(entry.id)) changedHydrated = true;
+    }
+    if (nextTrimmed) this.trimmed = nextTrimmed;
+    if (changedHydrated) this.version += 1;
+  }
+
+  hydrate(entry: AgentEntry): boolean {
+    if (!this.trimmed.has(entry.id)) return false;
+    const remaining = new Set(this.trimmed);
+    remaining.delete(entry.id);
+    this.trimmed = remaining;
+    this.hydrated.set(entry.id, entry);
+    this.version += 1;
+    return true;
+  }
+
+  apply(journal: AgentJournal | undefined): AgentJournal | undefined {
+    if (!journal || this.hydrated.size === 0) return journal;
+    if (this.cachedBase === journal && this.cachedVersion === this.version) return this.cachedValue;
+    const entries = journal.entries.map((entry) => this.hydrated.get(entry.id) ?? entry);
+    this.cachedBase = journal;
+    this.cachedVersion = this.version;
+    this.cachedValue = { ...journal, entries };
+    return this.cachedValue;
+  }
+}
+
 const nothingHeld = (): {
   readonly keeper: AgentJournalKeeper;
+  readonly overlay: EntryOverlay;
   owner?: ConversationAddress;
   asks: ConversationAsks;
-} => ({ keeper: new AgentJournalKeeper(), asks: { approvals: [], questions: [] } });
+} => ({
+  keeper: new AgentJournalKeeper(),
+  overlay: new EntryOverlay(),
+  asks: { approvals: [], questions: [] },
+});
 
 /**
  * One conversation, read from Matter while anything shows it, Matter's agent's
@@ -101,9 +181,11 @@ class ConversationStore {
   private disconnect: (() => void) | undefined;
   private name: string;
   /** Its computer's agents, through the connection it was last shown over. */
-  private bridge: AgentControlsBridge | undefined;
+  private bridge: HostAgentBridge | undefined;
   /** Reads the part before what is held, over it: whether one came. */
   private readEarlier: (() => Promise<boolean>) | undefined;
+  /** Hydrates trimmed entries on demand in one batched call, over the current bridge. */
+  private readEntries: ((ids: readonly string[]) => Promise<boolean>) | undefined;
   /** That connection is gone, its bridge retired: nothing is read over it,
    * and what was shown stays until a newer one reads it again. */
   private away = false;
@@ -122,7 +204,7 @@ class ConversationStore {
   /** Shows it over `bridge`, its computer's agents as its window reaches
    * them now: a newer connection to that computer reads it again over it. */
   subscribe = (
-    bridge: AgentControlsBridge | undefined,
+    bridge: HostAgentBridge | undefined,
     away: boolean,
     kept: KeptConversations | undefined,
     listener: () => void,
@@ -208,6 +290,12 @@ class ConversationStore {
     return false;
   };
 
+  /** Reads one or more trimmed entries whole, deduplicating concurrent requests per ID. */
+  loadEntries = async (ids: readonly string[]): Promise<boolean> => {
+    const read = this.readEntries;
+    return read ? read(ids) : false;
+  };
+
   /** Loading, with what the device kept of it while it has nothing newer. */
   private waiting(): ConversationView {
     const kept = this.kept?.read(this.conversation);
@@ -238,7 +326,7 @@ class ConversationStore {
     }
     let live = true;
     const { held } = this;
-    const { keeper } = held;
+    const { keeper, overlay } = held;
     /** Whether the journal holds all that was told over this connection:
      * until it is read over it, news would hide what was missed. */
     let current = false;
@@ -246,8 +334,21 @@ class ConversationStore {
     let reading: Extract<ConversationNews, { type: "change" }>[] | undefined;
     let asking: Promise<boolean> | undefined;
     let problem: Problem | undefined;
+    let generation = 0;
+    const loadingEntries = new Set<string>();
+    const failedEntries = new Map<string, string>();
+    const entryInFlight = new Map<
+      string,
+      { readonly token: symbol; readonly promise: Promise<boolean> }
+    >();
+    const resetEntries = () => {
+      generation += 1;
+      loadingEntries.clear();
+      failedEntries.clear();
+      entryInFlight.clear();
+    };
     const show = () => {
-      const journal = keeper.value;
+      const journal = overlay.apply(keeper.value);
       const { owner, asks } = held;
       if (!journal || !owner) return;
       const earlier: EarlierPart | undefined =
@@ -259,8 +360,23 @@ class ConversationStore {
               loading: asking !== undefined,
               ...(problem ? { problem } : {}),
             };
+      const entryDetails: EntryDetailsPart | undefined =
+        overlay.trimmed.size > 0 || loadingEntries.size > 0 || failedEntries.size > 0
+          ? {
+              trimmed: overlay.trimmed,
+              loading: new Set(loadingEntries),
+              failed: new Map(failedEntries),
+            }
+          : undefined;
       this.publish({
-        view: { status: "ready", journal, owner, asks, ...(earlier ? { earlier } : {}) },
+        view: {
+          status: "ready",
+          journal,
+          owner,
+          asks,
+          ...(earlier ? { earlier } : {}),
+          ...(entryDetails ? { entryDetails } : {}),
+        },
         ...(current ? { over: bridge } : this.shown.over ? { over: this.shown.over } : {}),
       });
     };
@@ -274,12 +390,14 @@ class ConversationStore {
         if (!answer.ok) problem = answer.problem;
         else if (live && answer.page.feed !== keeper.since?.feed && !reading) read();
         // Another life read since has none of it.
-        return (
+        const heldBefore = new Set((keeper.value?.entries ?? []).map((entry) => entry.id));
+        const applied =
           answer.ok &&
           held.owner !== undefined &&
           sameConversation(held.owner, of) &&
-          keeper.earlier(start, answer.page)
-        );
+          keeper.earlier(start, answer.page);
+        if (applied && answer.ok) overlay.mergeEarlier(trimmedOf(answer.page), heldBefore);
+        return applied;
       } catch (cause) {
         problem = problemOf(cause);
         return false;
@@ -296,6 +414,90 @@ class ConversationStore {
       return asking;
     };
     this.readEarlier = readEarlier;
+    const readEntries = (ids: readonly string[]): Promise<boolean> => {
+      const needed = [...new Set(ids)].filter((id) => overlay.trimmed.has(id));
+      if (needed.length === 0) return Promise.resolve(true);
+      const readBatch = bridge.conversation.entries;
+      if (!readBatch) return Promise.resolve(false);
+      const of = held.owner;
+      const feed = keeper.since?.feed;
+      if (!of) return Promise.resolve(false);
+      const pending: Promise<boolean>[] = [];
+      const toFetch: string[] = [];
+      for (const id of needed) {
+        const existing = entryInFlight.get(id);
+        if (existing) pending.push(existing.promise);
+        else toFetch.push(id);
+      }
+      if (toFetch.length > 0) {
+        const gen = generation;
+        for (let offset = 0; offset < toFetch.length; offset += 200) {
+          const chunk = toFetch.slice(offset, offset + 200);
+          const token = Symbol();
+          for (const id of chunk) {
+            loadingEntries.add(id);
+            failedEntries.delete(id);
+          }
+          const work = (async () => {
+            try {
+              const answer = await readBatch(of, chunk);
+              if (
+                !live ||
+                gen !== generation ||
+                !held.owner ||
+                !sameConversation(held.owner, of) ||
+                keeper.since?.feed !== feed
+              )
+                return false;
+              if (!answer.ok) {
+                for (const id of chunk) {
+                  if (entryInFlight.get(id)?.token === token)
+                    failedEntries.set(id, answer.problem.message);
+                }
+                return false;
+              }
+              const returned = new Set<string>();
+              for (const entry of answer.entries) {
+                returned.add(entry.id);
+                overlay.hydrate(entry);
+              }
+              for (const id of chunk) {
+                if (
+                  !returned.has(id) &&
+                  overlay.trimmed.has(id) &&
+                  entryInFlight.get(id)?.token === token
+                )
+                  failedEntries.set(id, "That step is no longer available.");
+              }
+              return returned.size === chunk.length;
+            } catch (cause) {
+              if (live && gen === generation) {
+                const message = problemOf(cause).message;
+                for (const id of chunk) {
+                  if (entryInFlight.get(id)?.token === token) failedEntries.set(id, message);
+                }
+              }
+              return false;
+            } finally {
+              let changed = false;
+              for (const id of chunk) {
+                if (entryInFlight.get(id)?.token === token) {
+                  entryInFlight.delete(id);
+                  loadingEntries.delete(id);
+                  changed = true;
+                }
+              }
+              if (live && changed) show();
+            }
+          })();
+          for (const id of chunk) entryInFlight.set(id, { token, promise: work });
+          pending.push(work);
+        }
+        show();
+      }
+      return Promise.all(pending).then((results) => results.every(Boolean));
+    };
+    this.readEntries = readEntries;
     /** Whether a change is of the life held, numbered by the feed that numbers it. */
     const ofHeld = (news: Extract<ConversationNews, { type: "change" }>) =>
       held.owner !== undefined &&
@@ -309,6 +511,7 @@ class ConversationStore {
         !keeper.changed({ ...change, ...(state && kept ? { state: stateAfter(kept, state) } : {}) })
       )
         return false;
+      overlay.onChange(change.entries);
       if (news.asks) held.asks = keptWhereEqual(held.asks, news.asks);
       return true;
     };
@@ -330,8 +533,14 @@ class ConversationStore {
         const { address } = result;
         // All it missed, or the journal in place of the one before, of another
         // life its quark made under the key, or numbered afresh.
-        if (result.change) keeper.changed(result.change);
-        else keeper.read(result.snapshot);
+        if (result.change) {
+          keeper.changed(result.change);
+          overlay.onChange(result.change.entries);
+        } else {
+          resetEntries();
+          keeper.read(result.snapshot);
+          overlay.reset(trimmedOf(result.snapshot));
+        }
         held.owner = address;
         held.asks = result.asks;
         // Opened where the person left it, before what it holds: the part
@@ -377,7 +586,9 @@ class ConversationStore {
       } else if (news.type === "reopened") {
         // Newer than any read on its way, whose answer is let go.
         reading = undefined;
+        resetEntries();
         keeper.read(news.snapshot);
+        overlay.reset(trimmedOf(news.snapshot));
         held.owner = news.address;
         held.asks = news.asks;
         current = true;
@@ -395,6 +606,7 @@ class ConversationStore {
     return () => {
       live = false;
       if (this.readEarlier === readEarlier) this.readEarlier = undefined;
+      if (this.readEntries === readEntries) this.readEntries = undefined;
       stop();
       // A part on its way over it never comes.
       const { view } = this.shown;
@@ -457,6 +669,6 @@ export function useConversation(conversation: ConversationTarget) {
   /** Whether what it shows was read over the connection its window has now:
    * after its computer was away, once it is read again. */
   const read = over !== undefined && over === bridge;
-  const { request, requestAt, afresh, loadEarlier } = store;
-  return { view, request, requestAt, read, afresh, loadEarlier };
+  const { request, requestAt, afresh, loadEarlier, loadEntries } = store;
+  return { view, request, requestAt, read, afresh, loadEarlier, loadEntries };
 }

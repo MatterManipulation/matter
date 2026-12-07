@@ -766,6 +766,14 @@ export const IPC = {
         Schema.optional(Schema.Struct({ feed: Schema.String, seq: Schema.Int })),
       ),
       earlier: request("server", conversationAddressSchema, Schema.Int),
+      entries: request(
+        "server",
+        conversationAddressSchema,
+        Schema.Array(Schema.String.check(Schema.isBetweenCodePoints(1, 256))).check(
+          Schema.isMinLength(1),
+          Schema.isMaxLength(200),
+        ),
+      ),
       request: request("server", conversationAddressSchema, windowAgentRequestSchema),
       news: push("everyone"),
     },

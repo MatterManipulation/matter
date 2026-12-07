@@ -264,7 +264,11 @@ export function thoughtsTogether(parts: readonly Part[]): Part[] {
   for (const part of parts) {
     const last = out.at(-1);
     if (part.kind === "thought" && last?.kind === "thought")
-      out[out.length - 1] = { ...last, text: `${last.text}\n\n${part.text}` };
+      out[out.length - 1] = {
+        ...last,
+        text: `${last.text}\n\n${part.text}`,
+        ids: [...(last.ids ?? [last.key]), ...(part.ids ?? [part.key])],
+      };
     else out.push(part);
   }
   return out;

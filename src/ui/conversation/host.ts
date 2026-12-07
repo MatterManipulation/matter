@@ -28,6 +28,18 @@ export interface Access {
   name: string;
 }
 
+/** One full entry of a conversation's journal, fetched on demand when expanded. */
+type ConversationEntriesRead =
+  | { ok: true; entries: readonly AgentEntry[] }
+  | { ok: false; problem: Problem };
+
+/** Host-side agent bridge, adding on-demand entry hydration outside the kit. */
+export type HostAgentBridge = AgentControlsBridge & {
+  conversation: AgentControlsBridge["conversation"] & {
+    entries?(of: ConversationAddress, ids: readonly string[]): Promise<ConversationEntriesRead>;
+  };
+};
+
 /** The computer a conversation is on, as Matter's page reaches it: every
  * read, act, card and attachment of the conversation goes there, and never
  * to another computer's Matter. Its agent is absent while Matter's agents
@@ -39,7 +51,7 @@ export interface ConversationConnection {
   readonly computer: string;
   /** Its computer's name, as the person knows it, where the page knows it. */
   readonly name?: string | undefined;
-  readonly agent: AgentControlsBridge | undefined;
+  readonly agent: HostAgentBridge | undefined;
   /** The path its computer's own addresses (`/attachments/…`) are served
    * under on this page: none for the page's own computer. */
   readonly base: string;

@@ -1,6 +1,7 @@
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/web/src/components/chat/TimelineWorkGroupRows.tsx
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import type { AgentEntry } from "../../sdk/agent-entries.ts";
+import type { EntryDetailsPart } from "./conversation-store.ts";
 import type { Part, Row } from "./flow-types.ts";
 import type { answersByCall, SubagentWaits, waitingCalls } from "./requests.ts";
 import type { ConversationPlace } from "./Transcript.tsx";
@@ -52,6 +53,13 @@ export const LiveStep = createContext<{ id: string } | undefined>(undefined);
 export const Quoting = createContext<
   ((text: string, from: string, source: string) => void) | undefined
 >(undefined);
+
+/** On-demand detail hydration for entries whose heavy payload was trimmed on
+ * initial window transfer (`conversation.entry`). */
+export interface EntryDetailsRead extends EntryDetailsPart {
+  load(ids: readonly string[]): Promise<boolean>;
+}
+export const EntryDetailsContext = createContext<EntryDetailsRead | undefined>(undefined);
 
 /** What the person opened and closed in a conversation, by each fold's or
  * step's key, kept with it (`ConversationPlace`) so it reads as they left it
