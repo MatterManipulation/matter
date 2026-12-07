@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { loadTokenizer } from "../src/ui/conversation/markdown/highlight.ts";
 import { ConversationMarkdown } from "../src/ui/conversation/Transcript.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -157,6 +158,7 @@ test("renders a plain README identically with and without the readme option, and
     "",
     "![Remote](https://example.org/preview.png)",
   ].join("\n");
+  await loadTokenizer("html");
   const asChat = (await renderMarkdown(plain)).innerHTML;
   const asReadme = (await renderMarkdown(plain, "PDF")).innerHTML;
   expect(asReadme).toBe(asChat);

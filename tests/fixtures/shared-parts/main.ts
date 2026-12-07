@@ -101,6 +101,7 @@ app.whenReady().then(async () => {
       enabled: true,
       maxTouchPoints: 5,
     });
+    await window.webContents.executeJavaScript("new Promise(r => requestAnimationFrame(r))");
     const fingerTargets = await window.webContents.executeJavaScript("window.readFingerTargets()");
     await window.webContents.debugger.sendCommand("Emulation.setTouchEmulationEnabled", {
       enabled: false,
@@ -425,7 +426,7 @@ app.whenReady().then(async () => {
           };
         })()`);
       try {
-        await w.loadFile(join(fixtureDir, "chooser-layout.html"));
+        await w.loadFile(join(fixtureDir, "chooser/index.html"));
         await until(
           "document.querySelectorAll('.chooser-row').length === 20 && document.getAnimations().length === 0",
         );
@@ -499,10 +500,18 @@ app.whenReady().then(async () => {
         });
       }`;
       try {
-        await w.loadFile(join(fixtureDir, "held-cards.html"));
+        await w.loadFile(join(fixtureDir, "held/index.html"));
         const page = w.webContents;
         await page.insertCSS("* { animation: none !important; transition: none !important; }");
         const frame = () => page.executeJavaScript("new Promise(requestAnimationFrame)");
+        await page.executeJavaScript(`new Promise((done) => {
+          const ready = () =>
+            document.querySelectorAll('[aria-label="Sent"] > li .matter-gluon-title').length === 3 &&
+            document.querySelector('[data-row="rtl"] .conversation-tool-open')
+              ? done()
+              : requestAnimationFrame(ready);
+          ready();
+        })`);
         const readHeld = async () => {
           await frame();
           await frame();
@@ -596,7 +605,7 @@ app.whenReady().then(async () => {
         return { three: of("three"), one: of("one"), oneTall: of("one-tall"), approval: approval() };
       })()`;
       try {
-        await w.loadFile(join(fixtureDir, "question-room.html"));
+        await w.loadFile(join(fixtureDir, "question/index.html"));
         const page = w.webContents;
         await page.insertCSS("* { animation: none !important; transition: none !important; }");
         const frame = () => page.executeJavaScript("new Promise(requestAnimationFrame)");
@@ -642,7 +651,7 @@ app.whenReady().then(async () => {
       });
       const web = w.webContents;
       try {
-        await w.loadFile(join(fixtureDir, "sheet-head.html"));
+        await w.loadFile(join(fixtureDir, "sheet/index.html"));
         const items = (await web.executeJavaScript("window.opened()")) as {
           label: string;
           x: number;
@@ -667,7 +676,10 @@ app.whenReady().then(async () => {
     );
   } catch (error) {
     exitCode = 1;
-    await write(process.stderr, `${String(error)}\n`);
+    await write(
+      process.stderr,
+      `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+    );
   } finally {
     window.destroy();
     app.exit(exitCode);

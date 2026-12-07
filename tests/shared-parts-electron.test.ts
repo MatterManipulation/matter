@@ -1,12 +1,14 @@
 import { spawn } from "node:child_process";
-import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import type { Readable } from "node:stream";
 import { build } from "esbuild";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
 import { groupLeader, groupOf, type ProcessGroup } from "../src/process-group.ts";
+import { programEnv } from "../src/program-path.ts";
 import { themeVariables } from "../src/sdk/appearance.ts";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
 import type { chipPoint, chipPressed } from "./fixtures/shared-parts/chip-controls.tsx";
@@ -91,13 +93,24 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
     let folder: string;
     let ended: Promise<unknown> | undefined;
     let group: ProcessGroup | undefined;
+    let displayGroup: ProcessGroup | undefined;
     afterAll(async () => {
       await group?.kill();
       await ended?.catch(() => {});
+      await displayGroup?.kill();
       if (folder) await rm(folder, { recursive: true, force: true });
     });
     beforeAll(async () => {
       folder = await mkdtemp(join(tmpdir(), "matter-shared-parts-"));
+      const [chooserDir, heldDir, questionDir, sheetDir] = [
+        join(folder, "chooser"),
+        join(folder, "held"),
+        join(folder, "question"),
+        join(folder, "sheet"),
+      ];
+      await Promise.all(
+        [chooserDir, heldDir, questionDir, sheetDir].map((dir) => mkdir(dir, { recursive: true })),
+      );
       const theme = Object.entries(themeVariables(appearanceSnapshot().themes[0].palette))
         .map(([name, value]) => `${name}:${value}`)
         .join(";");
@@ -128,7 +141,7 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
         }),
         build({
           entryPoints: ["tests/fixtures/chooser-layout/page.tsx"],
-          outfile: join(folder, "chooser-layout.js"),
+          outfile: join(chooserDir, "page.js"),
           bundle: true,
           platform: "browser",
           jsx: "automatic",
@@ -142,7 +155,7 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
         }),
         build({
           entryPoints: ["tests/fixtures/held-cards/page.tsx"],
-          outfile: join(folder, "held-cards.js"),
+          outfile: join(heldDir, "page.js"),
           bundle: true,
           platform: "browser",
           jsx: "automatic",
@@ -153,7 +166,7 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
         }),
         build({
           entryPoints: ["tests/fixtures/question-room/page.tsx"],
-          outfile: join(folder, "question-room.js"),
+          outfile: join(questionDir, "page.js"),
           bundle: true,
           platform: "browser",
           jsx: "automatic",
@@ -164,7 +177,7 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
         }),
         build({
           entryPoints: ["tests/fixtures/sheet-head/page.tsx"],
-          outfile: join(folder, "sheet-head.js"),
+          outfile: join(sheetDir, "page.js"),
           bundle: true,
           platform: "browser",
           jsx: "automatic",
@@ -191,13 +204,13 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
                 }));
                 builder.onLoad({ filter: /.*/, namespace: "file-url" }, async (args) => {
                   const file = basename(args.path);
-                  await copyFile(args.path, join(folder, file));
+                  await copyFile(args.path, join(sheetDir, file));
                   return {
                     contents: `export default ${JSON.stringify(`./${file}`)};`,
                     loader: "js",
                   };
                 });
-                builder.onLoad({ filter: /tests\/appearance-fixture\.ts$/ }, () => ({
+                builder.onLoad({ filter: /tests[\\/]appearance-fixture\.ts$/ }, () => ({
                   contents: `export const appearanceSnapshot = () => (${JSON.stringify(appearanceSnapshot())});`,
                   loader: "js",
                 }));
@@ -210,6 +223,7 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
           outfile: join(folder, "main.cjs"),
           bundle: true,
           platform: "node",
+          format: "cjs",
           external: ["electron"],
           logLevel: "silent",
         }),
@@ -258,24 +272,24 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       * { animation: none !important; } :not(.floating-window-header) { transition: none !important; }</style><script defer src="page.js"></script>`,
         ),
         writeFile(
-          join(folder, "chooser-layout.html"),
-          `<!doctype html><link rel="stylesheet" href="chooser-layout.css"><style>html,body{margin:0}body{${theme};--matter-font:sans-serif;--matter-font-mono:monospace}</style><div id="root"></div><script src="chooser-layout.js"></script>`,
+          join(chooserDir, "index.html"),
+          `<!doctype html><link rel="stylesheet" href="page.css"><style>html,body{margin:0}body{${theme};--matter-font:sans-serif;--matter-font-mono:monospace}</style><div id="root"></div><script src="page.js"></script>`,
         ),
         writeFile(
-          join(folder, "held-cards.html"),
-          `<!doctype html><link rel="stylesheet" href="held-cards.css">
+          join(heldDir, "index.html"),
+          `<!doctype html><link rel="stylesheet" href="page.css">
       <style>html,body,#root{height:100%;margin:0}body{--matter-text:#ccc;--matter-text-secondary:#999;--matter-text-faint:#777;--matter-font:sans-serif}</style>
-      <div id="root"></div><script src="held-cards.js"></script>`,
+      <div id="root"></div><script src="page.js"></script>`,
         ),
         writeFile(
-          join(folder, "question-room.html"),
-          `<!doctype html><link rel="stylesheet" href="question-room.css">
+          join(questionDir, "index.html"),
+          `<!doctype html><link rel="stylesheet" href="page.css">
       <style>html,body,#root{height:100%;margin:0}body{--matter-text:#ccc;--matter-text-secondary:#999;--matter-text-strong:#fff;--matter-text-faint:#888;--matter-window:#222;--matter-font:sans-serif;--matter-font-mono:monospace}</style>
-      <div id="root"></div><script src="question-room.js"></script>`,
+      <div id="root"></div><script src="page.js"></script>`,
         ),
         writeFile(
-          join(folder, "sheet-head.html"),
-          '<!doctype html><link rel="stylesheet" href="sheet-head.css"><script defer src="sheet-head.js"></script>',
+          join(sheetDir, "index.html"),
+          '<!doctype html><link rel="stylesheet" href="page.css"><script defer src="page.js"></script>',
         ),
       ]);
       const sandbox =
@@ -289,28 +303,38 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
         ...sandbox,
         `--user-data-dir=${join(folder, "electron")}`,
       ];
-      // Other Electron fixtures share DISPLAY and can clear this window's native hover.
-      // Its own display keeps real pointer input independent of their windows.
-      const isolated = process.platform === "linux";
-      const launched = spawn(
-        isolated ? "xvfb-run" : electron,
-        isolated
-          ? [
-              "-a",
-              "-f",
-              join(folder, "Xauthority"),
-              "-s",
-              "-screen 0 1920x1200x24 -noreset",
-              electron,
-              ...args,
-            ]
-          : args,
-        {
-          ...groupLeader,
-          env: { ...process.env, PARTS_FIXTURE: folder },
-          stdio: ["ignore", "pipe", "pipe"],
-        },
-      );
+      // Wide 1920x1200 private Xvfb display (electron-display.ts uses 1280x1024);
+      // spawning Xvfb with -displayfd avoids xvfb-run's lock race and 2>&1 stderr merge.
+      const env: NodeJS.ProcessEnv = programEnv(process.env, { PARTS_FIXTURE: folder });
+      if (process.platform === "linux") {
+        const server = spawn(
+          "Xvfb",
+          ["-displayfd", "3", "-screen", "0", "1920x1200x24", "-noreset", "-nolisten", "tcp"],
+          { ...groupLeader, stdio: ["ignore", "ignore", "pipe", "pipe"] },
+        );
+        displayGroup = groupOf(server);
+        let said = "";
+        server.stderr?.on("data", (chunk) => {
+          said += chunk;
+        });
+        const display = await new Promise<string>((done, fail) => {
+          let number = "";
+          (server.stdio[3] as Readable).on("data", (chunk) => {
+            number += chunk;
+            if (number.includes("\n")) done(number.trim());
+          });
+          server.once("exit", (code) =>
+            fail(new Error(`Xvfb ended (${code}) before it named its display: ${said}`)),
+          );
+        });
+        env.DISPLAY = `:${display}`;
+        delete env.XAUTHORITY;
+      }
+      const launched = spawn(electron, args, {
+        ...groupLeader,
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
       group = groupOf(launched);
       let output = "";
       let errors = "";
@@ -327,10 +351,13 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       try {
         const code = await ended;
         const line = output.split("\n").find((each) => each.startsWith("{"));
-        if (code !== 0 || !line) throw new Error(`Drawing controls failed (${code}): ${errors}`);
+        if (code !== 0 || !line)
+          throw new Error(`Drawing controls failed (${code}): ${errors}\n${output}`.trim());
         drawn = JSON.parse(line);
       } finally {
         if (launched.exitCode === null && launched.signalCode === null) await group.kill();
+        await displayGroup?.kill();
+        displayGroup = undefined;
       }
     });
 
