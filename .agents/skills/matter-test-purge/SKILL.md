@@ -45,7 +45,7 @@ Follow `AGENTS.md` and `.agents/skills/matter-build/SKILL.md` (Tests). Keep scra
 - Rules for edit workers:
   - Preserve file-header directives (`// @vitest-environment jsdom`) and remove unused imports/helpers left behind.
   - Never add `test.concurrent` around tests using global cleanup hooks (`onTestFinished` / shared `cleanups`).
-  - Hoist repeated per-test `buildQuarkPackage` / `TEST_KIT` unpacks into `beforeAll` where safe; never split tests into new standalone files.
+  - Hoist repeated per-test `buildQuarkPackage` / `packTestKit` unpacks into `beforeAll` where safe; never split tests into new standalone files.
   - Run `pnpm biome check` and `pnpm vitest run` on their modified files before reporting back.
 
 ### 5. Central cleanup (lead only)

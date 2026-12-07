@@ -252,8 +252,6 @@ export async function packKit(out = KIT) {
   const modules = join(staging, "node_modules");
   const placed = new Map();
   const copied = new Set();
-  for (const { name } of KIT_PACKAGES)
-    placed.set(join(modules, name), await realpath(join(root, "node_modules", name)));
   async function copy(source, target) {
     if (copied.has(target)) return;
     copied.add(target);
@@ -349,6 +347,8 @@ export async function packKit(out = KIT) {
     }
   }
   try {
+    for (const { name } of KIT_PACKAGES)
+      placed.set(join(modules, name), await realpath(join(root, "node_modules", name)));
     for (const [target, source] of placed) await copy(source, target);
     const archive = join(out, "kit.tgz");
     await Effect.runPromise(

@@ -19,8 +19,7 @@ import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { expect, onTestFinished, test } from "vitest";
-import { TEST_KIT } from "../scripts/kit-paths.mjs";
+import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
 import type { ComputerToolCall } from "../src/agent/protocol.ts";
 import { COMPUTER_TOOL_PATH } from "../src/contract/computer-agents.ts";
 import { COMPUTER_PATH, saysNotPaired } from "../src/contract/computer-paths.ts";
@@ -53,6 +52,7 @@ import { fakeDesk } from "./desk-link-fake.ts";
 import { agentRequest, testTools } from "./endpoint-on.ts";
 import { owners } from "./main-owners.ts";
 import { CODE } from "./pairing-fixture.ts";
+import { packTestKit } from "./prepared-kit.ts";
 import { fakeTailscale, tailscaleIn } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
@@ -152,14 +152,23 @@ export default defineQuark({ services: [], start: Effect.succeed([]) });
   return folder;
 }
 
+let packedKit: { folder: string; dispose: () => Promise<void> } | undefined;
+beforeAll(async () => {
+  packedKit = await packTestKit();
+});
+afterAll(async () => {
+  await packedKit?.dispose();
+});
+
 /** Boots a real Matter server ("mac") with kit prepared and a paired device ("Matter on studio"). */
 async function startMac() {
+  if (!packedKit) throw new Error("test kit not packed");
   const home = await tempFolder("mac-install-home");
   startHome(home);
   await tailscaleIn(home);
   await writeFile(join(home, "computer.json"), JSON.stringify(MAC));
   const { server } = await owners(home, {
-    kit: TEST_KIT,
+    kit: packedKit.folder,
     agent: resolve("tests/fixtures/fake-agent.mjs"),
   });
   const runtime = ManagedRuntime.make(server);
