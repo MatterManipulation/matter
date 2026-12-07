@@ -352,8 +352,6 @@ export function classifyErrorText(
   );
 }
 
-export const classifyQuotaOutcome = classifyOutcome;
-
 const read = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: () => "unreadable" as const }).pipe(
     Effect.orElseSucceed(() => undefined),

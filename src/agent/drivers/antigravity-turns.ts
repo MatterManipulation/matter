@@ -57,7 +57,7 @@ export interface AgyTurns {
 }
 
 /** An `agy` command or schedule that can keep running after `session/prompt` settles. */
-export interface Outliving {
+interface Outliving {
   readonly call: string;
   readonly turn: string;
   readonly kind: "command" | "schedule";

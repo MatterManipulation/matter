@@ -283,10 +283,7 @@ export function editDiffsOf(
 }
 
 /** Whether a call is `agy`'s native `schedule` timer (which outlives its prompt). */
-export function isScheduleCall(
-  name: string | undefined,
-  title: string | null | undefined,
-): boolean {
+function isScheduleCall(name: string | undefined, title: string | null | undefined): boolean {
   return name === "schedule" || (typeof title === "string" && SCHEDULE_TITLES.has(title.trim()));
 }
 

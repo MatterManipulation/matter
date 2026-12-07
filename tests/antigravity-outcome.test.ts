@@ -7,7 +7,7 @@ import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { describe, expect, test } from "vitest";
 import {
-  classifyQuotaOutcome,
+  classifyOutcome,
   parseResetAt,
   proseResetDelayHeuristic,
   watchPromptOutcome,
@@ -85,7 +85,7 @@ describe("Antigravity quota reset parsing", () => {
 
   test("cancelled turns stay cancelled even with an error step", () => {
     expect(
-      classifyQuotaOutcome("cancelled", { type: ERROR_MESSAGE, payload: QUOTA_ERROR }, 0),
+      classifyOutcome("cancelled", { type: ERROR_MESSAGE, payload: QUOTA_ERROR }, 0),
     ).toBeUndefined();
   });
 });
