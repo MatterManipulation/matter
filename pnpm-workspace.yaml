@@ -58,13 +58,13 @@ auditConfig:
     # release fixes it, and it needs a format string an attacker writes, which
     # packaging never takes.
     - GHSA-hp3w-g68c-fv3c
-    # tar 7: nineteen advisories, fixed only in tar 8, a new API. Matter's own
+    # tar 7: twenty-one advisories, fixed only in tar 8, a new API. Matter's own
     # code reads and writes archives with tar 8; this audit sees tar 7 only
     # in packaging, in two that have not moved to tar 8: electron-builder
     # (app-builder-lib) unpacks its own downloads with it, and node-gyp, under
     # @electron/rebuild, unpacks Node's headers to build a native module,
     # which Matter's packaging never does (npmRebuild is off).
-    # Eleven are about unpacking to disk (links that leave the folder, a
+    # Thirteen are about unpacking to disk (links that leave the folder, a
     # stall, memory), five about how an entry's name, link or size is read,
     # two about memory as tar inflates, one a zstd archive on a Node without
     # zstd. The npm Matter ships to install a quark's packages carries a tar 7
@@ -90,6 +90,8 @@ auditConfig:
     - GHSA-9hmx-4f52-v64x
     - GHSA-9239-v992-p74f
     - GHSA-72fp-85cc-g945
+    - GHSA-5qxq-cgm8-6j7r
+    - GHSA-343g-5v7x-x325
 patchedDependencies:
   node-pty@1.2.0-beta.18: patches/node-pty@1.2.0-beta.18.patch
 minimumReleaseAgeExclude:
