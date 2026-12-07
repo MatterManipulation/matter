@@ -666,7 +666,12 @@ export const addBackSchema = Schema.Struct({
 const addBackText = Schema.encodeSync(Schema.fromJsonString(addBackSchema));
 
 const decodeTicket = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ ticket: Schema.String })),
+  Schema.fromJsonString(
+    Schema.Struct({
+      ticket: Schema.String,
+      computer: Schema.optional(saidSchema),
+    }),
+  ),
 );
 
 /** What asking another computer's agents' routes can end in, before
@@ -959,27 +964,28 @@ export class Computers extends Context.Service<
         const ticketOf = Effect.fn("Computers.ticket")(function* (id: string) {
           const { origin, session, name: kept } = yield* askable(id);
           /** The step under way, which its failure names. */
-          let step = "asking who it is";
+          let step = "buying a ticket";
           /** Its name, which its failures and the log say: the one it said, once it says one. */
           let name = kept;
           return yield* Effect.gen(function* () {
-            // Nothing more is sent where another computer answers.
-            const said = yield* whoIs(origin, session, name);
-            if (said.id !== id) return yield* new ComputerNotTheSame({ computer: name });
-            name = said.name;
-            if (!sameMatter(said)) return yield* new ComputerOutdated({ computer: name });
-            // Its person gave it another name: its row, menus and lines here take it.
-            // A name not kept here is only a name: the socket goes on all the same.
-            yield* namedNow(yield* recordOf(id), said);
-            step = "buying a ticket";
-            // A gateway's answer, or its Remote access turned off since it
-            // said who it is (503), is away, tried again.
-            const { ticket } = yield* peerRead(
+            // One round trip when the peer returns who it is alongside the ticket;
+            // an older Matter that answers `{ ticket }` alone falls back to `GET /computer`.
+            const { ticket, computer } = yield* peerRead(
               { origin, session, name },
               COMPUTER_TICKET_PATH,
               decodeTicket,
               "POST",
             );
+            step = "asking who it is";
+            const said = computer ?? (yield* whoIs(origin, session, name));
+            // Nothing opens a socket or caches identity where another computer answers.
+            if (said.id !== id) return yield* new ComputerNotTheSame({ computer: name });
+            yield* rememberSaid(id, session, said);
+            name = said.name;
+            if (!sameMatter(said)) return yield* new ComputerOutdated({ computer: name });
+            // Its person gave it another name: its row, menus and lines here take it.
+            // A name not kept here is only a name: the socket goes on all the same.
+            yield* namedNow(yield* recordOf(id), said);
             const door = new URL("/", reach(origin));
             door.protocol = door.protocol === "https:" ? "wss:" : "ws:";
             return { door: door.href, ticket };
@@ -1074,23 +1080,45 @@ export class Computers extends Context.Service<
             return read.value;
           });
 
-        /** Who answers at `origin` to the device of `session`. */
-        const whoIs = (origin: string, session: string, computer: string) =>
+        /** Drops cached peer identity/version state for `id`. */
+        const forgetSaid = (id: string) => {
+          alike.delete(id);
+          knownAs.delete(id);
+        };
+
+        /** Records what `said` reported of its Matter version and device ID,
+         * only when `said.id` matches `expectedId` and that pairing's session is
+         * still current (so a rejected or replaced peer never poisons cache). */
+        const rememberSaid = (expectedId: string, session: string, said: Said) =>
           Effect.gen(function* () {
-            // Restarting for an update, a gateway's answer, or a 404 that
-            // isn't its word (what stands in front of a Matter quitting,
-            // starting or gone): unreachable, tried again on the asker's own pace.
-            const said = yield* peerRead(
-              { origin, session, name: computer },
-              COMPUTER_PATH,
-              decodeSaid,
-            );
+            if (said.id !== expectedId) return;
+            const current = (yield* Ref.get(held)).find((each) => each.id === expectedId);
+            if (!current || current.session !== session) return;
             // Kept: an agent's ask of it is refused while it runs another Matter.
-            alike.set(said.id, { same: sameMatter(said), at: yield* Clock.currentTimeMillis });
+            alike.set(expectedId, { same: sameMatter(said), at: yield* Clock.currentTimeMillis });
             // And the ID it knows this computer by, which its conversations take.
-            if (said.you !== undefined) knownAs.set(said.id, said.you);
-            return said;
+            if (said.you !== undefined) knownAs.set(expectedId, said.you);
           });
+
+        /** Marks `expectedId` as outdated only while `session` is still its current pairing. */
+        const markOutdated = (expectedId: string, session: string) =>
+          Effect.gen(function* () {
+            const current = (yield* Ref.get(held)).find((each) => each.id === expectedId);
+            if (!current || current.session !== session) return;
+            alike.set(expectedId, { same: false, at: yield* Clock.currentTimeMillis });
+          });
+
+        /** Who answers at `origin` to the device of `session`. When `expectedId`
+         * is given, records the reply only if it matches that ID and pairing. */
+        const whoIs = (origin: string, session: string, computer: string, expectedId?: string) =>
+          // Restarting for an update, a gateway's answer, or a 404 that
+          // isn't its word (what stands in front of a Matter quitting,
+          // starting or gone): unreachable, tried again on the asker's own pace.
+          peerRead({ origin, session, name: computer }, COMPUTER_PATH, decodeSaid).pipe(
+            Effect.tap((said) =>
+              expectedId === undefined ? Effect.void : rememberSaid(expectedId, session, said),
+            ),
+          );
 
         /** The release `said` runs, when it says it runs one. */
         const releaseOf = (said: Said) => (said.release === true ? said.version : undefined);
@@ -1137,7 +1165,7 @@ export class Computers extends Context.Service<
          * outdated without it where that can't be read. */
         const standingOf = (record: ReachedRecord) =>
           Effect.gen(function* () {
-            const said = yield* whoIs(record.origin, record.session, record.name);
+            const said = yield* whoIs(record.origin, record.session, record.name, record.id);
             const runs = {
               ...(said.version !== undefined ? { version: said.version } : {}),
               ...(said.platform !== undefined ? { platform: said.platform } : {}),
@@ -1226,7 +1254,7 @@ export class Computers extends Context.Service<
           // stays added.
           if (before?.off) return yield* new ComputerAlreadyAdded({ computer: before.name });
           if (before) {
-            const kept = yield* whoIs(before.origin, before.session, before.name).pipe(
+            const kept = yield* whoIs(before.origin, before.session, before.name, before.id).pipe(
               Effect.map((said) =>
                 said.id === before.id ? ("good" as const) : ("ended" as const),
               ),
@@ -1338,6 +1366,9 @@ export class Computers extends Context.Service<
                   : [...all, record];
                 yield* write(next);
                 yield* Ref.set(held, next);
+                if (ended) forgetSaid(ended.id);
+                forgetSaid(record.id);
+                yield* rememberSaid(record.id, record.session, said);
               }),
             );
             yield* tellChanged;
@@ -1442,7 +1473,7 @@ export class Computers extends Context.Service<
             const known = alike.get(id);
             const now = yield* Clock.currentTimeMillis;
             if (known && (known.same || now - known.at < ALIKE_FRESH_MS)) return known.same;
-            const said = yield* whoIs(record.origin, record.session, record.name);
+            const said = yield* whoIs(record.origin, record.session, record.name, record.id);
             if (said.id !== id) return yield* new ComputerNotTheSame({ computer: record.name });
             return sameMatter(said);
           });
@@ -1495,14 +1526,13 @@ export class Computers extends Context.Service<
                 return yield* new ComputerAnsweredWrong({ computer: name });
               }
               case 409:
-                alike.set(id, { same: false, at: yield* Clock.currentTimeMillis });
+                yield* markOutdated(id, session);
                 return yield* new ComputerOutdated({ computer: name });
               case 400: {
                 // A request it can't read, as one on another build may answer:
                 // asked who it is now, it needs an update where it runs another.
-                const said = yield* whoIs(origin, session, name).pipe(Effect.option);
+                const said = yield* whoIs(origin, session, name, id).pipe(Effect.option);
                 if (Option.isSome(said) && said.value.id === id && !sameMatter(said.value)) {
-                  alike.set(id, { same: false, at: yield* Clock.currentTimeMillis });
                   return yield* new ComputerOutdated({ computer: name });
                 }
                 return yield* new ComputerAnsweredWrong({ computer: name });
@@ -1521,7 +1551,7 @@ export class Computers extends Context.Service<
             const { origin, session, name } = record;
             // Nothing is handed to another computer than the one added, nor
             // to one on another Matter, which has no such route.
-            const said = yield* whoIs(origin, session, name);
+            const said = yield* whoIs(origin, session, name, id);
             if (said.id !== id) return yield* new ComputerNotTheSame({ computer: name });
             if (!sameMatter(said)) return yield* new ComputerOutdated({ computer: said.name });
             const ends = yield* Deferred.make<LinkEnd>();
@@ -1630,7 +1660,7 @@ export class Computers extends Context.Service<
           leftName: Effect.fn("Computers.leftName")(function* (id: string, name: string) {
             const record = yield* recordOf(id);
             if (record.off) return false;
-            const said = yield* whoIs(record.origin, record.session, record.name);
+            const said = yield* whoIs(record.origin, record.session, record.name, record.id);
             if (said.id !== id) return yield* new ComputerNotTheSame({ computer: record.name });
             return said.name !== name;
           }),
@@ -1660,6 +1690,7 @@ export class Computers extends Context.Service<
                   const rest = (yield* Ref.get(held)).filter((each) => each.id !== id);
                   yield* write(rest);
                   yield* Ref.set(held, rest);
+                  forgetSaid(id);
                 }),
               );
               return said;
@@ -1693,7 +1724,7 @@ export class Computers extends Context.Service<
           ticket: ticketOf,
           pressFor: Effect.fn("Computers.pressFor")(function* (id: string, to: string) {
             const record = yield* askable(id);
-            const said = yield* whoIs(record.origin, record.session, record.name);
+            const said = yield* whoIs(record.origin, record.session, record.name, record.id);
             if (said.id !== id) return yield* new ComputerNotTheSame({ computer: record.name });
             // A development run on either side: nothing updates it from here.
             if (here === undefined || (said.version !== undefined && said.release !== true))
@@ -1715,7 +1746,7 @@ export class Computers extends Context.Service<
           }),
           behind: Effect.fn("Computers.behind")(function* (id: string) {
             const record = yield* askable(id);
-            const said = yield* whoIs(record.origin, record.session, record.name);
+            const said = yield* whoIs(record.origin, record.session, record.name, record.id);
             if (said.id !== id) return yield* new ComputerNotTheSame({ computer: record.name });
             return sameMatter(said) ? null : yield* behindOf(record, said);
           }),
@@ -1740,7 +1771,7 @@ export class Computers extends Context.Service<
           named: Effect.fn("Computers.named")(function* (id: string) {
             yield* Effect.gen(function* () {
               const record = yield* askable(id);
-              const said = yield* whoIs(record.origin, record.session, record.name);
+              const said = yield* whoIs(record.origin, record.session, record.name, record.id);
               if (said.id === id) yield* namedNow(record, said);
             }).pipe(
               Effect.catch((failure) =>
@@ -1803,7 +1834,7 @@ export class Computers extends Context.Service<
               if (known !== undefined) return Effect.succeed(known);
               return Effect.gen(function* () {
                 const record = yield* askable(id);
-                const said = yield* whoIs(record.origin, record.session, record.name);
+                const said = yield* whoIs(record.origin, record.session, record.name, record.id);
                 if (said.id !== id) return yield* new ComputerNotTheSame({ computer: record.name });
                 // Every Matter this one works with says it: one that doesn't runs another.
                 if (said.you === undefined || !sameMatter(said))

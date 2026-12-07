@@ -23,6 +23,7 @@ import { AgentSecrets } from "./agent-secrets.ts";
 import { setAllowedAction } from "./allowed-actions.ts";
 import type { Confirmations } from "./confirmations.ts";
 import { Palettes, paletteOutcome, ToolNoLongerAvailable } from "./palette.ts";
+import { wireMatterState } from "./wire-state.ts";
 
 class QuarkRemovedOrReinstalled extends matterFailure<QuarkRemovedOrReinstalled>()(
   "QUARK_CHANGED",
@@ -141,7 +142,9 @@ export function registerHostIpc({
   | Connections
 >) {
   answer("matter.state", () =>
-    Effect.flatMap(QuarkStates, (states) => SubscriptionRef.get(states.state)),
+    Effect.flatMap(QuarkStates, (states) =>
+      Effect.map(SubscriptionRef.get(states.state), wireMatterState),
+    ),
   );
   answer(
     "matter.call",

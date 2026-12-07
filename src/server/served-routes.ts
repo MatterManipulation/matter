@@ -374,27 +374,33 @@ const askedAsComputer = (
   agents: ComputerAgents["Service"],
   computers: Computers["Service"],
 ): Effect.Effect<Response> | undefined => {
+  const computerSaid = () =>
+    Effect.zipWith(
+      self,
+      updates.view,
+      ({ id, name, icon }, { version }): ComputerSaid => ({
+        id,
+        name,
+        icon,
+        build: __MATTER_BUILD__,
+        version,
+        release: updates.release !== undefined,
+        platform: PLATFORM,
+        you: paired.device.id,
+      }),
+    );
   if (url.pathname === COMPUTER_PATH && request.method === "GET")
     return remote.restarting()
       ? Effect.succeed(new Response(null, { status: 503 }))
-      : Effect.zipWith(self, updates.view, ({ id, name, icon }, { version }) =>
-          json({
-            id,
-            name,
-            icon,
-            build: __MATTER_BUILD__,
-            version,
-            release: updates.release !== undefined,
-            platform: PLATFORM,
-            you: paired.device.id,
-          } satisfies ComputerSaid),
-        );
+      : Effect.map(computerSaid(), json);
   if (url.pathname === COMPUTER_UPDATE_PATH && request.method === "GET")
     return Effect.map(remote.said, json);
   if (url.pathname === COMPUTER_UPDATE_PATH && request.method === "POST")
     return pressed(request, remote, devices);
   if (url.pathname === COMPUTER_TICKET_PATH && request.method === "POST")
-    return Effect.succeed(json({ ticket: tickets.issue(paired) }));
+    return remote.restarting()
+      ? Effect.succeed(new Response(null, { status: 503 }))
+      : Effect.map(computerSaid(), (computer) => json({ ticket: tickets.issue(paired), computer }));
   // The device its session is, never one the request names: its body is
   // never read. Not saved, it stays out only until this Matter starts
   // again, so the asker hears an unknown outcome.
