@@ -1,11 +1,10 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import { build } from "esbuild";
-import { buildKitCli, buildTesting, packKit } from "../scripts/kit-build.mjs";
-import { TEST_KIT } from "../scripts/kit-paths.mjs";
+import { buildKitCli, buildTesting } from "../scripts/kit-build.mjs";
 import { HOST_ENTRIES } from "../src/quark-host/entries.ts";
 import { buildHostEffect, hostEffectImports } from "../src/quark-host/host-effect.ts";
 import { HOST_ENTRIES_FOLDER, TEST_BUILDS_VARIABLE } from "../src/sdk/build/test-target.ts";
@@ -49,18 +48,17 @@ export default async function setup() {
     // unpacked over an Electron another had started, which then died by a
     // signal: here it happens once, before any worker starts.
     createRequire(import.meta.url)("electron");
-    // Shared process entries for tests that launch helpers directly.
-    await hostEntries(resolve("artifacts/test"));
-    // Every build a test runs is the dev kit's command, as Matter runs it, and
-    // a workshop's tests run @matter/testing as it is built.
-    await buildKitCli();
-    await buildTesting();
-    await packKit(TEST_KIT);
+    // Shared process entries for tests that launch helpers directly, plus the
+    // dev kit CLI and @matter/testing bundle (independent outputs, built once
+    // in parallel). `packKit(TEST_KIT)` runs in `tests/kit-global-setup.ts`
+    // only for the `builds` project.
+    const testEntries = resolve("artifacts/test");
+    await Promise.all([hostEntries(testEntries), buildKitCli(), buildTesting()]);
     // Where each test process keeps the quarks it built, as `matter-quark test`
     // gives one, and the process entries @matter/testing starts quarks with:
     // this run's own, in the checkout, where their packages resolve.
     builds = await mkdtemp(resolve("artifacts", "test-builds-"));
-    await hostEntries(join(builds, HOST_ENTRIES_FOLDER));
+    await cp(testEntries, join(builds, HOST_ENTRIES_FOLDER), { recursive: true });
     process.env[TEST_BUILDS_VARIABLE] = builds;
   } catch (error) {
     if (builds) await rm(builds, { recursive: true, force: true });
