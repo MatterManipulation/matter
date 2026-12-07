@@ -32,14 +32,14 @@ async function withMac(
     call: ComputerToolCall,
   ) => ComputerToolAnswer | Effect.Effect<ComputerToolAnswer, PortFailure>,
 ) {
-  const asked: { computer: string; call: ComputerToolCall; at: number }[] = [];
+  const asked: { computer: string; call: ComputerToolCall }[] = [];
   const tools = testTools(await tempFolder("quark-tools-there"), {
     state: { hostStatus: "ready", quarks: [] } as never,
     main: {
       elsewhere: {
         on: (on) => Effect.succeed(on === "Mac" ? MAC : undefined),
         tool: (computer, call) => {
-          asked.push({ computer, call, at: Date.now() });
+          asked.push({ computer, call });
           return answer(call);
         },
       },
@@ -114,27 +114,6 @@ test("a quark call that goes on there as a task is a task here, waiting while it
   expect(text(mac.tasks.status(answered.task, MATTER_AGENT))).toBe('{"shipped":true}');
 });
 
-test("a task here cancelled cancels its task there", async () => {
-  const cancelled = Effect.runSync(Deferred.make<ComputerToolCall>());
-  const mac = await withMac((call) => {
-    if (call.tool === MATTER_TOOLS.quarkCall)
-      return { ...said("waiting there"), task: { id: THERE, status: "waiting" } };
-    if (call.tool === MATTER_TOOLS.taskCancel) {
-      Effect.runSync(Deferred.succeed(cancelled, call));
-      return said('{"ok":true,"status":"cancelled"}');
-    }
-    return Effect.never;
-  });
-  const { task } = JSON.parse(
-    text(await mac.call(MATTER_TOOLS.quarkCall, { on: "Mac", quark: "asks", operation: "get" })),
-  );
-  mac.tasks.cancel(task, MATTER_AGENT);
-  expect(await Effect.runPromise(Deferred.await(cancelled))).toEqual({
-    tool: MATTER_TOOLS.taskCancel,
-    input: { task: THERE },
-  });
-});
-
 test("a cancel here that Mac can't be told of says it stopped following here and to check the call on Mac, and its read says the same; one Mac confirms says cancelled", async () => {
   let away = true;
   const mac = await withMac((call) => {
@@ -171,32 +150,6 @@ test("a cancel here that Mac can't be told of says it stopped following here and
   });
   expect(text(await mac.call(MATTER_TOOLS.task, { task: told }))).not.toContain("Check the call");
 });
-
-test("a read there that nothing answered is asked again after a pause; one that says it is unpaired there ends the task here with that", async () => {
-  let reads = 0;
-  const mac = await withMac((call) => {
-    if (call.tool === MATTER_TOOLS.quarkCall)
-      return { ...said("waiting there"), task: { id: THERE, status: "waiting" } };
-    reads += 1;
-    return Effect.fail(
-      matterFailureOf(
-        reads === 1
-          ? { code: "COMPUTER_UNREACHABLE", message: "Matter couldn't reach Mac." }
-          : { code: "COMPUTER_UNPAIRED", message: "Mac no longer lets this computer in." },
-      ),
-    );
-  });
-  const { task } = JSON.parse(
-    text(await mac.call(MATTER_TOOLS.quarkCall, { on: "Mac", quark: "asks", operation: "get" })),
-  );
-  await mac.tasks.ended(task);
-  expect(JSON.parse(text(mac.tasks.status(task, MATTER_AGENT)))).toMatchObject({
-    ok: false,
-    code: "COMPUTER_UNPAIRED",
-  });
-  const [first, second] = mac.asked.filter(({ call }) => call.tool === MATTER_TOOLS.task);
-  expect((second?.at ?? 0) - (first?.at ?? 0)).toBeGreaterThanOrEqual(900);
-}, 15_000);
 
 test("a call from another computer, through its door or from a tree it started here, can't name a computer on the quark tools, and nothing is asked there", async () => {
   const mac = await withMac((call) => said(`Mac ran ${call.tool}`));

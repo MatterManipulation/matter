@@ -40,7 +40,7 @@ import {
 import { type EngineEvent, effortName, type ToolReport, type TurnEnd } from "./engine.ts";
 import { shownUnder, UnderCallJoin } from "./under-call-join.ts";
 
-export { type Owner, type StreamHost, turnEnd } from "./claude-stream-parts.ts";
+export type { Owner, StreamHost } from "./claude-stream-parts.ts";
 
 /** The HTTP status of a request the account may not make. */
 const FORBIDDEN = 403;

@@ -267,6 +267,47 @@ async function main() {
       };
     })()`);
 
+    const runPhoneScenes = async (htmlName: string) => {
+      const phoneWindow = new BrowserWindow({
+        show: true,
+        width: 360,
+        height: 780,
+        useContentSize: true,
+        frame: false,
+        webPreferences: { backgroundThrottling: false },
+      });
+      const web = phoneWindow.webContents;
+      try {
+        await phoneWindow.loadFile(join(dir, htmlName));
+        web.debugger.attach("1.3");
+        await web.debugger.sendCommand("Emulation.setTouchEmulationEnabled", {
+          enabled: true,
+          maxTouchPoints: 5,
+        });
+        const scenes = await web.executeJavaScript("window.scenes()");
+        const sized: unknown[] = [];
+        for (;;) {
+          const size = await web.executeJavaScript("window.wants?.shift()");
+          if (!size) break;
+          const [width, height, , scale] = size;
+          if (scale)
+            await web.debugger.sendCommand("Emulation.setDeviceMetricsOverride", {
+              width,
+              height,
+              deviceScaleFactor: scale,
+              mobile: true,
+            });
+          else phoneWindow.setContentSize(width, height);
+          sized.push(await web.executeJavaScript(`window.sized(...${JSON.stringify(size)})`));
+        }
+        return { ...scenes, sized };
+      } finally {
+        phoneWindow.destroy();
+      }
+    };
+    const compactKeyboard = await runPhoneScenes("compact-keyboard.html");
+    const phoneMenus = await runPhoneScenes("phone-menus.html");
+
     process.stdout.write(
       `INSETS ${JSON.stringify({
         portrait3,
@@ -281,6 +322,8 @@ async function main() {
         pairingPortrait,
         pairingLandscape,
         pairingLandscapeKeyboard,
+        compactKeyboard,
+        phoneMenus,
       })}\n`,
     );
   } catch (error) {

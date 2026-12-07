@@ -353,7 +353,7 @@ function readPreview(
  * its input, or its input itself where that is the prompt. Input cut at the
  * transcript's cap reads as neither, and it was asked what its name says. */
 
-export function askedOf(call: Pick<ToolEntry, "input">): string | undefined {
+function askedOf(call: Pick<ToolEntry, "input">): string | undefined {
   const { input } = call;
   if (!input) return undefined;
   if (!input.trimStart().startsWith("{")) return input;

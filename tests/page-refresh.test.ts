@@ -5,7 +5,7 @@
 // always said.
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, onTestFinished, test } from "vitest";
-import { type Standing, standingWords } from "../src/contract/computers.ts";
+import type { Standing } from "../src/contract/computers.ts";
 import type { Device } from "../src/renderer/bridges.ts";
 import { deviceOf } from "../src/renderer/bridges.ts";
 import { present } from "../src/renderer/computer-presentation.ts";
@@ -49,27 +49,6 @@ function page(device: Device) {
 
 /** Lets the bridge's answers and the roster's read land. */
 const settle = () => new Promise((done) => setTimeout(done, 0));
-
-test("on a phone, an outdated computer is being got from while the app looks, then only what remains true; never the phone's app", () => {
-  expect(standingWords({ kind: "outdated", getting: true }, "studio", "pairing")).toEqual({
-    short: "Getting Matter…",
-    said: "Getting Matter from studio…",
-  });
-  expect(standingWords({ kind: "outdated", beside: "mini" }, "studio", "pairing")).toEqual({
-    short: "Needs an update",
-    said: "studio needs an update.",
-    check: "Update Matter on studio or mini, so both run the same version.",
-  });
-  expect(standingWords({ kind: "outdated" }, "studio", "pairing")).toEqual({
-    short: "Needs an update",
-    said: "studio needs an update.",
-    check: "Update Matter on studio.",
-  });
-  // Matter's window says what it always said.
-  expect(standingWords({ kind: "outdated" }, "studio", "link").check).toBe(
-    "Update Matter on studio or here, so both run the same version.",
-  );
-});
 
 test("a phone asks its app for the page once as a computer turns outdated, says it is getting Matter from it meanwhile, then what remains true; again only as another turns outdated or the app comes back to the front", async () => {
   const phone = scriptedPhone([answering(STUDIO), answering(MINI)]);

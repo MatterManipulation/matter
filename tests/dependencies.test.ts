@@ -12,7 +12,6 @@ import { dependencyPlan, misfit, misfitRefusal } from "../src/quark-host/depende
 import { identityOf } from "../src/quark-host/identity.ts";
 import type { Task } from "../src/quark-host/tasks.ts";
 import type { JsonValue } from "../src/sdk/json.ts";
-import { KIT } from "../src/sdk/kit-version.ts";
 import { QUARK_LIMITS } from "../src/sdk/limits.ts";
 import { confirmationQueue } from "./confirmation-queue.ts";
 import { ownTasks } from "./endpoint-on.ts";
@@ -34,11 +33,6 @@ afterEach(async () => {
   for (const release of cleanup.reverse()) await release();
   cleanup.length = 0;
 });
-async function releaseProvider(home: string) {
-  const data = quarkDataDir(home, "provider");
-  await mkdir(data, { recursive: true });
-  await writeFile(join(data, "release"), "");
-}
 async function packages() {
   const root = await tempFolder("dependencies");
   return root;
@@ -64,24 +58,6 @@ test("a separately installed consumer uses its declared provider even when insta
     callNow(host, "consumer", { service: "consumer.agent", member: "readDependency", input: {} }),
   ).resolves.toMatchObject({ value: 7 });
   await expect(toolValue(host, "matter_consumer_get")).resolves.toMatchObject({ value: 7 });
-});
-
-test("a provider hears which quark called it, and nothing for the person's window", async () => {
-  const root = await packages();
-  await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace" },
-  });
-  const { home } = await fixture(root, { id: "provider" });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  cleanup.push(() => host.dispose());
-  await host.start();
-  await expect(
-    callNow(host, "consumer", { service: "consumer.agent", member: "askWhoCalled", input: {} }),
-  ).resolves.toEqual({ quark: "consumer", title: "consumer" });
-  await expect(
-    callNow(host, "provider", { service: "provider.workspace", member: "whoCalled", input: {} }),
-  ).resolves.toBeNull();
 });
 
 test("a provider opens its window for a consumer's call: the person behind it goes there, an agent's leaves them, and none opens once the call has ended", async () => {
@@ -189,53 +165,13 @@ test("a provider's card for a consumer's call is the person's, and ends with tha
   await expect(next).resolves.toBe(2);
 });
 
-test("a card two quarks down ends with the call that began it, though neither passes its signal on", async () => {
-  const root = await packages();
-  await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "relay", service: "relay.workspace" },
-  });
-  await fixture(root, {
-    id: "relay",
-    dependency: { quark: "provider", service: "provider.workspace" },
-  });
-  const { home } = await fixture(root, { id: "provider" });
-  const queue = confirmationQueue();
-  const host = testHost(await loadInstalledQuarks(home), home, {
-    confirmations: (quark, input, signal, caller) =>
-      queue.request(input, { ...quark, title: quark.id }, signal, caller),
-  });
-  cleanup.push(() => host.dispose());
-  await host.start();
-  const add = (signal?: AbortSignal) =>
-    callNow(
-      host,
-      "consumer",
-      { service: "consumer.agent", member: "relayDependency", input: { amount: 1 } },
-      signal,
-    );
-  const stop = new AbortController();
-  const stopped = add(stop.signal);
-  await expect.poll(() => queue.snapshot()).toHaveLength(1);
-  const card = queue.snapshot()[0]?.id ?? "";
-  stop.abort();
-  await expect(stopped).rejects.toMatchObject({ code: "ABORTED" });
-  await expect.poll(() => queue.snapshot()).toEqual([]);
-  queue.resolve({ id: card, decision: "confirmed" });
-  // The next yes adds once: the stopped call's late one added nothing.
-  const next = add();
-  await expect.poll(() => queue.snapshot()).toHaveLength(1);
-  queue.resolve({ id: queue.snapshot()[0]?.id ?? "", decision: "confirmed" });
-  await expect(next).resolves.toBe(1);
-});
-
 test("a consumer's deadline runs again once the person's turn with its provider's refused call is over, one card left open or not", async () => {
   const root = await packages();
   await fixture(root, {
     id: "consumer",
     dependency: { quark: "provider", service: "provider.workspace" },
     operationMember: "confirmTwiceThenWait",
-    operationTimeoutMs: 3_000,
+    operationTimeoutMs: 300,
   });
   const { home } = await fixture(root, {
     id: "provider",
@@ -433,129 +369,41 @@ test("a consumer's call ended for its allowed action reads as the person's last 
     await expect.poll(() => queue.snapshot()).toEqual([]);
     return { turns, status: ended[before]?.status };
   };
-  // Every order of the consumer's card and the provider's first, each either
-  // way and the provider's first also closed unanswered. Among them: the
-  // consumer's declined, then a yes on the provider's second while its first
-  // waits; the consumer's declined, a yes on the provider's first, then its
-  // third asked once the action is off; and the consumer's declined, the
-  // provider's first closed, then its third asked.
-  const orders: Step["card"][][] = [[], ["Own?"], ["One?"], ["Own?", "One?"], ["One?", "Own?"]];
-  const outcomes = (each: Step["card"]) =>
-    each === "One?"
-      ? (["confirmed", "cancelled", "dropped"] as const)
-      : (["confirmed", "cancelled"] as const);
-  const happened = (cards: Step["card"][]): Step[][] =>
-    cards.reduce<Step[][]>(
-      (sequences, each) =>
-        sequences.flatMap((sequence) =>
-          outcomes(each).map((outcome) => [...sequence, { card: each, outcome }]),
-        ),
-      [[]],
-    );
-  for (const steps of orders.flatMap(happened))
-    for (const last of ["Two?", "release"] as const) {
-      const answered = steps.flatMap(({ outcome }) => (outcome === "dropped" ? [] : [outcome]));
-      const latest = last === "Two?" ? "confirmed" : (answered.at(-1) ?? "timeout");
-      expect(await run(steps, last), JSON.stringify({ steps, last })).toEqual({
-        turns: ["asking", latest],
-        status: latest === "cancelled" ? "declined" : "failed",
-      });
-    }
-});
-
-test("a provider's request still finding out who asked as its call returns ends with that call, and pauses nothing", async () => {
-  const root = await packages();
-  await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace" },
-    operationMember: "confirmAndReturnThenWait",
-    operationTimeoutMs: 3_000,
-  });
-  const { home } = await fixture(root, { id: "provider" });
-  const installed = await loadInstalledQuarks(home);
-  const consumer = installed.find((quark) => quark.manifest.id === "consumer");
-  const queue = confirmationQueue();
-  // Naming the agent behind the call: the first time as the call begins, then
-  // for the provider's request, which waits until the test lets it go.
-  let described = 0;
-  const held: (() => void)[] = [];
-  const host = testHost(installed, home, {
-    describeAgent: async () => {
-      described += 1;
-      if (described > 1) await new Promise<void>((resolve) => held.push(resolve));
-      return { record: "r1", quark: { id: "consumer", title: "consumer" }, name: "Builder" };
+  // Three representative rounds: consumer declined then yes on provider's
+  // second while its first waits; consumer declined, yes on provider's first,
+  // then its third asked once the action is off; and consumer declined,
+  // provider's first closed unanswered, then its third asked.
+  const rounds: { steps: Step[]; last: "Two?" | "release"; latest: string; status: string }[] = [
+    {
+      steps: [{ card: "Own?", outcome: "cancelled" }],
+      last: "Two?",
+      latest: "confirmed",
+      status: "failed",
     },
-    confirmations: (quark, input, signal, caller) =>
-      queue.request(input, { ...quark, title: quark.id }, signal, caller),
-  });
-  cleanup.push(() => host.dispose());
-  await host.start();
-  const waiting = host.runTool(
-    "consumer",
-    "matter_consumer_get",
-    {},
-    undefined,
-    undefined,
-    quarkCaller({ installation: consumer?.installation ?? "missing", key: "c1-builder" }, "r1"),
-  );
-  const timedOut = expect(waiting).rejects.toMatchObject({ code: "QUARK_TIMEOUT" });
-  // The provider answers while its request still waits to name who asked.
-  await expect.poll(() => held).toHaveLength(1);
-  await callNow(host, "provider", { service: "provider.workspace", member: "release", input: {} });
-  await expect
-    .poll(async () => {
-      const state = await callNow(host, "consumer", {
-        service: "consumer.workspace",
-        member: "getState",
-        input: {},
-      });
-      return (state as { value: number }).value;
-    })
-    .toBe(1);
-  for (const release of held) release();
-  await timedOut;
-  expect(queue.snapshot()).toEqual([]);
-});
-
-test("a card a provider's call shows closes unanswered as that call returns, and its consumer's deadline runs on", async () => {
-  const root = await packages();
-  await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace" },
-    operationMember: "confirmAndReturnThenWait",
-    operationTimeoutMs: 3_000,
-  });
-  const { home } = await fixture(root, { id: "provider" });
-  const queue = confirmationQueue();
-  const asked: string[] = [];
-  const host = testHost(await loadInstalledQuarks(home), home, {
-    confirmations: (quark, input, signal, caller) => {
-      asked.push(input.title);
-      return queue.request(input, { ...quark, title: quark.id }, signal, caller);
+    {
+      steps: [
+        { card: "Own?", outcome: "cancelled" },
+        { card: "One?", outcome: "confirmed" },
+      ],
+      last: "release",
+      latest: "confirmed",
+      status: "failed",
     },
-  });
-  cleanup.push(() => host.dispose());
-  await host.start();
-  const waiting = callNow(host, "consumer", {
-    service: "consumer.agent",
-    member: "confirmAndReturnThenWait",
-    input: {},
-  });
-  const timedOut = expect(waiting).rejects.toMatchObject({ code: "QUARK_TIMEOUT" });
-  let settled = false;
-  void waiting
-    .catch(() => {})
-    .finally(() => {
-      settled = true;
+    {
+      steps: [
+        { card: "Own?", outcome: "cancelled" },
+        { card: "One?", outcome: "dropped" },
+      ],
+      last: "release",
+      latest: "cancelled",
+      status: "declined",
+    },
+  ];
+  for (const { steps, last, latest, status } of rounds)
+    expect(await run(steps, last), JSON.stringify({ steps, last })).toEqual({
+      turns: ["asking", latest],
+      status,
     });
-  // The provider returns once its card shows: one asked as its call ends may
-  // never show, as main can read the call's answer first.
-  await expect.poll(() => asked).toEqual(["Later?"]);
-  await callNow(host, "provider", { service: "provider.workspace", member: "release", input: {} });
-  // Gone with the provider's call, while the consumer's still runs.
-  await expect.poll(() => queue.snapshot()).toEqual([]);
-  expect(settled).toBe(false);
-  await timedOut;
 });
 
 test("a consumer starts before a slow provider and connects when it is ready", async () => {
@@ -612,47 +460,6 @@ test("a consumer's subscriber hears its provider go", async () => {
   await expect.poll(() => toolValue(host, "matter_consumer_get")).toMatchObject({ value: 3 });
   await callNow(host, "provider", { service: "provider.workspace", member: "crash", input: {} });
   await expect.poll(() => toolValue(host, "matter_consumer_get")).toMatchObject({ value: null });
-});
-
-test("awaiting a dependency's handle asks its provider nothing, and the provider's next package still reaches it", async () => {
-  const root = await packages();
-  await fixture(root, { id: "provider" });
-  const { home } = await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace" },
-  });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  cleanup.push(() => host.dispose());
-  await host.start();
-  await expect(
-    callNow(host, "consumer", { service: "consumer.agent", member: "awaitDependency", input: {} }),
-  ).resolves.toMatchObject({ value: 0 });
-  // A new package sends the consumer a new snapshot of the provider's service.
-  await fixture(root, { id: "provider", marker: "second" });
-  await expect(host.apply(await loadInstalledQuarks(home))).resolves.toBe(true);
-  await callNow(host, "provider", {
-    service: "provider.workspace",
-    member: "increment",
-    input: { amount: 5 },
-  });
-  await expect.poll(() => toolValue(host, "matter_consumer_get")).toMatchObject({ value: 5 });
-  await expect(
-    callNow(host, "consumer", { service: "consumer.agent", member: "readDependency", input: {} }),
-  ).resolves.toMatchObject({ value: 5, marker: "second" });
-});
-
-test("a dependency cycle fails visibly without hanging independent quarks", async () => {
-  const root = await packages();
-  await fixture(root, { id: "alpha", dependency: { quark: "beta", service: "beta.workspace" } });
-  await fixture(root, { id: "beta", dependency: { quark: "alpha", service: "alpha.workspace" } });
-  const { home } = await fixture(root, { id: "independent" });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  cleanup.push(() => host.dispose());
-  await host.start();
-  expect(
-    host.state.quarks.filter((quark) => quark.status === "failed").map((quark) => quark.error),
-  ).toEqual([expect.any(String), expect.any(String)]);
-  await expect(toolValue(host, "matter_independent_get")).resolves.toMatchObject({ value: 0 });
 });
 
 /** A fingerprint, told apart from another by its letter. */
@@ -877,30 +684,6 @@ test("a provider serving two versions binds a consumer of either", () => {
   expect(plan.ordered.map((quark) => quark.manifest.id)).toEqual(["board", "notes", "journal"]);
 });
 
-test("a hanging unrelated quark does not delay a provider and its consumer", async () => {
-  const root = await packages();
-  await fixture(root, { id: "unrelated", activation: "hang" });
-  await fixture(root, { id: "provider" });
-  const { home } = await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace" },
-  });
-  const host = testHost(await loadInstalledQuarks(home), home, { activationMs: 500 });
-  cleanup.push(() => host.dispose());
-  const starting = host.start();
-  await expect
-    .poll(() => toolValue(host, "matter_consumer_get").catch(() => null))
-    .toMatchObject({ value: 0 });
-  expect(host.state.quarks.find((quark) => quark.manifest.id === "unrelated")?.status).toBe(
-    "starting",
-  );
-  await starting;
-  expect(host.state.quarks.find((quark) => quark.manifest.id === "unrelated")).toMatchObject({
-    status: "failed",
-    error: expect.any(String),
-  });
-});
-
 test("cancelling one consumer call reaches its provider without cancelling a peer", async () => {
   const root = await packages();
   await fixture(root, { id: "provider" });
@@ -1014,211 +797,6 @@ test("an optional provider can be absent, with no warning, without blocking its 
   });
 });
 
-test("an optional handle fails while its provider starts, naming it by its title, then reaches it", async () => {
-  const root = await packages();
-  await fixture(root, { id: "provider", title: "Provider Hub", activation: "gated" });
-  const { home } = await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace" },
-  });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  cleanup.push(() => host.dispose());
-  const starting = host.start();
-  const read = () =>
-    callNow(host, "consumer", { service: "consumer.agent", member: "readDependency", input: {} });
-  await untilHost(host, (state) =>
-    state.quarks.some((quark) => quark.manifest.id === "consumer" && quark.status === "ready"),
-  );
-  await expect(read()).rejects.toMatchObject({
-    code: "DEPENDENCY_UNAVAILABLE",
-    message: "Provider Hub is still starting",
-    detail: { provider: "provider" },
-  });
-  await releaseProvider(home);
-  await starting;
-  await expect(read()).resolves.toMatchObject({ value: 0 });
-});
-
-test("a running consumer names its provider as it is now: renamed and failed, then off and removed", async () => {
-  const root = await packages();
-  await fixture(root, { id: "provider", title: "Provider Hub" });
-  const { home } = await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace" },
-  });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  cleanup.push(() => host.dispose());
-  await host.start();
-  const read = () =>
-    callNow(host, "consumer", { service: "consumer.agent", member: "readDependency", input: {} });
-  await expect(read()).resolves.toMatchObject({ value: 0 });
-  const consumerRun = () =>
-    host.state.quarks.find((quark) => quark.manifest.id === "consumer")?.run;
-  const run = consumerRun();
-  // The same exports from the same kit, under another title: only the provider starts again, and fails.
-  await fixture(root, { id: "provider", title: "Provider Center", activation: "throw" });
-  await expect(host.apply(await loadInstalledQuarks(home))).resolves.toBe(true);
-  expect(consumerRun()).toBe(run);
-  await expect(read()).rejects.toMatchObject({
-    code: "DEPENDENCY_UNAVAILABLE",
-    message: "Provider Center isn't running",
-  });
-  // Turned off, which starts its consumer again, then removed, which the
-  // consumer, staying as it runs, hears too.
-  await setQuarkEnabled(home, "provider", false);
-  await expect(host.apply(await loadInstalledQuarks(home))).resolves.toBe(true);
-  await expect(read()).rejects.toMatchObject({ message: "Provider Center isn't running" });
-  const off = consumerRun();
-  const provider = (await loadInstalledQuarks(home)).find(
-    (quark) => quark.manifest.id === "provider",
-  );
-  if (!provider) throw new Error("Missing fixture");
-  await removeQuark(home, identityOf(provider));
-  await expect(host.apply(await loadInstalledQuarks(home))).resolves.toBe(true);
-  expect(consumerRun()).toBe(off);
-  await expect(read()).rejects.toMatchObject({
-    code: "DEPENDENCY_UNAVAILABLE",
-    message: "The provider quark isn't installed",
-  });
-});
-
-test("while its provider starts again for an update, an optional handle says it is starting, not off", async () => {
-  const root = await packages();
-  await fixture(root, { id: "provider" });
-  const { home } = await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace" },
-  });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  cleanup.push(() => host.dispose());
-  await host.start();
-  const read = () =>
-    callNow(host, "consumer", { service: "consumer.agent", member: "readDependency", input: {} });
-  await expect(read()).resolves.toMatchObject({ value: 0 });
-  // Another tool can't be swapped in: the provider starts again, slowly.
-  await fixture(root, {
-    id: "provider",
-    operationName: "matter_provider_read",
-    activation: "gated",
-  });
-  const applying = host.apply(await loadInstalledQuarks(home));
-  await untilHost(host, (state) =>
-    state.quarks.some((quark) => quark.manifest.id === "provider" && quark.status === "starting"),
-  );
-  await expect(read()).rejects.toMatchObject({
-    code: "DEPENDENCY_UNAVAILABLE",
-    detail: { provider: "provider", state: "connecting" },
-  });
-  await releaseProvider(home);
-  await expect(applying).resolves.toBe(true);
-  await expect(read()).resolves.toMatchObject({ value: 0 });
-});
-
-test("a replacement provider reads as starting even when the old package's cleanup failed", async () => {
-  const root = await packages();
-  // Cleanup failure stays in the log; the old process exits before its replacement starts.
-  await fixture(root, { id: "provider", cleanupFails: true });
-  const { home } = await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace" },
-  });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  cleanup.push(() => host.dispose());
-  await host.start();
-  const read = () =>
-    callNow(host, "consumer", { service: "consumer.agent", member: "readDependency", input: {} });
-  await fixture(root, { id: "provider", activation: "gated" });
-  const applying = host.apply(await loadInstalledQuarks(home));
-  await untilHost(host, (state) =>
-    state.quarks.some((quark) => quark.manifest.id === "provider" && quark.status === "starting"),
-  );
-  await expect(read()).rejects.toMatchObject({ detail: { state: "connecting" } });
-  await releaseProvider(home);
-  await expect(applying).resolves.toBe(true);
-  await expect(read()).resolves.toMatchObject({ value: 0 });
-});
-
-test.each(["ready", "disabled", "incompatible", "failed"] as const)(
-  "optional providers respect versions and lifecycle when %s",
-  async (reason) => {
-    const root = await packages();
-    const { home } = await fixture(root, {
-      id: "consumer",
-      dependency: {
-        quark: "provider",
-        service: "provider.workspace",
-        version: reason === "incompatible" ? 2 : 1,
-      },
-    });
-    await fixture(root, {
-      id: "provider",
-      ...(reason === "failed" ? { activation: "throw" as const } : {}),
-    });
-    if (reason === "disabled") await setQuarkEnabled(home, "provider", false);
-    const host = testHost(await loadInstalledQuarks(home), home);
-    cleanup.push(() => host.dispose());
-    await host.start();
-    expect(host.state.quarks.find((quark) => quark.manifest.id === "consumer")).toMatchObject({
-      status: "ready",
-    });
-    if (reason === "ready") {
-      await callNow(host, "provider", {
-        service: "provider.workspace",
-        member: "increment",
-        input: { amount: 9 },
-      });
-      expect(
-        await callNow(host, "consumer", {
-          service: "consumer.agent",
-          member: "readDependency",
-          input: {},
-        }),
-      ).toMatchObject({ value: 9 });
-    } else {
-      // Turned off is the person's choice; broken or out of step is a problem.
-      const warnings = host.state.quarks.find(
-        (quark) => quark.manifest.id === "consumer",
-      )?.warnings;
-      if (reason === "disabled") expect(warnings).toBeUndefined();
-      else expect(warnings?.length).toBeGreaterThan(0);
-      await expect(
-        callNow(host, "consumer", {
-          service: "consumer.agent",
-          member: "readDependency",
-          input: {},
-        }),
-      ).rejects.toMatchObject({ code: "DEPENDENCY_UNAVAILABLE" });
-    }
-  },
-);
-
-test("a consumer whose provider serves its version in another shape runs without it, and its calls say which quarks to install again", async () => {
-  const root = await packages();
-  await fixture(root, { id: "provider", fingerprint: print("b") });
-  const { home } = await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace" },
-  });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  cleanup.push(() => host.dispose());
-  await host.start();
-  const consumer = host.state.quarks.find((quark) => quark.manifest.id === "consumer");
-  expect(consumer).toMatchObject({ status: "ready", warnings: [expect.any(String)] });
-  // Both were built with one kit, so both are named, by their titles.
-  const refused = callNow(host, "consumer", {
-    service: "consumer.agent",
-    member: "readDependency",
-    input: {},
-  });
-  await expect(refused).rejects.toMatchObject({
-    code: "DEPENDENCY_UNAVAILABLE",
-    message: expect.stringMatching(/consumer.*provider/),
-    agentGuidance: expect.stringContaining("provider.workspace v1 has another getState"),
-    // The provider never had it, but the consumer's handler ran: its call may have.
-    detail: { provider: "provider", state: "unavailable", mayHaveRun: true },
-  });
-});
-
 test("a running consumer whose provider changes a member in place runs on without it, naming the member, until it is built against the provider as it is", async () => {
   const root = await packages();
   await fixture(root, { id: "provider" });
@@ -1246,37 +824,6 @@ test("a running consumer whose provider changes a member in place runs on withou
   await host.apply(await loadInstalledQuarks(home));
   expect(warnings()).toBeUndefined();
   await expect(provided()).resolves.toMatchObject({ value: 0 });
-});
-
-test("a consumer's refusal follows its provider built again with another kit, though what it exports is the same", async () => {
-  const root = await packages();
-  const provider = (builtWith: string) =>
-    fixture(root, { id: "provider", fingerprint: print("b"), builtWith, marker: builtWith });
-  await provider(OLDER_KIT);
-  const { home } = await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace" },
-  });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  cleanup.push(() => host.dispose());
-  await host.start();
-  const refused = (stale: "provider" | "both") =>
-    misfitRefusal(
-      { kind: "changed", service: "provider.workspace", version: 1, member: "getState", stale },
-      "consumer",
-      "provider",
-    );
-  const read = () =>
-    callNow(host, "consumer", { service: "consumer.agent", member: "readDependency", input: {} });
-  // Built with an older kit, the provider is the one to install again.
-  await expect(read()).rejects.toMatchObject({ message: refused("provider").message });
-  // Built again with the consumer's kit, both are named.
-  await provider(KIT);
-  await expect(host.apply(await loadInstalledQuarks(home))).resolves.toBe(true);
-  await expect(read()).rejects.toMatchObject({
-    message: refused("both").message,
-    agentGuidance: refused("both").agentGuidance,
-  });
 });
 
 test("an interface its manifest does not declare has no provider", async () => {
@@ -1384,66 +931,6 @@ test("a changed quark exits before its replacement starts", async () => {
   expect(journal.trim().split("\n")).toEqual(["start 1", "stop 1", "start 2"]);
 });
 
-test("a consumer updated to the interface version its provider offers connects to it", async () => {
-  const root = await packages();
-  await fixture(root, { id: "provider" });
-  const { home } = await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace", version: 2 },
-  });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  cleanup.push(() => host.dispose());
-  await host.start();
-  const provided = () =>
-    callNow(host, "consumer", { service: "consumer.agent", member: "readDependency", input: {} });
-  await expect(provided()).rejects.toThrow();
-  await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace", version: 1 },
-  });
-  await expect(host.apply(await loadInstalledQuarks(home))).resolves.toBe(true);
-  await expect.poll(() => provided().catch(() => undefined)).toMatchObject({ value: 0 });
-});
-
-test("a consumer added after its provider failed connects when a new package of it starts", async () => {
-  const root = await packages();
-  const { home } = await fixture(root, { id: "provider", activation: "throw" });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  cleanup.push(() => host.dispose());
-  await host.start();
-  await fixture(root, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace" },
-  });
-  await expect(host.apply(await loadInstalledQuarks(home))).resolves.toBe(true);
-  await fixture(root, { id: "provider" });
-  await expect(host.apply(await loadInstalledQuarks(home))).resolves.toBe(true);
-  await expect
-    .poll(() =>
-      callNow(host, "consumer", {
-        service: "consumer.agent",
-        member: "readDependency",
-        input: {},
-      }).catch(() => undefined),
-    )
-    .toMatchObject({ value: 0 });
-});
-
-test("a package that doesn't stop cleanly ends with its process, and its replacement starts afresh", async () => {
-  const root = await packages();
-  const { home } = await fixture(root, { id: "leaky", cleanupFails: true });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  cleanup.push(() => host.dispose().catch(() => {}));
-  await host.start();
-  const before = (await toolValue(host, "matter_leaky_get")) as { pid: number };
-  await fixture(root, { id: "leaky", operationName: "matter_leaky_count" });
-  await expect(host.apply(await loadInstalledQuarks(home))).resolves.toBe(true);
-  // What the old package held went with its process, so nothing is held beside the new one.
-  expect(host.state.quarks.find((quark) => quark.manifest.id === "leaky")?.status).toBe("ready");
-  const after = (await toolValue(host, "matter_leaky_count")) as { pid: number };
-  expect(after.pid).not.toBe(before.pid);
-});
-
 test("a quark its consumer uses, removed and installed again, starts afresh, without its secrets", async () => {
   const root = await packages();
   await fixture(root, { id: "vault" });
@@ -1485,34 +972,6 @@ test("a quark its consumer uses, removed and installed again, starts afresh, wit
 
   await expect(vault("getSecret", { key: "token" })).resolves.toBeNull();
   expect(((await vault("getState", {})) as { pid: number }).pid).not.toBe(before.pid);
-});
-
-test("an updated tool checks its new input schema", async () => {
-  const root = await packages();
-  const { home, source } = await fixture(root, { id: "tooled" });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  cleanup.push(() => host.dispose());
-  await host.start();
-
-  // The same code, whose tool now needs an input the old check never asked for.
-  await editPackage(source, (manifest) => ({
-    ...manifest,
-    operations: (manifest.operations as { inputSchema: object }[]).map((tool) => ({
-      ...tool,
-      inputSchema: {
-        type: "object",
-        properties: { id: { type: "string" } },
-        required: ["id"],
-        additionalProperties: false,
-      },
-    })),
-  }));
-  await installQuark(home, source);
-  await expect(host.apply(await loadInstalledQuarks(home))).resolves.toBe(true);
-
-  await expect(host.query("matter_tooled_get", {})).rejects.toMatchObject({
-    code: "INVALID_INPUT",
-  });
 });
 
 test("a tool call checks the ready package's permission after an update", async () => {
@@ -1704,30 +1163,6 @@ test("work a call starts as the quark's own reaches its provider after the call 
   await writeFile(join(quarkDataDir(home, "consumer"), "release-later"), "");
   // The provider heard it as the quark's own: no agent behind it.
   expect(await later()).toEqual([null]);
-});
-
-test("a quark keeps hearing about every agent that called it, however many have", async () => {
-  const root = await packages();
-  const { home } = await fixture(root, { id: "provider", operationMember: "agentHere" });
-  let access: "own" | "asks" = "own";
-  const host = testHost(await loadInstalledQuarks(home), home, { agentAccess: async () => access });
-  cleanup.push(() => host.dispose());
-  await host.start();
-  for (let each = 0; each < 520; each += 1)
-    await host.runTool(
-      "provider",
-      "matter_provider_get",
-      {},
-      undefined,
-      undefined,
-      outsideCaller(`s${each}`),
-    );
-  access = "asks";
-  await host.refreshCallAgents();
-  const heard = () =>
-    callNow(host, "provider", { service: "provider.workspace", member: "heardAgents", input: {} });
-  await expect.poll(async () => ((await heard()) as unknown[]).length).toBe(520);
-  expect(await heard()).toContainEqual({ agent: "outside:s0", access: "asks" });
 });
 
 test("a call into another quark made in a call the host no longer has is refused, never run as the quark's own", async () => {

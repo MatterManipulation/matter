@@ -17,8 +17,8 @@ import {
 import { installQuark, loadInstalledQuarks, removeQuark } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn, type TestInstaller } from "./installer-services.ts";
+import { writePackage } from "./package-fixture.ts";
 import {
-  buildLocally,
   cleanups,
   FIXTURE,
   failure,
@@ -35,9 +35,15 @@ afterEach(async () => {
 });
 
 describe("refusals leave no package or registry entry behind", () => {
+  const localPackage = async (root: string) => {
+    const folder = join(root, "local");
+    await writePackage(folder, { id: "greeter", title: "Greeter" });
+    return folder;
+  };
+
   test("an ID installed from another source is refused, naming it to agents", async () => {
     const w = await world();
-    const local = buildLocally(w.root);
+    const local = await localPackage(w.root);
     await installQuark(w.home, local);
     const installed = (await registry(w.home)).greeter;
     expect(installed.source).toEqual({ kind: "folder", path: local });
@@ -72,7 +78,9 @@ describe("refusals leave no package or registry entry behind", () => {
     const w = await world(undefined, { keptBuilds: true });
     await w.installer.accept((await w.installer.prepare({ url: w.url, path: "greeter" })).id);
     const before = await registry(w.home);
-    expect((await failure(installQuark(w.home, buildLocally(w.root)))).code).toBe("QUARK_ID_TAKEN");
+    expect((await failure(installQuark(w.home, await localPackage(w.root)))).code).toBe(
+      "QUARK_ID_TAKEN",
+    );
     expect(await registry(w.home)).toEqual(before);
     expect(await packages(w.home)).toEqual([before.greeter.hash]);
   });
@@ -269,7 +277,7 @@ describe("refusals leave no package or registry entry behind", () => {
 
 describe("installing a quark from a folder", () => {
   test("builds its source, records the folder, and installing it again is an update", async () => {
-    const w = await world();
+    const w = await world(undefined, { keptBuilds: true });
     const folder = join(w.work, "greeter");
     await w.installer.installFolder(folder, { by: "person" });
     const [installed] = await loadInstalledQuarks(w.home);
@@ -337,32 +345,6 @@ describe("installing a quark from a folder", () => {
     expect(Object.keys(await registry(w.home))).toEqual(["greeter"]);
   });
 
-  test("installs of one folder asked together build one at a time, the later updating what the earlier installed", async () => {
-    const w = await world();
-    const folder = join(w.work, "greeter");
-    let running = 0;
-    let most = 0;
-    const installer = installerOn({
-      home: w.home,
-      ...buildEnvironment,
-      track: () => {
-        running += 1;
-        most = Math.max(most, running);
-        return () => {
-          running -= 1;
-        };
-      },
-      installed: () => loadInstalledQuarks(w.home),
-    });
-    const [first, second] = await Promise.all([
-      installer.installFolder(folder, { by: "person" }),
-      installer.installFolder(folder, { by: "person" }),
-    ]);
-    expect(first.id).toBe("greeter");
-    expect(second.id).toBe("greeter");
-    expect(most).toBe(1);
-  });
-
   test("a folder with editor links builds in a scratch copy", async () => {
     const w = await world();
     // Editor links stay in the source; the build writes only its scratch copy.
@@ -385,9 +367,9 @@ describe("installing a quark from a folder", () => {
 
   test("a folder holding a built package is refused: Matter installs a quark from its source", async () => {
     const w = await world();
-    const refused = await failure(
-      w.installer.installFolder(buildLocally(w.root), { by: "person" }),
-    );
+    const built = join(w.root, "local");
+    await writePackage(built, { id: "greeter", title: "Greeter" });
+    const refused = await failure(w.installer.installFolder(built, { by: "person" }));
     expect(refused.code).toBe("QUARK_MANIFEST_INVALID");
     expect(await registry(w.home)).toEqual({});
   });

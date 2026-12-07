@@ -16,7 +16,7 @@ import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 
 /** React's `act`, and then a turn of the event loop: what the agent said
  * reaches the page's atoms, and their readers, a turn after it is said. */
-export const act = (work: () => unknown) =>
+const act = (work: () => unknown) =>
   reactAct(async () => {
     await work();
     await new Promise<void>((turn) => setImmediate(turn));
@@ -38,7 +38,7 @@ export interface AgentStore {
 const UNTAKEN = { ok: false, problem: { message: "Matter couldn't take that" } } as const;
 
 /** An agent that reports nothing and takes no request. */
-export const agentStore = (_: undefined): AgentStore => ({
+const agentStore = (_: undefined): AgentStore => ({
   get: () => ({ view: null }),
   subscribe: () => () => {},
   request: async () => UNTAKEN,

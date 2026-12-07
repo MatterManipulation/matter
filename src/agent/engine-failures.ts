@@ -17,7 +17,7 @@ type FailedHow = Pick<
  * expressions, which have no lookaround or backreference): no turn runs
  * until that tool is gone. `whose`: one of Matter's own tools, a quark's
  * through Matter, or another MCP server's that the engine itself loads. */
-export class ToolsRefused extends matterFailure<ToolsRefused>()("ENGINE_TOOLS_REFUSED", {
+class ToolsRefused extends matterFailure<ToolsRefused>()("ENGINE_TOOLS_REFUSED", {
   fields: {
     engine: Schema.String,
     tool: Schema.optionalKey(Schema.String),
@@ -40,7 +40,7 @@ export class ToolsRefused extends matterFailure<ToolsRefused>()("ENGINE_TOOLS_RE
 const MATTERS_OWN: ReadonlySet<string> = new Set(Object.values(MATTER_TOOLS));
 
 /** The refusal of `engine`'s tools, from the tool its turn named. */
-export function toolsRefused(engine: EngineId, tool: FailedHow["tool"]): ToolsRefused {
+function toolsRefused(engine: EngineId, tool: FailedHow["tool"]): ToolsRefused {
   const whose = !tool
     ? "matter"
     : !tool.ours

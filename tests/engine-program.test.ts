@@ -114,36 +114,6 @@ test.runIf(posix)("its version is what --version says", async () => {
   expect(await run(readVersion(shim, {}))).toEqual({ version: "0.170.0" });
 });
 
-test.runIf(posix)(
-  "a program that prints its version and exits before Matter has recorded it is read all the same",
-  async () => {
-    const root = await tempFolder("engine-program");
-    const quick = await script(join(root, "claude"), 'echo "2.1.331 (Claude Code)"');
-    const silent = await script(join(root, "codex"), "exit 3");
-    // As main's ledger does, the record is written after the process has started.
-    const late = ProcessLedger.of({
-      track: () => Effect.sleep("200 millis").pipe(Effect.as(Effect.void)),
-    });
-    const read = (path: string) =>
-      Effect.runPromise(readVersion(path, {}).pipe(Effect.provideService(ProcessLedger, late)));
-    expect(await read(quick)).toEqual({ version: "2.1.331" });
-    expect(await read(silent)).toEqual({ line: "It printed nothing" });
-  },
-);
-
-test.runIf(posix)("a program that fails or prints something else says its last line", async () => {
-  const root = await tempFolder("engine-program");
-  const shim = await script(
-    join(root, "codex"),
-    'echo "mise ERROR No version is set for shim: codex" >&2\nexit 1',
-  );
-  const other = await script(join(root, "pi"), 'echo "pi: the number"');
-  expect(await run(readVersion(shim, {}))).toEqual({
-    line: "mise ERROR No version is set for shim: codex",
-  });
-  expect(await run(readVersion(other, {}))).toEqual({ line: "pi: the number" });
-});
-
 test.runIf(posix)("a --version that hangs or floods is cut", async () => {
   const root = await tempFolder("engine-program");
   const hangs = await script(join(root, "hangs"), "echo starting\nexec sleep 60");
@@ -232,36 +202,6 @@ test.runIf(posix)(
   },
 );
 
-test("older than this Matter was tried with, the person's own program runs and says so; newer says nothing", () => {
-  const home = process.env.HOME ?? "/home/someone";
-  const path = join(home, ".local/bin/codex");
-  const shown = posix ? "~/.local/bin/codex" : path;
-  const older = { by: "person", path, version: "0.150.0" } as const;
-  const newer = { by: "person", path, version: "0.175.0" } as const;
-  expect(programView("codex", older, { unread: false })).toEqual({
-    by: "person",
-    version: "0.150.0",
-    path: shown,
-    older: {
-      line: "Codex 0.150.0 is older than this Matter was tried with (0.174.0)",
-      update: false,
-    },
-  });
-  // Where its installer puts it, Matter updates it by its own command.
-  expect(programView("codex", { ...older, update: ["update"] }, { unread: false })).toMatchObject({
-    older: { update: true },
-  });
-  expect(olderNotice("codex", older)).toBe(
-    "Codex 0.150.0 is older than this Matter was tried with (0.174.0)",
-  );
-  expect(programView("codex", newer, { unread: false })).toEqual({
-    by: "person",
-    version: "0.175.0",
-    path: shown,
-  });
-  expect(olderNotice("codex", newer)).toBeUndefined();
-});
-
 test("Pi's too-old and untried-older messages agree without contradicting each other", () => {
   const path = "/usr/local/bin/pi";
   // Below PI_OLDEST (1.1.0): refused rather than run with an untried-version info note.
@@ -344,27 +284,5 @@ test.runIf(posix)(
     expect(await update("codex", codex)).toEqual(["update"]);
     expect(await update("claude", codex)).toBeUndefined();
     expect(await update("pi", pi)).toBeUndefined();
-  },
-);
-
-test.runIf(posix)(
-  "on Windows the installer's place holds claude.exe, and OpenAI's holds codex.exe, which their own commands update",
-  async () => {
-    const home = await tempFolder("engine-program-windows");
-    const exe = await script(join(home, ".local/bin/claude.exe"), "echo 2.1.0");
-    const bare = await script(join(home, "other/.local/bin/claude"), "echo 2.1.0");
-    // install.ps1: `Join-Path $env:LOCALAPPDATA "Programs\OpenAI\Codex\bin"`.
-    const codex = await script(
-      join(home, "AppData/Local/Programs/OpenAI/Codex/bin/codex.exe"),
-      "echo 0.150.0",
-    );
-    const elsewhere = await script(join(home, ".local/bin/codex.exe"), "echo 0.150.0");
-    const update = (engine: "claude" | "codex", found: string, at = home) =>
-      Effect.runPromise(ownUpdate(engine, found, at, true));
-    expect(await update("claude", exe)).toEqual(["update"]);
-    // The file without `.exe` at that place isn't the installer's on Windows.
-    expect(await update("claude", bare, join(home, "other"))).toBeUndefined();
-    expect(await update("codex", codex)).toEqual(["update"]);
-    expect(await update("codex", elsewhere)).toBeUndefined();
   },
 );

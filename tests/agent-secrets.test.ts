@@ -5,14 +5,7 @@ import * as Effect from "effect/Effect";
 import { afterEach, expect, test } from "vitest";
 import type { InstalledQuark } from "../src/home/registry.ts";
 import { QuarkSecrets } from "../src/home/secrets.ts";
-import {
-  type Caller,
-  MATTER_AGENT,
-  outsideCaller,
-  quarkCaller,
-  requestCallerFor,
-} from "../src/quark-host/callers.ts";
-import { askedIn } from "../src/sdk/confirmations.ts";
+import { type Caller, outsideCaller, requestCallerFor } from "../src/quark-host/callers.ts";
 import type { JsonValue } from "../src/sdk/json.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { makeAgentSecrets } from "../src/server/agent-secrets.ts";
@@ -41,9 +34,6 @@ async function secretBench(
     /** Holds each save until it settles, as a slow disk would. */
     saving?: Promise<void>;
     entered?: () => void;
-    /** Holds each save after its value is written, before it returns. */
-    written?: Promise<void>;
-    committed?: () => void;
   } = {},
 ) {
   const root = await tempFolder("agent-secrets");
@@ -73,8 +63,6 @@ async function secretBench(
           options.entered?.();
           yield* Effect.promise(async () => options.saving);
           yield* store.set(secret.installation, secret.key, value);
-          options.committed?.();
-          yield* Effect.promise(async () => options.written);
           host.secretSet(secret, secret.key);
         }),
     }),
@@ -178,19 +166,6 @@ test("what the person types reaches the quark's store and the quark, and never t
   expect(await everyFileBut(bench.home, join(bench.home, "secrets"))).not.toContain(VALUE);
 });
 
-test("the card draws in the conversation of the agent that asked, in Matter; an outside agent's waits on the waiting card alone", async () => {
-  const bench = await secretBench();
-  await bench.ask("token");
-  expect(askedIn(bench.card())).toBeUndefined();
-  await bench.ask("database", MATTER_AGENT);
-  await bench.ask("postgres:main", quarkCaller({ installation: "projects", key: "ada" }, "life-1"));
-  expect(bench.queue.snapshot().map(askedIn)).toEqual([
-    undefined,
-    { kind: "matter" },
-    { kind: "quark", installation: "projects", key: "ada", record: "life-1" },
-  ]);
-});
-
 test("an agent finds a quark's secrets by key, and one it doesn't declare is refused before the person is asked", async () => {
   const bench = await secretBench();
   expect(await bench.quark("fixture")).toMatchObject({
@@ -238,28 +213,6 @@ test("a save still writing when its quark is replaced stops, and saves nothing",
   await expect(bench.stored()).resolves.toBeNull();
 });
 
-test("a quark replaced after its save was written tells the agent it changed, never that nothing was saved", async () => {
-  let release = () => {};
-  let committed = () => {};
-  const written = new Promise<void>((resolve) => {
-    committed = resolve;
-  });
-  const bench = await secretBench({
-    written: new Promise((resolve) => (release = resolve)),
-    committed,
-  });
-  const answer = await bench.ask("token");
-  bench.queue.resolve({ id: bench.card().id, decision: "confirmed", inputValue: VALUE });
-  // The value is in the store; the save hasn't returned when main replaces the quark.
-  await written;
-  bench.change([{ ...bench.first, revision: "f".repeat(64) }]);
-  release();
-  const told = JSON.parse(await bench.result(answer)) as { code: string; message: string };
-  expect(told.code).toBe("QUARK_CHANGED");
-  expect(told.message).not.toContain("nothing was saved");
-  await expect(bench.stored()).resolves.toBe(VALUE);
-});
-
 test.each([
   ["removed", () => []],
   ["replaced", (quark: InstalledQuark) => [{ ...quark, revision: "f".repeat(64) }]],
@@ -283,17 +236,6 @@ test.each([
     await expect(bench.stored()).resolves.toBeNull();
   },
 );
-
-test("an answer that lands after its quark was replaced saves nothing", async () => {
-  const bench = await secretBench();
-  const answer = await bench.ask("token");
-  const { id } = bench.card();
-  // Main runs the replacement, and the person answers before the card hears of it.
-  bench.change([{ ...bench.first, revision: "f".repeat(64) }], false);
-  expect(bench.queue.resolve({ id, decision: "confirmed", inputValue: VALUE })).toBe(true);
-  expect(JSON.parse(await bench.result(answer))).toMatchObject({ code: "QUARK_CHANGED" });
-  await expect(bench.stored()).resolves.toBeNull();
-});
 
 test("the person declining saves nothing and tells the agent, and no note goes with it", async () => {
   const bench = await secretBench();

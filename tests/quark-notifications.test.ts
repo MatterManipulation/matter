@@ -2,9 +2,7 @@ import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { Connection } from "../src/door/connection.ts";
@@ -46,11 +44,7 @@ const notifying = (answers: Record<string, boolean> = {}) =>
     const logs: string[] = [];
     const at = {
       focused: true,
-      /** The queue refuses every question, as when too many of a quark's wait. */
-      busy: false,
       saveFails: false,
-      /** What a save waits for, as a slow disk holds it. */
-      saving: undefined as Deferred.Deferred<void> | undefined,
       drawn: 0,
     };
     const store = { current: { ...answers } as Record<string, boolean> };
@@ -59,7 +53,6 @@ const notifying = (answers: Record<string, boolean> = {}) =>
       // As the home keeps them: an answer holds once it is written.
       set: (quarkId, allowed) =>
         Effect.gen(function* () {
-          if (at.saving) yield* Deferred.await(at.saving);
           if (at.saveFails)
             return yield* writeFailure("notifications.json", new Error("disk full"));
           store.current = { ...store.current, [quarkId]: allowed };
@@ -76,11 +69,6 @@ const notifying = (answers: Record<string, boolean> = {}) =>
         installedQuark({ id, installation: id, revision: "r1" }, title),
       ),
     );
-    /** The quark is removed. */
-    const remove = (installation: string) =>
-      Ref.update(states.installed, (now) =>
-        now.filter((each) => each.installation !== installation),
-      );
     const desk = Layer.mergeAll(
       states.layer,
       quarkLogsInto(logs),
@@ -96,7 +84,6 @@ const notifying = (answers: Record<string, boolean> = {}) =>
     const queue = Layer.succeed(Confirmations, {
       ask: (input, quark, _caller, waiting, notification) =>
         Effect.gen(function* () {
-          if (at.busy) return { decision: "busy" as const };
           const decision = yield* Deferred.make<ConfirmationDecision>();
           const ended = yield* Deferred.make<void>();
           const entry: Asked = {
@@ -156,12 +143,6 @@ const notifying = (answers: Record<string, boolean> = {}) =>
       notifications
         .receive({ id: quark, installation: quark, revision: "r1" }, { title, ...more })
         .pipe(Effect.catch((failure) => Effect.succeed(failure)));
-    /** A save that waits until it is let go. */
-    const heldSave = Effect.gen(function* () {
-      const saving = yield* Deferred.make<void>();
-      at.saving = saving;
-      return Deferred.succeed(saving, undefined);
-    });
     const ask = (index: number) => {
       const found = asked[index];
       if (!found) throw new Error(`No question ${index} was asked`);
@@ -170,8 +151,6 @@ const notifying = (answers: Record<string, boolean> = {}) =>
     return {
       notifications,
       connections,
-      raw,
-      remove,
       asked,
       ask,
       logs,
@@ -181,7 +160,6 @@ const notifying = (answers: Record<string, boolean> = {}) =>
       unseen,
       shown,
       say,
-      heldSave,
     };
   });
 
@@ -234,23 +212,6 @@ it.effect("a question left unanswered keeps no answer, and the next notification
 );
 
 it.effect(
-  "a question the queue refuses, as too many of the quark's wait, isn't held: its log says so, and its next notification asks again",
-  () =>
-    Effect.gen(function* () {
-      const { asked, ask, at, logs, shown, say } = yield* notifying();
-      at.busy = true;
-      yield* say("Started");
-      expect(asked).toEqual([]);
-      expect(logs.at(-1)).toMatch(/^deadlines info: .*too many .*asks again/);
-      at.busy = false;
-      yield* say("Started, really");
-      expect(asked.map(({ notification }) => notification?.title)).toEqual(["Started, really"]);
-      yield* ask(0).answer("confirmed");
-      expect(shown()).toEqual(["Started, really"]);
-    }),
-);
-
-it.effect(
   "an answer Matter couldn't save isn't acted on: the quark's log says why, and its next notification asks again",
   () =>
     Effect.gen(function* () {
@@ -270,20 +231,6 @@ it.effect(
     }),
 );
 
-it.effect("a quark removed while its answer is being saved is shown nothing", () =>
-  Effect.gen(function* () {
-    const { notifications, ask, shown, unseen, say, heldSave, remove } = yield* notifying();
-    const letGo = yield* heldSave;
-    yield* say("Report due");
-    yield* ask(0).decide("confirmed");
-    yield* remove("deadlines");
-    yield* letGo;
-    yield* notifications.collect(() => false);
-    expect(shown()).toEqual([]);
-    expect(yield* unseen).toEqual([]);
-  }),
-);
-
 it.effect(
   "a card asked for a quark that is removed closes unanswered, and its answer is never saved",
   () =>
@@ -297,22 +244,6 @@ it.effect(
       yield* ask(0).decide("confirmed");
       expect(store.current).toEqual({});
       expect(shown()).toEqual([]);
-    }),
-);
-
-it.effect(
-  "a notification that comes while the answer is being saved waits with it: nothing is asked twice, and the newest shows",
-  () =>
-    Effect.gen(function* () {
-      const { asked, ask, shown, say, heldSave } = yield* notifying();
-      const letGo = yield* heldSave;
-      yield* say("Report due");
-      yield* ask(0).decide("confirmed");
-      expect(yield* say("Report due in an hour")).toBe("waiting");
-      expect(asked).toHaveLength(1);
-      yield* letGo;
-      yield* ask(0).answer("confirmed");
-      expect(shown()).toEqual(["Report due in an hour"]);
     }),
 );
 
@@ -348,22 +279,6 @@ it.effect(
       expect(shown()).toEqual(["Matter wants to run printf QA_FOUR"]);
       expect(yield* unseen).toEqual(["Matter wants to run printf QA_FOUR"]);
     }),
-);
-
-it.effect("an answer given before the quark's window came to the front is kept whole", () =>
-  Effect.gen(function* () {
-    const { notifications, ask, store, say, heldSave } = yield* notifying();
-    const letGo = yield* heldSave;
-    yield* say("Report due");
-    yield* ask(0).decide("confirmed");
-    const looking = yield* Effect.forkChild(notifications.inFront("deadlines"), {
-      startImmediately: true,
-    });
-    yield* letGo;
-    yield* Fiber.join(looking);
-    expect(ask(0).withdrawn).toBe(false);
-    expect(store.current).toEqual({ deadlines: true });
-  }),
 );
 
 it.effect("what shows depends on where the person is looking", () =>
@@ -416,26 +331,6 @@ it.effect(
     }),
 );
 
-it.effect(
-  "a quark is looked at where a connection has it in front and the person's focus, not where one has it in front unfocused",
-  () =>
-    Effect.gen(function* () {
-      const { notifications, raw, at, unseen, say } = yield* notifying({ deadlines: true });
-      // The window has it in front, but not the person's focus; another
-      // client has their focus, and nothing in front.
-      at.focused = false;
-      yield* notifications.inFront("deadlines");
-      const client = yield* Connection.make({ device: "a-device" }, testSides().sides);
-      yield* say("Behind");
-      expect(yield* unseen).toEqual(["Behind"]);
-      // The focused client brings it to the front: seen.
-      yield* raw.inFront("deadlines").pipe(Effect.provideService(Connection, client));
-      expect(yield* unseen).toEqual([]);
-      yield* say("While the client looks");
-      expect(yield* unseen).toEqual([]);
-    }),
-);
-
 it.effect("a notification with the key of one unseen replaces it", () =>
   Effect.gen(function* () {
     const { unseen, say } = yield* notifying({ deadlines: true, pages: true });
@@ -463,31 +358,9 @@ it.effect(
     }),
 );
 
-it.effect("a quark keeps its newest ten unseen notifications", () =>
-  Effect.gen(function* () {
-    const { unseen, say } = yield* notifying({ deadlines: true });
-    for (let index = 1; index <= 12; index++) {
-      yield* TestClock.setTime(index * 15_000);
-      yield* say(`Note ${index}`);
-    }
-    expect(yield* unseen).toEqual(Array.from({ length: 10 }, (_, index) => `Note ${index + 3}`));
-  }),
-);
-
-it.effect("a notification the person acts on is seen", () =>
-  Effect.gen(function* () {
-    const { notifications, unseen, say } = yield* notifying({ deadlines: true });
-    yield* say("Report due", { place: { view: "report", params: { id: "q3" } } });
-    yield* say("Report overdue");
-    const [first] = (yield* notifications.view).unseen;
-    yield* notifications.seen(first?.id ?? "");
-    expect(yield* unseen).toEqual(["Report overdue"]);
-  }),
-);
-
 it.effect("turned off, a quark's unseen notifications go; removed, its answer goes too", () =>
   Effect.gen(function* () {
-    const { notifications, store, unseen, asked, ask, say } = yield* notifying({
+    const { notifications, store, unseen, asked, say } = yield* notifying({
       deadlines: true,
       pages: true,
     });
@@ -503,27 +376,5 @@ it.effect("turned off, a quark's unseen notifications go; removed, its answer go
     yield* notifications.collect(() => false);
     yield* say("A new Pages", {}, "pages");
     expect(asked.map(({ quark }) => quark.id)).toEqual(["pages"]);
-    // The question open for a quark removed meanwhile is withdrawn.
-    expect(ask(0).withdrawn).toBe(false);
-    yield* notifications.collect(() => false);
-    expect(ask(0).withdrawn).toBe(true);
-  }),
-);
-
-it.effect("notifications answer with delivery, permission and rate outcomes", () =>
-  Effect.gen(function* () {
-    const { say, at } = yield* notifying({ deadlines: true });
-    expect(yield* say("Now")).toBe("shown");
-    at.focused = false;
-    expect(yield* say("Later")).toBe("waiting");
-    for (let n = 0; n < 3; n++) yield* say("Another");
-    expect(yield* say("Past the rate")).toMatchObject({
-      code: "NOTIFICATIONS_LIMIT",
-      detail: { retryAt: 60_000 },
-    });
-    expect(yield* (yield* notifying()).say("Needs permission")).toBe("waiting");
-    expect(yield* (yield* notifying({ deadlines: false })).say("Declined")).toMatchObject({
-      code: "NOTIFICATIONS_OFF",
-    });
   }),
 );

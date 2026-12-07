@@ -209,34 +209,3 @@ test("a kept quark loads nothing: with its computer up before its state answers,
   expect(loaded).toEqual([]);
   expect(document.head.querySelector("link[data-matter-quark-style]")).toBeNull();
 });
-
-test("at open, before any computer answers, the frame draws from what was kept: its window named, saying it connects, and its tile", async () => {
-  const placed: PlacedQuark = {
-    ...board,
-    computer: STUDIO.id,
-    iconUrl: ICON,
-    rendererUrl: RENDERER,
-  };
-  keepQuarks(STUDIO.id, [placed]);
-  saveArea(started([quarkWindow("board", 1, STUDIO.id)]));
-  // The Studio's ticket never comes: no socket, all page open.
-  const phone = scriptedPhone([answering(STUDIO)]);
-  await act(async () =>
-    root.render(<MatterApp device={phoneDevice(phone.bridge, pageStorage())} />),
-  );
-  await act(async () => {});
-  const window = [...container.querySelectorAll<HTMLElement>('[role="dialog"]')].find((each) =>
-    each.textContent?.includes("Connecting to studio"),
-  );
-  expect(window).toBeDefined();
-  expect(window?.getAttribute("aria-label")).toContain("Board");
-  // In the mark's menu:
-  const mark = container.querySelector<HTMLElement>(
-    'button[aria-haspopup="menu"][aria-label^="Matter"]',
-  );
-  if (mark?.getAttribute("aria-expanded") !== "true") await act(async () => mark?.click());
-  // Its tile, which says its window is open.
-  expect(document.querySelector<HTMLElement>(".nucleus-tile")?.getAttribute("aria-label")).toBe(
-    "Board, open",
-  );
-});

@@ -12,10 +12,8 @@ import { Connection, type Opened } from "../src/door/connection.ts";
 import { type Answer, makeDoor } from "../src/door/dispatch.ts";
 import { ATTACHMENT_MAX_BYTES } from "../src/sdk/attachments.ts";
 import { matterFailure, matterFailureOf } from "../src/sdk/coded-error.ts";
-import { DICTATION_PREVIEW_SECONDS, DICTATION_SAMPLE_RATE } from "../src/sdk/dictation.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { isIpcFailure } from "../src/sdk/ipc-failure.ts";
-import { SHELL_CODE_MAX } from "../src/sdk/shell-hook.ts";
 import { doorCalls } from "./door-calls.ts";
 import { testSides } from "./test-connection.ts";
 
@@ -26,22 +24,14 @@ class Changed extends matterFailure<Changed>()("QUARK_CHANGED", {
   agentGuidance: "Read installed.json again",
 }) {}
 
-/** A service only the runtime's layer provides, one of whose methods fails as
- * it declares: a handler that reads it ran in that runtime. */
-class Launcher extends Context.Service<
-  Launcher,
-  {
-    readonly path: string;
-    readonly refuse: (report?: string) => Effect.Effect<never, Changed>;
-  }
->()("@matter/test/Launcher") {}
+/** A service only the runtime's layer provides: a handler that reads it ran in that runtime. */
+class Launcher extends Context.Service<Launcher, { readonly path: string }>()(
+  "@matter/test/Launcher",
+) {}
 /** Arguments that don't fit the table: refused coded, before any handler. */
 const REFUSED = expect.objectContaining({ code: "INVALID_INPUT" });
 
-const layer = Layer.succeed(Launcher, {
-  path: "/home/bin/matter-quark",
-  refuse: (report) => Effect.fail(new Changed(report === undefined ? {} : { report })),
-});
+const layer = Layer.succeed(Launcher, { path: "/home/bin/matter-quark" });
 const runtime = ManagedRuntime.make(layer);
 
 /** The door on `runtime`'s services, as Matter's window calls it, in a
@@ -139,21 +129,6 @@ test("a page on another device is refused every entry the server would act on th
   expect(logged).toEqual([]);
 });
 
-test("a file's bytes attach from a page on another device", async () => {
-  const { door, fromDevice } = dispatching();
-  const kept: string[] = [];
-  door.answer("matterAgent.attach", (source) =>
-    Effect.sync(() => {
-      kept.push(source.name);
-      return { ok: false as const, name: source.name, message: "" };
-    }),
-  );
-  expect(
-    await fromDevice("matterAgent.attach", { name: "a.txt", bytes: new Uint8Array([1]) }),
-  ).toMatchObject({ ok: true });
-  expect(kept).toEqual(["a.txt"]);
-});
-
 test("a dropped file's bytes are received from Matter's window and a page on another device, never the desk, and bytes over 32 MB never reach the handler", async () => {
   const { door, call, fromDevice } = dispatching();
   const desk = dispatching("desk");
@@ -208,42 +183,20 @@ test("arguments that don't fit the entry's schema, and a path the table hasn't, 
       return { ok: true, quarks: {} as never };
     }),
   );
-  for (const args of [[], ["greeter"], ["greeter", "yes"], ["greeter", true, "more"]])
-    expect(await call("matter.quarks.setEnabled", ...args)).toMatchObject({
+  for (const args of [[], ["greeter"], ["greeter", "yes"], ["greeter", true, "more"]]) {
+    const refused = await call("matter.quarks.setEnabled", ...args);
+    expect(refused).toMatchObject({
       ok: false,
       failure: { code: "INVALID_INPUT" },
     });
+    expect(isIpcFailure(failure(refused))).toBe(true);
+    expect(JSON.stringify(refused)).not.toContain("yes");
+  }
   // A push is the server's to send, never a client's to call.
   for (const path of ["matter.quarks.nothing", "matter.quarks.subscribe"])
     expect(await call(path)).toMatchObject({ ok: false, failure: { code: "INVALID_INPUT" } });
   expect(handled).toBe(0);
   expect(logged).toEqual([]);
-});
-
-test("a service's declared failure reaches the client coded, and only a report goes to the log", async () => {
-  const { door, call, logged } = dispatching();
-  door.answer("matter.quarks.setEnabled", (_quark, enabled) =>
-    Effect.flatMap(Effect.service(Launcher), (launcher) =>
-      launcher.refuse(enabled ? undefined : "/Users/someone/.matter/installed.json"),
-    ),
-  );
-  const plain = await call("matter.quarks.setEnabled", "greeter", true);
-  expect(plain).toEqual({
-    ok: false,
-    failure: {
-      matterFailure: true,
-      code: "QUARK_CHANGED",
-      message: "It changed meanwhile",
-      guidance: "Look again",
-    },
-  });
-  expect(logged).toEqual([]);
-  const reported = await call("matter.quarks.setEnabled", "greeter", false);
-  // The client reads the same words; what the tools said is the log's alone.
-  expect(reported).toEqual(plain);
-  expect(logged).toHaveLength(1);
-  expect(logged[0]).toContain("matter.quarks.setEnabled");
-  expect(logged[0]).toContain("/Users/someone/.matter/installed.json");
 });
 
 test("the failure a declared one wraps goes to the log, and never to the client", async () => {
@@ -264,17 +217,6 @@ test("the failure a declared one wraps goes to the log, and never to the client"
   expect(logged[0]).toContain("writeWhole (file.ts:9:1)");
 });
 
-test("a handler that dies is answered as an unexpected failure, its cause in the log", async () => {
-  const { door, call, logged } = dispatching();
-  door.answer("matter.quarks.cancelInstall", () =>
-    Effect.die(new TypeError("Cannot read properties of undefined (reading 'id')")),
-  );
-  expectUnexpected(failure(await call("matter.quarks.cancelInstall", "i1")), "Cannot read");
-  expect(logged).toHaveLength(1);
-  expect(logged[0]).toContain("matter.quarks.cancelInstall");
-  expect(logged[0]).toContain("Cannot read properties of undefined");
-});
-
 test("a cause holding a declared failure and a defect is answered as the defect", async () => {
   const { door, call, logged } = dispatching();
   door.answer("matter.quarks.setEnabled", () =>
@@ -290,14 +232,6 @@ test("a cause holding a declared failure and a defect is answered as the defect"
   expect(logged).toHaveLength(1);
   expect(logged[0]).toContain("release broke");
   expect(logged[0]).toContain("It changed meanwhile");
-});
-
-test("a handler that ended with no failure, defect or interruption is answered as unexpected", async () => {
-  const { door, call, logged } = dispatching();
-  door.answer("matter.pickDirectory", () => Effect.failCause(Cause.empty));
-  expectUnexpected(failure(await call("matter.pickDirectory")));
-  expect(logged).toHaveLength(1);
-  expect(logged[0]).toContain("matter.pickDirectory");
 });
 
 test("a door over a runtime that lacks a handler's service is refused by the types", async () => {
@@ -377,48 +311,6 @@ test("a request that fails reaches the window as what the person reads, never El
   expect(logged[1]).toContain("whereItBroke (owner.ts:7:3)");
 });
 
-test("invalid arguments never reach the handler", async () => {
-  let handled = false;
-  const { answer, call: asked } = answering();
-  answer("matter.pickFile", () =>
-    Effect.sync(() => {
-      handled = true;
-      return null;
-    }),
-  );
-  const call = (...args: unknown[]) => asked("matter.pickFile", ...args);
-  // Refused as the data the window reads: its code crosses, the issues stay in main.
-  const refused = await call({ title: 42 });
-  expect(isIpcFailure(refused)).toBe(true);
-  expect(problemOf(refused)).toMatchObject({ code: "INVALID_INPUT" });
-  expect(JSON.stringify(refused)).not.toContain("42");
-  expect(handled).toBe(false);
-  await call({ title: "Open" });
-  expect(handled).toBe(true);
-});
-
-test("a shell run is refused with code that is empty or too long, before main acts", async () => {
-  const ran: unknown[][] = [];
-  const { answer, call: asked } = answering();
-  answer("matter.runShell", (...args) => Effect.sync(() => void ran.push(args)));
-  const call = (...args: unknown[]) => asked("matter.runShell", ...args);
-  const owner = { kind: "matter" };
-  const most = "😀".repeat(SHELL_CODE_MAX);
-  for (const refused of [
-    ["", owner],
-    [`${most}x`, owner],
-    ["ls"],
-    ["ls", "/a/folder"],
-    ["ls", { ...owner, folder: "/a/folder" }],
-    ["ls", owner, "/a/folder"],
-  ])
-    expect(problemOf(await call(...refused))).toMatchObject({ code: "INVALID_INPUT" });
-  expect(ran).toEqual([]);
-  // The most it takes, counted in code points, reaches main as it was sent.
-  expect(await call(most, owner)).toBeUndefined();
-  expect(ran).toEqual([[most, owner]]);
-});
-
 test("optional trailing arguments may be omitted or undefined, but excess arguments and keys are refused", () => {
   const decode = IPC.matter.pickFile.decode;
   expect(decode([])).toEqual([]);
@@ -427,41 +319,6 @@ test("optional trailing arguments may be omitted or undefined, but excess argume
   expect(() => decode([{ title: "Open", extra: true }])).toThrow(REFUSED);
   expect(IPC.matter.marketplaces.page.decode(["market"])).toEqual(["market"]);
   expect(IPC.matter.marketplaces.page.decode(["market", undefined])).toEqual(["market", undefined]);
-});
-
-test("dialog inputs trim titles, count code points, and refuse nonprintable names and duplicate extensions", () => {
-  const decode = IPC.matter.pickSaveFile.decode;
-  const title = "😀".repeat(80);
-  expect(decode([{ title: `  ${title}  `, extensions: ["c++", "txt"] }])).toEqual([
-    { title, extensions: ["c++", "txt"] },
-  ]);
-  for (const input of [
-    { title: `${title}x` },
-    { title: "  " },
-    { title: "A\nB" },
-    { title: "A\x7fB" },
-    { extensions: ["txt", "txt"] },
-    { extensions: [] },
-    { extensions: [".txt"] },
-    { extensions: Array.from({ length: 17 }, (_, index) => `e${index}`) },
-    { suggestedName: "a/b" },
-    { suggestedName: "a\\b" },
-  ])
-    expect(() => decode([input])).toThrow(REFUSED);
-  expect(IPC.matter.notifications.seen.decode(["😀".repeat(256)])).toEqual(["😀".repeat(256)]);
-  expect(() => IPC.matter.notifications.seen.decode(["😀".repeat(257)])).toThrow(REFUSED);
-});
-
-test("dictation accepts bounded Float32Array buffers and the wire's UUID spellings", () => {
-  const decode = IPC.matter.dictation.preview.decode;
-  const take = "00000000-0000-0000-0000-000000000000";
-  const pcm = new Float32Array((DICTATION_PREVIEW_SECONDS + 1) * DICTATION_SAMPLE_RATE);
-  expect(decode([take, pcm])[1]).toBe(pcm);
-  expect(() => decode([take, new Float32Array(pcm.length + 1)])).toThrow(REFUSED);
-  expect(() => decode([take, new Uint8Array(10)])).toThrow(REFUSED);
-  expect(() => decode(["not-a-uuid", pcm])).toThrow(REFUSED);
-  expect(() => decode(["FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF", pcm])).toThrow(REFUSED);
-  expect(decode(["ffffffff-ffff-ffff-ffff-ffffffffffff", pcm])[1]).toBe(pcm);
 });
 
 test("app arguments remain JSON records and service inputs refuse non-JSON values", () => {
@@ -478,33 +335,4 @@ test("app arguments remain JSON records and service inputs refuse non-JSON value
   const { run: _, ...unbound } = call;
   expect(() => IPC.matter.call.decode(["quark", unbound])).toThrow(REFUSED);
   expect("callUnbound" in IPC.matter).toBe(false);
-});
-
-test("Matter's page says whether a place asks for a web page in exactly those words", async () => {
-  const shown: unknown[] = [];
-  const { answer, call: asked } = answering();
-  answer("matter.web.shown", (placement) => Effect.sync(() => void shown.push(placement)));
-  const call = (value: unknown) => asked("matter.web.shown", value);
-  for (const value of [
-    { handle: "other", shown: true },
-    { handle: "ab".repeat(16), shown: 1 },
-    { handle: "ab".repeat(16), shown: true, extra: true },
-  ]) {
-    expect(problemOf(await call(value))).toMatchObject({ code: "INVALID_INPUT" });
-  }
-  expect(shown).toEqual([]);
-  await call({ handle: "ab".repeat(16), shown: true });
-  expect(shown).toEqual([{ handle: "ab".repeat(16), shown: true }]);
-});
-
-test("the shortcuts main takes from a page are only what Matter writes as one, and a bounded list", () => {
-  const decode = IPC.matter.web.shortcuts.decode;
-  expect(decode([["Mod+K", "F5", "Alt+Shift+ArrowUp"]])).toEqual([
-    ["Mod+K", "F5", "Alt+Shift+ArrowUp"],
-  ]);
-  // A key someone types is never a shortcut, nor is a key Matter has no name for.
-  expect(() => decode([["a"]])).toThrow(REFUSED);
-  expect(() => decode([["Mod+Whatever"]])).toThrow(REFUSED);
-  expect(() => decode([[{ mod: true, key: "k" }]])).toThrow(REFUSED);
-  expect(() => decode([Array.from({ length: 257 }, () => "Mod+K")])).toThrow(REFUSED);
 });

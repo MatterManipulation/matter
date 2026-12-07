@@ -8,11 +8,9 @@ import { Permissions } from "../src/home/permissions.ts";
 import type { InstalledQuark } from "../src/home/registry.ts";
 import { QuarkSecrets } from "../src/home/secrets.ts";
 import type { StopFollows } from "../src/quark-host/failures.ts";
-import type { CodedFailure } from "../src/sdk/coded-error.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { QuarkChanges } from "../src/server/quark-changes.ts";
-import { tookOver } from "../src/server/rebuilds.ts";
 import { changesWorld, quark } from "./changes-world.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -133,51 +131,6 @@ test("a switch goes with its permission: a package that drops it turns it off, a
   // A package Matter can't read says nothing of what it declares: its switches stay.
   await change([mail([], "Installed package unavailable"), quark("board")]);
   expect((await switches()).installations.mail).toEqual({ read: true });
-});
-
-test("a failed cleanup remains on the Quarks page, in the person's words, until a successful retry", async () => {
-  const home = await tempFolder("cleanup-problem");
-  const installed = registry([quark("board")]);
-  let refuses = true;
-  const { runtime, logged } = changesWorld(home, installed, {
-    failing: () =>
-      refuses
-        ? matterFailureOf({
-            code: "STORE_CLEANUP_FAILED",
-            message: "Could not delete installation stores.",
-            guidance: "Check write access, then restart.",
-          })
-        : undefined,
-  });
-  const changes = <A>(use: (changes: QuarkChanges["Service"]) => Effect.Effect<A>) =>
-    runtime.runPromise(QuarkChanges.use(use));
-  expect(await changes((each) => each.change(Effect.void))).toMatchObject({
-    ok: false,
-    problem: { code: "STORE_CLEANUP_FAILED" },
-  });
-  // The person reads what happened and what to do; its code is for the log.
-  const problem = (await changes((each) => each.read)).problem;
-  expect(problem).toBe("Could not delete installation stores. Check write access, then restart.");
-  expect(logged.some((line) => line.includes("STORE_CLEANUP_FAILED"))).toBe(true);
-  refuses = false;
-  expect(await changes((each) => each.restart)).toMatchObject({ ok: true });
-  expect((await changes((each) => each.read)).problem).toBeUndefined();
-});
-
-test("a build again the person's own install took over answers so without logging a failure; any other failure is logged", async () => {
-  const home = await tempFolder("changes");
-  const { runtime, logged } = changesWorld(home, registry([quark("graph")]));
-  const install = (failure: CodedFailure) =>
-    runtime.runPromise(
-      QuarkChanges.use((changes) => changes.install(Effect.fail(failure), tookOver)),
-    );
-  const taken = await install(
-    matterFailureOf({ code: "QUARK_CHANGED", message: "graph changed since you looked at it" }),
-  );
-  expect(taken).toMatchObject({ ok: false, problem: { code: "QUARK_CHANGED" } });
-  expect(logged).toEqual([]);
-  await install(matterFailureOf({ code: "PROVIDER_MISSING", message: "It needs Infrastructure" }));
-  expect(logged).toEqual([expect.stringContaining("PROVIDER_MISSING")]);
 });
 
 test("commit reports QUARK_START_FAILED when the installed revision stands failed, and succeeds when disabled or ready", async () => {

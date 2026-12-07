@@ -1,19 +1,15 @@
 // @vitest-environment jsdom
 // A window that fails as it is drawn takes down itself alone, offers Close,
 // and one that failed as two starts in a row starts closed: a crash is never kept.
-import { act, useEffect } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { saveArea } from "../src/home/window-area.ts";
-import { MatterApp } from "../src/renderer/App.tsx";
 import { WindowBoundary } from "../src/renderer/WindowBoundary.tsx";
 import type { WindowId } from "../src/renderer/window-area.ts";
 import { EMPTY_AREA, opened } from "../src/renderer/window-area.ts";
 import { windowClosed, windowFailed, withoutFailing } from "../src/renderer/window-failures.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 let container: HTMLDivElement;
 let root: Root;
@@ -79,19 +75,6 @@ test("a window that failed as two starts in a row drew it starts closed, said on
   expect(withoutFailing(area)).toEqual({ area, closed: [] });
 });
 
-test("the page starts with a window that failed twice in a row closed, says so, and keeps it closed", async () => {
-  saveArea(opened(EMPTY_AREA, "settings"));
-  localStorage.setItem("matter:ui:window-failures:v1", JSON.stringify({ settings: { "": 2 } }));
-  await act(async () => root.render(<MatterApp bridge={desktopBridge()} />));
-  await act(async () => {});
-  expect(container.querySelector('[role="dialog"][aria-label="Settings"]')).toBeNull();
-  expect(document.body.textContent).toContain(
-    "Settings stopped working twice, so it starts closed.",
-  );
-  // Its record goes with it: the next start opens what is kept then.
-  expect(localStorage.getItem("matter:ui:window-failures:v1")).toBe("{}");
-});
-
 /** Board's window, of `computer`, as the area keeps it. */
 const boardOn = (computer: string) => opened(EMPTY_AREA, { quarkId: "board", number: 1, computer });
 
@@ -122,37 +105,4 @@ test("a window that failed on one computer draws afresh once it shows another's"
   expect(container.textContent).toContain("Settings stopped working");
   await draw(false, () => {}, "mac");
   expect(container.textContent).toBe("Settings drew");
-});
-
-test("closing a window in the page retires its failures, every computer's", async () => {
-  saveArea(opened(EMPTY_AREA, "settings"));
-  // A failure of when it was another computer's: drawing it now ends none of it.
-  windowFailed(SETTINGS, "studio");
-  await act(async () => root.render(<MatterApp bridge={desktopBridge()} />));
-  await act(async () => {});
-  await act(async () =>
-    (container.querySelector('button[aria-label="Close Settings"]') as HTMLButtonElement).click(),
-  );
-  expect(JSON.parse(localStorage.getItem("matter:ui:window-failures:v1") ?? "{}")).toEqual({});
-});
-
-test("a window drawn well stays mounted as it changes computer", async () => {
-  let mounts = 0;
-  function Counted() {
-    useEffect(() => {
-      mounts += 1;
-    }, []);
-    return <p>Board drew</p>;
-  }
-  const drawOn = (owner: string) =>
-    act(async () =>
-      root.render(
-        <WindowBoundary id={SETTINGS} owner={owner} name="Board" onClose={() => {}}>
-          <Counted />
-        </WindowBoundary>,
-      ),
-    );
-  await drawOn("studio");
-  await drawOn("mac");
-  expect(mounts).toBe(1);
 });

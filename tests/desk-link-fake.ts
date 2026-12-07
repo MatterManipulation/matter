@@ -15,36 +15,6 @@ import { DictationShell, type DictationSystem } from "../src/shell/dictation-she
 import { MainWindow } from "../src/shell/main-window.ts";
 import { untrusted } from "../src/updates/manifest.ts";
 
-/** The shell's link to the server as a test stands in for it: what the
- * shell tells is kept in `told`, by its path and arguments, as it is told;
- * a page's ticket is `ticket-<n>`. */
-export function fakeLink() {
-  const told: unknown[][] = [];
-  let tickets = 0;
-  const kept =
-    (path: string) =>
-    (...args: unknown[]) =>
-      Effect.sync(() => void told.push([path, ...args]));
-  const raise = {
-    notification: kept("notification"),
-    presence: kept("presence"),
-    dictation: kept("dictation"),
-    web: kept("web"),
-    windowState: kept("windowState"),
-    zoom: kept("zoom"),
-    dev: kept("dev"),
-    ticket: () => Effect.sync(() => `ticket-${++tickets}`),
-  } as unknown as DeskRaise<MatterFailure>;
-  return {
-    told,
-    layer: Layer.succeed(DeskLink, {
-      raise,
-      tell: (effect) => void Effect.runFork(effect),
-      serve: () => Effect.void,
-    }),
-  };
-}
-
 /** A look a window can be painted in. */
 export const LOOK: WindowLook = {
   palette: {

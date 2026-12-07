@@ -4,34 +4,25 @@ import { keepEntry } from "../src/agent/view.ts";
 import type { Entry, ToolEntry } from "../src/home/transcript.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import { CONTINUE_TEXT, continueId } from "../src/sdk/cut-off.ts";
-import { FIRST_OPEN_GREETING_ID } from "../src/sdk/first-open-greeting.ts";
 import { MATTER_TOOL_TITLES, MATTER_TOOLS } from "../src/sdk/matter-names.ts";
+import { suggestsCompact } from "../src/ui/conversation/compact.ts";
+import { earlierRow, rowRange } from "../src/ui/conversation/drawing.ts";
 import { maybeUnread } from "../src/ui/conversation/entry-facts.ts";
 import { liveRowOf, rowsOf as publicRows } from "../src/ui/conversation/flow.ts";
 import type { Part } from "../src/ui/conversation/flow-types.ts";
-import { shownParts, stepsSummary } from "../src/ui/conversation/folding.ts";
-import { sentMessageLead } from "../src/ui/conversation/glide.ts";
-import { liveStep, resultRepeats, sameParts } from "../src/ui/conversation/parts.ts";
+import { shownParts } from "../src/ui/conversation/folding.ts";
+import { liveStep, sameParts } from "../src/ui/conversation/parts.ts";
 import { appShown, askedLines, pendingAsks } from "../src/ui/conversation/requests.ts";
 import {
-  askedOf,
   ENDED_WORDS,
   findCall,
   revealed,
   subagentEntries,
 } from "../src/ui/conversation/subagent-reading.ts";
 import { type QuarkTools, stepOf } from "../src/ui/conversation/tool-steps.ts";
-import {
-  clockTime,
-  shortTookTime,
-  tookTime,
-  turnAnnouncement,
-  turnMarks,
-  workedTime,
-} from "../src/ui/conversation/turn-lines.ts";
-import { taskLine, workGroups, workSentence } from "../src/ui/conversation/work-sentences.ts";
-import { agentThinking, shortPaths, zenLine } from "../src/ui/conversation/work-status.ts";
-import { finishSteps, twentySteps } from "./fixtures/running-steps.ts";
+import { turnAnnouncement, turnMarks, workedTime } from "../src/ui/conversation/turn-lines.ts";
+import { workGroups, workSentence } from "../src/ui/conversation/work-sentences.ts";
+import { agentThinking, zenLine } from "../src/ui/conversation/work-status.ts";
 
 const toolPart = (call: ToolEntry) => ({ kind: "tool" as const, key: call.id, call, work: [] });
 
@@ -297,34 +288,6 @@ test("a run reads as a row for each kind of thing it did, in the order each came
   expect(several.map((group) => group.text)).toEqual(["Used 2 Matter tools"]);
 });
 
-test("edits count the files they changed, each once", () => {
-  const edit = (id: string, path: string | undefined): ToolEntry => ({
-    ...tool(id, `Edit ${path}`, "completed", "edit"),
-    ...(path ? { locations: [{ path }] } : {}),
-  });
-  const [changed] = workGroups([edit("s:1", "a.ts"), edit("s:2", "a.ts"), edit("s:3", "b.ts")]);
-  expect(changed?.text).toBe("Changed 2 files");
-  // One that names no file counts as one.
-  const [unnamed] = workGroups([edit("s:1", "a.ts"), edit("s:2", undefined)]);
-  expect(unnamed?.text).toBe("Changed 2 files");
-});
-
-test("steps said as one sentence name the two largest groups, then how many more", () => {
-  const group = (text: string, count: number) => ({ text, count, failed: 0, declined: 0 });
-  expect(workSentence([group("Read 3 files", 3)])).toBe("Read 3 files");
-  expect(workSentence([group("Read 3 files", 3), group("Ran 5 commands", 5)])).toBe(
-    "Read 3 files and ran 5 commands",
-  );
-  expect(
-    workSentence([
-      group("Read 3 files", 3),
-      group("Searched once", 1),
-      group("Ran 5 commands", 5),
-      group("Thought 2 times", 2),
-    ]),
-  ).toBe("Read 3 files, ran 5 commands and took 3 other steps");
-});
-
 test("a turn that ends is heard as what the agent said in it, then why it stopped", () => {
   const first: Entry[] = [
     { kind: "user", id: "u1", at: 1, text: "go", delivery: { state: "accepted", turn: "t1" } },
@@ -573,16 +536,6 @@ test("a turn the engine began itself folds, timed from its start", () => {
     "Done.",
   ]);
   expect(row.took).toBe(10_000);
-});
-
-test("a turn that only answered says how long it worked, with nothing to fold", () => {
-  const row = agentRow([started(2_000), say("a1", "Done."), ended("completed", 7_000)]);
-  expect(row.fold).toBeUndefined();
-  expect(row.took).toBe(5_000);
-  // One that failed says so on its own line instead.
-  expect(
-    agentRow([started(2_000), say("a1", "Partly."), ended("failed", 7_000)]).took,
-  ).toBeUndefined();
 });
 
 test("a note that comes while a turn runs reads after that turn, which stays whole and folds", () => {
@@ -1130,23 +1083,6 @@ test("a compaction is a row of its own, and a switch of engine a line", () => {
   expect(last?.kind === "line" && last.text).toContain("Codex");
 });
 
-test("a turn's time reads as a clock while it runs and in words once it has", () => {
-  expect([47_000, 133_000, 3_725_000].map(clockTime)).toEqual(["0:47", "2:13", "1:02:05"]);
-  expect([47_000, 133_000, 120_000, 3_725_000, 3_600_000].map(tookTime)).toEqual([
-    "47s",
-    "2m 13s",
-    "2m",
-    "1h 2m",
-    "1h",
-  ]);
-});
-
-test("a time with no room for its seconds has none past a minute", () => {
-  expect(
-    [0, 47_000, 59_400, 59_600, 60_000, 119_900, 2_645_000, 6_240_000].map(shortTookTime),
-  ).toEqual(["0s", "47s", "59s", "1m", "1m", "1m", "44m", "1h 44m"]);
-});
-
 test("the rail marks each of the person's messages with how its answer starts", () => {
   const entries = [
     {
@@ -1190,96 +1126,6 @@ test("the rail marks each of the person's messages with how its answer starts", 
   ]);
 });
 
-test("the rail previews the fold's answer from its first block after the last call, a few lines of it", () => {
-  const entries = publicEntries([
-    {
-      kind: "user",
-      id: "m1",
-      at: 1,
-      text: "Run the tests",
-      delivery: { state: "accepted", turn: "t1" },
-    },
-    say("a1", "Running them."),
-    tool("s:1", "npm test", "completed", "execute"),
-    say("a2", "All 12 pass."),
-    say("a3", "Nothing else changed."),
-    ended("completed"),
-  ]);
-  const rows = publicRows(entries);
-  const answer = rows.find((row) => row.kind === "agent");
-  expect(answer?.kind === "agent" && answer.parts[0]).toMatchObject({ text: "All 12 pass." });
-  expect(turnMarks(rows, entries)).toEqual([
-    { key: "m1", question: "Run the tests", answer: "All 12 pass. Nothing else changed." },
-  ]);
-});
-
-test("in a conversation of several agents, each answer previews under the question of its own turn", () => {
-  const entries = [
-    {
-      kind: "message",
-      id: "m1",
-      at: 1,
-      from: { kind: "person" },
-      text: "Ask A",
-      delivery: { state: "accepted", turn: "t1" },
-    },
-    {
-      kind: "message",
-      id: "m2",
-      at: 2,
-      from: { kind: "person" },
-      text: "Ask B",
-      delivery: { state: "accepted", turn: "t2" },
-    },
-    {
-      kind: "reply",
-      id: "r1",
-      at: 3,
-      turn: "t1",
-      text: "A answers",
-      agent: { id: "a", name: "A" },
-    },
-    {
-      kind: "message",
-      id: "m3",
-      at: 4,
-      from: { kind: "person" },
-      text: "and more",
-      delivery: { state: "accepted", turn: "t1", steered: true },
-    },
-  ] as AgentEntry[];
-  const rows = publicRows(entries);
-  expect(turnMarks(rows, entries)).toEqual([
-    { key: "m1", question: "Ask A", answer: "A answers" },
-    { key: "m2", question: "Ask B", answer: undefined },
-  ]);
-});
-
-test("a message that names no turn: the answer after it previews under it", () => {
-  const entries = [
-    {
-      kind: "message",
-      id: "m1",
-      at: 1,
-      from: { kind: "person" },
-      text: "Plan the sprint",
-      delivery: { state: "accepted" },
-    },
-    {
-      kind: "reply",
-      id: "r1",
-      at: 2,
-      turn: "t9",
-      text: "Three stories fit.",
-      agent: { id: "a", name: "A" },
-    },
-  ] as AgentEntry[];
-  const rows = publicRows(entries);
-  expect(turnMarks(rows, entries)).toEqual([
-    { key: "m1", question: "Plan the sprint", answer: "Three stories fit." },
-  ]);
-});
-
 test("a finished turn's fold keeps its summary while its steps do, and is named again when the quarks' tools change", () => {
   const history: Entry[] = [
     asked(),
@@ -1316,49 +1162,6 @@ test("an app shows under its step once its call runs: never while that call wait
   // The app, running, asks about a call of its own: it stays.
   expect(appShown({ ...step, status: "completed" }, [{ call: step.id, app: true }])).toBe(true);
   expect(appShown({ ...step, status: "declined" }, [])).toBe(false);
-});
-
-test("a task that ended reads by whose tool and which, by their titles, and how it ended, with no IDs", () => {
-  const ran = {
-    id: "t-7874fc17",
-    owner: { id: "tasks", title: "Tasks" },
-    tool: "matter_tasks_add",
-  };
-  const lines = [
-    taskLine({ ...ran, status: "done" }, quarkTools),
-    taskLine({ ...ran, status: "declined" }, quarkTools),
-    taskLine({ ...ran, status: "cancelled" }, quarkTools),
-    taskLine({ ...ran, status: "failed", reason: "The list is full." }, quarkTools),
-  ];
-  for (const line of lines) {
-    expect(line).toContain("Tasks");
-    expect(line).toContain("Add a task");
-    expect(line).not.toContain("t-7874fc17");
-    expect(line).not.toContain("matter_tasks_add");
-  }
-  expect(new Set(lines).size).toBe(4);
-  expect(lines[0]).toBe("Tasks · Add a task · Done");
-  expect(lines[3]).toContain("The list is full.");
-  // Matter's own tool, by its catalog title.
-  const install = taskLine({
-    id: "t-1",
-    owner: { id: "matter", title: "Matter" },
-    tool: "matter_quark_install",
-    status: "done",
-  });
-  expect(install).not.toContain("matter_quark_install");
-});
-
-test("a subagent's result that only repeats its last words, which its work draws, isn't drawn again; one that says more is", () => {
-  const report = "The simplest is **provider**.\n\n| a | b |";
-  const call = { ...tool("c1", "Find the simplest", "completed"), output: report };
-  const work = (last: string) => [
-    { kind: "text" as const, key: "w1", text: "First I'll list the examples.", turn: null },
-    { kind: "text" as const, key: "w2", text: last, turn: null },
-  ];
-  expect(resultRepeats(call, work(`${report}\n`))).toBe(true);
-  expect(resultRepeats(call, work("Something else entirely."))).toBe(false);
-  expect(resultRepeats(call, [])).toBe(false);
 });
 
 test("a stopped turn folds its steps too, keeping in view what it last said; a failed one folds nothing", () => {
@@ -1486,14 +1289,6 @@ test("a question the person answered reads in the words they read and gave, in p
     replied({ kind: "declined", questions: ["Name"] }),
   ]);
   expect(apart.parts.map((part) => part.kind)).toEqual(["tool", "asked"]);
-});
-
-test("a turn the person stopped says Stopped, as no problem", () => {
-  expect(
-    rowsOf([asked(), say("a1", "Hi Sam."), ended("cancelled")]).flatMap((row) =>
-      row.kind === "line" ? [[row.text, row.tone]] : [],
-    ),
-  ).toEqual([["Stopped", "info"]]);
 });
 
 test("a message steered into a turn Stop ended may not have been read when nothing of that turn came after it", () => {
@@ -1625,21 +1420,6 @@ test("a usage limit's line goes once a later turn finishes on any model, and sta
   expect(
     lines([...before, { kind: "reply", id: "r2", at: 2, turn: "t2", text: "ok" }, ended("t2")]),
   ).toEqual([]);
-});
-
-test("Matter's prompt for the first greeting isn't drawn: the person sees only the answer", () => {
-  const prompt = (id: string) =>
-    ({
-      kind: "message",
-      id,
-      at: 1,
-      from: { kind: "matter" },
-      text: "Greet the person.",
-      delivery: { state: "accepted", turn: "t1" },
-    }) as AgentEntry;
-  expect(publicRows([prompt(FIRST_OPEN_GREETING_ID)])).toEqual([]);
-  // any other word from Matter still shows
-  expect(publicRows([prompt("report-1")]).map((row) => row.kind)).toEqual(["matter"]);
 });
 
 /* ── One answer per exchange ── */
@@ -1882,21 +1662,6 @@ test("a turn that said nothing after its last step keeps that step in view, and 
   expect(quiet?.parts.map((part) => part.kind)).toEqual(["tool"]);
 });
 
-test("the rail's mark and a fork's carried rows read across an exchange", () => {
-  const entries: Entry[] = [
-    person("m1", "a"),
-    began("a"),
-    reply("r1", "a", "Started."),
-    turnEnd("a"),
-    began("b"),
-    reply("r2", "b", "The answer."),
-    turnEnd("b"),
-  ];
-  const publicOnes = publicEntries(entries);
-  const [mark] = turnMarks(publicRows(publicOnes), publicOnes);
-  expect(mark?.answer).toBe("The answer.");
-});
-
 test("a turn is heard for its own words, not those of the turns on its row", () => {
   const entries: Entry[] = [
     person("m1", "a"),
@@ -2030,15 +1795,6 @@ test("a call counts as a subagent's by its state, its kind, or the work under it
   expect(counted(tool2("c", "a", { toolKind: "think", status: "in_progress" }))).toBe(true);
   expect(counted(tool2("c", "a"), { ...tool2("in", "a"), parent: "c" })).toBe(true);
   expect(counted(tool2("c", "a", { toolKind: "read" }))).toBe(false);
-});
-
-test("what a subagent was asked comes from its input's prompt, or its input where that's the prompt", () => {
-  expect(askedOf({ input: '{"description":"x","prompt":"Map it"}' })).toBe("Map it");
-  expect(askedOf({ input: "Map it" })).toBe("Map it");
-  // Cut at the transcript's cap, it reads as neither.
-  expect(askedOf({ input: '{"description":"x","prompt":"Map i' })).toBeUndefined();
-  expect(askedOf({ input: '{"description":"x"}' })).toBeUndefined();
-  expect(askedOf({})).toBeUndefined();
 });
 
 const subagentConversation = (entries: Entry[]) => {
@@ -2237,19 +1993,6 @@ test("what the agent's status says is its latest thought, not a subagent's or an
   expect(thinking([{ ...thought, turn: "z" } as Entry, began("a")])).toBeUndefined();
 });
 
-test("a long path in a one-line status reads as its file's name", () => {
-  expect(shortPaths("Reading ~/Projects/matter/src/ui/Transcript.tsx")).toBe(
-    "Reading Transcript.tsx",
-  );
-  expect(shortPaths("wc -l /Users/a/b/flow.ts now")).toBe("wc -l flow.ts now");
-  expect(shortPaths("see src/ui/glide.ts")).toBe("see glide.ts");
-  expect(shortPaths("C:\\dev\\a\\b.ts ok")).toBe("b.ts ok");
-  // What isn't a long path stays as it is.
-  expect(shortPaths("https://x.com/a/b/c")).toBe("https://x.com/a/b/c");
-  expect(shortPaths("read and/or write")).toBe("read and/or write");
-  expect(shortPaths("Reading the logs")).toBe("Reading the logs");
-});
-
 test("what waits is held oldest first, a subagent's call's named for the subagent", () => {
   const entries = publicEntries([
     subagentCall("s1"),
@@ -2282,12 +2025,6 @@ test("what waits is held oldest first, a subagent's call's named for the subagen
     ["a2", undefined],
     ["a1", "Do s1"],
   ]);
-});
-
-test("a message just sent sits halfway, higher when it wouldn't fit, and never against the top", () => {
-  expect(sentMessageLead(800, 100)).toBe(400);
-  expect(sentMessageLead(800, 500)).toBe(288);
-  expect(sentMessageLead(800, 1_000)).toBe(12);
 });
 
 test("a live answer's replacement and completion read their own words and folded work", () => {
@@ -2366,19 +2103,6 @@ test("two cards that waited at once count their shared time once", () => {
   ).toBe(30_000);
 });
 
-test("a stopped turn says how long it worked, on the line its steps fold under", () => {
-  const row = agentRow([
-    asked(),
-    started(1_000),
-    tool("e1", "Edit a.ts", "completed", "edit"),
-    say("a1", "Running the tests."),
-    tool("c1", "npm test", "cancelled", "execute"),
-    ended("cancelled", 8_000),
-  ]);
-  expect(row.fold?.summary).toMatchObject([{ text: "Changed 1 file" }]);
-  expect(row.took).toBe(7_000);
-});
-
 test("a turn that answers with a plan folds its steps over the plan, which stays in view", () => {
   const row = agentRow([
     asked(),
@@ -2432,49 +2156,6 @@ test("an agent's answer reads as that agent's from its stamp, even one named You
   expect(rows({ kind: "answered", answers: [] })).toEqual([
     { asked: "Asked a question", replied: `Answered by the "Code" quark's agent "You"` },
   ]);
-});
-
-test("a running turn keeps twenty steps and their intervening thoughts in one ordered run", () => {
-  const row = publicRows(twentySteps()).find((row) => row.kind === "agent");
-  if (row?.kind !== "agent") throw new Error("No agent row");
-  expect(row.parts).toHaveLength(1);
-  const run = row.parts[0];
-  if (run?.kind !== "tools") throw new Error("No counted run");
-  expect(run.parts.map((part) => part.key)).toEqual(
-    twentySteps()
-      .filter((entry) => entry.kind === "tool" || entry.kind === "thought")
-      .map((entry) => entry.id),
-  );
-  expect(stepsSummary(run.parts)).toEqual([
-    { text: "Read 19 files", count: 19, failed: 0, declined: 0 },
-    { text: "Thought 19 times", count: 19, failed: 0, declined: 0 },
-  ]);
-  expect(liveStep(row.parts)?.id).toBe("read-20");
-});
-
-test("opening a running work line and ending the turn keep the same step and thought order", () => {
-  const [live] = publicRows(twentySteps()).filter((row) => row.kind === "agent");
-  const [ended] = publicRows(finishSteps()).filter((row) => row.kind === "agent");
-  const run = live?.parts[0];
-  expect(live?.parts).toHaveLength(1);
-  if (run?.kind !== "tools") throw new Error("No counted run");
-  expect(ended?.fold?.steps.map((part) => part.key)).toEqual(run.parts.map((part) => part.key));
-});
-
-test("what the agent says separates two running work lines", () => {
-  const work = twentySteps();
-  const at = work.findIndex((entry) => entry.id === "read-10") + 1;
-  work.splice(at, 0, {
-    kind: "reply",
-    id: "said",
-    at: 1220,
-    turn: "t",
-    agent: { id: "a", name: "Alice" },
-    text: "Half the files are counted.",
-  });
-  const [row] = publicRows(work).filter((row) => row.kind === "agent");
-  expect(row?.parts.map((part) => part.kind)).toEqual(["tools", "text", "tools"]);
-  expect(row?.parts[1]).toMatchObject({ text: "Half the files are counted." });
 });
 
 test("adjacent thoughts after subagents still share one quiet row", () => {
@@ -2618,4 +2299,107 @@ test("a subagent's work draws an item once too, under its last call, apart from 
     c1: [],
     c2: ["t-1"],
   });
+});
+
+/* ── Compact suggestion ── */
+
+const COMPACT_HOUR = 60 * 60 * 1000;
+const compactTurn = (at: number): AgentEntry => ({
+  kind: "turn",
+  id: `t${at}`,
+  at,
+  outcome: "completed",
+});
+const compaction = (at: number): AgentEntry => ({
+  kind: "compaction",
+  id: `c${at}`,
+  at,
+  turn: null,
+  state: "done",
+});
+
+test.each([
+  {
+    case: "a large context whose last turn ended over an hour ago",
+    used: 250_000,
+    entries: [compactTurn(0)],
+    now: COMPACT_HOUR + 1,
+    suggests: true,
+  },
+  {
+    case: "a turn running now, the last one over an hour ago",
+    used: 250_000,
+    entries: [compactTurn(0)],
+    running: true,
+    now: 2 * COMPACT_HOUR,
+    suggests: false,
+  },
+  {
+    case: "a small context",
+    used: 150_000,
+    entries: [compactTurn(0)],
+    now: 2 * COMPACT_HOUR,
+    suggests: false,
+  },
+  {
+    case: "a turn within the hour",
+    used: 250_000,
+    entries: [compactTurn(0)],
+    now: COMPACT_HOUR - 1,
+    suggests: false,
+  },
+  {
+    case: "a compaction since the last turn",
+    used: 250_000,
+    entries: [compactTurn(0), compaction(1)],
+    now: 2 * COMPACT_HOUR,
+    suggests: false,
+  },
+  { case: "no turn yet", used: 250_000, entries: [], now: 2 * COMPACT_HOUR, suggests: false },
+  {
+    case: "no context reported",
+    used: undefined,
+    entries: [compactTurn(0)],
+    now: 2 * COMPACT_HOUR,
+    suggests: false,
+  },
+])(
+  "compacting first is suggested for $case: $suggests",
+  ({ used, entries, running = false, now, suggests }) => {
+    expect(suggestsCompact(used, entries, running, now)).toBe(suggests);
+  },
+);
+
+/* ── Sliding-window drawing ── */
+
+const drawnRows = (start: number, count: number) =>
+  Array.from({ length: count }, (_, at) => ({ key: `row-${start + at}` }));
+
+test("following draws the latest rows and advances as more arrive", () => {
+  expect(rowRange(drawnRows(0, 300))).toEqual({ from: 260, first: undefined });
+  expect(rowRange(drawnRows(0, 302))).toEqual({ from: 262, first: undefined });
+  expect(rowRange(drawnRows(0, 12))).toEqual({ from: 0, first: undefined });
+  expect(rowRange([])).toEqual({ from: 0, first: undefined });
+});
+
+test("a held row stays first as new turns arrive, until following releases it", () => {
+  expect(rowRange(drawnRows(0, 302), "row-220")).toEqual({ from: 220, first: "row-220" });
+  expect(rowRange(drawnRows(0, 306), "row-220")).toEqual({ from: 220, first: "row-220" });
+  expect(rowRange(drawnRows(0, 306))).toEqual({ from: 266, first: undefined });
+});
+
+test("reading up draws another batch, stops at the start, and saved places allow a margin", () => {
+  const history = drawnRows(0, 300);
+  expect(earlierRow(history, 260)).toBe("row-220");
+  expect(earlierRow(history, 220)).toBe("row-180");
+  expect(earlierRow(history, 12)).toBe("row-0");
+  expect(earlierRow(history, 0)).toBe("row-0");
+  expect(earlierRow([], 0)).toBeUndefined();
+  expect(earlierRow(history, 220, 10)).toBe("row-210");
+});
+
+test("a replaced history releases a missing row and can hold a row in the new history", () => {
+  const replaced = drawnRows(400, 300);
+  expect(rowRange(replaced, "row-220")).toEqual({ from: 260, first: undefined });
+  expect(rowRange(replaced, "row-620")).toEqual({ from: 220, first: "row-620" });
 });

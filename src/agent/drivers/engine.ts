@@ -603,13 +603,13 @@ export type StartFailure =
   | CallFailure;
 export type OpenFailure = StartFailure | EngineSessionGone;
 /** How reaching one of the engine's MCP servers for an app fails. */
-export type AppServerFailure =
+type AppServerFailure =
   | AppUnavailable
   | AppServerUnknown
   | AppServerStarting
   | AppServerStopped
   | CallFailure;
-export type AppToolFailure =
+type AppToolFailure =
   | AppServerFailure
   | AppServerChanged
   | AppToolUnknown

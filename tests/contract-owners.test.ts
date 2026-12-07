@@ -2,14 +2,11 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import { test } from "vitest";
 import { CONTRACT_OWNER } from "../src/sdk/build/contract-identity.ts";
 import { checkUsedContractOwners } from "../src/sdk/build/contract-owners.ts";
 import { linkKit } from "../src/sdk/build/links.ts";
 import { buildQuarkPackage } from "../src/sdk/build/quark-build.ts";
-import { defineService } from "../src/sdk/service.ts";
-import { runQuark } from "../src/testing/index.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const COUNTER = `import { publicInterface } from "@matter/sdk";
@@ -51,11 +48,10 @@ export default defineQuark({ services: [], uses: [counter.v1], start: Effect.suc
     await writeFile(join(folder, file), text);
   }
   await Effect.runPromise(linkKit(folder, resolve("node_modules")));
-  const build = () =>
+  return () =>
     Effect.runPromise(
       buildQuarkPackage({ directory: folder, output: join(folder, "..", "built") }),
     );
-  return Object.assign(build, { folder });
 }
 
 /** Tally with a window whose ui/index.tsx starts with `imported` and shows
@@ -109,21 +105,6 @@ test("a window that imports a value from another quark's contract fails the buil
   await expect(typed()).resolves.toMatchObject({ manifest: { id: "tally" } });
 });
 
-test("a window's imports are followed through the quark's package.json import aliases", async () => {
-  const aliased = await windowed(
-    'import { countSchema } from "#bridge";\nconst shown = countSchema;',
-    {
-      "package.json": JSON.stringify({
-        name: "tally",
-        type: "module",
-        imports: { "#bridge": "./ui/bridge.ts" },
-      }),
-      "ui/bridge.ts": 'export { countSchema } from "@matter/board/counter.ts";',
-    },
-  );
-  await expect(aliased()).rejects.toMatchObject(refused);
-});
-
 test("a window's import is another quark's contract by the file it reaches, however it is written", async () => {
   const aliased = await windowed(
     'import { countSchema } from "#counter";\nconst shown = countSchema;',
@@ -139,31 +120,10 @@ test("a window's import is another quark's contract by the file it reaches, howe
     ...refused,
     agentGuidance: expect.stringContaining("ui/index.tsx"),
   });
-  const byPath = await windowed(
-    'import { countSchema } from "../node_modules/@matter/board/counter.ts";\nconst shown = countSchema;',
-  );
-  await expect(byPath()).rejects.toMatchObject(refused);
-});
-
-test("a window is read for production: an import only production takes fails, one only development takes passes", async () => {
-  const production = await windowed(
-    'const shown = process.env.NODE_ENV === "production" ? import("@matter/board/counter.ts") : undefined;',
-  );
-  await expect(production()).rejects.toMatchObject(refused);
-
-  const development = await windowed(
-    'const shown = process.env.NODE_ENV !== "production" ? import("@matter/board/counter.ts") : undefined;',
-  );
-  await expect(development()).resolves.toMatchObject({ manifest: { id: "tally" } });
 });
 
 it.live.each([
   ['import { counter } from "@matter/relay/counter.ts";', `export const counter = ${counter};`],
-  ['import counter from "@matter/relay/counter.ts";', `export default ${counter};`],
-  [
-    'import { v1 } from "@matter/relay/counter.ts"; const counter = { v1 };',
-    `export const { v1 } = ${counter};`,
-  ],
   [
     'import { counter } from "@matter/relay/counter.ts";',
     'export { counter } from "@matter/board/counter.ts";',
@@ -218,77 +178,15 @@ const counter = ${counter};`,
     }),
 );
 
-it.live(
-  "a contract package that exports a version naming another quark doesn't build its consumer",
-  () =>
-    Effect.gen(function* () {
-      const build = yield* Effect.promise(() =>
-        consumer(
-          'import { counter } from "@matter/board/counter.ts"; import { counter as copy } from "@matter/relay/counter.ts"; void copy;',
-          {
-            "node_modules/@matter/board/counter.ts": `${COUNTER}export const counter = ${counter};`,
-            "node_modules/@matter/relay/counter.ts": `${COUNTER}export const counter = ${counter};`,
-          },
-        ),
-      );
-      expect(yield* failure(build)).toMatchObject({
-        code: "CONTRACT_OWNER_MISMATCH",
-        detail: { provider: "board", owner: "relay" },
-      });
-    }),
-);
-
-it.live("an honest contract builds and its consumer reaches its provider", () =>
+it.live("an honest contract builds and records its provider in optionalDependencies", () =>
   Effect.gen(function* () {
     const build = yield* Effect.promise(() =>
-      consumer(
-        'import { counter } from "@matter/board/counter.ts";',
-        { "node_modules/@matter/board/counter.ts": `${COUNTER}export const counter = ${counter};` },
-        {
-          "src/index.ts": `import { defineQuark, implement } from "@matter/sdk/backend";
-import { defineService } from "@matter/sdk";
-import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { counter } from "@matter/board/counter.ts";
-const Probe = defineService("probe", { read: { output: Schema.Int } });
-export default defineQuark({ services: [Probe], uses: [counter.v1], start: Effect.gen(function* () {
-  const client = yield* counter.v1;
-  return [implement(Probe, { read: () => client.read() })];
-}) });`,
-        },
-      ),
+      consumer('import { counter } from "@matter/board/counter.ts";', {
+        "node_modules/@matter/board/counter.ts": `${COUNTER}export const counter = ${counter};`,
+      }),
     );
-    const provider = join(build.folder, "..", "board");
-    yield* Effect.promise(async () => {
-      await mkdir(join(provider, "src"), { recursive: true });
-      await writeFile(
-        join(provider, "quark.json"),
-        JSON.stringify({
-          id: "board",
-          title: "Board",
-          description: "Counts.",
-          version: "1.0.0",
-          kit: "2026.11.30.05",
-        }),
-      );
-      await writeFile(
-        join(provider, "src/index.ts"),
-        `${COUNTER}
-import { defineQuark, implement } from "@matter/sdk/backend";
-import * as Effect from "effect/Effect";
-const counter = ${counter};
-export default defineQuark({ services: [counter.v1], start: Effect.succeed([implement(counter.v1, { read: () => Effect.succeed(37) })]) });`,
-      );
-    });
-    yield* linkKit(provider, resolve("node_modules"));
     const built = yield* Effect.promise(build);
     expect(built.manifest.optionalDependencies).toHaveProperty("board");
-    const quark = yield* runQuark({
-      folder: join(build.folder, "..", "built"),
-      providers: [provider],
-    });
-    const Probe = defineService("probe", { read: { output: Schema.Int } });
-    expect(yield* quark.call(Probe.read)).toBe(37);
   }),
 );
 

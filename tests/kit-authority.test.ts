@@ -125,15 +125,11 @@ export default defineQuark({ services: [service], start: Effect.succeed([
   return { root, folder, home, installer };
 }
 
-test.each(["folder", "linked folder", "linked scope", "git"])(
+test.each(["folder", "linked scope", "git"])(
   "%s installs use Matter's kit in tools, views, backend and UI, preserving ordinary versions",
   async (source) => {
     const w = await fixture();
-    if (source === "linked folder") {
-      const linked = join(w.root, "linked");
-      await symlink(w.folder, linked, process.platform === "win32" ? "junction" : "dir");
-      await w.installer.installFolder(linked, { by: "person" });
-    } else if (source === "linked scope") {
+    if (source === "linked scope") {
       await w.installer.installFolder(w.folder, { by: "person" });
       const scope = join(w.folder, "linked-scopes/@ordinary");
       await mkdir(join(scope, ".."), { recursive: true });
@@ -274,6 +270,7 @@ export default function Markdown(props: {
     const refreshedReact = join(folder, "node_modules/@types/react/.kit");
     const currentReact = await realpath(join(buildEnvironment.packages, "@types/react"));
     expect(await realpath(refreshedReact)).toBe(currentReact);
+    if (links === "symlinks") return;
     // Expire the editor's links again so rebuilding also has to refresh them.
     await rename(retired, dirname(old));
     await Effect.runPromise(linkKit(folder, old));

@@ -53,18 +53,20 @@ let built: { probe: string; second: string } | undefined;
 const made: string[] = [];
 beforeAll(async () => {
   const root = await mkdtemp(join(tmpdir(), "matter-shell-"));
-  // Under the checkout, so the copy resolves @matter/* as the fixture does.
+  // Under the checkout, so the copies resolve @matter/* without mutating the fixture.
+  const probe = resolve("artifacts", `shell-probe-${randomUUID()}`);
   const copy = resolve("artifacts", `shell-second-${randomUUID()}`);
-  made.push(root, copy);
+  made.push(root, probe, copy);
+  await cp(PROBE, probe, { recursive: true, filter: sourceOnly });
   await cp(PROBE, copy, { recursive: true, filter: sourceOnly });
   const manifest = JSON.parse(await readFile(join(copy, "quark.json"), "utf8"));
   await writeFile(
     join(copy, "quark.json"),
     JSON.stringify({ ...manifest, id: "second-shell", title: "Second shell" }),
   );
-  for (const folder of [PROBE, copy])
+  for (const folder of [probe, copy])
     await Effect.runPromise(linkKit(folder, resolve("node_modules")));
-  await Effect.runPromise(buildQuarkPackage({ directory: PROBE, output: join(root, "probe") }));
+  await Effect.runPromise(buildQuarkPackage({ directory: probe, output: join(root, "probe") }));
   await Effect.runPromise(buildQuarkPackage({ directory: copy, output: join(root, "second") }));
   built = { probe: join(root, "probe"), second: join(root, "second") };
 });

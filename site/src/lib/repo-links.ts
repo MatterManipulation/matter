@@ -85,7 +85,7 @@ const whole = (url: string) =>
  * the site: unchanged when it leaves the repository, a page's address when it
  * names a doc the site renders, its public GitHub URL when it names a file or
  * folder in the repository, or none when that path doesn't exist. */
-export function siteLink(url: string, from: string): string | undefined {
+function siteLink(url: string, from: string): string | undefined {
   if (whole(url)) return url;
   const [path = "", anchor] = url.split("#");
   const target = resolved(path, from);

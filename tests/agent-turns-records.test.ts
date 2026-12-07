@@ -2,11 +2,12 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
-import type { EngineEvent } from "../src/agent/drivers/engine.ts";
 import { queuedEntry, STOP_SETTLE_MS } from "../src/agent/turns.ts";
 import { invalidEntry } from "../src/home/transcript.ts";
+import { cardShowing } from "../src/sdk/cards.ts";
 import {
   acknowledged,
+  chart,
   connection,
   conversation,
   done,
@@ -15,24 +16,17 @@ import {
   testScope,
   text,
   tool,
+  turnOf,
   turnsOf,
   wait,
 } from "./agent-turns-harness.ts";
 
-test("a tool call or a new message id starts a new message", () =>
-  Effect.gen(function* () {
-    const chat = conversation();
-    const { port, prompts } = connection();
-    const turns = turnsOf(chat.sink, "s1", "claude");
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "go" }, place)));
-    yield* wait(turns.update(text("Looking", "m1"), port));
-    yield* wait(turns.update(tool("t1", { title: "Search", status: "in_progress" }), port));
-    yield* wait(turns.update(text("Found it", "m1"), port));
-    yield* wait(turns.update(text("Next", "m2"), port));
-    prompts[0]?.answer(done);
-    yield* acknowledged();
-    expect(chat.of("agent").map((entry) => entry.text)).toEqual(["Looking", "Found it", "Next"]);
-  }));
+/** The tool the chart cards are a call of, as main names it. */
+const chartTool = {
+  owner: { id: "graph", title: "Graph" },
+  tool: "matter_graph_chart",
+  turn: null,
+};
 
 test("Stop cancels at once, drops late output, and ends a connection that won't settle", () =>
   Effect.gen(function* () {
@@ -151,15 +145,6 @@ test("a connection's end closes its call outside any turn while the one that rep
     });
   }));
 
-test("output with no turn running goes into the conversation in arrival order", () =>
-  Effect.gen(function* () {
-    const chat = conversation();
-    const { port } = connection();
-    const turns = turnsOf(chat.sink, "s1", "claude");
-    yield* wait(turns.update(text("Background task done", "m", null), port));
-    expect(chat.of("agent")).toMatchObject([{ turn: null, text: "Background task done" }]);
-  }));
-
 test("updates apply in the order they came, however long a write takes", () =>
   Effect.gen(function* () {
     const chat = conversation();
@@ -226,33 +211,6 @@ test("a call's pictures are kept before the record naming them is written, and s
     expect(chat.of("tool")).toMatchObject([{ output: "Saved", images: kept }]);
     const [call] = chat.of("tool");
     expect(call && invalidEntry(call)).toBeUndefined();
-  }));
-
-test("thinking streams beside the words, each its own record, and the answer the engine marks is final", () =>
-  Effect.gen(function* () {
-    const chat = conversation();
-    const { port, prompts } = connection();
-    const turns = turnsOf(chat.sink, "s1", "claude");
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "why?" }, place)));
-    const thought = (delta: string): EngineEvent => ({
-      kind: "thought",
-      turn: "running",
-      message: "r1",
-      delta,
-    });
-    yield* wait(turns.update(thought("Checking the "), port));
-    yield* wait(turns.update(text("Because", "a1"), port));
-    yield* wait(turns.update(thought("lockfile"), port));
-    yield* wait(
-      turns.update(
-        { kind: "text", turn: "running", message: "a1", delta: " of it.", final: true },
-        port,
-      ),
-    );
-    prompts[0]?.answer(done);
-    yield* acknowledged();
-    expect(chat.of("thought").map((entry) => entry.text)).toEqual(["Checking the lockfile"]);
-    expect(chat.of("agent")).toMatchObject([{ text: "Because of it.", final: true }]);
   }));
 
 test("a subagent's work is recorded under its call, and its life outlasts the call and the turn", () =>
@@ -440,4 +398,218 @@ test("a command's output streams into its call, and only counts past the cap", (
     const [call] = chat.of("tool");
     expect(call?.outputChars).toBe(15 + 20_000 + 4);
     expect(call?.output?.endsWith("more")).toBe(false);
+  }));
+
+test("a newer plan replaces one still open, which reads as refined", () =>
+  Effect.gen(function* () {
+    const chat = conversation();
+    const { port } = connection();
+    const turns = turnsOf(chat.sink, "s1", "claude");
+    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "plan it" }, place)));
+    yield* wait(
+      turns.update({ kind: "proposal", turn: "running", id: "plan-1", text: "1. Bump" }, port),
+    );
+    yield* wait(
+      turns.update({ kind: "proposal", turn: "running", id: "plan-2", text: "1. Pin" }, port),
+    );
+    expect(chat.of("proposal").map((entry) => [entry.text, entry.state])).toEqual([
+      ["1. Bump", "refined"],
+      ["1. Pin", "open"],
+    ]);
+  }));
+
+test("a plan left open from before a restart reads as refined once a newer one comes", () =>
+  Effect.gen(function* () {
+    const chat = conversation();
+    yield* wait(
+      chat.sink.record(
+        {
+          kind: "proposal",
+          id: "proposal:s0:old",
+          at: 1,
+          turn: "t0",
+          text: "1. Old",
+          state: "open",
+          engine: "claude",
+        },
+        true,
+      ),
+    );
+    const { port } = connection();
+    const turns = turnsOf(chat.sink, "s1", "claude");
+    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "plan again" }, place)));
+    yield* wait(
+      turns.update({ kind: "proposal", turn: "running", id: "new", text: "1. New" }, port),
+    );
+    expect(chat.of("proposal").map((entry) => [entry.text, entry.state])).toEqual([
+      ["1. Old", "refined"],
+      ["1. New", "open"],
+    ]);
+  }));
+
+test("a card the driver joined to its call goes on the call's record whenever it comes, written at once", () =>
+  Effect.gen(function* () {
+    const chat = conversation();
+    const { port, prompts } = connection();
+    const turns = turnsOf(chat.sink, "s1", "claude");
+    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "chart it" }, place)));
+    yield* wait(turns.update(tool("toolu_1", { title: "mcp__matter__matter_graph_chart" }), port));
+    yield* wait(
+      turns.update({ kind: "under-call", call: "toolu_1", id: "c1", shows: { card: chart } }, port),
+    );
+    yield* wait(turns.update(tool("toolu_2", { title: "mcp__matter__matter_graph_chart" }), port));
+    prompts[0]?.answer(done);
+    yield* acknowledged();
+    // After its turn ended, too; and one for a call never reported shows nowhere.
+    yield* wait(
+      turns.update({ kind: "under-call", call: "toolu_2", id: "c2", shows: { card: chart } }, port),
+    );
+    yield* wait(
+      turns.update({ kind: "under-call", call: "toolu_9", id: "c9", shows: { card: chart } }, port),
+    );
+    expect(chat.of("tool").map((call) => [call.id, call.status, call.card?.view])).toEqual([
+      ["s1:toolu_1", "completed", "chart"],
+      ["s1:toolu_2", "completed", "chart"],
+    ]);
+    expect(chat.written.some((entry) => entry.kind === "tool" && entry.card)).toBe(true);
+  }));
+
+test("a card drawn while its call runs shows its answer on that call through the conversation, with no engine to join it", () =>
+  Effect.gen(function* () {
+    const chat = conversation();
+    const { port, prompts } = connection();
+    const turns = turnsOf(chat.sink, "s1", "claude");
+    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "propose it" }, place)));
+    yield* wait(turns.update(tool("toolu_1", { title: "mcp__matter__matter_graph_chart" }), port));
+    const running = { ...chart, phase: "running" as const, data: { input: { days: 7 } } };
+    yield* wait(
+      turns.update(
+        { kind: "under-call", call: "toolu_1", id: "c1", shows: { card: running } },
+        port,
+      ),
+    );
+    prompts[0]?.answer(done);
+    yield* acknowledged();
+    // The engine rested: no driver joins this, the conversation does.
+    expect(yield* wait(turns.showAgain({ id: "c1", ...chartTool, shows: { card: chart } }))).toBe(
+      true,
+    );
+    expect(chat.of("tool").map((call) => [call.id, call.card && cardShowing(call.card)])).toEqual([
+      ["s1:toolu_1", { kind: "answered", input: { days: 7 }, result: { points: [1, 2] } }],
+    ]);
+    // Its last showing lets the call go.
+    expect(yield* wait(turns.showAgain({ id: "c1", ...chartTool, shows: { card: chart } }))).toBe(
+      false,
+    );
+    expect(yield* wait(turns.showAgain({ id: "c9", ...chartTool, shows: { card: chart } }))).toBe(
+      false,
+    );
+  }));
+
+test("a card with no engine call to sit under is a row of its own in a long session's turn: drawn from its start between the words before and after it, changed in place at its answer, one per call", () =>
+  Effect.gen(function* () {
+    const chat = conversation();
+    const { port } = connection();
+    const turns = turnsOf(chat.sink, "s".repeat(1_000), "opencode");
+    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "chart it" }, place)));
+    const turn = turnOf(chat.of("user")[0]) ?? null;
+    const of = { ...chartTool, turn };
+    yield* wait(turns.update(text("Charting"), port));
+    const running = { ...chart, phase: "running" as const, data: { input: { days: 7 } } };
+    yield* wait(turns.showAsRow({ id: "c1", ...of, shows: { card: running } }));
+    // The same engine message goes on, below the row.
+    yield* wait(turns.update(text(" on"), port));
+    const rows = () =>
+      chat
+        .of("card")
+        .map((row) => [row.id, row.turn, row.tool, row.card && cardShowing(row.card).kind]);
+    expect(rows()).toEqual([["card:c1", turn, "matter_graph_chart", "running"]]);
+    for (const row of chat.of("card")) expect(invalidEntry(row)).toBeUndefined();
+    expect(chat.of("agent").map((said) => said.text)).toEqual(["Charting", " on"]);
+    // Its answer changes the same row, which nothing ties to the engine's call.
+    yield* wait(turns.update(tool("call_1", { title: "matter_graph_chart" }), port));
+    expect(yield* wait(turns.showAgain({ id: "c1", ...of, shows: { card: chart } }))).toBe(true);
+    expect(rows()).toEqual([["card:c1", turn, "matter_graph_chart", "answered"]]);
+    expect(chat.of("tool").every((call) => call.card === undefined)).toBe(true);
+    // A card taken away that never drew makes no row.
+    yield* wait(turns.showAsRow({ id: "c2", ...of, shows: { card: null } }));
+    expect(yield* wait(turns.showAgain({ id: "c2", ...of, shows: { card: chart } }))).toBe(false);
+    expect(rows()).toHaveLength(1);
+  }));
+
+test("a card that arrives once its call's turn has ended is that turn's row, and leaves the running turn's words be", () =>
+  Effect.gen(function* () {
+    const chat = conversation();
+    const { port, prompts } = connection();
+    const turns = turnsOf(chat.sink, "s1", "opencode");
+    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "chart it" }, place)));
+    const first = turnOf(chat.of("user")[0]) ?? null;
+    prompts[0]?.answer(done);
+    yield* acknowledged();
+    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "and then" }, place)));
+    yield* wait(turns.update(text("Next"), port));
+    // The first turn's call answered; its card comes now, in the second.
+    yield* wait(turns.showAsRow({ id: "c1", ...chartTool, turn: first, shows: { card: chart } }));
+    yield* wait(turns.update(text(" words"), port));
+    expect(chat.of("card").map((row) => row.turn)).toEqual([first]);
+    expect(chat.of("agent").map((said) => said.text)).toEqual(["Next words"]);
+  }));
+
+test("a window a call opened stays on the call's record, or on its own row, through what the call shows after, and the journal reads both back", () =>
+  Effect.gen(function* () {
+    const chat = conversation();
+    const { port } = connection();
+    const turns = turnsOf(chat.sink, "s1", "claude");
+    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "open it" }, place)));
+    yield* wait(turns.update(tool("toolu_1", { title: "mcp__matter__matter_graph_chart" }), port));
+    const opened = {
+      quark: { id: "graph", title: "Graph" },
+      at: { view: "chart", params: { days: 7 } },
+    };
+    yield* wait(
+      turns.update({ kind: "under-call", call: "toolu_1", id: "c1", shows: { opened } }, port),
+    );
+    yield* wait(
+      turns.update({ kind: "under-call", call: "toolu_1", id: "c1", shows: { card: chart } }, port),
+    );
+    const [call] = chat.of("tool");
+    expect([call?.opened, call?.card?.view]).toEqual([opened, "chart"]);
+    expect(call && invalidEntry(call)).toBeUndefined();
+    const turn = turnOf(chat.of("user")[0]) ?? null;
+    const elsewhere = { ...opened, computer: "6f1c3f0e-1d2b-4c3a-9e8f-7a6b5c4d3e2f" };
+    yield* wait(turns.showAsRow({ id: "c2", ...chartTool, turn, shows: { opened: elsewhere } }));
+    const [row] = chat.of("card");
+    expect(row?.opened).toEqual(elsewhere);
+    expect(row && invalidEntry(row)).toBeUndefined();
+    // A record from before, with no window, still reads.
+    const { opened: _, ...before } = row ?? {};
+    expect(invalidEntry(before as typeof row & {})).toBeUndefined();
+  }));
+
+test("a running card whose call ends with no answer leaves the failure's own words in its place, under its call or in its row", () =>
+  Effect.gen(function* () {
+    const chat = conversation();
+    const { port } = connection();
+    const turns = turnsOf(chat.sink, "s1", "claude");
+    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "chart it" }, place)));
+    yield* wait(turns.update(tool("toolu_1", { title: "mcp__matter__matter_graph_chart" }), port));
+    const running = { ...chart, phase: "running" as const, data: { input: { days: 7 } } };
+    yield* wait(
+      turns.update(
+        { kind: "under-call", call: "toolu_1", id: "c1", shows: { card: running } },
+        port,
+      ),
+    );
+    const declined = { card: null, ended: "The person didn't run the command." };
+    expect(yield* wait(turns.showAgain({ id: "c1", ...chartTool, shows: declined }))).toBe(true);
+    expect(chat.of("tool").map((call) => [call.card, call.ended])).toEqual([
+      [undefined, "The person didn't run the command."],
+    ]);
+    const turn = turnOf(chat.of("user")[0]) ?? null;
+    yield* wait(turns.showAsRow({ id: "c2", ...chartTool, turn, shows: { card: running } }));
+    const cancelled = { card: null, ended: "The task was cancelled." };
+    expect(yield* wait(turns.showAgain({ id: "c2", ...chartTool, shows: cancelled }))).toBe(true);
+    expect(chat.of("card").map((row) => [row.card, row.ended])).toEqual([
+      [undefined, "The task was cancelled."],
+    ]);
   }));

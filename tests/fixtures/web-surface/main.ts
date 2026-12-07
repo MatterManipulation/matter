@@ -37,7 +37,6 @@ import { partitionOf } from "../../../src/shell/web-rules.ts";
 import { WebPages } from "../../../src/shell/web-surfaces.ts";
 import { LOOK } from "../../desk-link-fake.ts";
 import { holder } from "./holder.ts";
-import { movingPage } from "./moving.ts";
 import { placement } from "./placement.ts";
 
 const env = (name: string) => process.env[name] ?? "";
@@ -183,7 +182,7 @@ app
           main.paint(LOOK),
           main.open(() => {
             const made = new BrowserWindow({
-              show: env("EMBEDDER") === "slots" || env("EMBEDDER") === "engine",
+              show: env("EMBEDDER") === "engine",
               width: 900,
               height: 700,
               webPreferences: { webviewTag: true, sandbox: true, contextIsolation: true },
@@ -330,7 +329,7 @@ app
     // Glass reads the depth tokens, loaded before its surfaces as in index.css.
     const styles = [
       "web-surface.css",
-      ...(["slots", "engine"].includes(env("EMBEDDER"))
+      ...(env("EMBEDDER") === "engine"
         ? ["tokens.css", "floating-window.css", "glass.css", "../matter.css"]
         : []),
     ]
@@ -554,18 +553,6 @@ app
           capture: pictured,
         }),
       holder: () => holder({ window, guest: guest(), capture: pictured }),
-      moves: () =>
-        movingPage({
-          window,
-          guest: guest(),
-          state: () => ({
-            revision: revision(),
-            commits: events.filter(
-              (event) => event.type === "navigation" && event.phase === "commit",
-            ).length,
-          }),
-          close: () => run({ op: "close", handle }),
-        }),
       // What a quark's commands may reach.
       async scope() {
         const title = await evaluate("document.title");

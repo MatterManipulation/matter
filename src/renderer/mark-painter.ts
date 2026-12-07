@@ -64,7 +64,7 @@ const painted = blankDot();
  * mark: its glows, the dots behind the black hole, the hole (with how much of
  * it shows, when it shows), the dots in front. `dot` is given one dot, filled
  * again for each: it paints it before the next. */
-export function layFrame(
+function layFrame(
   frame: Frame,
   inks: StreamInks,
   unit: number,

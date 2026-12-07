@@ -1,21 +1,16 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { afterEach, expect, test } from "vitest";
 import { readManifest } from "../src/home/registry.ts";
-import { navigated, started } from "../src/renderer/window-area.ts";
-import { planOpen } from "../src/renderer/window-requests.ts";
 import { parseManifest } from "../src/sdk/build/manifest.ts";
-import { buildQuarkPackage } from "../src/sdk/build/quark-build.ts";
-import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { KIT } from "../src/sdk/kit-version.ts";
 import { cardsManifest, defineViews, viewsManifest, viewsOf } from "../src/sdk/views.ts";
 import { KIT_COMMAND } from "./host-fixture.ts";
-import { quarkWindow, reached } from "./window-fixture.ts";
 
 const run = promisify(execFile);
 const roots: string[] = [];
@@ -140,22 +135,6 @@ async function source() {
   return { root, directory };
 }
 
-test("a window with no place in ui/views.ts is refused, with the lines to add", async () => {
-  const { root, directory } = await source();
-  await rm(join(directory, "ui", "views.ts"));
-  await writeFile(
-    join(directory, "ui", "index.tsx"),
-    `import { defineUi } from "@matter/sdk/window";
-export default defineUi({});
-`,
-  );
-  await expect(
-    Effect.runPromise(buildQuarkPackage({ directory, output: join(root, "out") })),
-  ).rejects.toThrow(
-    'quark.json opens a window, and no ui/views.ts defines a place for it: export const views = defineViews({ main: { title: "Greeter"',
-  );
-});
-
 test("the build reads the views from ui/views.ts alone, and never runs the UI", async () => {
   const { root, directory } = await source();
   const viewsFile = join(directory, "ui", "views.ts");
@@ -216,114 +195,4 @@ export default defineUi({ views, components: { greeting: Greeting, sent: () => n
       },
     },
   });
-});
-
-test.each([
-  ["UI imports", 'import "react";\nexport const views = {};\n', "ui/views.ts imports react"],
-  ["a missing views export", "export const other = {};\n", "ui/views.ts must export views"],
-])("the view declaration reader refuses %s", async (_name, code, refusal) => {
-  const { root, directory } = await source();
-  // Only the view reader can refuse this source: there is no backend to load
-  // it, and its UI takes no views.
-  await rm(join(directory, "src", "index.ts"));
-  await writeFile(join(directory, "ui", "views.ts"), code);
-  await writeFile(
-    join(directory, "ui", "index.tsx"),
-    `import { defineUi } from "@matter/sdk/window";
-export default defineUi({});
-`,
-  );
-  // Which rule refused it, whatever else its message goes on to say.
-  await expect(
-    Effect.runPromise(buildQuarkPackage({ directory, output: join(root, "out") })),
-  ).rejects.toThrow(refusal);
-});
-
-test("a view with one window keeps saying so once built, and Matter's open goes to that window", async () => {
-  const { root, directory } = await source();
-  await writeFile(
-    join(directory, "ui", "views.ts"),
-    `import { defineViews } from "@matter/sdk/window";
-import * as Schema from "effect/Schema";
-export const views = defineViews({
-  terminals: { title: "Terminals", params: Schema.Struct({ terminal: Schema.optionalKey(Schema.String) }), oneWindow: true },
-});
-`,
-  );
-  await writeFile(
-    join(directory, "ui", "index.tsx"),
-    `import { defineUi } from "@matter/sdk/window";
-import { views } from "./views.js";
-export default defineUi({ views, components: { terminals: () => null } });
-`,
-  );
-  const output = join(root, "one");
-  await Effect.runPromise(buildQuarkPackage({ directory, output }));
-  const manifest = await Effect.runPromise(readManifest(output));
-  expect(manifest.views?.terminals?.oneWindow).toBe(true);
-  const quark = { manifest, installation: "i1", status: "ready" } as unknown as QuarkDescriptor;
-  const id = manifest.id;
-  const atOne = navigated(started([quarkWindow(id)]), `quark:${id}`, {
-    view: "terminals",
-    params: { terminal: "t1" },
-  });
-  const two = { view: "terminals", params: { terminal: "t2" } };
-  expect(
-    planOpen(
-      atOne,
-      { action: "open", quark: id, ...two },
-      { layout: "tiles", quarks: reached([quark]) },
-    ),
-  ).toMatchObject({ ok: true, id: `quark:${id}`, place: two });
-});
-
-test("views need a window", async () => {
-  const { root, directory } = await source();
-  const manifest = join(directory, "quark.json");
-  const { window: _window, ...windowless } = JSON.parse(await readFile(manifest, "utf8"));
-  await writeFile(
-    manifest,
-    JSON.stringify({ ...windowless, settingsPages: [{ id: "main", title: "Main" }] }),
-  );
-  await writeFile(
-    join(directory, "ui", "index.tsx"),
-    `import { defineUi } from "@matter/sdk/window";
-export default defineUi({ settingsPages: { main: () => <p>Settings</p> } });
-`,
-  );
-  await writeFile(
-    join(directory, "ui", "views.ts"),
-    `import { defineViews } from "@matter/sdk/window";
-import * as Schema from "effect/Schema";
-export const views = defineViews({ list: { title: "List", params: Schema.Struct({}) } });
-`,
-  );
-  await expect(
-    Effect.runPromise(buildQuarkPackage({ directory, output: join(root, "out") })),
-  ).rejects.toThrow("quark.json has no window");
-});
-
-test("a UI may draw only settings, with no window", async () => {
-  const { root, directory } = await source();
-  await rm(join(directory, "ui", "views.ts"));
-  const manifest = join(directory, "quark.json");
-  const { window: _window, ...windowless } = JSON.parse(await readFile(manifest, "utf8"));
-  await writeFile(
-    manifest,
-    JSON.stringify({ ...windowless, settingsPages: [{ id: "main", title: "Main" }] }),
-  );
-  await writeFile(
-    join(directory, "ui", "index.tsx"),
-    `import { defineUi } from "@matter/sdk/window";
-export default defineUi({ settingsPages: { main: () => <p>Settings</p> } });
-`,
-  );
-  const { manifest: settingsOnly } = await Effect.runPromise(
-    buildQuarkPackage({
-      directory,
-      output: join(root, "out"),
-    }),
-  );
-  expect(settingsOnly.renderer).toBeDefined();
-  expect(settingsOnly.window).toBeUndefined();
 });

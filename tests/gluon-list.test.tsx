@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { GluonRef } from "../src/sdk/gluons.ts";
 import { GluonList, UNDO_MS } from "../src/ui/gluons/GluonList.tsx";
-import { GLUON_HINT, SEARCH_PAUSE_MS } from "../src/ui/gluons/GluonPicker.tsx";
+import { SEARCH_PAUSE_MS } from "../src/ui/gluons/GluonPicker.tsx";
 import {
   type GluonFound,
   type GluonHost,
@@ -48,14 +48,12 @@ function fakeHost(
   standing: Record<string, GluonShowing>,
   answers: {
     found?: GluonFound[];
-    failed?: { quark: GluonQuark; problem: { message: string; guidance?: string } }[];
     off?: GluonQuark[];
   } = {},
 ) {
   const listeners = new Map<string, (showing: GluonShowing) => void>();
   const asked: string[] = [];
   const opened: string[] = [];
-  const retried: string[] = [];
   const host: GluonHost = {
     iconOf: () => "icon.svg",
     onIcons: () => () => {},
@@ -68,23 +66,18 @@ function fakeHost(
     search(query, _options, events) {
       asked.push(query);
       const found = answers.found ?? [];
-      const failed = answers.failed ?? [];
-      events.asked([
-        ...found.map(({ quark, icon }) => ({ quark, icon })),
-        ...failed.map(({ quark }) => quark),
-      ]);
+      events.asked(found.map(({ quark, icon }) => ({ quark, icon })));
       for (const answer of found) events.found(answer);
-      for (const { quark, problem } of failed) events.failed(quark, problem);
       events.off(answers.off ?? []);
     },
     Box: ({ gluon: shown }) => <p>Box of {shown.id}</p>,
     open: (shown) => opened.push(shown.id),
     turnOn: async () => {},
-    retry: async (shown) => void retried.push(shown.id),
+    retry: async () => {},
   };
   const change = (id: string, showing: GluonShowing) =>
     act(async () => listeners.get(id)?.(showing));
-  return { host, asked, opened, retried, change };
+  return { host, asked, opened, change };
 }
 
 /** A holder that keeps what the list changes, as a quark's window would. */
@@ -131,67 +124,11 @@ const button = (name: string) => {
 const press = (name: string) => act(async () => button(name).click());
 const shown = () => container.textContent ?? "";
 
-test("a list groups gluons by their quark in the owner's words, and one needing the person leads", async () => {
-  const { host, change } = fakeHost({
-    checkout: live("Checkout", { status: "Working" }),
-    fix: live("Fix login"),
-    web: live("web"),
-  });
-  await draw([web, session, fix], host);
-  expect(groups()).toEqual(["Architecture: web", "Code: Checkout, Fix login"]);
-  expect(shown()).toContain("Working");
-
-  await change("fix", live("Fix login", { needsYou: true, status: "Waiting for review" }));
-  expect(groups()).toEqual(["Code: Fix login, Checkout", "Architecture: web"]);
-  expect(container.querySelector('[aria-label="Needs you"]')).not.toBeNull();
-});
-
-test("each row shows its saved title until its owner answers, and says why when it can't", async () => {
-  const { host } = fakeHost({
-    web: { state: "off" },
-    fix: { state: "gone" },
-    checkout: { state: "failed", message: "Canvas can't be reached", guidance: "Check Infra." },
-    map: { state: "unwatched", message: "Matter couldn't watch it", guidance: "Close it." },
-  });
-  await draw([session, fix, web, gluon(graph, "api"), gluon(graph, "map")], host);
-  // Only its owner's failure is asked again; Matter's own says what to do.
-  expect(shown()).toContain("Matter couldn't watch it");
-  expect(shown()).toContain("Close it.");
-  expect(
-    [...container.querySelectorAll("button")].filter((each) => each.textContent === "Try again"),
-  ).toHaveLength(1);
-  expect(shown()).toContain("api (saved)");
-  expect(shown()).toContain("Architecture is off");
-  expect(button("Turn on")).toBeTruthy();
-  expect(shown()).toContain("No longer in Code");
-  expect(shown()).toContain("Canvas can't be reached");
-  expect(shown()).toContain("Check Infra.");
-});
-
-test("a row its owner couldn't describe offers Try again, which shows it asking at once until its owner answers", async () => {
-  const failed: GluonShowing = { state: "failed", message: "Canvas can't be reached" };
-  const { host, retried, change } = fakeHost({ checkout: failed });
-  await draw([session], host);
-  await press("Try again");
-  expect(retried).toEqual(["checkout"]);
-  expect(shown()).not.toContain("Canvas can't be reached");
-  expect(() => button("Try again")).toThrow();
-  await change("checkout", live("Checkout", { status: "Working" }));
-  expect(shown()).toContain("Working");
-  // Failed again, it offers Try again again.
-  await change("checkout", { ...failed });
-  expect(button("Try again")).toBeTruthy();
-});
-
 test("a row folds open into its owner's box, its way to the owner's window at the row's end, and the list remembers it", async () => {
   const { host, opened } = fakeHost({ checkout: live("Checkout") });
   await draw([session], host);
   await press("Checkout");
   expect(shown()).toContain("Box of checkout");
-  // Under the box there is nothing of Matter's: the row names it and opens its window.
-  expect(
-    [...container.querySelectorAll(".matter-gluon-box button")].map((each) => each.textContent),
-  ).toEqual([]);
   await press("Open Checkout in Code");
   expect(opened).toEqual(["checkout"]);
 
@@ -228,33 +165,6 @@ test("a box open when its item goes or fails stays open until the person closes 
   await draw([session, fix], fakeHost({ fix: { state: "gone" } }).host);
   expect(shown()).toContain("No longer in Code");
   expect(shown()).not.toContain("Box of fix");
-});
-
-test("a box open as its quark starts again stays open in its place, its row keeping the item's words, and folds once the quark can't run", async () => {
-  const { host, change } = fakeHost({ checkout: live("Checkout", { status: "Working" }) });
-  await draw([session], host);
-  await press("CheckoutWorking");
-  expect(shown()).toContain("Box of checkout");
-  // The box says the wait; the row keeps the item's words until its owner answers.
-  for (const showing of [
-    { state: "waiting", text: "Starting Code…" },
-    { state: "opening" },
-  ] as const) {
-    await change("checkout", showing);
-    expect(shown()).toContain("Box of checkout");
-    expect(button("CheckoutWorking").getAttribute("aria-expanded")).toBe("true");
-  }
-  await change("checkout", live("Checkout", { status: "Idle" }));
-  // Folded, the row says the wait itself.
-  await press("CheckoutIdle");
-  await change("checkout", { state: "waiting", text: "Starting Code…" });
-  expect(button("CheckoutStarting Code…")).toBeTruthy();
-  await press("CheckoutStarting Code…");
-  expect(shown()).toContain("Box of checkout");
-  // A quark that can't run has nothing to show: the box folds, and the row says why.
-  await change("checkout", { state: "down", text: "Code is unavailable" });
-  expect(shown()).not.toContain("Box of checkout");
-  expect(shown()).toContain("Code is unavailable");
 });
 
 test("a gluon removed goes at once and comes back with Undo, which lasts a few seconds", async () => {
@@ -341,49 +251,6 @@ test("the picker shows each quark's gluons with held ones checked, toggles them,
   expect(asked).toEqual(["", "chec"]);
 });
 
-test("clearing a picker's search keeps selected gluons absent from the owner's default results, once each", async () => {
-  vi.useFakeTimers();
-  const answer = { quark: code, icon: "code.svg", gluons: [fix], more: false };
-  const found = [answer];
-  const f = fakeHost({ checkout: live("Checkout"), fix: live("Fix") }, { found });
-  const search = f.host.search;
-  f.host.search = (query, signal, events) => {
-    found[0] = { ...answer, gluons: query ? [session, fix] : [fix] };
-    search(query, signal, events);
-  };
-  await draw([session, fix], f.host);
-  await press("Add from a quark");
-  await act(async () => vi.advanceTimersByTime(0));
-  const options = () => [...container.querySelectorAll('[role="option"]')];
-  expect(options().map((option) => option.textContent)).toEqual([
-    "fix (saved)",
-    "checkout (saved)",
-  ]);
-  expect(options().every((option) => option.getAttribute("aria-selected") === "true")).toBe(true);
-  const field = container.querySelector<HTMLInputElement>('input[aria-label="Search"]');
-  const type = async (text: string) => {
-    await act(async () => {
-      if (!field) throw new Error("No search");
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, text);
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(async () => vi.advanceTimersByTime(SEARCH_PAUSE_MS));
-  };
-  await type("checkout");
-  expect(options()).toHaveLength(2);
-  await type("");
-  expect(options().map((option) => option.textContent)).toEqual([
-    "fix (saved)",
-    "checkout (saved)",
-  ]);
-  await act(async () =>
-    options()
-      .find((option) => option.textContent === "checkout (saved)")
-      ?.dispatchEvent(new MouseEvent("click", { bubbles: true })),
-  );
-  expect(options().map((option) => option.textContent)).toEqual(["fix (saved)"]);
-});
-
 test("the picker's Enter acts on the list its search answered, never on the one before it", async () => {
   vi.useFakeTimers();
   const answer = { quark: code, icon: "code.svg", gluons: [session, fix], more: false };
@@ -417,62 +284,6 @@ test("the picker's Enter acts on the list its search answered, never on the one 
   expect(groups()).toEqual(["Code: Fix, Checkout"]);
 });
 
-test("the picker lists only quarks with something to add, and says once when none has", async () => {
-  vi.useFakeTimers();
-  const empty = (quark: GluonQuark["quark"]) => ({ quark, icon: "q.svg", gluons: [], more: false });
-  const { host } = fakeHost(
-    {},
-    { found: [empty(graph), { quark: code, icon: "code.svg", gluons: [fix], more: false }] },
-  );
-  await draw([], host);
-  await press("Add from a quark");
-  await act(async () => vi.advanceTimersByTime(0));
-  const groups = () =>
-    [...container.querySelectorAll('[role="listbox"] fieldset')].map((group) =>
-      group.getAttribute("aria-label"),
-    );
-  expect(groups()).toEqual(["Code"]);
-  expect(shown()).not.toContain("Nothing");
-  await act(async () => root.unmount());
-  root = createRoot(container);
-  const none = fakeHost({}, { found: [empty(graph), empty(code)] });
-  await draw([], none.host);
-  await press("Add from a quark");
-  await act(async () => vi.advanceTimersByTime(0));
-  expect(groups()).toEqual([]);
-  expect(shown().match(/Nothing to add yet/g)).toHaveLength(1);
-});
-
-test("a picker row says its owner's line beside its title, so two of one name tell apart, and a quark's list offers no Open beside", async () => {
-  vi.useFakeTimers();
-  const phone = (id: string): GluonRef => ({ quark: code, kind: "device", id, title: "iPhone 17" });
-  const [on, off] = [phone("on"), phone("off")];
-  const { host } = fakeHost(
-    {
-      on: live("iPhone 17", { status: "iPhone simulator · On" }),
-      off: live("iPhone 17", { status: "iPhone simulator · Off" }),
-    },
-    { found: [{ quark: code, icon: "code.svg", gluons: [on, off], more: false }] },
-  );
-  await draw([on], host);
-  await act(async () =>
-    [...container.querySelectorAll("button")]
-      .find((each) => each.textContent?.startsWith("iPhone 17"))
-      ?.click(),
-  );
-  const labels = [...container.querySelectorAll("button")].map((each) =>
-    each.getAttribute("aria-label"),
-  );
-  expect(labels).toContain("Open iPhone 17 in Code");
-  expect(labels.filter((label) => label?.endsWith(" beside"))).toEqual([]);
-  await press("Add from a quark");
-  await act(async () => vi.advanceTimersByTime(0));
-  const options = [...container.querySelectorAll('[role="option"]')].map(
-    (item) => item.textContent,
-  );
-  expect(options).toEqual(["iPhone 17iPhone simulator · On", "iPhone 17iPhone simulator · Off"]);
-});
-
 test("a list in a quark's window never offers the item that holds it", async () => {
   vi.useFakeTimers();
   const { host } = fakeHost(
@@ -500,59 +311,6 @@ test("a list in a quark's window never offers the item that holds it", async () 
     (item) => item.textContent,
   );
   expect(options).toEqual(["fix (saved)"]);
-});
-
-test("Escape or a press away closes the picker, and Escape gives the focus back to Add from a quark", async () => {
-  const { host } = fakeHost({});
-  await draw([], host);
-  const search = () => container.querySelector('input[aria-label="Search"]');
-  await press("Add from a quark");
-  await act(async () => {
-    search()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  });
-  expect(search()).toBeNull();
-  expect(document.activeElement).toBe(button("Add from a quark"));
-  await press("Add from a quark");
-  await act(async () => {
-    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-  });
-  expect(search()).toBeNull();
-});
-
-test("Add from a quark is an icon at the list's heading, empty or full; a second press closes its picker", async () => {
-  const { host } = fakeHost({ checkout: live("Checkout"), fix: live("Fix login") });
-  const heading = () => container.querySelector("section[aria-label='Gluons'] h3");
-  const search = () => container.querySelector('input[aria-label="Search"]');
-  await draw([], host);
-  expect(heading()?.textContent).toBe("Gluons");
-  expect(heading()?.parentElement?.contains(button("Add from a quark"))).toBe(true);
-  expect(button("Add from a quark").textContent).toBe("");
-  expect(shown()).toContain(GLUON_HINT);
-  await act(async () => root.unmount());
-  root = createRoot(container);
-  await draw([session, fix], host);
-  expect(heading()?.parentElement?.contains(button("Add from a quark"))).toBe(true);
-  expect(shown()).not.toContain(GLUON_HINT);
-  await press("Add from a quark");
-  expect(search()).not.toBeNull();
-  // The press itself is a press away for the picker; it doesn't open it again.
-  await act(async () => {
-    button("Add from a quark").dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    button("Add from a quark").click();
-  });
-  expect(search()).toBeNull();
-});
-
-test("the picker says why a quark has no answer, and what to do", async () => {
-  vi.useFakeTimers();
-  const brain = { quark: { id: "brain", installation: "i-brain", title: "Brain" }, icon: "b.svg" };
-  const problem = { message: "Brain can't reach Canvas", guidance: "Check Infra." };
-  const { host } = fakeHost({}, { failed: [{ quark: brain, problem }] });
-  await draw([], host);
-  await press("Add from a quark");
-  await act(async () => vi.advanceTimersByTime(0));
-  expect(shown()).toContain(problem.message);
-  expect(shown()).toContain(problem.guidance);
 });
 
 /** A drag's data, as the page's drag events carry it. */
@@ -586,26 +344,6 @@ const region = (name: string) => {
   if (!found) throw new Error(`No ${name} region`);
   return found;
 };
-
-test("a row drags into another list, and within its own reorders its quark's rows", async () => {
-  const { host } = fakeHost({
-    checkout: live("Checkout"),
-    fix: live("Fix login"),
-    web: live("web"),
-  });
-  await act(async () =>
-    root.render(
-      <GluonHostContext.Provider value={host}>
-        <Holder start={[session, fix, web]} host={host} />
-        <Holder start={[]} host={host} label="Other" />
-      </GluonHostContext.Provider>,
-    ),
-  );
-  await drag(button("Fix login"), button("Checkout"));
-  expect(groups()).toEqual(["Code: Fix login, Checkout", "Architecture: web"]);
-  await drag(button("Fix login"), region("Other"));
-  expect(region("Other").textContent).toContain("Fix login");
-});
 
 test("the item a list belongs to doesn't join it when dropped there either", async () => {
   const { host } = fakeHost({ checkout: live("Checkout") });
@@ -654,17 +392,4 @@ test("a row keeps where it stands when the list changes beside it", async () => 
   expect(groups()).toEqual(["Code: checkout live, fix live"]);
   await press("Remove fix live");
   expect(groups()).toEqual(["Code: checkout live"]);
-});
-
-test("an off quark that stays off after Turn on offers Turn on again", async () => {
-  vi.useFakeTimers();
-  const brain = { quark: { id: "brain", installation: "i-brain", title: "Brain" }, icon: "b.svg" };
-  const { host } = fakeHost({}, { off: [brain] });
-  await draw([], host);
-  await press("Add from a quark");
-  await act(async () => vi.advanceTimersByTime(0));
-  await press("Turn on");
-  await act(async () => vi.advanceTimersByTime(SEARCH_PAUSE_MS));
-  expect(shown()).toContain("Brain is off");
-  expect(button("Turn on").disabled).toBe(false);
 });

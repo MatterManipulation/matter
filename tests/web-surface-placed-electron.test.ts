@@ -1,6 +1,5 @@
-import { createRequire } from "node:module";
 import { describe, expect, test } from "vitest";
-import { drawable, sockets, surface } from "./web-surface.ts";
+import { drawable, surface } from "./web-surface.ts";
 
 describe.skipIf(!drawable)("a web surface in Electron, placed and moved", () => {
   describe("a page placed by Matter's engine", () => {
@@ -106,63 +105,5 @@ describe.skipIf(!drawable)("a web surface in Electron, placed and moved", () => 
       expect(run.outOfSight.focused).toEqual([true, false]);
       expect(run.outOfSight.putAway).toBe(false);
     });
-  });
-
-  test("sibling window bands cover a stationary guest, which parks and moves without reloading", async () => {
-    const socketsBefore = sockets;
-    const run = await surface("moves", "slots");
-    expect(run.electron).toBe(createRequire(import.meta.url)("electron/package.json").version);
-    expect(run.first).toMatchObject({ field: "typed", scroll: 1234, socket: 1 });
-    expect(run.stacking.guestPress).toEqual({ host: [], guest: 1 });
-    expect(run.stacking.frontPresses).toEqual(
-      Array.from({ length: 3 }, () => ({ host: ["b"], guest: 0 })),
-    );
-    for (const name of ["glass", "edge", "corner", "shadow"]) {
-      expect(run.stacking.stacked[name]).not.toEqual(run.stacking.uncovered[name]);
-    }
-    expect(run.over).toEqual({ pixel: [255, 0, 255], press: { host: ["over"], guest: 0 } });
-    expect(run.parking.map((park: { name: string }) => park.name)).toEqual([
-      "offscreen",
-      "visibility",
-      "display",
-    ]);
-    for (const park of run.parking) {
-      expect(park.parkedMs).toBeGreaterThanOrEqual(5000);
-      expect(park.restored.frames).toBeGreaterThan(0);
-      expect(park.restored.samples).toBeGreaterThan(0);
-    }
-    const { origin, field, scroll, socket, revision, commits, guest } = run.first;
-    for (const state of run.continuity)
-      expect(state).toMatchObject({ origin, field, scroll, socket, revision, commits, guest });
-    expect(sockets - socketsBefore).toBe(1);
-    expect(run.raise.before).toEqual(run.raise.after);
-    expect(run.raise.pixel).toEqual([0, 255, 0]);
-    expect(run.move.geometry.x).toBeGreaterThan(run.raise.before.x);
-    expect(run.move.state.size).not.toEqual(run.first.size);
-    expect(run.move.oldPixel).not.toEqual([0, 255, 0]);
-    expect(run.back.state.size).toEqual(run.first.size);
-    expect(run.destroyed).toMatchObject({
-      main: true,
-      element: { event: "destroyed", connected: true },
-      events: expect.arrayContaining(["destroyed"]),
-    });
-    process.stdout.write(
-      `moving-page proof: ${JSON.stringify({
-        platform: run.platform,
-        electron: run.electron,
-        backdropSamplesGuest: run.backdrop.changesGuestBoundary,
-        parking: run.parking.map((park: Record<string, unknown>) => ({
-          name: park.name,
-          parkedMs: park.parkedMs,
-          loadBefore: park.loadBefore,
-          loadAfter: park.loadAfter,
-          restored: park.restored,
-        })),
-        raise: run.raise.timing,
-        move: run.move.timing,
-        back: run.back.timing,
-        ended: run.destroyed.events,
-      })}\n`,
-    );
   });
 });

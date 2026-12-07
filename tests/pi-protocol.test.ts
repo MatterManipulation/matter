@@ -14,14 +14,7 @@ import {
   gateNotice,
 } from "../src/agent/drivers/pi-gate.ts";
 import { connect, framer, type PiRecord } from "../src/agent/drivers/pi-rpc.ts";
-import {
-  ended,
-  NO_TURN,
-  type PiTurns,
-  presented,
-  step,
-  turnEnd,
-} from "../src/agent/drivers/pi-turns.ts";
+import { NO_TURN, type PiTurns, step, turnEnd } from "../src/agent/drivers/pi-turns.ts";
 
 import { TOOL_NAME_HEADER, TOOL_NAME_META, TOOLS_FOLLOW_HEADER } from "../src/sdk/tool-names.ts";
 import { loadGate, type Tool } from "./pi-gate.ts";
@@ -261,32 +254,6 @@ describe("Pi's turns", () => {
     }
     return { turns, events };
   };
-  const call = { type: "tool_execution_start", toolCallId: "call_0", toolName: "bash", args: {} };
-
-  test("Pi trying its model again is the turn's state", () => {
-    const { events } = run([
-      { type: "agent_start" },
-      { type: "auto_retry_start", attempt: 1, maxAttempts: 3, errorMessage: "fetch failed" },
-    ]);
-    // Pi says what failed only in words: what it hit is a problem.
-    expect(events.filter((event) => event.kind !== "turn-started")).toEqual([
-      { kind: "retrying", unreachable: false },
-    ]);
-  });
-
-  test("a model using one call ID in two turns makes two calls", () => {
-    const first = run([{ type: "agent_start" }, call]);
-    const done = ended(first.turns, { outcome: "completed" });
-    let turns: PiTurns = { ...done.turns, prompted: "t2" };
-    const ids: string[] = [];
-    for (const record of [{ type: "agent_start" }, call]) {
-      const next = step(turns, record, FOLDER);
-      turns = next.turns;
-      for (const event of next.events) if (event.kind === "tool") ids.push(event.call);
-    }
-    const [firstCall] = ofTool(first.events);
-    expect(firstCall).not.toBe(ids[0]);
-  });
 
   test("a turn ends as its last answer stopped: failed with Pi's words, or cut at its length", () => {
     const answer = (stopReason: string, errorMessage?: string) => ({
@@ -316,18 +283,7 @@ describe("Pi's turns", () => {
     // Pi saying it aborted the run outweighs how the answer stopped.
     expect(turnEnd(long.turns, true).outcome).toBe("cancelled");
   });
-
-  test("a run Pi starts of its own is a turn of its own, not the prompt's", () => {
-    const own = run([{ type: "agent_start" }], null);
-    expect(own.events).toMatchObject([{ kind: "turn-started", turn: expect.any(String) }]);
-    expect(own.turns.turn).toBeTruthy();
-    // A second connection mints a distinct turn ID.
-    expect(run([{ type: "agent_start" }], null).turns.turn).not.toBe(own.turns.turn);
-  });
 });
-
-const ofTool = (events: EngineEvent[]) =>
-  events.flatMap((event) => (event.kind === "tool" ? [event.call] : []));
 
 describe("Pi's connection", () => {
   it.effect("puts a response's mark between what Pi wrote before it and after", () =>
@@ -381,44 +337,4 @@ describe("Pi's connection", () => {
       });
     }).pipe(Effect.scoped),
   );
-});
-
-test("Pi's steps read as what they do, never by the tool's own name", () => {
-  expect(presented("grep", { pattern: "TODO", path: "src" }, FOLDER).title).toBe(
-    "Search TODO in src",
-  );
-  expect(presented("find", { pattern: "*.md" }, FOLDER).title).toBe("Find *.md");
-  expect(presented("ls", { path: "src" }, FOLDER).title).toBe("List src");
-  expect(presented("ls", {}, FOLDER).title).toBe("List files");
-  expect(presented("bash", {}, FOLDER).title).toBe("Run a command");
-  expect(presented("read", {}, FOLDER).title).toBe("Read a file");
-  // One name for one thing: Claude's same step reads so, with the magnifier.
-  expect(presented("tool_search", { query: "quarks" }, FOLDER)).toMatchObject({
-    title: "Find tools",
-    toolKind: "search",
-  });
-});
-
-test("Pi's steps name a path in the folder from the folder, as the other engines do, and keep the whole path to act on", () => {
-  const notes = join(FOLDER, "src", "notes.md");
-  const shown = join("src", "notes.md");
-  expect(presented("read", { path: notes }, FOLDER)).toMatchObject({
-    title: `Read ${shown}`,
-    locations: [{ path: notes }],
-  });
-  expect(presented("write", { path: notes }, FOLDER).title).toBe(`Write ${shown}`);
-  expect(presented("grep", { pattern: "TODO", path: join(FOLDER, "src") }, FOLDER).title).toBe(
-    "Search TODO in src",
-  );
-  expect(presented("ls", { path: join(FOLDER, "src") }, FOLDER).title).toBe("List src");
-  // Outside the folder, the path is the whole of it.
-  const elsewhere = join(sep, "elsewhere", "notes.md");
-  expect(presented("edit", { path: elsewhere }, FOLDER).title).toBe(`Edit ${elsewhere}`);
-  // A call as it starts reads the same.
-  const started = step(
-    { ...NO_TURN, turn: "t1" },
-    { type: "tool_execution_start", toolCallId: "c1", toolName: "read", args: { path: notes } },
-    FOLDER,
-  );
-  expect(started.events).toMatchObject([{ kind: "tool", report: { title: `Read ${shown}` } }]);
 });

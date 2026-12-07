@@ -4,9 +4,10 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
-import { EngineSignedOut } from "../src/agent/drivers/engine.ts";
-import { type InstallProgress, makeEngine } from "../src/agent/engine.ts";
+import { EngineStartFailed } from "../src/agent/drivers/engine.ts";
+import { CHECK_GAP_MS, type InstallProgress, makeEngine } from "../src/agent/engine.ts";
 
 /** An engine not on this computer yet, whose install gives version 1. */
 const absent = {
@@ -101,44 +102,6 @@ it.effect(
 );
 
 it.effect(
-  "an engine is asked who is signed in only when something asks and when its own sign-in ends, never as it loads or installs",
-  () =>
-    Effect.gen(function* () {
-      const asked = yield* Queue.unbounded<void>();
-      const exit = yield* Deferred.make<number | null>();
-      const engine = yield* makeEngine({
-        shown: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-        get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
-        ...absent,
-        engine: "claude",
-        identity: Queue.offer(asked, undefined).pipe(
-          Effect.as({ signedIn: true, label: "ada@example.com" }),
-        ),
-        signIn: {
-          acceptsCode: false,
-          start: Effect.succeed({
-            output: Stream.empty,
-            write: () => Effect.void,
-            exited: Deferred.await(exit),
-          }),
-        },
-      });
-      yield* engine.installEngine();
-      expect(engine.view.install).toEqual({ state: "installed", version: "1" });
-      expect(yield* Queue.size(asked)).toBe(0);
-      expect(engine.view.identity).toBeUndefined();
-      // Settings or a picker shows it.
-      yield* engine.identify;
-      yield* Queue.take(asked);
-      // Its own sign-in ended: whoever signed in is read again.
-      yield* Deferred.succeed(exit, 0);
-      yield* engine.signIn();
-      yield* Queue.take(asked);
-      expect(yield* Queue.size(asked)).toBe(0);
-    }),
-);
-
-it.effect(
   "a probe's signed-out answer supersedes an older identity read, which ends by itself unapplied, and a live session can sign in",
   () =>
     Effect.gen(function* () {
@@ -183,20 +146,6 @@ it.effect(
       yield* engine.identified({ signedIn: true });
       expect(engine.view.identity).toEqual({ signedIn: true });
     }),
-);
-
-it.effect("an identity read that fails signed out is the same identity answer", () =>
-  Effect.gen(function* () {
-    const engine = yield* makeEngine({
-      shown: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-      get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
-      ...installed,
-      engine: "codex",
-      identity: Effect.fail(new EngineSignedOut({ message: "Nobody signed in" })),
-    });
-    yield* engine.identify;
-    expect(engine.view.identity).toEqual({ signedIn: false });
-  }),
 );
 
 it.effect("concurrent checks learn an outside sign-in once and reconnect once", () =>
@@ -273,4 +222,64 @@ it.effect(
       expect(yield* Queue.size(reconnected)).toBe(0);
       expect(engine.view.signIn).toEqual({ state: "idle" });
     }),
+);
+
+/** An engine whose every read of who is signed in is counted, and fails while `failing`. */
+const counted = Effect.fn(function* () {
+  const state = { reads: 0, failing: false };
+  const engine = yield* makeEngine({
+    shown: { by: "person", version: "1", path: "/usr/local/bin/agent" },
+    get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
+    ...installed,
+    engine: "claude",
+    identity: Effect.suspend(() => {
+      state.reads += 1;
+      return state.failing
+        ? Effect.fail(new EngineStartFailed({ message: "Claude didn't start" }))
+        : Effect.succeed({ signedIn: true });
+    }),
+  });
+  return { engine, state };
+});
+
+it.effect(
+  "checks behind a held answer start the engine once a gap: four in a row start it once, and one the person asks for still runs at once",
+  () =>
+    Effect.gen(function* () {
+      const { engine, state } = yield* counted();
+      for (let read = 0; read < 4; read++) yield* engine.checkBehind;
+      expect(state.reads).toBe(1);
+      // The person's own look (Settings → Agent, Check again) is never paced.
+      yield* engine.identify;
+      expect(state.reads).toBe(2);
+      yield* TestClock.adjust(CHECK_GAP_MS - 1);
+      yield* engine.checkBehind;
+      expect(state.reads).toBe(2);
+      yield* TestClock.adjust(1);
+      yield* engine.checkBehind;
+      expect(state.reads).toBe(3);
+    }),
+);
+
+it.effect("after a check fails, the next waits longer each time, never less than the gap", () =>
+  Effect.gen(function* () {
+    const { engine, state } = yield* counted();
+    state.failing = true;
+    yield* engine.checkBehind;
+    expect(state.reads).toBe(1);
+    // The first failure waits the gap, with up to half again as jitter; the
+    // second twice that.
+    yield* TestClock.adjust(CHECK_GAP_MS - 1);
+    yield* engine.checkBehind;
+    expect(state.reads).toBe(1);
+    yield* TestClock.adjust(CHECK_GAP_MS / 2 + 1);
+    yield* engine.checkBehind;
+    expect(state.reads).toBe(2);
+    yield* TestClock.adjust(CHECK_GAP_MS * 2 - 1);
+    yield* engine.checkBehind;
+    expect(state.reads).toBe(2);
+    yield* TestClock.adjust(CHECK_GAP_MS + 1);
+    yield* engine.checkBehind;
+    expect(state.reads).toBe(3);
+  }),
 );

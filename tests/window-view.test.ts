@@ -8,7 +8,8 @@ import {
   type WindowArea,
   type WindowId,
 } from "../src/renderer/window-area.ts";
-import { windowBands } from "../src/renderer/window-bands.ts";
+import { WINDOW_BAND, windowBands } from "../src/renderer/window-bands.ts";
+import { nameAt, namedWindow, titleText, windowTitle } from "../src/renderer/window-places.ts";
 import { MINI_WINDOW, windowView } from "../src/renderer/window-view.ts";
 
 const both: WindowId[] = ["settings", "conversation"];
@@ -168,4 +169,66 @@ test("first Floating placements keep the stage margin; moved rectangles keep the
   expect(
     draw(moved(area, "settings", chosen)).frames.find((frame) => frame.id === "settings")?.rect,
   ).toEqual(chosen);
+});
+
+const bands = (ids: string[], active: string | null, away: string[] = []) =>
+  windowBands(
+    ids.map((id) => ({ id, onScreen: !away.includes(id) })),
+    active,
+  ).map(({ id, band }) => [id, band]);
+
+test("windows stack in the order they are drawn, the one the person is in on top, each in a band of its own", () => {
+  expect(bands(["a", "b", "c"], "b")).toEqual([
+    ["a", 100],
+    ["b", 106],
+    ["c", 103],
+  ]);
+  expect(bands(["a", "b"], null)).toEqual([
+    ["a", 100],
+    ["b", 103],
+  ]);
+  // A window's page and what it draws over it stay under the next window.
+  expect(100 + WINDOW_BAND.page).toBeLessThan(100 + WINDOW_BAND.over);
+  expect(100 + WINDOW_BAND.over).toBeLessThan(103);
+});
+
+test("a window not on screen takes no band from those that are", () => {
+  expect(bands(["a", "b", "c", "d"], "d", ["a", "c"])).toEqual([
+    ["a", 100],
+    ["b", 100],
+    ["c", 100],
+    ["d", 103],
+  ]);
+});
+
+test("a window's title says its quark, then the place the quark named, unless that says nothing more", () => {
+  expect(titleText(windowTitle("Terminal", "Home 2"))).toBe("Terminal · Home 2");
+  expect(windowTitle("Browser", "Gmail")).toEqual({ quark: "Browser", place: "Gmail" });
+  // A place named as the quark is, or not named, is the quark alone.
+  expect(titleText(windowTitle("Projects", "Projects"))).toBe("Projects");
+  expect(titleText(windowTitle("Projects", undefined))).toBe("Projects");
+  expect(titleText(windowTitle("Projects", "   "))).toBe("Projects");
+});
+
+test("a title says each thing once: a part of the place that repeats the quark or an earlier part goes", () => {
+  expect(titleText(windowTitle("Browser", "example.com · Example.com · Example Domain"))).toBe(
+    "Browser · example.com · Example Domain",
+  );
+  expect(titleText(windowTitle("Code", "matter · matter"))).toBe("Code · matter");
+  expect(titleText(windowTitle("Code", "Code · matter"))).toBe("Code · matter");
+});
+
+test("a published title keeps its whole name for layout to fit, including past 80 characters", () => {
+  const place =
+    "developer.mozilla.org · CSS container queries and containment for responsive layouts | MDN 🪐";
+  const at = { view: "page", params: { id: "container-queries" } },
+    ui = {};
+  const names = namedWindow({}, "quark:browser", place, at, ui);
+  expect(nameAt(names, "quark:browser", at, ui)).toBe(place);
+  expect(titleText(windowTitle("Browser", nameAt(names, "quark:browser", at, ui)))).toBe(
+    `Browser · ${place}`,
+  );
+  // A page's title is bounded all the same, by characters, never through one.
+  const endless = namedWindow({}, "quark:browser", "🪐".repeat(400), at, ui);
+  expect(nameAt(endless, "quark:browser", at, ui)).toBe("🪐".repeat(256));
 });

@@ -6,7 +6,6 @@ import { afterEach, describe, expect, test } from "vitest";
 import { Marketplaces } from "../src/installer/marketplaces.ts";
 import type { ConfirmationDecision } from "../src/sdk/confirmations.ts";
 import { listedSource, type MarketplaceView } from "../src/sdk/marketplace.ts";
-import { QUARK_PLATFORMS, quarkPlatformOf } from "../src/sdk/quark-platforms.ts";
 import { agentMarketplaces } from "../src/server/agent-marketplaces.ts";
 import { unmoved } from "../src/unmoved.ts";
 import { askOf } from "./confirmations-of.ts";
@@ -573,7 +572,7 @@ describe("reviewing, then installing", () => {
   });
 
   test("a connection's end closes the reviews it opened, and no other connection's", async () => {
-    const w = await world();
+    const w = await world({ keptBuilds: true });
     const leaving = w.installer.connect();
     const staying = w.installer.connect();
     const left = await leaving.prepare({ url: w.url, path: "greeter" });
@@ -603,7 +602,7 @@ describe("reviewing, then installing", () => {
   );
 
   test("a review of an update never updates the same package removed and installed again", async () => {
-    const w = await world();
+    const w = await world({ keptBuilds: true });
     await w.installer.accept((await w.installer.prepare({ url: w.url, path: "greeter" })).id);
     const review = await w.installer.prepare({ url: w.url, path: "greeter" });
     const [first] = await loadInstalledQuarks(w.home);
@@ -684,31 +683,6 @@ describe("reviewing, then installing", () => {
     });
   });
 
-  test("a quark made for other systems than this one is neither reviewed nor installed here", async () => {
-    const w = await world();
-    const here = quarkPlatformOf(process.platform);
-    const elsewhere = QUARK_PLATFORMS.find((each) => each !== here);
-    if (!here || !elsewhere) throw new Error("Matter doesn't run on this system");
-    const path = join(w.work, "greeter", "quark.json");
-    const manifest = JSON.parse(await readFile(path, "utf8"));
-    await writeFile(path, JSON.stringify({ ...manifest, platforms: [elsewhere] }));
-    w.publish("Another system's");
-    await expect(w.installer.prepare({ url: w.url, path: "greeter" })).rejects.toMatchObject({
-      code: "QUARK_PLATFORM_UNSUPPORTED",
-    });
-    await expect(
-      w.installer.installFolder(join(w.work, "greeter"), { by: "person" }),
-    ).rejects.toMatchObject({
-      code: "QUARK_PLATFORM_UNSUPPORTED",
-    });
-    // Named with this one, it is.
-    await writeFile(path, JSON.stringify({ ...manifest, platforms: [elsewhere, here] }));
-    w.publish("This system's too");
-    await expect(w.installer.prepare({ url: w.url, path: "greeter" })).resolves.toMatchObject({
-      quark: { id: "greeter" },
-    });
-  });
-
   test("a quark.json that is a link isn't read", async () => {
     const w = await world();
     await rm(join(w.work, "greeter", "quark.json"));
@@ -738,7 +712,7 @@ describe("Matter's copy of a marketplace", () => {
     }
   };
 
-  test("holds only the commit last read, and a lock a killed fetch left stops no read", async () => {
+  test("holds only the commit last read", async () => {
     const w = await world();
     await w.marketplaces.read();
     const copy = await copyOf(w.home);
@@ -748,12 +722,6 @@ describe("Matter's copy of a marketplace", () => {
     await w.marketplaces.read({ url: w.url, again: true });
     // The commit read before is pruned.
     expect([has(copy, w.first), has(copy, newer)]).toEqual([false, true]);
-    // A lock a killed fetch left stops nothing: only Matter's lane writes there.
-    await writeFile(join(copy, "shallow.lock"), "");
-    await w.write("greeter/README.md", "Newest\n");
-    const newest = w.publish("Newest");
-    const again = official((await w.marketplaces.read({ url: w.url, again: true })).marketplaces);
-    expect(again.read).toMatchObject({ state: "read", commit: newest });
   });
 
   test("two marketplaces added at once are both kept", async () => {

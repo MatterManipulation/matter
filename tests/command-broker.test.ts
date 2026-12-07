@@ -21,6 +21,28 @@ vi.mock("../src/quark-host/owned-command.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/quark-host/owned-command.ts")>()),
   startCommand: vi.fn(),
 }));
+vi.mock("../src/quark-host/owned-pty.ts", async () => {
+  const Effect = await import("effect/Effect");
+  const Deferred = await import("effect/Deferred");
+  return {
+    startPty: () =>
+      Effect.sync(() => {
+        const outcome = Deferred.makeUnsafe<{ kind: "ended" }>();
+        return {
+          started: Effect.void,
+          outcome,
+          drained: Effect.void,
+          end: Effect.sync(
+            () => void Deferred.doneUnsafe(outcome, Effect.succeed({ kind: "ended" })),
+          ),
+          discard: Effect.void,
+          read: Effect.succeed(null),
+          write: () => Effect.succeed(null),
+          resize: () => Effect.succeed(null),
+        };
+      }),
+  };
+});
 
 const unverified = matterFailureOf({
   code: "PROCESS_STOP_FAILED",
@@ -292,3 +314,30 @@ test("command boundary preserves strict nested fields and byte limits", () => {
     start,
   );
 });
+
+it.effect("a quark holds thirty-two terminals: one more is refused until one of them ends", () =>
+  Effect.gen(function* () {
+    const broker = yield* makeCommandBroker(
+      { node: process.execPath, entry: "unused" },
+      { track: () => () => {} },
+      () => Effect.void,
+    );
+    yield* Effect.addFinalizer(() => Effect.ignore(broker.close));
+    const startPty = (command: string) =>
+      broker.receive({
+        action: "start-pty",
+        command,
+        file: process.execPath,
+        args: [],
+        options: { cwd: process.cwd() },
+        size: { cols: 80, rows: 24 },
+      });
+    const held = Array.from({ length: 32 }, () => randomUUID());
+    for (const command of held) yield* startPty(command);
+    const another = randomUUID();
+    expect(yield* Effect.flip(startPty(another))).toMatchObject({ code: "PTY_LIMIT" });
+    yield* broker.receive({ action: "end", command: held[0] ?? "" });
+    yield* startPty(another);
+    expect(yield* Effect.flip(startPty(randomUUID()))).toMatchObject({ code: "PTY_LIMIT" });
+  }),
+);

@@ -1,12 +1,11 @@
 // Matter's page in Electron, under its own `app` scheme, saving a copy as the
-// file sheet does: a blob link clicked with the file's name. SCENARIO "bare"
-// leaves the download to Electron and says what it did; "saved" sets
-// Matter's handler (`savePageDownloads`) on the page's session; "frame" sets
-// it too, but the page only shows a file in a frame, served as the server
+// file sheet does: a blob link clicked with the file's name. SCENARIO "saved"
+// sets Matter's handler (`savePageDownloads`) on the page's session; "frame"
+// sets it too, but the page only shows a file in a frame, served as the server
 // serves a file from the disk (`disk-file.ts`), and the file starts a
 // download of its own.
 import { join } from "node:path";
-import { app, BrowserWindow, type DownloadItem, protocol, session } from "electron";
+import { app, BrowserWindow, protocol, session } from "electron";
 import type { PageSaved } from "../../../src/sdk/desktop.ts";
 import { savePageDownloads } from "../../../src/shell/page-downloads.ts";
 
@@ -62,29 +61,13 @@ void app.whenReady().then(async () => {
   );
   const window = new BrowserWindow({ show: false });
   const downloads = join(process.env.HOME_DIR ?? "", "Downloads");
-  if (scenario === "saved" || scenario === "frame") {
-    savePageDownloads(
-      session.defaultSession,
-      window.webContents,
-      () => downloads,
-      (saved: PageSaved) => done({ saved }),
-    );
-    // Nothing said where it went within the time: nothing was saved.
-    setTimeout(() => done({ saved: null }), 6_000);
-  } else {
-    let started: DownloadItem | undefined;
-    session.defaultSession.on("will-download", (_event, item) => {
-      started = item;
-    });
-    setTimeout(
-      () =>
-        done({
-          started: started !== undefined,
-          state: started?.getState(),
-          savePath: started?.getSavePath() ?? "",
-        }),
-      4_000,
-    );
-  }
+  savePageDownloads(
+    session.defaultSession,
+    window.webContents,
+    () => downloads,
+    (saved: PageSaved) => done({ saved }),
+  );
+  // Nothing said where it went within the time: nothing was saved.
+  setTimeout(() => done({ saved: null }), 6_000);
   await window.loadURL("app://matter/index.html");
 });

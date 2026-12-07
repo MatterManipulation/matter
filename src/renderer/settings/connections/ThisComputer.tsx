@@ -40,7 +40,7 @@ interface SetUp {
 
 /** What "Ask Matter to set it up" puts in Matter's conversation, as the
  * person would write it. */
-export const SET_UP_DRAFT = "Set up Matter so I can open it from my phone.";
+const SET_UP_DRAFT = "Set up Matter so I can open it from my phone.";
 
 /** Reach as the page holds it: what Tailscale said, or why it couldn't be asked. */
 type Said = DevicesReach | { problem: Problem };

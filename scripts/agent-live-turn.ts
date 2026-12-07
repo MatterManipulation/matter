@@ -11,7 +11,7 @@ import { DEFAULT_CHOICE } from "../src/sdk/agent-state.ts";
 
 /** Catalogues do not carry prices. Restrict paid runs to the known cheapest
  * families, and refuse an unfamiliar catalogue instead of spending on its default. */
-export function liveModel(engine: EngineId, values: OptionView["values"]) {
+function liveModel(engine: EngineId, values: OptionView["values"]) {
   const pattern =
     engine === "opencode"
       ? /^opencode\/.*-free$/
@@ -26,7 +26,7 @@ export function liveModel(engine: EngineId, values: OptionView["values"]) {
   return model.value;
 }
 
-export function liveEffort(option: OptionView) {
+function liveEffort(option: OptionView) {
   const order = ["off", "none", "minimal", "min", "low", "medium", "high", "xhigh", "max"];
   const offered = option.values.filter((one) => one.value !== DEFAULT_CHOICE);
   const lowest = order.flatMap((level) => offered.filter((one) => one.value === level))[0];

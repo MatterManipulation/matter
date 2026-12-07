@@ -1,12 +1,20 @@
 import { it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
+import * as Ref from "effect/Ref";
 import { expect } from "vitest";
 import { AppServerChanged, type McpApps, mcpApp } from "../src/agent/drivers/engine.ts";
+import { makeSessionApps } from "../src/agent/engine-session/apps.ts";
+import { makeSessionAsks } from "../src/agent/engine-session/asks.ts";
 import type { AgentAccess } from "../src/agent/engines.ts";
+import type { AppBinding } from "../src/agent/protocol.ts";
 import { toolEntryId } from "../src/agent/tool-calls.ts";
+import type { SessionView } from "../src/agent/view.ts";
 import type { JsonValue } from "../src/sdk/json.ts";
+import { fakeEngine, fakeHost } from "./fake-engine.ts";
 import { sessionHarness } from "./session-harness.ts";
 
 const DOCUMENT = "d".repeat(32);
@@ -323,4 +331,88 @@ it.effect(
       yield* h.session.appCall(DOCUMENT, h.app, "refresh", { city: "Ghent" }, false);
       expect(h.calls).toEqual([["weather", "refresh", { city: "Ghent" }]]);
     }),
+);
+
+it.effect("closing an app while connecting ends its request before its tool can run", () =>
+  Effect.gen(function* () {
+    const entered = yield* Deferred.make<void>();
+    const proceed = yield* Deferred.make<void>();
+    const executed = yield* Ref.make(false);
+    let cards: Partial<SessionView> = {};
+    const scope = yield* Effect.scope;
+    const asks = yield* makeSessionAsks({
+      spawn: () => Effect.void,
+      live: Effect.succeed({ link: {}, session: { id: "fake-1" } }),
+      turns: {
+        turn: Effect.succeed(undefined),
+        underRunningSubagent: () => Effect.succeed(false),
+        requestWithdrawn: () => Effect.void,
+      },
+      deps: { engine: "claude", driver: { declineNotes: true, questionNotes: true } },
+      policy: () => Effect.succeed(undefined),
+      chooseMode: () => Effect.void,
+      openSteps: () => Effect.succeed(new Set()),
+      latest: () => Effect.succeed(undefined),
+      goneAhead: () => Effect.void,
+      record: () => Effect.succeed(true),
+      hold: () => Effect.void,
+      tell: () => Effect.void,
+      drain: () => Effect.void,
+      set: (patch) =>
+        Effect.sync(() => {
+          cards = patch;
+          if (patch.approvals?.length) Deferred.doneUnsafe(entered, Exit.void);
+        }),
+    });
+    const identity = { digest: "a".repeat(64), declared: "test", reached: "weather" };
+    const api: McpApps = {
+      readResource: () => Effect.succeed({ uri: "ui://test", text: "App" }),
+      serverIdentity: () => Effect.succeed(identity),
+      callTool: (_server, _digest, name, _args, allow) =>
+        allow({ name, readOnly: true }).pipe(
+          Effect.andThen(Ref.set(executed, true)),
+          Effect.as({ ok: true }),
+        ),
+    };
+    const engine = yield* fakeEngine({ session: () => Effect.succeed({ mcpApps: api }) });
+    const session = yield* engine.driver.open(
+      { folder: "/tmp", mode: "default", choices: {} },
+      fakeHost(),
+    );
+    const mode = yield* Ref.make("default");
+    const sessionApps = yield* makeSessionApps({
+      scope,
+      engine: "claude",
+      live: Effect.succeed({ session, mode }),
+      closed: Effect.succeed(false),
+      asks,
+      open: Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(proceed))),
+      lane: (effect) => effect,
+      showAgain: () => Effect.succeed(false),
+      showAsRow: () => Effect.void,
+      latest: () => Effect.succeed(undefined),
+    });
+    const binding: AppBinding = {
+      engine: "claude",
+      session: session.id,
+      server: "weather",
+      identity,
+      call: "tool",
+    };
+    const running = yield* sessionApps
+      .appCall("frame", binding, "refresh", {}, false)
+      .pipe(Effect.result, Effect.forkScoped);
+    yield* Deferred.await(entered);
+    const card = cards.approvals?.[0]?.id;
+    yield* sessionApps.appClosed("frame");
+    if (card) yield* asks.answer(card, "allow");
+    yield* Deferred.succeed(proceed, undefined);
+    const result = yield* Fiber.join(running);
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: { code: "APP_CLOSED" },
+    });
+    expect(yield* Ref.get(executed)).toBe(false);
+    expect(cards.approvals ?? []).toEqual([]);
+  }),
 );

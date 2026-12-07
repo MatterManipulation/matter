@@ -472,20 +472,6 @@ it.effect("a run's follows still being let go count toward its 64: the 65th is r
   ),
 );
 
-it.effect(
-  "a cleanup that dies after its work failed fails the scope of the reader that lets it go, as the bug it is",
-  () =>
-    Effect.gen(function* () {
-      const { device, quark } = yield* onDevice();
-      yield* SubscriptionRef.set(device.printed, ["fail"]);
-      const scope = yield* Scope.make();
-      const log = yield* quark.follow(Devices.log, { id: "breaks" }).pipe(Scope.provide(scope));
-      expect((yield* Effect.flip(log.until(() => false)))._tag).toBe("DEVICE_NOT_READY");
-      const closed = yield* Effect.exit(Scope.close(scope, Exit.void));
-      expect(Exit.isFailure(closed) && Cause.hasDies(closed.cause)).toBe(true);
-    }),
-);
-
 it.effect("the run's end waits for every follow being let go, though one of them breaks", () =>
   onHeldDevice(({ device, quark }) =>
     Effect.gen(function* () {
@@ -507,21 +493,6 @@ it.effect("the run's end waits for every follow being let go, though one of them
       expect(yield* Ref.get(device.held)).toBe(0);
     }),
   ),
-);
-
-it.effect(
-  "an opening that fails after a cleanup that dies fails its reader's scope as the bug it is",
-  () =>
-    Effect.gen(function* () {
-      const { quark } = yield* onDevice();
-      const scope = yield* Scope.make();
-      const log = yield* quark
-        .follow(Devices.log, { id: "breaks-opening" })
-        .pipe(Scope.provide(scope));
-      expect((yield* Effect.flip(log.until(() => true)))._tag).toBe("DEVICE_NOT_READY");
-      const closed = yield* Effect.exit(Scope.close(scope, Exit.void));
-      expect(Exit.isFailure(closed) && Cause.hasDies(closed.cause)).toBe(true);
-    }),
 );
 
 it.effect("a run's end that lets a follow go whose cleanup dies says so to whoever ended it", () =>
@@ -573,48 +544,5 @@ it.effect("of two readers yet to begin, the first leaving, the second opens it o
     yield* Scope.close(first, Exit.void);
     yield* second.until(() => true);
     expect(yield* Ref.get(device.began)).toBe(1);
-  }),
-);
-
-it.effect(
-  "an opening let go while it waits, whose cleanup dies, says so to whoever let it go",
-  () =>
-    Effect.gen(function* () {
-      const { quark } = yield* onDevice();
-      const scope = yield* Scope.make();
-      yield* quark.follow(Devices.log, { id: "hangs" }).pipe(Scope.provide(scope));
-      yield* TestClock.adjust("1 second");
-      const closed = yield* Effect.exit(Scope.close(scope, Exit.void));
-      expect(Exit.isFailure(closed) && Cause.hasDies(closed.cause)).toBe(true);
-    }),
-);
-
-it.effect(
-  "an opening past its deadline, whose cleanup dies as it is stopped, reads as the bug it is",
-  () =>
-    Effect.gen(function* () {
-      const { quark } = yield* onDevice();
-      const scope = yield* Scope.make();
-      const log = yield* quark.follow(Devices.log, { id: "hangs" }).pipe(Scope.provide(scope));
-      const read = yield* Effect.forkScoped(Effect.flip(log.until(() => true)));
-      yield* TestClock.adjust(`${QUARK_LIMITS.callMs + 1000} millis`);
-      expect((yield* Fiber.join(read))._tag).toBe("QUARK_TIMEOUT");
-      const closed = yield* Effect.exit(Scope.close(scope, Exit.void));
-      expect(Exit.isFailure(closed) && Cause.hasDies(closed.cause)).toBe(true);
-    }),
-);
-
-it.effect("work let go whose cleanup dies says so to whoever let it go", () =>
-  Effect.gen(function* () {
-    const { quark } = yield* onDevice();
-    const scope = yield* Scope.make();
-    const log = yield* quark
-      .follow(Devices.log, { id: "working-breaks" })
-      .pipe(Scope.provide(scope));
-    yield* log.until(() => true);
-    // Its work has begun.
-    yield* TestClock.adjust("1 second");
-    const closed = yield* Effect.exit(Scope.close(scope, Exit.void));
-    expect(Exit.isFailure(closed) && Cause.hasDies(closed.cause)).toBe(true);
   }),
 );

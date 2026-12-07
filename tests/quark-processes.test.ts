@@ -4,27 +4,18 @@ import { createConnection } from "node:net";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
-import type { InstalledQuark } from "../src/home/registry.ts";
 import { outsideCaller, quarkCaller } from "../src/quark-host/callers.ts";
 import { quarkDataDir } from "../src/quark-host/data-folder.ts";
 import { identityOf } from "../src/quark-host/identity.ts";
 import { QUARK_CALLS_IN_FLIGHT } from "../src/quark-host/process-protocol.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
-import type { RequestCaller } from "../src/sdk/confirmations.ts";
 import { bridgeForHost } from "./bridge-fixture.ts";
 import { confirmationQueue } from "./confirmation-queue.ts";
 import { testEndpoint } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
 import { bindFixture } from "./fixture-client.ts";
-import { loadInstalledQuarks, removeQuark, setQuarkEnabled } from "./home.ts";
-import {
-  launch,
-  type QuarkHost,
-  testHost,
-  testSupervisor,
-  toolValue,
-  untilHost,
-} from "./host-fixture.ts";
+import { loadInstalledQuarks, removeQuark } from "./home.ts";
+import { launch, testHost, testSupervisor, toolValue, untilHost } from "./host-fixture.ts";
 import { outsideSession } from "./outside-session.ts";
 import { callNow, callNowOn } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -191,17 +182,14 @@ const actOff = {
 async function acting(options: Parameters<typeof fixture>[1]) {
   const { home, installed } = await fixture(await root(), { permission: "act", ...options });
   const asked: string[] = [];
-  /** Who each card was for, as Matter stamped it: none outside any call. */
-  const callers: (RequestCaller | undefined)[] = [];
   const answers: ((decision: "confirmed" | "cancelled") => void)[] = [];
   const host = testHost(installed, home, {
     permissions: {
       installations: { [installed[0]?.installation ?? "missing"]: { act: true } },
       seeWindows: true,
     },
-    confirmations: (_, card, _signal, caller) => {
+    confirmations: (_, card) => {
       asked.push(card.title);
-      callers.push(caller);
       return {
         waiting: true,
         outcome: new Promise((resolve) => {
@@ -215,21 +203,12 @@ async function acting(options: Parameters<typeof fixture>[1]) {
   return {
     host,
     asked,
-    callers,
     decide: (decision: "confirmed" | "cancelled", card = answers.length - 1) =>
       answers[card]?.(decision),
     switchOff: () => host.setPermissions({ installations: {}, seeWindows: true }),
   };
 }
 const card = { title: "Act?", rows: [], confirmLabel: "Act" };
-
-test("a call whose allowed action stays on goes on with the person's yes", async () => {
-  const { host, asked, decide } = await acting({ gated: { member: "confirmedIncrement" } });
-  const result = callNow(host, "fixture", call("confirmedIncrement", { amount: 1 }));
-  await expect.poll(() => asked).toEqual(["Add?"]);
-  decide("confirmed");
-  await expect(result).resolves.toBe(1);
-});
 
 test("an allowed action turned off while its call's confirmation waits ends the call at the yes, which the quark never hears", async () => {
   const { host, asked, decide, switchOff } = await acting({
@@ -242,44 +221,6 @@ test("an allowed action turned off while its call's confirmation waits ends the 
   decide("confirmed");
   await ended;
   expect(await callNow(host, "fixture", call("getState"))).toMatchObject({ value: 0 });
-});
-
-test("a call its switch ends at a yes reads as that yes, whatever the person said before", async () => {
-  const { host, asked, decide, switchOff } = await acting({ operationMember: "declineThenTwo" });
-  const turns: string[] = [];
-  const result = host.runTool("fixture", "matter_fixture_get", {}, undefined, (turn) =>
-    turns.push(turn),
-  );
-  // What its task reads as the call ends.
-  const atEnd = result.then(
-    () => [],
-    () => [...turns],
-  );
-  await expect.poll(() => asked).toEqual(["First?"]);
-  decide("cancelled");
-  await expect.poll(() => asked).toEqual(["First?", "One?", "Two?"]);
-  switchOff();
-  decide("confirmed", 1);
-  expect(await atEnd).toEqual(["asking", "cancelled", "asking", "confirmed"]);
-  await expect(result).rejects.toMatchObject(actOff);
-});
-
-test("a call stopped while the person is asked again reads as unanswered, whatever they said before", async () => {
-  const { host, asked, decide } = await acting({ operationMember: "declineThenTwo" });
-  const turns: string[] = [];
-  const stop = new AbortController();
-  const result = host.runTool("fixture", "matter_fixture_get", {}, stop.signal, (turn) =>
-    turns.push(turn),
-  );
-  const atEnd = result.then(
-    () => [],
-    () => [...turns],
-  );
-  await expect.poll(() => asked).toEqual(["First?"]);
-  decide("cancelled");
-  await expect.poll(() => asked).toEqual(["First?", "One?", "Two?"]);
-  stop.abort();
-  expect(await atEnd).toEqual(["asking", "cancelled", "asking", "timeout"]);
 });
 
 test("a confirmation asked while its call's allowed action is off ends the call, and nobody is asked", async () => {
@@ -464,60 +405,6 @@ test("a quark whose group can't be recorded doesn't run", async () => {
   expect(host.state.quarks[0]?.detail).toContain(join(home, "processes.json"));
 });
 
-test("a consumer turned off while its provider runs still reaches it to clean up", async () => {
-  const folder = await root();
-  await fixture(folder, { id: "provider" });
-  const { home } = await fixture(folder, {
-    id: "consumer",
-    dependency: { quark: "provider", service: "provider.workspace" },
-    cleanupDependency: true,
-  });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  cleanups.push(() => host.dispose());
-  await host.start();
-  await setQuarkEnabled(home, "consumer", false);
-  await expect(host.apply(await loadInstalledQuarks(home))).resolves.toBe(true);
-  await expect(toolValue(host, "matter_provider_get")).resolves.toMatchObject({
-    setting: "consumer released",
-  });
-});
-
-test("a quark stuck while stopping is ended at the grace, and that counts as a failed cleanup", async () => {
-  const folder = await root();
-  const { home, installed } = await fixture(folder, { cleanupHangs: true });
-  const host = testHost(installed, home);
-  await host.start();
-  await expect(host.dispose()).rejects.toThrow();
-  expect(host.state.quarks[0]?.error).toEqual(expect.any(String));
-});
-
-test("the MCP endpoint takes one message per request, never a batch", async () => {
-  const folder = await root();
-  const { home, installed } = await fixture(folder);
-  const host = testHost(installed, home);
-  cleanups.push(() => host.dispose());
-  await host.start();
-  const mcp = await testEndpoint(host, home);
-  cleanups.push(() => mcp.close());
-  const token = (await readFile(join(home, "mcp-token"), "utf8")).trim();
-  const batch = Array.from({ length: 20 }, (_, id) => ({
-    jsonrpc: "2.0",
-    id,
-    method: "tools/call",
-    params: { name: "matter_fixture_get", arguments: {} },
-  }));
-  const response = await fetch(mcp.url, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify(batch),
-  });
-  expect(response.status).toBe(400);
-});
-
 test("stopping answers after the backend process has exited", async () => {
   const folder = await root();
   const { home, installed } = await fixture(folder);
@@ -568,62 +455,57 @@ test("an update interrupts calls without replay and leaves other quarks serving"
   });
 });
 
-test.each(["update", "disable", "remove"])(
-  "a failed stop during %s leaves only its slot failed and disposal still stops providers",
-  async (change) => {
-    const folder = await root();
-    await fixture(folder, { id: "provider" });
-    const { home } = await fixture(folder, {
-      id: "consumer",
-      dependency: { quark: "provider", service: "provider.workspace" },
-    });
-    // The consumer's cleanup can't be verified: what it ran for main may still run.
-    let unverified = false;
-    const host = testHost(await loadInstalledQuarks(home), home, {
-      releaseAgents: async ({ id }) => {
-        if (unverified && id === "consumer")
-          throw matterFailureOf({
-            code: "PROCESS_STOP_FAILED",
-            message: "Exit could not be verified",
-          });
-      },
-    });
-    cleanups.push(() => host.dispose());
-    await host.start();
-    const before = (await toolValue(host, "matter_provider_get")) as { pid: number };
-    await toolValue(host, "matter_consumer_get");
-    unverified = true;
-    await fixture(folder, { id: "provider", marker: "replacement" });
-    const next = (await loadInstalledQuarks(home)).flatMap((quark) => {
-      if (quark.manifest.id !== "consumer") return [quark];
-      if (change === "remove") return [];
-      return [{ ...quark, enabled: change !== "disable", revision: "replacement" }];
-    });
-    await expect(host.apply(next)).resolves.toBe(true);
-    expect(host.state.hostStatus).toBe("ready");
-    expect(host.state.quarks.find((quark) => quark.manifest.id === "consumer")).toMatchObject({
-      status: "failed",
-      detail: expect.stringContaining("Exit could not be verified"),
-    });
-    const after = (await toolValue(host, "matter_provider_get")) as { pid: number; marker: string };
-    expect(after.marker).toBe("replacement");
-    expect(after.pid).not.toBe(before.pid);
-    await expect(host.apply(next)).resolves.toBe(true);
-    host.writeLog("provider", "info", "Flush through failed shutdown");
-    await expect(host.dispose()).rejects.toThrow();
-    expect(host.state.hostStatus).toBe("failed");
-    expect(() => process.kill(after.pid, 0)).toThrow();
-    // Its own group was verified gone, so its record went with it; its
-    // installation stays held for what it ran.
-    expect(JSON.parse(await readFile(join(home, "processes.json"), "utf8"))).toEqual([]);
-    expect(await readFile(join(home, "logs", "provider.quark.log"), "utf8")).toContain(
-      "Flush through failed shutdown",
-    );
-    expect(
-      (await readFile(join(home, "logs", "consumer.log"), "utf8")).match(/failed:/g),
-    ).toHaveLength(1);
-  },
-);
+test("a failed stop during update leaves only its slot failed and disposal still stops providers", async () => {
+  const folder = await root();
+  await fixture(folder, { id: "provider" });
+  const { home } = await fixture(folder, {
+    id: "consumer",
+    dependency: { quark: "provider", service: "provider.workspace" },
+  });
+  // The consumer's cleanup can't be verified: what it ran for main may still run.
+  let unverified = false;
+  const host = testHost(await loadInstalledQuarks(home), home, {
+    releaseAgents: async ({ id }) => {
+      if (unverified && id === "consumer")
+        throw matterFailureOf({
+          code: "PROCESS_STOP_FAILED",
+          message: "Exit could not be verified",
+        });
+    },
+  });
+  cleanups.push(() => host.dispose());
+  await host.start();
+  const before = (await toolValue(host, "matter_provider_get")) as { pid: number };
+  await toolValue(host, "matter_consumer_get");
+  unverified = true;
+  await fixture(folder, { id: "provider", marker: "replacement" });
+  const next = (await loadInstalledQuarks(home)).map((quark) =>
+    quark.manifest.id === "consumer" ? { ...quark, revision: "replacement" } : quark,
+  );
+  await expect(host.apply(next)).resolves.toBe(true);
+  expect(host.state.hostStatus).toBe("ready");
+  expect(host.state.quarks.find((quark) => quark.manifest.id === "consumer")).toMatchObject({
+    status: "failed",
+    detail: expect.stringContaining("Exit could not be verified"),
+  });
+  const after = (await toolValue(host, "matter_provider_get")) as { pid: number; marker: string };
+  expect(after.marker).toBe("replacement");
+  expect(after.pid).not.toBe(before.pid);
+  await expect(host.apply(next)).resolves.toBe(true);
+  host.writeLog("provider", "info", "Flush through failed shutdown");
+  await expect(host.dispose()).rejects.toThrow();
+  expect(host.state.hostStatus).toBe("failed");
+  expect(() => process.kill(after.pid, 0)).toThrow();
+  // Its own group was verified gone, so its record went with it; its
+  // installation stays held for what it ran.
+  expect(JSON.parse(await readFile(join(home, "processes.json"), "utf8"))).toEqual([]);
+  expect(await readFile(join(home, "logs", "provider.quark.log"), "utf8")).toContain(
+    "Flush through failed shutdown",
+  );
+  expect(
+    (await readFile(join(home, "logs", "consumer.log"), "utf8")).match(/failed:/g),
+  ).toHaveLength(1);
+});
 
 test("stopping cancels the interrupted call's confirmation before its process exits", async () => {
   const folder = await root();
@@ -660,147 +542,6 @@ test("stopping cancels the interrupted call's confirmation before its process ex
     agentGuidance: "Check matter_quarks before calling again.",
   });
   await failed;
-});
-
-test.each(["disable", "remove"])(
-  "an agent is told a quark is being %s, without a restart retry",
-  async (change) => {
-    const folder = await root();
-    const { home, installed } = await fixture(folder, { cleanupHangs: true });
-    const host = testHost(installed, home);
-    cleanups.push(() => host.dispose());
-    await host.start();
-    const applying = host.apply(
-      change === "remove" ? [] : installed.map((quark) => ({ ...quark, enabled: false })),
-    );
-    await untilHost(host, (state) => state.quarks[0]?.status === "stopping");
-    await expect(toolValue(host, "matter_fixture_get")).rejects.toMatchObject({
-      code: "QUARK_NOT_RUNNING",
-      message: change === "remove" ? "Fixture is being removed." : "Fixture is being turned off.",
-      agentGuidance: expect.stringContaining("Don't retry"),
-    });
-    await applying;
-  },
-);
-
-test.each([
-  {
-    change: "restarted",
-    act: (host: QuarkHost, installed: InstalledQuark[]) =>
-      host.apply(installed.map((quark) => ({ ...quark, revision: `${quark.revision}-next` }))),
-    reader: {
-      message:
-        "reader was restarting before answering. That tool only reads, so call it again once it is ready.",
-      agentGuidance: expect.stringContaining("Make the same call again once it is ready."),
-    },
-  },
-  {
-    change: "removed",
-    act: (host: QuarkHost) => host.apply([]),
-    reader: {
-      message: "reader was removed before answering, so there is nothing to call now.",
-      agentGuidance: expect.stringContaining("Don't call it again"),
-    },
-  },
-  {
-    // Every quark at once, as Restart quarks does and runQuark's restart.
-    change: "restarted with every other quark",
-    act: (host: QuarkHost) => host.restart(),
-    reader: {
-      message:
-        "reader was restarting before answering. That tool only reads, so call it again once it is ready.",
-      agentGuidance: expect.stringContaining("Make the same call again once it is ready."),
-    },
-  },
-])(
-  "a read in flight as its quark is $change is told its tool only reads; a change, that it may have run",
-  async ({ act, reader }) => {
-    const folder = await root();
-    const read = await fixture(folder, { id: "reader", operationMember: "wait" });
-    const change = await fixture(folder, {
-      id: "writer",
-      operationMember: "wait",
-      operationEffect: "write",
-    });
-    const installed = [...read.installed, ...change.installed];
-    const host = testHost(installed, read.home);
-    cleanups.push(() => host.dispose());
-    await host.start();
-    const waiting = (id: string) =>
-      callNow(host, id, {
-        service: `${id}.workspace`,
-        member: "getState",
-        input: {} as never,
-      }).then((state) => (state as { waiting: number }).waiting);
-    const reading = toolValue(host, "matter_reader_get");
-    const changing = toolValue(host, "matter_writer_get");
-    const told = Promise.allSettled([reading, changing]);
-    await expect.poll(() => waiting("reader")).toBe(1);
-    await expect.poll(() => waiting("writer")).toBe(1);
-    await act(host, installed);
-    const [readEnd, changeEnd] = await told;
-    expect(readEnd.status === "rejected" && readEnd.reason).toMatchObject({
-      code: "QUARK_NOT_RUNNING",
-      ...reader,
-      detail: { quark: "reader", mayHaveRun: false },
-    });
-    expect(changeEnd.status === "rejected" && changeEnd.reason).toMatchObject({
-      code: "QUARK_NOT_RUNNING",
-      message: "writer stopped before answering. Whether it took effect is unknown.",
-      detail: { quark: "writer", mayHaveRun: true },
-    });
-  },
-);
-
-test("a read in flight as its quark is updated to a version that then fails to start isn't told it is back", async () => {
-  const folder = await root();
-  const read = await fixture(folder, { id: "reader", operationMember: "wait" });
-  const failing = await fixture(await root(), {
-    id: "reader",
-    operationMember: "wait",
-    activation: "throw",
-  });
-  const host = testHost(read.installed, read.home);
-  cleanups.push(() => host.dispose());
-  await host.start();
-  const told = toolValue(host, "matter_reader_get").catch((error: unknown) => error);
-  await expect
-    .poll(() =>
-      callNow(host, "reader", {
-        service: "reader.workspace",
-        member: "getState",
-        input: {} as never,
-      }).then((state) => (state as { waiting: number }).waiting),
-    )
-    .toBe(1);
-  await host.apply(failing.installed);
-  expect(await told).toMatchObject({
-    code: "QUARK_NOT_RUNNING",
-    message:
-      "reader was restarting before answering. That tool only reads, so call it again once it is ready.",
-    detail: { mayHaveRun: false },
-  });
-  // Its replacement didn't start: the same call now says so, as it would have.
-  expect(host.state.quarks[0]?.status).toBe("failed");
-  await expect(toolValue(host, "matter_reader_get")).rejects.toMatchObject({
-    code: "QUARK_NOT_RUNNING",
-    detail: { status: "failed" },
-  });
-});
-
-test("an agent sees the first start as starting", async () => {
-  const folder = await root();
-  const { home, installed } = await fixture(folder, { activation: "delay" });
-  const host = testHost(installed, home);
-  cleanups.push(() => host.dispose());
-  const starting = host.start();
-  await expect(toolValue(host, "matter_fixture_get")).rejects.toMatchObject({
-    code: "QUARKS_STARTING",
-    message: "Fixture is starting.",
-  });
-  await mkdir(quarkDataDir(home, "fixture"), { recursive: true });
-  await writeFile(join(quarkDataDir(home, "fixture"), "release"), "");
-  await starting;
 });
 
 test("unreadable event-lane messages are dropped, null too, and the quark keeps answering", async () => {

@@ -8,7 +8,7 @@ const TRIES = 3;
  * says how much of an import or a stylesheet has come, so a slow download
  * looks like a hung one. The largest quark's UI, 3.4 MB, were it asked
  * for plain, arrives within it at 28 kB/s, about half of slow 3G. */
-export const ARRIVES_WITHIN_MS = 120_000;
+const ARRIVES_WITHIN_MS = 120_000;
 
 /** What a page needs of a computer, asked for until it has all arrived. */
 export interface Asked {

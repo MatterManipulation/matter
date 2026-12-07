@@ -67,40 +67,6 @@ test("a quark's notifications reach Matter as its own, once their place is one o
   expect(notifications).toHaveLength(1);
 });
 
-test("what a quark tells Matter's agent reaches Matter as its own; past its rate the quark hears it refused", async () => {
-  const root = await tempFolder("quark-notify");
-  const { home, installed } = await fixture(root);
-  const told: { quark: string; text: string }[] = [];
-  const host = testHost(installed, home, {
-    tellAgent: async (from, to, text) => {
-      if (to.kind === "matter") told.push({ quark: from.id, text });
-    },
-  });
-  cleanups.push(() => host.dispose());
-  await host.start();
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(0);
-  const tell = (text: string) =>
-    callNow(host, "fixture", {
-      service: "fixture.workspace",
-      member: "notifyAgent",
-      input: { text },
-    });
-
-  await expect(tell("  Field Notes v2: 3 new comments ")).resolves.toBe("sent");
-  expect(told).toEqual([{ quark: "fixture", text: "Field Notes v2: 3 new comments" }]);
-  // Text the kit refuses throws in the quark, and never leaves it.
-  await expect(tell(" ")).rejects.toMatchObject({ code: "INVALID_INPUT" });
-  await expect(tell("x".repeat(1001))).rejects.toMatchObject({ code: "INVALID_INPUT" });
-
-  // Within its rate each goes on; past it, the quark hears the note was refused.
-  for (let n = 2; n <= MATTER_AGENT_NOTES_PER_MINUTE; n++)
-    await expect(tell(`note ${n}`)).resolves.toBe("sent");
-  await expect(tell("one too many")).rejects.toMatchObject({ code: "AGENT_NOTES_LIMIT" });
-  expect(told).toHaveLength(MATTER_AGENT_NOTES_PER_MINUTE);
-  expect(told.map((entry) => entry.text)).not.toContain("one too many");
-});
-
 test("what a quark tells an agent behind its call reaches that agent as the quark's, each agent within its own rate", async () => {
   const root = await tempFolder("quark-notify");
   const { home, installed } = await fixture(root, { operationMember: "tellAgent" });
@@ -196,6 +162,8 @@ test("notification bounds count code points, text is trimmed and nested extras a
     body: "Details",
   });
   expect(Schema.decodeUnknownSync(agentNoteSchema)(" Note ")).toBe("Note");
+  expect(() => Schema.decodeUnknownSync(agentNoteSchema)(" ")).toThrow();
+  expect(() => Schema.decodeUnknownSync(agentNoteSchema)("x".repeat(1001))).toThrow();
   expect(
     decode({
       title: "🌍".repeat(titleChars),

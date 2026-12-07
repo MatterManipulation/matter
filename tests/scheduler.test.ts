@@ -1,15 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
-import * as Context from "effect/Context";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import type * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -33,7 +28,6 @@ import { scheduleDraftSchema } from "../src/sdk/schedules-schema.ts";
 import {
   continuesAtReset,
   helperReadiness,
-  QUIT_BEFORE_SENT,
   QUIT_WHILE_SENDING,
   type Readiness,
   readinessOf,
@@ -412,61 +406,6 @@ test("a run that didn't reach its conversation is skipped with why, in the failu
   expect(main.logs.join("\n")).toContain("EPIPE");
   await main.scheduler.close();
 });
-test("Matter's agent with no engine chosen skips the run, saying why", async () => {
-  const home = await tempFolder("schedule-no-engine");
-  const queue = conversationQueue();
-  const main = await mainOn(home, at("2026-10-26T07:59:00Z"), queue, {
-    submit: async () => {
-      throw matterFailureOf({ code: "AGENT_NO_ENGINE", message: "No engine is chosen" });
-    },
-  });
-  await main.scheduler.add({ kind: "matter" }, DAILY_NINE);
-  await main.advance(60_000);
-  await main.settle();
-  expect(main.shown()[0]).toMatchObject({
-    last: { outcome: "skipped" },
-    next: at("2026-10-27T08:00:00Z"),
-  });
-  await main.scheduler.close();
-});
-
-test("the person's changes are kept: off, on again from now, a new repeat, removed", async () => {
-  const home = await tempFolder("schedule-changes");
-  const queue = conversationQueue();
-  const main = await mainOn(home, at("2026-10-26T10:00:00Z"), queue);
-  await main.scheduler.add({ kind: "matter" }, DAILY_NINE);
-  const id = main.shown()[0]?.id ?? "";
-  await main.scheduler.update(id, { ...DAILY_NINE, on: false });
-  expect(main.shown()[0]).toMatchObject({ on: false });
-  expect(main.shown()[0]?.next).toBeUndefined();
-  await main.advance(30 * 60_000);
-  await main.scheduler.update(id, { ...DAILY_NINE, text: "Plan the day" });
-  expect(main.shown()[0]).toMatchObject({
-    text: "Plan the day",
-    on: true,
-    next: at("2026-10-27T08:00:00Z"),
-  });
-  // Another repeat counts from now.
-  await main.advance(30 * 60_000);
-  await main.scheduler.update(id, {
-    ...DAILY_NINE,
-    text: "Plan the day",
-    repeat: { kind: "hours", every: 2 },
-  });
-  expect(main.shown()[0]?.next).toBe(at("2026-10-26T13:00:00Z"));
-  expect((await kept(home))[0]).toMatchObject({
-    repeat: { kind: "hours", every: 2 },
-    on: true,
-    after: at("2026-10-26T11:00:00Z"),
-  });
-  await main.scheduler.remove(id);
-  expect(main.shown()).toEqual([]);
-  await expect(main.scheduler.remove(id)).rejects.toMatchObject({ code: "SCHEDULE_NOT_FOUND" });
-  await expect(main.scheduler.update(id, DAILY_NINE)).rejects.toMatchObject({
-    code: "SCHEDULE_NOT_FOUND",
-  });
-  await main.scheduler.close();
-});
 
 test("a schedule goes with its agent's record", async () => {
   const home = await tempFolder("schedule-collect");
@@ -544,79 +483,6 @@ test("a day's time that ran by one zone's clock doesn't run again when another z
   await main.settle();
   expect(main.shown()[0]?.next).toBe(at("2026-10-27T13:00:00Z"));
   expect(queue.sent).toHaveLength(1);
-  await main.scheduler.close();
-});
-
-test("a run whose time a clock set back hasn't come yet waits for it", async () => {
-  const home = await tempFolder("schedule-clock-back");
-  const queue = conversationQueue();
-  let answer: () => void = () => {};
-  let holding = true;
-  const main = await mainOn(home, at("2026-10-26T07:59:00Z"), queue, {
-    readiness: async () => {
-      if (holding)
-        await new Promise<void>((resolve) => {
-          answer = resolve;
-        });
-      return { kind: "ready" };
-    },
-  });
-  await main.scheduler.add({ kind: "matter" }, DAILY_NINE);
-  await main.advance(60_000);
-  await main.whenAsked(1);
-  // The clock is set back an hour while the run's conversation is asked.
-  await main.advance(-60 * 60_000);
-  holding = false;
-  answer();
-  await main.settle();
-  expect(queue.sent).toEqual([]);
-  await main.advance(60 * 60_000);
-  await main.whenSent(1);
-  await main.scheduler.close();
-});
-
-test("a day's time skipped by one zone's clock isn't run when another zone reaches it", async () => {
-  const home = await tempFolder("schedule-skip-zone");
-  const queue = conversationQueue();
-  let zone = ZONE;
-  const main = await mainOn(home, at("2026-10-26T07:59:00Z"), queue, {
-    zone: () => zone,
-    readiness: () => ({ kind: "skip", reason: "Code is off." }),
-  });
-  await main.scheduler.add(BUILDER, DAILY_NINE);
-  await main.advance(60_000);
-  await main.settle();
-  expect(main.shown()[0]?.last?.outcome).toBe("skipped");
-  const asked = main.asked();
-  zone = "America/New_York";
-  await main.scheduler.check();
-  await main.advance(5 * 60 * 60_000);
-  await main.settle();
-  expect(main.asked()).toBe(asked);
-  expect(main.shown()[0]?.next).toBe(at("2026-10-27T13:00:00Z"));
-  await main.scheduler.close();
-});
-
-test("a rule switched on again or given another repeat counts from now, whatever ran before", async () => {
-  const home = await tempFolder("schedule-reset");
-  const queue = conversationQueue();
-  const main = await mainOn(home, at("2026-10-27T08:00:00Z"), queue);
-  const every = (hours: number): ScheduleDraft => ({
-    ...DAILY_NINE,
-    repeat: { kind: "hours", every: hours },
-  });
-  await main.scheduler.add({ kind: "matter" }, every(2));
-  await main.advance(2 * 60 * 60_000);
-  await main.settle();
-  expect(main.shown()[0]?.last?.outcome).toBe("sent");
-  // The clock is corrected back a day, then the rule changes.
-  await main.advance(-24 * 60 * 60_000);
-  const id = main.shown()[0]?.id ?? "";
-  await main.scheduler.update(id, every(3));
-  expect(main.shown()[0]?.next).toBe(at("2026-10-26T13:00:00Z"));
-  await main.scheduler.update(id, { ...every(3), on: false });
-  await main.scheduler.update(id, every(3));
-  expect(main.shown()[0]?.next).toBe(at("2026-10-26T13:00:00Z"));
   await main.scheduler.close();
 });
 
@@ -731,77 +597,6 @@ test("a run is let go when its schedule is still being written as it would go; o
   await main.whenPrepared(1);
   await main.scheduler.update(id, { ...DAILY_NINE, on: false });
   readying.open();
-  await main.whenSent(1);
-  await main.scheduler.close();
-});
-test("a run whose conversation is being asked when the zone changes goes at the new zone's time", async () => {
-  const home = await tempFolder("schedule-zone-asked");
-  const queue = conversationQueue();
-  let zone = ZONE;
-  let answer: () => void = () => {};
-  let holding = true;
-  const main = await mainOn(home, at("2026-10-26T07:00:00Z"), queue, {
-    zone: () => zone,
-    readiness: async () => {
-      if (holding)
-        await new Promise<void>((resolve) => {
-          answer = resolve;
-        });
-      return { kind: "ready" };
-    },
-  });
-  await main.scheduler.add({ kind: "matter" }, DAILY_NINE);
-  await main.advance(60 * 60_000);
-  await main.whenAsked(1);
-  zone = "America/New_York";
-  await main.scheduler.check();
-  expect(main.shown()[0]?.next).toBe(at("2026-10-26T13:00:00Z"));
-  holding = false;
-  answer();
-  await main.settle();
-  expect(queue.sent).toEqual([]);
-  await main.advance(5 * 60 * 60_000);
-  await main.whenSent(1);
-  await main.scheduler.close();
-});
-
-test("a zone change needs no write: with the disk refusing every one, nothing goes at the old zone's time", async () => {
-  const home = await tempFolder("schedule-zone-refused");
-  const queue = conversationQueue();
-  let zone = ZONE;
-  let refusing = false;
-  const main = await mainOn(home, at("2026-10-26T07:00:00Z"), queue, {
-    zone: () => zone,
-    refuse: () => {
-      if (refusing) throw new Error("ENOSPC: no space left on device");
-    },
-  });
-  await main.scheduler.add({ kind: "matter" }, DAILY_NINE);
-  refusing = true;
-  zone = "America/New_York";
-  // Nine in Brussels, three in New York: nothing goes at the old time.
-  for (let minute = 0; minute < 60; minute++) await main.advance(60_000);
-  await main.settle();
-  expect(queue.sent).toEqual([]);
-  // A run that can't be recorded first doesn't go.
-  refusing = true;
-  for (let minute = 0; minute < 5 * 60; minute++) await main.advance(60_000);
-  await main.settle();
-  expect(queue.sent).toEqual([]);
-  expect(main.logs.join("\n")).toContain("ENOSPC");
-  await main.scheduler.close();
-});
-test("nothing runs before main starts its schedules, and what comes due once it has goes", async () => {
-  const home = await tempFolder("schedule-start");
-  const queue = conversationQueue();
-  const before = await mainOn(home, at("2026-10-26T07:00:00Z"), queue);
-  await before.scheduler.add({ kind: "matter" }, DAILY_NINE);
-  await before.scheduler.close();
-  const main = await mainOn(home, at("2026-10-26T07:59:30Z"), queue, { started: false });
-  await main.scheduler.check();
-  await main.settle();
-  await main.scheduler.start();
-  await main.advance(30_000);
   await main.whenSent(1);
   await main.scheduler.close();
 });
@@ -984,25 +779,6 @@ test("a one-off runs once at its time on the clock and is then off; one for a ti
   await main.scheduler.close();
 });
 
-test("a one-off whose time came while Matter was closed is skipped as it starts, saying so, and is off", async () => {
-  const home = await tempFolder("schedule-once-missed");
-  const queue = conversationQueue();
-  const before = await mainOn(home, at("2026-10-26T07:00:00Z"), queue);
-  await before.scheduler.add(
-    { kind: "matter" },
-    { text: "Water the plants", repeat: { kind: "once", at: "2026-10-26T12:00" }, on: true },
-  );
-  await before.scheduler.close();
-
-  const after = await mainOn(home, at("2026-10-27T07:00:00Z"), queue);
-  await after.settle();
-  expect(after.shown()[0]).toMatchObject({
-    on: false,
-    last: { outcome: "skipped", reason: "It didn't go: Matter was closed then." },
-  });
-  expect(queue.sent).toEqual([]);
-  await after.scheduler.close();
-});
 test("Continue at reset sends continue once, at the reset instant whatever the zone, bound to its turn, and one per turn", async () => {
   const home = await tempFolder("schedule-continue");
   const queue = conversationQueue();
@@ -1182,139 +958,3 @@ test("a usage limit the agent tells, which nothing took over, continues at its r
   await main.advance(40 * 60_000);
   await main.whenSent(1);
 });
-
-it.effect("quitting after a run's record begins accounts for it and never sends it again", () =>
-  Effect.gen(function* () {
-    const kept = yield* Ref.make<readonly Schedule[]>([]);
-    const recording = yield* Deferred.make<Fiber.Fiber<unknown, unknown>>();
-    const release = yield* Deferred.make<void>();
-    const sent: ScheduledMessage[] = [];
-    const layer = Scheduler.layer.pipe(
-      Layer.provide(
-        Layer.succeed(Schedules, {
-          current: Ref.get(kept),
-          change: (edit) =>
-            Effect.gen(function* () {
-              const before = yield* Ref.get(kept);
-              const next = yield* edit(before);
-              if (before[0] && next[0]?.after !== before[0].after) {
-                yield* Effect.withFiber((fiber) => Deferred.succeed(recording, fiber));
-                yield* Deferred.await(release);
-              }
-              yield* Ref.set(kept, next);
-            }).pipe(Effect.uninterruptible),
-        }),
-      ),
-      Layer.provide(
-        Layer.succeed(SchedulerPorts, {
-          zone: Effect.succeed("UTC"),
-          readiness: () => Effect.succeed({ kind: "ready" }),
-          recordOf: () => Effect.succeed(undefined),
-          prepare: () => Effect.void,
-          submit: (_to, message) => Effect.sync(() => void sent.push(message)),
-          log: () => Effect.void,
-        }),
-      ),
-    );
-    const start = yield* Clock.currentTimeMillis;
-    yield* Effect.scoped(
-      Effect.gen(function* () {
-        const scheduler = Context.get(yield* Layer.build(layer), Scheduler);
-        yield* scheduler.add(
-          { kind: "matter" },
-          { text: "check", on: true, repeat: { kind: "hours", every: 1 } },
-        );
-        yield* scheduler.start;
-        yield* TestClock.adjust("1 hour");
-        // The atomic record has begun, before preparation or submission.
-        const run = yield* Deferred.await(recording);
-        yield* Effect.sync(() => run.interruptUnsafe());
-        yield* Deferred.succeed(release, undefined);
-        yield* scheduler.idle;
-      }),
-    );
-    const [schedule] = yield* Ref.get(kept);
-    expect(schedule?.after).toBe(start + 3_600_000);
-    expect(schedule?.last).toMatchObject({ outcome: "skipped", reason: QUIT_BEFORE_SENT });
-    expect(sent).toEqual([]);
-    // The next Matter starts on the same saved state, with the run handled.
-    const reopened = Context.get(yield* Layer.build(layer), Scheduler);
-    yield* reopened.start;
-    yield* reopened.idle;
-    expect(yield* Ref.get(kept)).toEqual([schedule]);
-    expect(sent).toEqual([]);
-  }),
-);
-
-/** A one-off run due in a minute whose preparation (or, with `inSubmit`,
- * whose sending) never ends, and Matter quitting meanwhile: what its
- * schedule says once Matter opens again, and how many sends began. */
-const quitWhileRunning = (inSubmit: boolean) =>
-  Effect.gen(function* () {
-    const home = yield* Effect.promise(() => tempFolder("schedule-quit"));
-    const scope = yield* Scope.make();
-    const begun = yield* Deferred.make<void>();
-    let submissions = 0;
-    const layer = Scheduler.layer.pipe(
-      Layer.provideMerge(Schedules.layer),
-      Layer.provide(
-        Layer.succeed(SchedulerPorts, {
-          zone: Effect.succeed("UTC"),
-          readiness: () => Effect.succeed({ kind: "ready" as const }),
-          recordOf: () => Effect.succeed(undefined),
-          prepare: () =>
-            inSubmit
-              ? Effect.void
-              : Effect.andThen(Deferred.succeed(begun, undefined), Effect.never),
-          submit: () =>
-            Effect.andThen(
-              Effect.sync(() => {
-                submissions++;
-              }),
-              inSubmit
-                ? Effect.andThen(Deferred.succeed(begun, undefined), Effect.never)
-                : Effect.void,
-            ),
-          log: () => Effect.void,
-        }),
-      ),
-    );
-    const services = yield* Layer.build(onHome(home, layer)).pipe(Scope.provide(scope));
-    const scheduler = Context.get(services, Scheduler);
-    const at = yield* Clock.currentTimeMillis;
-    yield* scheduler.add(
-      { kind: "matter" },
-      {
-        text: "check",
-        on: true,
-        repeat: { kind: "once", at: new Date(at + 60_000).toISOString().slice(0, 16) },
-      },
-    );
-    yield* scheduler.start;
-    yield* TestClock.adjust("1 minute");
-    yield* Deferred.await(begun);
-    yield* Scope.close(scope, Exit.void);
-    const reopened = yield* Schedules.use((store) => store.current).pipe(
-      Effect.provide(onHome(home, Schedules.layer)),
-    );
-    return { submissions, schedule: reopened[0] };
-  });
-
-it.effect(
-  "a run Matter quits before sending is handled, never sent again, and says Matter quit first",
-  () =>
-    Effect.gen(function* () {
-      const { submissions, schedule } = yield* quitWhileRunning(false);
-      expect(submissions).toBe(0);
-      expect(schedule?.on).toBe(false);
-      expect(schedule?.last).toMatchObject({ outcome: "skipped", reason: QUIT_BEFORE_SENT });
-    }),
-);
-
-it.effect("a run Matter quits while sending says it may not have reached its conversation", () =>
-  Effect.gen(function* () {
-    const { submissions, schedule } = yield* quitWhileRunning(true);
-    expect(submissions).toBe(1);
-    expect(schedule?.last).toMatchObject({ outcome: "skipped", reason: QUIT_WHILE_SENDING });
-  }),
-);

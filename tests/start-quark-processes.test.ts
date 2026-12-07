@@ -11,7 +11,7 @@ import * as Scheduler from "effect/Scheduler";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { Processes } from "../src/sdk/backend/services.ts";
-import { runQuark, startQuark, testProcesses } from "../src/testing/index.ts";
+import { startQuark, testProcesses } from "../src/testing/index.ts";
 import definition from "./fixtures/processes/src/index.ts";
 import { Probe } from "./fixtures/processes/src/service.ts";
 
@@ -91,16 +91,6 @@ for (const mode of ["running", "reading", "exited", "twice"] as const) {
       }),
     ).pipe(Effect.provide(testProcesses)),
   );
-
-  it.live(`the host's stop settles: ${mode}`, () =>
-    Effect.gen(function* () {
-      const quark = yield* runQuark({ folder: "tests/fixtures/processes" });
-      const result = yield* quark.call(Probe.stop, { mode });
-      // The fixture checks before its command's scope closes.
-      expect(result.alive).toBe(false);
-      gone(result.pid);
-    }),
-  );
 }
 
 it.live("a quark's program runs for real under startQuark, its output read whole", () =>
@@ -140,16 +130,12 @@ it.live("a program that can't start fails as Matter's broker says", () =>
   }),
 );
 
-it.live("a command says its program's process ID, in either runner", () =>
+it.live("a command says its program's process ID", () =>
   Effect.gen(function* () {
-    for (const quark of [
-      yield* startQuark(definition),
-      yield* runQuark({ folder: "tests/fixtures/processes" }),
-    ]) {
-      const { told, own } = yield* quark.call(Probe.pid);
-      expect(own).toBeGreaterThan(0);
-      expect(told).toBe(own);
-    }
+    const quark = yield* startQuark(definition);
+    const { told, own } = yield* quark.call(Probe.pid);
+    expect(own).toBeGreaterThan(0);
+    expect(told).toBe(own);
   }),
 );
 

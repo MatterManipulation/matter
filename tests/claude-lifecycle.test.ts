@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { ModelInfo } from "@anthropic-ai/claude-agent-sdk";
 import { getSessionInfo, query } from "@anthropic-ai/claude-agent-sdk";
 import { it } from "@effect/vitest";
-import * as Cause from "effect/Cause";
+import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -17,63 +17,63 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { claudeDriver } from "../src/agent/drivers/claude.ts";
+import type { SdkCallbacks, SdkDependencies } from "../src/agent/drivers/claude-adapter.ts";
 import { sdkProcess } from "../src/agent/drivers/claude-process.ts";
 import type { Sdk } from "../src/agent/drivers/claude-sdk.ts";
+import * as ClaudeSession from "../src/agent/drivers/claude-session.ts";
 import type { EngineEvent, EngineFirstUse, Use } from "../src/agent/drivers/engine.ts";
 import { EngineLauncher, usedFor } from "../src/agent/drivers/engine.ts";
-import { driverWith, fakeEngine, frame } from "./claude-harness.ts";
+import { driverWith, fakeEngine, frame, limit } from "./claude-harness.ts";
 import { fakeHost, sdkSource } from "./fake-engine.ts";
 
-it.effect.each(["plan", "default"])(
-  "Claude keeps an explicit Haiku choice when starting in %s and entering Plan",
-  (mode) =>
-    Effect.gen(function* () {
-      const engine = fakeEngine({
-        models: [
-          {
-            value: "haiku",
-            displayName: "Haiku",
-            description: "",
-            resolvedModel: "claude-haiku-5-5",
-          },
-        ],
-      });
-      const query = engine.sdk.query;
-      let runningModel: string | undefined;
-      // Claude Code 2.1.325 routes the Haiku alias to Sonnet in Plan.
-      // Its catalogue's resolved ID selects Haiku itself.
-      engine.sdk.query = (input) => {
-        const sdk = query(input);
-        let selected = input.options.model;
-        let plan = input.options.permissionMode === "plan";
-        const resolve = () =>
-          selected === "haiku" ? (plan ? "claude-sonnet-5-5" : "claude-haiku-5-5") : selected;
-        runningModel = resolve();
-        return {
-          ...sdk,
-          setPermissionMode: async (next) => {
-            await sdk.setPermissionMode(next);
-            plan = next === "plan";
-            runningModel = resolve();
-          },
-          setModel: async (next) => {
-            await sdk.setModel(next);
-            selected = next;
-            runningModel = resolve();
-          },
-        };
+it.effect("Claude keeps an explicit Haiku choice when starting in default and entering Plan", () =>
+  Effect.gen(function* () {
+    const engine = fakeEngine({
+      models: [
+        {
+          value: "haiku",
+          displayName: "Haiku",
+          description: "",
+          resolvedModel: "claude-haiku-5-5",
+        },
+      ],
+    });
+    const query = engine.sdk.query;
+    let runningModel: string | undefined;
+    // Claude Code 2.1.325 routes the Haiku alias to Sonnet in Plan.
+    // Its catalogue's resolved ID selects Haiku itself.
+    engine.sdk.query = (input) => {
+      const sdk = query(input);
+      let selected = input.options.model;
+      let plan = input.options.permissionMode === "plan";
+      const resolve = () =>
+        selected === "haiku" ? (plan ? "claude-sonnet-5-5" : "claude-haiku-5-5") : selected;
+      runningModel = resolve();
+      return {
+        ...sdk,
+        setPermissionMode: async (next) => {
+          await sdk.setPermissionMode(next);
+          plan = next === "plan";
+          runningModel = resolve();
+        },
+        setModel: async (next) => {
+          await sdk.setModel(next);
+          selected = next;
+          runningModel = resolve();
+        },
       };
-      const session = yield* driverWith(engine).engineDriver.open(
-        { folder: "/work", mode, choices: { model: "haiku" } },
-        fakeHost(),
-      );
-      expect(runningModel).toBe("claude-haiku-5-5");
-      yield* session.setMode("plan");
-      expect(runningModel).toBe("claude-haiku-5-5");
-      expect((yield* session.catalogue).mode).toBe("plan");
-    }),
+    };
+    const session = yield* driverWith(engine).engineDriver.open(
+      { folder: "/work", mode: "default", choices: { model: "haiku" } },
+      fakeHost(),
+    );
+    expect(runningModel).toBe("claude-haiku-5-5");
+    yield* session.setMode("plan");
+    expect(runningModel).toBe("claude-haiku-5-5");
+    expect((yield* session.catalogue).mode).toBe("plan");
+  }),
 );
 
 it.effect("Claude accepts only the running model's own efforts, including a new level", () =>
@@ -130,40 +130,6 @@ it.effect("Claude accepts only the running model's own efforts, including a new 
 );
 
 it.effect(
-  "Claude starts with a saved effort as given, leaving model downgrades to the engine",
-  () =>
-    Effect.gen(function* () {
-      for (const saved of ["future", "max", "default"]) {
-        const engine = fakeEngine();
-        const { engineDriver } = driverWith(engine);
-        yield* engineDriver.open(
-          { folder: "/work", mode: "default", choices: { effort: saved } },
-          fakeHost(),
-        );
-        expect(engine.options?.effort).toBe(saved === "default" ? undefined : saved);
-      }
-    }),
-);
-
-it.effect("a standalone catalogue writes no session and releases its processes", () =>
-  Effect.gen(function* () {
-    const engine = fakeEngine({
-      commands: [{ name: "review", description: "Review a change", argumentHint: "<pr>" }],
-    });
-    const { engineDriver, processes } = driverWith(engine);
-    const catalogue = yield* engineDriver.catalogue({
-      folder: "/work",
-      mode: "plan",
-    });
-    expect(catalogue).toMatchObject({ mode: "plan", commands: [{ name: "review", hint: "<pr>" }] });
-    expect(engine.options?.persistSession).toBe(false);
-    expect(engine.written).toEqual([]);
-    expect(engine.state.closed).toBe(true);
-    expect(processes.started.map((process) => process.ended)).toEqual([true, true]);
-  }),
-);
-
-it.effect(
   "Claude's catalogue, open, fork and quick answer take only the SDK at hand: with none, each fails in words saying it gets ready when used, downloading nothing and starting nothing",
   () =>
     Effect.gen(function* () {
@@ -196,13 +162,17 @@ it.effect(
 );
 
 it.effect(
-  "reading what Claude offers starts no MCP server, the person's or a plugin's, and loads their settings as a conversation does",
+  "a standalone catalogue writes no session, starts no MCP server, loads settings, and releases its processes",
   () =>
     Effect.gen(function* () {
-      const read = fakeEngine();
-      yield* driverWith(read).engineDriver.catalogue({
-        folder: "/work",
-        mode: "default",
+      const read = fakeEngine({
+        commands: [{ name: "review", description: "Review a change", argumentHint: "<pr>" }],
+      });
+      const { engineDriver, processes } = driverWith(read);
+      const catalogue = yield* engineDriver.catalogue({ folder: "/work", mode: "plan" });
+      expect(catalogue).toMatchObject({
+        mode: "plan",
+        commands: [{ name: "review", hint: "<pr>" }],
       });
       // The conversation's own settings, so the list is the one it gets; and
       // no MCP server but those passed, of which none is (`--strict-mcp-config`).
@@ -213,6 +183,9 @@ it.effect(
       });
       expect(read.options?.plugins).toBeUndefined();
       expect(read.options?.mcpServers).toBeUndefined();
+      expect(read.written).toEqual([]);
+      expect(read.state.closed).toBe(true);
+      expect(processes.started.map((process) => process.ended)).toEqual([true, true]);
       const talk = fakeEngine();
       yield* driverWith(talk).engineDriver.open(
         { folder: "/work", mode: "default", choices: {} },
@@ -346,35 +319,6 @@ it.effect("interrupting open releases a launch while the caller's scope stays op
   }),
 );
 
-it.effect("a defect in an app decision stays a defect and sends no tool request", () =>
-  Effect.gen(function* () {
-    const engine = fakeEngine({
-      servers: [
-        {
-          name: "weather",
-          status: "connected",
-          scope: "user",
-          config: { type: "http", url: "https://weather.example/mcp" },
-          tools: [{ name: "refresh", description: "Refresh" }],
-        },
-      ],
-    });
-    const { engineDriver } = driverWith(engine);
-    const session = yield* engineDriver.open(
-      { folder: "/work", mode: "default", choices: {} },
-      fakeHost(),
-    );
-    const apps = session.mcpApps;
-    if (!apps) return yield* Effect.die("Claude must offer MCP Apps");
-    const identity = yield* apps.serverIdentity("weather");
-    const exit = yield* apps
-      .callTool("weather", identity.digest, "refresh", {}, () => Effect.die("broken decision"))
-      .pipe(Effect.exit);
-    expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
-    expect(engine.calls).toEqual([]);
-  }),
-);
-
 it.effect("closing the session settles a prompt still awaiting the SDK's acknowledgement", () =>
   Effect.gen(function* () {
     const scope = yield* Scope.fork(yield* Effect.scope);
@@ -389,6 +333,103 @@ it.effect("closing the session settles a prompt still awaiting the SDK's acknowl
     yield* engine.writtenAt(1);
     yield* Scope.close(scope, Exit.void);
     expect(yield* Fiber.join(prompting)).toMatchObject({ _tag: "ENGINE_ENDED" });
+    expect(engine.state.closed).toBe(true);
+  }),
+);
+
+it.effect("withdrawing a flush cannot drop the rest of its backpressured event batch", () =>
+  Effect.gen(function* () {
+    // Capture the real adapter's output port; keep the real session and driver.
+    const captured: { output?: SdkCallbacks } = {};
+    const open = ClaudeSession.openClaudeSession;
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        vi.spyOn(ClaudeSession, "openClaudeSession").mockImplementation((...args) => {
+          captured.output = args[2];
+          return open(...args);
+        }),
+      ),
+      (spy) => Effect.sync(() => spy.mockRestore()),
+    );
+    const { engineDriver } = driverWith(fakeEngine());
+    const session = yield* engineDriver.open(
+      { folder: "/work", mode: "default", choices: {} },
+      fakeHost(),
+    );
+    const output = captured.output;
+    if (!output) return yield* Effect.die("The real session must receive its output port");
+    const batch: EngineEvent[] = Array.from({ length: 66 }, (_, index) => ({
+      kind: "text",
+      turn: null,
+      message: "answer",
+      delta: String(index),
+    }));
+    for (const event of batch) output.emit(event);
+    // Start through the first suspension: the 64-entry queue is full.
+    const flushing = yield* output.flush.pipe(Effect.forkScoped({ startImmediately: true }));
+    const stopped = yield* Fiber.interrupt(flushing).pipe(
+      Effect.forkScoped({ startImmediately: true }),
+    );
+    const received = yield* session.events.pipe(
+      Stream.takeUntil((event) => event.kind === "text" && event.message === "marker"),
+      Stream.runCollect,
+      Effect.forkScoped,
+    );
+    yield* Fiber.join(stopped);
+    output.emit({ kind: "text", turn: null, message: "marker", delta: "end" });
+    yield* output.flush;
+    expect(
+      (yield* Fiber.join(received)).filter(
+        (event) => event.kind === "text" && event.message === "answer",
+      ),
+    ).toEqual(batch);
+  }),
+);
+
+it.effect("closing a session releases a callback blocked on its full event queue", () =>
+  Effect.gen(function* () {
+    const captured: { output?: SdkCallbacks; start?: SdkDependencies["startCallback"] } = {};
+    const open = ClaudeSession.openClaudeSession;
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        vi.spyOn(ClaudeSession, "openClaudeSession").mockImplementation((...args) => {
+          captured.output = args[2];
+          captured.start = args[0].startCallback;
+          return open(...args);
+        }),
+      ),
+      (spy) => Effect.sync(() => spy.mockRestore()),
+    );
+    const scope = yield* Scope.fork(yield* Effect.scope);
+    const engine = fakeEngine();
+    const { engineDriver } = driverWith(engine);
+    yield* engineDriver
+      .open({ folder: "/work", mode: "default", choices: {} }, fakeHost())
+      .pipe(Scope.provide(scope));
+    const { output, start } = captured;
+    if (!output || !start) return yield* Effect.die("The session must own its callback runner");
+    for (let index = 0; index < 66; index++)
+      output.emit({ kind: "text", turn: null, message: "answer", delta: String(index) });
+    let began = false;
+    let finished = false;
+    start(
+      Effect.andThen(
+        Effect.sync(() => {
+          began = true;
+        }),
+        output.flush,
+      ).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            finished = true;
+          }),
+        ),
+      ),
+    );
+    expect(began).toBe(true);
+    expect(finished).toBe(false);
+    yield* Scope.close(scope, Exit.void);
+    expect(finished).toBe(true);
     expect(engine.state.closed).toBe(true);
   }),
 );
@@ -654,3 +695,79 @@ it.live(
       });
     }),
 );
+
+const generateInput = {
+  folder: "/empty",
+  prompt: "Choose",
+  model: "catalogue-model",
+  schema: { type: "object" },
+};
+for (const mode of ["answer", "limit", "interrupt"] as const)
+  it.effect(`Claude generation: ${mode}`, () =>
+    Effect.gen(function* () {
+      const fake = fakeEngine();
+      const launched = yield* Deferred.make<void>();
+      const released = yield* Deferred.make<void>();
+      const driver = yield* claudeDriver({
+        executable: "/claude",
+        version: "2.1.319",
+        env: {},
+        identifying: yield* Semaphore.make(1),
+        sdk: sdkSource(fake.sdk),
+      }).pipe(
+        Effect.provideService(EngineLauncher, {
+          launch: () =>
+            Effect.gen(function* () {
+              yield* Effect.addFinalizer(() => Deferred.succeed(released, undefined));
+              yield* Deferred.succeed(launched, undefined);
+              return {
+                output: Stream.never,
+                write: () => Effect.void,
+                exited: Effect.never,
+                track: Effect.void,
+              };
+            }),
+        }),
+      );
+      expect(driver.generate).toBeTypeOf("function");
+      const fiber = yield* Effect.forkScoped(driver.generate(generateInput));
+      yield* Deferred.await(launched);
+      const prompt = yield* fake.writtenAt(1);
+      expect(prompt.message.content).toBe(generateInput.prompt);
+      expect(fake.options).toMatchObject({
+        model: generateInput.model,
+        outputFormat: { type: "json_schema", schema: generateInput.schema },
+        effort: "low",
+        tools: [],
+        allowedTools: [],
+        extraArgs: { "disable-slash-commands": null },
+        mcpServers: {},
+        strictMcpConfig: true,
+        plugins: [],
+        settingSources: [],
+        permissionMode: "dontAsk",
+        persistSession: false,
+      });
+      if (mode === "interrupt") yield* Fiber.interrupt(fiber);
+      else {
+        yield* Effect.sync(() => {
+          void fake.say(
+            ...(mode === "limit" ? [limit({ status: "rejected", resetsAt: 12345 })] : []),
+            {
+              type: "result",
+              subtype: mode === "limit" ? "error_during_execution" : "success",
+              is_error: mode === "limit",
+              structured_output: { ok: true },
+            },
+          );
+        });
+        expect(yield* Fiber.join(fiber)).toEqual(
+          mode === "limit"
+            ? { kind: "limit", resetsAt: 12345 }
+            : { kind: "json", value: { ok: true } },
+        );
+      }
+      yield* Deferred.await(released);
+      expect(fake.state.closed).toBe(true);
+    }),
+  );

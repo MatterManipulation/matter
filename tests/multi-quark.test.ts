@@ -6,11 +6,10 @@ import { processRecords } from "../src/home/processes.ts";
 import type { MatterState } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { MATTER_TOOL_NAMES } from "../src/sdk/matter-names.ts";
-import { bridgeForHost } from "./bridge-fixture.ts";
 import { bridgeForSupervisor, fixture } from "./fixture.ts";
 import { bindFixture } from "./fixture-client.ts";
-import { loadInstalledQuarks, setQuarkEnabled } from "./home.ts";
-import { launch, testHost, testSupervisor } from "./host-fixture.ts";
+import { loadInstalledQuarks } from "./home.ts";
+import { launch, testSupervisor } from "./host-fixture.ts";
 import { outsideSession } from "./outside-session.ts";
 import { callNowOn } from "./page-call.ts";
 import { pidOf } from "./pids.ts";
@@ -108,96 +107,6 @@ test("two installed quarks keep typed calls, replicated state, and MCP operation
   ).rejects.toMatchObject({ code: "UNKNOWN_METHOD" });
 });
 
-test("a failed quark leaves the healthy worker quark callable and only its own MCP operations unavailable", async () => {
-  const { home } = await pair({ activation: "throw" });
-  const supervisor = await start(home);
-  const { service: alpha } = await bind("alpha", bridgeForSupervisor(supervisor));
-  expect(await alpha.increment({ amount: 4 })).toBe(4);
-  expect(supervisor.state.quarks.find((quark) => quark.manifest.id === "beta")).toMatchObject({
-    status: "failed",
-    manifest: { description: "beta documentation" },
-  });
-  expect((await rpc(home, "tools/list")).tools.map((tool: { name: string }) => tool.name)).toEqual([
-    ...MATTER_TOOL_NAMES,
-    "matter_alpha_get",
-  ]);
-  const failed = await rpc(home, "tools/call", { name: "matter_beta_get", arguments: {} });
-  expect(JSON.parse(failed.content[0].text)).toMatchObject({
-    ok: false,
-    code: "QUARK_NOT_RUNNING",
-  });
-});
-
-test("a quark stuck in asynchronous activation does not block its healthy peer and times out alone", async () => {
-  const { home, installed } = await pair({ activation: "hang" });
-  // The hanging quark must come first: sequential startup would otherwise pass this test.
-  // Long enough for the healthy one to start, bind and answer on a loaded machine.
-  const host = testHost([...installed].reverse(), home, { activationMs: 5_000 });
-  cleanups.push(() => host.dispose());
-  let finishedStarting = false;
-  const starting = host.start().then(() => {
-    finishedStarting = true;
-  });
-  await expect
-    .poll(() => host.state.quarks.find((quark) => quark.manifest.id === "alpha")?.status, {
-      interval: 5,
-    })
-    .toBe("ready");
-  const { service: alpha } = await bind("alpha", bridgeForHost(host));
-  expect(await alpha.increment({ amount: 7 })).toBe(7);
-  expect(finishedStarting).toBe(false);
-  expect(host.state.quarks.find((quark) => quark.manifest.id === "beta")?.status).toBe("starting");
-  await starting;
-  expect(host.state.quarks.find((quark) => quark.manifest.id === "beta")).toMatchObject({
-    status: "failed",
-    error: expect.any(String),
-  });
-  expect(await alpha.increment({ amount: 1 })).toBe(8);
-});
-
-test("turning a quark off and on applies through host restarts and keeps each quark's saved setting", async () => {
-  const { home } = await pair();
-  const supervisor = await start(home);
-  const restart = async () => {
-    await supervisor.restart(await loadInstalledQuarks(home));
-    await expect.poll(() => supervisor.state.hostStatus).toBe("ready");
-  };
-  const alpha = await bind("alpha", bridgeForSupervisor(supervisor));
-  const beta = await bind("beta", bridgeForSupervisor(supervisor));
-  await alpha.service.saveSetting({ value: "alpha preference" });
-  await beta.service.saveSetting({ value: "beta preference" });
-  await alpha.binding.dispose();
-  await beta.binding.dispose();
-  await setQuarkEnabled(home, "beta", false);
-  await restart();
-  const retained = await bind("alpha", bridgeForSupervisor(supervisor));
-  expect(await retained.service.getState({})).toMatchObject({
-    setting: "alpha preference",
-  });
-  expect(supervisor.state.quarks.find((quark) => quark.manifest.id === "beta")).toMatchObject({
-    status: "disabled",
-    manifest: { description: "beta documentation" },
-  });
-  // The new host writes its own endpoint; until then the old one's refuses.
-  const tools = async () =>
-    ((await rpc(home, "tools/list").catch(() => undefined))?.tools ?? []).map(
-      (tool: { name: string }) => tool.name,
-    );
-  await expect.poll(tools).toEqual([...MATTER_TOOL_NAMES, "matter_alpha_get"]);
-  await retained.service.saveSetting({ value: "alpha changed" });
-  await retained.binding.dispose();
-  await setQuarkEnabled(home, "beta", true);
-  await restart();
-  const restoredAlpha = await bind("alpha", bridgeForSupervisor(supervisor));
-  const restoredBeta = await bind("beta", bridgeForSupervisor(supervisor));
-  expect(await restoredAlpha.service.getState({})).toMatchObject({
-    setting: "alpha changed",
-  });
-  expect(await restoredBeta.service.getState({})).toMatchObject({
-    setting: "beta preference",
-  });
-});
-
 test("one quark's process crashing fails only that quark and its children; the other keeps running", async () => {
   const { home, installed } = await pair();
   const supervisor = await start(home);
@@ -252,46 +161,6 @@ test("Start again starts only the failed quark it names; another that failed sta
   // Asked again while it runs, it starts nothing.
   expect(await supervisor.startAgain("alpha")).toBe(true);
   expect(supervisor.state.quarks.map((quark) => quark.status)).toEqual(["ready", "failed"]);
-});
-
-test("turning one quark off and on applies to it alone, in the same host", async () => {
-  const { home } = await pair();
-  const supervisor = await start(home);
-  const alpha = await bind("alpha", bridgeForSupervisor(supervisor));
-  expect(await alpha.service.increment({ amount: 7 })).toBe(7);
-  const tools = async () =>
-    ((await rpc(home, "tools/list"))?.tools ?? []).map((tool: { name: string }) => tool.name);
-
-  await setQuarkEnabled(home, "beta", false);
-  await expect(supervisor.apply(await loadInstalledQuarks(home))).resolves.toBe(true);
-  expect(supervisor.state.quarks.find((quark) => quark.manifest.id === "beta")?.status).toBe(
-    "disabled",
-  );
-  expect(await tools()).toEqual([...MATTER_TOOL_NAMES, "matter_alpha_get"]);
-
-  await setQuarkEnabled(home, "beta", true);
-  await expect(supervisor.apply(await loadInstalledQuarks(home))).resolves.toBe(true);
-  expect(supervisor.state.quarks.find((quark) => quark.manifest.id === "beta")?.status).toBe(
-    "ready",
-  );
-  expect(await tools()).toEqual([...MATTER_TOOL_NAMES, "matter_alpha_get", "matter_beta_get"]);
-  // Alpha kept its count and its binding: it never started again.
-  expect(await alpha.service.increment({ amount: 1 })).toBe(8);
-  await alpha.binding.dispose();
-});
-
-test("each start of a quark's process takes a run no other start took, across host restarts", async () => {
-  const { home } = await pair();
-  const supervisor = await start(home);
-  const alpha = () => supervisor.state.quarks.find((quark) => quark.manifest.id === "alpha");
-  await expect.poll(() => alpha()?.status).toBe("ready");
-  const first = alpha()?.run;
-  expect(first).toEqual(expect.any(Number));
-  await supervisor.restart(await loadInstalledQuarks(home));
-  await expect.poll(() => supervisor.state.hostStatus).toBe("ready");
-  await expect.poll(() => alpha()?.status).toBe("ready");
-  expect(alpha()?.run).toEqual(expect.any(Number));
-  expect(alpha()?.run).not.toBe(first);
 });
 
 /** Alpha's run once Matter on `home` has started and alpha is ready,

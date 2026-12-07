@@ -2,7 +2,6 @@ import { cp, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import { expect, onTestFinished, test } from "vitest";
-import { TEST_KIT } from "../scripts/kit-paths.mjs";
 import { buildPreinstalledQuarks } from "../scripts/preinstalled-quarks.ts";
 import { InstalledQuarks, readManifest } from "../src/home/registry.ts";
 import { packageRuntime } from "../src/installer/package-runtime.ts";
@@ -11,7 +10,6 @@ import { KIT } from "../src/sdk/kit-version.ts";
 import { loadInstalledQuarks, runOnHome } from "./home.ts";
 import { buildEnvironment, testHost } from "./host-fixture.ts";
 import { callNow } from "./page-call.ts";
-import { prepareKitAt } from "./prepared-kit.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 /** A checkout's quarks/ holding the greeter fixture, each folder named for its ID. */
@@ -27,8 +25,7 @@ test("builds each folder in quarks/ with this kit into a package Matter installs
   const { root, quarks, output } = await fixture();
   const files = async () => (await readdir(join(quarks, "greeter"), { recursive: true })).sort();
   const source = await files();
-  const packages = await prepareKitAt(join(root, "build-home"), TEST_KIT, { extraction: "caller" });
-  const read = await buildPreinstalledQuarks(quarks, output, { ...buildEnvironment, packages });
+  const read = await buildPreinstalledQuarks(quarks, output, buildEnvironment);
   expect(read).toContain(join(quarks, "greeter", "quark.json"));
   expect(await Effect.runPromise(preinstalledQuarks(output))).toEqual(["greeter"]);
   expect(await Effect.runPromise(readManifest(join(output, "greeter")))).toMatchObject({

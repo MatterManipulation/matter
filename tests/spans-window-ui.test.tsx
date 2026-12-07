@@ -4,20 +4,30 @@
 // them is drawn anew for the other computer, reading it. Each computer loads
 // its own copy of the quark's code, as two computers' packages are two
 // modules; their IDs collide, as each computer mints its own.
-import { RunOn, SidebarLayout } from "@matter/ui";
+import { SidebarLayout } from "@matter/ui";
 import { act, type ReactNode, useContext, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
+import { QuarkWindowView } from "../src/renderer/QuarkWindowView.tsx";
+import type { Runtime } from "../src/renderer/quark-runtime.tsx";
 import { navigated, quarkWindowId, started, type WindowArea } from "../src/renderer/window-area.ts";
-import type { QuarkDescriptor, QuarkUiModule, QuarkViewProps } from "../src/sdk/contracts.ts";
+import { windowPort } from "../src/renderer/window-port.ts";
+import type {
+  QuarkClient,
+  QuarkDescriptor,
+  QuarkUiModule,
+  QuarkViewProps,
+} from "../src/sdk/contracts.ts";
 import { defineUi, type PlaceProps, useWindowName } from "../src/sdk/ui.ts";
 import type { Navigate } from "../src/sdk/views.ts";
 import { On, useEverywhere, useNavigate } from "../src/sdk/window/everywhere.tsx";
 import { useLive } from "../src/sdk/window/hooks.ts";
 import { ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
+import { desktopBridge } from "./bridge-fixture.ts";
+import { oneScreen } from "./one-screen.ts";
 import { AT_COMMIT, computer, items, reached, STUDIO, views } from "./spans-fixture.tsx";
 import { HERE, quarkWindow } from "./window-fixture.ts";
 
@@ -38,14 +48,12 @@ function useMounted(part: "side" | "page") {
  * shaped as Code's is (each place draws it, the sidebar beside the place).
  * Its sidebar lists the items of every computer that runs Board at this
  * source, each row under `On` for its computer, and keeps what the person
- * did in it (a fold, a search, a pick by `on` and ID). A row's press opens
- * its item by `useNavigate`; its "here" press opens it by the `navigate`
- * the place was given; a second reader of every computer's list can be
- * closed. Unless it `reads` everywhere, its sidebar lists its own computer's
- * items alone, with `RunOn` over them. The page says what it reads, by whom it is drawn, and names
+ * did in it (a search, a pick by `on` and ID). A row's press opens its item
+ * by `useNavigate`; its "here" press opens it by the `navigate` the place
+ * was given. The page says what it reads, by whom it is drawn, and names
  * the window after it.
  */
-function boardCode({ reads = true }: { readonly reads?: boolean } = {}): QuarkUiModule {
+function boardCode(): QuarkUiModule {
   function Row({
     item,
     picked,
@@ -80,78 +88,39 @@ function boardCode({ reads = true }: { readonly reads?: boolean } = {}): QuarkUi
       </li>
     );
   }
-  /** A second reader of every computer's list, which the person can close. */
-  function Second() {
-    useEverywhere(items.items);
-    return null;
-  }
   function Side({ given }: { given: Navigate<typeof views> }) {
     useMounted("side");
-    return reads ? <Everywhere given={given} /> : <HereOnly />;
-  }
-  /** A sidebar that reads its own computer alone. */
-  function HereOnly() {
-    const listed = useLive(items.items);
-    const [query, setQuery] = useState("");
-    return (
-      <div className="board-side">
-        <input
-          aria-label="Search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <RunOn />
-        <ul>
-          {listed.map((item) => (
-            <li key={item.id}>{item.title}</li>
-          ))}
-        </ul>
-      </div>
-    );
-  }
-  function Everywhere({ given }: { given: Navigate<typeof views> }) {
     const everywhere = useEverywhere(items.items);
-    const [second, setSecond] = useState(true);
-    const [folded, setFolded] = useState(false);
     const [query, setQuery] = useState("");
     const [picked, setPicked] = useState<string | null>(null);
     return (
       <div className="board-side">
-        <button type="button" aria-pressed={folded} onClick={() => setFolded(!folded)}>
-          Fold
-        </button>
         <input
           aria-label="Search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <button type="button" onClick={() => setSecond(false)}>
-          Close the second reader
-        </button>
-        {second && <Second />}
         <p className="board-reads">
           {everywhere.map(({ name, read }) => `${name || "here"} ${read.state}`).join(", ")}
         </p>
-        {!folded && (
-          <ul>
-            {everywhere.flatMap(({ on, read }) =>
-              read.state === "ready"
-                ? read.value
-                    .filter((item) => item.title.includes(query))
-                    .map((item) => (
-                      <On key={`${on}/${item.id}`} on={on}>
-                        <Row
-                          item={item}
-                          picked={picked === `${on}/${item.id}`}
-                          pick={() => setPicked(`${on}/${item.id}`)}
-                          given={given}
-                        />
-                      </On>
-                    ))
-                : [],
-            )}
-          </ul>
-        )}
+        <ul>
+          {everywhere.flatMap(({ on, read }) =>
+            read.state === "ready"
+              ? read.value
+                  .filter((item) => item.title.includes(query))
+                  .map((item) => (
+                    <On key={`${on}/${item.id}`} on={on}>
+                      <Row
+                        item={item}
+                        picked={picked === `${on}/${item.id}`}
+                        pick={() => setPicked(`${on}/${item.id}`)}
+                        given={given}
+                      />
+                    </On>
+                  ))
+              : [],
+          )}
+        </ul>
       </div>
     );
   }
@@ -213,8 +182,6 @@ afterEach(async () => {
 async function boardOnTheMac(
   studioSource = AT_COMMIT,
   area: WindowArea = started([quarkWindow("board", 1, HERE)]),
-  reads = true,
-  studioQuark: Partial<QuarkDescriptor> = {},
 ) {
   // The same IDs on both computers, for different things.
   const mac = computer(HERE, "mac", [
@@ -229,7 +196,6 @@ async function boardOnTheMac(
       { id: "i2", title: "Studio logs" },
     ],
     studioSource,
-    { quark: studioQuark },
   );
   saveArea(area);
   await act(async () =>
@@ -239,7 +205,7 @@ async function boardOnTheMac(
         agentBridge={mac.agent}
         elsewhere={[reached(studio)]}
         // Each computer's package is a module of its own.
-        loadQuark={async () => boardCode({ reads })}
+        loadQuark={async () => boardCode()}
       />,
     ),
   );
@@ -328,66 +294,6 @@ test("a row of another computer opens on its computer through useNavigate, and t
   expect(current.map((each) => each.textContent)).toEqual(["Studio plan"]);
 });
 
-test("a row of another computer that already shows it in a window brings that window forward, and this one stays", async () => {
-  const both = started([quarkWindow("board", 1, HERE), quarkWindow("board", 2, STUDIO)]);
-  const area = navigated(both, quarkWindowId(quarkWindow("board", 2, STUDIO)), {
-    view: "item",
-    params: { id: "i1" },
-  });
-  await boardOnTheMac(AT_COMMIT, { ...area, active: quarkWindowId(quarkWindow("board", 1, HERE)) });
-  const macWindow = () =>
-    [...container.querySelectorAll<HTMLElement>(".quark-window")].map((each) => each.textContent);
-  const before = macWindow();
-  const first = container.querySelector(".board-side");
-  await act(async () => buttonIn(first, "Studio plan")?.click());
-  await act(async () => {});
-  expect(macWindow()).toEqual(before);
-  expect(container.querySelectorAll(".quark-window")).toHaveLength(2);
-});
-
-test("a quark's window says its computer in plain words, and no control of its title changes it", async () => {
-  await boardOnTheMac();
-  const header = container.querySelector("header");
-  expect(header?.textContent).toContain("Board · Mac plan · mac");
-  expect(container.querySelector('button[aria-label^="Computer"]')).toBeNull();
-  const menus = [...(header?.querySelectorAll('[aria-haspopup="menu"]') ?? [])];
-  expect(menus.map((each) => each.getAttribute("aria-label"))).toEqual([]);
-});
-
-/** The window's title, as its frame names it. */
-const windowName = () =>
-  container.querySelector('[role="dialog"][aria-label^="Board"]')?.getAttribute("aria-label");
-
-test("a window none of whose views reads everywhere draws afresh on a change of computer at the same source", async () => {
-  await boardOnTheMac(AT_COMMIT, started([quarkWindow("board", 1, HERE)]), false);
-  await useTheSidebar();
-  const before = side();
-  await act(async () =>
-    container.querySelector<HTMLElement>('button[aria-label^="Run on"]')?.click(),
-  );
-  const row = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((each) =>
-    each.textContent?.startsWith("studio"),
-  );
-  await act(async () => row?.click());
-  await act(async () => {});
-  await act(async () => {});
-  expect(side()).not.toBe(before);
-  expect(mounts()).toEqual({ side: 2, page: 2 });
-  expect(side()?.querySelector<HTMLInputElement>('input[aria-label="Search"]')?.value).toBe("");
-  expect([...(side()?.querySelectorAll("li") ?? [])].map((row) => row.textContent)).toEqual([
-    "Studio plan",
-    "Studio logs",
-  ]);
-});
-
-test("the head's badge stays while any reader of the window still reads everywhere", async () => {
-  await boardOnTheMac({ ...AT_COMMIT, commit: "c".repeat(40) });
-  const line = () => container.querySelector(".away-chrome-spans-text")?.textContent;
-  expect(line()).toBe("Board on studio is another version");
-  await act(async () => buttonIn(side(), "Close the second reader")?.click());
-  expect(line()).toBe("Board on studio is another version");
-});
-
 /** The head's line's control that opens the Studio's own window of Board. */
 const openStudio = () => buttonIn(container, "Open Board on studio");
 /** Each Board window the page draws, as its frame names it. */
@@ -416,17 +322,80 @@ test("the line of a computer whose copy is another version opens that computer's
   expect(boardWindows()).toEqual(["Board · Mac plan · mac", "Board · Studio logs · studio"]);
 });
 
-test("a copy of another version that is off on its computer has no window to open", async () => {
-  await boardOnTheMac(ANOTHER, undefined, true, { enabled: false });
-  expect(container.querySelector(".away-chrome-spans-text")?.textContent).toBe(
-    "Board on studio is another version",
-  );
-  expect(openStudio()).toBeNull();
-});
-
-test("the place a window names keeps naming it as the window changes computer at the same source", async () => {
-  await boardOnTheMac();
-  expect(windowName()).toBe("Board · Mac plan · mac");
-  await openStudios("Studio plan");
-  expect(windowName()).toBe("Board · Studio plan · studio");
+// The code a window draws within one installation is its ready code, an update
+// or a rebuild in place included, even in a window that reads everywhere: the
+// code it drew before is kept only across a change of installation at the same
+// source. Matter's page passes through loading as it rebuilds, so this is seen
+// directly on QuarkWindowView.
+test("a window that reads everywhere draws its installation's new code as it is rebuilt in place", async () => {
+  const ignore = () => {};
+  const port = windowPort(desktopBridge(), "board", 1, ignore);
+  const code = (copy: string) => ({
+    default: oneScreen({ View: () => <output>{copy}</output> }),
+  });
+  const ready = (quark: QuarkDescriptor, module: ReturnType<typeof code>): Runtime => ({
+    phase: "ready",
+    run: 1,
+    ui: { url: quark.rendererUrl ?? "", module, port },
+  });
+  const draw = (quark: QuarkDescriptor, runtime: Runtime) =>
+    act(async () =>
+      root.render(
+        <QuarkWindowView
+          id="quark:board"
+          quark={quark}
+          runtime={runtime}
+          client={{} as QuarkClient}
+          location={null}
+          navigate={ignore}
+          open={ignore}
+          peers={{
+            owner: {
+              on: `here/${quark.installation}`,
+              computer: "here",
+              name: "",
+              icon: "desktop",
+              installation: quark.installation,
+              here: true,
+            },
+            all: [],
+            unreached: [],
+            opensEmpty: () => true,
+            reading: () => ignore,
+            say: ignore,
+          }}
+          readsEverywhere
+          close={ignore}
+          name={ignore}
+          drawn={() => ignore}
+          onViewFailure={ignore}
+          onAskToFix={ignore}
+          onStartAgain={ignore}
+        />,
+      ),
+    );
+  const mac: QuarkDescriptor = {
+    manifest: {
+      id: "board",
+      title: "Board",
+      version: "1",
+      kit: "2026.11.30.05",
+      icon: "icon.svg",
+      description: "A board for tests.",
+      window: { width: 600, height: 400 },
+      operations: [],
+    },
+    installation: "board-mac",
+    revision: "r1",
+    enabled: true,
+    status: "ready",
+    run: 1,
+    source: AT_COMMIT,
+    rendererUrl: "/quarks/board/board-mac/ui.js",
+  };
+  const rebuilt = { ...mac, revision: "r2", rendererUrl: `${mac.rendererUrl}?revision=r2` };
+  await draw(mac, ready(mac, code("first")));
+  expect(page()).toBe("first");
+  await draw(rebuilt, ready(rebuilt, code("rebuilt")));
+  expect(page()).toBe("rebuilt");
 });

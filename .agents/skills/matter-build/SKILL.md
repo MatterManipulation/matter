@@ -52,6 +52,8 @@ Most frequent review defects first:
 
 ## Tests
 
+- **Proof is not a permanent test.** Prove every fix (a temporary test, a repro command, or before/after captures), report the result, and delete the temporary test before committing unless it clears the keep bar. Zero new tests is normal for a narrow fix.
+- **Keep bar.** Commit a permanent test only when both hold: it catches a realistic regression that TypeScript, schemas, Biome, and existing tests miss, and either normal users would hit it badly enough to hotfix or it guards a high-consequence area (security/permissions/secrets, data loss/home formats, process safety, stuck/lost runs, protocol/SDK contracts, or a documented budget/render-cost guard). Extend an existing file or table instead of creating a standalone file for one fix; leave out UI polish, copy, layout/threshold/scroll/focus tweaks, and exotic edges.
 - No end-to-end tests: each test exercises one layer and fails for one reason, with no full-app flow and no browser driving windows. Join tests are the exception.
 - Verify externally observable behaviour (responses, return values, codes, persisted state, requests, rendered output), never mock calls. Text the test supplied itself is a value; message prose stays free to change.
 - No test that restates the implementation or cannot fail: break the code once to see a new test fail, and make fixtures differ wherever the test tells them apart. Delete shallow tests that prove nothing.

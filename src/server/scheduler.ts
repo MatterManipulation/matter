@@ -134,7 +134,7 @@ export class SchedulerPorts extends Context.Service<
  * twice within a run's `MISSED_MS`. */
 const LOOK_MS = 60_000;
 /** Why a run Matter quit on its way didn't reach its conversation. */
-export const QUIT_BEFORE_SENT = "Matter quit before it was sent.";
+const QUIT_BEFORE_SENT = "Matter quit before it was sent.";
 export const QUIT_WHILE_SENDING =
   "Matter quit while sending it; it may not have reached the conversation.";
 

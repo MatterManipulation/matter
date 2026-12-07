@@ -61,15 +61,6 @@ export async function press(box: HTMLTextAreaElement, key: string, init: Keyboar
   return event.defaultPrevented;
 }
 
-/** The caret put at `offset` in the box's text, as a click there puts it. */
-export async function caretAt(box: HTMLTextAreaElement, offset: number) {
-  await act(async () => {
-    box.focus();
-    box.setSelectionRange(offset, offset);
-    document.dispatchEvent(new Event("selectionchange"));
-  });
-}
-
 /** What a paste delivers: text by type, and files. */
 export async function pasteInto(
   box: HTMLTextAreaElement,

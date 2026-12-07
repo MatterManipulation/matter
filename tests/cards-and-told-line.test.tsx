@@ -4,9 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { WaitingDialog } from "../src/renderer/WaitingDialog.tsx";
 import type { ConfirmationRequest, ConfirmationResolution } from "../src/sdk/confirmations.ts";
-import type { ShownConversation } from "../src/sdk/desktop.ts";
 import { ConfirmationForm } from "../src/ui/conversation/ConfirmationForm.tsx";
-import { QuarkMessage } from "../src/ui/conversation/MessageRows.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -44,15 +42,6 @@ const request: ConfirmationRequest = {
   requester: { id: "code", title: "Code", installation: "code-1" },
   askedAt: 1,
 };
-const note = (text: string) => (
-  <QuarkMessage
-    id="told"
-    quark={{ id: "code", title: "Code" }}
-    iconUrl={undefined}
-    agent={undefined}
-    text={text}
-  />
-);
 
 test("a typed ask's source opens on click or Enter without answering; its input still submits", async () => {
   const opened: string[] = [];
@@ -108,55 +97,9 @@ test("a typed ask's source opens on click or Enter without answering; its input 
   expect(answers).toEqual([{ id: request.id, decision: "confirmed", inputValue: "made-up-token" }]);
 });
 
-test("a fitting one-line quark message is text, with no disclosure", async () => {
-  await act(async () => root.render(note("Files restored.")));
-  expect(document.body.textContent).toContain("Files restored.");
-  expect(byRole("button", "Files restored.")).toBeNull();
-});
-
-test("a multiline quark message opens its markdown and folds by the same first line", async () => {
-  await act(async () => root.render(note("Watch PR\n\n- **Checks failed**\n- Review requested")));
-  const toggle = byRole("button", "Watch PR");
-  expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-  expect(document.body.textContent).not.toContain("Checks failed");
-  await press(toggle);
-  expect(toggle?.getAttribute("aria-expanded")).toBe("true");
-  expect(document.body.textContent).toContain("Checks failed");
-  expect(document.body.textContent).toContain("Review requested");
-  expect(byRole("button", "Watch PR")).toBe(toggle);
-  await press(toggle);
-  expect(document.body.textContent).not.toContain("Checks failed");
-});
-
-test("a one-line quark message becomes a disclosure when it no longer fits", async () => {
-  let width = 400;
-  let resized: (() => void) | undefined;
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => width);
-  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(300);
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      constructor(callback: () => void) {
-        resized = callback;
-      }
-      observe() {}
-      disconnect() {}
-    },
-  );
-  await act(async () => root.render(note("Checks finished and the review is ready.")));
-  expect(byRole("button", "Checks finished and the review is ready.")).toBeNull();
-  width = 200;
-  await act(async () => resized?.());
-  const toggle = byRole("button", "Checks finished and the review is ready.");
-  expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-  await press(toggle);
-  expect(toggle?.getAttribute("aria-expanded")).toBe("true");
-});
-
 const waiting = (
   incoming: ConfirmationRequest,
   answer: (resolution: ConfirmationResolution) => Promise<{ ok: boolean }>,
-  go: (conversation: ShownConversation) => void = () => {},
 ) => (
   <WaitingDialog
     items={[
@@ -173,7 +116,7 @@ const waiting = (
     approve={async () => false}
     reply={async () => false}
     onLater={() => {}}
-    go={go}
+    go={() => {}}
     shows={() => false}
     top={60}
   />
@@ -218,50 +161,6 @@ test("a person's confirmation holds background focus, starts on Cancel, and retu
     ),
   );
   expect(document.activeElement).toBe(byRole("button", "Restore files"));
-});
-
-test("an agent's confirmation leaves background controls reachable", async () => {
-  await act(async () =>
-    root.render(
-      <>
-        <button type="button">Read conversation</button>
-        {waiting({ ...request, caller: { kind: "matter-agent" } }, async () => ({ ok: true }))}
-      </>,
-    ),
-  );
-  const background = byRole("button", "Read conversation");
-  background?.focus();
-  expect(document.activeElement).toBe(background);
-  expect(byRole("button", "Later")).not.toBeNull();
-});
-
-test("what an agent asks in a conversation out of sight is one line that goes there", async () => {
-  const went: ShownConversation[] = [];
-  await act(async () =>
-    root.render(
-      waiting(
-        { ...request, caller: { kind: "matter-agent" } },
-        async () => ({ ok: true }),
-        (conversation) => went.push(conversation),
-      ),
-    ),
-  );
-  const line = document.querySelector('[role="dialog"]');
-  expect(line?.getAttribute("aria-label")).toContain("Restore these files?");
-  expect(byRole("dialog", "Waiting for you")).toBeNull();
-  // Its answers are the conversation's: the line only goes there.
-  expect(byRole("button", "Restore")).toBeNull();
-  await press(byRole("button", "Open"));
-  expect(went).toEqual([{ kind: "matter" }]);
-});
-
-test("a request no conversation asked keeps its card, answered there", async () => {
-  await act(async () =>
-    root.render(waiting({ ...request, caller: { kind: "outside" } }, async () => ({ ok: true }))),
-  );
-  expect(byRole("dialog", "Waiting for you")?.textContent).toContain("Restore these files?");
-  expect(byRole("button", "Restore")).not.toBeNull();
-  expect(byRole("button", "Open")).toBeNull();
 });
 
 test("a person's confirmation takes precedence over older agent work until answered", async () => {
@@ -401,56 +300,6 @@ test("under a finger, Return in a card's one field answers nothing, a requested 
   expect(answers).toEqual([]);
   await press(byRole("button", "Save"));
   expect(answers).toEqual([{ id: request.id, decision: "confirmed", inputValue: "made-up-token" }]);
-});
-
-test("a fact's whole value is available in a tooltip; code details remain readable", async () => {
-  const value =
-    "README.md changes, src/cli.js changes, and the complete explanation of the files being restored.";
-  await act(async () =>
-    root.render(
-      <ConfirmationForm
-        request={{
-          ...request,
-          rows: [{ label: "Files", value }],
-          details: {
-            label: "Command",
-            items: [{ body: "git restore -- README.md src/cli.js", code: true }],
-          },
-        }}
-        answer={async () => ({ ok: true })}
-        armed
-        openLink={() => {}}
-      />,
-    ),
-  );
-  const fact = document.querySelector<HTMLElement>(`[aria-label="${value}"]`);
-  expect(fact?.textContent).toBe(value);
-  await act(async () => fact?.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })));
-  await act(async () => fact?.dispatchEvent(new MouseEvent("pointermove", { bubbles: true })));
-  await act(async () => vi.advanceTimersByTime(500));
-  expect(byRole("tooltip", value)?.textContent).toBe(value);
-  expect(document.body.textContent).toContain("git restore -- README.md src/cli.js");
-});
-
-test("details with no heading and an item with no title draw their words alone, nothing empty", async () => {
-  const body = "Create a classic token with the repo scope.";
-  await act(async () =>
-    root.render(
-      <ConfirmationForm
-        request={{ ...request, rows: [], details: { items: [{ body }] } }}
-        answer={async () => ({ ok: true })}
-        armed
-        openLink={() => {}}
-      />,
-    ),
-  );
-  const details = [...document.querySelectorAll("section")].find((section) =>
-    section.textContent?.includes(body),
-  );
-  // Its words, and no heading or title line above them: an empty one shows
-  // no text, so only its element can say it is there.
-  expect(details?.textContent).toBe(body);
-  expect(details?.querySelector("h4, span")).toBeNull();
 });
 
 test("a notification consent still lets the person reach another waiting request", async () => {

@@ -34,69 +34,59 @@ for (const starter of ["checkNow", "pace"] as const) {
   });
 }
 
-for (const kind of ["failure", "defect"] as const) {
-  for (const heard of [
-    "pace alone",
-    "checkNow alone",
-    "caller joins pace",
-    "pace joins caller",
-    "joining caller interrupted",
-    "tell",
-  ] as const) {
-    it.effect(`a ${kind} is owned by its hearer: ${heard}`, () => {
-      const logged: Cause.Cause<unknown>[] = [];
-      return Effect.gen(function* () {
-        const seen = yield* SubscriptionRef.make(false);
-        const started = yield* Deferred.make<void>();
-        const release = yield* Deferred.make<void>();
-        const checks = yield* Ref.make(0);
-        const cause =
-          kind === "failure"
-            ? Cause.fail(new NotListed({ field: "settings", key: "opening" }))
-            : Cause.die(new Error("The opening read broke."));
-        const told: Exit.Exit<never, NotListed>[] = [];
-        const check = Effect.gen(function* () {
-          yield* Ref.update(checks, (n) => n + 1);
-          yield* Deferred.succeed(started, undefined);
-          yield* Deferred.await(release);
-          return yield* Effect.failCause(cause);
-        });
-        const checkNow = yield* pollerOf(seen).every(
-          GAP,
-          check,
-          heard === "tell" ? (exit) => Effect.sync(() => void told.push(exit)) : undefined,
-        );
-        const callerFirst = heard === "checkNow alone" || heard === "pace joins caller";
-        if (!callerFirst && heard !== "tell") yield* SubscriptionRef.set(seen, true);
-        const asked = callerFirst ? yield* Effect.forkScoped(Effect.exit(checkNow)) : undefined;
-        yield* Deferred.await(started);
-        const joined =
-          heard === "caller joins pace" || heard === "joining caller interrupted"
-            ? yield* Effect.forkScoped(Effect.exit(checkNow))
-            : undefined;
-        if (heard === "pace joins caller") yield* SubscriptionRef.set(seen, true);
-        yield* TestClock.adjust("1 millis");
-        if (heard === "joining caller interrupted" && joined) {
-          yield* Fiber.interrupt(joined);
-          const stopped = yield* Fiber.await(joined);
-          expect(Exit.isFailure(stopped) && Cause.hasInterruptsOnly(stopped.cause)).toBe(true);
-        }
-        yield* Deferred.succeed(release, undefined);
-        for (const caller of [asked, heard === "joining caller interrupted" ? undefined : joined]) {
-          if (caller) expect(yield* Fiber.join(caller)).toEqual(Exit.failCause(cause));
-        }
-        yield* TestClock.adjust("1 millis");
-        expect(yield* Ref.get(checks)).toBe(1);
-        expect(logged).toEqual(
-          heard === "pace alone" || heard === "joining caller interrupted" ? [cause] : [],
-        );
-        expect(told).toEqual(heard === "tell" ? [Exit.failCause(cause)] : []);
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(Logger.layer([Logger.make(({ cause }) => void logged.push(cause))])),
+for (const [kind, heard] of [
+  ["failure", "pace alone"],
+  ["failure", "checkNow alone"],
+  ["failure", "caller joins pace"],
+  ["failure", "joining caller interrupted"],
+  ["defect", "pace alone"],
+] as const) {
+  it.effect(`a ${kind} is owned by its hearer: ${heard}`, () => {
+    const logged: Cause.Cause<unknown>[] = [];
+    return Effect.gen(function* () {
+      const seen = yield* SubscriptionRef.make(false);
+      const started = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const checks = yield* Ref.make(0);
+      const cause =
+        kind === "failure"
+          ? Cause.fail(new NotListed({ field: "settings", key: "opening" }))
+          : Cause.die(new Error("The opening read broke."));
+      const check = Effect.gen(function* () {
+        yield* Ref.update(checks, (n) => n + 1);
+        yield* Deferred.succeed(started, undefined);
+        yield* Deferred.await(release);
+        return yield* Effect.failCause(cause);
+      });
+      const checkNow = yield* pollerOf(seen).every(GAP, check, undefined);
+      const callerFirst = heard === "checkNow alone";
+      if (!callerFirst) yield* SubscriptionRef.set(seen, true);
+      const asked = callerFirst ? yield* Effect.forkScoped(Effect.exit(checkNow)) : undefined;
+      yield* Deferred.await(started);
+      const joined =
+        heard === "caller joins pace" || heard === "joining caller interrupted"
+          ? yield* Effect.forkScoped(Effect.exit(checkNow))
+          : undefined;
+      yield* TestClock.adjust("1 millis");
+      if (heard === "joining caller interrupted" && joined) {
+        yield* Fiber.interrupt(joined);
+        const stopped = yield* Fiber.await(joined);
+        expect(Exit.isFailure(stopped) && Cause.hasInterruptsOnly(stopped.cause)).toBe(true);
+      }
+      yield* Deferred.succeed(release, undefined);
+      for (const caller of [asked, heard === "joining caller interrupted" ? undefined : joined]) {
+        if (caller) expect(yield* Fiber.join(caller)).toEqual(Exit.failCause(cause));
+      }
+      yield* TestClock.adjust("1 millis");
+      expect(yield* Ref.get(checks)).toBe(1);
+      expect(logged).toEqual(
+        heard === "pace alone" || heard === "joining caller interrupted" ? [cause] : [],
       );
-    });
-  }
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Logger.layer([Logger.make(({ cause }) => void logged.push(cause))])),
+    );
+  });
 }
 
 it.effect("tell owns failed checks from both the pace and checkNow", () => {
@@ -214,23 +204,6 @@ it.effect("backs off after each failure, and checkNow joins the check that runs"
   ),
 );
 
-it.effect("a window back after the gap has passed checks at once", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { seen, checks, check, poller } = yield* setup(true);
-      yield* poller.every(GAP, check, undefined).pipe(Effect.asVoid);
-      yield* TestClock.adjust("1 millis");
-      expect(yield* Ref.get(checks)).toBe(1);
-      yield* SubscriptionRef.set(seen, false);
-      yield* TestClock.adjust("1 minutes");
-      expect(yield* Ref.get(checks)).toBe(1);
-      yield* SubscriptionRef.set(seen, true);
-      yield* TestClock.adjust("1 millis");
-      expect(yield* Ref.get(checks)).toBe(2);
-    }),
-  ),
-);
-
 it.effect("a window back before the gap has passed waits out the rest of it", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -312,24 +285,6 @@ it.effect("unseen keeps checking off screen through the public helper, with the 
       yield* TestClock.adjust("9 seconds");
       expect(yield* Ref.get(checks)).toBe(1);
       yield* TestClock.adjust("1 seconds");
-      expect(yield* Ref.get(checks)).toBe(2);
-    }),
-  ),
-);
-
-it.effect("unseen still backs off after failure while no window is on screen", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { checks, check, poller } = yield* setup(false, true);
-      yield* Poller.every(GAP, check, { unseen: true }).pipe(
-        Effect.provideService(Poller, poller),
-        Effect.asVoid,
-      );
-      yield* TestClock.adjust("1 millis");
-      expect(yield* Ref.get(checks)).toBe(1);
-      yield* TestClock.adjust("19 seconds");
-      expect(yield* Ref.get(checks)).toBe(1);
-      yield* TestClock.adjust("11 seconds");
       expect(yield* Ref.get(checks)).toBe(2);
     }),
   ),

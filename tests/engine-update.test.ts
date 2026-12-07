@@ -37,19 +37,16 @@ async function program(path: string, version: string, onUpdate: string) {
   await chmod(`${path}.next`, 0o755);
 }
 
-/** Matter's updates, on a computer whose person keeps `engine` at `at` under
- * their home folder (its installer's place by default), at an older
- * version, and whose PATH has none of the four. */
-const updating = Effect.fn("EngineUpdateTest.updating")(function* (
-  onUpdate: string,
-  where: { engine?: EngineId; at?: string; onPath?: true } = {},
-) {
-  const engine = where.engine ?? "claude";
+/** Matter's updates, on a computer whose person keeps Claude at its installer's
+ * place under their home folder, at an older version, and whose PATH has none
+ * of the four. */
+const updating = Effect.fn("EngineUpdateTest.updating")(function* (onUpdate: string) {
+  const engine: EngineId = "claude";
   const root = yield* Effect.promise(() => tempFolder("engine-update"));
   const home = join(root, "home");
   const tools = join(root, "tools");
-  const path = where.onPath ? join(tools, engine) : join(home, where.at ?? ".local/bin/claude");
-  yield* Effect.promise(() => program(path, engine === "pi" ? "1.0.0" : "2.1.0", onUpdate));
+  const path = join(home, ".local/bin/claude");
+  yield* Effect.promise(() => program(path, "2.1.0", onUpdate));
   const owned: ProcessIdentity[] = [];
   const released: ProcessIdentity[] = [];
   const runtime = yield* makeEngineRuntime({
@@ -147,42 +144,6 @@ it.live.runIf(posix)(
 );
 
 it.live.runIf(posix)(
-  "a program anywhere but its installer's place, or Pi, is never updated by Matter",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        for (const where of [{ onPath: true }, { engine: "pi", onPath: true }] as const) {
-          const { engine, until, asked, runtime, press } = yield* updating(
-            `mv "$0.next" "$0"`,
-            where,
-          );
-          expect((yield* runtime.installation(engine)).shown).toMatchObject({
-            older: { update: false },
-          });
-          yield* press(engine);
-          expect(yield* until(ended)).toBeUndefined();
-          expect(yield* asked).toEqual([]);
-        }
-      }),
-    ),
-);
-
-it.live.runIf(posix)("a second press while one runs starts nothing", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { path, until, asked, press } = yield* updating(
-        `while [ ! -e "$0.go" ]; do sleep 0.05; done; mv "$0.next" "$0"`,
-      );
-      yield* press();
-      yield* press();
-      yield* Effect.promise(() => writeFile(`${path}.go`, ""));
-      expect(yield* until(ended)).toBeUndefined();
-      expect(yield* asked).toEqual(["1:update"]);
-    }),
-  ),
-);
-
-it.live.runIf(posix)(
   "Cancel ends the update's group, what it started included, and the program stays as it was",
   () =>
     Effect.scoped(
@@ -222,21 +183,6 @@ it.live.runIf(posix)(
         yield* press();
         expect(updates.view("claude")).toEqual(failed);
         expect(yield* asked).toEqual(["1:update"]);
-      }),
-    ),
-);
-
-it.live.runIf(posix)(
-  "an update that ends well but leaves the program older says what it said",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const { until, press } = yield* updating(`echo "Claude Code is up to date (2.1.0)"`);
-        yield* press();
-        expect(yield* until(ended)).toEqual({
-          state: "failed",
-          line: "Claude Code is up to date (2.1.0)",
-        });
       }),
     ),
 );

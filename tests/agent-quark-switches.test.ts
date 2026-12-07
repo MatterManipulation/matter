@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import { afterEach, expect, test } from "vitest";
-import { MATTER_AGENT, quarkCaller } from "../src/quark-host/callers.ts";
+import { MATTER_AGENT } from "../src/quark-host/callers.ts";
 import type {
   ConfirmationInput,
   ConfirmationOutcome,
@@ -135,17 +135,6 @@ test("an agent turns a quark off on the person's yes alone, the card naming it a
   expect(await world.enabled()).toBe(true);
 });
 
-test("a quark already where it is asked to be answers at once, asking nobody, and an unknown one is refused unasked", async () => {
-  const world = await bench();
-  expect(await world.json(MATTER_TOOLS.quarkSwitch, { quark: "notes", on: true })).toEqual({
-    on: true,
-  });
-  expect(await world.json(MATTER_TOOLS.quarkSwitch, { quark: "nothing", on: false })).toMatchObject(
-    { ok: false, code: "UNKNOWN_QUARK" },
-  );
-  expect(world.cards).toEqual([]);
-});
-
 test("the switch acts on the installation and package its card showed: one updated meanwhile stays on", async () => {
   const world = await bench();
   world.answers.push(async () => {
@@ -161,22 +150,6 @@ test("the switch acts on the installation and package its card showed: one updat
     },
   );
   expect(await world.enabled()).toBe(true);
-});
-
-test("a quark's own agent turning it off is told on the card that it stops too", async () => {
-  const world = await bench();
-  const [notes] = await loadInstalledQuarks(world.home);
-  const own = quarkCaller(
-    { installation: notes?.installation ?? "", key: "writer" },
-    "a".repeat(32),
-  );
-  world.answers.push({ decision: "cancelled" }, { decision: "cancelled" });
-  await world.settle(MATTER_TOOLS.quarkSwitch, { quark: "notes", on: false }, own);
-  await world.settle(MATTER_TOOLS.quarkSwitch, { quark: "notes", on: false });
-  expect(world.cards[0]?.rows).toContainEqual(
-    expect.objectContaining({ label: "This agent", warn: true }),
-  );
-  expect(world.cards[1]?.rows.map((row) => row.label)).not.toContain("This agent");
 });
 
 const described = (

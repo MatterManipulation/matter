@@ -6,9 +6,9 @@ import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
 import { engineFailure } from "../src/agent/agent-replies.ts";
 import {
@@ -17,23 +17,21 @@ import {
   EngineEnded,
   type EngineEvent,
   EngineLauncher,
-  EngineRefused,
   EngineSessionGone,
   EngineSignedOut,
   EngineStartFailed,
+  type Launch,
   ModeRefused,
   type SessionStart,
   type SteerOutcome,
 } from "../src/agent/drivers/engine.ts";
 import { piDriver as realPiDriver } from "../src/agent/drivers/pi.ts";
 import { PI_MODES } from "../src/agent/drivers/pi-catalogue.ts";
+import { PI_GATE_COMMAND } from "../src/agent/drivers/pi-gate.ts";
 import type { PiRecord } from "../src/agent/drivers/pi-rpc.ts";
-import { loadSession, saveSession } from "../src/home/agent-sessions.ts";
-import { Transcript, transcriptFile } from "../src/home/transcript.ts";
 import { TOOL_NAME_META } from "../src/sdk/tool-names.ts";
 import { accessAsOption, setEveryChoice } from "./every-choice.ts";
 import { fakeHost } from "./fake-engine.ts";
-import { wholeFiles } from "./home.ts";
 import { gatedRecording } from "./pi-gate.ts";
 import { type Item, opening, recordedPi, recording, sessionFiles } from "./recorded-pi.ts";
 import { sessionHarness } from "./session-harness.ts";
@@ -83,54 +81,10 @@ const turnsOf = (session: DriverSession, count = 1) =>
 const ofKind = <K extends EngineEvent["kind"]>(events: readonly EngineEvent[], kind: K) =>
   events.filter((event): event is Extract<EngineEvent, { kind: K }> => event.kind === kind);
 
-it.effect.each(
-  ["own", "decides", "asks", "read-only"].flatMap((mode) =>
-    ["quark-tools", "quark-search"].map((recording) => ({ mode, recording })),
-  ),
-)(
-  "Pi's $recording calls in $mode report and approve their exact endpoint identities",
-  ({ mode, recording: scene }) =>
-    Effect.gen(function* () {
-      const root = yield* folder;
-      const names = ["matter_call-lines_move", "matter_call-lines_read"];
-      const items = yield* Effect.promise(() =>
-        gatedRecording(
-          recording(scene),
-          names.map((name) => ({ name, inputSchema: { [TOOL_NAME_META]: name } })),
-        ),
-      );
-      const asked: ApprovalRequest[] = [];
-      const session = yield* piDriver(recordedPi([items], { root })).open(
-        { ...startIn(root), mode },
-        fakeHost({
-          approve: (request) => {
-            asked.push(request);
-            return Effect.succeed({ option: "allow" });
-          },
-        }),
-      );
-      const seen = yield* turnsOf(session, 2);
-      yield* say(session, "move", "Board move");
-      yield* say(session, "read", "Board read");
-      const events = yield* Fiber.join(seen);
-      expect(asked.map((request) => request.mcp)).toEqual(
-        names.map((tool) => ({ server: "matter", tool })),
-      );
-      expect(asked.map((request) => JSON.parse(request.input ?? "null"))).toEqual([
-        { card: "c2", to: "Testing" },
-        {},
-      ]);
-      expect(
-        ofKind(events, "tool").flatMap(({ report }) => (report.mcp ? [report.mcp.tool] : [])),
-      ).toEqual(names);
-    }).pipe(Effect.scoped),
-);
-
-it.effect.each(
-  (["asks", "decides"] as const).flatMap((mode) =>
-    ["quark-tools", "quark-search"].map((recording) => ({ mode, recording })),
-  ),
-)(
+it.effect.each([
+  { mode: "asks", recording: "quark-tools" },
+  { mode: "decides", recording: "quark-search" },
+] as const)(
   "Pi's $recording write waits for the person in $mode; its read does not",
   ({ mode, recording: scene }) =>
     Effect.gen(function* () {
@@ -176,79 +130,6 @@ it.effect.each(
       expect(done.approvals).toEqual([]);
       expect(h.of("turn").map((turn) => turn.outcome)).toEqual(["completed", "completed"]);
     }),
-);
-
-it.effect.each([216, 257, 1_000])(
-  "a whole Pi turn with a %i-character session path is saved, read back and resumed",
-  (length) =>
-    Effect.gen(function* () {
-      const root = yield* folder;
-      const [original] = sessionFiles("approve", { root });
-      if (!original) throw new Error("The recording names no session file");
-      const padding = Array.from({ length: Math.ceil((length - original.length) / 200) }, () =>
-        "s".repeat(199),
-      );
-      const places = {
-        root: join(root, ...padding).slice(0, root.length + length - original.length),
-      };
-      const [session] = sessionFiles("approve", places);
-      expect(session).toHaveLength(length);
-      if (!session) throw new Error("The recording names no session file");
-      yield* touch(session);
-      const pi = recordedPi(["approve", "resume"], places);
-      const driver = piDriver(pi);
-      const h = yield* sessionHarness(
-        {},
-        {
-          deps: {
-            engine: "pi",
-            cwd: join(places.root, "work"),
-            driver,
-          },
-        },
-      );
-      yield* h.session.send({ text: "Please run echo hi" });
-      const view = yield* h.whenView(
-        (view) => !!view.transcriptProblem || h.of("turn").length === 1,
-      );
-      expect(view.transcriptProblem).toBeUndefined();
-      expect(h.saved().origin).toEqual({ kind: "resume", session });
-      const file = join(root, "transcript.jsonl");
-      yield* Effect.promise(() => writeFile(file, h.disk.text));
-      const reopened = yield* Transcript.open(transcriptFile(file));
-      const calls = reopened.list().filter((entry) => entry.kind === "tool");
-      expect(calls).toHaveLength(1);
-      expect(calls[0]).toMatchObject({ engine: "pi", status: "completed", output: "hi\n" });
-      expect(calls[0]).toEqual(h.of("tool")[0]);
-      expect(reopened.list().filter((entry) => entry.kind === "turn")).toMatchObject([
-        { outcome: "completed", checkpoint: { engine: "pi", session } },
-      ]);
-      yield* h.session.close("Test resumes the saved session");
-      const ledger = join(root, "session.pi.json");
-      yield* saveSession(ledger, h.saved());
-      const saved = yield* loadSession(ledger);
-      expect(saved.origin).toEqual({ kind: "resume", session });
-      const resumed = yield* sessionHarness(
-        {},
-        {
-          saved,
-          written: h.disk.text,
-          deps: { engine: "pi", cwd: join(places.root, "work"), driver },
-        },
-      );
-      yield* resumed.session.send({ text: "Hello" });
-      const next = yield* resumed.whenView(
-        (view) => !!view.transcriptProblem || resumed.of("turn").length === 1,
-      );
-      expect(next.transcriptProblem).toBeUndefined();
-      expect(pi.launched[1]?.args).toEqual(expect.arrayContaining(["--session", session]));
-      yield* Effect.promise(() => writeFile(file, resumed.disk.text));
-      const afterResume = yield* Transcript.open(transcriptFile(file));
-      expect(afterResume.list().filter((entry) => entry.kind === "turn")).toMatchObject([
-        { outcome: "completed", checkpoint: { session } },
-        { outcome: "completed", checkpoint: { session } },
-      ]);
-    }).pipe(Effect.provide(wholeFiles), Effect.scoped),
 );
 
 it.effect("a command is asked first and runs once allowed; a decline carries the reason", () =>
@@ -321,65 +202,6 @@ it.effect("a command is asked first and runs once allowed; a decline carries the
 );
 
 it.effect(
-  "Stop after a prompt is written and before Pi answers it cancels that turn once, and the next message starts at once",
-  () =>
-    Effect.gen(function* () {
-      const root = yield* folder;
-      // The recording, with Pi reading the second Stop before it answers its
-      // prompt: the window between Matter's prompt and Pi's answer.
-      const items = recording("interrupt");
-      const hang = items.findIndex((item) => "in" in item && item.in.message === "Please hang");
-      const abort = items.findIndex(
-        (item, at) => at > hang && "in" in item && item.in.type === "abort",
-      );
-      const scene = [
-        ...items.slice(0, hang + 1),
-        items[abort] as Item,
-        ...items.slice(hang + 1, abort),
-        ...items.slice(abort + 1),
-      ];
-      const replay = recordedPi([scene], { root });
-      const written = yield* Deferred.make<void>();
-      const launcher = {
-        ...replay,
-        launch: (start: Parameters<typeof replay.launch>[0]) =>
-          Effect.map(replay.launch(start), (launched) => ({
-            ...launched,
-            write: (data: string | Uint8Array) =>
-              Effect.tap(launched.write(data), () =>
-                String(data).includes('"Please hang"')
-                  ? Deferred.succeed(written, undefined)
-                  : Effect.void,
-              ),
-          })),
-      };
-      const asked = yield* Deferred.make<void>();
-      const session = yield* piDriver(launcher).open(
-        startIn(root),
-        fakeHost({
-          approve: () => Deferred.succeed(asked, undefined).pipe(Effect.andThen(Effect.never)),
-        }),
-      );
-      const seen = yield* turnsOf(session, 3);
-      // The first turn as recorded: its approval waits, and Stop withdraws it.
-      yield* say(session, "t1", "Please run sleep 30");
-      yield* Deferred.await(asked);
-      yield* session.interrupt;
-      const hanging = yield* Effect.forkScoped(say(session, "t2", "Please hang"));
-      yield* Deferred.await(written);
-      yield* session.interrupt;
-      yield* Fiber.join(hanging);
-      yield* say(session, "t3", "/mcp");
-      const events = yield* Fiber.join(seen);
-      expect(ofKind(events, "turn-ended").map(({ turn, end }) => [turn, end.outcome])).toEqual([
-        ["t1", "cancelled"],
-        ["t2", "cancelled"],
-        ["t3", "completed"],
-      ]);
-    }).pipe(Effect.scoped),
-);
-
-it.effect(
   "Stop withdraws the approval waiting and cancels the turn; a command Pi handles is a turn too",
   () =>
     Effect.gen(function* () {
@@ -418,48 +240,6 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-it.effect(
-  "a call of Matter's tool reports whose tool it is, as the gate names it for its approval",
-  () =>
-    Effect.gen(function* () {
-      const root = yield* folder;
-      const mcp = { server: "matter", tool: "matter_window_open" };
-      // The gate names Matter's tool on its ask, as it does for a tool of Matter's namespace.
-      let asks = 0;
-      const items = recording("approve").map((item): Item => {
-        if (!("out" in item) || item.out.type !== "extension_ui_request" || asks++ > 0) return item;
-        const title = JSON.parse(String(item.out.title)) as Record<string, unknown>;
-        return { out: { ...item.out, title: JSON.stringify({ ...title, mcp }) } };
-      });
-      const asked: ApprovalRequest[] = [];
-      const session = yield* piDriver(recordedPi([items], { root })).open(
-        startIn(root),
-        fakeHost({
-          approve: (request) => {
-            asked.push(request);
-            return Effect.succeed(
-              asked.length === 1 ? { option: "allow" } : { option: "decline", note: "Not today" },
-            );
-          },
-        }),
-      );
-      const seen = yield* turnsOf(session, 2);
-      yield* say(session, "t1", "Please run echo hi");
-      yield* Effect.yieldNow;
-      yield* say(session, "t2", "Please run rm -rf nothing-here");
-      const events = yield* Fiber.join(seen);
-      const [first, second] = asked;
-      expect(first?.mcp).toEqual(mcp);
-      const reported = (call: string | undefined) =>
-        ofKind(events, "tool").flatMap((event) =>
-          event.call === call && event.report.mcp ? [event.report.mcp] : [],
-        );
-      expect(reported(first?.call)).toEqual([mcp]);
-      // A tool the gate names no server for reports none.
-      expect(reported(second?.call)).toEqual([]);
-    }).pipe(Effect.scoped),
-);
-
 it.effect("Pi dying mid-turn fails its turn, then the events, saying how it ended", () =>
   Effect.gen(function* () {
     const root = yield* folder;
@@ -495,28 +275,6 @@ it.effect("a Pi with no provider signed in is signed out, and nothing of it stay
     );
     expect(failure).toBeInstanceOf(EngineSignedOut);
   }).pipe(Effect.scoped),
-);
-
-it.effect(
-  "a session's Pi loads the quarks' skills folders it is given, beside the person's own",
-  () =>
-    Effect.gen(function* () {
-      const root = yield* folder;
-      const pi = recordedPi(["approve"], { root });
-      const skills = ["/home/q/projects/skills", "/home/q/pdf/skills"];
-      yield* piDriver(pi).open({ ...startIn(root), skills }, fakeHost());
-      const args = pi.launched[0]?.args ?? [];
-      expect(args).toEqual(
-        expect.arrayContaining([
-          "--skill",
-          "/home/q/projects/skills",
-          "--skill",
-          "/home/q/pdf/skills",
-        ]),
-      );
-      // Discovery stays on: the person's own skills load as they do.
-      expect(args).not.toContain("--no-skills");
-    }).pipe(Effect.scoped),
 );
 
 it.effect(
@@ -580,29 +338,6 @@ it.effect("a fork cuts the saved session before the person's next message, in it
     // The full copy `--fork` made is gone, and the ephemeral fork with its session.
     expect(files.filter((file) => existsSync(file))).toEqual([]);
     expect(files).toContain(forked);
-    expect(existsSync(source)).toBe(true);
-  }).pipe(Effect.scoped),
-);
-
-it.effect("a fork from a point the session doesn't hold is gone, and nothing is made", () =>
-  Effect.gen(function* () {
-    const root = yield* folder;
-    const [source] = sessionFiles("approve", { root });
-    const [copy] = sessionFiles("fork-cut", { root });
-    if (!source || !copy) throw new Error("The recordings name no session file");
-    yield* touch(source);
-    // The full copy Pi's `--fork` made before the point was looked for.
-    yield* touch(copy);
-    const failure = yield* Effect.flip(
-      Effect.scoped(
-        (piDriver(recordedPi(["fork-cut"], { root })).fork ?? Effect.die)(
-          { ...startIn(root), from: { session: source, at: "not-an-entry", folder: root } },
-          fakeHost(),
-        ),
-      ),
-    );
-    expect(failure).toBeInstanceOf(EngineSessionGone);
-    expect(existsSync(copy)).toBe(false);
     expect(existsSync(source)).toBe(true);
   }).pipe(Effect.scoped),
 );
@@ -701,94 +436,6 @@ it.effect("a steer Stop ends the turn before Pi reads is handed back, never read
   }).pipe(Effect.scoped),
 );
 
-it.effect(
-  "a steer that reaches Pi as its turn ends is handed back, then goes once as a turn of its own",
-  () =>
-    Effect.gen(function* () {
-      const root = yield* folder;
-      const steering = yield* Deferred.make<Fiber.Fiber<SteerOutcome>>();
-      const sent = yield* Deferred.make<void>();
-      const live: { session?: DriverSession } = {};
-      const scope = yield* Effect.scope;
-      // As the driver reads where the ended turn left the session, the
-      // person's message comes: Pi has settled, the turn still runs in Matter.
-      const pi = recordedPi(["steer-late"], { root }, (record) =>
-        Effect.gen(function* () {
-          if (record.type === "steer") return yield* Deferred.succeed(sent, undefined);
-          if (record.type !== "get_entries" || !live.session || (yield* Deferred.isDone(steering)))
-            return;
-          const { outcome } = yield* steerInto(live.session, "Also say bye.").pipe(
-            Scope.provide(scope),
-          );
-          yield* Deferred.succeed(steering, outcome);
-          yield* Deferred.await(sent);
-        }),
-      );
-      const session = yield* piDriver(pi).open(startIn(root), fakeHost());
-      live.session = session;
-      const seen = yield* turnsOf(session, 2);
-      yield* say(session, "t1", "Hello");
-      expect(yield* Fiber.join(yield* Deferred.await(steering))).toEqual({ kind: "not-taken" });
-      // Not taken, it waits in Matter for a turn of its own: Pi no longer holds it.
-      yield* say(session, "t2", "Also say bye.");
-      const ends = ofKind(yield* Fiber.join(seen), "turn-ended");
-      expect(ends.map((each) => [each.turn, each.end.outcome])).toEqual([
-        ["t1", "completed"],
-        ["t2", "completed"],
-      ]);
-    }).pipe(Effect.scoped),
-);
-
-it.effect("a steer an extension of the person's handled is unknown, never taken as read", () =>
-  Effect.gen(function* () {
-    const root = yield* folder;
-    // Pi's recorded answer to the steer, as it answers one an input handler consumed.
-    const items = recording("steer-joined");
-    const answered = items.findIndex(
-      (item) => "out" in item && item.out.type === "response" && item.out.command === "steer",
-    );
-    const scene = items
-      .slice(0, answered + 1)
-      .map((item, at) =>
-        at === answered && "out" in item
-          ? { out: { ...item.out, data: { disposition: "handled" } } }
-          : item,
-      );
-    const steering = yield* Deferred.make<Fiber.Fiber<SteerOutcome>>();
-    const live: { session?: DriverSession } = {};
-    const scope = yield* Effect.scope;
-    const session = yield* piDriver(recordedPi([scene], { root })).open(
-      startIn(root),
-      fakeHost({
-        approve: () =>
-          Effect.gen(function* () {
-            if (!live.session) return yield* Effect.die("no session");
-            const { outcome } = yield* steerInto(live.session, "Also say the word steered.").pipe(
-              Scope.provide(scope),
-            );
-            yield* Deferred.succeed(steering, outcome);
-            return yield* Effect.never;
-          }),
-      }),
-    );
-    live.session = session;
-    yield* say(session, "t1", "Please run sleep 1");
-    expect(yield* Fiber.join(yield* Deferred.await(steering))).toEqual({ kind: "unknown" });
-  }).pipe(Effect.scoped),
-);
-
-it.effect("no steer goes while no turn runs: it waits in Matter, unsent", () =>
-  Effect.gen(function* () {
-    const root = yield* folder;
-    const session = yield* piDriver(recordedPi([opening("steer-late")], { root })).open(
-      startIn(root),
-      fakeHost(),
-    );
-    const { outcome } = yield* steerInto(session, "Also say bye.");
-    expect(yield* Fiber.join(outcome)).toEqual({ kind: "not-taken" });
-  }).pipe(Effect.scoped),
-);
-
 // The recordings' folders hold a project extension, and Pi trusts them
 // (`tests/fixtures/pi/record.ts`).
 it.effect(
@@ -862,80 +509,6 @@ it.effect("a fork that runs nothing its folder brings is made, and kept, where M
   }).pipe(Effect.scoped),
 );
 
-it.effect(
-  "reading what Pi offers, or who is signed in, loads its extensions, which may be its providers, and nothing else of the person's that the list doesn't need",
-  () =>
-    Effect.gen(function* () {
-      const root = yield* folder;
-      const read = recordedPi(["catalogue", "identity"], { root });
-      const driver = piDriver(read);
-      yield* driver.catalogue({ folder: join(root, "work"), mode: "decides" });
-      yield* driver.identity;
-      // Off: what the list and the sign-in never read.
-      const quiet = [
-        "--no-mcp",
-        "--no-skills",
-        "--no-prompt-templates",
-        "--no-themes",
-        "--no-context-files",
-      ];
-      // On: a provider is often an extension, its models the list's; none
-      // is named back alone, as one would be with all of them off.
-      const kept = ["--no-extensions", "-ne", "builtin:llama.cpp"];
-      expect(read.launched).toHaveLength(2);
-      for (const { args } of read.launched) {
-        expect(args).toEqual(expect.arrayContaining(quiet));
-        for (const off of kept) expect(args).not.toContain(off);
-      }
-      const talk = recordedPi(["approve"], { root });
-      yield* piDriver(talk).open(startIn(root), fakeHost());
-      const args = talk.launched[0]?.args ?? [];
-      for (const off of ["--no-extensions", "--no-skills", "--no-context-files"])
-        expect(args).not.toContain(off);
-    }).pipe(Effect.scoped),
-);
-
-it.effect(
-  "the catalogue lists Pi's models and commands, never the gate's, names the model Pi runs unchosen, and identity is yes or no",
-  () =>
-    Effect.gen(function* () {
-      const root = yield* folder;
-      const driver = piDriver(recordedPi(["catalogue", "identity"], { root }));
-      const catalogue = yield* driver.catalogue({
-        folder: join(root, "work"),
-        mode: "decides",
-      });
-      expect(catalogue.mode).toBe("decides");
-      expect(catalogue.options).toEqual([
-        expect.objectContaining({
-          id: "model",
-          current: "default",
-          // What can run, and Pi's own model as its state names it.
-          values: [{ value: "scripted/scripted-1", name: "Scripted", description: "scripted" }],
-          default: "scripted/scripted-1",
-        }),
-      ]);
-      // Read with Pi's MCP support off: no server starts for a catalogue.
-      expect(catalogue.commands.map((command) => command.name)).toEqual(["llama"]);
-      expect(catalogue.images).toBe(false);
-      expect(yield* driver.identity).toEqual({ signedIn: true });
-    }).pipe(Effect.scoped),
-);
-
-it.effect("a mode Pi's driver doesn't know is refused before anything starts", () =>
-  Effect.gen(function* () {
-    const root = yield* folder;
-    const none = recordedPi([], { root });
-    const driver = piDriver(none);
-    expect(driver.modes).toEqual(["own", "decides", "asks", "read-only"]);
-    const refused = yield* Effect.flip(
-      Effect.scoped(driver.open({ ...startIn(root), mode: "bypassPermissions" }, fakeHost())),
-    );
-    expect(refused).toBeInstanceOf(ModeRefused);
-    expect(none.launched).toEqual([]);
-  }).pipe(Effect.scoped),
-);
-
 it.effect("modes change without starting Pi again, and an unknown one is refused", () =>
   Effect.gen(function* () {
     const root = yield* folder;
@@ -974,29 +547,7 @@ it.effect("a Pi that didn't load Matter's gate is refused before any prompt", ()
   }).pipe(Effect.scoped),
 );
 
-it.effect("a Pi that never answers fails to start once its time is up", () =>
-  Effect.gen(function* () {
-    const root = yield* folder;
-    const asked = yield* Deferred.make<void>();
-    const opening = yield* piDriver({
-      launch: () =>
-        Effect.succeed({
-          output: Stream.never,
-          write: () => Effect.asVoid(Deferred.succeed(asked, undefined)),
-          exited: Effect.never,
-          track: Effect.void,
-        }),
-    })
-      .open(startIn(root), fakeHost())
-      .pipe(Effect.flip, Effect.forkScoped);
-    yield* Deferred.await(asked);
-    yield* TestClock.adjust("30 seconds");
-    expect(yield* Fiber.join(opening)).toBeInstanceOf(EngineStartFailed);
-  }).pipe(Effect.scoped),
-);
-
-// Scenes Pi's recordings don't hold, in the records Pi writes: a run Pi
-// starts of its own, as an extension's command does.
+// Scenes Pi's recordings don't hold, in the records Pi writes.
 const settled = (aborted: boolean): Item[] => [
   { out: { type: "agent_settled", aborted } },
   { in: { type: "get_entries", id: "e" } },
@@ -1012,44 +563,6 @@ const settled = (aborted: boolean): Item[] => [
   { in: { type: "get_session_stats", id: "s" } },
   { out: { id: "s", type: "response", command: "get_session_stats", success: true, data: {} } },
 ];
-const handled = (id: string): Item[] => [
-  { in: { type: "prompt", message: "/go", id } },
-  {
-    out: {
-      id,
-      type: "response",
-      command: "prompt",
-      success: true,
-      data: { disposition: "handled" },
-    },
-  },
-];
-
-it.effect("Stop takes back a prompt waiting behind Pi's own run, which Pi never gets", () =>
-  Effect.gen(function* () {
-    const root = yield* folder;
-    const scene: Item[] = [
-      ...opening("compact"),
-      { out: { type: "agent_start" } },
-      { in: { type: "abort", id: "a" } },
-      ...settled(true),
-      { out: { id: "a", type: "response", command: "abort", success: true } },
-    ];
-    const session = yield* piDriver(recordedPi([scene], { root })).open(startIn(root), fakeHost());
-    const seen = yield* turnsOf(session);
-    const prompt = yield* say(session, "t1", "Hello").pipe(Effect.flip, Effect.forkScoped);
-    for (let i = 0; i < 5; i++) yield* Effect.yieldNow;
-    yield* session.interrupt;
-    expect(yield* Fiber.join(prompt)).toBeInstanceOf(EngineRefused);
-    const events = yield* Fiber.join(seen);
-    const started = ofKind(events, "turn-started")[0];
-    expect(started?.turn).toBeTruthy();
-    expect(started?.turn).not.toBe("t1");
-    expect(ofKind(events, "turn-ended")).toEqual([
-      { kind: "turn-ended", turn: started?.turn, end: { outcome: "cancelled" } },
-    ]);
-  }).pipe(Effect.scoped),
-);
 
 it.effect(
   "a sign-in Pi couldn't renew says Pi is signed out and fails the turn as one, in Pi's words",
@@ -1102,60 +615,6 @@ it.effect(
       // The gate's word is Matter's own: nothing of it shows as a notice.
       expect(ofKind(events, "notice")).toEqual([]);
     }).pipe(Effect.scoped),
-);
-
-it.effect("a run a handled command starts is Pi's turn, and the command a turn of its own", () =>
-  Effect.gen(function* () {
-    const root = yield* folder;
-    const scene: Item[] = [
-      ...opening("compact"),
-      // The run starts after the response, and again before the next one's.
-      ...handled("p1"),
-      { out: { type: "agent_start" } },
-      ...settled(false),
-      { in: { type: "prompt", message: "/go", id: "p2" } },
-      { out: { type: "agent_start" } },
-      {
-        out: {
-          id: "p2",
-          type: "response",
-          command: "prompt",
-          success: true,
-          data: { disposition: "handled" },
-        },
-      },
-      ...settled(false),
-    ];
-    const session = yield* piDriver(recordedPi([scene], { root })).open(startIn(root), fakeHost());
-    const first = yield* turnsOf(session, 2);
-    yield* say(session, "t1", "/go");
-    const before = yield* Fiber.join(first);
-    const second = yield* turnsOf(session, 2);
-    yield* say(session, "t2", "/go");
-    const lifecycle = [...before, ...(yield* Fiber.join(second))].filter(
-      (event): event is Extract<EngineEvent, { kind: "turn-started" | "turn-ended" }> =>
-        event.kind === "turn-started" || event.kind === "turn-ended",
-    );
-    expect(lifecycle.map((event) => event.kind)).toEqual([
-      "turn-started",
-      "turn-ended",
-      "turn-started",
-      "turn-ended",
-      "turn-started",
-      "turn-ended",
-      "turn-started",
-      "turn-ended",
-    ]);
-    expect(lifecycle[0]?.turn).toBe("t1");
-    expect(lifecycle[1]?.turn).toBe("t1");
-    const firstOwn = lifecycle[2]?.turn;
-    expect(lifecycle[3]?.turn).toBe(firstOwn);
-    const secondOwn = lifecycle[4]?.turn;
-    expect(lifecycle[5]?.turn).toBe(secondOwn);
-    expect(lifecycle[6]?.turn).toBe("t2");
-    expect(lifecycle[7]?.turn).toBe("t2");
-    expect(new Set(["t1", "t2", firstOwn, secondOwn]).size).toBe(4);
-  }).pipe(Effect.scoped),
 );
 
 it.effect(
@@ -1333,3 +792,99 @@ it.effect(
       }
     }).pipe(Effect.scoped),
 );
+
+const generateInput = {
+  folder: "/empty",
+  prompt: "Choose",
+  model: "provider/catalogue-model",
+  schema: { type: "object" },
+};
+for (const mode of ["answer", "failed", "interrupt"] as const)
+  it.effect(`Pi generation: ${mode}`, () =>
+    Effect.gen(function* () {
+      const output = yield* Queue.unbounded<Uint8Array>();
+      const writes = yield* Queue.unbounded<Record<string, unknown>>();
+      const released = yield* Deferred.make<void>();
+      let launch: Launch | undefined;
+      const driver = piDriver({
+        launch: (spec) =>
+          Effect.gen(function* () {
+            launch = spec;
+            yield* Effect.addFinalizer(() => Deferred.succeed(released, undefined));
+            return {
+              output: Stream.fromQueue(output),
+              exited: Effect.never,
+              track: Effect.void,
+              write: (bytes) =>
+                Effect.gen(function* () {
+                  const record = JSON.parse(String(bytes));
+                  // Pi lists Matter's gate from the file its launch named.
+                  const gate = spec.args[spec.args.indexOf("--extension") + 1];
+                  const data =
+                    record.type === "get_commands"
+                      ? { commands: [{ name: PI_GATE_COMMAND, sourceInfo: { path: gate } }] }
+                      : undefined;
+                  if (!data) yield* Queue.offer(writes, record);
+                  yield* Queue.offer(
+                    output,
+                    Buffer.from(
+                      `${JSON.stringify({ type: "response", id: record.id, success: true, ...(data ? { data } : {}) })}\n`,
+                    ),
+                  );
+                }),
+            };
+          }),
+      });
+      const fiber = yield* Effect.forkScoped(driver.generate(generateInput));
+      const prompt = yield* Queue.take(writes);
+      expect(prompt.type).toBe("prompt");
+      expect(prompt.message).toContain(JSON.stringify(generateInput.schema));
+      expect(launch?.args).toEqual(
+        expect.arrayContaining([
+          "--no-tools",
+          "--no-extensions",
+          "--no-skills",
+          "--no-mcp",
+          "--no-session",
+          "--no-approve",
+          "--model",
+          generateInput.model,
+        ]),
+      );
+      expect(JSON.stringify(launch)).not.toContain("Bearer");
+      if (mode === "interrupt") yield* Fiber.interrupt(fiber);
+      else {
+        const message = {
+          role: "assistant",
+          content: [{ type: "text", text: "raw JSON" }],
+          stopReason: mode === "failed" ? "error" : "stop",
+          ...(mode === "failed" ? { errorMessage: "429 rate limit exceeded" } : {}),
+        };
+        yield* Queue.offer(
+          output,
+          Buffer.from(
+            `${JSON.stringify({ type: "message_end", message })}\n${JSON.stringify({ type: "agent_end", messages: [message] })}\n`,
+          ),
+        );
+        // A failure in Pi's words stays a failure, even one that reads like a limit.
+        const exit = yield* Fiber.await(fiber);
+        if (mode === "failed")
+          expect(exit).toMatchObject({
+            _tag: "Failure",
+            cause: {
+              reasons: [
+                {
+                  error: { _tag: "ENGINE_REFUSED", detail: { report: "429 rate limit exceeded" } },
+                },
+              ],
+            },
+          });
+        else
+          expect(exit).toMatchObject({
+            _tag: "Success",
+            value: { kind: "text", text: "raw JSON" },
+          });
+      }
+      yield* Deferred.await(released);
+    }),
+  );

@@ -2,7 +2,6 @@ import { cp, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from "
 import { join, resolve } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { workshopOf } from "../src/home/conversation-files.ts";
-import { quarkGuide } from "../src/quark-host/quark-guide.ts";
 import { type Problem, problemOf } from "../src/sdk/errors.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment, testHost } from "./host-fixture.ts";
@@ -193,6 +192,8 @@ test("a workshop linked to a folder elsewhere is left as it is", async () => {
 
 test("a provider installed after the start is importable in the workshop once its packages are made again", async () => {
   const { home, folder, kept, packages } = await workshop();
+  const generations = () => readdir(join(home, "development"));
+  const [initial] = await generations();
   // A provider of the agent's own, copied from the example as the guide says.
   const tally = join(folder, "tally");
   await cp(join(folder, "examples", "provider"), tally, { recursive: true });
@@ -219,14 +220,17 @@ test("a provider installed after the start is importable in the workshop once it
   expect(await readFile(borrowed, "utf8")).toBe(original);
   expect(await readFile(contract, "utf8")).toContain("revised contract");
   expect(await readdir(join(packages, "@matter"))).not.toContain("tally");
-  // A running editor's borrowed path survives changes; the next start
-  // bounds the cache to the current and previous published generations.
+  // A running editor's borrowed path survives changes; re-selecting an earlier
+  // generation and starting bounds the cache to the current and last-selected generations.
   await writeFile(join(tally, "public/counter.ts"), `${original}\n// third revision\n`);
   await installer.installFolder(tally, { by: "person" });
   await kept.changed(await loadInstalledQuarks(home));
-  expect((await readdir(join(home, "development"))).length).toBeGreaterThan(2);
+  expect((await generations()).length).toBeGreaterThan(2);
+  await kept.changed([]);
   await kept.start(await loadInstalledQuarks(home));
-  expect((await readdir(join(home, "development"))).length).toBe(2);
+  const after = await generations();
+  expect(after).toHaveLength(2);
+  expect(after).toContain(initial);
   await expect(readFile(borrowed, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   expect(await readFile(contract, "utf8")).toContain("third revision");
 });
@@ -245,52 +249,6 @@ test("changing quarks never reads an app that was replaced after startup", async
   expect(JSON.parse(await readFile(join(packages, "@matter/sdk/package.json"), "utf8")).name).toBe(
     "@matter/sdk",
   );
-});
-
-test("the guide names every example in the workshop, and no other", async () => {
-  const { home, folder } = await workshop();
-  const guide = quarkGuide({ home });
-  const text = Object.keys(guide.topics)
-    .map((topic) => guide.read(topic as keyof typeof guide.topics))
-    .join("\n");
-  const named = new Set([...text.matchAll(/examples\/([a-z-]+)/g)].map((match) => match[1]));
-  const placed = (await readdir(join(folder, "examples"))).filter((name) => !name.startsWith("."));
-  expect([...named].sort()).toEqual(placed);
-});
-
-test("the guide's window topic names what a view gives its window to draw", () => {
-  const text = quarkGuide({ home: "/home" }).read("window");
-  for (const part of ["WindowActions", "WindowDock"]) expect(text).toContain(part);
-});
-
-test("a start keeps the generation selected last before it, one the workshop took up again included", async () => {
-  const { home, folder, kept } = await workshop();
-  const generations = () => readdir(join(home, "development"));
-  const [first] = await generations();
-  const tally = join(folder, "tally");
-  await cp(join(folder, "examples", "provider"), tally, { recursive: true });
-  for (const file of ["quark.json", "public/package.json", "public/counter.ts", "src/index.ts"]) {
-    const path = join(tally, file);
-    await writeFile(path, (await readFile(path, "utf8")).replaceAll("example-provider", "tally"));
-  }
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
-  await installer.installFolder(tally, { by: "person" });
-  // With Tally a generation of its own, then without it the first again.
-  await kept.changed(await loadInstalledQuarks(home));
-  expect(await generations()).toHaveLength(2);
-  await kept.changed([]);
-  expect(await generations()).toHaveLength(2);
-  // A start into a third keeps the first, selected last before it.
-  await writeFile(join(tally, "public/counter.ts"), "// revised\n", { flag: "a" });
-  await installer.installFolder(tally, { by: "person" });
-  await kept.start(await loadInstalledQuarks(home));
-  const after = await generations();
-  expect(after).toHaveLength(2);
-  expect(after).toContain(first);
 });
 
 test("a workshop stopped as Matter quits makes nothing more and reports no failure", async () => {

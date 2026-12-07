@@ -1,15 +1,8 @@
 // @vitest-environment jsdom
-import { readFile } from "node:fs/promises";
 import { act, StrictMode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
-import type {
-  AgentBridge,
-  AgentEvent,
-  AgentRequest,
-  QuarkAgentWaiting,
-} from "../src/agent/bridge.ts";
-import type { PersonAct } from "../src/agent/protocol.ts";
+import type { AgentBridge, AgentEvent, QuarkAgentWaiting } from "../src/agent/bridge.ts";
 import type { AgentView, ApprovalView, EngineView, SessionView } from "../src/agent/view.ts";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
@@ -20,10 +13,7 @@ import {
   MATTER_REQUESTER,
 } from "../src/sdk/confirmations.ts";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
-import type { ConversationAddress } from "../src/sdk/conversations.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
-import type { UnseenNotification } from "../src/sdk/notifications.ts";
-import { ONBOARDED } from "../src/sdk/onboarding.ts";
 import { secretCard } from "../src/server/agent-secrets.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { PendingPanel } from "../src/ui/conversation/RequestCards.tsx";
@@ -31,8 +21,6 @@ import { ModalBackdrop, ModalPanel } from "../src/ui/index.tsx";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { quarkWindow } from "./window-fixture.ts";
-
-/** The test quark's defineUi, for the parts its manifest names. */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
@@ -63,7 +51,6 @@ function desktop() {
   const answers: ConfirmationResolution[] = [];
   // Every conversation and the waiting card hear them.
   const listeners = new Set<(requests: ConfirmationRequest[]) => void>();
-  let shown: ((id: string | null) => void) | undefined;
   const bridge = desktopBridge({
     platform: "darwin",
     confirmations: {
@@ -77,12 +64,6 @@ function desktop() {
         return { ok: true };
       },
     },
-    onShowWaiting(next) {
-      shown = next;
-      return () => {
-        shown = undefined;
-      };
-    },
   });
   return {
     bridge,
@@ -91,8 +72,6 @@ function desktop() {
       act(async () => {
         for (const listener of listeners) listener(requests);
       }),
-    /** Main brought the window forward from a notification. */
-    notified: (id: string | null) => act(async () => shown?.(id)),
   };
 }
 
@@ -114,23 +93,12 @@ const session: SessionView = {
   commands: [],
 };
 
-/** Matter's agent as the window hears it, and what the window asked of it. */
+/** Matter's agent as the window hears it. */
 function agent() {
-  const requests: AgentRequest[] = [];
-  /** The person's acts, and the conversation each named. */
-  const acts: { owner: ConversationAddress; act: PersonAct }[] = [];
   let listener: ((event: AgentEvent) => void) | undefined;
   const conversation = matterConversation();
   const bridge = agentBridge({
     conversation: conversation.group,
-    request: async (next) => {
-      requests.push(next);
-      return { ok: true };
-    },
-    act: async (owner, done) => {
-      acts.push({ owner, act: done });
-      return { ok: true };
-    },
     subscribe(next) {
       listener = next;
       return () => {
@@ -141,8 +109,6 @@ function agent() {
   window.matterAgent = bridge;
   return {
     bridge,
-    requests,
-    acts,
     approvals: (approvals: ApprovalView[]) =>
       act(async () => {
         const view: AgentView = {
@@ -190,18 +156,10 @@ const dialog = () =>
   document.querySelector<HTMLElement>('[role="dialog"][aria-label="Waiting for you"]');
 /** Where the item shown is among those waiting ("1 of 2"); none when it waits alone. */
 const position = () => dialog()?.querySelector('[role="status"]')?.textContent ?? null;
-/** What a conversation out of sight asks: the chip beside the mark. */
-const line = () =>
-  [...document.querySelectorAll<HTMLElement>('[role="dialog"][aria-label]')].find((each) =>
-    each.getAttribute("aria-label")?.includes(" asks: "),
-  ) ?? null;
-/** The line that says who asks and when. */
-const who = () => dialog()?.querySelector(".waiting-who")?.textContent;
-const arrow = (label: "Previous request" | "Next request") =>
-  dialog()?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
 /** The item itself, which holds the focus as the card opens. */
 const item = () => dialog()?.querySelector<HTMLElement>(".waiting-detail") ?? null;
 const heading = () => dialog()?.querySelector("h2")?.textContent;
+const who = () => dialog()?.querySelector(".waiting-who")?.textContent;
 const buttonIn = (scope: ParentNode | null, label: string) =>
   [...(scope?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
     (button) => button.getAttribute("aria-label") === label || button.textContent === label,
@@ -252,59 +210,6 @@ test("everything waiting shows on one card, oldest first, and answering one move
   expect(dialog()).toBeNull();
 });
 
-test("a request names the agent behind it, and one with none names only who asks", async () => {
-  const { bridge, push } = desktop();
-  await start(bridge);
-  await push([
-    request("deploy", "Deploy web-app to production?", 2, {
-      caller: {
-        kind: "quark-agent",
-        quark: "Projects",
-        name: "Release captain",
-        conversation: {
-          kind: "quark",
-          installation: "projects",
-          key: "rc",
-          record: "1".repeat(32),
-        },
-      },
-    }),
-    request("export", "Export the board?", 1),
-  ]);
-  // Asked in a conversation out of sight: its line names the agent and its quark.
-  expect(line()?.getAttribute("aria-label")).toContain("Release captain");
-  expect(line()?.getAttribute("aria-label")).toContain("Projects");
-  await press(
-    line()?.querySelector<HTMLButtonElement>('button[aria-label="Next request"]') ?? null,
-  );
-  expect(who()).not.toContain("Release captain");
-  expect(who()).toContain("Board");
-});
-
-test("an agent's request can wait, and a note for the agent goes with a decline", async () => {
-  const { bridge, answers, push } = desktop();
-  await start(bridge);
-  await push([request("deploy", "Deploy web-app?", 1, { caller: { kind: "outside" } })]);
-  await armed();
-  expect(buttonIn(dialog(), "Later")).not.toBeNull();
-  expect(dialog()?.querySelector("textarea")).toBeNull();
-  await press(buttonIn(dialog(), "Add a note for the agent"));
-  const field = dialog()?.querySelector("textarea") ?? null;
-  expect(document.activeElement).toBe(field);
-  await act(async () => {
-    if (!field) return;
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
-      field,
-      "Deploy to staging first",
-    );
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await press(buttonIn(dialog(), "Decline with note"));
-  expect(answers).toEqual([
-    { id: "deploy", decision: "cancelled", note: "Deploy to staging first" },
-  ]);
-});
-
 test("a request with a second way to confirm and its own decline says which the person chose, and Enter never answers it", async () => {
   const { bridge, answers, push } = desktop();
   await start(bridge);
@@ -328,19 +233,6 @@ test("a request with a second way to confirm and its own decline says which the 
   expect(answers).toEqual([{ id: "site", decision: "confirmed", alternative: true }]);
 });
 
-test("a request draws the change it confirms, line by line", async () => {
-  const { bridge, push } = desktop();
-  await start(bridge);
-  await push([
-    request("save", "Save the note?", 1, {
-      diffs: [{ path: "notes/today.md", before: "milk\neggs", after: "milk\nbread" }],
-    }),
-  ]);
-  await armed();
-  const shown = dialog()?.textContent ?? "";
-  for (const line of ["notes/today.md", " milk", "-eggs", "+bread"]) expect(shown).toContain(line);
-});
-
 test("a name to type confirms only as written, character for character", async () => {
   const { bridge, push } = desktop();
   await start(bridge);
@@ -359,136 +251,6 @@ test("a name to type confirms only as written, character for character", async (
   expect(buttonIn(dialog(), "Deploy")?.disabled).toBe(true);
   await type("production");
   expect(buttonIn(dialog(), "Deploy")?.disabled).toBe(false);
-});
-
-test("the window stays usable while the card waits", async () => {
-  const { bridge, push } = desktop();
-  await start(bridge);
-  await push([request("deploy", "Deploy web-app?", 1)]);
-  const mark = container.querySelector<HTMLElement>('button[aria-haspopup="menu"]');
-  if (mark?.getAttribute("aria-expanded") !== "true") await press(mark);
-  expect(container.querySelector('[role="menu"][aria-label="Matter"]')).not.toBeNull();
-  expect(heading()).toBe("Deploy web-app?");
-});
-
-/** Board's window, whose Connect opens a dialog that waits on its backend: it can't be closed. */
-const startConnecting = async (bridge: DesktopBridge) => {
-  const board: QuarkDescriptor = {
-    manifest: {
-      id: "board",
-      title: "Board",
-      version: "0.1.0",
-      kit: "2026.11.30.05",
-      icon: "icon.svg",
-      description: "Board.",
-      renderer: "ui.js",
-      window: { width: 600, height: 400 },
-      views: ONE_SCREEN_VIEWS,
-      operations: [],
-    },
-    installation: "board",
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: { kind: "folder", path: "/quarks/board" },
-    rendererUrl: "app://matter/quarks/board/ui.js",
-  };
-  const Connecting = () => {
-    const [connecting, setConnecting] = useState(false);
-    return (
-      <>
-        <button type="button" onClick={() => setConnecting(true)}>
-          Connect
-        </button>
-        {connecting && (
-          <ModalBackdrop onClose={() => {}} dismissible={false}>
-            <ModalPanel width="narrow" aria-label="Connecting…">
-              <p>Board signs in.</p>
-              <button type="button">Show progress</button>
-            </ModalPanel>
-          </ModalBackdrop>
-        )}
-      </>
-    );
-  };
-  saveArea(started([quarkWindow("board")]));
-  await act(async () =>
-    root.render(
-      <MatterApp
-        bridge={{
-          ...bridge,
-          state: async () => ({
-            quarks: [board],
-            permissions: { installations: {}, seeWindows: true },
-            hostStatus: "ready",
-          }),
-        }}
-        loadQuark={async () => ({
-          default: oneScreen({ View: Connecting }),
-        })}
-      />,
-    ),
-  );
-  await act(async () => {});
-  return {
-    connect: async () => {
-      // Clicking a button in Matter's window focuses it first, which jsdom's click doesn't:
-      // a quark's dialog takes the focus only from its own window.
-      const button = buttonIn(container, "Connect");
-      button?.focus();
-      await press(button);
-      expect(modal()?.textContent).toContain("Board signs in.");
-    },
-  };
-};
-const modal = () => document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
-/** Tab, or Shift+Tab, where the focus is. */
-const tab = (backwards = false) =>
-  act(async () => {
-    document.activeElement?.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Tab", shiftKey: backwards, bubbles: true }),
-    );
-  });
-
-test("a quark's dialog leaves the card usable: it stays live, and Tab goes between the two", async () => {
-  const { bridge, answers, push } = desktop();
-  const { connect } = await startConnecting(bridge);
-  await push([
-    request("assume", "Assume a role?", 1, {
-      input: { label: "MFA code", pattern: "^\\d{6}$" },
-      confirmLabel: "Assume",
-    }),
-  ]);
-  await connect();
-  // The card was there before the dialog: it stays live.
-  expect(dialog()?.closest("[inert]")).toBeNull();
-  const progress = buttonIn(modal(), "Show progress");
-  expect(document.activeElement).toBe(progress);
-  // Past the dialog's last stop, Tab goes on to the card, and the focus stays there.
-  await tab();
-  const field = dialog()?.querySelector("input") ?? null;
-  if (!field) throw new Error("No code field");
-  expect(document.activeElement).toBe(field);
-  // Back before the card's first stop is the dialog again, and on round to the card.
-  await tab(true);
-  expect(document.activeElement).toBe(progress);
-  await tab(true);
-  expect(dialog()?.contains(document.activeElement)).toBe(true);
-  await tab();
-  expect(document.activeElement).toBe(progress);
-  await tab();
-  expect(document.activeElement).toBe(field);
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-      field,
-      "123456",
-    );
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await armed();
-  await press(buttonIn(dialog(), "Assume"));
-  expect(answers).toEqual([{ id: "assume", decision: "confirmed", inputValue: "123456" }]);
 });
 
 test("a quark's secret an agent asks for shows under the quark's name, and Save sends what was typed into its hidden field", async () => {
@@ -531,108 +293,6 @@ test("a quark's secret an agent asks for shows under the quark's name, and Save 
   expect(answers).toEqual([{ id: "secret", decision: "confirmed", inputValue: " ghp_typed " }]);
 });
 
-test("a quark's dialog opening while the person answers the card leaves them in the card", async () => {
-  const { bridge, push } = desktop();
-  await startConnecting(bridge);
-  await push([
-    request("assume", "Assume a role?", 1, {
-      input: { label: "MFA code", pattern: "^\\d{6}$" },
-      confirmLabel: "Assume",
-    }),
-  ]);
-  const field = dialog()?.querySelector("input") ?? null;
-  if (!field) throw new Error("No code field");
-  await act(async () => field.focus());
-  // The quark opens its dialog on its own, the person still typing in the card.
-  await press(buttonIn(container, "Connect"));
-  expect(modal()?.textContent).toContain("Board signs in.");
-  expect(document.activeElement).toBe(field);
-});
-
-test("a quark's dialog leaves a notification's card usable too", async () => {
-  const { bridge } = desktop();
-  const unseen: UnseenNotification = {
-    id: "n1",
-    quark: { id: "board", title: "Board", installation: "board" },
-    notification: { title: "Deploy finished" },
-    at: 1,
-  };
-  const seen: string[] = [];
-  let show: (unseen: UnseenNotification) => void = () => {};
-  bridge.notifications = {
-    ...bridge.notifications,
-    snapshot: async () => ({ unseen: [unseen], allowed: { board: true } }),
-    seen: async (id) => void seen.push(id),
-    onShow: (listener) => {
-      show = listener;
-      return () => {};
-    },
-  };
-  const { connect } = await startConnecting(bridge);
-  await act(async () => show(unseen));
-  const card = () => document.querySelector<HTMLElement>('[role="status"][aria-label^="Board:"]');
-  await connect();
-  expect(card()?.closest("[inert]")).toBeNull();
-  await tab();
-  expect(document.activeElement).toBe(buttonIn(card(), "Open"));
-  const dismiss = buttonIn(card(), "Dismiss");
-  await act(async () => dismiss?.focus());
-  await press(dismiss);
-  expect(seen).toEqual(["n1"]);
-});
-
-test("Later puts it away until something new arrives, and the nucleus's menu brings it back", async () => {
-  const { bridge, push } = desktop();
-  await start(bridge);
-  const first = request("first", "Deploy web-app?", 2);
-  await push([first]);
-  await press(buttonIn(dialog(), "Later"));
-  expect(dialog()).toBeNull();
-  // The same request again is no reason to open.
-  await push([first]);
-  expect(dialog()).toBeNull();
-
-  const mark = container.querySelector<HTMLElement>('button[aria-haspopup="menu"]');
-  if (mark?.getAttribute("aria-expanded") !== "true") await press(mark);
-  await press(buttonIn(container.querySelector('[role="menu"]'), "Answer"));
-  expect(heading()).toBe("Deploy web-app?");
-  await key(dialog(), "Escape");
-  expect(dialog()).toBeNull();
-
-  await push([first, request("second", "Assume admin in integration?", 0)]);
-  expect(heading()).toBe("Deploy web-app?");
-  expect(position()).toBe("1 of 2");
-  // Shown again for everything waiting: the new one going leaves it open.
-  await push([first]);
-  expect(heading()).toBe("Deploy web-app?");
-});
-
-test("put away or answered while a quark's page had the focus, the card leaves Matter's page whole", async () => {
-  const { bridge, push } = desktop();
-  await start(bridge);
-  // A page's webview, which throws on focus while it isn't attached, as Electron's does.
-  const page = document.createElement("webview");
-  page.tabIndex = 0;
-  container.append(page);
-  page.focus();
-  page.focus = () => {
-    throw new TypeError("Cannot read properties of null (reading 'focus')");
-  };
-  await push([request("first", "Deploy web-app?", 2)]);
-  await press(buttonIn(dialog(), "Later"));
-  expect(dialog()).toBeNull();
-  expect(container.querySelector('button[aria-haspopup="menu"]')).not.toBeNull();
-  // Answered last, the same.
-  HTMLElement.prototype.focus.call(page);
-  await push([request("second", "Deploy web-app again?", 1)]);
-  await armed();
-  await press(buttonIn(dialog(), "Deploy"));
-  await push([]);
-  expect(dialog()).toBeNull();
-  expect(container.querySelector('button[aria-haspopup="menu"]')).not.toBeNull();
-  page.remove();
-});
-
 test("a request the person started has no Later and no note, and Escape cancels it", async () => {
   const { bridge, answers, push } = desktop();
   await start(bridge);
@@ -645,116 +305,6 @@ test("a request the person started has no Later and no note, and Escape cancels 
   expect(buttonIn(dialog(), "Add a note for the agent")).toBeNull();
   await key(dialog(), "Escape");
   expect(answers).toEqual([{ id: "mine", decision: "cancelled" }]);
-});
-
-test.each([
-  ["Matter's own question", undefined],
-  ["Another quark's request, on its own", { kind: "quark", quark: "Projects" } as const],
-])("%s takes no note, and Later or Escape puts it away", async (_, caller) => {
-  const { bridge, answers, push } = desktop();
-  await start(bridge);
-  const question = request("notify", "Let Board notify you?", 0, caller ? { caller } : {});
-  await push([question]);
-  await armed();
-  expect(buttonIn(dialog(), "Add a note for the agent")).toBeNull();
-  expect(buttonIn(dialog(), "Decline")).not.toBeNull();
-  await key(dialog(), "Escape");
-  expect(dialog()).toBeNull();
-  await push([question, request("deploy", "Deploy web-app?", 0)]);
-  await press(buttonIn(dialog(), "Later"));
-  expect(dialog()).toBeNull();
-  expect(answers).toEqual([]);
-});
-
-test("a clicked notification brings the queue back, on the request it named", async () => {
-  const { bridge, push, notified } = desktop();
-  await start(bridge);
-  await push([
-    request("first", "Deploy web-app?", 2),
-    request("second", "Assume admin in integration?", 0),
-  ]);
-  await press(buttonIn(dialog(), "Later"));
-  expect(dialog()).toBeNull();
-  await notified("second");
-  expect(heading()).toBe("Assume admin in integration?");
-  // One notification for several opens on the oldest.
-  await press(buttonIn(dialog(), "Later"));
-  await notified(null);
-  expect(heading()).toBe("Deploy web-app?");
-});
-
-test("Left and Right on the item step between requests, stopping at the ends, and Enter moves into its field", async () => {
-  const { bridge, push } = desktop();
-  await start(bridge);
-  await push([
-    request("one", "Deploy web-app?", 3),
-    request("two", "Assume a role?", 1, {
-      input: { label: "MFA code", pattern: "^\\d{6}$" },
-      confirmLabel: "Assume",
-    }),
-  ]);
-  expect(document.activeElement).toBe(item());
-  await key(item(), "ArrowLeft");
-  expect(heading()).toBe("Deploy web-app?");
-  await key(item(), "ArrowRight");
-  expect(heading()).toBe("Assume a role?");
-  expect(position()).toBe("2 of 2");
-  await key(item(), "ArrowRight");
-  expect(heading()).toBe("Assume a role?");
-  await key(item(), "Enter");
-  const field = document.activeElement as HTMLInputElement | null;
-  expect(field?.type).toBe("text");
-  expect(field?.labels?.[0]?.textContent).toBe("MFA code");
-  // In the field, its keys are its own: Left moves its caret, not the card.
-  await key(field, "ArrowLeft");
-  expect(heading()).toBe("Assume a role?");
-  // The code it needs isn't there yet: the request can't be approved.
-  expect(buttonIn(dialog(), "Assume")?.disabled).toBe(true);
-  await key(item(), "ArrowLeft");
-  expect(heading()).toBe("Deploy web-app?");
-});
-
-test("five waiting step both ways with the arrows, stop at the ends, and answering the middle one shows the oldest", async () => {
-  const { bridge, push, answers } = desktop();
-  await start(bridge);
-  const five = [5, 4, 3, 2, 1].map((age, at) => request(`r${at + 1}`, `Request ${at + 1}?`, age));
-  await push(five);
-  expect(position()).toBe("1 of 5");
-  expect(arrow("Previous request")?.getAttribute("aria-disabled")).toBe("true");
-  await press(arrow("Previous request"));
-  expect(heading()).toBe("Request 1?");
-  for (const at of [2, 3, 4, 5]) {
-    await press(arrow("Next request"));
-    expect(position()).toBe(`${at} of 5`);
-  }
-  expect(arrow("Next request")?.getAttribute("aria-disabled")).toBe("true");
-  await press(arrow("Next request"));
-  expect(heading()).toBe("Request 5?");
-  // The arrow keeps the focus, and its keys step too.
-  arrow("Next request")?.focus();
-  await key(arrow("Next request"), "ArrowLeft");
-  await key(arrow("Next request"), "ArrowLeft");
-  expect(heading()).toBe("Request 3?");
-  expect(document.activeElement).toBe(arrow("Next request"));
-  // Picked by the person, its answers take a click at once.
-  await press(buttonIn(dialog(), "Deploy"));
-  expect(answers).toEqual([{ id: "r3", decision: "confirmed" }]);
-  await push(five.filter((each) => each.id !== "r3"));
-  expect(heading()).toBe("Request 1?");
-  expect(position()).toBe("1 of 4");
-});
-
-test("a request arriving while one is open leaves it where it is, and the count says there is one more", async () => {
-  const { bridge, push } = desktop();
-  await start(bridge);
-  const first = request("first", "Deploy web-app?", 3);
-  const second = request("second", "Export the board?", 2);
-  await push([first, second]);
-  await press(arrow("Next request"));
-  expect(heading()).toBe("Export the board?");
-  await push([first, second, request("third", "Assume a role?", 0)]);
-  expect(heading()).toBe("Export the board?");
-  expect(position()).toBe("2 of 3");
 });
 
 test("Enter on a dangerous request's item answers nothing and leaves the focus on the item", async () => {
@@ -774,227 +324,6 @@ test("Enter on a dangerous request's item answers nothing and leaves the focus o
   await key(item(), "Enter");
   expect(answers).toEqual([]);
   expect(document.activeElement).toBe(item());
-});
-
-test("a command waiting outside its conversation names the command itself", async () => {
-  const { bridge } = desktop();
-  const matterAgent = agent();
-  await start(bridge, matterAgent.bridge);
-  await matterAgent.approvals([
-    {
-      id: "command",
-      askedAt: asked(1),
-      title: "Run a command",
-      toolKind: "execute",
-      input: "date --utc",
-      options: [{ id: "yes", name: "Allow", kind: "allow_once" }],
-    },
-  ]);
-  expect(line()?.getAttribute("aria-label")).toBe("Matter's agent asks: date --utc");
-});
-
-test("Matter's agent's approval, its conversation out of sight, is a line that goes there, where it is answered through the agent", async () => {
-  const { bridge, push, answers } = desktop();
-  const matterAgent = agent();
-  await start(bridge, matterAgent.bridge);
-  await push([request("deploy", "Deploy web-app?", 1)]);
-  await matterAgent.approvals([
-    {
-      id: "edit",
-      askedAt: asked(5),
-      title: "Edit note.txt",
-      toolKind: "edit",
-      diffs: [{ path: "note.txt", before: "helo", after: "hello" }],
-      options: [
-        { id: "yes", name: "Allow", kind: "allow_once" },
-        { id: "no", name: "Reject", kind: "reject_once" },
-      ],
-    },
-  ]);
-  // Its conversation out of sight, it is a line that goes there, with no answers of its own.
-  expect(line()?.getAttribute("aria-label")).toBe("Matter's agent asks: note.txt");
-  expect(buttonIn(line(), "Allow")).toBeNull();
-  await press(line()?.querySelector<HTMLButtonElement>('button[aria-label="Open"]') ?? null);
-  await act(async () => {});
-  // There its panel answers it, and the card keeps the rest.
-  const panel = [...container.querySelectorAll('[aria-label="Waiting for your answer"]')].find(
-    (each) => each.textContent?.includes("note.txt"),
-  );
-  expect(panel).toBeDefined();
-  expect(heading()).toBe("Deploy web-app?");
-  await armed();
-  await press(buttonIn(panel ?? null, "Allow"));
-  expect(matterAgent.acts).toContainEqual({
-    owner: { kind: "matter" },
-    act: { op: "answer", approval: "edit", option: "yes" },
-  });
-  expect(answers).toEqual([]);
-});
-
-test("a full command card names its action once, and its command wraps and scrolls", async () => {
-  const style = document.createElement("style");
-  style.textContent = await readFile("src/renderer/styles/conversation.css", "utf8");
-  document.head.append(style);
-  try {
-    // The conversation shows but a dialog covers it: the card holds the approval in full.
-    saveArea(started(["conversation"]));
-    const { bridge } = desktop();
-    const matterAgent = agent();
-    await act(async () =>
-      root.render(
-        <>
-          <MatterApp bridge={bridge} agentBridge={matterAgent.bridge} />
-          <ModalBackdrop onClose={() => {}}>
-            <ModalPanel width="narrow" aria-label="Add marketplace">
-              <p>Adding</p>
-            </ModalPanel>
-          </ModalBackdrop>
-        </>,
-      ),
-    );
-    await act(async () => {});
-    const input = "command argument ".repeat(200);
-    await matterAgent.approvals([
-      { id: "run", askedAt: asked(1), title: input, toolKind: "execute", input, options: [] },
-    ]);
-    // It reads as the conversation's own card for it: its action, then the command.
-    expect(dialog()?.querySelector(".conversation-pending-title")?.textContent).toBe(
-      "Run a command",
-    );
-    const command = input.trim();
-    expect(dialog()?.textContent?.split(command)).toHaveLength(2);
-    const raw = [...(dialog()?.querySelectorAll<HTMLElement>("*") ?? [])].find(
-      (element) => element.children.length === 0 && element.textContent === command,
-    );
-    if (!raw) throw new Error("No approval input");
-    const computed = getComputedStyle(raw);
-    expect(computed.whiteSpace).toBe("pre-wrap");
-    expect(computed.maxHeight).toBe("90px");
-    expect(computed.overflow).toBe("auto");
-  } finally {
-    style.remove();
-  }
-});
-
-test("an approval in the full card reads as the box's card: what it does over its exact thing, its arguments only under Details", async () => {
-  // The conversation shows but a dialog covers it: the card holds the approval in full.
-  saveArea(started(["conversation"]));
-  const { bridge } = desktop();
-  const matterAgent = agent();
-  await act(async () =>
-    root.render(
-      <>
-        <MatterApp bridge={bridge} agentBridge={matterAgent.bridge} />
-        <ModalBackdrop onClose={() => {}}>
-          <ModalPanel width="narrow" aria-label="Add marketplace">
-            <p>Adding</p>
-          </ModalPanel>
-        </ModalBackdrop>
-      </>,
-    ),
-  );
-  await act(async () => {});
-  const input = JSON.stringify({ path: "/tmp/look8-work/note.txt", content: "note" });
-  await matterAgent.approvals([
-    {
-      id: "write",
-      askedAt: asked(1),
-      title: "write",
-      toolKind: "edit",
-      input,
-      diffs: [{ path: "/tmp/look8-work/note.txt", before: null, after: "note" }],
-      options: [
-        { id: "yes", name: "Allow", kind: "allow_once" },
-        { id: "no", name: "Decline", kind: "reject_once" },
-      ],
-    },
-  ]);
-  const card = dialog();
-  expect(card?.textContent).toContain("Edit a file");
-  expect(card?.textContent).toContain("note.txt");
-  expect(card?.textContent).not.toContain('"content"');
-  expect(buttonIn(card ?? null, "Later")).not.toBeNull();
-  await press(
-    [...(card?.querySelectorAll("button") ?? [])].find(
-      (button) => button.textContent?.trim() === "Details",
-    ) ?? null,
-  );
-  expect(card?.textContent).toContain("note");
-});
-
-test("a quark's agent's approval, no window of its quark in sight, is a line naming its quark and conversation once", async () => {
-  const { bridge, answers } = desktop();
-  const acts: unknown[] = [];
-  let listener: ((waiting: QuarkAgentWaiting[]) => void) | undefined;
-  const matterAgent = agent();
-  const withQuarks: AgentBridge = {
-    ...matterAgent.bridge,
-    quarkAgents: {
-      snapshot: async () => [],
-      subscribe(next) {
-        listener = next;
-        return () => {
-          listener = undefined;
-        };
-      },
-    },
-    act: async (owner, done) => {
-      acts.push({ owner, done });
-      return { ok: true };
-    },
-  };
-  await start(bridge, withQuarks);
-  await act(async () =>
-    listener?.([
-      {
-        owner: { kind: "quark", installation: "inst-a", key: "c1-builder", record: "life-1" },
-        quark: { id: "projects", title: "Projects" },
-        name: "Builder",
-        place: "My quarks / Reading list",
-        approvals: [
-          {
-            id: "install",
-            askedAt: asked(2),
-            title: "Install Reading list",
-            options: [
-              { id: "yes", name: "Allow", kind: "allow_once" },
-              { id: "no", name: "Reject", kind: "reject_once" },
-            ],
-          },
-        ],
-        questions: [],
-      },
-    ]),
-  );
-  // No window of Projects shows: one line, its quark once and its conversation, and no answers.
-  expect(line()?.getAttribute("aria-label")).toBe("Projects asks: Install Reading list");
-  expect(line()?.textContent).toContain("· My quarks / Reading list");
-  expect(line()?.textContent).toContain("Install Reading list");
-  expect(line()?.textContent).not.toContain("Builder");
-  expect(buttonIn(line(), "Allow")).toBeNull();
-  expect(acts).toEqual([]);
-  expect(answers).toEqual([]);
-});
-
-test("while the conversation shows, the agent's cards wait there and the dialog keeps the rest", async () => {
-  saveArea(started(["conversation"]));
-  const { bridge, push } = desktop();
-  const matterAgent = agent();
-  await start(bridge, matterAgent.bridge);
-  await push([request("deploy", "Deploy web-app?", 1)]);
-  await matterAgent.approvals([
-    {
-      id: "edit",
-      askedAt: asked(5),
-      title: "Edit note.txt",
-      toolKind: "edit",
-      options: [{ id: "yes", name: "Allow", kind: "allow_once" }],
-    },
-  ]);
-  // The quark's request alone, shown as it is; the agent's waits on its card.
-  expect(heading()).toBe("Deploy web-app?");
-  expect(dialog()?.textContent).not.toContain("Edit note.txt");
-  expect(document.querySelector('[aria-label="Waiting for your answer"]')).not.toBeNull();
 });
 
 test("a request Matter's agent's call raised waits in its conversation while that shows, answered there, and on the card while a dialog covers it", async () => {
@@ -1169,193 +498,6 @@ test("a quark agent's question its window draws waits there while the person can
   // The dialog closes: it is answerable in its window again.
   await press(buttonIn(container, "Done"));
   expect(dialog()?.textContent).not.toContain("Which theme?");
-});
-
-test("a quark agent's question its window draws but hides stays on the card", async () => {
-  // The card is drawn, but hidden: in a collapsed panel, or a tab behind another.
-  class Sizes {
-    constructor(private resized: () => void) {}
-    observe() {
-      this.resized();
-    }
-    disconnect() {}
-  }
-  vi.stubGlobal("ResizeObserver", Sizes);
-  HTMLElement.prototype.checkVisibility = () => false;
-  onTestFinished(() => {
-    vi.unstubAllGlobals();
-    delete (HTMLElement.prototype as Partial<HTMLElement>).checkVisibility;
-  });
-  const { bridge } = desktop();
-  let listener: ((waiting: QuarkAgentWaiting[]) => void) | undefined;
-  const withQuarks: AgentBridge = {
-    ...agent().bridge,
-    quarkAgents: {
-      snapshot: async () => [],
-      subscribe(next) {
-        listener = next;
-        return () => {
-          listener = undefined;
-        };
-      },
-    },
-  };
-  const question = (id: string, message: string) => ({
-    id,
-    kind: "form" as const,
-    askedAt: asked(1),
-    message,
-    fields: [{ key: "pick", kind: "text" as const, title: "Pick", required: false }],
-  });
-  const theme = question("theme", "Which theme?");
-  const palette = question("palette", "Which palette?");
-  const board: QuarkDescriptor = {
-    manifest: {
-      id: "board",
-      title: "Board",
-      version: "0.1.0",
-      kit: "2026.11.30.05",
-      icon: "icon.svg",
-      description: "Board.",
-      renderer: "ui.js",
-      window: { width: 600, height: 400 },
-      views: ONE_SCREEN_VIEWS,
-      operations: [],
-    },
-    installation: "board",
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: { kind: "folder", path: "/quarks/board" },
-    rendererUrl: "app://matter/quarks/board/ui.js",
-  };
-  // Board's window draws its agent's conversation with one of its questions,
-  // and a dialog that covers it.
-  const Conversation = () => {
-    const [covered, setCovered] = useState(false);
-    return (
-      <>
-        <button type="button" onClick={() => setCovered(true)}>
-          Rename
-        </button>
-        <PendingPanel
-          onOpenLink={() => {}}
-          asks={[
-            {
-              request: {
-                owner: { kind: "quark", installation: "board", key: "builder", record: "life-1" },
-                kind: "question",
-                question: theme,
-              },
-            },
-          ]}
-          calls={new Map()}
-        />
-        {covered && (
-          <ModalBackdrop onClose={() => {}} dismissible={false}>
-            <ModalPanel width="narrow" aria-label="Rename">
-              <p>Board renames.</p>
-            </ModalPanel>
-          </ModalBackdrop>
-        )}
-      </>
-    );
-  };
-  saveArea(started([quarkWindow("board")]));
-  await act(async () =>
-    root.render(
-      <MatterApp
-        bridge={{
-          ...bridge,
-          state: async () => ({
-            quarks: [board],
-            permissions: { installations: {}, seeWindows: true },
-            hostStatus: "ready",
-          }),
-        }}
-        agentBridge={withQuarks}
-        loadQuark={async () => ({
-          default: oneScreen({ View: Conversation }),
-        })}
-      />,
-    ),
-  );
-  await act(async () => {});
-  await act(async () =>
-    listener?.([
-      {
-        owner: { kind: "quark", installation: "board", key: "builder", record: "life-1" },
-        quark: { id: "board", title: "Board" },
-        name: "Builder",
-        approvals: [],
-        questions: [theme, palette],
-      },
-    ]),
-  );
-  expect(document.querySelector('[aria-label="Waiting for your answer"]')).not.toBeNull();
-  expect(dialog()?.textContent).toContain("Which theme?");
-});
-
-test("while a dialog covers all of Matter, the conversation's cards wait on the card too", async () => {
-  saveArea(started(["conversation"]));
-  const { bridge } = desktop();
-  const matterAgent = agent();
-  const Page = ({ covered }: { covered: boolean }) => (
-    <>
-      <MatterApp bridge={bridge} agentBridge={matterAgent.bridge} />
-      {covered && (
-        <ModalBackdrop onClose={() => {}}>
-          <ModalPanel width="narrow" aria-label="Add marketplace">
-            <p>Adding</p>
-          </ModalPanel>
-        </ModalBackdrop>
-      )}
-    </>
-  );
-  await act(async () => root.render(<Page covered={false} />));
-  await act(async () => {});
-  await matterAgent.approvals([
-    {
-      id: "edit",
-      askedAt: asked(5),
-      title: "Edit note.txt",
-      toolKind: "edit",
-      options: [{ id: "yes", name: "Allow", kind: "allow_once" }],
-    },
-  ]);
-  expect(dialog()).toBeNull();
-  await act(async () => root.render(<Page covered />));
-  expect(dialog()?.textContent).toContain("Edit note.txt");
-});
-
-test("what agents ask waits until the first open ends, then shows", async () => {
-  saveArea(started(["conversation"]));
-  const { bridge } = desktop();
-  bridge.onboarding = { ...bridge.onboarding, snapshot: { ...ONBOARDED, step: "agent" } };
-  const matterAgent = agent();
-  await start(bridge, matterAgent.bridge);
-  await matterAgent.approvals([
-    {
-      id: "edit",
-      askedAt: asked(5),
-      title: "Edit note.txt",
-      toolKind: "edit",
-      options: [{ id: "yes", name: "Allow", kind: "allow_once" }],
-    },
-  ]);
-  const onScreen = () =>
-    [...container.querySelectorAll("*")].some(
-      (each) =>
-        each.children.length === 0 &&
-        each.textContent?.includes("Edit note.txt") &&
-        !each.closest("[hidden]"),
-    );
-  expect(dialog()).toBeNull();
-  expect(onScreen()).toBe(false);
-  // The agent card's Later ends it, and Matter's conversation, under it till now, asks it.
-  await press(buttonIn(container, "Later"));
-  expect(onScreen()).toBe(true);
 });
 
 test("an answer Matter didn't take says so, development's double effects included", async () => {

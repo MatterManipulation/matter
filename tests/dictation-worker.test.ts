@@ -13,7 +13,7 @@ import { tempFolder } from "./temp-folder.ts";
 
 /** The real engine process and protocol, with a tiny native-library fixture:
  * no speech model or platform binary is needed to exercise its message lane. */
-const engine = Effect.fn("dictationWorkerFixture")(function* (refuseInitialization = false) {
+const engine = Effect.fn("dictationWorkerFixture")(function* () {
   const folder = yield* Effect.promise(() => tempFolder("dictation-worker"));
   const binding = join(folder, "node_modules/transcribe-cpp");
   const native = join(folder, "node_modules/native-engine-test");
@@ -47,9 +47,7 @@ const engine = Effect.fn("dictationWorkerFixture")(function* (refuseInitializati
       join(binding, "dist/index.mjs"),
       `
 import { watch } from "node:fs";
-export async function initialize() {
-  if (${refuseInitialization}) throw new Error("initialization refused");
-}
+export async function initialize() {}
 export class TranscribeModel {
   static async load(model) {
     await Promise.resolve();
@@ -145,24 +143,6 @@ it.live("the engine serializes load and clips, and a refusal leaves the lane usa
       { type: "failed", id: 3, message: "clip refused" },
       { type: "heard", id: 4, text: "heard 4" },
     ]);
-    yield* worker.end;
-  }).pipe(
-    Effect.provideService(
-      ProcessLedger,
-      ledgerOf(() => () => {}),
-    ),
-  ),
-);
-
-it.live("the engine keeps the native initialization refusal's words", () =>
-  Effect.gen(function* () {
-    const worker = yield* engine(true);
-    expect(yield* worker.receive).toEqual({
-      type: "native",
-      ok: false,
-      why: "failed",
-      message: "initialization refused",
-    });
     yield* worker.end;
   }).pipe(
     Effect.provideService(

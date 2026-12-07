@@ -130,7 +130,7 @@ export function keepAttached(
 
 /** How long after a change the window's storage goes to disk at the latest:
  * a crash loses at most this much of what the person wrote. */
-export const KEPT_WITHIN_MS = 1_000;
+const KEPT_WITHIN_MS = 1_000;
 type Keep = AgentControlsBridge["keepDrafts"];
 type Keeping = {
   readers: number;

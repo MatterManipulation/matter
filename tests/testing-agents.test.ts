@@ -1,18 +1,18 @@
-// What a quark's test does with its scripted agents, in either runner: the
-// journals it writes reach the quark as Matter's news does, a message starts a
-// turn or goes into the running one, and what Matter would refuse, hold,
-// stop or delete, it does, recorded for the test to read.
+// What a quark's test does with its scripted agents: the journals it writes
+// reach the quark as Matter's news does, a message starts a turn or goes into
+// the running one, and what Matter would refuse, hold, stop or delete, it
+// does, recorded for the test to read.
 
 import { expect, it } from "@effect/vitest";
 import { defineService } from "@matter/sdk";
-import { Agents, defineQuark, implement, Quark } from "@matter/sdk/backend";
+import { Agents, Call, defineQuark, implement, Quark } from "@matter/sdk/backend";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { runQuark, startQuark } from "../src/testing/index.ts";
-import { Probe } from "./fixtures/runner-probe/src/service.ts";
+import { reachableAt } from "../src/quark-host/agent-address.ts";
+import { startQuark } from "../src/testing/index.ts";
 
 const Desk = defineService("desk", {
   /** Opens the agent under `key`, gives it `text`, and answers its entries' kinds. */
@@ -34,75 +34,71 @@ const Desk = defineService("desk", {
   engines: { output: Schema.Array(Schema.String) },
 });
 
-for (const runner of ["startQuark", "runQuark"] as const) {
-  const run = runner === "startQuark" ? it.effect : it.live;
-  run(
-    `${runner} answers the scripted agent's open question as the agent behind the call, never from the window`,
-    () =>
-      Effect.gen(function* () {
-        const quark = yield* runner === "startQuark"
-          ? startQuark(desk)
-          : runQuark({ folder: "tests/fixtures/runner-probe" });
-        if (runner === "startQuark") yield* quark.call(Desk.entries, { key: "scribe" });
-        const answer = runner === "startQuark" ? Desk.answerQuestion : Probe.answerQuestion;
-        const before = quark.agents.journal("scribe").state;
-        const pending = {
-          id: "q1",
-          kind: "question" as const,
-          title: "Which target?",
-          question: {
-            fields: [
-              {
-                key: "target",
-                title: "Which target?",
-                required: true,
-                kind: "choice" as const,
-                options: [{ value: "Linux", title: "Linux" }],
-              },
-            ],
-          },
-        };
-        yield* quark.agents.news("scribe", {
-          state: {
-            ...before,
-            settled: false,
-            waiting: [pending, { id: "a1", kind: "approval", title: "Run a command" }],
-          },
-        });
-        expect(
-          yield* Effect.flip(quark.agent.call(answer, { question: "a1", answers: {} })),
-        ).toMatchObject({ _tag: "QUESTION_GONE" });
-        // The person's own press in the window has no agent behind it.
-        expect(
-          yield* Effect.flip(quark.call(answer, { question: "q1", answers: { target: "Linux" } })),
-        ).toMatchObject({ _tag: "NO_CALLING_AGENT" });
-        yield* quark.agent.call(answer, { question: "q1", answers: { target: "Linux" } });
-        expect(quark.agents.journal("scribe")).toMatchObject({
-          state: { waiting: [{ id: "a1" }] },
-          entries: [
+it.effect(
+  "startQuark answers the scripted agent's open question as the agent behind the call, never from the window",
+  () =>
+    Effect.gen(function* () {
+      const quark = yield* startQuark(desk);
+      yield* quark.call(Desk.entries, { key: "scribe" });
+      const before = quark.agents.journal("scribe").state;
+      const pending = {
+        id: "q1",
+        kind: "question" as const,
+        title: "Which target?",
+        question: {
+          fields: [
             {
-              kind: "asked",
-              id: "q1",
-              // Stamped from the call, as Matter words it.
-              answeredBy:
-                runner === "startQuark"
-                  ? 'an agent outside Matter ("Test client")'
-                  : 'an agent outside Matter ("@matter/testing")',
-              reply: {
-                kind: "answered",
-                answers: [{ question: "Which target?", chose: ["Linux"] }],
-              },
+              key: "target",
+              title: "Which target?",
+              required: true,
+              kind: "choice" as const,
+              options: [{ value: "Linux", title: "Linux" }],
             },
           ],
-        });
-        expect(
-          yield* Effect.flip(
-            quark.agent.call(answer, { question: "q1", answers: { target: "Linux" } }),
-          ),
-        ).toMatchObject({ _tag: "QUESTION_GONE" });
-      }),
-  );
-}
+        },
+      };
+      yield* quark.agents.news("scribe", {
+        state: {
+          ...before,
+          settled: false,
+          waiting: [pending, { id: "a1", kind: "approval", title: "Run a command" }],
+        },
+      });
+      expect(
+        yield* Effect.flip(quark.agent.call(Desk.answerQuestion, { question: "a1", answers: {} })),
+      ).toMatchObject({ _tag: "QUESTION_GONE" });
+      // The person's own press in the window has no agent behind it.
+      expect(
+        yield* Effect.flip(
+          quark.call(Desk.answerQuestion, { question: "q1", answers: { target: "Linux" } }),
+        ),
+      ).toMatchObject({ _tag: "NO_CALLING_AGENT" });
+      yield* quark.agent.call(Desk.answerQuestion, {
+        question: "q1",
+        answers: { target: "Linux" },
+      });
+      expect(quark.agents.journal("scribe")).toMatchObject({
+        state: { waiting: [{ id: "a1" }] },
+        entries: [
+          {
+            kind: "asked",
+            id: "q1",
+            // Stamped from the call, as Matter words it.
+            answeredBy: 'an agent outside Matter ("Test client")',
+            reply: {
+              kind: "answered",
+              answers: [{ question: "Which target?", chose: ["Linux"] }],
+            },
+          },
+        ],
+      });
+      expect(
+        yield* Effect.flip(
+          quark.agent.call(Desk.answerQuestion, { question: "q1", answers: { target: "Linux" } }),
+        ),
+      ).toMatchObject({ _tag: "QUESTION_GONE" });
+    }),
+);
 
 const desk = defineQuark({
   services: [Desk],
@@ -336,17 +332,158 @@ it.effect(
     }),
 );
 
-it.live("runQuark's agents keep the same journals: a message starts a turn the test ends", () =>
+const Forked = defineService("forked", { fork: { output: Schema.String } });
+const forking = defineQuark({
+  services: [Forked],
+  start: Effect.gen(function* () {
+    const quark = yield* Quark;
+    const agent = yield* Agents.open({ key: "scribe", name: "Scribe", folder: quark.dataDir });
+    return [
+      implement(Forked, {
+        fork: () =>
+          agent.fork({ key: "branch", turn: "ended" }).pipe(
+            Effect.map((fork) => fork.key),
+            Effect.scoped,
+          ),
+      }),
+    ];
+  }),
+});
+
+it.effect("startQuark records a fork's origin and refuses a taken key", () =>
   Effect.gen(function* () {
-    const quark = yield* runQuark({ folder: "tests/fixtures/runner-probe" });
-    yield* quark.call(Probe.sendOwn, { text: "hello" });
-    yield* quark.agents.finish("scribe");
-    const ids = yield* quark.call(Probe.scribeJournal);
-    expect(ids).toHaveLength(3);
-    expect(quark.agents.journal("scribe").entries.map((entry) => entry.kind)).toEqual([
-      "start",
-      "message",
-      "turn",
+    const quark = yield* startQuark(forking);
+    expect(yield* quark.call(Forked.fork)).toBe("branch");
+    expect(quark.agents.opened).toMatchObject([
+      { key: "scribe", name: "Scribe" },
+      { key: "branch", name: "Scribe", origin: { from: "scribe", turn: "ended" } },
     ]);
+    expect(yield* quark.call(Forked.fork).pipe(Effect.result)).toMatchObject({
+      _tag: "Failure",
+      failure: { code: "AGENT_EXISTS" },
+    });
+  }),
+);
+
+const CallIdentity = Schema.Struct({
+  own: Schema.NullOr(Schema.String),
+  caller: Schema.String,
+  agent: Schema.NullOr(Schema.String),
+  id: Schema.NullOr(Schema.String),
+});
+const Direct = defineService("direct", {
+  identity: {
+    output: CallIdentity,
+    tool: { title: "Call identity", description: "Reads call identity.", read: true },
+  },
+});
+const directIdentity = defineQuark({
+  services: [Direct],
+  start: Effect.succeed([
+    implement(Direct, {
+      identity: Effect.fn(function* () {
+        const call = yield* Call;
+        return {
+          own: call.ownAgent ?? null,
+          caller: call.caller.kind,
+          agent: call.agent?.kind ?? null,
+          id: call.agent?.id ?? null,
+        };
+      }),
+    }),
+  ]),
+});
+
+it.effect("startQuark stamps outside and own agents for typed and raw tool calls", () =>
+  Effect.gen(function* () {
+    const quark = yield* startQuark(directIdentity);
+    expect(yield* quark.agent.call(Direct.identity)).toMatchObject({
+      own: null,
+      caller: "agent",
+      agent: "outside",
+      id: expect.any(String),
+    });
+    const own = yield* quark.ownAgent("scribe").call(Direct.identity);
+    expect(own).toMatchObject({
+      own: "scribe",
+      caller: "agent",
+      agent: "quark",
+      id: expect.any(String),
+    });
+    expect(reachableAt(own.id ?? "")).toMatchObject({ kind: "quark", key: "scribe" });
+    const raw = yield* quark.ownAgent("scribe").mcp("matter_quark_identity");
+    expect(raw.content).toContainEqual({ type: "text", text: JSON.stringify(own) });
+    yield* quark.restart;
+    expect(yield* quark.ownAgent("scribe").call(Direct.identity)).toEqual(own);
+    expect(yield* quark.call(Direct.identity)).toMatchObject({
+      own: null,
+      caller: "window",
+      agent: null,
+      id: null,
+    });
+  }),
+);
+
+const Notes = defineService("notes", {
+  tellBehind: {
+    input: { text: Schema.String },
+    output: Schema.String,
+    tool: { title: "Tell the agent behind", description: "Tells whoever called." },
+  },
+  tellMatter: { input: { text: Schema.String } },
+  sendBlank: { input: { folder: Schema.String } },
+});
+const telling = defineQuark({
+  services: [Notes],
+  start: Effect.succeed([
+    implement(Notes, {
+      // A handler that goes on without the agent where it can't be told.
+      tellBehind: Effect.fn(function* ({ text }) {
+        const { agent } = yield* Call;
+        if (!agent) return "nobody";
+        return yield* Agents.tell(agent, text).pipe(
+          Effect.as("told"),
+          Effect.catchTag("AGENT_UNAVAILABLE", () => Effect.succeed("unavailable")),
+        );
+      }),
+      tellMatter: ({ text }) => Agents.tell("matter", text),
+      // Well typed, and nothing a person wrote: Matter refuses it.
+      sendBlank: Effect.fn(function* ({ folder }) {
+        const scribe = yield* Agents.open({ key: "scribe", name: "Scribe", folder });
+        yield* scribe.send({ id: "blank", text: "" });
+      }),
+    }),
+  ]),
+});
+
+it.effect(
+  "startQuark answers a tell as main does: its own agent and Matter's hear it, one outside is refused",
+  () =>
+    Effect.gen(function* () {
+      const quark = yield* startQuark(telling);
+      expect(yield* quark.agent.call(Notes.tellBehind, { text: "Anyone?" })).toBe("unavailable");
+      expect(yield* quark.ownAgent("scribe").call(Notes.tellBehind, { text: "Yours" })).toBe(
+        "told",
+      );
+      yield* quark.call(Notes.tellMatter, { text: "A note waits" });
+      expect(quark.agents.messages).toEqual([
+        { kind: "quark", key: "scribe", text: "Yours" },
+        { kind: "matter", text: "A note waits" },
+      ]);
+      const without = yield* startQuark(telling, { matterAgent: false });
+      expect(
+        yield* Effect.flip(without.call(Notes.tellMatter, { text: "A note waits" })),
+      ).toMatchObject({ _tag: "AGENT_UNAVAILABLE" });
+      expect(without.agents.messages).toEqual([]);
+    }),
+);
+
+it.effect("startQuark refuses an agent request Matter refuses: a message that says nothing", () =>
+  Effect.gen(function* () {
+    const quark = yield* startQuark(telling);
+    expect(
+      yield* Effect.flip(quark.call(Notes.sendBlank, { folder: quark.dataDir })),
+    ).toMatchObject({ _tag: "INVALID_INPUT" });
+    expect(quark.agents.messages).toEqual([]);
   }),
 );

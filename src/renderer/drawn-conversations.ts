@@ -17,7 +17,7 @@ type Placed = (
  * Open comes back to that place. Read only when a card arrives or opens, so
  * it is kept outside React's state. `placed` hears each as it is drawn.
  */
-export function drawnConversations(placed?: Placed) {
+function drawnConversations(placed?: Placed) {
   /** Per window, each conversation's key, as many times as it is drawn there.
    * `last` keeps one place per conversation drawn since the page loaded, a
    * removed quark's too: a few bytes each, gone with the page. */

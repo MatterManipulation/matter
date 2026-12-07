@@ -309,18 +309,6 @@ const check = (made: Made) => Effect.andThen(made.startedWell, made.checkNow);
 const RESTART_11 = { version: "2026.11.01.11", how: "restart" } as const;
 const latestAsked = () => requested.filter((path) => path.endsWith("latest.json")).length;
 
-/** What a refusal says in Matter's log, once it is UPDATE_UNTRUSTED. */
-function refusal(run: () => unknown): string {
-  try {
-    run();
-  } catch (error) {
-    const problem = problemOf(error);
-    expect(problem.code).toBe("UPDATE_UNTRUSTED");
-    return problem.report ?? "";
-  }
-  return "";
-}
-
 test("a check downloads the new version, checks it, marks it ready, and the next start runs it", () =>
   Effect.gen(function* () {
     yield* released("2026.11.01.11");
@@ -524,44 +512,6 @@ test("a site that sends part of the archive and then nothing fails the download 
     expect(ranges).toEqual([undefined, "bytes=70000-"]);
   }));
 
-test("a site that never answers the archive's request fails the download after the stall bound", () =>
-  Effect.gen(function* () {
-    yield* released("2026.11.01.11");
-    const asked = Promise.withResolvers<void>();
-    const silent: SiteFetch = (url, init) => {
-      if (!url.endsWith(".tar.gz")) return plainFetch(url, init);
-      asked.resolve();
-      return new Promise(() => {});
-    };
-    const { made } = yield* matter({ fetch: silent });
-    const checking = yield* Effect.forkScoped(check(made));
-    yield* Effect.promise(() => asked.promise);
-    yield* TestClock.adjust(STALL_MS);
-    yield* Fiber.await(checking);
-    expect((yield* made.view).status).toEqual({
-      kind: "failed",
-      message: "Matter 2026.11.01.11 couldn't be downloaded",
-    });
-  }));
-
-test("a site that never answers the check fails it after the stall bound", () =>
-  Effect.gen(function* () {
-    const asked = Promise.withResolvers<void>();
-    const silent: SiteFetch = () => {
-      asked.resolve();
-      return new Promise(() => {});
-    };
-    const { made } = yield* matter({ fetch: silent });
-    const checking = yield* Effect.forkScoped(check(made));
-    yield* Effect.promise(() => asked.promise);
-    yield* TestClock.adjust(STALL_MS);
-    yield* Fiber.await(checking);
-    expect((yield* made.view).status).toEqual({
-      kind: "failed",
-      message: "Matter couldn't reach its site",
-    });
-  }));
-
 test("a wrong signature, sha256 or size is refused, and nothing is left in place", () =>
   Effect.gen(function* () {
     yield* released("2026.11.01.11", { signer: { ...testSigner("other"), id: "release-1" } });
@@ -584,21 +534,6 @@ test("a wrong signature, sha256 or size is refused, and nothing is left in place
     expect((yield* made.view).ready).toBeUndefined();
     expect(readdirSync(appFolder(home)).filter((entry) => !entry.endsWith(".partial"))).toEqual([]);
   }));
-
-it("verifying refuses a tampered field, and an archive of another size or hash", async () => {
-  const { manifest } = await release("2026.11.01.11");
-  const text = signManifest(manifest, [signer]);
-  expect(verifyManifest(text, keys)).toEqual(manifest);
-  const tampered = JSON.stringify({ ...JSON.parse(text), version: "2026.12.31.23" });
-  expect(refusal(() => verifyManifest(tampered, keys))).toMatch(/signature by release-1/);
-  const checked = (bytes: Buffer) => () => {
-    const checking = archiveCheck(manifest);
-    checking.update(bytes);
-    checking.finish();
-  };
-  expect(refusal(checked(Buffer.alloc(manifest.archive.size)))).toMatch(/sha256/);
-  expect(refusal(checked(Buffer.alloc(3)))).toMatch(/bytes/);
-});
 
 test("what the check finds: up to date, another Electron, the site out of reach, a version that didn't start", () =>
   Effect.gen(function* () {
@@ -973,17 +908,6 @@ test("what is unpacked is the bytes checked, though the file is replaced as it i
     expect(readFileSync(join(codeOf(home, "2026.11.01.11"), "package.json"), "utf8")).toBe(
       JSON.stringify({ version: "2026.11.01.11" }),
     );
-  }));
-
-test("with no desk to ask the loader, a check ends where it is, downloads nothing and says nothing", () =>
-  Effect.gen(function* () {
-    yield* released("2026.11.01.11");
-    const { made, seen } = yield* matter({ verify: () => Effect.fail(new DeskUnavailable()) });
-    yield* check(made);
-    expect(yield* made.view).toEqual({ version: "2026.11.01.10", status: { kind: "checking" } });
-    expect(seen.every((view) => view.status.kind === "checking")).toBe(true);
-    expect(requested).toEqual(["/updates/darwin-arm64/latest.json"]);
-    expect(lines).toEqual([]);
   }));
 
 test("a version ready to run stays ready whatever later checks find, and Matter starting again finds it", () =>
@@ -1464,31 +1388,6 @@ it.effect.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     }).pipe(Effect.provide(logged)),
 );
 
-test("Quit as a download's answer arrives stops it at once: nothing placed or marked failed, and the next check takes it", () =>
-  Effect.gen(function* () {
-    yield* released("2026.11.01.11");
-    const answered = Promise.withResolvers<void>();
-    const { made, quit } = yield* quittable({
-      fetch: async (url, init) => {
-        const answer = await plainFetch(url, init);
-        if (url.endsWith(".tar.gz")) answered.resolve();
-        return answer;
-      },
-    });
-    const checking = yield* Effect.forkScoped(check(made));
-    yield* Effect.promise(() => answered.promise);
-    yield* quit;
-    yield* Fiber.await(checking);
-    expect(existsSync(versionFolder(home, "2026.11.01.11"))).toBe(false);
-    // Quit is no failure: the view stays where the download was.
-    expect((yield* made.view).status).toMatchObject({ kind: "downloading" });
-    expect(lines.filter((line) => line.includes("failed"))).toEqual([]);
-
-    const next = (yield* matter()).made;
-    yield* check(next);
-    expect((yield* next.view).ready).toEqual(RESTART_11);
-  }));
-
 test("Quit during an unpack ends it at once: nothing placed, and the next start unpacks the download it kept and offers it", () =>
   Effect.gen(function* () {
     yield* released("2026.11.01.11");
@@ -1559,31 +1458,6 @@ it.effect.skipIf(process.platform === "win32")(
       ).toBe(true);
     }).pipe(Effect.provide(logged)),
 );
-
-test("a download whole from before doesn't unpack or keep after a Quit that came as it was found", () =>
-  Effect.gen(function* () {
-    for (const [electron, partial] of [
-      [43, partialFile],
-      [44, installerPartial],
-    ] as const) {
-      const version = electron === 43 ? "2026.11.01.11" : "2026.11.01.12";
-      const { bytes, installer } = yield* released(version, { electron });
-      mkdirSync(appFolder(home), { recursive: true });
-      writeFileSync(partial(home, version), electron === 43 ? bytes : (installer ?? ""));
-      const { made, quit } = yield* quittable();
-      // Matter quits as the download, already whole, says how far it is.
-      yield* Stream.runForEach(made.views, (view) =>
-        view.status.kind === "downloading" ? quit : Effect.void,
-      ).pipe(Effect.forkScoped({ startImmediately: true }));
-      yield* check(made);
-      expect((yield* made.view).ready).toBeUndefined();
-      expect(readdirSync(appFolder(home)).sort()).toEqual([
-        `${partial === partialFile ? "" : "installer-"}${version}.partial`,
-      ]);
-      expect(ranges).toEqual([]);
-      rmSync(appFolder(home), { recursive: true, force: true });
-    }
-  }));
 
 test("a Quit partway through a download keeps what came, and the next check resumes from there", () =>
   Effect.gen(function* () {

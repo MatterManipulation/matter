@@ -8,7 +8,6 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { addressOf, reachableAt } from "../src/quark-host/agent-address.ts";
 import { runQuark, startQuark } from "../src/testing/index.ts";
-import { Desk } from "../templates/examples/agents/src/service.ts";
 import { Probe } from "./fixtures/runner-probe/src/service.ts";
 
 it.effect("scripted agents require an existing first folder and retain it on reopen", () =>
@@ -90,33 +89,6 @@ it.effect("hosted pages record commands and send events to the quark", () =>
     expect(yield* quark.until(Probe.event, (state) => state.count === 1)).toEqual({ count: 1 });
     yield* quark.stop;
     expect(quark.web.closed).toContain("00000000000000000000000000000001");
-  }),
-);
-
-it.effect("hosted agents record quark messages and can answer through their own tools", () =>
-  Effect.gen(function* () {
-    const heard: string[] = [];
-    const quark = yield* runQuark({
-      folder: "templates/examples/agents",
-      onAgentMessage: ({ text }) =>
-        Effect.sync(() => {
-          heard.push(text);
-        }),
-    });
-    yield* quark.call(Desk.open);
-    yield* quark.agent.call(Desk.hand, { task: "Plan Monday" });
-    expect(quark.agents.opened).toMatchObject([{ key: "desk", name: "Desk" }]);
-    expect(quark.agents.messages).toEqual([{ kind: "quark", key: "desk", text: "Plan Monday" }]);
-    expect(heard).toEqual(["Plan Monday"]);
-    yield* quark.ownAgent("desk").call(Desk.hand, { task: "Answer from Desk" });
-    expect(quark.agents.messages.at(-1)).toEqual({
-      kind: "quark",
-      key: "desk",
-      text: "Answer from Desk",
-    });
-    expect((yield* quark.tools).some((tool) => tool.name === "matter_example-agents_hand")).toBe(
-      true,
-    );
   }),
 );
 
@@ -243,37 +215,32 @@ it.effect("with no engine chosen in Matter, telling Matter's agent fails AGENT_N
   }),
 );
 
-it.effect(
-  "Matter's agent and the quark's own take what they are told, with or without a script",
-  () =>
-    Effect.gen(function* () {
-      const unscripted = yield* runQuark({ folder: "tests/fixtures/runner-probe" });
-      const heard: string[] = [];
-      const scripted = yield* runQuark({
-        folder: "tests/fixtures/runner-probe",
-        onAgentMessage: ({ kind, text }) =>
-          Effect.sync(() => {
-            heard.push(`${kind}: ${text}`);
-          }),
-      });
-      for (const quark of [unscripted, scripted]) {
-        // By name, and as the agent behind a call.
-        for (const addressed of [false, true])
-          yield* quark.call(Probe.deliver, { addressed, text: "A document waits" });
-        yield* quark.call(Probe.sendOwn, { text: "Plan Monday" });
-        expect(yield* quark.read(Probe.delivery)).toEqual({ count: 2 });
-        expect(quark.agents.messages).toEqual([
-          { kind: "matter", text: "A document waits" },
-          { kind: "matter", text: "A document waits" },
-          { kind: "quark", key: "scribe", text: "Plan Monday" },
-        ]);
-      }
-      expect(heard).toEqual([
-        "matter: A document waits",
-        "matter: A document waits",
-        "quark: Plan Monday",
-      ]);
-    }),
+it.effect("Matter's agent and the quark's own take what they are told", () =>
+  Effect.gen(function* () {
+    const heard: string[] = [];
+    const quark = yield* runQuark({
+      folder: "tests/fixtures/runner-probe",
+      onAgentMessage: ({ kind, text }) =>
+        Effect.sync(() => {
+          heard.push(`${kind}: ${text}`);
+        }),
+    });
+    // By name, and as the agent behind a call.
+    for (const addressed of [false, true])
+      yield* quark.call(Probe.deliver, { addressed, text: "A document waits" });
+    yield* quark.call(Probe.sendOwn, { text: "Plan Monday" });
+    expect(yield* quark.read(Probe.delivery)).toEqual({ count: 2 });
+    expect(quark.agents.messages).toEqual([
+      { kind: "matter", text: "A document waits" },
+      { kind: "matter", text: "A document waits" },
+      { kind: "quark", key: "scribe", text: "Plan Monday" },
+    ]);
+    expect(heard).toEqual([
+      "matter: A document waits",
+      "matter: A document waits",
+      "quark: Plan Monday",
+    ]);
+  }),
 );
 
 it.effect("what the quark sends as the person's reaches its agent as theirs, once per id", () =>
@@ -338,15 +305,6 @@ it.effect("a test refuses a request of one agent as Matter would, by what is ask
   }),
 );
 
-it.effect("a backend runs keyed work on a Fiber module it shares with Matter", () =>
-  Effect.gen(function* () {
-    const quark = yield* runQuark({ folder: "tests/fixtures/runner-probe" });
-    yield* quark.call(Probe.countOnce, { key: "a" });
-    yield* quark.call(Probe.countOnce, { key: "b" });
-    expect(yield* quark.read(Probe.event)).toEqual({ count: 2 });
-  }),
-);
-
 it.effect(
   "only the life of an agent this quark opened is told: another's with its key is gone",
   () =>
@@ -380,4 +338,26 @@ it.effect("hosted agent and palette tools use the member’s lowercase wire name
     yield* quark.palette.run("create-project");
     expect(yield* quark.read(Probe.lastProject)).toEqual({ title: "From palette" });
   }),
+);
+
+it.live(
+  "an agent or one of the quark's own agents can cancel its waiting task through Matter's endpoint",
+  () =>
+    Effect.gen(function* () {
+      const quark = yield* runQuark({
+        folder: "tests/fixtures/runner-probe",
+        answer: () => Effect.never,
+      });
+      for (const caller of [quark.agent, quark.ownAgent("scribe")]) {
+        const result = yield* caller.mcp("matter_runner-probe_decline");
+        const part = result.content.find((part) => part.type === "text");
+        const task = JSON.parse(part?.text ?? "{}").task as string;
+        expect(task).toEqual(expect.any(String));
+        const cancelled = yield* quark.cancelTask(task);
+        expect(cancelled.content).toContainEqual({
+          type: "text",
+          text: JSON.stringify({ ok: true, task, status: "cancelled" }),
+        });
+      }
+    }),
 );

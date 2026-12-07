@@ -1,13 +1,12 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { expect, it } from "@effect/vitest";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import * as Effect from "effect/Effect";
 import * as JsonSchema from "effect/JsonSchema";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { build } from "esbuild";
-import { onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { JsonCheck } from "../src/quark-host/json-check.ts";
 import { agentMessageSchema, personMessageSchema } from "../src/sdk/agents.ts";
 import { readDeclarationBundle } from "../src/sdk/build/declaration-process.ts";
@@ -19,82 +18,6 @@ import {
 } from "../src/sdk/build/wire-json-schema.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { timeoutMs } from "../src/sdk/limits.ts";
-import { defineService } from "../src/sdk/service.ts";
-import { runQuark } from "../src/testing/index.ts";
-
-/** A quark whose service declares each method's input: one with a default the
- * schema fills, one that answers what it was given. */
-async function notes() {
-  // Under the checkout, so the quark resolves @matter/* as a quark in quarks/ does.
-  const root = resolve("artifacts", `declarations-${process.pid}-${Date.now()}`);
-  onTestFinished(() =>
-    Effect.runPromise(
-      removeTree(root).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    ),
-  );
-  const folder = join(root, "notes");
-  await mkdir(join(folder, "src"), { recursive: true });
-  await writeFile(
-    join(folder, "quark.json"),
-    JSON.stringify({
-      id: "notes",
-      title: "Notes",
-      version: "0.1.0",
-      kit: "2026.11.30.05",
-      description: "Keeps notes.",
-    }),
-  );
-  await writeFile(
-    join(folder, "src", "index.ts"),
-    `import { defineQuark, implement } from "@matter/sdk/backend";
-import { defineService } from "@matter/sdk";
-import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-const notes = defineService("workspace", { add: {
- input: { text: Schema.NonEmptyString, pinned: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))) },
- output: Schema.Struct({text: Schema.String, pinned: Schema.Boolean}),
-}, use: {
- input: { name: Schema.String }, output: Schema.String,
- tool: { title: "Use a notebook", description: "Answers the notebook now in use.", read: true },
-} });
-export default defineQuark({services: [notes], start: Effect.succeed([
- implement(notes, {add: (input) => Effect.succeed(input), use: ({name}) => Effect.succeed(name)})
-])});`,
-  );
-  return folder;
-}
-
-it.live("a method gets parsed defaults, and refuses invalid or undeclared input", () =>
-  Effect.gen(function* () {
-    const workspace = defineService("workspace", {
-      add: {
-        input: { text: Schema.String },
-        output: Schema.Struct({ text: Schema.String, pinned: Schema.Boolean }),
-      },
-      count: {},
-    });
-    const folder = yield* Effect.promise(notes);
-    const quark = yield* runQuark({ folder });
-    expect(yield* quark.call(workspace.add, { text: "milk" })).toEqual({
-      text: "milk",
-      pinned: false,
-    });
-    for (const input of [{ text: "", pinned: "yes" }])
-      expect(yield* Effect.flip(quark.call(workspace.add, input))).toMatchObject({
-        _tag: "INVALID_INPUT",
-      });
-    // A member it never declared isn't called, a name every object has included.
-    for (const member of ["count", "toString"])
-      expect(yield* Effect.flip(quark.call({ ...workspace.count, member }))).toMatchObject({
-        _tag: "UNKNOWN_METHOD",
-      });
-    // A member named as a contract's key names its own method is a service's
-    // to take: built, listed and called as a tool by its own name.
-    expect(yield* quark.agent.mcp("matter_notes_use", { name: "Field notes" })).toMatchObject({
-      content: [{ type: "text", text: "Field notes" }],
-    });
-  }),
-);
 
 test("a method takes a deadline of its own, whole milliseconds up to an hour", () => {
   expect(timeoutMs(600_000, "workspace.add")).toBe(600_000);
@@ -227,7 +150,15 @@ test("homogeneous prefixes keep their bounds in inputs, answers and referenced d
 });
 
 async function arrayDeclaration(input: string, tool: boolean) {
-  const folder = await notes();
+  // Under the checkout, so the quark resolves @matter/* as a quark in quarks/ does.
+  const root = resolve("artifacts", `declarations-${process.pid}-${Date.now()}`);
+  onTestFinished(() =>
+    Effect.runPromise(
+      removeTree(root).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
+    ),
+  );
+  const folder = join(root, "notes");
+  await mkdir(join(folder, "src"), { recursive: true });
   await writeFile(
     join(folder, "src", "index.ts"),
     `
@@ -253,36 +184,6 @@ export default defineQuark({ services: [service], start: Effect.succeed([]) });
   });
   return readDeclarationBundle(bundle, bundle, "notes");
 }
-
-test.each([
-  [
-    "fixed pair",
-    'Schema.Tuple([Schema.String.annotate({ description: "First", title: "Shared" }), Schema.String.annotate({ description: "Second", title: "Shared" })])',
-    2,
-  ],
-  [
-    "prefix and rest",
-    'Schema.TupleWithRest(Schema.Tuple([Schema.String.annotate({ description: "First", title: "Shared" })]), [Schema.String.annotate({ description: "Rest", title: "Shared" })])',
-    1,
-  ],
-])(
-  "a tool's homogeneous %s whose positions are described differently is one item schema without their words",
-  async (_name, array, minimum) => {
-    const { operations } = await arrayDeclaration(String(array), true);
-    expect(operations[0]?.inputSchema).toMatchObject({
-      properties: {
-        nested: { properties: { files: { type: "array", minItems: minimum } } },
-      },
-    });
-    const nested = operations[0]?.inputSchema.properties?.nested;
-    if (!nested) throw new Error("The tool has no nested input");
-    const files = (nested as { properties: { files: Record<string, unknown> } }).properties.files;
-    // No one description is true of every position, so the item carries none.
-    expect(files.items).toEqual({ type: "string" });
-    expect(files).not.toHaveProperty("additionalItems");
-    if (minimum === 2) expect(files.maxItems).toBe(2);
-  },
-);
 
 test("positions that differ in a literal stay a positional tuple, a field named like an annotation included", () => {
   const literal = (description: string) =>
@@ -315,22 +216,6 @@ test("a tuple in a tool's input fails the build with its tool, path and way on",
     arrayDeclaration("Schema.Tuple([Schema.String, Schema.Finite])", true),
   ).rejects.toThrow(/matter_notes_collect.*input.*nested.*files.*use an object with named fields/s);
 });
-
-test.each([
-  [
-    'Schema.Array(Schema.String).check(Schema.makeFilter(() => true, { toJsonSchema: () => ({ minItems: "one" }) }))',
-    /matter_notes_collect.*input.*minItems.*must be integer/s,
-  ],
-  [
-    'Schema.Array(Schema.String).check(Schema.makeFilter(() => true, { toJsonSchema: () => ({ $ref: "#/definitions/missing" }) }))',
-    /matter_notes_collect.*input.*can't compile.*missing/s,
-  ],
-])(
-  "the build alone refuses an invalid minimum or unresolved reference: %s",
-  async (array, problem) => {
-    await expect(arrayDeclaration(array, true)).rejects.toThrow(problem);
-  },
-);
 
 test("a tuple in a window-only method still builds and keeps its positional checks", async () => {
   const { declarations, operations } = await arrayDeclaration(

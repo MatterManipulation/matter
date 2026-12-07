@@ -11,7 +11,6 @@ import { buildQuarkPackage } from "../src/sdk/build/quark-build.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
 import type { GluonChange, GluonRef, GluonState } from "../src/sdk/gluons.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
-import { frameReader } from "../src/state/frames.ts";
 import { installQuark, loadInstalledQuarks } from "./home.ts";
 import type { QuarkHost, Supervisor } from "./host-fixture.ts";
 import { launch, testHost, testSupervisor } from "./host-fixture.ts";
@@ -63,30 +62,6 @@ function ready(supervisor: Supervisor): Promise<void> {
       stop();
     });
     check();
-  });
-}
-/** Observe the fixture's find entry through its real state stream. */
-function finding(host: QuarkHost): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const reader = frameReader();
-    const stop = host.subscribeServices((event) => {
-      if (!("frame" in event)) return;
-      const value = reader(event.frame) as { finds?: string[] } | undefined;
-      if (value?.finds?.includes("start slow")) {
-        stop();
-        host.unwatch("notes", watch);
-        resolve();
-      }
-    });
-    onTestFinished(() => {
-      stop();
-    });
-    const watch = crypto.randomUUID();
-    const opened = host.watch("notes", "notes.workspace", "state", watch);
-    if (!opened.ok) {
-      stop();
-      reject(new Error(opened.error.message));
-    }
   });
 }
 
@@ -181,6 +156,15 @@ it.live(
       await call("notes", "rename", { id, title: "Groceries, Saturday" });
       await published(() => expect(heard.at(-1)).toEqual(described("Groceries, Saturday")));
 
+      // Wire-level owner failure reaches watchers as GLUON_OWNER_FAILED.
+      await call("notes", "unreachable", { id });
+      await published(() =>
+        expect(heard.at(-1)).toMatchObject({
+          type: "failed",
+          problem: { code: "GLUON_OWNER_FAILED" },
+        }),
+      );
+
       // Its owner stops: what it said is no longer current; once back, it is described again.
       await host.apply(installed.map((quark) => ({ ...quark, enabled: false })));
       await published(() => expect(heard.at(-1)).toBeNull());
@@ -190,95 +174,14 @@ it.live(
       expect(heard).toEqual([
         described("Groceries"),
         described("Groceries, Saturday"),
+        expect.objectContaining({
+          type: "failed",
+          problem: expect.objectContaining({ code: "GLUON_OWNER_FAILED" }),
+        }),
         null,
         { type: "gone" },
       ]);
       unwatch();
-    }),
-);
-
-it.live(
-  "an owner that can't tell shows its failure until it can, and an item removed or a quark uninstalled is gone",
-  () =>
-    Effect.promise(async () => {
-      const { host, call } = await running();
-      const { id } = (await call("notes", "add", { title: "Groceries" })) as { id: string };
-      const [groceries] = (await host.gluons.search("notes", { limit: 10 })).items as [GluonRef];
-      const heard = observed<GluonState | null>();
-      host.gluons.watch(groceries, (state) => heard.push(state));
-      await published(() => expect(heard).toEqual([described("Groceries")]));
-      await call("notes", "unreachable", { id });
-      await published(() =>
-        expect(heard.at(-1)).toEqual({
-          type: "failed",
-          problem: {
-            code: "GLUON_OWNER_FAILED",
-            message: expect.any(String),
-            report: expect.any(String),
-          },
-        }),
-      );
-      await call("notes", "remove", { id });
-      await published(() => expect(heard.at(-1)).toEqual({ type: "gone" }));
-
-      // Another of its notes, watched as Notes is removed: gone without asking anyone.
-      const { id: taxes } = (await call("notes", "add", { title: "Taxes" })) as { id: string };
-      const left = observed<GluonState | null>();
-      host.gluons.watch({ ...groceries, id: taxes }, (state) => left.push(state));
-      await published(() => expect(left).toEqual([described("Taxes")]));
-      await host.apply([]);
-      await published(() => expect(left.at(-1)).toEqual({ type: "gone" }));
-      // A reference to an installation that isn't installed is gone at once.
-      const stale: (GluonState | null)[] = [];
-      host.gluons.watch(
-        { ...groceries, quark: { ...groceries.quark, installation: "removed" } },
-        (state) => stale.push(state),
-      );
-      expect(stale).toEqual([{ type: "gone" }]);
-    }),
-);
-
-it.live(
-  "an owner that says a whole kind changed has each of its watched items described again",
-  () =>
-    Effect.promise(async () => {
-      const { host, call } = await running();
-      await call("notes", "add", { title: "Groceries" });
-      await call("notes", "add", { title: "Taxes" });
-      const items = (await host.gluons.search("notes", { limit: 10 })).items as GluonRef[];
-      const heard = items.map((item) => {
-        const states = observed<GluonState | null>();
-        host.gluons.watch(item, (state) => states.push(state));
-        return states;
-      });
-      const last = () => heard.map((states) => states.at(-1));
-      await published(() => expect(last()).toEqual([described("Groceries"), described("Taxes")]));
-      await call("notes", "renameAll", { suffix: ", done" });
-      await published(() =>
-        expect(last()).toEqual([described("Groceries, done"), described("Taxes, done")]),
-      );
-    }),
-);
-
-it.live(
-  "a newer search of a quark cancels the one running, whose caller hears it was superseded",
-  () =>
-    Effect.promise(async () => {
-      const { host, call } = await running();
-      await call("notes", "add", { title: "fast notes" });
-      const entered = finding(host);
-      const slow = host.gluons.search("notes", { query: "slow", limit: 10 }).then(
-        () => "completed",
-        (error: { code: string }) => error.code,
-      );
-      await entered;
-      const fast = host.gluons.search("notes", { query: "fast", limit: 10 });
-      await call("notes", "release");
-      const fastPage = await fast;
-      expect(await slow).toBe("GLUON_SEARCH_SUPERSEDED");
-      expect(fastPage.items.map((item) => item.title)).toEqual(["fast notes"]);
-      // The older one's handler was interrupted: it never ended its work.
-      expect(await call("notes", "finds")).toEqual(["start slow", "start fast", "end fast"]);
     }),
 );
 

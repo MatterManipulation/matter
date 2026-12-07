@@ -2,6 +2,7 @@ import { readdir, stat } from "node:fs/promises";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
@@ -15,6 +16,7 @@ import {
 import { makeQuickAnswers } from "../src/agent/quick-answers.ts";
 import { makeWorld, type Native, nativesOf } from "../src/quark-host/quark-natives.ts";
 import { Generate } from "../src/sdk/backend/services.ts";
+import { GenerateLimited, GenerateUnavailable } from "../src/sdk/failures.ts";
 import type { Preferences } from "../src/sdk/preferences-schema.ts";
 import { fakeEngine } from "./fake-engine.ts";
 
@@ -423,4 +425,64 @@ it.effect("the deadline includes starting a cold engine", () =>
     yield* TestClock.adjust("90 seconds");
     expect((yield* Fiber.join(fiber)).code).toBe("GENERATE_TIMED_OUT");
   }),
+);
+
+it.effect(
+  "Generate.run maps declared failures to their classes, undeclared codes to unavailable, and uncoded failures to defects",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeWorld({ grants: {}, seen: false, connections: {} });
+      const refused = (failure: Record<string, unknown>) =>
+        Generate.run({ prompt: "Name it", output: Schema.String, purpose: "Title" }).pipe(
+          Effect.provide(
+            nativesOf({ Generate: () => Effect.fail(failure) } as unknown as Native, world),
+          ),
+          Effect.exit,
+        );
+      const limited = yield* Effect.flip(
+        yield* refused({
+          code: "GENERATE_LIMITED",
+          message: "The quick answer reached the account's usage limit.",
+          detail: { resetsAt: 42 },
+        }),
+      );
+      expect(limited).toBeInstanceOf(GenerateLimited);
+      expect(limited).toMatchObject({ resetsAt: 42 });
+
+      const unknown = yield* Effect.flip(
+        yield* refused({ code: "AGENT_NOT_RUNNING", message: "Matter's agent isn't running" }),
+      );
+      expect(unknown).toBeInstanceOf(GenerateUnavailable);
+      expect(unknown).toMatchObject({ reason: "failed" });
+
+      expect(Exit.hasDies(yield* refused({ message: "entries is undefined" }))).toBe(true);
+    }),
+);
+
+it.effect(
+  "a Generate.run request past its bounds is refused before it is sent: prompt and purpose by code points, schema by UTF-8 bytes",
+  () =>
+    Effect.gen(function* () {
+      const sent: unknown[] = [];
+      const native = {
+        Generate: (request: unknown) =>
+          Effect.sync(() => {
+            sent.push(request);
+            return { value: "Title" };
+          }),
+      } as unknown as Native;
+      const world = yield* makeWorld({ grants: {}, seen: false, connections: {} });
+      const run = (request: Parameters<typeof Generate.run>[0]) =>
+        Generate.run(request).pipe(Effect.provide(nativesOf(native, world)));
+      const fits = { prompt: "😀".repeat(32_000), output: Schema.String, purpose: "é".repeat(200) };
+      expect(yield* run(fits)).toBe("Title");
+      expect(sent).toHaveLength(1);
+      for (const large of [
+        { ...fits, prompt: "a".repeat(32_001) },
+        { ...fits, purpose: "a".repeat(201) },
+        { ...fits, output: Schema.String.annotate({ description: "😀".repeat(4096) }) },
+      ])
+        expect((yield* Effect.flip(run(large))).code).toBe("GENERATE_TOO_LARGE");
+      expect(sent).toHaveLength(1);
+    }),
 );

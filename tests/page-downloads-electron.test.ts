@@ -28,7 +28,7 @@ beforeAll(async () => {
 });
 
 /** One run of Matter's page saving a copy, as `scenario` sets its session. */
-async function saving(scenario: "bare" | "saved" | "frame", home: string) {
+async function saving(scenario: "saved" | "frame", home: string) {
   const child = spawn(electron, [main, ...sandbox, `--user-data-dir=${join(home, "electron")}`], {
     env: { ...process.env, HOME_DIR: home, SCENARIO: scenario },
     stdio: ["ignore", "pipe", "pipe"],
@@ -56,11 +56,6 @@ async function saving(scenario: "bare" | "saved" | "frame", home: string) {
 }
 
 describe.skipIf(!drawable)("a copy Matter's page saves, in Electron", () => {
-  test("left to Electron, a copy from Matter's page starts and is never placed anywhere", async () => {
-    const run = await saving("bare", await tempFolder("page-downloads-bare"));
-    expect(run.savePath).toBe("");
-  });
-
   test("Matter's page saves its copy into Downloads under a name no file there has, and says where it went", async () => {
     const home = await tempFolder("page-downloads-saved");
     const downloads = join(home, "Downloads");

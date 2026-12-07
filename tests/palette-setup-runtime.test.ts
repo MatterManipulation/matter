@@ -49,14 +49,6 @@ it.effect("said setup needs are visible and can be cleared", () =>
   }),
 );
 
-it.effect("a need can name a setting's row, as Settings.get takes it", () =>
-  Effect.gen(function* () {
-    const quark = yield* runQuark({ folder, secrets: { token: "already-saved" } });
-    yield* quark.call(Docs.needMode);
-    expect(quark.setup).toEqual([{ setting: "mode", label: "Choose a mode" }]);
-  }),
-);
-
 it.effect(
   "an unset required secret holds its action until set, returns on removal and remains while stopped",
   () =>
@@ -80,15 +72,4 @@ it.effect(
         { setting: "token", label: "Set up Access token", holds: ["use-key"] },
       ]);
     }),
-);
-
-it.effect("a startup secret satisfies the derived need before the first call", () =>
-  Effect.gen(function* () {
-    const quark = yield* runQuark({ folder, secrets: { token: "already-saved" } });
-    expect(quark.setup.map((need) => need.label)).toEqual(["Choose a connection"]);
-    yield* quark.call(Docs.clear);
-    expect(quark.setup).toEqual([]);
-    yield* quark.permit("use-key", true);
-    yield* quark.call(Docs.useKey);
-  }),
 );

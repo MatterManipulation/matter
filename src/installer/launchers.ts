@@ -78,7 +78,7 @@ export const writeHomeLaunchers = Effect.fn("writeHomeLaunchers")(function* (
 });
 
 /** The shell and Windows batch scripts for a launcher. */
-export function launcherScripts({
+function launcherScripts({
   node,
   entry,
   args,

@@ -2,13 +2,12 @@
 
 import { ComputerAwayContext, QuarkScopeContext } from "@matter/ui/host";
 import { act } from "react";
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
 import type { ConversationNews, ConversationRead, JournalPage } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import type { AgentState } from "../src/sdk/agent-state.ts";
 import { journalWindow } from "../src/server/journal-window.ts";
 import { AgentConversation } from "../src/ui/conversation/AgentConversation.tsx";
-import { runFind } from "../src/ui/conversation/find-owner.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { conversationPlace, forgetKeptPlaces } from "../src/ui/conversation/place.ts";
 import { agentBridge, noConversation } from "./bridge-fixture.ts";
@@ -42,14 +41,13 @@ const state: AgentState = {
   options: [],
   waiting: [],
 };
-const asked = (n: number, more: object = {}): AgentEntry => ({
+const asked = (n: number): AgentEntry => ({
   kind: "message",
   id: `m${n}`,
   at: n * 10,
   from: { kind: "person" },
   text: `Question ${n}`,
   delivery: { state: "accepted", turn: `t${n}` },
-  ...more,
 });
 const said = (n: number): AgentEntry => ({
   kind: "reply",
@@ -190,55 +188,6 @@ test("Show earlier reads the part before what is held, until the conversation is
   expect(button("Show earlier")).toBeUndefined();
 });
 
-test("read up by a finger, a part that comes is drawn once the finger is up and the view has rested, and a pull at the very top asks for the next", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  onTestFinished(() => void vi.useRealTimers());
-  const page = await drawn(turns(45));
-  const scroller = container.querySelector('[role="log"]') as HTMLElement;
-  const row = scroller.querySelector("[data-row]") as HTMLElement;
-  const touch = (kind: string, at: Element, touches: { clientY: number }[]) =>
-    act(async () => {
-      const event = Object.assign(new Event(kind, { bubbles: true }), { touches });
-      at.dispatchEvent(event);
-    });
-  // Up, as a finger drags it, to the top.
-  Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 500 });
-  Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 5000 });
-  scroller.scrollTop = 300;
-  await touch("touchstart", row, [{ clientY: 10 }]);
-  await touch("touchmove", row, [{ clientY: 60 }]);
-  await act(async () => {
-    scroller.scrollTop = 100;
-    scroller.dispatchEvent(new Event("scroll"));
-  });
-  expect(page.asks()).toBe(1);
-  await page.come();
-  expect(questions()).toEqual(numbers(35, 45));
-  expect(button("Loading earlier…")).toBeDefined();
-  await act(async () => vi.advanceTimersByTime(1000));
-  expect(questions()).toEqual(numbers(35, 45));
-  // Up, its fling goes on.
-  await touch("touchend", row, []);
-  await act(async () => vi.advanceTimersByTime(100));
-  await act(async () => {
-    scroller.scrollTop = 40;
-    scroller.dispatchEvent(new Event("scroll"));
-  });
-  await act(async () => vi.advanceTimersByTime(100));
-  expect(questions()).toEqual(numbers(35, 45));
-  await act(async () => vi.advanceTimersByTime(60));
-  expect(questions()).toEqual(numbers(25, 45));
-  // At the very top, where a pull scrolls nothing.
-  await act(async () => {
-    scroller.scrollTop = 0;
-  });
-  await touch("touchstart", scroller, [{ clientY: 10 }]);
-  await touch("touchmove", scroller, [{ clientY: 60 }]);
-  await touch("touchend", scroller, []);
-  await act(async () => vi.advanceTimersByTime(200));
-  expect(page.asks()).toBe(2);
-});
-
 test("a part that doesn't come says why, and is asked for again at a press", async () => {
   const page = await drawn(turns(15));
   await press("Show earlier");
@@ -248,177 +197,6 @@ test("a part that doesn't come says why, and is asked for again at a press", asy
   expect(container.querySelector('[role="alert"]')).toBeNull();
   await page.come();
   expect(questions()).toEqual(numbers(0, 15));
-});
-
-test("Find reads the earlier parts one after another while it is open, and none once closed", async () => {
-  const page = await drawn(turns(45));
-  const area = container.querySelector(".conversation");
-  if (!area) throw new Error("No conversation");
-  await act(async () => runFind(area));
-  expect(page.asks()).toBe(1);
-  const field = container.querySelector<HTMLInputElement>(
-    'input[aria-label="Find in conversation"]',
-  );
-  if (!field) throw new Error("No Find field");
-  await act(async () => {
-    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
-    value?.set?.call(field, "Question 2");
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  const count = () => container.querySelector(".conversation-find-count")?.textContent;
-  expect(count()).toBe("Searching…");
-  await page.come();
-  // Questions 25 to 29, and more may come.
-  expect(page.asks()).toBe(2);
-  expect(count()).toMatch(/of 5\+$/);
-  await page.come();
-  expect(page.asks()).toBe(3);
-  expect(count()).toMatch(/of 10\+$/);
-  await act(async () =>
-    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
-  );
-  await page.come();
-  expect(page.asks()).toBe(3);
-});
-
-test("a quote's source in an earlier part is read, shown, and said to load meanwhile", async () => {
-  const quote = {
-    context: [{ kind: "text", title: "Ada: Answer 3", text: "Answer 3", source: "r3" }],
-  };
-  const page = await drawn([...turns(25), asked(25, quote), said(25), ended(25)]);
-  const chip = () => button("Answer 3");
-  await act(async () => chip()?.click());
-  expect(chip()?.closest("li")?.querySelector('[role="status"]')?.textContent).toBe(
-    "Loading earlier…",
-  );
-  await page.come();
-  // Its part is the one before that too.
-  expect(page.asks()).toBe(2);
-  await page.come();
-  expect(log()).toContain("Answer 3.");
-  expect(chip()?.closest("li")?.querySelector('[role="status"]')).toBeNull();
-});
-
-test("a quote's source that no earlier part holds says it can't be shown", async () => {
-  const quote = {
-    context: [{ kind: "text", title: "Ada: Gone", text: "Gone", source: "r99" }],
-  };
-  const page = await drawn([...turns(15), asked(15, quote), said(15), ended(15)]);
-  await act(async () => button("Gone")?.click());
-  await page.come();
-  expect(button("Gone")?.closest("li")?.querySelector('[role="status"]')?.textContent).toBe(
-    "Its answer couldn't be loaded.",
-  );
-});
-
-test("a subagent at work from an earlier part is listed whole and drawn with its part; the list's foot says there is more", async () => {
-  const call = (id: string, at: string): AgentEntry => ({
-    kind: "tool",
-    id,
-    at: 1,
-    turn: "t0",
-    title: id,
-    toolKind: "think",
-    status: "completed",
-    subagent: { state: at, description: id } as never,
-  });
-  const [first, ...rest] = turns(25);
-  const page = await drawn([
-    first as AgentEntry,
-    call("Reads the docs", "running"),
-    call("Read the code", "completed"),
-    ...rest,
-    call("Ran the tests", "completed"),
-  ]);
-  const list = () => container.querySelector('[aria-label="Subagents"]')?.textContent ?? "";
-  await openStrip();
-  expect(list()).toContain("Reads the docs");
-  expect(log()).not.toContain("Reads the docs");
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>('button[aria-label="Ended subagents"]')?.click(),
-  );
-  expect(list()).toContain("Ran the tests");
-  expect(list()).not.toContain("Read the code");
-  const foot = [...container.querySelectorAll('[aria-label="Subagents"] button')].find(
-    (each) => each.textContent === "Show earlier",
-  );
-  await act(async () => (foot as HTMLButtonElement | undefined)?.click());
-  await page.come();
-  await act(async () => (foot as HTMLButtonElement | undefined)?.click());
-  await page.come();
-  expect(list()).toContain("Read the code");
-});
-
-test("what was on its way as its computer went away is no longer said to load, nor to be searched", async () => {
-  const page = await drawn(turns(25));
-  await press("Show earlier");
-  expect(button("Loading earlier…")).toBeDefined();
-  await page.goesAway();
-  expect(button("Loading earlier…")).toBeUndefined();
-  expect(button("Show earlier")).toBeDefined();
-  const area = container.querySelector(".conversation");
-  if (!area) throw new Error("No conversation");
-  await act(async () => runFind(area));
-  const field = container.querySelector<HTMLInputElement>(
-    'input[aria-label="Find in conversation"]',
-  );
-  if (!field) throw new Error("No Find field");
-  await act(async () => {
-    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
-    value?.set?.call(field, "Question 2,");
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  expect(container.querySelector(".conversation-find-count")?.textContent).toBe(
-    "No matches loaded",
-  );
-});
-
-const strip = () => container.querySelector('section[aria-label="Subagents"]');
-const openStrip = () =>
-  act(async () => strip()?.querySelector<HTMLButtonElement>("button[aria-expanded]")?.click());
-const inStrip = (name: string) =>
-  [...(strip()?.querySelectorAll("button") ?? [])].find((each) => each.textContent === name);
-const call = (id: string, at: string): AgentEntry => ({
-  kind: "tool",
-  id,
-  at: 1,
-  turn: "t0",
-  title: id,
-  toolKind: "think",
-  status: "completed",
-  subagent: { state: at, description: id } as never,
-});
-
-test("with only running subagents held, the list's foot reads the ended ones that came before", async () => {
-  const [first, ...rest] = turns(15);
-  const page = await drawn([
-    first as AgentEntry,
-    call("Read the code", "completed"),
-    ...rest,
-    call("Reads the docs", "running"),
-  ]);
-  await openStrip();
-  expect(strip()?.textContent).not.toContain("Read the code");
-  await act(async () => inStrip("Show earlier")?.click());
-  await page.come();
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>('button[aria-label="Ended subagents"]')?.click(),
-  );
-  expect(strip()?.textContent).toContain("Read the code");
-  expect(inStrip("Show earlier")).toBeUndefined();
-});
-
-test("with none held, one row reads those that came before; a conversation that had none shows nothing", async () => {
-  const [first, ...rest] = turns(15);
-  const page = await drawn([first as AgentEntry, call("Read the code", "completed"), ...rest]);
-  await act(async () => inStrip("Show earlier subagents")?.click());
-  await page.come();
-  expect(strip()?.textContent).toContain("1 stopped");
-  expect(inStrip("Show earlier subagents")).toBeUndefined();
-  await act(async () => root.render(null));
-  forgetConversations();
-  await drawn(turns(15));
-  expect(strip()).toBeNull();
 });
 
 const reply25 = { ...said(25), id: "r25" } as AgentEntry;

@@ -12,14 +12,14 @@ export const WAIT_HELD_MS = 400;
 /** Where one wait's line is: not waiting, waiting but not shown yet, or
  * shown with its words. Each step to another place is a new object, which
  * its timer is for. */
-export type ShownWait<A> =
+type ShownWait<A> =
   | { readonly phase: "idle" }
   | { readonly phase: "pending" }
   | { readonly phase: "shown"; readonly value: A };
 
 /** How long the line stays where it is before `passed` may move it on:
  * waiting, its delay; shown, its minimum; idle, for ever. */
-export const shownWaitFor = <A>(state: ShownWait<A>, after: number): number | null =>
+const shownWaitFor = <A>(state: ShownWait<A>, after: number): number | null =>
   state.phase === "pending" ? after : state.phase === "shown" ? WAIT_HELD_MS : null;
 
 /**
@@ -29,7 +29,7 @@ export const shownWaitFor = <A>(state: ShownWait<A>, after: number): number | nu
  * step it every time. A delay of 0 shows at once, also a wait already in its
  * delay: a line that goes on from one already on screen, or a press.
  */
-export function stepShownWait<A>(
+function stepShownWait<A>(
   state: ShownWait<A>,
   value: A | null,
   passed: boolean,
@@ -50,7 +50,7 @@ export function stepShownWait<A>(
 }
 
 /** What the line shows: its words, or null while it shows nothing. */
-export const shownOf = <A>(state: ShownWait<A>): A | null =>
+const shownOf = <A>(state: ShownWait<A>): A | null =>
   state.phase === "shown" ? state.value : null;
 
 /**

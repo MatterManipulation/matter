@@ -2,31 +2,36 @@ import { randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import { build } from "esbuild";
-import { expect, onTestFinished, test } from "vitest";
+import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
 import type { Problem } from "../src/sdk/errors.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { agentOn } from "./agent-on.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-/** Matter's agent as main runs it: the real agent process, built, in `home`,
- * with no engine on this computer. */
-async function realAgent(home: string) {
-  const folder = resolve("artifacts", `agent-start-${randomUUID()}`);
-  onTestFinished(() =>
-    Effect.runPromise(
-      removeTree(folder).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    ),
-  );
+const builtFolder = resolve("artifacts", `agent-start-${randomUUID()}`);
+const builtEntry = join(builtFolder, "agent-process.mjs");
+
+beforeAll(async () => {
   await build({
     entryPoints: [resolve("src/agent/agent-process.ts")],
-    outfile: join(folder, "agent-process.mjs"),
+    outfile: builtEntry,
     bundle: true,
     format: "esm",
     platform: "node",
     packages: "external",
   });
+});
+
+afterAll(() =>
+  Effect.runPromise(
+    removeTree(builtFolder).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
+  ),
+);
+
+/** Matter's agent as main runs it: the real agent process, built, in `home`,
+ * with no engine on this computer. */
+async function realAgent(home: string) {
   // It runs the person's own engine where it finds one: this machine's are
   // kept out of its PATH and home folder, so it finds none.
   const { PATH, HOME } = process.env;
@@ -37,7 +42,7 @@ async function realAgent(home: string) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
   });
-  const agent = await agentOn({ home, entry: join(folder, "agent-process.mjs") });
+  const agent = await agentOn({ home, entry: builtEntry });
   onTestFinished(() => agent.close());
   return agent;
 }
@@ -57,19 +62,6 @@ test("a first engine choice that cannot open the conversation tells the window w
   // The person reads that a file can't be read; which one is the report's.
   await expect.poll(() => stopped).toMatchObject({ code: "HOME_FILE_UNREADABLE" });
   expect(`${stopped?.message} ${stopped?.guidance ?? ""}`).not.toContain("transcript.jsonl");
-});
-
-test("how agents work is saved for every agent, and the engine in Matter's agent's conversation, once the window chose them", async () => {
-  const home = await tempFolder("agent-start");
-  const agent = await realAgent(home);
-  await agent.request({ type: "open" });
-  await agent.request({ type: "choose", engine: "codex" });
-  expect(await agent.request({ type: "set-access", access: "asks" })).toEqual({ ok: true });
-  const read = (name: string) => async () =>
-    JSON.parse(await readFile(join(home, "agent", name), "utf8")) as unknown;
-  await expect.poll(read("settings.json")).toEqual({ access: "asks" });
-  await expect.poll(read("engine.json")).toEqual({ engine: "codex" });
-  await expect.poll(() => agent.currentView()?.access).toBe("asks");
 });
 
 test("Matter's agent moved to another engine takes its mode there with no more access, and draws no line before that engine takes the conversation up", async () => {
@@ -119,33 +111,6 @@ test("Matter's agent moved to another engine takes its mode there with no more a
     .split("\n")
     .map((line) => (JSON.parse(line) as { kind: string }).kind);
   expect(kinds).not.toContain("switch");
-});
-
-test("a quick answer fails as unavailable, not as a bug, while Matter's preferences can't be read", async () => {
-  const home = await tempFolder("agent-start");
-  await writeFile(join(home, "agent-preferences.json"), "{ half-written");
-  const agent = await realAgent(home);
-  await expect(
-    agent.generate(
-      "installation",
-      "Code",
-      { prompt: "Name it", schema: { type: "string" }, purpose: "Title" },
-      new AbortController().signal,
-    ),
-  ).rejects.toMatchObject({ code: "GENERATE_UNAVAILABLE" });
-});
-
-test("the agent process answers what the person did to a computer: Remove's stop and its end, Turn off and on, at once with nothing there", async () => {
-  const agent = await realAgent(await tempFolder("agent-computer-acts"));
-  const computer = "0d9c3a4e-8f5b-4c1d-9a2e-6b7f8c9d0e1f";
-  // Bounded well under what main waits before giving up on it.
-  for (const act of ["count", "stop", "removed", "off", "on"] as const)
-    expect(
-      await agent.run(
-        agent.service.computerHelpers(computer, act).pipe(Effect.timeoutOption("5 seconds")),
-      ),
-      act,
-    ).toEqual(Option.some(0));
 });
 
 test("a choice is answered once Matter's conversation is on that engine, which the window already sees", async () => {

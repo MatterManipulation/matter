@@ -34,10 +34,7 @@ let socketUrl = "";
 export let otherSite = "";
 let main = "";
 let pageBundle = "";
-let slotsBundle = "";
 let placementBundle = "";
-/** WebSockets pages opened to the server, each kept open. */
-export let sockets = 0;
 const upgraded = new Set<import("node:stream").Duplex>();
 
 beforeAll(async () => {
@@ -56,7 +53,6 @@ beforeAll(async () => {
   });
   // The guest must exchange fresh bytes after each move, not just report OPEN.
   server.on("upgrade", (request, socket) => {
-    sockets++;
     const accept = createHash("sha1")
       .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
       .digest("base64");
@@ -124,17 +120,6 @@ beforeAll(async () => {
     define: { "process.env.NODE_ENV": '"production"' },
     logLevel: "silent",
   });
-  slotsBundle = join(bundles, "web-surface-slots.js");
-  await build({
-    entryPoints: [resolve("tests/fixtures/web-surface/slots.tsx")],
-    outfile: slotsBundle,
-    bundle: true,
-    platform: "browser",
-    format: "iife",
-    jsx: "automatic",
-    define: { "process.env.NODE_ENV": '"production"' },
-    logLevel: "silent",
-  });
   placementBundle = join(bundles, "web-surface-placement.js");
   await build({
     entryPoints: [resolve("tests/fixtures/web-surface/placement-slots.tsx")],
@@ -156,7 +141,7 @@ afterAll(async () => {
 /** One run of Matter's web surfaces in Electron, as `scenario` asks of them. */
 export async function surface(
   scenario: string,
-  embedder: "plain" | "component" | "slots" | "engine" = "plain",
+  embedder: "plain" | "component" | "engine" = "plain",
   // biome-ignore lint/suspicious/noExplicitAny: each scenario answers its own shape.
 ): Promise<Record<string, any>> {
   const home = await tempFolder("web-surface-home");
@@ -168,15 +153,12 @@ export async function surface(
       OTHER_SITE: otherSite,
       SCENARIO: scenario,
       EMBEDDER: embedder,
-      PAGE_BUNDLE:
-        embedder === "engine" ? placementBundle : embedder === "slots" ? slotsBundle : pageBundle,
+      PAGE_BUNDLE: embedder === "engine" ? placementBundle : pageBundle,
       SOCKET_URL: socketUrl,
       FONTS_DIR: resolve("src/renderer/assets/fonts"),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  if (scenario === "moves")
-    process.stdout.write(`moving-page Electron PID ${child.pid}; home ${home}\n`);
   const ended = new Promise<number | null>((done, reject) => {
     child.once("error", reject);
     child.once("close", done);

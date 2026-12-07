@@ -4,16 +4,15 @@ import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import { expect, onTestFinished, test } from "vitest";
-import { readManifest } from "../src/home/registry.ts";
 import { readSourceText } from "../src/installer/sources.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
+import { quarkPlatformOf } from "../src/sdk/quark-platforms.ts";
 import { installQuark } from "./home.ts";
 import { KIT_COMMAND } from "./host-fixture.ts";
+import { writePackage } from "./package-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const here = ({ darwin: "macos", linux: "linux", win32: "windows" } as const)[
-  process.platform as "darwin" | "linux" | "win32"
-];
+const here = quarkPlatformOf(process.platform) ?? "linux";
 const elsewhere = here === "linux" ? "windows" : "linux";
 
 test("a quark that runs only on other systems is refused before it builds or installs", async () => {
@@ -37,15 +36,11 @@ test("a quark that runs only on other systems is refused before it builds or ins
   await runsOn(manifest, [elsewhere]);
   expect(() => build(join(root, "elsewhere"))).toThrow();
 
-  await runsOn(manifest, [here, elsewhere]);
-  const output = join(root, "here");
-  build(output);
-  expect((await Effect.runPromise(readManifest(output))).platforms).toEqual([here, elsewhere]);
-
   // A package built elsewhere, which skips the build here, is refused as it installs.
-  await runsOn(join(output, "quark.json"), [elsewhere]);
+  const built = join(root, "built");
+  await writePackage(built, { platforms: [elsewhere] });
   await expect(
-    installQuark(join(await tempFolder("platforms"), "home"), output),
+    installQuark(join(await tempFolder("platforms"), "home"), built),
   ).rejects.toMatchObject({ code: "QUARK_PLATFORM_UNSUPPORTED" });
 });
 

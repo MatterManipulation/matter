@@ -181,7 +181,7 @@ class QuarkStoppedUnderCall extends matterFailure<QuarkStoppedUnderCall>()("QUAR
   agentGuidance: ({ title, reason, quark }) =>
     `Check what it changed before calling again; ${MATTER_TOOLS.log}({quark:"${quark}"}) has what happened.\n${title} stopped before it answered; its effect is uncertain: ${reason}`,
 }) {}
-export const notRunning = (quark: InstalledQuark, reason: string) =>
+const notRunning = (quark: InstalledQuark, reason: string) =>
   new QuarkStoppedUnderCall({
     quark: quark.manifest.id,
     mayHaveRun: true,

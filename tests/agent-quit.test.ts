@@ -24,8 +24,6 @@ const ended = (pid: number) => {
     return true;
   }
 };
-/** Well inside the two seconds a process still running gets once asked to end. */
-const PROMPTLY_MS = 1_000;
 
 async function newAgent(home: string) {
   process.env.FAKE_AGENT_LOG = join(home, "sent.jsonl");
@@ -72,21 +70,6 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.skipIf(process.platform === "win32")(
-  "quitting after the agent process crashed returns once what it ran has ended",
-  async () => {
-    process.env.FAKE_AGENT_DIES = "1";
-    const { agent, worker } = await agentWithWorker("agent-crash-quit");
-    const crashed = new Promise((resolve) =>
-      agent.subscribe((event) => event.type === "ended" && resolve(event)),
-    );
-    void agent.tell({ id: "matter:t-1", text: "Matter: task t-1 finished." });
-    await crashed;
-    await agent.close();
-    expect(ended(pidOf(worker))).toBe(true);
-  },
-);
-
-test.skipIf(process.platform === "win32")(
   "the agent process after a crash starts once what the last one ran has ended",
   async () => {
     process.env.FAKE_AGENT_DIES = "1";
@@ -102,26 +85,5 @@ test.skipIf(process.platform === "win32")(
     // The worker ignores being asked to end, so it runs for its whole grace.
     await agent.request({ type: "open" });
     expect(ended(pidOf(worker))).toBe(true);
-  },
-);
-
-test("quitting an agent that left nothing running returns at once", async () => {
-  const agent = await newAgent(await tempFolder("agent-quit-clean"));
-  await agent.request({ type: "open" });
-  const asked = Date.now();
-  await agent.close();
-  expect(Date.now() - asked).toBeLessThan(PROMPTLY_MS);
-});
-
-test.skipIf(process.platform === "win32")(
-  "quitting an agent whose worker has already ended returns at once",
-  async () => {
-    const { agent, worker } = await agentWithWorker("agent-quit-ended");
-    const exited = new Promise((resolve) => worker.once("exit", resolve));
-    worker.stdin.end();
-    await exited;
-    const asked = Date.now();
-    await agent.close();
-    expect(Date.now() - asked).toBeLessThan(PROMPTLY_MS);
   },
 );

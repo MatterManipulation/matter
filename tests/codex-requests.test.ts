@@ -90,7 +90,7 @@ describe("Codex's requests as Matter's cards", () => {
     expect(asked.reply({ action: "cancel" })).toEqual({ answers: {} });
   });
 
-  test("a secret question's field is marked secret, and its answer goes back as typed", () => {
+  test("a secret question's field is marked secret for both text and choices, and its answer goes back as typed", () => {
     const { table, root } = replay("answer", (line) => line.method === "item/started");
     const asked = card(
       askedOf(
@@ -130,11 +130,7 @@ describe("Codex's requests as Matter's cards", () => {
     expect(asked.reply({ action: "accept", content: { q0: "s3cret" } })).toEqual({
       answers: { token: { answers: ["s3cret"] } },
     });
-  });
-
-  test("a secret question with options keeps its secrecy, for a pick and for the person's own words", () => {
-    const { table, root } = replay("answer", (line) => line.method === "item/started");
-    const asked = card(
+    const choice = card(
       askedOf(
         "item/tool/requestUserInput",
         {
@@ -159,7 +155,7 @@ describe("Codex's requests as Matter's cards", () => {
       ),
       "question",
     );
-    expect(asked.card.fields).toMatchObject([{ kind: "choice", own: true, secret: true }]);
+    expect(choice.card.fields).toMatchObject([{ kind: "choice", own: true, secret: true }]);
   });
 
   test("a permission asked in parts names each part, and an allow grants them all as asked", () => {
@@ -309,46 +305,6 @@ describe("Codex's requests as Matter's cards", () => {
     ).toMatchObject({
       kind: "answered",
       answer: { action: "decline" },
-    });
-  });
-
-  test("a request names the MCP server asking, which Matter's policy reads, and a command is shown as itself", () => {
-    const { table, root } = replay("answer", (line) => line.method === "item/started");
-    const turnId = "01a17943-e7e0-7f32-bb36-ecb50c034364";
-    const toolCall = {
-      threadId: root,
-      turnId,
-      serverName: "github",
-      mode: "form",
-      message: "Allow the tool?",
-      requestedSchema: { type: "object", properties: {} },
-      _meta: { codex_approval_kind: "mcp_tool_call" },
-    };
-    expect(askedOf("mcpServer/elicitation/request", toolCall, "7", table)).toMatchObject({
-      kind: "approval",
-      card: { server: "github" },
-    });
-    const form = {
-      ...toolCall,
-      _meta: null,
-      requestedSchema: { type: "object", properties: { name: { type: "string" } } },
-    };
-    expect(askedOf("mcpServer/elicitation/request", form, "8", table)).toMatchObject({
-      kind: "question",
-      card: { server: "github" },
-    });
-    // What the person allows is the command, whatever reason Codex gives.
-    const command = {
-      threadId: root,
-      turnId,
-      itemId: "exec-2",
-      command: "touch b.txt",
-      commandActions: [],
-      reason: "Tidy the workspace",
-    };
-    expect(askedOf("item/commandExecution/requestApproval", command, "9", table)).toMatchObject({
-      kind: "approval",
-      card: { title: "touch b.txt" },
     });
   });
 

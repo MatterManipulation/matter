@@ -36,8 +36,6 @@ import {
   type SessionStart,
 } from "./engine.ts";
 
-export { modelOf } from "./claude-sdk.ts";
-
 export interface ClaudeDriverDeps {
   executable: string;
   /** The version of the program it runs, as that program said it. */

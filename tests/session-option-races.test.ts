@@ -7,13 +7,18 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
-import { TestClock } from "effect/testing";
 import { expect } from "vitest";
-import { CHOICE_MS } from "../src/agent/engine-session.ts";
+import type { EngineOption } from "../src/agent/drivers/engine.ts";
+import { engineOptions } from "../src/agent/engine-options.ts";
+import { ENGINES } from "../src/agent/engines.ts";
 import { changeSession } from "../src/home/agent-sessions.ts";
-import { atHome } from "./home.ts";
+import type { AdvertisedOptions } from "../src/home/engine-options.ts";
+import type { Entry } from "../src/home/transcript.ts";
+import { atHome, wholeFiles } from "./home.ts";
 import { sessionHarness, textOf } from "./session-harness.ts";
 import { gate } from "./session-port-helpers.ts";
+import { catalogue } from "./session-scenarios.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 const values = (...items: string[]) => items.map((value) => ({ value, name: value }));
 const model = { id: "model", name: "Model", current: "opus", values: values("opus", "sonnet") };
@@ -65,61 +70,6 @@ const optionsHarness = (options: Parameters<typeof sessionHarness>[1] = {}, also
         Ref.set(state, options).pipe(Effect.andThen(c.emit({ kind: "catalogue" }))),
     };
   });
-
-it.effect(
-  "a choice the engine never answers ends its connection, so the choice fails and nothing waits on it",
-  () =>
-    Effect.gen(function* () {
-      const asked = yield* Deferred.make<void>();
-      const h = yield* sessionHarness({
-        session: () =>
-          Effect.succeed({
-            setOption: () => Deferred.succeed(asked, undefined).pipe(Effect.andThen(Effect.never)),
-          }),
-      });
-      yield* h.session.open();
-      const c = yield* h.opened;
-      const setting = yield* Effect.forkScoped(
-        Effect.result(h.session.setOption("model", "sonnet")),
-      );
-      yield* Deferred.await(asked);
-      yield* TestClock.adjust(CHOICE_MS);
-      expect((yield* Fiber.join(setting))._tag).toBe("Failure");
-      expect(yield* Deferred.isDone(c.released)).toBe(true);
-      expect((yield* h.session.view).options[0]?.choice).toMatchObject({
-        state: "failed",
-        value: "sonnet",
-      });
-    }),
-);
-
-it.effect(
-  "a saved choice the engine stops offering as it changes its options waits for a new one",
-  () =>
-    Effect.gen(function* () {
-      const x = yield* optionsHarness({ saved: { choices: { effort: "high" } } });
-      yield* x.h.session.open();
-      const c = yield* x.h.opened;
-      yield* x.change(c, [model, { ...effort, current: "low", values: values("low", "medium") }]);
-      yield* x.h.whenView((v) => v.connection.state === "needsChoice");
-      expect(
-        (yield* x.h.session.view).options.find((o) => o.id === "effort")?.choice,
-      ).toMatchObject({
-        state: "failed",
-        value: "high",
-        problem: { code: "AGENT_OPTION_UNAVAILABLE" },
-      });
-      yield* x.change(c, [model, { ...effort, current: "low", values: values("default", "low") }]);
-      yield* x.h.whenSaved(
-        (f) =>
-          f.advertised?.options
-            .find((o) => o.id === "effort")
-            ?.values.some((v) => v.value === "default") === true,
-      );
-      yield* x.h.session.setOption("effort", "default");
-      expect(yield* Queue.take(x.applied)).toEqual(["effort", "default"]);
-    }),
-);
 
 it.effect(
   "an option the engine moves itself is saved where it is, so a reconnect doesn't bring the old value back",
@@ -353,27 +303,237 @@ it.effect(
     }),
 );
 
+for (const engine of ["claude", "codex"] as const)
+  it.effect(`${engine} sessions supply the catalogue on connect and option updates`, () =>
+    Effect.gen(function* () {
+      const observed = yield* Queue.unbounded<AdvertisedOptions>();
+      const home = yield* Effect.promise(() => tempFolder("session-catalogue"));
+      const service = yield* engineOptions(home, engine, "1", {
+        installed: () => true,
+        program: () => ({ by: "person", version: "1", path: "/usr/local/bin/agent" }),
+        needsSignIn: () => false,
+        signedOut: Effect.void,
+        ready: Effect.succeed(true),
+        prepare: () => Effect.void,
+        probe: () => Effect.die("A session supplies these options"),
+        changed: () => {},
+        log: () => {},
+      });
+      yield* service.load();
+      let current = { ...catalogue, mode: ENGINES[engine].modes.own };
+      const h = yield* sessionHarness(
+        { session: () => Effect.succeed({ catalogue: Effect.sync(() => current) }) },
+        {
+          deps: {
+            engine,
+            advertised: (value) =>
+              service
+                .observe(value)
+                .pipe(Effect.andThen(Queue.offer(observed, value)), Effect.asVoid),
+          },
+        },
+      );
+      yield* h.session.open();
+      const c = yield* h.opened;
+      yield* Queue.take(observed);
+      expect((yield* service.read("listing")).options[0]?.current).toBe("opus");
+      current = {
+        ...current,
+        options: [
+          {
+            id: "model",
+            name: "Model",
+            current: "sonnet",
+            values: [{ value: "sonnet", name: "Sonnet" }],
+          },
+        ],
+      };
+      yield* c.emit({ kind: "catalogue" });
+      yield* Queue.take(observed);
+      expect((yield* service.read("listing")).options[0]?.current).toBe("sonnet");
+      expect(yield* Queue.size(c.prompts)).toBe(0);
+    }).pipe(Effect.provide(wholeFiles)),
+  );
+
 it.effect(
-  "a saved choice refused on reconnect remains selected with a coded failure on that switch",
+  "a session its engine hasn't started offers that engine's catalogue, starts nothing for it, and a pick there is what its first turn runs on",
   () =>
     Effect.gen(function* () {
-      const first = yield* sessionHarness();
-      yield* first.session.open();
-      yield* first.session.rest();
-      yield* first.session.setOption("model", "sonnet");
-      const second = yield* sessionHarness(
-        { session: () => Effect.succeed({ setOption: () => Effect.void }) },
-        { saved: first.saved() },
+      const h = yield* sessionHarness(
+        {},
+        { deps: { catalogue: () => Effect.succeed({ options: catalogue.options }) } },
       );
-      yield* second.session.open();
+      const resting = yield* h.whenView((view) => view.options.length > 0);
+      expect(resting.options.map((option) => option.id)).toEqual(["model"]);
+      expect(resting.connection.state).toBe("stopped");
+      yield* h.session.setOption("model", "sonnet");
+      expect(h.saved().choices).toEqual({ model: "sonnet" });
+      yield* h.session.send({ text: "go" });
+      yield* h.opened;
+      const ready = yield* h.whenView(
+        (view) =>
+          view.connection.state === "ready" &&
+          view.options.find((option) => option.id === "model")?.current === "sonnet",
+      );
+      expect(ready.options.find((option) => option.id === "model")?.choice).toBeUndefined();
+    }),
+);
+
+it.effect(
+  "before its first turn, a choice nobody picked shows the engine's own, not the last session's",
+  () =>
+    Effect.gen(function* () {
+      const lastRan = {
+        id: "model",
+        name: "Model",
+        current: "opus",
+        values: [
+          { value: "default", name: "Default" },
+          { value: "opus", name: "Opus" },
+        ],
+      };
+      const h = yield* sessionHarness(
+        {},
+        { deps: { catalogue: () => Effect.succeed({ options: [lastRan] }) } },
+      );
+      const resting = yield* h.whenView((view) => view.options.length > 0);
+      expect(resting.options[0]?.current).toBe("default");
+    }),
+);
+
+/** Claude's way: each model offers its own efforts, and Haiku none. */
+const EFFORTS: Record<string, readonly string[]> = {
+  opus: ["default", "low", "high", "max"],
+  sonnet: ["default", "low", "high"],
+  haiku: [],
+};
+const named = (value: string) => ({ value, name: value[0]?.toUpperCase() + value.slice(1) });
+const optionsFor = (modelId: string, effortId: string): EngineOption[] => [
+  { id: "model", name: "Model", current: modelId, values: Object.keys(EFFORTS).map(named) },
+  ...((EFFORTS[modelId] ?? []).length
+    ? [
+        {
+          id: "effort",
+          name: "Effort",
+          current: effortId,
+          values: (EFFORTS[modelId] ?? []).map(named),
+        },
+      ]
+    : []),
+];
+const modelHarness = (options: Parameters<typeof sessionHarness>[1] = {}) =>
+  Effect.gen(function* () {
+    const applied = yield* Queue.unbounded<readonly [string, string]>();
+    const h = yield* sessionHarness(
+      {
+        session: () =>
+          Effect.gen(function* () {
+            const state = yield* Ref.make({ model: "opus", effort: "default" });
+            return {
+              catalogue: Ref.get(state).pipe(
+                Effect.map(({ model: modelId, effort: effortId }) => ({
+                  mode: "bypassPermissions",
+                  modes: [{ id: "bypassPermissions", name: "Full access" }],
+                  options: optionsFor(modelId, effortId),
+                  commands: [],
+                  images: true,
+                })),
+              ),
+              setOption: ({ id, value }) =>
+                Queue.offer(applied, [id, value]).pipe(
+                  Effect.andThen(Ref.update(state, (now) => ({ ...now, [id]: value }))),
+                ),
+            };
+          }),
+      },
+      options,
+    );
+    return { h, applied };
+  });
+const isNote = (entry: Entry) => entry.kind === "note" && entry.tone === "info";
+const noteText = (entry: Entry) => (entry.kind === "note" ? entry.text : "");
+
+it.effect(
+  "a started conversation's model change takes a choice the new model doesn't offer back to its default, and says so",
+  () =>
+    Effect.gen(function* () {
+      const { h } = yield* modelHarness();
+      yield* h.session.open();
+      yield* h.session.setOption("effort", "low");
+      yield* h.session.setOption("model", "haiku");
+      expect(h.saved().choices).toEqual({ model: "haiku" });
+      expect((yield* h.session.view).connection.state).toBe("ready");
+      expect(noteText(yield* h.whenEntry(isNote))).toBe(
+        "Effort is back to its default: Haiku doesn't offer Low.",
+      );
+      const again = yield* modelHarness({ saved: h.saved() });
+      yield* again.h.session.open();
+      expect((yield* again.h.session.view).connection.state).toBe("ready");
+    }),
+);
+
+it.effect(
+  "a model that offers the option but not the value takes it to the engine's own value at once",
+  () =>
+    Effect.gen(function* () {
+      const { h, applied } = yield* modelHarness();
+      yield* h.session.open();
+      yield* h.session.setOption("effort", "max");
+      yield* h.session.setOption("model", "sonnet");
+      expect((yield* h.session.view).connection.state).toBe("ready");
+      expect(h.saved().choices).toEqual({ model: "sonnet" });
       expect(
-        (yield* second.session.view).options.find((o) => o.id === "model")?.choice,
-      ).toMatchObject({
-        state: "failed",
-        value: "sonnet",
-        problem: { code: "AGENT_OPTION_REFUSED" },
+        (yield* h.session.view).options.find((option) => option.id === "effort")?.current,
+      ).toBe("default");
+      expect(yield* Queue.takeAll(applied)).toEqual([
+        ["effort", "max"],
+        ["model", "sonnet"],
+        ["effort", "default"],
+      ]);
+    }),
+);
+
+it.effect("a choice the new model offers stays as the person picked it", () =>
+  Effect.gen(function* () {
+    const { h } = yield* modelHarness();
+    yield* h.session.open();
+    yield* h.session.setOption("effort", "low");
+    yield* h.session.setOption("model", "sonnet");
+    expect(h.saved().choices).toEqual({ effort: "low", model: "sonnet" });
+  }),
+);
+
+it.effect(
+  "before its first turn, an effort then a model it doesn't offer: the turn runs on the model, the effort back to its default",
+  () =>
+    Effect.gen(function* () {
+      const { h } = yield* modelHarness({
+        deps: { catalogue: () => Effect.succeed({ options: optionsFor("opus", "default") }) },
       });
-      expect(second.saved().choices).toEqual({ model: "sonnet" });
-      expect((yield* second.session.view).connection.state).toBe("needsChoice");
+      yield* h.whenView((view) => view.options.length > 0);
+      yield* h.session.setOption("effort", "low");
+      yield* h.session.setOption("model", "haiku");
+      yield* h.session.send({ text: "go" });
+      const c = yield* h.opened;
+      expect(textOf(yield* Queue.take(c.prompts))).toBe("go");
+      expect((yield* h.session.view).connection.state).toBe("ready");
+      expect(h.saved().choices).toEqual({ model: "haiku" });
+      expect(noteText(yield* h.whenEntry(isNote))).toBe(
+        "Effort is back to its default: Haiku doesn't offer Low.",
+      );
+    }),
+);
+
+it.effect(
+  "a saved choice the engine stopped offering, with no model change, still waits for a pick",
+  () =>
+    Effect.gen(function* () {
+      const { h } = yield* modelHarness({ saved: { choices: { effort: "xhigh" } } });
+      yield* h.session.open();
+      expect((yield* h.session.view).connection).toEqual({
+        state: "needsChoice",
+        option: "effort",
+        saved: "xhigh",
+      });
     }),
 );

@@ -2,11 +2,16 @@ import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
+import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 import { expect } from "vitest";
+import type { SessionError } from "../src/agent/engine-session/failures.ts";
+import { makeSessionJournal } from "../src/agent/engine-session/journal.ts";
 import { CHECKPOINT_MS } from "../src/agent/engine-session.ts";
-import { Transcript } from "../src/home/transcript.ts";
+import { type Entry, Transcript } from "../src/home/transcript.ts";
+import { matterFailureOf } from "../src/sdk/coded-error.ts";
+import type { Problem } from "../src/sdk/errors.ts";
 import { sessionHarness, textOf } from "./session-harness.ts";
 import { gate } from "./session-port-helpers.ts";
 
@@ -189,5 +194,61 @@ it.effect(
         }),
       );
       expect(yield* Queue.size(limits)).toBe(0);
+    }),
+);
+
+const note = (id: string, text = id): Entry => ({ kind: "note", id, at: 1, text, tone: "info" });
+
+const journalFixture = Effect.gen(function* () {
+  const stored = yield* Ref.make<readonly Entry[]>([]);
+  const shown = yield* Ref.make<readonly Entry[]>([]);
+  const problem = yield* Ref.make<Problem | undefined>(undefined);
+  const failure = yield* Ref.make<SessionError | undefined>(undefined);
+  const journal = yield* makeSessionJournal({
+    put: (entry) =>
+      Effect.gen(function* () {
+        const error = yield* Ref.get(failure);
+        if (error) return yield* Effect.fail(error);
+        yield* Ref.update(stored, (entries) => [...entries, entry]);
+      }),
+    written: (entry) => Ref.update(shown, (entries) => [...entries, entry]),
+    problem: (value) => Ref.set(problem, value),
+    queued: Effect.void,
+  });
+  return { journal, stored, shown, problem, failure };
+});
+
+it.effect("invalid records are refused without blocking later writes", () =>
+  Effect.gen(function* () {
+    const { journal, failure, stored, problem } = yield* journalFixture;
+    yield* Ref.set(
+      failure,
+      matterFailureOf({ code: "TRANSCRIPT_RECORD_INVALID", message: "Invalid record" }),
+    );
+    expect(yield* journal.record(note("invalid"))).toBe(false);
+    expect((yield* journal.pending).size).toBe(0);
+    expect((yield* Ref.get(problem))?.code).toBe("TRANSCRIPT_RECORD_INVALID");
+    yield* Ref.set(failure, undefined);
+    expect(yield* journal.record(note("valid"))).toBe(true);
+    expect(yield* Ref.get(stored)).toEqual([note("valid")]);
+  }),
+);
+
+it.effect(
+  "retry discards an invalid pending record and leaves later entries for the next retry",
+  () =>
+    Effect.gen(function* () {
+      const { journal, failure, stored } = yield* journalFixture;
+      yield* journal.stage(note("invalid"));
+      yield* journal.stage(note("valid"));
+      yield* Ref.set(
+        failure,
+        matterFailureOf({ code: "TRANSCRIPT_RECORD_INVALID", message: "Invalid record" }),
+      );
+      expect(yield* journal.rewrite).toBe(false);
+      expect([...(yield* journal.pending).keys()]).toEqual(["valid"]);
+      yield* Ref.set(failure, undefined);
+      expect(yield* journal.rewrite).toBe(true);
+      expect(yield* Ref.get(stored)).toEqual([note("valid")]);
     }),
 );

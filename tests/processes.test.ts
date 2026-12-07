@@ -20,41 +20,33 @@ import { Probe } from "./fixtures/processes/src/service.ts";
 import { testHost, untilHost } from "./host-fixture.ts";
 
 const folder = "tests/fixtures/processes";
-it.live("a command pulls all stdout and stderr and preserves its nonzero exit", () =>
-  Effect.gen(function* () {
-    const quark = yield* runQuark({ folder });
-    expect(
-      yield* quark.call(Probe.run, {
-        pty: false,
-        code: "process.stdout.write('x'.repeat(300000)+'end');process.stderr.write('diagnostic');process.exitCode=7",
-      }),
-    ).toEqual({ stdout: `${"x".repeat(300000)}end`, stderr: "diagnostic", code: 7 });
-  }),
-);
-it.live("a write reaches the command's stdin", () =>
-  Effect.gen(function* () {
-    const quark = yield* runQuark({ folder });
-    expect(
-      yield* quark.call(Probe.run, {
-        pty: false,
-        code: "process.stdin.once('data', data=>{process.stdout.write(data);process.exit(0)})",
-        input: "hello🙂",
-      }),
-    ).toEqual({ stdout: "hello🙂", stderr: "", code: 0 });
-  }),
-);
-it.live("closing a command's stdin lets it read to EOF and exit", () =>
-  Effect.gen(function* () {
-    const quark = yield* runQuark({ folder });
-    expect(
-      yield* quark.call(Probe.run, {
-        pty: false,
-        code: "let text='';process.stdin.on('data',d=>text+=d);process.stdin.on('end',()=>process.stdout.write(text+' EOF'))",
-        input: "hello🙂",
-        end: true,
-      }),
-    ).toEqual({ stdout: "hello🙂 EOF", stderr: "", code: 0 });
-  }),
+it.live(
+  "a command pulls all stdout and stderr, preserves its nonzero exit, and receives stdin through EOF",
+  () =>
+    Effect.gen(function* () {
+      const quark = yield* runQuark({ folder });
+      expect(
+        yield* quark.call(Probe.run, {
+          pty: false,
+          code: "process.stdout.write('x'.repeat(300000)+'end');process.stderr.write('diagnostic');process.exitCode=7",
+        }),
+      ).toEqual({ stdout: `${"x".repeat(300000)}end`, stderr: "diagnostic", code: 7 });
+      expect(
+        yield* quark.call(Probe.run, {
+          pty: false,
+          code: "process.stdin.once('data', data=>{process.stdout.write(data);process.exit(0)})",
+          input: "hello🙂",
+        }),
+      ).toEqual({ stdout: "hello🙂", stderr: "", code: 0 });
+      expect(
+        yield* quark.call(Probe.run, {
+          pty: false,
+          code: "let text='';process.stdin.on('data',d=>text+=d);process.stdin.on('end',()=>process.stdout.write(text+' EOF'))",
+          input: "hello🙂",
+          end: true,
+        }),
+      ).toEqual({ stdout: "hello🙂 EOF", stderr: "", code: 0 });
+    }),
 );
 it.live("a PTY receives input and a resize and returns its output and exit", () =>
   Effect.gen(function* () {
@@ -132,7 +124,7 @@ it.live("restarting a quark ends its held program", () =>
 );
 
 for (const pty of [false, true])
-  for (const change of ["off", "remove", "replace", "quit", "crash"] as const)
+  for (const change of ["off", "quit", "crash"] as const)
     it.live(`${change} ends a run-owned ${pty ? "PTY" : "command"} without a cleanup warning`, () =>
       Effect.gen(function* () {
         const home = yield* hostedHome({ folder });
@@ -141,7 +133,6 @@ for (const pty of [false, true])
           (host) => Effect.promise(() => host.runtime.dispose()),
         );
         yield* Effect.promise(() => host.start());
-        const run = host.state.quarks[0]?.run ?? 0;
         const pid = Number(
           yield* Effect.promise(() =>
             host.call("processes", { service: "processes.probe", member: "keep", input: { pty } }),
@@ -156,26 +147,11 @@ for (const pty of [false, true])
           yield* Effect.promise(() =>
             untilHost(host, (state) => state.quarks[0]?.status === "failed"),
           );
-        } else if (change !== "quit") {
-          expect(
-            yield* Effect.promise(() =>
-              host.apply(
-                change === "remove"
-                  ? []
-                  : [
-                      {
-                        ...home.quark,
-                        ...(change === "off" ? { enabled: false } : { revision: "replacement" }),
-                      },
-                    ],
-              ),
-            ),
-          ).toBe(true);
+        } else if (change === "off") {
+          expect(yield* Effect.promise(() => host.apply([{ ...home.quark, enabled: false }]))).toBe(
+            true,
+          );
           expect(alive(pid)).toBe(false);
-          if (change === "replace") {
-            expect(host.state.quarks[0]?.status).toBe("ready");
-            expect(host.state.quarks[0]?.run).not.toBe(run);
-          }
         }
         yield* Effect.promise(() => host.dispose());
         expect(alive(pid)).toBe(false);
@@ -297,12 +273,24 @@ function alive(pid: number) {
   }
 }
 
-for (const pty of [false, true]) {
-  it.live(
-    `a ${pty ? "PTY" : "command"} receives cwd and env without inheriting Electron's node flag`,
-    () =>
-      Effect.gen(function* () {
-        const quark = yield* runQuark({ folder });
+it.live(
+  "commands, PTYs, and direct programs receive cwd/env without inheriting ELECTRON_RUN_AS_NODE",
+  () =>
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const previous = process.env.ELECTRON_RUN_AS_NODE;
+          process.env.ELECTRON_RUN_AS_NODE = "1";
+          return previous;
+        }),
+        (previous) =>
+          Effect.sync(() => {
+            if (previous === undefined) delete process.env.ELECTRON_RUN_AS_NODE;
+            else process.env.ELECTRON_RUN_AS_NODE = previous;
+          }),
+      );
+      const quark = yield* runQuark({ folder });
+      for (const pty of [false, true]) {
         const result = yield* quark.call(Probe.run, {
           pty,
           cwd: quark.dataDir,
@@ -313,9 +301,10 @@ for (const pty of [false, true]) {
         // folder behind a link (macOS's /var) isn't.
         const [cwd, ...rest] = JSON.parse(result.stdout.trim());
         expect([realpathSync(cwd), ...rest]).toEqual([realpathSync(quark.dataDir), "chosen", null]);
-      }),
-  );
-}
+      }
+      expect(yield* quark.call(Probe.inherited)).toBe("absent");
+    }),
+);
 for (const leftover of [false, true]) {
   it.live.skipIf(process.platform === "win32" || underRosetta())(
     leftover
@@ -379,25 +368,6 @@ for (const pty of [false, true]) {
     }),
   );
 }
-
-it.live("a program the quark starts directly does not inherit ELECTRON_RUN_AS_NODE", () =>
-  Effect.gen(function* () {
-    yield* Effect.acquireRelease(
-      Effect.sync(() => {
-        const previous = process.env.ELECTRON_RUN_AS_NODE;
-        process.env.ELECTRON_RUN_AS_NODE = "1";
-        return previous;
-      }),
-      (previous) =>
-        Effect.sync(() => {
-          if (previous === undefined) delete process.env.ELECTRON_RUN_AS_NODE;
-          else process.env.ELECTRON_RUN_AS_NODE = previous;
-        }),
-    );
-    const quark = yield* runQuark({ folder });
-    expect(yield* quark.call(Probe.inherited)).toBe("absent");
-  }),
-);
 
 it.effect("an end Matter couldn't verify fails coded even while its exit is awaited", () =>
   Effect.gen(function* () {

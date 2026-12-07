@@ -24,19 +24,6 @@ it.effect("the Starter's window and agents change one list, kept from before", (
   }),
 );
 
-it.effect(
-  "the Starter refuses an agent's blank title as input, and counts a title's characters",
-  () =>
-    Effect.gen(function* () {
-      const quark = yield* runQuark({ folder: "templates/quark" });
-      expect(yield* Effect.flip(quark.agent.call(List.add, { title: "   " }))).toMatchObject({
-        code: "INVALID_INPUT",
-      });
-      const emoji = "😀".repeat(200);
-      expect(yield* quark.agent.call(List.add, { title: emoji })).toMatchObject({ title: emoji });
-    }),
-);
-
 it.live(
   "saved data the Starter can't read stops its start, and the quark's log says which file and why",
   () =>

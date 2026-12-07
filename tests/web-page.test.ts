@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
 import type { WebContents } from "electron";
 import { expect, test } from "vitest";
+import { capture } from "../src/shell/web-capture.ts";
 import { attachPage, type WebPage } from "../src/shell/web-page.ts";
 
 /** A command sent as main sends it, its outcome as a promise. */
@@ -132,4 +133,16 @@ test("a command DevTools itself refuses fails coded, for the quark to handle", a
   await expect(send(page, "DOM.getContentQuads", { backendNodeId: 7 })).rejects.toMatchObject({
     code: "WEB_COMMAND_FAILED",
   });
+});
+
+test("a capture Electron refuses answers the coded capture failure, as one that never comes does", async () => {
+  const webContents = {
+    capturePage: () => Promise.reject(new Error("The session changed")),
+  } as unknown as WebContents;
+  const failed = await Effect.runPromise(
+    Effect.flip(
+      capture(webContents, { kind: "capture", rect: { x: 0, y: 0, width: 10, height: 10 } }),
+    ),
+  );
+  expect(failed).toMatchObject({ code: "WEB_CAPTURE_TIMEOUT" });
 });

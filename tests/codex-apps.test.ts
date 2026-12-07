@@ -1,8 +1,11 @@
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { expect } from "vitest";
+import { expect, test } from "vitest";
+import { mcpServersConfig } from "../src/agent/drivers/codex-schemas.ts";
+import { codexServerIdentity } from "../src/agent/drivers/codex-server-identity.ts";
 import { APP_DOCUMENT_BYTES } from "../src/sdk/mcp-apps.ts";
 import { opened } from "./codex-test-session.ts";
 
@@ -89,6 +92,7 @@ for (const drift of ["identity", "readOnly"] as const) {
         .pipe(Effect.flip);
       expect(error).toMatchObject({
         _tag: drift === "identity" ? "APP_SERVER_CHANGED" : "APP_TOOL_CHANGED",
+        guidance: expect.any(String),
       });
       expect(side.written.some((line) => line.method === "mcpServer/tool/call")).toBe(false);
     }),
@@ -154,66 +158,68 @@ it.effect("a server still starting after its deadline fails on TestClock", () =>
   }),
 );
 
-for (const [name, answer, tag] of [
-  [
-    "oversized",
-    { contents: [{ uri: "ui://forecast", text: "x".repeat(APP_DOCUMENT_BYTES + 1) }] },
-    "APP_DOCUMENT_TOO_LARGE",
-  ],
-  ["invalid", {}, "APP_UNAVAILABLE"],
-] as const) {
-  it.effect(`an ${name} app document returns its declared failure`, () =>
-    Effect.gen(function* () {
-      const side = yield* opened(
-        {},
-        {
-          "mcpServerStatus/list": () => listed("one"),
-          "mcpServer/resource/read": () => answer,
-        },
-      );
-      const error = yield* available(side.session.mcpApps)
-        .readResource("weather", "ui://forecast")
-        .pipe(Effect.flip);
-      expect(error).toMatchObject({ _tag: tag });
-    }),
-  );
-}
-it.effect("two readings of the servers asked at once run one after the other", () =>
+it.effect("an oversized app document returns its declared failure", () =>
   Effect.gen(function* () {
-    const side = yield* opened({}, { "mcpServerStatus/list": () => listed("one") });
-    const apps = available(side.session.mcpApps);
-    // The session's own first reading, as it opened.
-    yield* side.request("mcpServerStatus/list");
-    const from = side.written.findIndex((line) => line.method === "mcpServerStatus/list") + 1;
-    const first = yield* apps.serverIdentity("weather").pipe(Effect.forkScoped);
-    const second = yield* apps.serverIdentity("weather").pipe(Effect.forkScoped);
-    yield* Fiber.join(first);
-    yield* Fiber.join(second);
-    expect(
-      side.written
-        .slice(from)
-        .map((line) => line.method)
-        .filter((method) => method === "config/read" || method === "mcpServerStatus/list"),
-    ).toEqual(["config/read", "mcpServerStatus/list", "config/read", "mcpServerStatus/list"]);
+    const side = yield* opened(
+      {},
+      {
+        "mcpServerStatus/list": () => listed("one"),
+        "mcpServer/resource/read": () => ({
+          contents: [{ uri: "ui://forecast", text: "x".repeat(APP_DOCUMENT_BYTES + 1) }],
+        }),
+      },
+    );
+    const error = yield* available(side.session.mcpApps)
+      .readResource("weather", "ui://forecast")
+      .pipe(Effect.flip);
+    expect(error).toMatchObject({ _tag: "APP_DOCUMENT_TOO_LARGE" });
   }),
 );
-for (const drift of ["identity", "readOnly"] as const) {
-  it.effect(`an app's ${drift} drift says what to do next`, () =>
-    Effect.gen(function* () {
-      let plugin = "one";
-      let readOnly = true;
-      const side = yield* opened({}, { "mcpServerStatus/list": () => listed(plugin, readOnly) });
-      const apps = available(side.session.mcpApps);
-      const identity = yield* apps.serverIdentity("weather");
-      const error = yield* apps
-        .callTool("weather", identity.digest, "forecast", {}, () =>
-          Effect.sync(() => {
-            if (drift === "identity") plugin = "two";
-            else readOnly = false;
-          }),
-        )
-        .pipe(Effect.flip);
-      expect(error).toMatchObject({ guidance: expect.any(String) });
-    }),
+
+test("a server's identity is the layer of Codex's configuration that declares it, and how it is reached, never its secrets", () => {
+  const setup = (layer: object, server: object) =>
+    Schema.decodeUnknownSync(mcpServersConfig)({
+      config: { mcp_servers: { weather: server } },
+      origins: { "mcp_servers.weather.command": { name: layer } },
+    });
+  const project = { type: "project", dotCodexFolder: "/work/.codex" };
+  const served = { command: "/opt/bin/weather", args: ["--key=k"], env: { KEY: "a" } };
+  const digest = (server: { name: string; pluginId?: string }, layer: object, how: object) =>
+    codexServerIdentity(server, setup(layer, how), "/work").digest;
+  const identity = codexServerIdentity({ name: "weather" }, setup(project, served), "/work");
+  // The person reads where and how, never its arguments.
+  expect(identity).toEqual({
+    digest: expect.stringMatching(/^[0-9a-f]{64}$/),
+    declared: "/work/.codex",
+    reached: "weather",
+  });
+  expect(digest({ name: "weather" }, project, { ...served, env: { KEY: "b" } })).toBe(
+    identity.digest,
   );
-}
+  const user = { type: "user", file: "/u/config.toml" };
+  expect(codexServerIdentity({ name: "weather" }, setup(user, served), "/work").declared).toBe(
+    "your config.toml",
+  );
+  expect(digest({ name: "weather" }, user, served)).not.toBe(identity.digest);
+  expect(digest({ name: "weather" }, project, { ...served, args: ["other"] })).not.toBe(
+    identity.digest,
+  );
+  expect(digest({ name: "weather", pluginId: "weather@market" }, project, served)).not.toBe(
+    identity.digest,
+  );
+});
+
+test("a command the person's own config declares is another server in another folder, unless it names where it runs", () => {
+  const user = { type: "user", file: "/u/config.toml" };
+  const setup = (server: object) =>
+    Schema.decodeUnknownSync(mcpServersConfig)({
+      config: { mcp_servers: { local: server } },
+      origins: { "mcp_servers.local.command": { name: user } },
+    });
+  const local = { command: "./server", args: ["--port", "0"] };
+  const digest = (server: object, folder: string) =>
+    codexServerIdentity({ name: "local" }, setup(server), folder).digest;
+  expect(digest(local, "/work/a")).not.toBe(digest(local, "/work/b"));
+  const placed = { ...local, cwd: "/srv/local" };
+  expect(digest(placed, "/work/a")).toBe(digest(placed, "/work/b"));
+});

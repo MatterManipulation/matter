@@ -116,6 +116,7 @@ async function world() {
       home,
       site: { ...site, ...overrides },
       keys,
+      keptBuilds: true,
       ...buildEnvironment,
       installed: () => loadInstalledQuarks(home),
     });

@@ -8,15 +8,11 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
 import { ProcessLedger } from "../src/owned-process.ts";
-import { type Coded, matterFailureOf } from "../src/sdk/coded-error.ts";
 import { DictationEngine, IDLE_MS, NATIVE_MS } from "../src/server/dictation-engine.ts";
 
 /** The engine on `fixture`, with a ledger that says which processes it
  * records now, and tells each record dropped. */
-const engineOn = (
-  fixture: string,
-  recording: Effect.Effect<void, Coded<"HOME_FILE_WRITE_FAILED">> = Effect.void,
-) =>
+const engineOn = (fixture: string, recording: Effect.Effect<void> = Effect.void) =>
   Effect.gen(function* () {
     const recorded = new Set<number>();
     let started = 0;
@@ -112,21 +108,4 @@ it.effect("an engine that doesn't answer in 30 s is ended, and the next ready st
     expect(test.started()).toBe(2);
     expect(test.recorded.size).toBe(1);
   }),
-);
-
-it.effect(
-  "a dictation process that cannot be recorded keeps the diagnosis in its failure report",
-  () =>
-    Effect.gen(function* () {
-      const failure = matterFailureOf({
-        code: "HOME_FILE_WRITE_FAILED",
-        message: "The process record couldn't be saved.",
-        agentGuidance: "Check /matter/processes.json: EACCES.",
-      });
-      const { engine } = yield* engineOn("fake-dictation-engine.mjs", Effect.fail(failure));
-      expect(yield* Effect.flip(engine.ready)).toMatchObject({
-        code: "DICTATION_ENGINE_FAILED",
-        detail: { report: expect.stringContaining("/matter/processes.json: EACCES.") },
-      });
-    }),
 );

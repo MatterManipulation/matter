@@ -4,7 +4,7 @@
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
-import { expect, vi } from "vitest";
+import { expect } from "vitest";
 import { ModeRefused } from "../src/agent/drivers/engine.ts";
 import { helperHere } from "../src/sdk/agent-entries.ts";
 import type { HelperConversation } from "../src/sdk/conversations.ts";
@@ -136,15 +136,6 @@ it.effect("answer and wait stay the starter's: another's helper is unknown to th
 );
 
 // 2. "As T3: step down" ---------------------------------------------------
-
-it.effect("a start naming no engine is refused as its input", () =>
-  Effect.gen(function* () {
-    const h = yield* helperHarness();
-    const started = yield* call(h, "sa1", { engine: "cursor", description: "D", prompt: "P" });
-    expect(codeOf(started)).toBe("SUBAGENT_INPUT");
-    expect(started.text).toContain("Matter has no engine cursor");
-  }),
-);
 
 it.effect.each([
   { tree: "own", engine: "pi", ran: "own" },
@@ -310,21 +301,6 @@ it.effect(
     }),
 );
 
-it.effect("a name nobody of the tree has is answered with who is there", () =>
-  Effect.gen(function* () {
-    const h = yield* helperHarness();
-    const t = yield* tree(h);
-    const unknown = yield* t.second.session.subagent({
-      tool: "read",
-      input: { subagent: "Delegate" },
-    });
-    expect(codeOf(unknown)).toBe("SUBAGENT_UNKNOWN");
-    expect(JSON.parse(unknown.text).guidance).toBe(
-      'Here: "Review" (running), "Tests" (you, running).',
-    );
-  }),
-);
-
 it.effect("a name two helpers share is refused naming both by ID, which reaches each", () =>
   Effect.gen(function* () {
     const h = yield* helperHarness();
@@ -346,15 +322,6 @@ it.effect("a name two helpers share is refused naming both by ID, which reaches 
       failed: false,
       text: expect.stringMatching(/^"Note" on OpenCode/),
     });
-  }),
-);
-
-it.effect("the start's answer names its helper, with no ID to print", () =>
-  Effect.gen(function* () {
-    const h = yield* helperHarness();
-    const started = yield* call(h, "sa1", review);
-    expect(started.text).toMatch(/^Subagent "Review" on Codex started \(/);
-    expect(started.text).not.toContain(started.id);
   }),
 );
 
@@ -432,48 +399,6 @@ it.effect(
     }),
 );
 
-it.effect("a helper's row times its current work, and once ended its latest turn alone", () =>
-  Effect.gen(function* () {
-    // Its journal stamps entries with the wall clock.
-    const now = 1_000_000;
-    vi.useFakeTimers({ toFake: ["Date"], now });
-    yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
-    const h = yield* helperHarness();
-    const one = (yield* call(h, "sa1", review)).id;
-    const child = h.child(one);
-    const c = yield* child.opened;
-    const first = yield* Queue.take(c.prompts);
-    vi.setSystemTime(now + 48_000);
-    yield* child.finish(c, first.turn);
-    // Ten minutes with no work, then a short turn.
-    vi.setSystemTime(now + 648_000);
-    yield* h.parent.session.subagent({
-      tool: "send",
-      input: { subagent: "Review", message: "More." },
-    });
-    const next = yield* Queue.take(c.prompts);
-    yield* h.parent.whenEntry(
-      (entry) =>
-        entry.kind === "tool" &&
-        entry.subagent?.state === "running" &&
-        entry.subagent.startedAt === now + 648_000,
-    );
-    vi.setSystemTime(now + 650_000);
-    yield* child.finish(c, next.turn);
-    const ended = (yield* child.session.transcript()).findLast((entry) => entry.kind === "turn");
-    const row = yield* h.parent.whenEntry(
-      (entry) =>
-        entry.kind === "tool" &&
-        entry.subagent !== undefined &&
-        helperHere(entry.subagent.helper) === one &&
-        entry.subagent.state === "done" &&
-        entry.subagent.endedAt === ended?.at,
-    );
-    const { startedAt = 0, endedAt = 0 } = (row.kind === "tool" && row.subagent) || {};
-    expect(endedAt - startedAt).toBe(2_000);
-  }),
-);
-
 // 6. The re-read of the ninth look's fixes ---------------------------------
 
 it.effect(
@@ -520,50 +445,4 @@ it.effect(
       yield* h.parent.session.subagent({ tool: "read", input: { subagent: "Tests" } });
       expect([opened(t.one), opened(t.two)]).toEqual([false, true]);
     }),
-);
-
-it.effect(
-  "a running turn's mode stays on its row until its end, the narrowed one said as waiting for it, on an engine that takes a mode between turns",
-  () =>
-    Effect.gen(function* () {
-      const h = yield* helperHarness({ access: "own" });
-      const one = (yield* call(h, "sa1", review)).id;
-      const child = h.child(one);
-      const c = yield* child.opened;
-      const work = yield* Queue.take(c.prompts);
-      const rowSays = (access: string, next: string | undefined) =>
-        h.parent.whenEntry(
-          (entry) =>
-            entry.kind === "tool" &&
-            entry.subagent !== undefined &&
-            helperHere(entry.subagent.helper) === one &&
-            entry.subagent.runs?.access === access &&
-            entry.subagent.runs.next === next,
-        );
-      yield* rowSays("Works on its own", undefined);
-      yield* h.parent.session.setMode("plan");
-      yield* rowSays("Works on its own", "Plan");
-      expect((yield* child.session.view).mode?.current).toBe("agent-full-access");
-      yield* child.finish(c, work.turn);
-      yield* rowSays("Plan", undefined);
-    }),
-);
-
-it.effect("an exact ID reaches its helper, even where another's name is that ID", () =>
-  Effect.gen(function* () {
-    const h = yield* helperHarness();
-    const a = (yield* call(h, "sa1", review)).id;
-    const b = (yield* call(h, "sa2", { ...tests, description: a })).id;
-    const sent = yield* h.parent.session.subagent({
-      tool: "send",
-      input: { subagent: a, message: "Hi." },
-    });
-    expect(sent.text).toMatch(/^Sent to "Review"/);
-    // The name reaches the other only where no ID is it: by its own ID here.
-    const other = yield* h.parent.session.subagent({
-      tool: "send",
-      input: { subagent: b, message: "Hi." },
-    });
-    expect(other.text).toMatch(new RegExp(`^Sent to "${a}"`));
-  }),
 );

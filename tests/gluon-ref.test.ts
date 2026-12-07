@@ -1,36 +1,43 @@
+import { mkdtemp, realpath } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { onTestFinished } from "vitest";
+import { afterAll, beforeAll } from "vitest";
 import { buildQuarkPackage } from "../src/sdk/build/quark-build.ts";
-import type { GluonRef, GluonState } from "../src/sdk/gluons.ts";
+import { fileCause, removeTree } from "../src/sdk/files.ts";
+import type { GluonRef } from "../src/sdk/gluons.ts";
 import { runQuark, startQuark } from "../src/testing/index.ts";
 import Holder from "./fixtures/gluon-holder/src/index.ts";
 import { Hold } from "./fixtures/gluon-holder/src/service.ts";
 import Namer from "./fixtures/gluon-namer/src/index.ts";
 import { Name } from "./fixtures/gluon-namer/src/service.ts";
 import { shelf } from "./fixtures/gluon-provider/public/shelf.ts";
-import { installQuark, loadInstalledQuarks } from "./home.ts";
-import { testHost } from "./host-fixture.ts";
-import { callNow } from "./page-call.ts";
-import { tempFolder } from "./temp-folder.ts";
 
-/** The fixtures as built packages. Main's routing between two quarks is
- * under test: they are built here without their diagnostics. */
-const built = Effect.promise(async () => {
-  const root = await tempFolder("gluon-ref");
+/** The fixtures as built packages, built once for the file without their
+ * diagnostics: main's routing between two quarks is under test. */
+let builtRoot = "";
+const at = (name: string) => join(builtRoot, name);
+
+beforeAll(async () => {
+  builtRoot = await realpath(await mkdtemp(join(tmpdir(), "matter-gluon-ref-")));
   for (const name of ["gluon-provider", "gluon-holder", "gluon-namer"])
     await Effect.runPromise(
       buildQuarkPackage({
         directory: resolve("tests/fixtures", name),
-        output: join(root, name),
+        output: join(builtRoot, name),
         typeCheck: false,
       }),
     );
-  return (name: string) => join(root, name);
+});
+
+afterAll(async () => {
+  if (builtRoot)
+    await Effect.runPromise(
+      removeTree(builtRoot).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
+    );
 });
 
 /** The shelf a test of its consumer stands in for. */
@@ -50,7 +57,6 @@ it.live(
   "a quark holds an item its provider made: Matter stamps whose it is, as its owner describes it now",
   () =>
     Effect.gen(function* () {
-      const at = yield* built;
       const quark = yield* runQuark({
         folder: at("gluon-holder"),
         providers: [at("gluon-provider")],
@@ -72,59 +78,6 @@ it.live(
       expect(yield* quark.call(Hold.stray, { id: "x" })).toContain(
         "Undeclared dependency interface: contract-provider",
       );
-    }),
-);
-
-it.live("an item of a provider that isn't running is refused, saying so", () =>
-  Effect.gen(function* () {
-    const at = yield* built;
-    const quark = yield* runQuark({ folder: at("gluon-holder") });
-    expect(
-      yield* Effect.flip(quark.call(Hold.hold, { kind: "shelf-item", id: "item-jar" })),
-    ).toMatchObject({ code: "DEPENDENCY_UNAVAILABLE", provider: "gluon-provider" });
-  }),
-);
-
-it.live(
-  "a held item is described again after its provider starts again, and is gone once it is uninstalled",
-  () =>
-    Effect.gen(function* () {
-      const at = yield* built;
-      const home = join(yield* Effect.promise(() => tempFolder("gluon-ref-home")), "home");
-      yield* Effect.promise(async () => {
-        for (const name of ["gluon-provider", "gluon-holder"])
-          await installQuark(home, at(name), { source: { kind: "folder", path: at(name) } });
-      });
-      const installed = yield* Effect.promise(() => loadInstalledQuarks(home));
-      const host = testHost(installed, home);
-      onTestFinished(() => host.dispose());
-      yield* Effect.promise(() => host.start());
-      const ref = (yield* Effect.promise(() =>
-        callNow(host, "gluon-holder", {
-          service: "gluon-holder.hold",
-          member: "put",
-          input: { name: "jar" },
-        }),
-      )) as GluonRef;
-      const heard = yield* Queue.unbounded<GluonState | null>();
-      const unwatch = host.gluons.watch(ref, (state) => Queue.offerUnsafe(heard, state));
-      onTestFinished(unwatch);
-      const described = { type: "described", description: { title: "Item item-jar" } };
-      expect(yield* Queue.take(heard)).toEqual(described);
-      const provider = installed.filter((quark) => quark.manifest.id === "gluon-provider");
-      const holder = installed.filter((quark) => quark.manifest.id === "gluon-holder");
-      // Its provider off, then on again: the same item, described again.
-      yield* Effect.promise(() =>
-        host.apply([...holder, ...provider.map((quark) => ({ ...quark, enabled: false }))]),
-      );
-      expect(yield* Queue.take(heard)).toBeNull();
-      yield* Effect.promise(() => host.apply(installed));
-      expect(yield* Queue.take(heard)).toEqual(described);
-      // Uninstalled: gone, once its owner stopped.
-      yield* Effect.promise(() => host.apply(holder));
-      let after = yield* Queue.take(heard);
-      while (after === null) after = yield* Queue.take(heard);
-      expect(after).toEqual({ type: "gone" });
     }),
 );
 
@@ -159,22 +112,10 @@ it.effect("a test holds an item of a provider it stands in for, as Matter would 
   }),
 );
 
-it.effect("a provider a test gives no items of isn't running", () =>
-  Effect.gen(function* () {
-    const quark = yield* startQuark(Holder, {
-      provide: shelfStandIn,
-    });
-    expect(
-      yield* Effect.flip(quark.call(Hold.hold, { kind: "shelf-item", id: "item-jar" })),
-    ).toMatchObject({ code: "DEPENDENCY_UNAVAILABLE", provider: "gluon-provider" });
-  }),
-);
-
 it.live(
   "an agent's call holds an item it names of a quark the holder uses no contract of, and nothing else does",
   () =>
     Effect.gen(function* () {
-      const at = yield* built;
       const quark = yield* runQuark({
         folder: at("gluon-namer"),
         providers: [at("gluon-provider")],

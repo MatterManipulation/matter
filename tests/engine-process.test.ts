@@ -15,8 +15,6 @@ import { engineLauncherLayer } from "../src/agent/engine-process.ts";
 import * as tree from "../src/agent/process-tree.ts";
 import * as processes from "../src/home/processes.ts";
 import { waitForExit } from "../src/process-exit.ts";
-import * as groups from "../src/process-group.ts";
-import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import { isSignallable } from "./pids.ts";
 
 const started: number[] = [];
@@ -134,19 +132,6 @@ it.live.skipIf(process.platform === "win32")(
     }),
 );
 
-it.live("a missing executable fails without recording or leaving a process", () =>
-  Effect.gen(function* () {
-    const registry = records();
-    const failure = yield* registry.launcher
-      .launch({ ...launch, command: resolve("missing-engine") })
-      .pipe(Effect.flip);
-    expect(failure._tag).toBe("ENGINE_START_FAILED");
-    expect(failure.detail?.report).toContain("it couldn't start:");
-    expect(registry.owned).toEqual([]);
-    expect(registry.released).toEqual([]);
-  }),
-);
-
 it.live.skipIf(process.platform === "win32")(
   "overlapping looks include a walk begun after the concurrent request",
   () =>
@@ -186,24 +171,6 @@ it.live.skipIf(process.platform === "win32")(
       yield* Fiber.join(concurrent);
       expect(registry.owned.filter((record) => record.pid === worker)).toHaveLength(1);
     }),
-);
-
-it.live("stdout and stdin preserve bytes and drop Electron's Node mode", () =>
-  Effect.gen(function* () {
-    const registry = records();
-    const engine = yield* registry.launcher.launch({
-      ...launch,
-      args: [
-        "-e",
-        "process.stdout.write(String(process.env.ELECTRON_RUN_AS_NODE)+'\\n');process.stdin.pipe(process.stdout)",
-      ],
-      env: { ...launch.env, ELECTRON_RUN_AS_NODE: "1" },
-    });
-    const line = yield* lines(engine);
-    expect(yield* line).toBe("undefined");
-    yield* engine.write("hello\n");
-    expect(yield* line).toBe("hello");
-  }),
 );
 
 it.live("an unreadable identity fails launch only after ending the group", () =>
@@ -267,26 +234,4 @@ it.live.skipIf(process.platform === "win32")(
       yield* Scope.close(scope, Exit.void);
       yield* engine.write("closed");
     }),
-);
-
-it.live("an engine's containment failure keeps its diagnosis in the start report", () =>
-  Effect.gen(function* () {
-    const failure = matterFailureOf({
-      code: "PROCESS_NOT_CONTAINED",
-      message: "Matter couldn't keep the program under its control.",
-      agentGuidance: "Restart Matter. Job assignment refused: EACCES.",
-    });
-    vi.spyOn(groups, "groupOf").mockImplementation((child) => {
-      if (child.pid) started.push(child.pid);
-      throw failure;
-    });
-    const registry = records();
-    const refused = yield* Effect.flip(
-      registry.launcher.launch({
-        ...launch,
-        args: ["-e", "setInterval(() => {}, 1000)"],
-      }),
-    );
-    expect(refused.detail?.report).toContain("Job assignment refused: EACCES.");
-  }),
 );

@@ -15,7 +15,7 @@ import type { PageGluonState, PageGluons } from "./page-gluons.ts";
 import { gluonPlace, QuarkGluon, type SlotPlace } from "./ViewSlot.tsx";
 
 /** The most gluons the picker asks each quark for. */
-export const PICKER_PAGE = 20;
+const PICKER_PAGE = 20;
 
 /** Where `gluon` stands, as its row says it: its quark as installed and
  * running now, and its owner's last answer, null until it answers. */

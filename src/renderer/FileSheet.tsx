@@ -34,7 +34,7 @@ const NOT_OPENED = "That file couldn't be opened.";
 
 /** A size as a person writes it: "143 bytes", "1.2 kB", "3.4 MB". Bytes
  * are a word, which counts take the plural of; larger units their symbols. */
-export function sizeWords(bytes: number): string {
+function sizeWords(bytes: number): string {
   const units = ["byte", "kilobyte", "megabyte", "gigabyte"] as const;
   const step = Math.min(units.length - 1, Math.floor(Math.log10(Math.max(bytes, 1)) / 3));
   return new Intl.NumberFormat(undefined, {

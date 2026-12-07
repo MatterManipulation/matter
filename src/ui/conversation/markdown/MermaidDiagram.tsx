@@ -77,7 +77,7 @@ function asImage(drawn: string, diagramType: string) {
 type Image = ReturnType<typeof asImage>;
 
 /** Mermaid measures text in the live DOM, so it draws in a hidden host that leaves with it. */
-export async function draw(
+async function draw(
   mermaid: Pick<Mermaid, "render">,
   source: string,
   signal: AbortSignal,

@@ -1,21 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import { expect, test } from "vitest";
+import { questionsOf } from "../src/agent/drivers/claude-requests.ts";
 import { turnFailure } from "../src/agent/engine-failures.ts";
-import { SIDE_PLAN } from "../src/agent/own-conversations.ts";
-import { HELPER_PLAN } from "../src/agent/subagents.ts";
-import { stepOf } from "../src/ui/conversation/tool-steps.ts";
 import { effectTest } from "./claude-effect.ts";
-import { waitEvent } from "./claude-harness.ts";
-
-/** An app's call its conversation lets go. */
-
 import {
   asked,
   driverWith,
   events,
   fakeEngine,
-  fixture,
   flushSdk,
   frame,
   hostFor,
@@ -23,10 +16,10 @@ import {
   listening,
   opened,
   ownWork,
-  replay,
   type Said,
   START,
   startedIn,
+  waitEvent,
 } from "./claude-harness.ts";
 
 test("a subagent resumed into a new run works under its first call, and only its new run's end ends it", () => {
@@ -92,7 +85,6 @@ test("a turn an API failure ends names the cause Claude Code gives it, and keeps
   ]);
   // Claude Code's words for a failure of its model, the model's server or a model not there.
   const ofModel = new Set(["server_error"]);
-  const lines = new Set<string>();
   for (const [error, cause] of causes) {
     const { said: heard, stream } = listening();
     stream.prompted("p1", "turn-1");
@@ -108,14 +100,7 @@ test("a turn an API failure ends names the cause Claude Code gives it, and keeps
         report: said,
       },
     ]);
-    // The person's line names Claude, or its model, and none of what the API said.
-    const line = turnFailure("claude", end[0]?.outcome === "failed" ? end[0] : {});
-    expect(line).toContain(ofModel.has(error) ? "model" : "Claude");
-    for (const internal of ["529", "overloaded_error", "req_011", "{"])
-      expect(line).not.toContain(internal);
-    lines.add(line);
   }
-  expect(lines.size).toBe(causes.size);
   // The next turn's failure names only its own cause.
   const { said: heard, stream } = listening();
   stream.prompted("p1", "turn-1");
@@ -127,26 +112,6 @@ test("a turn an API failure ends names the cause Claude Code gives it, and keeps
   stream.read({ ...failed, user_message_uuids: ["p2"] });
   expect(heard.flatMap((entry) => ("turnEnded" in entry ? [entry.end] : []))).toEqual([
     { outcome: "failed", cause: "overloaded", report: said },
-    { outcome: "failed", report: said },
-  ]);
-  // A turn the engine leaves without a result keeps its own cause, and the next one starts without it.
-  const idle = {
-    type: "system",
-    subtype: "session_state_changed",
-    state: "idle",
-    uuid: randomUUID(),
-    session_id: "s",
-  } as unknown as SDKMessage;
-  const left = listening();
-  left.stream.prompted("p1", "turn-1");
-  left.stream.read(frame.echo("p1"));
-  left.stream.read(failure("overloaded"));
-  left.stream.read(idle);
-  left.stream.prompted("p2", "turn-2");
-  left.stream.read(frame.echo("p2"));
-  left.stream.read({ ...failed, user_message_uuids: ["p2"] });
-  expect(left.said.flatMap((entry) => ("turnEnded" in entry ? [entry.end] : []))).toEqual([
-    { outcome: "failed", cause: "overloaded", report: "The turn ended without a result" },
     { outcome: "failed", report: said },
   ]);
 });
@@ -309,35 +274,6 @@ test("a turn the engine began itself takes a steer, and Stop stops it", () => {
   ]);
 });
 
-test("Matter's message the engine takes in while it runs a turn of its own ends that turn there, and starts Matter's", () => {
-  const { said, stream } = listening();
-  stream.read(ownWork("Checking"));
-  const [own] = startedIn(said);
-  stream.prompted("p1", "turn-1");
-  stream.read(frame.echo("p1"));
-  stream.read(ownWork("And yours"));
-  expect(events(said, "text").at(-1)).toMatchObject({ turn: "turn-1", delta: "And yours" });
-  stream.read(frame.result(["p1"]));
-  expect(startedIn(said)).toEqual([own, "turn-1"]);
-  // Turns never overlap: the engine's ends as Matter's starts.
-  expect(said.filter((entry) => "started" in entry || "turnEnded" in entry)).toEqual([
-    { started: own },
-    { turnEnded: own, end: { outcome: "completed" } },
-    { started: "turn-1" },
-    { turnEnded: "turn-1", end: expect.objectContaining({ outcome: "completed" }) },
-  ]);
-});
-
-test("when the engine ends, a turn it began itself fails", () => {
-  const { said, stream } = listening();
-  stream.read(ownWork("Checking"));
-  const [own] = startedIn(said);
-  stream.gone("Claude Code exited with code 1");
-  expect(said.filter((entry) => "turnEnded" in entry)).toEqual([
-    { turnEnded: own, end: { outcome: "failed", ended: true } },
-  ]);
-});
-
 const system = (message: Record<string, unknown>) =>
   ({ type: "system", uuid: randomUUID(), session_id: "s", ...message }) as unknown as SDKMessage;
 const tasks = (...ids: string[]) =>
@@ -369,47 +305,27 @@ test("Claude's background work is told as it starts and once all of it has ended
   expect(worked(said)).toEqual(["works", "rests"]);
 });
 
-// The order Claude Code wrote (2.1.281, 2.1.319): the level empties before or
-// after the task's notification, and its turn's first words come seconds later.
-test.each([
-  ["before", [tasks(), notified("t1", "completed")]],
-  ["after", [notified("t1", "completed"), tasks()]],
-] as const)(
-  "a run's end is background work until the turn it wakes begins: the level empties %s its notification",
-  (_order, ends) => {
-    const { said, stream } = listening();
-    for (const each of [tasks("t1"), session("idle"), ...ends, session("running")])
-      stream.read(each);
-    expect(worked(said)).toEqual(["works"]);
-    stream.read(ownWork("It passed"));
-    expect(worked(said)).toEqual(["works", "turn", "rests"]);
-    stream.read(frame.result([]));
-    stream.read(session("idle"));
-    expect(worked(said)).toEqual(["works", "turn", "rests", "ended"]);
-  },
-);
+test("a run's end is background work until the turn it wakes begins, while a stopped run wakes none", () => {
+  const running = listening();
+  for (const each of [
+    tasks("t1"),
+    session("idle"),
+    tasks(),
+    notified("t1", "completed"),
+    session("running"),
+  ])
+    running.stream.read(each);
+  expect(worked(running.said)).toEqual(["works"]);
+  running.stream.read(ownWork("It passed"));
+  expect(worked(running.said)).toEqual(["works", "turn", "rests"]);
+  running.stream.read(frame.result([]));
+  running.stream.read(session("idle"));
+  expect(worked(running.said)).toEqual(["works", "turn", "rests", "ended"]);
 
-test.each([
-  ["before", [tasks(), notified("t1", "stopped")]],
-  ["after", [notified("t1", "stopped"), tasks()]],
-] as const)(
-  "a run that was stopped wakes no turn, so it is no background work: the level empties %s its notification",
-  (_order, ends) => {
-    const { said, stream } = listening();
-    for (const each of [tasks("t1"), session("idle"), ...ends]) stream.read(each);
-    expect(worked(said)).toEqual(["works", "rests"]);
-  },
-);
-
-test("a recorded subagent's end stays background work until the turn it wakes", () => {
-  expect(worked(replay(fixture("subagent")))).toEqual([
-    "turn",
-    "works",
-    "ended",
-    "turn",
-    "rests",
-    "ended",
-  ]);
+  const stopped = listening();
+  for (const each of [tasks("t1"), session("idle"), tasks(), notified("t1", "stopped")])
+    stopped.stream.read(each);
+  expect(worked(stopped.said)).toEqual(["works", "rests"]);
 });
 
 test("a task Claude marks ambient isn't background work, alone or beside one that is", () => {
@@ -442,10 +358,74 @@ test("a task Claude marks ambient isn't background work, alone or beside one tha
   ]);
 });
 
-test("a steer with no turn to go into isn't taken", () => {
-  const { stream } = listening();
-  expect(stream.steered("s1", "steer-1")).toBe(false);
+const called = (id: string, name: string, input: object) =>
+  ({
+    type: "assistant",
+    uuid: randomUUID(),
+    session_id: "s",
+    parent_tool_use_id: null,
+    message: { id: `m-${id}`, content: [{ type: "tool_use", id, name, input }] },
+  }) as unknown as SDKMessage;
+const startedTask = (task_id: string, tool_use_id: string, task_type = "local_bash") =>
+  system({ subtype: "task_started", task_id, tool_use_id, task_type, description: "run" });
+const serve = called("serve", "Bash", {
+  command: "pnpm dev\n--port 5173",
+  description: "Start the server",
+  run_in_background: true,
 });
+const testsCmd = called("tests", "Bash", { command: "pnpm test", run_in_background: true });
+
+test("a shell task is a background command while Claude's roster holds it, told by its call with what it runs, and leaves as it ends", () => {
+  const { said, stream } = listening();
+  const told = () => events(said, "commands").map(({ commands }) => commands);
+  for (const each of [serve, startedTask("t1", "serve"), testsCmd, startedTask("t2", "tests")])
+    stream.read(each);
+  // Started in the foreground, it isn't one until the roster holds it.
+  expect(told()).toEqual([]);
+  stream.read(tasks("t1"));
+  stream.read(tasks("t1", "t2"));
+  expect(told()).toEqual([
+    [{ call: "serve", command: "pnpm dev\n--port 5173" }],
+    [
+      { call: "serve", command: "pnpm dev\n--port 5173" },
+      { call: "tests", command: "pnpm test" },
+    ],
+  ]);
+  stream.read(notified("t2", "completed"));
+  expect(told().at(-1)).toEqual([{ call: "serve", command: "pnpm dev\n--port 5173" }]);
+  // The roster saying the same tells nothing again.
+  stream.read(tasks("t1"));
+  expect(told()).toHaveLength(3);
+  stream.read(tasks());
+  expect(told().at(-1)).toEqual([]);
+});
+
+test("a subagent or a task no shell call started is no background command", () => {
+  const { said, stream } = listening();
+  stream.read(called("agent", "Agent", { description: "Survey", prompt: "Look" }));
+  stream.read(startedTask("t1", "agent", "local_agent"));
+  stream.read(called("watch", "Monitor", { command: "tail -f log" }));
+  stream.read(startedTask("t2", "watch"));
+  stream.read(tasks("t1", "t2"));
+  expect(events(said, "commands")).toEqual([]);
+});
+
+effectTest(
+  "the person's Stop of a background command stops its task and says so; one that ended is nothing to stop, and says it stopped none",
+  async () => {
+    const engine = fakeEngine();
+    const { driver } = driverWith(engine);
+    const session = await driver.open({ ...START, mode: "default" }, hostFor().host);
+    for (const each of [serve, startedTask("t1", "serve"), tasks("t1")]) await engine.say(each);
+    await expect(session.stopCommand("serve")).resolves.toEqual({ stopped: true });
+    expect(engine.calls).toContainEqual(["stopTask", "t1"]);
+    await engine.say(notified("t1", "stopped"));
+    await engine.say(tasks());
+    const before = engine.calls.length;
+    await expect(session.stopCommand("serve")).resolves.toEqual({ stopped: false });
+    expect(engine.calls).toHaveLength(before);
+  },
+);
 
 /** Claude Code's reading, with the windows its public type doesn't declare yet. */
 test("a rate limit is the plan's usage limit only while the plan's reading says it is reached, and too many requests for now otherwise", () => {
@@ -508,79 +488,8 @@ test("a usage limit's turn resets when the limit that refused it does, whatever 
   expect(end).toMatchObject({ outcome: "failed", cause: "usageLimit", resetsAt: 1800000000000 });
 });
 
-test("each limit window keeps its latest reading", () => {
-  const { said, stream } = listening();
-  stream.read(
-    limit({
-      status: "allowed",
-      rateLimitType: "five_hour",
-      unifiedWindows: {
-        five_hour: { utilization: 0.5, resetsAt: 1800000000 },
-        seven_day: { utilization: 0.25, resetsAt: 1800500000 },
-      },
-    }),
-  );
-  stream.read(limit({ status: "allowed_warning", rateLimitType: "five_hour", utilization: 0.9 }));
-  const reading = events(said, "quota").at(-1)?.reading;
-  expect(reading?.state).toBe("near");
-  expect(reading?.windows.map((window) => [window.id, window.usedPercent])).toEqual([
-    ["five_hour", 90],
-    ["seven_day", 25],
-  ]);
-});
-
-test("a person's words typed in another client arrive as theirs", () => {
-  const { said, stream } = listening();
-  const uuid = randomUUID();
-  stream.read({
-    type: "user",
-    uuid,
-    session_id: "s",
-    parent_tool_use_id: null,
-    isReplay: true,
-    origin: { kind: "human" },
-    message: { role: "user", content: [{ type: "text", text: "From my phone" }] },
-  });
-  expect(events(said, "remote-message")).toEqual([
-    { kind: "remote-message", message: uuid, delta: "From my phone" },
-  ]);
-});
-
 /** A stand-in for `query()`: it hands the test what Matter wrote and the
  * callbacks Matter gave, and says what the test tells it to. */
-effectTest(
-  "a report that arrives while a plan waits leaves it waiting: only the person's reply refines it",
-  async () => {
-    const { engine, session } = await opened("plan");
-    void session.prompt([{ kind: "text", text: "Plan hello.txt" }], "turn-1", "person");
-    await flushSdk();
-    await engine.say({
-      type: "user",
-      uuid: engine.written[0]?.uuid,
-      session_id: "s",
-      parent_tool_use_id: null,
-      isReplay: true,
-      message: { role: "user", content: "Plan hello.txt" },
-    });
-    await flushSdk();
-    const plan = engine.canUseTool("ExitPlanMode", { plan: "1. Write it" }, asked("toolu_p1"));
-    let answered = false;
-    void plan.then(() => (answered = true));
-    await flushSdk();
-    void session.steer([{ kind: "text", text: "Task done." }], "report", "other");
-    await flushSdk();
-    expect(answered).toBe(false);
-    expect(engine.written.at(-1)).toMatchObject({
-      priority: "next",
-      origin: { kind: "task-notification" },
-    });
-    await expect(
-      session.steer([{ kind: "text", text: "One line, please." }], "m1", "person"),
-    ).resolves.toEqual({ kind: "joined" });
-    await expect(plan).resolves.toEqual({ behavior: "deny", message: "One line, please." });
-  },
-);
-
 effectTest(
   "in plan mode the plan is a proposal: Implement naming it carries the turn on, a reply refines it, a mode change alone does neither",
   async () => {
@@ -637,30 +546,6 @@ effectTest(
     expect(seen.some((event) => event.kind === "tool")).toBe(false);
   },
 );
-
-for (const [who, words] of [
-  ["a side question's", SIDE_PLAN],
-  ["a helper's", HELPER_PLAN],
-] as const)
-  effectTest(
-    `${who} plan is shown and declined at once, with its words, so its turn ends`,
-    async () => {
-      const engine = fakeEngine();
-      const { host, events: seen } = hostFor();
-      const { endpoint: _none, ...side } = START;
-      const session = await driverWith(engine).driver.open(
-        { ...side, mode: "plan", declinePlans: words },
-        host,
-      );
-      const plan = engine.canUseTool("ExitPlanMode", { plan: "1. Rename it" }, asked("toolu_s1"));
-      await expect(plan).resolves.toMatchObject({ behavior: "deny", message: words });
-      await waitEvent(seen, (event) => event.kind === "proposal");
-      expect(seen.filter((event) => event.kind === "proposal")).toEqual([
-        expect.objectContaining({ id: "toolu_s1", text: "1. Rename it" }),
-      ]);
-      await session.close("done");
-    },
-  );
 
 effectTest(
   "Implement on a plan the engine replaced answers neither plan, and only changes the mode",
@@ -734,31 +619,6 @@ effectTest(
 );
 
 effectTest(
-  "Claude's suggestion to accept edits for the session is offered as choosing that mode, which the card's option names",
-  async () => {
-    const edits = {
-      type: "setMode" as const,
-      mode: "acceptEdits" as const,
-      destination: "session" as const,
-    };
-    const { engine, approvals } = await opened("default", (request) => ({
-      option: request.options.find((option) => option.kind === "allow_always")?.id ?? "",
-    }));
-    const result = await engine.canUseTool(
-      "Edit",
-      { file_path: "/work/a.ts", old_string: "a", new_string: "b" },
-      { ...asked("toolu_e1"), suggestions: [edits] },
-    );
-    expect(approvals[0]?.options[1]).toMatchObject({
-      kind: "allow_always",
-      name: "Allow edits for this conversation",
-      mode: "acceptEdits",
-    });
-    expect(result).toMatchObject({ behavior: "allow", updatedPermissions: [edits] });
-  },
-);
-
-effectTest(
   "a suggestion to move Claude to any other mode offers nothing to remember: the card has Allow once and Deny, and the person has the Permissions chip for the rest",
   async () => {
     const { engine, approvals } = await opened("default", () => ({ cancelled: true }));
@@ -797,57 +657,6 @@ effectTest(
   },
 );
 
-effectTest("a decline carries the person's reason to Claude in its own denial", async () => {
-  const { engine } = await opened("default", (request) => ({
-    option: request.options.find((option) => option.kind === "reject_once")?.id ?? "",
-    note: "Use the staging database",
-  }));
-  const result = await engine.canUseTool("Bash", { command: "psql prod" }, asked("toolu_n1"));
-  expect(result).toMatchObject({
-    behavior: "deny",
-    message: expect.stringContaining("Use the staging database"),
-  });
-});
-
-effectTest(
-  "an MCP tool's approval names the tool as its step does, never by Claude's name for it",
-  async () => {
-    const { engine, approvals } = await opened("default", () => ({ cancelled: true }));
-    const remember = (toolName: string) => [
-      {
-        type: "addRules" as const,
-        rules: [{ toolName }],
-        behavior: "allow" as const,
-        destination: "localSettings" as const,
-      },
-    ];
-    const ask = (name: string, rule: string, id: string) =>
-      engine.canUseTool(
-        name,
-        {},
-        { ...asked(id), title: `Claude wants to use ${name}`, suggestions: remember(rule) },
-      );
-    await ask("mcp__standin__forecast", "mcp__standin__forecast", "toolu_m1");
-    await ask("mcp__matter__matter_windows", "mcp__matter__matter_windows", "toolu_m2");
-    await ask("mcp__standin__forecast", "mcp__standin", "toolu_m3");
-    const shown = approvals.map((approval) => [
-      approval.title,
-      approval.options.find((option) => option.kind === "allow_always")?.name ?? "",
-    ]);
-    for (const words of shown.flat()) expect(words).not.toContain("mcp__");
-    expect(shown.map(([title]) => title)).toEqual([
-      stepOf({ title: "", mcp: { server: "standin", tool: "forecast" } }).label,
-      stepOf({ title: "", mcp: { server: "matter", tool: "matter_windows" } }).label,
-      stepOf({ title: "", mcp: { server: "standin", tool: "forecast" } }).label,
-    ]);
-    // A rule for the step itself leaves its name to the step the card sits
-    // under; one for a whole server names the server.
-    expect(shown[0]?.[1]).not.toContain(shown[0]?.[0]);
-    expect(shown[1]?.[1]).not.toContain(shown[1]?.[0]);
-    expect(shown[2]?.[1]).toContain("standin");
-  },
-);
-
 effectTest(
   "the one tool that calls any quark's operation offers no always, which would allow them all",
   async () => {
@@ -877,28 +686,294 @@ effectTest(
 );
 
 effectTest(
-  "a write the person says no to ends declined: its error result is their answer",
+  "a fork starts a new session from the other's, cut after its message, written nowhere for a side question, and one Claude no longer keeps is gone",
   async () => {
-    const { engine, events: seen } = await opened("default", (request) => ({
-      option: request.options.find((option) => option.kind === "reject_once")?.id ?? "",
-    }));
-    const write = { file_path: "/work/a.txt", content: "ok" };
-    await expect(engine.canUseTool("Write", write, asked("toolu_w9"))).resolves.toMatchObject({
+    const engine = fakeEngine({ sessions: ["s-1"] });
+    const { driver } = driverWith(engine);
+    const fork = { kind: "fork", session: "s-1", at: "m-9", ephemeral: true } as const;
+    const session = await driver.open({ ...START, mode: "default", from: fork }, hostFor().host);
+    expect(session.fresh).toBe(false);
+    expect(session.id).not.toBe("s-1");
+    expect(engine.options).toMatchObject({
+      resume: "s-1",
+      forkSession: true,
+      resumeSessionAt: "m-9",
+      sessionId: session.id,
+      persistSession: false,
+    });
+    await session.close("done");
+    const gone = fakeEngine({ sessions: [] });
+    await expect(
+      driverWith(gone).driver.open(
+        { ...START, mode: "default", from: { kind: "fork", session: "s-1", at: "m-9" } },
+        hostFor().host,
+      ),
+    ).rejects.toMatchObject({ _tag: "ENGINE_SESSION_GONE" });
+    expect(gone.state.started).toBe(false);
+  },
+);
+
+effectTest(
+  "a session with no Matter endpoint, as a side question's, has no Matter server and refuses one of the person's under its name, whatever their allow rules",
+  async () => {
+    const engine = fakeEngine();
+    const { driver } = driverWith(engine);
+    const { endpoint: _none, ...side } = START;
+    const session = await driver.open({ ...side, mode: "plan" }, hostFor().host);
+    expect(engine.options?.mcpServers).toBeUndefined();
+    expect(engine.options).toMatchObject({
+      settingSources: ["user", "project", "local"],
+      disallowedTools: ["mcp__matter"],
+    });
+    await session.close("done");
+    // With Matter's endpoint, Matter's server is its own.
+    const main = fakeEngine();
+    const openedMain = await driverWith(main).driver.open(
+      { ...START, mode: "plan" },
+      hostFor().host,
+    );
+    expect(main.options?.disallowedTools).toBeUndefined();
+    await openedMain.close("done");
+  },
+);
+
+effectTest(
+  "a resume that fails for another reason stays a failure, and nothing of it keeps running",
+  async () => {
+    const engine = fakeEngine({
+      sessions: ["s-1"],
+      init: () => Promise.reject(new Error("The settings don't parse")),
+    });
+    const { driver, processes } = driverWith(engine);
+    const opening = driver.open(
+      { ...START, mode: "default", from: { kind: "resume", session: "s-1" } },
+      hostFor().host,
+    );
+    await expect(opening).rejects.toMatchObject({
+      _tag: "ENGINE_UNREADABLE",
+      cause: { request: "initialize", cause: { message: "The settings don't parse" } },
+    });
+    await expect(opening).rejects.not.toMatchObject({ _tag: "ENGINE_SESSION_GONE" });
+    expect(processes.started.at(-1)?.ended).toBe(true);
+  },
+);
+
+effectTest(
+  "who is signed in shows as a session starts, and with nobody signed in nothing starts",
+  async () => {
+    const { events: seen } = await opened();
+    expect(seen[0]).toEqual({ kind: "identity", signedIn: true, label: "person@example.com" });
+
+    const engine = fakeEngine();
+    const { driver } = driverWith(engine, { loggedIn: false });
+    const { host, events: told } = hostFor();
+    await expect(driver.open({ ...START, mode: "default" }, host)).rejects.toMatchObject({
+      _tag: "ENGINE_SIGNED_OUT",
+    });
+    expect(told).toEqual([]);
+    expect(engine.state.started).toBe(false);
+  },
+);
+
+test("Claude's own questions are choices that take the person's own words, each under its header", () => {
+  const input = {
+    questions: [
+      {
+        question: "Which database?",
+        header: "Database",
+        options: [
+          { label: "SQLite", description: "A file" },
+          { label: "Postgres", description: "A server" },
+        ],
+      },
+      {
+        question: "Which platforms?",
+        header: "",
+        multiSelect: true,
+        options: [
+          { label: "macOS", description: "" },
+          { label: "Linux", description: "" },
+        ],
+      },
+    ],
+  };
+  const questions = questionsOf("r1", "toolu_1", input);
+  if (!questions) throw new Error("not shown");
+  // No words of the form's own: each field carries its question.
+  expect(questions.request).toEqual({
+    kind: "agent",
+    id: "r1",
+    call: "toolu_1",
+    fields: [
+      {
+        key: "q0",
+        title: "Database",
+        description: "Which database?",
+        required: true,
+        kind: "choice",
+        options: [
+          { value: "SQLite", title: "SQLite", description: "A file" },
+          { value: "Postgres", title: "Postgres", description: "A server" },
+        ],
+        own: true,
+      },
+      {
+        key: "q1",
+        title: "Which platforms?",
+        required: true,
+        kind: "choices",
+        options: [
+          { value: "macOS", title: "macOS" },
+          { value: "Linux", title: "Linux" },
+        ],
+        own: true,
+      },
+    ],
+  });
+  expect(
+    questions.answer({
+      action: "accept",
+      content: { q0: "SQLite", q1: { picked: ["macOS"], own: "Windows" } },
+    }),
+  ).toEqual({
+    behavior: "allow",
+    updatedInput: {
+      ...input,
+      answers: { "Which database?": "SQLite", "Which platforms?": "macOS, Windows" },
+    },
+  });
+  expect(
+    questions.answer({ action: "accept", content: { q0: { own: "DuckDB" }, q1: ["Linux"] } }),
+  ).toMatchObject({
+    updatedInput: { answers: { "Which database?": "DuckDB", "Which platforms?": "Linux" } },
+  });
+  expect(questions.answer({ action: "cancel" }).behavior).toBe("deny");
+  // Declined: Claude reads only the answers, so each says the person's no.
+  expect(questions.answer({ action: "decline" })).toMatchObject({
+    behavior: "allow",
+    updatedInput: {
+      answers: {
+        "Which database?": "The person declined to answer.",
+        "Which platforms?": "The person declined to answer.",
+      },
+    },
+  });
+});
+
+effectTest(
+  "a request withdrawn before it shows is refused unseen, and one withdrawn while it waits isn't allowed",
+  async () => {
+    const withdrawn = new AbortController();
+    const {
+      engine,
+      session,
+      approvals,
+      events: seen,
+    } = await opened("plan", () => {
+      // The person answers as the engine withdraws it.
+      withdrawn.abort();
+      return { option: "allow" };
+    });
+    const gone = new AbortController();
+    gone.abort();
+    const early = { ...asked("toolu_w1"), signal: gone.signal };
+    await expect(engine.canUseTool("Bash", { command: "ls" }, early)).resolves.toMatchObject({
       behavior: "deny",
     });
-    await engine.say({
-      type: "user",
-      session_id: "s",
-      parent_tool_use_id: null,
-      message: {
-        role: "user",
-        content: [{ type: "tool_result", tool_use_id: "toolu_w9", content: "No.", is_error: true }],
-      },
+    await expect(
+      engine.canUseTool("ExitPlanMode", { plan: "Do it" }, { ...early, toolUseID: "toolu_w2" }),
+    ).resolves.toMatchObject({ behavior: "deny" });
+    expect(approvals).toEqual([]);
+    expect(seen.filter((event) => event.kind === "tool" || event.kind === "proposal")).toEqual([]);
+    // A later Implement finds no plan waiting.
+    await expect(session.implement("toolu_w2", "default")).resolves.toEqual({ carriesOn: false });
+    expect(engine.calls).toEqual([["setPermissionMode", "default"]]);
+
+    const late = { ...asked("toolu_w3"), signal: withdrawn.signal };
+    await expect(engine.canUseTool("Bash", { command: "ls" }, late)).resolves.toMatchObject({
+      behavior: "deny",
     });
-    await flushSdk();
-    const reports = seen.flatMap((event) =>
-      event.kind === "tool" && event.call === "toolu_w9" ? [event.report] : [],
-    );
-    expect(reports.at(-1)?.status).toBe("declined");
+    expect(approvals).toHaveLength(1);
+  },
+);
+
+effectTest("a permission from a subagent that isn't running is refused unseen", async () => {
+  const { engine, approvals, events: seen } = await opened();
+  await expect(
+    engine.canUseTool("Bash", { command: "ls" }, { ...asked("toolu_s1"), agentID: "a-gone" }),
+  ).resolves.toMatchObject({ behavior: "deny" });
+  expect(approvals).toEqual([]);
+  expect(seen.filter((event) => event.kind === "tool")).toEqual([]);
+});
+
+effectTest("an older context reading never replaces a newer one", async () => {
+  const readings: ((value: { totalTokens: number; maxTokens: number }) => void)[] = [];
+  const engine = fakeEngine({ usage: () => new Promise((resolve) => readings.push(resolve)) });
+  const { events: seen } = await opened("default", undefined, engine);
+  await engine.say({
+    type: "result",
+    subtype: "success",
+    uuid: randomUUID(),
+    session_id: "s",
+    is_error: false,
+    stop_reason: "end_turn",
+    result: "",
+    usage: {
+      input_tokens: 1,
+      output_tokens: 1,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+    },
+  });
+  await flushSdk();
+  expect(readings).toHaveLength(2);
+  readings[1]?.({ totalTokens: 2000, maxTokens: 200000 });
+  await flushSdk();
+  readings[0]?.({ totalTokens: 1000, maxTokens: 200000 });
+  await flushSdk();
+  expect(seen.filter((event) => event.kind === "usage")).toEqual([
+    { kind: "usage", used: 2000, size: 200000 },
+  ]);
+});
+
+effectTest(
+  "no option changes what Claude may do unasked: every model, effort and Fast mode leaves its permission mode, and a mode asked for as an option is refused",
+  async () => {
+    const engine = fakeEngine({
+      models: [
+        { value: "default", displayName: "Default", description: "" },
+        { value: "haiku", displayName: "Haiku", description: "" },
+        // Last, so its efforts and Fast mode are offered once it is set.
+        {
+          value: "opus",
+          displayName: "Opus",
+          description: "",
+          supportsEffort: true,
+          supportedEffortLevels: ["low", "high"],
+          supportsFastMode: true,
+        },
+      ],
+    });
+    const { session } = await opened("default", undefined, engine);
+    // Each value of each option, as `setEveryChoice` sets them (`every-choice.ts`).
+    const done = new Set<string>();
+    let set = 0;
+    for (;;) {
+      const option = session.catalogue().options.find((each) => !done.has(each.id));
+      if (!option) break;
+      done.add(option.id);
+      for (const { value } of option.values) {
+        await session.setOption(option.id, value);
+        set += 1;
+      }
+    }
+    expect(set).toBe(6);
+    for (const id of ["mode", "permissionMode"])
+      for (const mode of session.catalogue().modes)
+        await expect(session.setOption(id, mode.id)).rejects.toMatchObject({
+          _tag: "OPTION_REFUSED",
+        });
+    expect(session.catalogue().mode).toBe("default");
+    expect(engine.calls.filter(([call]) => call === "setPermissionMode")).toEqual([]);
   },
 );

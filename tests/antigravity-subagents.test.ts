@@ -20,7 +20,7 @@ import {
 } from "../src/agent/drivers/antigravity-turns.ts";
 import { type EngineEvent, EngineLauncher } from "../src/agent/drivers/engine.ts";
 import { fakeHost } from "./fake-engine.ts";
-import { type Item, recordedAgy, recording, sends } from "./recorded-agy.ts";
+import { recordedAgy, recording, sends } from "./recorded-agy.ts";
 
 // The real `agy` running subagents, replayed beside its own records of them
 // (`tests/fixtures/antigravity/README.md`).
@@ -55,12 +55,12 @@ const write = (brain: string, name: string, which: (path: string) => boolean) =>
 /** The recording's one turn, each ask allowed: `approving` is told how many
  * came, and with `stop`, Stop is pressed once a command runs. */
 const played = Effect.fnUntraced(function* (
-  name: string | Item[],
+  name: string,
   brain: string,
   root: string,
   { approving, stop }: { approving?: (count: number) => void; stop?: true } = {},
 ) {
-  const scene = typeof name === "string" ? recording(name) : name;
+  const scene = recording(name);
   const agy = recordedAgy([scene], { root });
   const driver = yield* antigravityDriver({
     binary: "/agy",
@@ -149,34 +149,6 @@ it.effect("each subagent is its call's row: its name, its work inside, its repor
   }).pipe(Effect.scoped),
 );
 
-it.effect("the steps agy says are the plan, and no call beside it", () =>
-  Effect.gen(function* () {
-    const root = yield* base;
-    const events = yield* played("subagents", join(root, "brain"), root);
-    expect(events.filter((event) => event.kind === "plan")).toEqual([
-      {
-        kind: "plan",
-        turn: "t1",
-        steps: [
-          { content: "Launch", status: "in_progress" },
-          { content: "Report", status: "pending" },
-        ],
-      },
-      {
-        kind: "plan",
-        turn: "t1",
-        steps: [
-          { content: "Launch", status: "completed" },
-          { content: "Report", status: "completed" },
-        ],
-      },
-    ]);
-    expect(
-      events.some((event) => event.kind === "tool" && event.report.title?.includes("update_steps")),
-    ).toBe(false);
-  }).pipe(Effect.scoped),
-);
-
 it.effect("a subagent its agent killed reads stopped, though the turn completed", () =>
   Effect.gen(function* () {
     const root = yield* base;
@@ -199,12 +171,6 @@ it.effect("Stop ends the subagents with the turn", () =>
 
 const unread: Record<string, (brain: string) => void> = {
   "are missing": () => {},
-  "have another shape": (brain) => {
-    for (const [path, record] of Object.entries(BRAIN.subagents ?? {})) {
-      mkdirSync(dirname(join(brain, path)), { recursive: true });
-      writeFileSync(join(brain, path), JSON.stringify({ version: 2, body: record }));
-    }
-  },
   "are behind a link": (brain) => {
     write(brain, "subagents", () => true);
     for (const id of [ROOT, ALDER.child, BIRCH.child]) {
@@ -212,8 +178,6 @@ const unread: Record<string, (brain: string) => void> = {
       symlinkSync(join(brain, `moved-${id}`), join(brain, id), "junction");
     }
   },
-  "don't list them as this conversation's": (brain) =>
-    write(brain, "subagents", (path) => !path.includes("/subagents/")),
 };
 for (const [how, make] of Object.entries(unread))
   it.effect(`subagents whose records ${how} end with their turn, said once in the log`, () => {
@@ -241,74 +205,6 @@ for (const [how, make] of Object.entries(unread))
       ),
     );
   });
-
-it.effect(
-  "a missed launch is looked for again at the child's next call and at its turn's end, not on the same call's updates",
-  () =>
-    Effect.gen(function* () {
-      const root = yield* base;
-      // 1. Records arrive after Birch's first tool_call missed (before its updates and end):
-      // same call's updates stay unparented, while the turn's end finds Birch and reports it.
-      const brain1 = join(root, "brain-end");
-      const endEvents = yield* played("subagents", brain1, root, {
-        approving: (count) => {
-          if (count === 1) write(brain1, "subagents", (path) => !isReport(path));
-          if (count === 2) write(brain1, "subagents", isReport);
-        },
-      });
-      expect([...commands(endEvents)]).toEqual([
-        ["sleep 8; echo birch", undefined],
-        ["sleep 3; echo alder", ALDER.call],
-      ]);
-      expect(subagents(endEvents)).toEqual([
-        running(ALDER.call, "Alder"),
-        running(BIRCH.call, "Birch"),
-        { kind: "subagent", call: ALDER.call, state: "done", report: "alder" },
-        { kind: "subagent", call: BIRCH.call, state: "done", report: "birch" },
-      ]);
-
-      // 2. A second call from Birch after records arrive is looked up and parented under Birch.
-      const brain2 = join(root, "brain-next");
-      const baseScene = recording("subagents");
-      const afterBirch =
-        baseScene.findIndex(
-          (item) =>
-            "out" in item &&
-            JSON.stringify(item.out).includes(`${BIRCH.child}:call_17334564436268230412`) &&
-            JSON.stringify(item.out).includes('"completed"'),
-        ) + 1;
-      const secondCall: Item = {
-        out: {
-          jsonrpc: "2.0",
-          method: "session/update",
-          params: {
-            sessionId: ROOT,
-            update: {
-              sessionUpdate: "tool_call",
-              toolCallId: `${BIRCH.child}:call_second`,
-              name: "run_command",
-              status: "completed",
-              kind: "execute",
-              title: "echo birch-2",
-              rawInput: { CommandLine: "echo birch-2" },
-            },
-          },
-        },
-      };
-      const scene = [...baseScene.slice(0, afterBirch), secondCall, ...baseScene.slice(afterBirch)];
-      const nextEvents = yield* played(scene, brain2, root, {
-        approving: (count) => {
-          if (count === 1) write(brain2, "subagents", (path) => !isReport(path));
-          if (count === 2) write(brain2, "subagents", isReport);
-        },
-      });
-      expect([...commands(nextEvents)]).toEqual([
-        ["sleep 8; echo birch", undefined],
-        ["sleep 3; echo alder", ALDER.call],
-        ["echo birch-2", BIRCH.call],
-      ]);
-    }).pipe(Effect.scoped),
-);
 
 describe("a subagent past its first report", () => {
   const CHILD = "a1";

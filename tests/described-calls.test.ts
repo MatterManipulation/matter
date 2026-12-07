@@ -10,6 +10,7 @@ import {
   quarkCaller,
 } from "../src/quark-host/callers.ts";
 import { describeCall, describeFromSession } from "../src/quark-host/described-calls.ts";
+import { callLine } from "../src/sdk/backend.ts";
 import type { QuarkDescriptor, QuarkManifest } from "../src/sdk/contracts.ts";
 import { describedLine } from "../src/sdk/described-call.ts";
 import { HOST_LIMITS, QUARK_LIMITS } from "../src/sdk/limits.ts";
@@ -271,4 +272,49 @@ it("a line is cut at a whole character: no half of a sequence is drawn", () => {
   expect(line).toBe(`${"a".repeat(117)}…`);
   const whole = describedLine(`${"a".repeat(116)}${astronaut} more`);
   expect(whole).toBe(`${"a".repeat(116)}${astronaut}…`);
+});
+
+it("callLine keeps short lines, sanitizes control whitespace, and budgets long names longest-first", () => {
+  expect(callLine`Move ${"Launch"} to ${"Done"}`).toBe("Move Launch to Done");
+  expect(callLine`Run ${3} checks in ${"api"}`).toBe("Run 3 checks in api");
+  expect(callLine`Hand ${" \n Draft\t\u0007\r copy \u2028 "} to ${" Matter test "}`).toBe(
+    "Hand Draft copy to Matter test",
+  );
+  const long = callLine`Move ${"x".repeat(200)} to ${"Matter test"}`;
+  expect(long).toBe(`Move ${"x".repeat(99)}… to Matter test`);
+  expect(describedLine(long)).toBe(long);
+  const shared = callLine`Move ${"x".repeat(200)} to ${"y".repeat(300)}`;
+  expect(shared).toBe(`Move ${"x".repeat(55)}… to ${"y".repeat(54)}…`);
+  expect(Array.from(shared)).toHaveLength(QUARK_LIMITS.describedMax);
+  // When literals leave no room, names stay at their floor and describedLine clips the rest.
+  const literal = "Do ".repeat(37);
+  const parts = Object.assign([literal, " then ", ""], { raw: [literal, " then ", ""] });
+  const floored = callLine(parts, "x".repeat(200), "y".repeat(200));
+  expect(floored).toBe(`${literal}xxxxxxx… then yyyyyyy…`);
+  expect(describedLine(floored)).toHaveLength(QUARK_LIMITS.describedMax);
+});
+
+it("callLine cuts on whole graphemes and keeps whole graphemes at its floor", () => {
+  expect(callLine`Move ${"🚀".repeat(200)} to ${"Done"}`).toBe(`Move ${"🚀".repeat(106)}… to Done`);
+  expect(callLine`Move ${"👩‍🚀".repeat(100)} to ${"Done"}`).toBe(
+    `Move ${"👩‍🚀".repeat(35)}… to Done`,
+  );
+  expect(callLine`Move ${"e\u0301".repeat(100)} to ${"Done"}`).toBe(
+    `Move ${"e\u0301".repeat(53)}… to Done`,
+  );
+  const floorParts = Object.assign(["x".repeat(112), ""], { raw: [] });
+  expect(callLine(floorParts, `a${"\u0301".repeat(9)}`)).toBe(
+    `${floorParts[0]}a${"\u0301".repeat(9)}`,
+  );
+  expect(callLine(floorParts, "👩🏽‍❤️‍💋‍👩🏽")).toBe(`${floorParts[0]}👩🏽‍❤️‍💋‍👩🏽`);
+  expect(callLine(floorParts, "👩‍🚀".repeat(10))).toBe(`${floorParts[0]}${"👩‍🚀".repeat(3)}…`);
+  expect(callLine(floorParts, "Launch UI")).toBe(`${floorParts[0]}Launch…`);
+});
+
+it("callLine refuses non-string, non-finite interpolations with their position", () => {
+  for (const value of [undefined, null, {}, Number.NaN, Number.POSITIVE_INFINITY, Symbol("x")]) {
+    const write = () => callLine`Move ${"Launch"} to ${value as never}`;
+    expect(write).toThrow(TypeError);
+    expect(write).toThrow(/interpolation 2/);
+  }
 });

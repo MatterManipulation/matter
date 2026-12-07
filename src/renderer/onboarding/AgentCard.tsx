@@ -57,7 +57,7 @@ type Sending = {
 
 /** How long a send may take before the card says so and Later can be
  * pressed; the send itself goes on. */
-export const CHOICE_SLOW_MS = 8_000;
+const CHOICE_SLOW_MS = 8_000;
 
 /** The first open's agent: the engines to choose from, and, once one is
  * chosen, that engine alone with where it stands and when it asks. Before

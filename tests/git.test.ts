@@ -8,6 +8,7 @@ import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
@@ -23,6 +24,7 @@ import { fetchQuark, fetchQuarkIn, resolveRef } from "../src/installer/sources.t
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
 import { hasExited, procStatFields } from "../src/proc-stat.ts";
 import { problemOf } from "../src/sdk/errors.ts";
+import { GIT_REF_PATTERN, gitSourceInputSchema } from "../src/sdk/quark-installs.ts";
 import { isSignallable, pidIn, pidOf } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -181,6 +183,16 @@ describe("writablePath", () => {
       ".g\u200cit/config",
     ])
       expect([path, writablePath(path)]).toEqual([path, false]);
+  });
+
+  test("GIT_REF_PATTERN rejects leading dashes and uses no RE2-unsupported lookaround", () => {
+    expect(GIT_REF_PATTERN.source).not.toMatch(/\(\?[=!<]|\\[1-9]/);
+    const accepts = (ref: string) =>
+      Schema.is(gitSourceInputSchema)({ url: "https://example.com/quark.git", ref });
+    expect(accepts("main")).toBe(true);
+    expect(accepts("release/2026.11")).toBe(true);
+    expect(accepts("-main")).toBe(false);
+    expect(accepts("a b")).toBe(false);
   });
 });
 

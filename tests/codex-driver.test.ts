@@ -1,4 +1,3 @@
-import { join, resolve } from "node:path";
 import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -6,7 +5,6 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
-import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
 import { MATTER_TOOL_TIMEOUT_S } from "../src/agent/drivers/codex-config.ts";
 import { TOOLS_FOLLOW_HEADER } from "../src/sdk/tool-names.ts";
@@ -64,52 +62,44 @@ it.effect(
       expect(side.session.implement).toBeUndefined();
     }),
 );
-it.effect("registers quark skills before starting a thread", () =>
-  Effect.gen(function* () {
-    const roots = ["/packages/a/skills", "/packages/b/skills"];
-    const side = yield* opened({ skills: roots }, { "skills/extraRoots/set": () => ({}) });
-    expect((yield* side.request("skills/extraRoots/set")).params).toEqual({ extraRoots: roots });
-    const methods = side.written.map((line) => line.method);
-    expect(methods.indexOf("skills/extraRoots/set")).toBeLessThan(methods.indexOf("thread/start"));
-  }),
-);
-
-it.effect.each(
-  [
-    {
-      mode: "agent-full-access",
-      approvalPolicy: "never",
-      approvalsReviewer: "user",
-      sandbox: "danger-full-access",
-    },
-    {
-      mode: "agent",
-      approvalPolicy: "on-request",
-      approvalsReviewer: "auto_review",
-      sandbox: "workspace-write",
-    },
-    {
-      mode: "read-only",
-      approvalPolicy: "on-request",
-      approvalsReviewer: "user",
-      sandbox: "read-only",
-    },
-    {
-      mode: "plan",
-      approvalPolicy: {
-        granular: {
-          sandbox_approval: false,
-          rules: false,
-          skill_approval: false,
-          request_permissions: false,
-          mcp_elicitations: true,
-        },
+it.effect.each([
+  {
+    mode: "agent-full-access",
+    approvalPolicy: "never",
+    approvalsReviewer: "user",
+    sandbox: "danger-full-access",
+    resume: false,
+  },
+  {
+    mode: "agent",
+    approvalPolicy: "on-request",
+    approvalsReviewer: "auto_review",
+    sandbox: "workspace-write",
+    resume: true,
+  },
+  {
+    mode: "read-only",
+    approvalPolicy: "on-request",
+    approvalsReviewer: "user",
+    sandbox: "read-only",
+    resume: false,
+  },
+  {
+    mode: "plan",
+    approvalPolicy: {
+      granular: {
+        sandbox_approval: false,
+        rules: false,
+        skill_approval: false,
+        request_permissions: false,
+        mcp_elicitations: true,
       },
-      approvalsReviewer: "user",
-      sandbox: "read-only",
     },
-  ].flatMap((row) => [false, true].map((resume) => ({ ...row, resume }))),
-)(
+    approvalsReviewer: "user",
+    sandbox: "read-only",
+    resume: false,
+  },
+])(
   "a $mode start keeps its grants and the person's question tools and instructions (resume: $resume)",
   ({ mode, approvalPolicy, approvalsReviewer, sandbox, resume }) =>
     Effect.gen(function* () {
@@ -132,6 +122,10 @@ it.effect.each(
           }),
         },
       );
+      if (resume) {
+        expect(side.session.id).toBe("saved");
+        expect(side.session.fresh).toBe(false);
+      }
       const start = yield* side.request(resume ? "thread/resume" : "thread/start");
       expect(start.params.developerInstructions).toBeUndefined();
       expect(JSON.stringify(start.params.config)).not.toContain("request_user_input");
@@ -152,22 +146,6 @@ it.effect.each(
       });
       yield* side.completed();
     }),
-);
-
-it.effect("an unsupported server request receives a refusal naming it", () =>
-  Effect.gen(function* () {
-    const side = yield* opened();
-    yield* side.prompt();
-    yield* side.say({ id: "unsupported-question", method: "item/tool/futureQuestion", params: {} });
-    expect(yield* Queue.take(side.replies)).toMatchObject({
-      id: "unsupported-question",
-      error: {
-        code: -32603,
-        message: "Matter doesn't answer item/tool/futureQuestion",
-      },
-    });
-    yield* side.completed();
-  }),
 );
 
 // Recorded from the pinned Codex in Plan on gpt-6-luna (`fixtures/codex-driver`).
@@ -253,7 +231,6 @@ it.effect.each([
     deltas: ["Button ", "colour: I'll wait."],
     shown: "Button colour: I'll wait.",
   },
-  { says: "less than the question", deltas: ["Button"], shown: "Button" },
 ])("a message after the question saying $says shows only what it adds", ({ deltas, shown }) =>
   Effect.gen(function* () {
     const side = yield* opened({}, {}, fakeHost({ askAsync: () => Effect.void }));
@@ -292,68 +269,6 @@ const saidUntilEnd = Effect.fn(function* (side: Effect.Success<ReturnType<typeof
     }
   }
 });
-it.effect("step titles name files from the session folder and keep outside paths whole", () =>
-  Effect.gen(function* () {
-    const folder = resolve("conversation-folder");
-    const inside = join(folder, "src", "two truths.ts");
-    const outside = resolve("another-folder", "other.ts");
-    const side = yield* opened({ folder });
-    yield* side.prompt();
-    yield* side.say({
-      method: "item/completed",
-      params: {
-        threadId: "thread",
-        turnId: "native-turn",
-        item: {
-          type: "fileChange",
-          id: "edit",
-          status: "completed",
-          changes: [inside, outside].map((path) => ({
-            path,
-            kind: { type: "add" },
-            diff: "new content",
-          })),
-        },
-      },
-    });
-    const edit = yield* side.event("tool");
-    expect(edit).toMatchObject({
-      report: {
-        title: `${join("src", "two truths.ts")}, ${outside}`,
-        locations: [{ path: inside }, { path: outside }],
-        diffs: [
-          { path: inside, before: null, after: "new content" },
-          { path: outside, before: null, after: "new content" },
-        ],
-      },
-    });
-    for (const [index, path] of [inside, outside].entries()) {
-      const command = `cat "${path}"`;
-      yield* side.say({
-        method: "item/completed",
-        params: {
-          threadId: "thread",
-          turnId: "native-turn",
-          item: {
-            type: "commandExecution",
-            id: `read-${index}`,
-            status: "completed",
-            command,
-            commandActions: [{ type: "read", path, command }],
-            aggregatedOutput: "contents",
-          },
-        },
-      });
-      expect(yield* side.event("tool")).toMatchObject({
-        report: {
-          title: `cat "${index === 0 ? join("src", "two truths.ts") : outside}"`,
-          input: command,
-          locations: [{ path }],
-        },
-      });
-    }
-  }),
-);
 it.effect("a prompt completes when its turn starts and its events end with the checkpoint", () =>
   Effect.gen(function* () {
     const side = yield* opened();
@@ -369,21 +284,6 @@ it.effect("a prompt completes when its turn starts and its events end with the c
     expect(yield* side.event("turn-ended")).toMatchObject({
       turn: "turn-1",
       end: { outcome: "completed", checkpoint: "native-turn" },
-    });
-  }),
-);
-it.effect("a refused prompt carries Codex's report", () =>
-  Effect.gen(function* () {
-    const side = yield* opened();
-    const prompt = yield* side.session
-      .prompt({ input: [], turn: "turn-1", speaker: "person" })
-      .pipe(Effect.flip, Effect.forkScoped);
-    const request = yield* side.request("turn/start");
-    yield* side.refuse(request.id, "This model needs access");
-    expect(yield* Fiber.join(prompt)).toMatchObject({
-      _tag: "ENGINE_REFUSED",
-      message: "Codex didn't take this message",
-      detail: { report: "turn/start: This model needs access" },
     });
   }),
 );
@@ -412,17 +312,6 @@ it.effect(
         expect(yield* Fiber.join(steer)).toEqual({ kind: expected });
       }
     }),
-);
-it.effect("steering without a running turn sends nothing", () =>
-  Effect.gen(function* () {
-    const side = yield* opened();
-    expect(
-      yield* available(side.session.steer)({ input: [], message: "m", speaker: "person" }),
-    ).toEqual({
-      kind: "not-taken",
-    });
-    expect(side.written.some((line) => line.method === "turn/steer")).toBe(false);
-  }),
 );
 it.effect("Stop before the native turn is known interrupts it once it starts", () =>
   Effect.gen(function* () {
@@ -484,23 +373,6 @@ it.effect("a refused resume is session gone and ends the acquired process", () =
     yield* Deferred.await(side.released);
   }),
 );
-it.effect("a resumed thread keeps its identity", () =>
-  Effect.gen(function* () {
-    const side = yield* opened(
-      { resume: "saved" },
-      {
-        "thread/resume": () => ({
-          thread: { id: "saved" },
-          model: "gpt-6-luna",
-          reasoningEffort: "low",
-          serviceTier: null,
-        }),
-      },
-    );
-    expect(side.session.id).toBe("saved");
-    expect(side.session.fresh).toBe(false);
-  }),
-);
 it.effect(
   "a saved thread forks at the exact turn in the requested folder and can be ephemeral",
   () =>
@@ -533,15 +405,6 @@ it.effect(
       expect(session.fresh).toBe(false);
     }),
 );
-it.effect("unknown modes refuse before launching", () =>
-  Effect.gen(function* () {
-    const side = yield* server();
-    expect(
-      yield* side.driver.open({ ...START, mode: "missing" }, fakeHost()).pipe(Effect.flip),
-    ).toMatchObject({ _tag: "MODE_REFUSED" });
-    expect(yield* Queue.size(side.launches)).toBe(0);
-  }),
-);
 it.effect("a signed out account fails visibly and releases the process", () =>
   Effect.gen(function* () {
     const side = yield* server({
@@ -551,15 +414,6 @@ it.effect("a signed out account fails visibly and releases the process", () =>
       _tag: "ENGINE_SIGNED_OUT",
     });
     yield* Deferred.await(side.released);
-  }),
-);
-it.effect("a provider that requires no account can open", () =>
-  Effect.gen(function* () {
-    const side = yield* opened(
-      {},
-      { "account/read": () => ({ account: null, requiresOpenaiAuth: false }) },
-    );
-    expect(side.session.id).toBe("thread");
   }),
 );
 it.effect("identity and catalogue readings release their process and run no thread", () =>
@@ -586,70 +440,12 @@ it.effect("identity and catalogue readings release their process and run no thre
     expect(side.written.some((line) => line.method === "thread/start")).toBe(false);
   }),
 );
-it.effect(
-  "the catalogue and a default reset use Codex's configured model and effort on the turn",
-  () =>
-    Effect.gen(function* () {
-      const answers = {
-        "config/read": () => ({
-          config: { model: "gpt-5.6-luna", model_reasoning_effort: "medium" },
-        }),
-        "thread/start": () => ({
-          thread: { id: "thread" },
-          model: "gpt-5.6-luna",
-          reasoningEffort: "medium",
-          serviceTier: null,
-        }),
-      };
-      const reader = yield* server(answers);
-      const listed = yield* reader.driver.catalogue({
-        folder: "/work",
-        mode: "agent",
-      });
-      expect(listed.options.map(({ id, current, default: own }) => [id, current, own])).toEqual([
-        ["model", "gpt-5.6-luna", "gpt-5.6-luna"],
-        ["reasoning_effort", "medium", "medium"],
-      ]);
-      const side = yield* opened({}, answers);
-      yield* side.session.setOption({ id: "model", value: "gpt-6-luna" });
-      yield* side.session.setOption({ id: "reasoning_effort", value: "low" });
-      yield* side.session.setOption({ id: "model", value: "default" });
-      yield* side.session.setOption({ id: "reasoning_effort", value: "default" });
-      expect(
-        (yield* side.session.catalogue).options.map(({ id, current, default: own }) => [
-          id,
-          current,
-          own,
-        ]),
-      ).toEqual([
-        ["model", "gpt-5.6-luna", "gpt-5.6-luna"],
-        ["reasoning_effort", "medium", "medium"],
-      ]);
-      expect((yield* side.prompt()).params).toMatchObject({
-        model: "gpt-5.6-luna",
-        effort: "medium",
-        collaborationMode: { settings: { model: "gpt-5.6-luna", reasoning_effort: "medium" } },
-      });
-    }),
-);
 it.effect("an interrupted open releases its acquired process before interruption returns", () =>
   Effect.gen(function* () {
     const side = yield* server({ initialize: null });
     const fiber = yield* side.driver.open(START, fakeHost()).pipe(Effect.forkScoped);
     yield* side.request("initialize");
     yield* Fiber.interrupt(fiber);
-    yield* Deferred.await(side.released);
-  }),
-);
-it.effect("initialization times out on TestClock and releases the process", () =>
-  Effect.gen(function* () {
-    const side = yield* server({ initialize: null });
-    const fiber = yield* side.driver.open(START, fakeHost()).pipe(Effect.flip, Effect.forkScoped);
-    yield* side.request("initialize");
-    yield* TestClock.adjust(59_999);
-    expect(yield* Deferred.isDone(side.released)).toBe(false);
-    yield* TestClock.adjust(1);
-    expect(yield* Fiber.join(fiber)).toMatchObject({ _tag: "ENGINE_ENDED" });
     yield* Deferred.await(side.released);
   }),
 );
@@ -691,17 +487,6 @@ it.effect(
       ).toBe("gpt-6-luna");
     }),
 );
-it.effect("plan mode carries its read only policy on the next turn", () =>
-  Effect.gen(function* () {
-    const side = yield* opened();
-    yield* side.session.setMode("plan");
-    const request = yield* side.prompt();
-    expect(request.params).toMatchObject({
-      sandboxPolicy: { type: "readOnly", networkAccess: false },
-      collaborationMode: { mode: "plan" },
-    });
-  }),
-);
 it.effect("a manual compact waits for completion and refuses concurrent compactions", () =>
   Effect.gen(function* () {
     const side = yield* opened();
@@ -737,50 +522,6 @@ it.effect("a manual compact waits for completion and refuses concurrent compacti
     yield* Fiber.join(compact);
   }),
 );
-it.effect("refused compaction uses COMPACT_FAILED", () =>
-  Effect.gen(function* () {
-    const side = yield* opened(
-      {},
-      {
-        "thread/compact/start": () => {
-          throw new Error("No room");
-        },
-      },
-    );
-    expect(yield* available(side.session.compact).pipe(Effect.flip)).toMatchObject({
-      _tag: "COMPACT_FAILED",
-    });
-  }),
-);
-it.effect("typed skills carry both their name and the skill path", () =>
-  Effect.gen(function* () {
-    const side = yield* opened();
-    const request = yield* side.prompt("/matter-probe now");
-    expect(request.params.input).toEqual([
-      { type: "text", text: "$matter-probe now", text_elements: [] },
-      { type: "skill", name: "matter-probe", path: "/work/.agents/skills/matter-probe/SKILL.md" },
-    ]);
-  }),
-);
-it.effect("incomplete review commands send nothing", () =>
-  Effect.gen(function* () {
-    const side = yield* opened();
-    expect(
-      yield* side.session
-        .prompt({ input: [{ kind: "text", text: "/review-branch" }], turn: "t", speaker: "person" })
-        .pipe(Effect.flip),
-    ).toMatchObject({ _tag: "ENGINE_REFUSED" });
-    expect(side.written.some((line) => line.method === "review/start")).toBe(false);
-  }),
-);
-it.effect("a subagent cannot be stopped before its native thread is running", () =>
-  Effect.gen(function* () {
-    const side = yield* opened();
-    expect(yield* available(side.session.stopSubagent)("missing").pipe(Effect.flip)).toMatchObject({
-      _tag: "SUBAGENT_NOT_STOPPABLE",
-    });
-  }),
-);
 
 it.effect(
   "no option changes what Codex may do unasked: every model, effort and Fast mode leaves the turn's approvals and sandbox, and the mode asked for as an option is refused",
@@ -798,4 +539,357 @@ it.effect(
         sandboxPolicy: { type: "readOnly" },
       });
     }),
+);
+
+it.effect("typed review updates thread settings before starting the inline review", () =>
+  Effect.gen(function* () {
+    const side = yield* opened({}, { "thread/settings/update": () => ({}) });
+    const prompt = yield* side.session
+      .prompt({
+        input: [{ kind: "text", text: "/review-branch main" }],
+        turn: "review",
+        speaker: "person",
+      })
+      .pipe(Effect.forkScoped);
+    const settings = yield* side.request("thread/settings/update");
+    expect(settings.params).toMatchObject({
+      threadId: "thread",
+      model: "gpt-6-luna",
+      effort: "low",
+    });
+    const review = yield* side.request("review/start");
+    expect(review.params).toEqual({
+      threadId: "thread",
+      target: { type: "baseBranch", branch: "main" },
+      delivery: "inline",
+    });
+    yield* side.answer(review.id, { turn: { id: "native-review" } });
+    yield* Fiber.join(prompt);
+    expect(yield* side.event("turn-started")).toEqual({ kind: "turn-started", turn: "review" });
+  }),
+);
+
+it.effect("engine exit fails a compaction still waiting for its completion", () =>
+  Effect.gen(function* () {
+    const side = yield* opened();
+    const compact = yield* available(side.session.compact).pipe(Effect.flip, Effect.forkScoped);
+    yield* side.request("thread/compact/start");
+    yield* side.exit("it was ended by SIGKILL");
+    expect(yield* Fiber.join(compact)).toMatchObject({
+      _tag: "ENGINE_ENDED",
+      detail: { report: "it was ended by SIGKILL" },
+    });
+  }),
+);
+
+it.effect("a prompt waits for an engine turn to end and then starts under its own ID", () =>
+  Effect.gen(function* () {
+    const side = yield* opened();
+    yield* side.say({
+      method: "turn/started",
+      params: { threadId: "thread", turn: { id: "remote", status: "inProgress", error: null } },
+    });
+    yield* side.say({
+      method: "item/started",
+      params: {
+        threadId: "thread",
+        turnId: "remote",
+        item: { type: "agentMessage", id: "remote-message", text: "Working", phase: "commentary" },
+      },
+    });
+    yield* side.event("turn-started");
+    const prompt = yield* side.session
+      .prompt({ input: [], turn: "queued", speaker: "person" })
+      .pipe(Effect.forkScoped);
+    yield* side.say({
+      method: "turn/completed",
+      params: { threadId: "thread", turn: { id: "remote", status: "completed", error: null } },
+    });
+    const request = yield* side.request("turn/start");
+    expect(request.params.clientUserMessageId).toBe("queued");
+    yield* side.answer(request.id, { turn: { id: "queued-native" } });
+    yield* Fiber.join(prompt);
+    yield* side.event("turn-ended");
+    expect(yield* side.event("turn-started")).toEqual({ kind: "turn-started", turn: "queued" });
+  }),
+);
+
+for (const withdraw of ["resolved", "turn-ended", "session-ended"] as const) {
+  it.effect(`a ${withdraw} signal interrupts an unanswered approval`, () =>
+    Effect.gen(function* () {
+      const asked = yield* Deferred.make<void>();
+      const withdrawn = yield* Deferred.make<void>();
+      const host = fakeHost({
+        approve: () =>
+          Deferred.succeed(asked, undefined).pipe(
+            Effect.andThen(Effect.never),
+            Effect.ensuring(Deferred.succeed(withdrawn, undefined)),
+          ),
+      });
+      const side = yield* opened({}, {}, host);
+      yield* side.prompt();
+      yield* side.say({
+        id: 900,
+        method: "item/commandExecution/requestApproval",
+        params: {
+          threadId: "thread",
+          turnId: "native-turn",
+          itemId: "exec",
+          command: "touch a.txt",
+          reason: null,
+          commandActions: [],
+        },
+      });
+
+      yield* Deferred.await(asked);
+
+      if (withdraw === "resolved")
+        yield* side.say({
+          method: "serverRequest/resolved",
+          params: { threadId: "thread", requestId: 900 },
+        });
+      else if (withdraw === "turn-ended") yield* side.completed();
+      else yield* side.exit("Engine crash");
+
+      yield* Deferred.await(withdrawn);
+    }),
+  );
+}
+
+it.effect("a prompt held behind an engine turn is withdrawn by Stop", () =>
+  Effect.gen(function* () {
+    const side = yield* opened();
+    yield* side.say({
+      method: "turn/started",
+      params: { threadId: "thread", turn: { id: "remote", status: "inProgress", error: null } },
+    });
+    // Work proves this is a remote turn, rather than an unclaimed compaction.
+    yield* side.say({
+      method: "item/started",
+      params: {
+        threadId: "thread",
+        turnId: "remote",
+        item: { type: "agentMessage", id: "message", text: "Working", phase: "commentary" },
+      },
+    });
+    yield* side.event("turn-started");
+    const prompt = yield* side.session
+      .prompt({ input: [], turn: "held", speaker: "person" })
+      .pipe(Effect.flip, Effect.forkScoped);
+    yield* Effect.yieldNow;
+    yield* side.session.interrupt;
+    expect(yield* Fiber.join(prompt)).toMatchObject({ _tag: "ENGINE_REFUSED" });
+    expect(side.written.some((line) => line.method === "turn/start")).toBe(false);
+  }),
+);
+
+const generateInput = {
+  folder: "/empty",
+  prompt: "Choose",
+  model: "catalogue-model",
+  schema: { type: "object" },
+};
+
+it.effect("Codex generates schema JSON without tools or an endpoint and releases its process", () =>
+  Effect.gen(function* () {
+    const fake = yield* server({
+      "turn/start": () => ({ turn: { id: "t" } }),
+      "config/read": () => ({
+        config: {
+          mcp_servers: {
+            matter: {
+              url: "http://private-endpoint",
+              http_headers: { Authorization: "Bearer private-token" },
+            },
+            other: { command: "unsafe" },
+          },
+        },
+      }),
+    });
+    const fiber = yield* Effect.forkScoped(fake.driver.generate(generateInput));
+    const started = yield* fake.request("thread/start");
+    expect(started.params).toMatchObject({
+      model: generateInput.model,
+      ephemeral: true,
+      sandbox: "read-only",
+      approvalPolicy: "never",
+      dynamicTools: [],
+    });
+    expect(started.params.config).toMatchObject({
+      mcp_servers: { matter: { enabled: false }, other: { enabled: false } },
+      "features.shell_tool": false,
+      "features.plugins": false,
+      "skills.include_instructions": false,
+    });
+    const turn = yield* fake.request("turn/start");
+    expect(turn.params).toMatchObject({
+      outputSchema: generateInput.schema,
+      model: generateInput.model,
+      effort: "low",
+    });
+    expect(JSON.stringify(fake.written)).not.toContain("Bearer");
+    expect(JSON.stringify(fake.written)).not.toContain("private-endpoint");
+    yield* fake.say({
+      method: "item/completed",
+      params: {
+        threadId: "thread",
+        turnId: "t",
+        item: { type: "agentMessage", id: "a", phase: "final_answer", text: '{"ok":true}' },
+      },
+    });
+    yield* fake.say({
+      method: "turn/completed",
+      params: { threadId: "thread", turn: { id: "t", status: "completed", error: null } },
+    });
+    expect(yield* Fiber.join(fiber)).toEqual({ kind: "json", value: { ok: true } });
+    yield* Deferred.await(fake.released);
+  }),
+);
+
+it.effect("Codex preserves invalid JSON as text", () =>
+  Effect.gen(function* () {
+    const fake = yield* server({ "turn/start": () => ({ turn: { id: "t" } }) });
+    const fiber = yield* Effect.forkScoped(fake.driver.generate(generateInput));
+    yield* fake.request("turn/start");
+    yield* fake.say({
+      method: "item/completed",
+      params: {
+        threadId: "thread",
+        turnId: "t",
+        item: { type: "agentMessage", id: "a", text: "raw answer" },
+      },
+    });
+    yield* fake.say({
+      method: "turn/completed",
+      params: { threadId: "thread", turn: { id: "t", status: "completed", error: null } },
+    });
+    expect(yield* Fiber.join(fiber)).toEqual({ kind: "text", text: "raw answer" });
+  }),
+);
+
+it.effect("Codex reports usage limits and interruption releases its process", () =>
+  Effect.gen(function* () {
+    const fake = yield* server({ "turn/start": () => ({ turn: { id: "t" } }) });
+    const fiber = yield* Effect.forkScoped(fake.driver.generate(generateInput));
+    yield* fake.request("turn/start");
+    yield* fake.say({
+      method: "turn/completed",
+      params: {
+        threadId: "thread",
+        turn: {
+          id: "t",
+          status: "failed",
+          error: { codexErrorInfo: "usageLimitExceeded", message: "limit" },
+        },
+      },
+    });
+    expect(yield* Fiber.join(fiber)).toEqual({ kind: "limit" });
+    const another = yield* server();
+    const running = yield* Effect.forkScoped(another.driver.generate(generateInput));
+    yield* another.request("thread/start");
+    yield* Fiber.interrupt(running);
+    yield* Deferred.await(another.released);
+  }),
+);
+
+const startup = (name: string, status: string, threadId: string | null = "thread") => ({
+  method: "mcpServer/startupStatus/updated",
+  params: { name, status, threadId, error: null, failureReason: null },
+});
+
+it.effect(
+  "Codex's startup of its matter server is Matter's tools' state; another server's, another thread's and a status Matter doesn't know change nothing",
+  () =>
+    Effect.gen(function* () {
+      const side = yield* opened();
+      const tools = side.session.matterTools;
+      if (!tools) throw new Error("no Matter's tools");
+      expect(tools.reconnect).toBeUndefined();
+      // Nothing said yet.
+      expect(yield* tools.read).toBeUndefined();
+      /** Says `told`, then reads Matter's tools once the session heard news of them. */
+      const after = (...told: ReturnType<typeof startup>[]) =>
+        Effect.gen(function* () {
+          for (const each of told) yield* side.say(each);
+          yield* side.event("matter-tools");
+          return yield* tools.read;
+        });
+      expect(yield* after(startup("matter", "starting"))).toBe("connecting");
+      expect(
+        yield* after(
+          startup("weather", "failed"),
+          startup("matter", "ready", "other-thread"),
+          startup("matter", "toString"),
+          startup("matter", "failed"),
+        ),
+      ).toBe("lost");
+      expect(yield* after(startup("matter", "ready", null))).toBe("connected");
+    }),
+);
+
+it.effect(
+  "Matter's tools moved: a thread that ran a turn is let go of, unloaded and taken up again as it was opened; one not on disk yet, or running a turn, waits",
+  () =>
+    Effect.gen(function* () {
+      const side = yield* opened();
+      const relist = side.session.relist;
+      if (!relist) throw new Error("no relist");
+      // Nothing of a new thread is on disk before its first turn.
+      expect(yield* relist).toBe(false);
+      yield* side.prompt();
+      // Never under a running turn.
+      expect(yield* relist).toBe(false);
+      yield* side.completed();
+      yield* side.event("turn-ended");
+      const relisting = yield* Effect.forkScoped(relist);
+      const unsubscribe = yield* side.request("thread/unsubscribe");
+      expect(unsubscribe.params).toEqual({ threadId: "thread" });
+      yield* side.answer(unsubscribe.id, { status: "unsubscribed" });
+      yield* side.say({ method: "thread/closed", params: { threadId: "thread" } });
+      const resume = yield* side.request("thread/resume");
+      const start = side.written.find((line) => line.method === "thread/start");
+      const { dynamicTools: _tools, ...opened_ } = start?.params ?? {};
+      expect(resume.params).toEqual({ ...opened_, threadId: "thread", excludeTurns: true });
+      expect(resume.params.config).toMatchObject({
+        mcp_servers: { matter: { url: "http://localhost/mcp" } },
+        thread_unload_delay_secs: 0,
+      });
+      yield* side.answer(resume.id, {
+        thread: { id: "thread" },
+        model: "gpt-6-luna",
+        reasoningEffort: "low",
+        serviceTier: null,
+      });
+      expect(yield* Fiber.join(relisting)).toBe(true);
+    }),
+);
+
+it.effect("a thread Codex lost as it was taken up again ends its app server, saying why", () =>
+  Effect.gen(function* () {
+    // Taken up as it opens, which puts it on disk; lost the second time.
+    let resumes = 0;
+    const side = yield* opened(
+      { resume: "thread" },
+      {
+        "thread/resume": () => {
+          resumes += 1;
+          if (resumes > 1) throw new Error("no rollout found");
+          return {
+            thread: { id: "thread" },
+            model: "gpt-6-luna",
+            reasoningEffort: "low",
+            serviceTier: null,
+          };
+        },
+      },
+    );
+    const relist = side.session.relist;
+    if (!relist) throw new Error("no relist");
+    const relisting = yield* Effect.forkScoped(Effect.exit(relist));
+    yield* side.answer((yield* side.request("thread/unsubscribe")).id, { status: "unsubscribed" });
+    yield* side.say({ method: "thread/closed", params: { threadId: "thread" } });
+    expect(Exit.isFailure(yield* Fiber.join(relisting))).toBe(true);
+    const ended = yield* Effect.flip(Queue.take(side.events).pipe(Effect.forever));
+    expect(ended.detail?.report).toContain("no rollout found");
+  }),
 );

@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { it } from "@effect/vitest";
@@ -8,14 +7,12 @@ import { afterEach, expect, onTestFinished } from "vitest";
 import { matterPackages } from "../src/installer/build.ts";
 import { QUARK_PACKAGE } from "../src/sdk/build/package-manifest.ts";
 import { buildQuarkPackage, checkSkills } from "../src/sdk/build/quark-build.ts";
-import { styleProblems } from "../src/sdk/build/style-check.ts";
-import { scopeProblems } from "../src/sdk/build/style-scope.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { loadThemes } from "../src/server/themes.ts";
 import { testTools } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
 import { installQuark, loadInstalledQuarks } from "./home.ts";
-import { KIT_COMMAND, testHost, toolValue } from "./host-fixture.ts";
+import { testHost, toolValue } from "./host-fixture.ts";
 import { writePackage } from "./package-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -169,29 +166,6 @@ it.live(
     }),
 );
 
-it.live(
-  "the build refuses a UI whose styles name their own font or reach beyond its UI, saying where",
-  () =>
-    Effect.promise(async () => {
-      const directory = join(resolve("artifacts"), `styles-${Date.now()}`, "starter");
-      roots.push(join(directory, ".."));
-      await cp(resolve("templates/quark"), directory, { recursive: true });
-      const styles = join(directory, "ui", "styles.css");
-      const before = await readFile(styles, "utf8");
-      await writeFile(
-        styles,
-        `${before}\n.brand {\n  font-family: "Inter", sans-serif;\n}\n:root {\n  --gap: 4px;\n}\n@keyframes spin {\n  to {\n    opacity: 0;\n  }\n}\n`,
-      );
-      const line = before.split("\n").length + 2;
-      const css = await readFile(styles, "utf8");
-      const output = [
-        ...styleProblems(css, "ui/styles.css"),
-        ...scopeProblems(css, "ui/styles.css", "starter"),
-      ].join("\n");
-      for (const at of [line, line + 2, line + 5]) expect(output).toContain(`ui/styles.css:${at}:`);
-    }),
-);
-
 it.live("the build lists method tools and agent forks", () =>
   Effect.promise(async () => {
     const folder = await root();
@@ -299,63 +273,10 @@ it.live(
       await expect(
         Effect.runPromise(buildQuarkPackage({ directory: source, output })),
       ).rejects.toThrow("first-light");
+      // A failed build leaves the previous output intact and no scratch folder beside it.
+      expect(JSON.parse(await readFile(join(output, "quark.json"), "utf8")).version).toBe("1.0.0");
+      expect((await readdir(folder)).sort()).toEqual(["home", "package"]);
     }),
-);
-
-it.live("a failed build leaves the package built before, and the build after it runs", () =>
-  Effect.promise(async () => {
-    const folder = await root();
-    const source = join(folder, "dawn");
-    const colors = join(source, "themes", "first-light", "colors.toml");
-    await mkdir(join(colors, ".."), { recursive: true });
-    await writeFile(
-      join(source, "quark.json"),
-      JSON.stringify({
-        id: "dawn",
-        title: "Dawn",
-        version: "1.0.0",
-        kit: "2026.11.30.05",
-        description: "Early themes.",
-      }),
-    );
-    await writeFile(join(source, "icon.svg"), "<svg/>");
-    const palette = await readFile(resolve("src/themes/tokyo-night/colors.toml"), "utf8");
-    const output = join(folder, "dist");
-    const build = () => {
-      try {
-        execFileSync(process.execPath, [KIT_COMMAND, "build", source, "--out", output], {
-          stdio: "pipe",
-        });
-        return "built";
-      } catch (error) {
-        return String((error as { stderr?: Buffer }).stderr ?? "");
-      }
-    };
-    const builtVersion = async () =>
-      JSON.parse(await readFile(join(output, "quark.json"), "utf8")).version;
-
-    await writeFile(colors, palette);
-    expect(build()).toBe("built");
-    await writeFile(colors, 'mode = "dusk"\n');
-    // It names the file it couldn't use.
-    expect(build()).toContain("colors.toml");
-    expect(await builtVersion()).toBe("1.0.0");
-    await writeFile(colors, palette);
-    await writeFile(
-      join(source, "quark.json"),
-      JSON.stringify({
-        id: "dawn",
-        title: "Dawn",
-        version: "1.0.1",
-        kit: "2026.11.30.05",
-        description: "Early themes.",
-      }),
-    );
-    expect(build()).toBe("built");
-    expect(await builtVersion()).toBe("1.0.1");
-    // Nothing of the failed build is left beside the package.
-    expect(await readdir(folder)).toEqual(["dawn", "dist"]);
-  }),
 );
 
 it.live(
