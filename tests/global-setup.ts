@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -8,6 +8,7 @@ import { buildKitCli, buildTesting } from "../scripts/kit-build.mjs";
 import { HOST_ENTRIES } from "../src/quark-host/entries.ts";
 import { buildHostEffect, hostEffectImports } from "../src/quark-host/host-effect.ts";
 import { HOST_ENTRIES_FOLDER, TEST_BUILDS_VARIABLE } from "../src/sdk/build/test-target.ts";
+import { fileCause, removeTree } from "../src/sdk/files.ts";
 
 /** Matter's process entries (`HOST_ENTRIES`), built into `outdir`. */
 async function hostEntries(outdir: string) {
@@ -25,6 +26,16 @@ async function hostEntries(outdir: string) {
   await Effect.runPromise(buildHostEffect(build, outdir, resolve(".")));
 }
 
+function restoreEnv(name: string, value: string | undefined) {
+  if (value === undefined) delete process.env[name];
+  else process.env[name] = value;
+}
+
+const removeDir = (path: string) =>
+  Effect.runPromise(
+    removeTree(path).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
+  );
+
 export default async function setup() {
   // A temporary folder of this run's own under the system's, so teardown can
   // tell anything this run left behind from other runs' live folders without
@@ -35,7 +46,17 @@ export default async function setup() {
     process.env.NODE_COMPILE_CACHE = join(outerTemp, "node-compile-cache");
   // Keep the prefix short so Chromium's ProcessSingleton socket path
   // (`<TMPDIR>/scoped_dirXXXXXX/SingletonSocket`) stays under Unix's limit.
+  const previousTmpdir = process.env.TMPDIR;
+  const previousTemp = process.env.TEMP;
+  const previousTmp = process.env.TMP;
   const runTemp = await mkdtemp(join(outerTemp, "m-"));
+  const restoreTempEnv = () => {
+    restoreEnv("TMPDIR", previousTmpdir);
+    if (process.platform === "win32") {
+      restoreEnv("TEMP", previousTemp);
+      restoreEnv("TMP", previousTmp);
+    }
+  };
   process.env.TMPDIR = runTemp;
   if (process.platform === "win32") {
     process.env.TEMP = runTemp;
@@ -48,30 +69,74 @@ export default async function setup() {
     // unpacked over an Electron another had started, which then died by a
     // signal: here it happens once, before any worker starts.
     createRequire(import.meta.url)("electron");
-    // Shared process entries for tests that launch helpers directly, plus the
-    // dev kit CLI and @matter/testing bundle (independent outputs, built once
-    // in parallel). `packKit(TEST_KIT)` runs in `tests/kit-global-setup.ts`
-    // only for the `builds` project.
-    const testEntries = resolve("artifacts/test");
-    await Promise.all([hostEntries(testEntries), buildKitCli(), buildTesting()]);
     // Where each test process keeps the quarks it built, as `matter-quark test`
     // gives one, and the process entries @matter/testing starts quarks with:
     // this run's own, in the checkout, where their packages resolve.
+    await mkdir(resolve("artifacts"), { recursive: true });
     builds = await mkdtemp(resolve("artifacts", "test-builds-"));
-    await cp(testEntries, join(builds, HOST_ENTRIES_FOLDER), { recursive: true });
+    // Shared process entries for tests that launch helpers directly, plus the
+    // run's own host entries, dev kit CLI, and @matter/testing bundle — all
+    // independent outputs, built in parallel. Settling all before cleanup avoids
+    // removing `builds` while a sibling build is still writing. The two suites
+    // that need a packed kit (`tests/kit.test.ts` and
+    // `tests/computer-install-screenshot-join.test.ts`) pack it on demand via
+    // `packTestKit` so every other suite avoids the ~14 s kit pack.
+    const results = await Promise.allSettled([
+      hostEntries(resolve("artifacts/test")),
+      hostEntries(join(builds, HOST_ENTRIES_FOLDER)),
+      buildKitCli(),
+      buildTesting(),
+    ]);
+    const failed = results.find(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    if (failed) throw failed.reason;
     process.env[TEST_BUILDS_VARIABLE] = builds;
   } catch (error) {
-    if (builds) await rm(builds, { recursive: true, force: true });
-    await rm(runTemp, { recursive: true, force: true });
-    throw error;
+    const errors: unknown[] = [error];
+    try {
+      if (builds) await removeDir(builds);
+    } catch (cleanupError) {
+      errors.push(cleanupError);
+    } finally {
+      restoreTempEnv();
+      try {
+        await removeDir(runTemp);
+      } catch (cleanupError) {
+        errors.push(cleanupError);
+      }
+    }
+    throw errors.length === 1
+      ? error
+      : new AggregateError(errors, "Global setup and cleanup failed");
   }
   return async () => {
-    await rm(builds, { recursive: true, force: true });
-    const leftover = (await readdir(runTemp)).sort();
-    await rm(runTemp, { recursive: true, force: true });
+    const errors: unknown[] = [];
+    try {
+      await removeDir(builds);
+    } catch (cleanupError) {
+      errors.push(cleanupError);
+    }
+    let leftover: string[] = [];
+    try {
+      leftover = (await readdir(runTemp)).sort();
+    } catch (readError) {
+      errors.push(readError);
+    } finally {
+      restoreTempEnv();
+      try {
+        await removeDir(runTemp);
+      } catch (cleanupError) {
+        errors.push(cleanupError);
+      }
+    }
     if (leftover.length > 0)
-      throw new Error(
-        `Test run left ${leftover.length} temporary ${leftover.length === 1 ? "entry" : "entries"} behind: ${leftover.join(", ")}`,
+      errors.push(
+        new Error(
+          `Test run left ${leftover.length} temporary ${leftover.length === 1 ? "entry" : "entries"} behind: ${leftover.join(", ")}`,
+        ),
       );
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1) throw new AggregateError(errors, "Global teardown failed");
   };
 }

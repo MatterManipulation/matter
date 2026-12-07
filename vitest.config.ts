@@ -85,13 +85,7 @@ export default defineConfig({
       },
       {
         extends: true,
-        test: {
-          name: "builds",
-          include: BUILDS,
-          globalSetup: ["tests/kit-global-setup.ts"],
-          testTimeout: 120_000,
-          hookTimeout: 180_000,
-        },
+        test: { name: "builds", include: BUILDS, testTimeout: 120_000, hookTimeout: 180_000 },
       },
       {
         extends: true,

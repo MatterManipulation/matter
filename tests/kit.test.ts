@@ -24,7 +24,6 @@ import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "vitest";
-import { TEST_KIT } from "../scripts/kit-paths.mjs";
 import type { InstalledQuark } from "../src/home/registry.ts";
 import { kitDigest, packKitArchive } from "../src/installer/kit.ts";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
@@ -37,7 +36,7 @@ import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { defineService } from "../src/sdk/index.ts";
 import { KIT } from "../src/sdk/kit-version.ts";
 import { keepWorkshop } from "./installer-services.ts";
-import { prepareKitAt } from "./prepared-kit.ts";
+import { packTestKit, prepareKitAt } from "./prepared-kit.ts";
 import { sourceOnly, tempFolder } from "./temp-folder.ts";
 
 const execute = promisify(execFile);
@@ -63,6 +62,8 @@ const env = {
 
 interface InstalledKit {
   root: string;
+  /** The packed kit archive this file packed once in `beforeAll`. */
+  archive: string;
   /** The home, moved after its kit was prepared. */
   home: string;
   packages: string;
@@ -70,11 +71,15 @@ interface InstalledKit {
 }
 
 /** One unpacked, relocated kit shared across every describe block in this file. */
-const kit: InstalledKit = { root: "", home: "", packages: "", cli: "" };
+const kit: InstalledKit = { root: "", archive: "", home: "", packages: "", cli: "" };
+let disposeArchive: (() => Promise<void>) | undefined;
 beforeAll(async () => {
+  const packed = await packTestKit();
+  disposeArchive = packed.dispose;
+  kit.archive = packed.folder;
   kit.root = await mkdtemp(join(tmpdir(), "matter-installed-kit-"));
   const prepared = join(kit.root, "home");
-  const packages = await prepareKitAt(prepared, TEST_KIT);
+  const packages = await prepareKitAt(prepared, kit.archive);
   kit.home = join(kit.root, "moved");
   await rename(prepared, kit.home);
   kit.packages = join(kit.home, relative(prepared, packages));
@@ -85,6 +90,7 @@ afterAll(async () => {
     await Effect.runPromise(
       removeTree(kit.root).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
     );
+  await disposeArchive?.();
 });
 async function resetWorkshop(home: string) {
   for (const name of ["development", "development.json", "workshop", "packages"])
@@ -871,7 +877,7 @@ test("a mismatched archive is refused and never creates a usable kit", async () 
   const root = await tempFolder("bad-kit");
   const archive = join(root, "archive");
   await mkdir(archive);
-  await cp(join(TEST_KIT, "kit.json"), join(archive, "kit.json"));
+  await cp(join(kit.archive, "kit.json"), join(archive, "kit.json"));
   await writeFile(join(archive, "kit.tgz"), "broken");
   await expect(prepareKitAt(join(root, "home"), archive)).rejects.toMatchObject({
     code: "KIT_UNAVAILABLE",

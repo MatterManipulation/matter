@@ -102,7 +102,7 @@ flowchart TB
 <details>
 <summary><b>What the kit holds, and where</b></summary>
 
-`pnpm build` produces `artifacts/kit/`: the packages, the `matter` and `matter-quark` commands and the testing host, with a digest and a local bootstrap. Tests pack their own, `artifacts/test-kit/` (`TEST_KIT`, `scripts/kit-paths.mjs`), so a test run leaves alone the kit a Matter running from the same checkout uses.
+`pnpm build` produces `artifacts/kit/`: the packages, the `matter` and `matter-quark` commands and the testing host, with a digest and a local bootstrap. Suites that test kit unpacking pack their own temporary archive via `packTestKit` (`tests/prepared-kit.ts`), so a test run leaves alone the kit a Matter running from the same checkout uses.
 
 `@matter/sdk` carries the [quark contract](../quark-contract.md), the architecture docs and `templates/`, from which `matter-quark new` makes a repository. The commands are in the contract's [Building a quark](../quark-contract.md#building-a-quark).
 
