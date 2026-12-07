@@ -240,6 +240,29 @@ describe("Codex's notifications as Matter's events", () => {
       { kind: "subagent", call: "call_c2b4c7dace56438e80c3aca6916ba474", state: "done" },
     ]);
     expect(second).toEqual([]);
+    // A follow-up turn wakes the child; a stale completion from the ended first turn is ignored.
+    table.starting("turn-2");
+    table.begun("turn-2", "codex-turn-2");
+    const woke = table.take("item/completed", {
+      threadId: root,
+      turnId: "codex-turn-2",
+      item: {
+        type: "subAgentActivity",
+        id: "call_followup",
+        kind: "interacted",
+        agentThreadId: childThread,
+        agentPath: "/root/math_answer",
+      },
+    }).events;
+    expect(woke).toEqual([
+      { kind: "subagent", call: "call_c2b4c7dace56438e80c3aca6916ba474", state: "running" },
+    ]);
+    expect(
+      table.take("item/completed", {
+        ...lateItem,
+        item: { ...lateItem.item, id: "subagent-completed-stale" },
+      }).events,
+    ).toEqual([]);
     expect(logs).toEqual([]);
   });
 

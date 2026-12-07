@@ -386,6 +386,7 @@ export class CodexEvents {
     if (threadId !== this.root) {
       const child = this.state.children.get(threadId);
       if (!child) return { events: this.dropped(`turn ${turn.id} of a thread no subagent runs`) };
+      if (child.state !== "running") child.parentTurn = this.state.current;
       this.state.turns.set(turn.id, this.turn(threadId, null));
       child.running = turn.id;
       return { events: this.subagentIs(child, "running") };
@@ -494,7 +495,7 @@ export class CodexEvents {
             return [];
           }
           if (parsed.data.kind === "completed" || parsed.data.kind === "interrupted")
-            return this.subagentEnded(parsed.data);
+            return this.subagentEnded(parsed.data, turnId);
         }
       }
       return this.dropped(`${type} ${item.id} of turn ${turnId}, which isn't running`);
@@ -520,9 +521,12 @@ export class CodexEvents {
       case "contextCompaction":
         return threadId === this.root ? this.compacted(owner, known.id, turnId, completed) : [];
       case "subAgentActivity":
-        return this.activity(owner, known, completed, threadId);
+        return this.activity(owner, known, completed, threadId, turnId);
       case "collabAgentToolCall":
-        return [...this.tool(owner, known, completed, threadId), ...this.spawned(owner, known)];
+        return [
+          ...this.tool(owner, known, completed, threadId),
+          ...this.spawned(owner, known, turnId),
+        ];
       default:
         return this.tool(owner, known, completed, threadId);
     }
@@ -749,11 +753,22 @@ export class CodexEvents {
   }
   /** A spawn's subagents, once it names their threads, with the model and
    * effort the spawn asked for, which their threads' own settings outrank. */
-  private spawned(owner: Owner, item: codex.Items["collabAgentToolCall"]): EngineEvent[] {
+  private spawned(
+    owner: Owner,
+    item: codex.Items["collabAgentToolCall"],
+    turnId: string,
+  ): EngineEvent[] {
+    if (item.tool === "sendInput") {
+      for (const thread of item.receiverThreadIds) {
+        const child = this.state.children.get(thread);
+        if (child) child.parentTurn = turnId;
+      }
+      return [];
+    }
     if (item.tool !== "spawnAgent") return [];
     return item.receiverThreadIds.flatMap((thread) => {
       if (!thread || this.state.children.has(thread)) return [];
-      const child: Child = { call: item.id, turn: owner.turn };
+      const child: Child = { call: item.id, turn: owner.turn, parentTurn: turnId };
       this.state.children.set(thread, child);
       this.readRuns(thread, child);
       return this.subagentIs(child, "running", {
@@ -797,11 +812,12 @@ export class CodexEvents {
     item: codex.Items["subAgentActivity"],
     completed: boolean,
     thread: string,
+    turnId: string,
   ) {
     if (item.kind === "started") {
       const events = this.tool(owner, item, completed, thread);
       if (this.state.children.has(item.agentThreadId)) return events;
-      const child: Child = { call: item.id, turn: owner.turn };
+      const child: Child = { call: item.id, turn: owner.turn, parentTurn: turnId };
       this.state.children.set(item.agentThreadId, child);
       const name = agentName(item.agentPath);
       const said = this.subagentIs(child, "running", {
@@ -817,6 +833,7 @@ export class CodexEvents {
     if (item.agentThreadId === this.root) return [];
     const child = this.state.children.get(item.agentThreadId);
     if (!child) return this.dropped(`news of subagent ${item.agentThreadId}, which never started`);
+    if (item.kind === "interacted") child.parentTurn = turnId;
     const state =
       item.kind === "completed" ? "done" : item.kind === "interrupted" ? "stopped" : "running";
     return this.subagentIs(child, state);
@@ -824,10 +841,13 @@ export class CodexEvents {
   /** A late subagent completion or interruption reported on an already-ended turn. */
   private subagentEnded(
     item: Schema.Schema.Type<typeof codex.items.subAgentActivity>,
+    turnId: string,
   ): EngineEvent[] {
     if (item.agentThreadId === this.root) return [];
     const child = this.state.children.get(item.agentThreadId);
     if (!child) return this.dropped(`news of subagent ${item.agentThreadId}, which never started`);
+    // Ignore a stale end from an earlier turn once a follow-up has started.
+    if (child.parentTurn !== turnId) return [];
     if (child.state === "failed" && item.kind === "completed") return [];
     return this.subagentIs(child, item.kind === "completed" ? "done" : "stopped");
   }

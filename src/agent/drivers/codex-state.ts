@@ -56,6 +56,8 @@ export interface ThreadSettings {
 export interface Child {
   call: string;
   turn: string | null;
+  /** The parent turn that last started or interacted with this subagent. */
+  parentTurn?: string;
   state?: SubagentState;
   /** Codex's ID for the turn its thread runs now. */
   running?: string;
