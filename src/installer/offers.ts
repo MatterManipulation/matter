@@ -244,8 +244,15 @@ const offerFor = (
         (error) => isCodedFailure(error) && error.code === "SITE_REPOSITORY_UNKNOWN",
         () => Effect.fail(new QuarkUnlisted({ title: quark.manifest.title })),
       ),
+      // A test branch left installed after test builds were turned off stays put
+      // without reaching Git until the person switches back to Matter's marketplace.
+      Effect.catchIf(
+        (error) =>
+          target.kind === "ref" && isCodedFailure(error) && error.code === "SITE_REF_UNAVAILABLE",
+        () => Effect.succeed(undefined),
+      ),
     );
-    if (now.pinned || now.commit === followed.commit) return undefined;
+    if (!now || now.pinned || now.commit === followed.commit) return undefined;
     const snapshot = yield* repositories.at(direct, now);
     const tree = yield* snapshot.tree(followed.path);
     if (tree === undefined)

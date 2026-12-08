@@ -51,7 +51,7 @@ import { installationSchema } from "../sdk/quark-id.ts";
 import { scheduleDraftSchema } from "../sdk/schedules-schema.ts";
 import { SHELL_CODE_MAX } from "../sdk/shell-hook.ts";
 import { PAGE_SHORTCUTS_LIMIT } from "../sdk/shortcuts.ts";
-import { updateReadySchema } from "../sdk/updates.ts";
+import { type UpdatesView, updateReadySchema } from "../sdk/updates.ts";
 import { webHandleSchema } from "../sdk/web-schema.ts";
 import type { AboutCommands, AboutLicences } from "./about.ts";
 // Adds Matter's own members to `window.matter`'s type, outside the kit.
@@ -80,13 +80,25 @@ export class RequestUnreadable extends matterFailure<RequestUnreadable>()("INVAL
   message: "Matter couldn't read that request",
 }) {}
 
+/** Matter's own page's view of updates: the kit's `UpdatesView`, plus the
+ * hidden maintainer test-builds state, absent for everyone else. */
+export type PageUpdatesView = UpdatesView & {
+  testBuilds?: { readonly following: boolean; readonly runningTest: boolean };
+};
+
 /** Matter's window's bridge as the wire carries it: the kit's
  * `DesktopBridge`, and what only Matter's own page asks, which no quark
- * reads: Check for updates, which settles once the check has ended, and
+ * reads: Check for updates, which settles once the check has ended, Leave
+ * test builds, which restarts Matter into Stable, and
  * Settings → About's reads (commands on PATH, shipped open-source licences).
  * The kit is stamped, so its declarations stay as they are. */
 export type PageBridge = DesktopBridge & {
-  updates: DesktopBridge["updates"] & { check(): Promise<void> };
+  updates: Omit<DesktopBridge["updates"], "snapshot" | "subscribe"> & {
+    snapshot(): Promise<PageUpdatesView>;
+    subscribe(listener: (view: PageUpdatesView) => void): () => void;
+    check(): Promise<void>;
+    leaveTestBuilds(): Promise<void>;
+  };
   appearance: DesktopBridge["appearance"] & {
     /** The look from before each change an agent made, after the change is told. */
     onAgentChange(listener: (before: Appearance) => void): () => void;
@@ -573,6 +585,8 @@ export const IPC = {
       apply: request("desktop", updateReadySchema),
       download: request("device"),
       check: request("server"),
+      // Restarts Matter, as apply does: the desktop's alone.
+      leaveTestBuilds: request("desktop"),
     },
     // Settings → About: this computer's terminal commands and shipped licences.
     about: {

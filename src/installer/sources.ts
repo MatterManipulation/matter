@@ -453,7 +453,7 @@ export function recordedSource(
   tree: string,
 ): GitQuarkSource {
   const list =
-    officialRepository(source.url) !== undefined && !resolved.pinned
+    officialRepository(source.url) !== undefined && source.ref === undefined && !resolved.pinned
       ? { url: OFFICIAL_MARKETPLACE.url }
       : source.list === undefined
         ? undefined

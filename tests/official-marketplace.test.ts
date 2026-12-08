@@ -1,14 +1,16 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import { afterEach, describe, expect, test } from "vitest";
+import { readTestBuilds, testBuildsFile, writeTestBuilds } from "../src/home/test-builds.ts";
 import type { Site } from "../src/installer/site-transport.ts";
 import { reasonFor } from "../src/installer/status.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { OFFICIAL_MARKETPLACE, officialRepositoryUrl } from "../src/sdk/marketplace.ts";
 import { LISTING_PATH, type ListedPin } from "../src/sdk/marketplace-site.ts";
+import { reviewRows } from "../src/sdk/review.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn, marketplacesOn } from "./installer-services.ts";
@@ -694,5 +696,216 @@ describe("what a failed install of one of its quarks says", () => {
   test("a refused file says why", () => {
     const refused = { code: "QUARK_CONTENT_REFUSED", message: "Fixture: files refused" };
     expect(reasonFor("install", refused)).toBe("Fixture: files refused");
+  });
+});
+
+describe("explicit Git branch installs of official quarks (test-builds.json)", () => {
+  /** Redirects Git's fetches of `fromUrl` to a local bare repo for this test alone. */
+  const redirectGit = (fromUrl: string, toPath: string) => {
+    const saved = {
+      GIT_CONFIG_COUNT: process.env.GIT_CONFIG_COUNT,
+      GIT_CONFIG_KEY_0: process.env.GIT_CONFIG_KEY_0,
+      GIT_CONFIG_VALUE_0: process.env.GIT_CONFIG_VALUE_0,
+    };
+    process.env.GIT_CONFIG_COUNT = "1";
+    process.env.GIT_CONFIG_KEY_0 = `url.${toPath}.insteadOf`;
+    process.env.GIT_CONFIG_VALUE_0 = fromUrl;
+    cleanups.push(async () => {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    });
+  };
+
+  const exists = (path: string) =>
+    access(path).then(
+      () => true,
+      () => false,
+    );
+
+  test("with test-builds off or unreadable, official URLs with ref never reach Git; non-canonical spellings stay refused even when enabled", async () => {
+    const w = await world();
+    w.list([w.pin(w.first)]);
+    const marketplaces = w.marketplaces();
+
+    // Absent: fails closed without spawning git.
+    expect(await Effect.runPromise(readTestBuilds(w.home))).toBe(false);
+    await expect(
+      marketplaces.repositories((each) => each.resolve({ url: URL, ref: "my-branch" })),
+    ).rejects.toMatchObject({ code: "SITE_REF_UNAVAILABLE" });
+
+    // Explicit false: still never touches Git.
+    await Effect.runPromise(writeTestBuilds(w.home, false));
+    expect(await Effect.runPromise(readTestBuilds(w.home))).toBe(false);
+    await expect(
+      marketplaces.repositories((each) => each.resolve({ url: URL, ref: "my-branch" })),
+    ).rejects.toMatchObject({ code: "SITE_REF_UNAVAILABLE" });
+
+    // Corrupt JSON: fails closed without touching Git.
+    await writeFile(testBuildsFile(w.home), "{not json");
+    expect(await Effect.runPromise(readTestBuilds(w.home))).toBe(false);
+    await expect(
+      marketplaces.repositories((each) => each.resolve({ url: URL, ref: "my-branch" })),
+    ).rejects.toMatchObject({ code: "SITE_REF_UNAVAILABLE" });
+
+    // Enabled: non-canonical spellings, official marketplace reads, and ref-less / listed sources still never touch Git.
+    await Effect.runPromise(writeTestBuilds(w.home, true));
+    expect(await Effect.runPromise(readTestBuilds(w.home))).toBe(true);
+    for (const bad of [
+      "https://github.com/MatterManipulation/quark-greeter",
+      "git@github.com:MatterManipulation/quark-greeter.git",
+    ]) {
+      await expect(
+        marketplaces.repositories((each) => each.resolve({ url: bad, ref: "my-branch" })),
+      ).rejects.toMatchObject({ code: "MARKETPLACE_OFFICIAL_URL" });
+    }
+    await expect(
+      marketplaces.repositories((each) => each.resolve({ url: OFFICIAL, ref: "main" })),
+    ).rejects.toMatchObject({ code: "SITE_REF_UNAVAILABLE" });
+    await expect(
+      marketplaces.repositories((each) =>
+        each.resolve({ url: "https://github.com/MatterManipulation/Quarks.git", ref: "main" }),
+      ),
+    ).rejects.toMatchObject({ code: "SITE_REF_UNAVAILABLE" });
+    expect((await marketplaces.read()).marketplaces[0]?.read.state).toBe("read");
+    expect(await marketplaces.repositories((each) => each.resolve({ url: URL }))).toEqual({
+      commit: w.first,
+      pinned: false,
+    });
+    expect(
+      await marketplaces.repositories((each) =>
+        each.resolve({ url: URL, list: { url: OFFICIAL } }),
+      ),
+    ).toEqual({ commit: w.first, pinned: false });
+  });
+
+  test("with test-builds on, installs an official repo branch via Git, tracks branch updates, rebuilds when turned off, forgets cache, and switches back to official", async () => {
+    const w = await world();
+    const bare = join(w.root, "quark-greeter.git");
+    execFileSync("git", ["init", "-q", "--bare", "-b", "main", bare]);
+    w.git("push", "-q", bare, "main");
+    w.list([w.pin(w.first)]);
+
+    // Create a test branch with a newer version than the official listing.
+    w.git("checkout", "-q", "-b", "my-branch");
+    await versioned(w, "1.2.0");
+    const branch1 = w.commit("Greeter 1.2.0 on branch");
+    const branch1Tree = w.git("rev-parse", `${branch1}^{tree}`);
+    w.git("push", "-q", bare, "my-branch");
+
+    redirectGit(URL, bare);
+    await Effect.runPromise(writeTestBuilds(w.home, true));
+
+    const installer = w.installer();
+    // Agent-style install with explicit ref and replace: true.
+    const prepared = await installer.prepareInstall(
+      { url: URL, ref: "my-branch" },
+      { replace: true },
+    );
+    expect(prepared.review.source).toMatchObject({
+      kind: "git",
+      url: URL,
+      ref: "my-branch",
+      commit: branch1,
+      tree: branch1Tree,
+    });
+    expect("list" in prepared.review.source).toBe(false);
+    expect(reviewRows(prepared.review)).toContainEqual({
+      label: "Test branch",
+      value: "my-branch",
+      warn: true,
+    });
+    await prepared.install();
+
+    const [installed1] = await loadInstalledQuarks(w.home);
+    expect(installed1?.source).toEqual({
+      kind: "git",
+      url: URL,
+      ref: "my-branch",
+      commit: branch1,
+      tree: branch1Tree,
+    });
+
+    // Push a second commit to the branch: offers follows Git, not the official listing (still at 1.0.0).
+    await versioned(w, "1.3.0");
+    const branch2 = w.commit("Greeter 1.3.0 on branch");
+    const branch2Tree = w.git("rev-parse", `${branch2}^{tree}`);
+    w.git("push", "-q", bare, "my-branch");
+
+    const siteBeforeRefresh = w.state.asked.length;
+    await installer.refresh();
+    expect(w.askedSince(siteBeforeRefresh)).toEqual([]);
+    expect(installer.updateFor("greeter")).toEqual({ commit: branch2, version: "1.3.0" });
+
+    // Update from the branch keeps ref (no list).
+    const updateReview = await installer.prepareUpdate("greeter");
+    expect(updateReview.source).toMatchObject({
+      kind: "git",
+      url: URL,
+      ref: "my-branch",
+      commit: branch2,
+      tree: branch2Tree,
+    });
+    expect("list" in updateReview.source).toBe(false);
+    await installer.accept(updateReview.id);
+
+    const [installed2] = await loadInstalledQuarks(w.home);
+    expect(installed2?.source).toEqual({
+      kind: "git",
+      url: URL,
+      ref: "my-branch",
+      commit: branch2,
+      tree: branch2Tree,
+    });
+
+    // Git bare cache was populated by update check; verify path before forget later.
+    const hashed = createHash("sha256").update(URL).digest("hex").slice(0, 32);
+    const gitCache = join(w.home, "cache", "repositories", hashed);
+    expect(await exists(gitCache)).toBe(true);
+
+    // Turning test-builds off stops Git update checks, while rebuild of the installed branch quark still works via Git.
+    await Effect.runPromise(writeTestBuilds(w.home, false));
+    await versioned(w, "1.4.0");
+    w.commit("Greeter 1.4.0 on branch");
+    w.git("push", "-q", bare, "my-branch");
+
+    await installer.refresh();
+    expect(installer.updateFor("greeter")).toBeUndefined();
+
+    // Remove the installed tar store so rebuild must use the Git cache / host.
+    await rm(join(w.home, "cache", "installed"), { recursive: true, force: true });
+    if (!installed2) throw new Error("Expected installed quark");
+    expect(await installer.rebuild(installed2)).toMatchObject({ id: "greeter", version: "1.3.0" });
+
+    // forget cleans up the Git bare copy for official URLs too.
+    await installer.marketplaces.repositories((each) => each.forget(URL));
+    expect(await exists(gitCache)).toBe(false);
+
+    // Switching back to Matter's marketplace routes through the official site transport and records list (no ref).
+    const siteBeforeBack = w.state.asked.length;
+    const backReview = await installer.prepare({ url: URL, list: { url: OFFICIAL } });
+    expect(backReview.source).toMatchObject({
+      kind: "git",
+      url: URL,
+      list: { url: OFFICIAL },
+      commit: w.first,
+    });
+    expect("ref" in backReview.source).toBe(false);
+    expect(reviewRows(backReview)).toContainEqual({
+      label: "Source",
+      value: "Switches back to Matter's marketplace",
+    });
+    expect(w.askedSince(siteBeforeBack)).toContain(LISTING_PATH);
+    await installer.accept(backReview.id);
+
+    const [switchedBack] = await loadInstalledQuarks(w.home);
+    expect(switchedBack?.source).toMatchObject({
+      kind: "git",
+      url: URL,
+      list: { url: OFFICIAL },
+      commit: w.first,
+    });
+    expect(switchedBack?.source.kind === "git" && "ref" in switchedBack.source).toBe(false);
   });
 });

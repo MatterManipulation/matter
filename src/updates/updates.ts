@@ -7,15 +7,20 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import type { PageUpdatesView } from "../contract/channels.ts";
 import type { Handoff } from "../contract/desk.ts";
+import type { DeskGone } from "../door/desk.ts";
+import type { Unsaved } from "../home/file.ts";
+import { readTestBuilds, writeTestBuilds } from "../home/test-builds.ts";
 import { Poller } from "../sdk/backend/services.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { compareVersions, isVersion } from "../sdk/date-version.ts";
 import { failureAccount } from "../sdk/errors.ts";
-import type { UpdateReady, UpdatesView } from "../sdk/updates.ts";
-import { removeInApp } from "./app-files.ts";
+import type { UpdateReady } from "../sdk/updates.ts";
+import { markBadInApp, removeInApp } from "./app-files.ts";
 import {
   appFolder,
   codeComplete,
@@ -23,6 +28,7 @@ import {
   manifestFile,
   placedInstallers,
   placedVersions,
+  readManifestText,
   readStart,
   versionFolder,
 } from "./app-folder.ts";
@@ -34,8 +40,9 @@ import {
   type UpdatesConfig,
   unfitHere,
 } from "./check.ts";
-import { files, reads } from "./disk.ts";
+import { type FileFailed, files, reads } from "./disk.ts";
 import { stagedInstaller } from "./installer.ts";
+import { manifestChannel } from "./manifest.ts";
 
 /** How long after a check ends the next one runs. */
 export const CHECK_EVERY_MS = 60 * 60_000;
@@ -58,6 +65,15 @@ export class UpdateNotReady extends matterFailure<UpdateNotReady>()("UPDATE_NOT_
 export class UpdateOtherHome extends matterFailure<UpdateOtherHome>()("UPDATE_OTHER_HOME", {
   fields: { version: Schema.String },
   message: ({ version }) => `Matter ${version} can't open this computer's files as they are`,
+}) {}
+
+/** Leave test builds stopped before every test build on disk was marked:
+ * a migration of the home holds, or a start record couldn't be written.
+ * Matter doesn't restart, so it never starts into one. */
+export class TestBuildsNotLeft extends matterFailure<TestBuildsNotLeft>()("TEST_BUILDS_NOT_LEFT", {
+  fields: { report: Schema.String },
+  message: "Matter couldn't leave test builds",
+  guidance: "Try again once Matter has restarted.",
 }) {}
 
 /** The newer of a version that runs at the next start and an installer. */
@@ -112,29 +128,53 @@ const newestReady = (config: UpdatesConfig) =>
     return undefined;
   });
 
-/** The newest version newer than this one marked bad, if any. */
-const newestBad = (config: UpdatesConfig) =>
-  newer(config, (start) => start !== "unreadable" && start?.state === "bad").at(-1);
+/** Whether the manifest `version` was placed with is a test build's, by its
+ * signed channel: read unverified, so it only ever keeps or quiets. */
+const placedTest = (home: string, version: string) =>
+  manifestChannel(readManifestText(home, version) ?? "") === "test";
+
+/** The newest version newer than this one marked bad, if any: a test build
+ * left behind (`following` off) is no version that didn't start. */
+const newestBad = (config: UpdatesConfig, following: boolean) =>
+  newer(
+    config,
+    (start, version) =>
+      start !== "unreadable" &&
+      start?.state === "bad" &&
+      (following || !placedTest(config.home, version)),
+  ).at(-1);
 
 /** The version running and the one before it stay; older ones, and what
- * an unpack a crash cut short left, go. A newer one marked bad stays, so
- * it isn't downloaded again. A download of a newer one stays to resume. An
- * installer no newer than the code running goes: what it installs runs.
+ * an unpack a crash cut short left, go. When the one before is a test
+ * build, the newest Stable one before it stays too, which Leave test builds
+ * falls back to. A newer one marked bad stays, so it isn't downloaded
+ * again. A download of a newer one stays to resume. An installer no newer
+ * than the code running goes: what it installs runs.
  * While a migration of the home is pending, or its record can't be read,
  * nothing goes: any of it may be what opens or restores the home. */
 const keepRecent = Effect.fn("keepRecent")(function* ({ home, loader }: UpdatesConfig) {
   const older = (yield* reads(() => placedVersions(home))).filter(
     (version) => compareVersions(version, loader.version) < 0,
   );
-  const before = older
+  const good = older
     .filter((version) => {
       const start = readStart(home, version);
       return start !== "unreadable" && start?.state !== "bad";
     })
-    .sort(compareVersions)
-    .at(-1);
+    .sort(compareVersions);
+  const isGoodStart = (version: string) => {
+    const start = readStart(home, version);
+    return start !== undefined && start !== "unreadable" && start.state === "good";
+  };
+  const before = good.at(-1);
+  const stable =
+    before !== undefined && (placedTest(home, before) || !isGoodStart(before))
+      ? (good.findLast((version) => !placedTest(home, version) && isGoodStart(version)) ??
+        good.findLast((version) => !placedTest(home, version)))
+      : undefined;
   for (const version of older)
-    if (version !== before) yield* removeInApp(home, versionFolder(home, version), "folder");
+    if (version !== before && version !== stable)
+      yield* removeInApp(home, versionFolder(home, version), "folder");
   for (const version of yield* reads(() => placedInstallers(home)))
     if (compareVersions(version, loader.version) <= 0)
       yield* removeInApp(home, installerFolder(home, version), "folder");
@@ -152,6 +192,12 @@ const keepRecent = Effect.fn("keepRecent")(function* ({ home, loader }: UpdatesC
       yield* removeInApp(home, join(appFolder(home), entry), "file");
   }
 });
+
+/** Runs `work` in the lane a test build's move into place takes (`Checking`). */
+const placing =
+  ({ placing: lane }: Checking) =>
+  <A, E, R>(work: Effect.Effect<A, E, R>) =>
+    lane.withPermits(1)(work);
 
 /** Install's installer: the file, and the size and sha256 it must still have when it opens. */
 type Taken = { readonly how: "restart" } | ({ readonly how: "install" } & Handoff);
@@ -203,9 +249,9 @@ const takeInstaller = (state: SubscriptionRef.SubscriptionRef<State>, shown: Upd
 export class Updates extends Context.Service<
   Updates,
   {
-    readonly view: Effect.Effect<UpdatesView>;
+    readonly view: Effect.Effect<PageUpdatesView>;
     /** The view now, then each one after it. */
-    readonly views: Stream.Stream<UpdatesView>;
+    readonly views: Stream.Stream<PageUpdatesView>;
     /** Matter's window has connected and its quarks are loading: older
      * versions may go, and checks begin. */
     readonly startedWell: Effect.Effect<void>;
@@ -236,6 +282,11 @@ export class Updates extends Context.Service<
     readonly restartsInto: (
       version: string,
     ) => Effect.Effect<void, UpdateChanged | UpdateNotReady | UpdateOtherHome>;
+    /** Stops following test builds and marks every test build on disk bad,
+     * the version running among them, so the next start runs the newest
+     * Stable version there is. Refused, TEST_BUILDS_NOT_LEFT, while a
+     * migration of the home holds; the caller restarts only once it is done. */
+    readonly leaveTestBuilds: Effect.Effect<void, Unsaved | TestBuildsNotLeft | DeskGone>;
   }
 >()("@matter/Updates") {
   static readonly layer = (config: UpdatesConfig) => Layer.effect(Updates, make(config));
@@ -244,7 +295,7 @@ export class Updates extends Context.Service<
    * release keys, or a machine no release is made for. `released` says
    * whether `version` is a release's. */
   static readonly layerOff = (version: string, released: boolean) => {
-    const view: UpdatesView = { version, status: { kind: "off" } };
+    const view: PageUpdatesView = { version, status: { kind: "off" } };
     return Layer.succeed(Updates, {
       view: Effect.succeed(view),
       views: Stream.succeed(view),
@@ -253,6 +304,9 @@ export class Updates extends Context.Service<
       take: () => Effect.fail(new UpdateNotReady()),
       release: released ? version : undefined,
       restartsInto: () => Effect.fail(new UpdateNotReady()),
+      leaveTestBuilds: Effect.fail(
+        new TestBuildsNotLeft({ report: "This Matter takes no updates" }),
+      ),
     });
   };
 }
@@ -260,26 +314,41 @@ export class Updates extends Context.Service<
 const make = Effect.fn("Updates.make")(function* (config: UpdatesConfig) {
   const poller = yield* Poller;
   const scope = yield* Effect.scope;
-  // Read once: only the loader marks a version bad, as Matter starts.
-  const didntStart = newestBad(config);
+  const following = yield* readTestBuilds(config.home);
+  // Read once: only the loader marks a version bad, as Matter starts, and
+  // Leave test builds, which restarts it.
+  const didntStart = newestBad(config, following);
   const state = yield* SubscriptionRef.make<State>({
     status: { kind: "checking" },
     ready: undefined,
     installer: undefined,
     pinned: undefined,
     feedStale: false,
+    testBuilds: { following, runningTest: false },
   });
-  const checking: Checking = { ...config, state };
-  const viewOf = (now: State): UpdatesView => {
+  const checking: Checking = { ...config, state, placing: yield* Semaphore.make(1) };
+  const viewOf = (now: State): PageUpdatesView => {
     const ready = readyNow(now);
+    const { testBuilds } = now;
     return {
       version: config.loader.version,
       status: now.status,
       ...(ready ? { ready } : {}),
       ...(didntStart ? { didntStart } : {}),
       ...(now.feedStale ? { feedStale: true as const } : {}),
+      ...(testBuilds.following || testBuilds.runningTest ? { testBuilds } : {}),
     };
   };
+  /** Whether `version`'s placed manifest checks and is a test build's. */
+  const verifiedTest = (version: string) =>
+    Effect.gen(function* () {
+      const text = readManifestText(config.home, version);
+      if (text === undefined || manifestChannel(text) !== "test") return false;
+      const manifest = yield* Effect.catchTag(config.verify(text), "UPDATE_UNTRUSTED", () =>
+        Effect.succeed(undefined),
+      );
+      return manifest?.version === version;
+    });
 
   const started = yield* Deferred.make<void>();
   const paced = yield* Deferred.make<Effect.Effect<void>>();
@@ -290,6 +359,9 @@ const make = Effect.fn("Updates.make")(function* (config: UpdatesConfig) {
     );
     // Asked of the loader through the desk, which a good start has.
     const ready = yield* newestReady(config);
+    const runningTest = yield* verifiedTest(config.loader.version).pipe(
+      Effect.orElseSucceed(() => false),
+    );
     const { home, loader, verify, platform, site } = config;
     const installer = yield* stagedInstaller({
       home,
@@ -299,7 +371,12 @@ const make = Effect.fn("Updates.make")(function* (config: UpdatesConfig) {
       site: site.address,
       opensHome: (manifest) => installerOpensHome(config, manifest),
     }).pipe(Effect.orElseSucceed(() => undefined));
-    yield* SubscriptionRef.update(state, (now) => ({ ...now, installer, ready }));
+    yield* SubscriptionRef.update(state, (now) => ({
+      ...now,
+      installer,
+      ready,
+      testBuilds: { ...now.testBuilds, runningTest },
+    }));
     // Told through the view: a check runs whichever windows are on screen.
     const checkNow = yield* poller.every(CHECK_EVERY_MS, check(checking), () => Effect.void);
     yield* Deferred.succeed(paced, checkNow);
@@ -353,5 +430,39 @@ const make = Effect.fn("Updates.make")(function* (config: UpdatesConfig) {
           return yield* new UpdateOtherHome({ version });
         if (why) return yield* new UpdateNotReady();
       }),
+    leaveTestBuilds: Effect.gen(function* () {
+      const { home } = config;
+      // In the lane a test build's move into place takes: mark every placed
+      // test build bad before writing following off, so a failed mark (e.g.
+      // migration hold) leaves the action visible and retryable.
+      yield* Effect.gen(function* () {
+        for (const version of yield* reads(() => placedVersions(home)))
+          if (yield* verifiedTest(version)) yield* markBadInApp(home, version);
+        yield* writeTestBuilds(home, false);
+        const ready = yield* newestReady(config);
+        yield* SubscriptionRef.update(state, (now) => ({
+          ...now,
+          ready,
+          testBuilds: { ...now.testBuilds, following: false },
+        }));
+      }).pipe(
+        placing(checking),
+        Effect.catchTag("FileFailed", (failed: FileFailed) =>
+          Effect.fail(new TestBuildsNotLeft({ report: failureAccount(failed.cause) })),
+        ),
+      );
+      // A test build's download under way, which can't be told from a Stable
+      // one's, goes too and starts over at the next check.
+      const entries = yield* Effect.orElseSucceed(
+        files(() => readdir(appFolder(home))),
+        (): string[] => [],
+      );
+      for (const entry of entries)
+        if (entry.endsWith(".partial") && !entry.startsWith("installer-"))
+          yield* Effect.catch(
+            removeInApp(home, join(appFolder(home), entry), "file"),
+            ({ cause }) => Effect.log(`Removing ${entry} failed: ${failureAccount(cause)}`),
+          );
+    }),
   };
 });

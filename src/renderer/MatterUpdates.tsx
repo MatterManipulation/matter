@@ -1,7 +1,8 @@
 import { Button } from "@matter/ui";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import type { PageUpdatesView } from "../contract/channels.ts";
 import { CHECK_FOR_UPDATES, checkWords, FEED_STALE } from "../contract/update-words.ts";
-import type { UpdateReady, UpdatesView } from "../sdk/updates.ts";
+import type { UpdateReady } from "../sdk/updates.ts";
 import { useShownWait } from "../ui/shown-wait.ts";
 import { OnTheComputer } from "./on-the-computer.tsx";
 import { Setting } from "./settings/Setting.tsx";
@@ -23,7 +24,7 @@ export type UpdateOffer = { line: string; label?: string; run?: () => void; onTh
  * it. A version ready to run, and beside it a newer one's download or a full
  * disk, each on its line, as Settings → About says them under Version. */
 export function updateOffers(
-  view: UpdatesView | undefined,
+  view: PageUpdatesView | undefined,
   applying: boolean,
   /** No `apply` in a page on another device: it says to update from Matter on the computer. */
   act: { apply?: () => void; download(): void },
@@ -67,7 +68,7 @@ const noSpaceLine = (version: string) =>
 /** Whether the last check has a line: beside a version ready to run, only a
  * newer one's download, or a full disk, which the person frees, as nothing
  * else a check finds changes what they can do. */
-function checkShows({ status, ready }: UpdatesView): boolean {
+function checkShows({ status, ready }: PageUpdatesView): boolean {
   if (status.kind === "off") return false;
   return (
     !ready ||
@@ -79,7 +80,7 @@ function checkShows({ status, ready }: UpdatesView): boolean {
  * (a download) is said in its place as it comes. */
 const CHECKING = checkWords({ kind: "checking" }) ?? "";
 
-function CheckStatus({ view, away }: { view: UpdatesView; away: boolean }) {
+function CheckStatus({ view, away }: { view: PageUpdatesView; away: boolean }) {
   const { status } = view;
   const words = checkWords(status);
   const staleSuffix = away ? " · when last reached" : "";
@@ -153,16 +154,20 @@ export function MatterPanel({
   applying,
   away = false,
   onApply,
+  onLeaveTestBuilds,
   onDownload,
   onCheck,
 }: {
   /** Undefined until main first answers, a moment after Settings opens. */
-  view: UpdatesView | undefined;
+  view: PageUpdatesView | undefined;
   applying: boolean;
   /** True while viewing an away computer's last-known update state. */
   away?: boolean;
   /** None in a page on another device: it says "Update from Matter on computer.". */
   onApply?: () => void;
+  /** Stops following test builds and restarts into Stable: none in a page
+   * on another device. */
+  onLeaveTestBuilds?: () => void;
   onDownload(): void;
   /** Checks for an update now, settled once the check has ended. */
   onCheck(): Promise<void>;
@@ -276,6 +281,24 @@ export function MatterPanel({
       <div key="didntStart">
         Matter {view.didntStart} didn't start, so you're on the previous version. Matter will try
         the next update.
+      </div>,
+    );
+  }
+  if (view.testBuilds) {
+    notes.push(
+      <div key="testBuilds" className="about-update-note-row">
+        <span>
+          {applying && !view.ready
+            ? TAKES.restart.taking
+            : view.testBuilds.following
+              ? "Following test builds"
+              : "Running a test build"}
+        </span>
+        {onLeaveTestBuilds && (
+          <Button size="sm" variant="link" disabled={applying || away} onClick={onLeaveTestBuilds}>
+            Leave test builds
+          </Button>
+        )}
       </div>,
     );
   }

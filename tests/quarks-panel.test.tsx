@@ -6,14 +6,18 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { QuarksPanel as Panel } from "../src/renderer/QuarksPanel.tsx";
 import { QuarkUpdateNotice } from "../src/renderer/QuarkUpdate.tsx";
 import { ReviewCard } from "../src/renderer/ReviewCard.tsx";
+import { QuarkFacts, ReturnToMarketplace } from "../src/renderer/settings/QuarkOverview.tsx";
 import { RemoveQuark } from "../src/renderer/settings/RemoveQuark.tsx";
 import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
+import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import type {
   DesktopBridge,
+  GitSourceView,
   InstalledQuarkSummary,
   QuarkReview,
   QuarksSnapshot,
 } from "../src/sdk/desktop.ts";
+import { OFFICIAL_MARKETPLACE, officialRepositoryUrl } from "../src/sdk/marketplace.ts";
 import { desktopBridge, installChannel } from "./bridge-fixture.ts";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -498,4 +502,122 @@ test("an accepted review is its install's: closing its window while it builds di
   expect(dialog()).toBeNull();
   await act(async () => root.render(null));
   expect(discarded).toEqual([]);
+});
+
+test("an official quark on a test branch shows as a test branch and switches back to Matter's marketplace only on the computer", async () => {
+  const officialUrl = officialRepositoryUrl("quark-code");
+  const officialDescriptor = (source: QuarkDescriptor["source"]): QuarkDescriptor => ({
+    installation: "installation-code",
+    revision: "a".repeat(64),
+    enabled: true,
+    status: "ready",
+    run: 1,
+    source,
+    manifest: {
+      id: "code",
+      title: "Code",
+      version: "1.2.0",
+      kit: "2026.11.01.20",
+      description: "Works on code.",
+      icon: "icon.svg",
+      operations: [],
+    },
+  });
+  const officialMarketplaceQuark = officialDescriptor({
+    kind: "git",
+    url: officialUrl,
+    list: { url: OFFICIAL_MARKETPLACE.url },
+    commit,
+    tree: "c".repeat(40),
+  });
+  const testBranchQuark = officialDescriptor({
+    kind: "git",
+    url: officialUrl,
+    ref: "my-branch",
+    commit,
+    tree: "c".repeat(40),
+  });
+
+  // Official marketplace install shows "Matter's marketplace" and no switch-back button.
+  await act(async () =>
+    root.render(
+      <ShellAtoms key="official" bridge={desktopBridge()}>
+        <QuarkFacts quark={officialMarketplaceQuark} />
+        <ReturnToMarketplace
+          quark={officialMarketplaceQuark}
+          onAsk={() => {}}
+          onAskToFix={() => {}}
+        />
+      </ShellAtoms>,
+    ),
+  );
+  expect(container.textContent).toContain("Matter's marketplace");
+  expect(byText("Back to Matter's marketplace")).toBeNull();
+
+  // Official repo on a Git ref shows "Test branch · my-branch", never "Matter's marketplace" in From,
+  // and offers Back to Matter's marketplace on the computer.
+  const prepared: GitSourceView[] = [];
+  const accepted: string[] = [];
+  const officialReview: QuarkReview = {
+    id: "review-back",
+    kind: "update",
+    folder: "/tmp/matter-review-code/quark",
+    quark: { id: "code", title: "Code", version: "1.0.0", summary: "Works on code." },
+    source: {
+      kind: "git",
+      url: officialUrl,
+      list: { url: OFFICIAL_MARKETPLACE.url },
+      commit: "d".repeat(40),
+      tree: "e".repeat(40),
+    },
+    permissions: [],
+  };
+  const computer = desktopBridge({
+    marketplaces: {
+      snapshot: async () => ({ marketplaces: [] }),
+      subscribe: () => () => {},
+      read: async () => {},
+      add: async () => ({ ok: false, problem: { message: "No" } }),
+      remove: async () => ({ ok: false, problem: { message: "No" } }),
+      page: async () => ({ ok: false, problem: { message: "No" } }),
+      prepare: async (source) => {
+        prepared.push(source);
+        return { ok: true, review: officialReview };
+      },
+    },
+    quarks: {
+      ...bridge(officialReview, empty),
+      accept: async (id) => {
+        accepted.push(id);
+        return { ok: true, quarks: empty };
+      },
+    },
+  });
+  await act(async () =>
+    root.render(
+      <ShellAtoms key="branch" bridge={computer}>
+        <QuarkFacts quark={testBranchQuark} />
+        <ReturnToMarketplace quark={testBranchQuark} onAsk={() => {}} onAskToFix={() => {}} />
+      </ShellAtoms>,
+    ),
+  );
+  expect(container.textContent).toContain("Test branch · my-branch");
+  await click(byText("Back to Matter's marketplace"));
+  expect(prepared).toEqual([{ url: officialUrl, list: { url: OFFICIAL_MARKETPLACE.url } }]);
+  expect(dialogTitle()).toBe("Update Code?");
+  await click(inDialog("Update"));
+  expect(accepted).toEqual(["review-back"]);
+
+  // Away (not inApp): still shows Test branch (never Matter's marketplace) and no switch-back button.
+  await act(async () =>
+    root.render(
+      <ShellAtoms key="away" bridge={desktopBridge({ inApp: false })}>
+        <QuarkFacts quark={testBranchQuark} />
+        <ReturnToMarketplace quark={testBranchQuark} onAsk={() => {}} onAskToFix={() => {}} />
+      </ShellAtoms>,
+    ),
+  );
+  expect(container.textContent).toContain("Test branch · my-branch");
+  expect(container.textContent).not.toContain("Matter's marketplace");
+  expect(byText("Back to Matter's marketplace")).toBeNull();
 });

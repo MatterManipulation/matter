@@ -1,22 +1,26 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
-import { SettingRow, SettingsCard, StatusDot, Switch } from "@matter/ui";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { Button, SettingRow, SettingsCard, StatusDot, Switch } from "@matter/ui";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { isOfficialQuarkRepository } from "../../contract/test-quarks.ts";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
-import type { QuarkSourceView } from "../../sdk/desktop.ts";
+import type { DesktopBridge, QuarkSourceView } from "../../sdk/desktop.ts";
+import { type Problem, problemOf } from "../../sdk/errors.ts";
 import { OFFICIAL_MARKETPLACE } from "../../sdk/marketplace.ts";
 import { downLine, quarkStanding, standingWords } from "../../sdk/quark-standing.ts";
 import { placeOf, quarkNeeds } from "../../sdk/setup.ts";
 import { holdFocus } from "../../ui/focus-back.ts";
 import { Icon } from "../../ui/icons.tsx";
 import { changedLine } from "../changed-quark.tsx";
-import { canAskToFix } from "../QuarkProblem.tsx";
+import { canAskToFix, fixRequest, QuarkProblem } from "../QuarkProblem.tsx";
 import { startsAgain, uiFailureWords } from "../quark-runtime.tsx";
+import { ReviewCard, useReview } from "../ReviewCard.tsx";
 import { sentence } from "../SetupCard.tsx";
-import { useComputerId } from "../shell/connection.tsx";
-import { notificationsAtom } from "../shell/facts.ts";
+import { useComputerId, useConnection, useOnTheComputer } from "../shell/connection.tsx";
+import { notificationsAtom, quarkChangesAtom } from "../shell/facts.ts";
 import { quarkAtom } from "../shell/matter-state.ts";
+import { deviceAtom } from "../shell/registry.tsx";
 
 /** A Git address as people know a repository, without its scheme, account
  * or `.git`: "github.com/acme/quarks". */
@@ -27,11 +31,28 @@ const repository = (url: string) =>
     .replace(/^([^/:]+):(?!\d)/, "$1/")
     .replace(/(\.git)?\/*$/, "");
 
-/** Where an installed quark came from, in a few words. */
+/** Whether a quark's source is one of Matter's own repositories following a Git
+ * ref rather than Matter's signed marketplace listing. */
+function isOfficialTestBranch(
+  source: QuarkSourceView,
+): source is Extract<QuarkSourceView, { kind: "git"; ref: string }> {
+  return (
+    source.kind === "git" &&
+    source.list === undefined &&
+    source.ref !== undefined &&
+    isOfficialQuarkRepository(source.url)
+  );
+}
+
+/** Where an installed quark came from, in a few words. "Matter's marketplace"
+ * is shown only when the quark follows Matter's official marketplace listing. */
 function sourceWords(source: QuarkSourceView): string {
   if (source.kind === "matter") return "Matter";
   if (source.kind === "folder") return changedLine({ source }) ?? "This computer";
-  return source.url === OFFICIAL_MARKETPLACE.url ? "Matter's marketplace" : repository(source.url);
+  if (source.list?.url === OFFICIAL_MARKETPLACE.url && source.list.ref === undefined)
+    return "Matter's marketplace";
+  if (isOfficialTestBranch(source)) return `Test branch · ${source.ref}`;
+  return repository(source.url);
 }
 
 /** What a quark is, as rows of its card: its version and where it came from. */
@@ -45,6 +66,157 @@ export function QuarkFacts({ quark }: { quark: QuarkDescriptor }) {
         <span className="settings-state quark-from">{sourceWords(quark.source)}</span>
       </SettingRow>
     </>
+  );
+}
+
+/** For an official quark installed on a Git test branch, offers switching back
+ * to Matter's official marketplace listing through the normal review card.
+ * Shown only on the computer's own desktop window, never while away. */
+export function ReturnToMarketplace({
+  quark,
+  onAsk,
+  onAskToFix,
+}: {
+  quark: QuarkDescriptor;
+  onAsk: (draft: string) => void;
+  onAskToFix: (problem: string) => void;
+}) {
+  const computer = useComputerId();
+  const connection = useConnection();
+  const onTheComputer = useOnTheComputer();
+  const device = useAtomValue(deviceAtom);
+  const snapshot = useAtomValue(quarkChangesAtom(computer));
+  if (!onTheComputer || !connection || !isOfficialTestBranch(quark.source)) return null;
+  const building = Boolean(snapshot?.building.some((build) => build.quark === quark.manifest.id));
+  const canBuild = snapshot?.kit === undefined || snapshot.kit.status === "ready";
+  return (
+    <ReturnToMarketplaceRow
+      quark={quark}
+      source={quark.source}
+      bridge={connection.matter}
+      building={building}
+      canBuild={canBuild}
+      openExternal={(url) => void device?.openExternal(url)}
+      onAsk={onAsk}
+      onAskToFix={onAskToFix}
+    />
+  );
+}
+
+function ReturnToMarketplaceRow({
+  quark,
+  source,
+  bridge,
+  building,
+  canBuild,
+  openExternal,
+  onAsk,
+  onAskToFix,
+}: {
+  quark: QuarkDescriptor;
+  source: Extract<QuarkSourceView, { kind: "git"; ref: string }>;
+  bridge: Pick<DesktopBridge, "marketplaces" | "quarks">;
+  building: boolean;
+  canBuild: boolean;
+  openExternal: (url: string) => void;
+  onAsk: (draft: string) => void;
+  onAskToFix: (problem: string) => void;
+}) {
+  const reviews = useReview(bridge.quarks);
+  const [busy, setBusy] = useState<"preparing" | "installing">();
+  const [problem, setProblem] = useState<Problem>();
+  const busyRef = useRef(false);
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const prepare = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setProblem(undefined);
+    setBusy("preparing");
+    const prepared = await bridge.marketplaces
+      .prepare({
+        url: source.url,
+        ...(source.path ? { path: source.path } : {}),
+        list: { url: OFFICIAL_MARKETPLACE.url },
+      })
+      .catch((cause: unknown) => ({ ok: false, problem: problemOf(cause) }) as const);
+    busyRef.current = false;
+    if (!alive.current) {
+      if (prepared.ok) reviews.show(prepared.review);
+      return;
+    }
+    setBusy(undefined);
+    if (prepared.ok) {
+      if (prepared.review.quark.id !== quark.manifest.id) {
+        void bridge.quarks.discard(prepared.review.id).catch(() => {});
+        setProblem({
+          code: "QUARK_CHANGED",
+          message: `Matter's marketplace lists ${prepared.review.quark.id} for this repository, not ${quark.manifest.id}.`,
+        });
+        return;
+      }
+      reviews.show(prepared.review);
+    } else setProblem(prepared.problem);
+  };
+
+  const accept = async () => {
+    const taken = reviews.take();
+    if (!taken || busyRef.current) return;
+    busyRef.current = true;
+    setBusy("installing");
+    const changed = await bridge.quarks
+      .accept(taken.id)
+      .catch((cause: unknown) => ({ ok: false, problem: problemOf(cause) }) as const);
+    busyRef.current = false;
+    if (!alive.current) return;
+    setBusy(undefined);
+    if (!changed.ok && changed.problem.code !== "QUARK_INSTALL_CANCELLED")
+      setProblem(changed.problem);
+  };
+
+  return (
+    <SettingRow
+      name="Matter's marketplace"
+      description="Switch back to the official release."
+      note={
+        problem && (
+          <QuarkProblem
+            className="settings-notice"
+            problem={problem}
+            onAskToFix={() => onAskToFix(fixRequest(`${quark.manifest.title}: ${problem.message}`))}
+          />
+        )
+      }
+    >
+      <Button
+        size="sm"
+        busy={busy !== undefined}
+        disabled={busy !== undefined || building || !canBuild}
+        onClick={() => void prepare()}
+      >
+        {busy === "preparing"
+          ? "Preparing…"
+          : busy === "installing"
+            ? "Installing…"
+            : "Back to Matter's marketplace"}
+      </Button>
+      {reviews.held && (
+        <ReviewCard
+          held={reviews.held}
+          busy={busy !== undefined}
+          openExternal={openExternal}
+          onAsk={onAsk}
+          onCancel={reviews.close}
+          onAccept={() => void accept()}
+        />
+      )}
+    </SettingRow>
   );
 }
 
@@ -88,6 +260,7 @@ export function QuarkOverview({
   onSeen,
   onTab,
   onLog,
+  onAsk,
   onAskToFix,
   onStartAgain,
   onReload,
@@ -113,6 +286,7 @@ export function QuarkOverview({
   onTab: (tab: string, row?: string) => void;
   /** Opens its log, for a quark that writes one. */
   onLog: (() => void) | undefined;
+  onAsk: (draft: string) => void;
   onAskToFix: (problem: string) => void;
   onStartAgain: () => void;
 }) {
@@ -183,6 +357,7 @@ export function QuarkOverview({
       })}
       <SettingsCard>
         <QuarkFacts quark={quark} />
+        <ReturnToMarketplace quark={quark} onAsk={onAsk} onAskToFix={onAskToFix} />
         {notifying !== undefined && (
           <SettingRow name={notify}>
             <Switch label={notify} checked={notifying} onChange={onNotifying} />

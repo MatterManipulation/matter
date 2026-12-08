@@ -6,9 +6,11 @@ import * as Clock from "effect/Clock";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
+import type * as Semaphore from "effect/Semaphore";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { extract } from "tar";
 import type { DeskGone } from "../door/desk.ts";
+import { readTestBuilds } from "../home/test-builds.ts";
 import { readFeedSince, writeFeedSince } from "../home/update-feed.ts";
 import type { Platform } from "../platforms.ts";
 import { compareVersions } from "../sdk/date-version.ts";
@@ -49,10 +51,19 @@ import {
   DOWNLOAD_MAX_BYTES,
   MANIFEST_MAX_BYTES,
   type Manifest,
+  manifestChannel,
   type ReleaseFile,
   untrusted,
 } from "./manifest.ts";
-import { archiveName, installerName, latestUrl, releaseUrl, type SiteFetch } from "./site.ts";
+import {
+  archiveName,
+  installerName,
+  latestUrl,
+  releaseUrl,
+  type SiteFetch,
+  testArchiveName,
+  testUrl,
+} from "./site.ts";
 
 /** What Matter's updates are made from: the home they are kept in, the
  * version running, the Electron major it was built for and the version of
@@ -115,6 +126,10 @@ export interface State {
   readonly pinned: StagedInstaller | undefined;
   /** No check has read the feed and trusted it for `FEED_QUIET_MS`. */
   readonly feedStale: boolean;
+  /** Whether this Matter follows test builds (`<home>/test-builds.json`), as
+   * the last check or Leave test builds read it, and whether the version
+   * running is a test build, by its verified manifest. */
+  readonly testBuilds: { readonly following: boolean; readonly runningTest: boolean };
 }
 
 /** How long Matter goes without a check that read its feed and trusted it
@@ -122,9 +137,12 @@ export interface State {
  * still runs, and this is how its person hears to get a new one. */
 const FEED_QUIET_MS = 7 * 24 * 60 * 60_000;
 
-/** What a check works with, and where it says how it goes. */
+/** What a check works with, and where it says how it goes. `placing` is
+ * the lane a test build's move into place and Leave test builds share, so a
+ * test build is never placed after Leave looked for the ones to mark. */
 export interface Checking extends UpdatesConfig {
   readonly state: SubscriptionRef.SubscriptionRef<State>;
+  readonly placing: Semaphore.Semaphore;
 }
 
 const UP_TO_DATE: UpdateStatus = { kind: "upToDate" };
@@ -172,12 +190,24 @@ const ask = ({ site }: UpdatesConfig, url: string, range?: string) =>
     .fetch(url, { ...(range ? { headers: { range } } : {}) })
     .pipe(Effect.mapError(({ cause }) => new Unreached({ cause })));
 
-/** `latest.json` as the site has it now, signed, for a release of this
- * platform; or the status the site answered instead. */
-const latest = Effect.fn("latest")(function* (config: UpdatesConfig) {
+/** The feeds a check reads: Stable's `latest.json`, which every Matter
+ * reads, and the test build's `test.json`, which one that follows test builds
+ * reads too. Each manifest's signed channel must be its feed's. */
+const FEEDS = {
+  stable: { name: "latest.json", url: latestUrl, archive: archiveName },
+  test: { name: "test.json", url: testUrl, archive: testArchiveName },
+} as const;
+
+/** A feed's manifest as the site has it now, signed, for a release of this
+ * platform to that feed; or the status the site answered instead. */
+const latest = Effect.fn("latest")(function* (
+  config: UpdatesConfig,
+  channel: keyof typeof FEEDS = "stable",
+) {
   const { verify, platform, site } = config;
+  const feed = FEEDS[channel];
   const { response, reader } = yield* unstalled(
-    answered(ask(config, latestUrl(site.address, platform))),
+    answered(ask(config, feed.url(site.address, platform))),
     () => new Unreached({ cause: new Error(`its site didn't answer for ${STALL_MS / 1000} s`) }),
   );
   if (!response.ok) return response.status;
@@ -190,13 +220,17 @@ const latest = Effect.fn("latest")(function* (config: UpdatesConfig) {
   });
   if (text === undefined)
     return yield* trusting(() => {
-      throw untrusted("latest.json is too large");
+      throw untrusted(`${feed.name} is too large`);
     });
   const manifest = yield* verify(text);
   return yield* trusting(() => {
+    // A test build is signed with the same keys: only its channel keeps it
+    // off Stable's feed, and a Stable release off the test feed.
+    if (manifestChannel(text) !== channel)
+      throw untrusted(`its ${feed.name} isn't signed for the ${channel} channel`);
     if (manifest.platform !== platform)
-      throw untrusted(`its latest.json is for ${manifest.platform}, not ${platform}`);
-    if (manifest.archive.url !== releaseUrl(site.address, platform, archiveName(manifest.version)))
+      throw untrusted(`its ${feed.name} is for ${manifest.platform}, not ${platform}`);
+    if (manifest.archive.url !== releaseUrl(site.address, platform, feed.archive(manifest.version)))
       throw untrusted(
         `its archive is at ${manifest.archive.url}, not where a release for ${platform} puts ${manifest.version}'s`,
       );
@@ -298,9 +332,16 @@ const place = Effect.fn("place")(function* (checking: Checking, manifest: Manife
     yield* writeNewInApp(join(unpacking, "latest.json"), text);
   }).pipe(
     Effect.andThen(
-      Effect.flatMap(renameInApp(home, unpacking, versionFolder(home, version)), (moved) =>
-        moved ? Effect.void : Effect.fail(keptForMigration(unpacking)),
-      ),
+      Effect.gen(function* () {
+        // A test build left while it downloaded is never placed.
+        const { testBuilds } = yield* SubscriptionRef.get(checking.state);
+        if (manifestChannel(text) === "test" && !testBuilds.following)
+          return yield* trusting(() => {
+            throw untrusted("it is a test build, and this Matter has left test builds");
+          });
+        if (!(yield* renameInApp(home, unpacking, versionFolder(home, version))))
+          return yield* keptForMigration(unpacking);
+      }).pipe(checking.placing.withPermits(1)),
     ),
     Effect.result,
   );
@@ -455,18 +496,69 @@ const feedLost = (checking: Checking) =>
     ),
   );
 
+/** Of Stable's manifest and, while this Matter follows test builds, the test
+ * build's, the newer usable one; Stable's when they are the same version or
+ * when the test build is already marked bad, and Stable's status when neither
+ * feed answered with a usable manifest. A missing test feed (404) is quiet,
+ * and one that can't be reached or trusted is logged and passed over, so
+ * Stable's update still comes. */
+const withTest = (checking: Checking, stable: number | { manifest: Manifest; text: string }) =>
+  Effect.gen(function* () {
+    // In Leave's lane, so a read from before Leave never turns following
+    // back on after it.
+    const following = yield* readTestBuilds(checking.home).pipe(
+      Effect.tap((following) =>
+        SubscriptionRef.update(checking.state, (now) => ({
+          ...now,
+          testBuilds: { ...now.testBuilds, following },
+        })),
+      ),
+      checking.placing.withPermits(1),
+    );
+    if (!following) return stable;
+    const test = yield* latest(checking, "test").pipe(
+      Effect.catch((failure) => {
+        if (failure._tag === "DESK_UNAVAILABLE" || failure._tag === "CLIENT_GONE")
+          return Effect.fail(failure);
+        const why = failure._tag === "Unreached" ? failure.cause : failure;
+        return Effect.as(
+          Effect.log(`Matter's test build was passed over: ${failureAccount(why)}`),
+          undefined,
+        );
+      }),
+    );
+    if (typeof test === "number") {
+      if (test !== 404)
+        yield* Effect.log(`Matter's site answered its test build check with ${test}`);
+      return stable;
+    }
+    if (!test) return stable;
+    // A test build already marked bad never hides a newer Stable release.
+    const testStart = readStart(checking.home, test.manifest.version);
+    if (testStart !== undefined && testStart !== "unreadable" && testStart.state === "bad")
+      return stable;
+    if (typeof stable === "number") return test;
+    return compareVersions(test.manifest.version, stable.manifest.version) > 0 ? test : stable;
+  });
+
 /** What the site has now, or undefined once the view says why there is
  * none. With no desk to ask the loader, the check ends where it is and says
  * nothing: no desk, no person to tell. */
 const found = (checking: Checking) =>
   latest(checking).pipe(
+    Effect.flatMap((answer) => withTest(checking, answer)),
     // A signed manifest older than what runs is no sign the feed is current:
-    // a site serving an old one would keep the week's notice quiet.
+    // a site serving an old one would keep the week's notice quiet. A Matter
+    // that follows test builds runs ahead of Stable, so Stable's signed
+    // manifest is its sign, with or without a test build out.
     Effect.tap((answer) =>
-      typeof answer !== "number" &&
-      compareVersions(answer.manifest.version, checking.loader.version) >= 0
-        ? feedTrusted(checking)
-        : feedLost(checking),
+      Effect.flatMap(SubscriptionRef.get(checking.state), ({ testBuilds }) =>
+        typeof answer !== "number" &&
+        (testBuilds.following ||
+          compareVersions(answer.manifest.version, checking.loader.version) >= 0)
+          ? feedTrusted(checking)
+          : feedLost(checking),
+      ),
     ),
     Effect.catch((none) => {
       if (none._tag === "DESK_UNAVAILABLE" || none._tag === "CLIENT_GONE") return Effect.void;

@@ -7,9 +7,11 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
+import { isOfficialQuarkRepository } from "../contract/test-quarks.ts";
 import type { HomeFileUnreadable } from "../home/file.ts";
 import { Home } from "../home/home.ts";
-import { type GitQuarkSource, InstalledQuarks } from "../home/registry.ts";
+import { type GitQuarkSource, InstalledQuarks, sourceFollows } from "../home/registry.ts";
+import { readTestBuilds } from "../home/test-builds.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { problemOf, problemText } from "../sdk/errors.ts";
 import { FileError, missingFile, replace } from "../sdk/files.ts";
@@ -88,12 +90,14 @@ export interface Snapshot {
  * with the caller's scope. */
 export interface Transport {
   /** The commit a source's ref names now: a branch's, a tag's, or the commit given. */
-  resolve(source: Pick<GitSourceInput, "url" | "ref">): Effect.Effect<ResolvedRef, ReadFailure>;
+  resolve(
+    source: Pick<GitSourceInput, "url" | "ref" | "list">,
+  ): Effect.Effect<ResolvedRef, ReadFailure>;
   /** Whether the repository has no branch or tag at all, as a new one has. */
   isEmpty(url: string): Effect.Effect<boolean, ReadFailure>;
   /** The repository at `resolved.commit`. */
   at(
-    source: Pick<GitSourceInput, "url" | "ref">,
+    source: Pick<GitSourceInput, "url" | "ref" | "list">,
     resolved: ResolvedRef,
   ): Effect.Effect<Snapshot, ReadFailure>;
   /** A commit's quark folder, held to review and build. */
@@ -124,7 +128,10 @@ function storeName(tree: string) {
  * The repositories Matter reads and installs from. Matter's own marketplace
  * and the repositories it lists come from Matter's site, with no Git
  * (`makeSiteTransport`); every other URL through the person's Git
- * (`makeGitTransport`). `via` alone decides which, by URL.
+ * (`makeGitTransport`). Official quark repositories also route through Git
+ * only when `<home>/test-builds.json` opts in with an explicit `ref` and no
+ * marketplace `list`, or when rebuilding an already-installed branch quark.
+ * `via` alone picks the transport after checking spelling and remote safety.
  *
  * Apart from either, under `<home>/cache/installed/<tree>.tar`, the files
  * of each installed quark from either, in the tar a fetch holds them in, so
@@ -175,12 +182,18 @@ const make = (site: Site, keys: ReadonlyMap<string, string>) =>
     const installedQuarks = yield* InstalledQuarks;
     const { transport: git } = yield* makeGitTransport(home);
     const official = yield* makeSiteTransport(home, site, keys);
+    type Mode = "official" | "git";
     /** The one decision of how a URL is reached: each of Matter's own
-     * repositories on GitHub through Matter's site, as its signed listing
-     * pins it, so a commit merged there reaches nobody until its pin moves;
-     * every other URL through Git. */
-    const via = (url: string): Effect.Effect<Transport, OfficialSpelling | RemoteRefused> => {
-      if (officialRepository(url) !== undefined) return Effect.succeed(official.transport);
+     * repositories on GitHub through Matter's site unless `mode` is `"git"`
+     * (explicit branch installs opted in via `<home>/test-builds.json`, or
+     * rebuilding an installed branch quark); every other URL through Git.
+     * Non-canonical spellings and refused remotes fail before either transport. */
+    const via = (
+      url: string,
+      mode: Mode = "official",
+    ): Effect.Effect<Transport, OfficialSpelling | RemoteRefused> => {
+      if (officialRepository(url) !== undefined)
+        return Effect.succeed(mode === "git" ? git : official.transport);
       // Another spelling of one of Matter's own would follow its branch through Git.
       const spelled = officialSpelling(url);
       if (spelled) return Effect.fail(new OfficialSpelling({ url, canonical: spelled.canonical }));
@@ -189,6 +202,14 @@ const make = (site: Site, keys: ReadonlyMap<string, string>) =>
       if (refused !== undefined) return Effect.fail(new RemoteRefused({ url, reason: refused }));
       return Effect.succeed(git);
     };
+    /** Official quark repos (never Matter's marketplace repo itself, in any case)
+     * reach Git only with an explicit `ref`, no `list`, and `<home>/test-builds.json` enabled. */
+    const modeFor = (source: Pick<GitSourceInput, "url" | "ref" | "list">): Effect.Effect<Mode> =>
+      isOfficialQuarkRepository(source.url) && source.list === undefined && source.ref !== undefined
+        ? Effect.map(readTestBuilds(home), (enabled) => (enabled ? "git" : "official"))
+        : Effect.succeed("official");
+    const viaSource = (source: Pick<GitSourceInput, "url" | "ref" | "list">) =>
+      Effect.flatMap(modeFor(source), (mode) => via(source.url, mode));
     const stores = (yield* Semaphore.make(1)).withPermit;
     const root = join(home, "cache", "installed");
     const storeOf = (tree: string) => join(root, storeName(tree));
@@ -223,7 +244,7 @@ const make = (site: Site, keys: ReadonlyMap<string, string>) =>
      * keeps: the store of an installed quark's files, or a copy of `url` that
      * holds them, which then keeps them in a store too. No host is asked.
      * Undefined when Matter keeps neither. */
-    const quarkTree = (url: string, tree: string) =>
+    const quarkTree = (url: string, tree: string, mode: Mode) =>
       Effect.gen(function* () {
         const store = storeOf(tree);
         const stored = yield* stores(
@@ -247,21 +268,32 @@ const make = (site: Site, keys: ReadonlyMap<string, string>) =>
           }),
         );
         if (stored) return stored;
-        const copied = yield* Effect.flatMap(via(url), (it) => it.copyTree(url, tree));
+        const copied = yield* Effect.flatMap(via(url, mode), (it) => it.copyTree(url, tree));
         if (copied) yield* keep(tree, copied.files);
         return copied;
       });
 
     return Repositories.of({
-      resolve: (source) => Effect.flatMap(via(source.url), (it) => it.resolve(source)),
-      isEmpty: (url) => Effect.flatMap(via(url), (it) => it.isEmpty(url)),
-      at: (source, resolved) => Effect.flatMap(via(source.url), (it) => it.at(source, resolved)),
+      resolve: (source) => Effect.flatMap(viaSource(source), (it) => it.resolve(source)),
+      isEmpty: (url) => Effect.flatMap(via(url, "official"), (it) => it.isEmpty(url)),
+      at: (source, resolved) => Effect.flatMap(viaSource(source), (it) => it.at(source, resolved)),
       fetchQuark: (source, resolved) =>
-        Effect.flatMap(via(source.url), (it) => it.fetchQuark(source, resolved)),
+        Effect.flatMap(viaSource(source), (it) => it.fetchQuark(source, resolved)),
       installed: Effect.fn("Repositories.installed")(function* (source: GitQuarkSource) {
+        const follows = sourceFollows(source);
+        // A branch/tag ref on an official quark repo only ever came from Git;
+        // a commit-SHA ref stays on the site transport unless test builds are on.
+        const isCommitRef =
+          follows.kind === "ref" && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(follows.ref);
+        const mode: Mode =
+          follows.kind === "ref" &&
+          isOfficialQuarkRepository(source.url) &&
+          (!isCommitRef || (yield* readTestBuilds(home)))
+            ? "git"
+            : "official";
         return (
-          (yield* quarkTree(source.url, source.tree)) ??
-          (yield* Effect.flatMap(via(source.url), (it) => it.fetchInstalled(source)))
+          (yield* quarkTree(source.url, source.tree, mode)) ??
+          (yield* Effect.flatMap(via(source.url, mode), (it) => it.fetchInstalled(source)))
         );
       }),
       keep,
@@ -295,12 +327,18 @@ const make = (site: Site, keys: ReadonlyMap<string, string>) =>
           );
         }),
       ),
-      // An address Matter never reached through Git has no copy to forget.
+      // An official repo may have both a site archive copy and a Git bare copy
+      // from a test-branch install; drop both without touching the network.
       forget: (url) =>
-        via(url).pipe(
-          Effect.flatMap((it) => it.forget(url)),
-          Effect.catch(() => Effect.void),
-        ),
+        officialRepository(url) !== undefined
+          ? Effect.all([official.transport.forget(url), git.forget(url)], {
+              concurrency: 2,
+              discard: true,
+            })
+          : via(url, "official").pipe(
+              Effect.flatMap((it) => it.forget(url)),
+              Effect.catch(() => Effect.void),
+            ),
       listing: (url) =>
         url === OFFICIAL_MARKETPLACE.url
           ? Effect.map(official.listing, (listing) => ({ listing, snapshot: official.snapshot }))

@@ -3,7 +3,7 @@ import type * as Effect from "effect/Effect";
 import { PLATFORMS, type Platform } from "../platforms.ts";
 import { isVersion } from "../sdk/date-version.ts";
 
-/** Matter's site: where `latest.json`, the archives and the official
+/** Matter's site: where `latest.json`, `test.json`, the archives and the official
  * marketplace are. The one place its address lives. */
 export const MATTER_SITE = "https://mattermanipulation.com";
 
@@ -23,11 +23,22 @@ export const updatesPath = (platform: Platform) => `updates/${platform}`;
 export const latestUrl = (site: string, platform: Platform) =>
   `${site}/${updatesPath(platform)}/latest.json`;
 
+/** `test.json`'s address for a platform: the test build a maintainer's
+ * Matter follows beside Stable (`check.ts`). */
+export const testUrl = (site: string, platform: Platform) =>
+  `${site}/${updatesPath(platform)}/test.json`;
+
 /** Where the site offers the app itself, for a Matter that needs a newer one. */
 export const downloadPage = (site: string) => `${site}/#get`;
 
 /** What a release names a version's archive. */
 export const archiveName = (version: string) => `Matter-${version}.tar.gz`;
+
+/** What a test build names a version's archive: distinct from Stable's so
+ * Matters built before test builds refuse a replayed test manifest on
+ * `latest.json` by its `archive.url` alone, and cleanup never mistakes a test
+ * archive for a previous Stable release. */
+export const testArchiveName = (version: string) => `Matter-${version}-test.tar.gz`;
 
 /** What the app comes as, which Install opens with the system: a disk image
  * on a Mac, the NSIS installer on Windows. Linux has none: a Matter there that
@@ -53,19 +64,22 @@ export function installerName(version: string, platform: Platform): string | und
 export const releaseUrl = (site: string, platform: Platform, file: string) =>
   `${site}/${updatesPath(platform)}/${file}`;
 
-/** The R2 key a request for an update names: a platform's latest.json, or a
- * version's archive or installer, as the release writes them; undefined for
+/** The R2 key a request for an update names: a platform's latest.json or
+ * test.json, or a version's archive or installer, as the release writes them; undefined for
  * anything else. */
 export function updateKey(pathname: string): string | undefined {
   const [empty, updates, platform, file] = pathname.split("/");
   if (empty !== "" || updates !== "updates" || !PLATFORMS.some((each) => each === platform))
     return undefined;
-  const [, version, extension] = /^Matter-(.+)\.(tar\.gz|dmg|exe)$/.exec(file ?? "") ?? [];
+  const [, version, testSuffix, extension] =
+    /^Matter-(.+?)(-test)?\.(tar\.gz|dmg|exe)$/.exec(file ?? "") ?? [];
   const released =
     version !== undefined &&
     isVersion(version) &&
-    (extension === "tar.gz" || extension === extensionOf(platform as Platform));
-  return file === "latest.json" || released
+    (testSuffix !== undefined
+      ? extension === "tar.gz"
+      : extension === "tar.gz" || extension === extensionOf(platform as Platform));
+  return file === "latest.json" || file === "test.json" || released
     ? `${updatesPath(platform as Platform)}/${file}`
     : undefined;
 }

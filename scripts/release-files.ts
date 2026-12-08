@@ -9,13 +9,19 @@ import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import * as Schema from "effect/Schema";
 import type { Platform } from "../src/platforms.ts";
 import { compareVersions, isVersion } from "../src/sdk/date-version.ts";
-import { type ReleaseKeys, releaseFileSchema, verifyManifest } from "../src/updates/manifest.ts";
+import {
+  manifestChannel,
+  type ReleaseKeys,
+  releaseFileSchema,
+  verifyManifest,
+} from "../src/updates/manifest.ts";
 import {
   archiveName,
   INSTALLER_EXTENSIONS,
   installerName,
   MATTER_SITE,
   releaseUrl,
+  testArchiveName,
   updatesPath,
 } from "../src/updates/site.ts";
 
@@ -59,35 +65,74 @@ const NO_SUCH_KEY = "The specified key does not exist.";
 /** Whether what `wrangler r2 object get` said, failing, means the key is free. */
 export const keyIsFree = (said: string) => said.includes(NO_SUCH_KEY);
 
+/** The feeds a release goes to: Stable, which every Matter reads, and test
+ * builds, which only a Matter that follows them reads too (`check.ts`). */
+export const RELEASE_CHANNELS = ["stable", "test"] as const;
+export type ReleaseChannel = (typeof RELEASE_CHANNELS)[number];
+
+/** The manifest a channel's release writes for each platform. */
+export const manifestName = (channel: ReleaseChannel) =>
+  channel === "stable" ? "latest.json" : "test.json";
+
 /** A platform's update as `pnpm release --out` signed it into `folder`, for
- * `--upload` to send up with no key at hand: its version and the files its
- * latest.json names, which go up before it; undefined when `folder` holds none
- * for `platform`. Refused unless it checks with `keys`, every file is named
- * at Matter's own site, so one signed for a test server never goes up, and
- * every file's bytes are the ones named. */
+ * `--upload` to send up with no key at hand: its version, its manifest
+ * (latest.json or test.json, `channel`'s when given) and the files it names,
+ * which go up before it; undefined when `folder` holds none for `platform`.
+ * Refused when it holds both, when it doesn't check with `keys`, when its
+ * signed channel isn't its file's, when a file is named anywhere but Matter's
+ * own site, so one signed for a test server never goes up, and when a file's
+ * bytes aren't the ones named. */
 export function signedUpdate(
   folder: string,
   platform: Platform,
   keys: ReleaseKeys,
-): { version: string; files: string[] } | undefined {
+  channel?: ReleaseChannel,
+): { version: string; manifest: string; files: string[] } | undefined {
   const here = join(folder, updatesPath(platform));
-  if (!existsSync(join(here, "latest.json"))) return undefined;
-  const text = readFileSync(join(here, "latest.json"), "utf8");
+  const found = (channel ? [channel] : RELEASE_CHANNELS).filter((each) =>
+    existsSync(join(here, manifestName(each))),
+  );
+  const [signed] = found;
+  if (signed === undefined) return undefined;
+  if (found.length > 1)
+    throw new Error(`${here} holds both latest.json and test.json: sign one channel at a time`);
+  const name = manifestName(signed);
+  const text = readFileSync(join(here, name), "utf8");
   const manifest = verifyManifest(text, keys);
+  if (manifestChannel(text) !== signed)
+    throw new Error(`${platform}'s ${name} isn't signed for the ${signed} channel`);
   // `app` is signed with the rest, outside the schema every app keeps (manifest.ts).
   const { app } = JSON.parse(text) as { app?: unknown };
+  const expectedArchive =
+    signed === "test" ? testArchiveName(manifest.version) : archiveName(manifest.version);
   const named = [manifest.archive];
   if (app !== undefined) named.push(Schema.decodeUnknownSync(releaseFileSchema)(app));
-  const files = named.map(({ url, size, sha256 }) => {
-    const name = url.slice(url.lastIndexOf("/") + 1);
-    if (url !== releaseUrl(MATTER_SITE, platform, name))
-      throw new Error(`${platform}'s latest.json names ${url}: it was signed for another server`);
-    const bytes = readFileSync(join(here, name));
+  const files = named.map(({ url, size, sha256 }, index) => {
+    const file = url.slice(url.lastIndexOf("/") + 1);
+    if (url !== releaseUrl(MATTER_SITE, platform, file))
+      throw new Error(`${platform}'s ${name} names ${url}: it was signed for another server`);
+    if (index === 0 && file !== expectedArchive)
+      throw new Error(`${platform}'s ${name} names ${file}: expected ${expectedArchive}`);
+    const bytes = readFileSync(join(here, file));
     if (bytes.length !== size || createHash("sha256").update(bytes).digest("hex") !== sha256)
-      throw new Error(`${join(here, name)} isn't the file ${platform}'s latest.json names`);
-    return name;
+      throw new Error(`${join(here, file)} isn't the file ${platform}'s ${name} names`);
+    return file;
   });
-  return { version: manifest.version, files };
+  return { version: manifest.version, manifest: name, files };
+}
+
+/** Why the builds in release/ can't be released as `expected`, the version a
+ * test build's run stamped: a build of another version, a stale one left
+ * from an earlier run among them, would go up under a version nobody
+ * checked. Undefined when every one is it. */
+export function unexpectedVersion(
+  expected: string,
+  built: readonly { platform: string; version: unknown }[],
+): string | undefined {
+  const other = built.find(({ version }) => version !== expected);
+  return other
+    ? `The ${other.platform} build is ${String(other.version)}, not ${expected}: package it again with MATTER_VERSION=${expected}`
+    : undefined;
 }
 
 /** Where the trusted release keys are, from the checkout's root. */
@@ -264,20 +309,31 @@ export function keySet(keys: ReleaseKeys): { ids: string[]; sha256: string } {
 /** Of `listed`, the bucket's keys, the update files a clean keeps: each
  * platform's release its latest.json names, and the newest whole one before
  * it (its archive, and on a Mac and Windows its installer), whose installer
- * bridges an install the newest can't reach. A release a failed publish left
- * in part is never that one. */
+ * bridges an install the newest can't reach, and the test build each
+ * test.json names (`tests`), which Matters that follow test builds may be
+ * downloading. A release a failed publish left in part is never the one
+ * before, nor is a test build. */
 export function keptReleases(
   listed: readonly string[],
   latest: readonly { platform: Platform; version: string }[],
+  tests: readonly { platform: Platform; version: string }[] = [],
 ): Set<string> {
   const kept = new Set<string>();
+  const filesOf = (platform: Platform, each: string) => {
+    const folder = `${updatesPath(platform)}/`;
+    const installer = installerName(each, platform);
+    return [`${folder}${archiveName(each)}`, ...(installer ? [`${folder}${installer}`] : [])];
+  };
+  for (const { platform, version } of tests) {
+    const key = `${updatesPath(platform)}/${testArchiveName(version)}`;
+    if (listed.includes(key)) kept.add(key);
+  }
   for (const { platform, version } of latest) {
     const folder = `${updatesPath(platform)}/`;
     const there = new Set(listed.filter((key) => key.startsWith(folder)));
-    const filesOf = (each: string) => {
-      const installer = installerName(each, platform);
-      return [`${folder}${archiveName(each)}`, ...(installer ? [`${folder}${installer}`] : [])];
-    };
+    const tested = new Set(
+      tests.filter((test) => test.platform === platform).map((test) => test.version),
+    );
     const versions = [
       ...new Set(
         [...there]
@@ -286,30 +342,30 @@ export function keptReleases(
       ),
     ];
     const before = versions
-      .filter((each) => compareVersions(each, version) < 0)
-      .filter((each) => filesOf(each).every((key) => there.has(key)))
+      .filter((each) => compareVersions(each, version) < 0 && !tested.has(each))
+      .filter((each) => filesOf(platform, each).every((key) => there.has(key)))
       .sort(compareVersions)
       .at(-1);
     for (const each of [version, ...(before ? [before] : [])])
-      for (const key of filesOf(each)) if (there.has(key)) kept.add(key);
+      for (const key of filesOf(platform, each)) if (there.has(key)) kept.add(key);
   }
   return kept;
 }
 
-/** Why `version` can't go out over what each platform's latest.json names
- * now, or undefined when every one is older or there is none: the same
- * version is out already, and an older build (a stale tested run's, say)
- * would roll installs back, and `clean` would then remove the newer one's
- * files. */
+/** Why `version` can't go out over what each platform's latest.json or
+ * test.json (`manifest`) names now, or undefined when every one is older or
+ * there is none: the same version is out already, and an older build (a
+ * stale tested run's, say) would roll installs back, and `clean` would then
+ * remove the newer one's files. */
 export function notNewerThanLive(
   version: string,
-  live: readonly { platform: Platform; version: unknown }[],
+  live: readonly { platform: Platform; manifest: string; version: unknown }[],
 ): string | undefined {
-  for (const { platform, version: named } of live) {
+  for (const { platform, manifest, version: named } of live) {
     if (named === version)
-      return `${platform}'s latest.json names ${version} already: release a new version`;
+      return `${platform}'s ${manifest} names ${version} already: release a new version`;
     if (typeof named === "string" && compareVersions(named, version) > 0)
-      return `${platform}'s latest.json names ${named}, newer than ${version}: a release goes out only over older ones, so package a new version`;
+      return `${platform}'s ${manifest} names ${named}, newer than ${version}: a release goes out only over older ones, so package a new version`;
   }
   return undefined;
 }

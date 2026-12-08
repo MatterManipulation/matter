@@ -102,6 +102,17 @@ export function registerSettingsIpc(
       yield* desk.install({ file: taken.file, size: taken.size, sha256: taken.sha256 });
     }),
   );
+  // Leave test builds: following off and every test build on disk marked,
+  // then the same restart as apply's, into the newest Stable version there
+  // is. Refused before anything restarts while a migration holds.
+  answer("matter.updates.leaveTestBuilds", () =>
+    Effect.gen(function* () {
+      const updates = yield* Updates;
+      const desk = yield* UpdateDesk;
+      yield* updates.leaveTestBuilds;
+      return yield* desk.restart;
+    }),
+  );
   // The person's Check for updates: the service's own check, joined while
   // one runs, so a press is never a second check; its pace stays its own.
   answer("matter.updates.check", () => Updates.use((updates) => updates.checkNow));

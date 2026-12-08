@@ -12,6 +12,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import {
+  fixedBy,
+  nextTestVersion,
+  supportsLeaveTestBuilds,
+  unlikeMain,
+} from "../scripts/ci/test-build-preflight.ts";
+import {
   forgetInstaller,
   installerFile,
   keptReleases,
@@ -28,12 +34,13 @@ import {
   signedUpdate,
   signersOf,
   signingKeys,
+  unexpectedVersion,
 } from "../scripts/release-files.ts";
 import { RELEASE_KEY_SETS } from "../scripts/release-key-sets.ts";
 import { LOADER_VERSION } from "../src/updates/eligible.ts";
 import { signManifest } from "../src/updates/manifest.ts";
 import { RELEASE_KEYS } from "../src/updates/release-keys.ts";
-import { MATTER_SITE, releaseUrl, updatesPath } from "../src/updates/site.ts";
+import { MATTER_SITE, releaseUrl, updateKey, updatesPath } from "../src/updates/site.ts";
 import { testSigner, trustedKeys } from "./release-signers.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -81,11 +88,18 @@ test("a signed folder goes up only as signed: for Matter's own site, by a truste
     const bytes = Buffer.from(text);
     return { size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
   };
-  const sign = (site: string, by = signer) =>
+  const sign = (
+    site: string,
+    by = signer,
+    name = "latest.json",
+    later = {},
+    archive = "Matter-2026.11.26.10.tar.gz",
+  ) =>
     writeFileSync(
-      join(here, "latest.json"),
+      join(here, name),
       signManifest(
         {
+          ...later,
           version: "2026.11.26.10",
           platform: "darwin-arm64",
           electron: 45,
@@ -93,8 +107,8 @@ test("a signed folder goes up only as signed: for Matter's own site, by a truste
           homeFormat: 6,
           minHomeFormat: 6,
           archive: {
-            url: releaseUrl(site, "darwin-arm64", "Matter-2026.11.26.10.tar.gz"),
-            ...write("Matter-2026.11.26.10.tar.gz", "the code"),
+            url: releaseUrl(site, "darwin-arm64", archive),
+            ...write(archive, "the code"),
           },
           app: {
             url: releaseUrl(site, "darwin-arm64", "Matter-2026.11.26.10.dmg"),
@@ -108,8 +122,10 @@ test("a signed folder goes up only as signed: for Matter's own site, by a truste
   sign(MATTER_SITE);
   expect(signedUpdate(folder, "darwin-arm64", keys)).toEqual({
     version: "2026.11.26.10",
+    manifest: "latest.json",
     files: ["Matter-2026.11.26.10.tar.gz", "Matter-2026.11.26.10.dmg"],
   });
+  expect(signedUpdate(folder, "darwin-arm64", keys, "test")).toBeUndefined();
   expect(signedUpdate(folder, "linux-x64", keys)).toBeUndefined();
 
   writeFileSync(join(here, "Matter-2026.11.26.10.dmg"), "another installer");
@@ -122,6 +138,88 @@ test("a signed folder goes up only as signed: for Matter's own site, by a truste
   expect(() => signedUpdate(folder, "darwin-arm64", keys)).toThrow(
     expect.objectContaining({ _tag: "UPDATE_UNTRUSTED" }),
   );
+
+  // A test build goes up as test.json, with its own -test archive name and signed channel.
+  rmSync(join(here, "latest.json"));
+  sign(MATTER_SITE, signer, "test.json", { channel: "test" }, "Matter-2026.11.26.10-test.tar.gz");
+  writeFileSync(join(here, "Matter-2026.11.26.10.dmg"), "the installer");
+  expect(signedUpdate(folder, "darwin-arm64", keys)).toMatchObject({ manifest: "test.json" });
+  sign(MATTER_SITE, signer, "test.json", { channel: "test" }, "Matter-2026.11.26.10.tar.gz");
+  expect(() => signedUpdate(folder, "darwin-arm64", keys)).toThrow(/-test\.tar\.gz/);
+  sign(MATTER_SITE, signer, "test.json");
+  expect(() => signedUpdate(folder, "darwin-arm64", keys)).toThrow(/test channel/);
+  sign(MATTER_SITE, signer, "latest.json", { channel: "test" });
+  expect(() => signedUpdate(folder, "darwin-arm64", keys, "stable")).toThrow(/stable channel/);
+  expect(() => signedUpdate(folder, "darwin-arm64", keys)).toThrow(/both/);
+});
+
+test("a test build is signed only when every build is the version its run stamped", () => {
+  const built = [
+    { platform: "linux-arm64", version: "2026.12.08.21" },
+    { platform: "darwin-arm64", version: "2026.12.08.21" },
+  ];
+  expect(unexpectedVersion("2026.12.08.21", built)).toBeUndefined();
+  expect(
+    unexpectedVersion("2026.12.08.21", [
+      ...built,
+      { platform: "darwin-arm64", version: "2026.12.08.19" },
+    ]),
+  ).toMatch(/darwin-arm64 build is 2026.12.08.19, not 2026.12.08.21/);
+});
+
+test("a test build's version is this hour, or an hour past the newest live, at most six hours ahead", () => {
+  const now = new Date("2026-12-08T20:15:00Z");
+  expect(nextTestVersion(now, [])).toBe("2026.12.08.20");
+  expect(nextTestVersion(now, ["2026.12.08.18"])).toBe("2026.12.08.20");
+  expect(nextTestVersion(now, ["2026.12.08.20"])).toBe("2026.12.08.21");
+  expect(nextTestVersion(now, ["2026.12.08.19", "2026.12.08.23"])).toBe("2026.12.09.00");
+  expect(nextTestVersion(now, ["2026.12.09.01"])).toBe("2026.12.09.02");
+  expect(() => nextTestVersion(now, ["2026.12.09.02"])).toThrow(/7 hours past 2026.12.08.20/);
+  expect(nextTestVersion(now, ["2026.12.09.02"], 8)).toBe("2026.12.09.03");
+});
+
+test("a test build of a ref whose loader, Electron or home formats aren't main's is refused", () => {
+  const files = {
+    packageJson: JSON.stringify({ devDependencies: { electron: "45.2.3" } }),
+    eligible: "// export const LOADER_VERSION = 99;\nexport const LOADER_VERSION = 1;\n",
+    homeFormat: "export const HOME_FORMAT = 7;\nexport const MIN_HOME_FORMAT = 7;\n",
+  };
+  const main = fixedBy(files);
+  expect(main).toEqual({ electron: "45.2.3", loader: 1, homeFormat: 7, minHomeFormat: 7 });
+  expect(
+    unlikeMain(
+      main,
+      fixedBy({
+        ...files,
+        packageJson: JSON.stringify({ devDependencies: { electron: "45.3.0" } }),
+      }),
+    ),
+  ).toMatch(/electron \(45\.2\.3 on main, 45\.3\.0 there\)/);
+  expect(
+    unlikeMain(
+      main,
+      fixedBy({
+        ...files,
+        homeFormat: "export const HOME_FORMAT = 8;\nexport const MIN_HOME_FORMAT = 7;\n",
+      }),
+    ),
+  ).toMatch(/homeFormat \(7 on main, 8 there\)/);
+  expect(() => fixedBy({ ...files, eligible: "export const LOADER_VERSION = next;" })).toThrow(
+    /LOADER_VERSION/,
+  );
+  expect(supportsLeaveTestBuilds("readonly leaveTestBuilds: Effect.Effect<void>;")).toBe(true);
+  expect(supportsLeaveTestBuilds("// leaveTestBuilds\nexport const x = 1;")).toBe(false);
+});
+
+test("the site serves each platform's latest.json, test.json and test archives, and nothing else", () => {
+  expect(updateKey("/updates/darwin-arm64/latest.json")).toBe("updates/darwin-arm64/latest.json");
+  expect(updateKey("/updates/darwin-arm64/test.json")).toBe("updates/darwin-arm64/test.json");
+  expect(updateKey("/updates/darwin-arm64/Matter-2026.11.29.18-test.tar.gz")).toBe(
+    "updates/darwin-arm64/Matter-2026.11.29.18-test.tar.gz",
+  );
+  expect(updateKey("/updates/darwin-arm64/Matter-2026.11.29.18-test.dmg")).toBeUndefined();
+  expect(updateKey("/updates/darwin-arm64/beta.json")).toBeUndefined();
+  expect(updateKey("/updates/plan9-x64/test.json")).toBeUndefined();
 });
 
 test("a release or a package stops while a trusted key has no public half, naming each", () => {
@@ -344,6 +442,40 @@ test("cleaning the bucket keeps the release each latest.json names and the one b
   );
 });
 
+test("cleaning the bucket keeps each test.json's archive, and superseded test archives never replace the previous Stable release", () => {
+  const listed = [
+    "updates/darwin-arm64/latest.json",
+    "updates/darwin-arm64/test.json",
+    "updates/darwin-arm64/Matter-2026.11.29.18.tar.gz",
+    "updates/darwin-arm64/Matter-2026.11.29.18.dmg",
+    "updates/darwin-arm64/Matter-2026.11.29.20-test.tar.gz",
+    "updates/darwin-arm64/Matter-2026.11.29.19-test.tar.gz",
+    "updates/linux-arm64/latest.json",
+    "updates/linux-arm64/test.json",
+    "updates/linux-arm64/Matter-2026.11.29.18.tar.gz",
+    "updates/linux-arm64/Matter-2026.11.29.17-test.tar.gz",
+    "updates/linux-arm64/Matter-2026.11.29.16.tar.gz",
+  ];
+  const latest = [
+    { platform: "darwin-arm64" as const, version: "2026.11.29.18" },
+    { platform: "linux-arm64" as const, version: "2026.11.29.18" },
+  ];
+  // linux-arm64's test.json moved on to 20, leaving 17-test superseded: 16 stays as Stable's previous.
+  const tests = [
+    { platform: "darwin-arm64" as const, version: "2026.11.29.20" },
+    { platform: "linux-arm64" as const, version: "2026.11.29.20" },
+  ];
+  expect([...keptReleases(listed, latest, tests)].sort()).toEqual(
+    [
+      "updates/darwin-arm64/Matter-2026.11.29.18.tar.gz",
+      "updates/darwin-arm64/Matter-2026.11.29.18.dmg",
+      "updates/darwin-arm64/Matter-2026.11.29.20-test.tar.gz",
+      "updates/linux-arm64/Matter-2026.11.29.18.tar.gz",
+      "updates/linux-arm64/Matter-2026.11.29.16.tar.gz",
+    ].sort(),
+  );
+});
+
 test("a Matter with no marketplace key set isn't released", () => {
   expect(marketplaceKeysRefusal(new Map())).toContain("sets no marketplace key");
   expect(marketplaceKeysRefusal(new Map([["marketplace-1", "k"]]))).toBeUndefined();
@@ -351,8 +483,9 @@ test("a Matter with no marketplace key set isn't released", () => {
 
 test("a release goes out only over older ones: the same version or a newer one live stops it", () => {
   const live = [
-    { platform: "linux-x64", version: "2026.12.05.14" },
-    { platform: "darwin-arm64", version: undefined },
+    { platform: "linux-x64", manifest: "latest.json", version: "2026.12.05.14" },
+    { platform: "darwin-arm64", manifest: "latest.json", version: undefined },
+    { platform: "darwin-arm64", manifest: "test.json", version: "2026.12.05.12" },
   ] as const;
   expect(notNewerThanLive("2026.12.05.15", live)).toBeUndefined();
   expect(notNewerThanLive("2026.12.05.14", live)).toMatch(
@@ -362,4 +495,8 @@ test("a release goes out only over older ones: the same version or a newer one l
     /linux-x64's latest.json names 2026.12.05.14, newer than 2026.12.05.13/,
   );
   expect(notNewerThanLive("2026.12.05.13", [])).toBeUndefined();
+  // A test build out is as live as a release.
+  expect(notNewerThanLive("2026.12.05.12", live.slice(1))).toMatch(
+    /darwin-arm64's test.json names 2026.12.05.12 already/,
+  );
 });

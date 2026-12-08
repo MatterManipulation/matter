@@ -504,7 +504,12 @@ const find = (repositories: Repositories["Service"], marketplace: Marketplace) =
   Effect.gen(function* () {
     const listing = yield* repositories.listing(marketplace.url);
     if (listing) return yield* fromListing(marketplace, listing);
-    const resolved = yield* repositories.resolve(marketplace).pipe(
+    // Marketplace reads of Matter's own repositories stay on the signed site transport.
+    const source =
+      officialRepository(marketplace.url) !== undefined
+        ? { ...marketplace, list: { url: OFFICIAL_MARKETPLACE.url } }
+        : marketplace;
+    const resolved = yield* repositories.resolve(source).pipe(
       Effect.map((resolved) => ({ resolved })),
       // A repository just made has no branch yet: an empty marketplace.
       Effect.catchIf(
@@ -521,7 +526,7 @@ const find = (repositories: Repositories["Service"], marketplace: Marketplace) =
         read: { state: "read", quarks: [] },
         files: new Map(),
       } satisfies Found;
-    const snapshot = yield* repositories.at(marketplace, resolved.resolved);
+    const snapshot = yield* repositories.at(source, resolved.resolved);
     const layout = marketplaceLayout(yield* snapshot.entries);
     const { header, list } = yield* headerOf(snapshot, layout);
     const entries = list

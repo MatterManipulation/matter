@@ -76,7 +76,7 @@ export default {
       const keys = new Set(objects.map((object) => object.key));
       return Response.json([...DOWNLOADS.keys()].filter((key) => keys.has(key)));
     }
-    // Matter's own updates: each platform's latest.json and the archive it
+    // Matter's own updates: each platform's latest.json and test.json, and the archive each
     // names, resumed from a range, as Matter's download asks.
     const update = updateKey(pathname);
     if (update) {

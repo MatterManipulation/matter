@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import type { DesktopBridge } from "../sdk/desktop.ts";
 import { problemOf } from "../sdk/errors.ts";
 import type { UpdateReady } from "../sdk/updates.ts";
-import type { Device } from "./bridges.ts";
+import { type Device, updatesOf } from "./bridges.ts";
 import { addedAtom } from "./shell/computers.ts";
 import { quarkChangesAtom, updatesAtom } from "./shell/facts.ts";
 import type { OpensOn } from "./shell/settings.ts";
@@ -69,9 +69,20 @@ export function useUpdates({
       return setUpdatingAll(shown.version);
     restartInto(shown);
   };
+  // Leaving test builds restarts Matter too, shown and refused as Restart is.
+  const leaveTestBuilds = () => {
+    if (applying || !own) return;
+    setApplying(true);
+    updatesOf(own)
+      .leaveTestBuilds()
+      .catch((cause: unknown) => {
+        setApplying(false);
+        toastError(cause);
+      });
+  };
   // Taking one restarts or installs Matter on the computer: its window's alone.
   const updateActions = {
-    ...(device.inApp && own ? { apply } : {}),
+    ...(device.inApp && own ? { apply, leaveTestBuilds } : {}),
     download: () => void own?.updates.download().catch(toastError),
   };
   return {

@@ -4,12 +4,12 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as Stream from "effect/Stream";
 import type { AgentBridge, AgentWaiting, QuarkAgentActivity } from "../../agent/bridge.ts";
+import type { PageUpdatesView } from "../../contract/channels.ts";
 import type { ConfirmationRequest } from "../../sdk/confirmations.ts";
 import type { DesktopBridge, QuarksSnapshot } from "../../sdk/desktop.ts";
 import type { DictationState } from "../../sdk/dictation.ts";
 import type { MarketplacesSnapshot } from "../../sdk/marketplace.ts";
 import type { NotificationsView, UnseenNotification } from "../../sdk/notifications.ts";
-import type { UpdatesView } from "../../sdk/updates.ts";
 import { type WaitingItem, waitingItems } from "../waiting.ts";
 import { agentReportedAtom, agentViewOfAtom } from "./agent.ts";
 import { latest, type Pushes, pushed, refusal, said, valueOr } from "./main.ts";
@@ -118,7 +118,12 @@ export const marketplacesUnreadAtom = Atom.family((computer: string) =>
 
 /** A computer's Matter's own updates; undefined until it has said. */
 export const updatesAtom = Atom.family((computer: string) =>
-  valueOr(pushed<UpdatesView>(onComputer((matter) => matter.updates)(computer)), undefined),
+  valueOr(
+    pushed<PageUpdatesView>(
+      onComputer((matter) => matter.updates as Pushes<PageUpdatesView>)(computer),
+    ),
+    undefined,
+  ),
 );
 
 const QUIET: DictationState = {
