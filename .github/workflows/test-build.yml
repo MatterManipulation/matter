@@ -1,0 +1,260 @@
+name: Test build
+
+# A maintainer's test build, by hand from main (docs/releasing.md, Test
+# builds): a branch or commit of this repository packaged as code alone for
+# the chosen platforms and, with `publish`, signed as test.json beside each
+# platform's latest.json, which only a Matter that follows test builds reads.
+# Preflight runs main's own script with no secret: it refuses a ref whose
+# loader, Electron major or home formats aren't main's, and picks a version
+# newer than anything the site serves. Package runs the ref's code with no
+# secret, no environment and no cache, so nothing it does reaches main's
+# runs. Publish runs main's code alone, waits for the release environment's
+# reviewer, and signs exactly the archives Package made.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or commit of this repository to build
+        type: string
+        default: main
+      platforms:
+        description: "mine: linux-arm64 and darwin-arm64; all: every desktop platform"
+        type: choice
+        options: [mine, all]
+        default: mine
+      publish:
+        description: Sign and publish it as the test build
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Release's group: a test build never writes the bucket beside a release.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.decide.outputs.sha }}
+      main_sha: ${{ steps.decide.outputs.main_sha }}
+      version: ${{ steps.decide.outputs.version }}
+      platforms: ${{ steps.decide.outputs.platforms }}
+      matrix: ${{ steps.decide.outputs.matrix }}
+    steps:
+      - name: Main only
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::A test build is made from main's workflow, not ${GITHUB_REF}"
+          exit 1
+
+      - name: Checkout main's preflight
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /.node-version
+            /package.json
+            /scripts/ci/
+            /src/platforms.ts
+            /src/sdk/date-version.ts
+            /src/updates/eligible.ts
+            /src/home/home-format.ts
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
+        run: node scripts/ci/test-build-preflight.ts
+
+  package:
+    name: Package ${{ matrix.platform }}
+    needs: preflight
+    strategy:
+      matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    # Server-enforced cache isolation: untrusted branch code can neither read
+    # nor write main's dependency caches.
+    cache-mode: none
+    timeout-minutes: ${{ startsWith(matrix.platform, 'win32') && 45 || 30 }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      MATTER_VERSION: ${{ needs.preflight.outputs.version }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - name: Checkout the ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The package check starts the app, which on Linux needs a display and
+      # Electron's libraries.
+      - name: Linux packages
+        if: startsWith(matrix.platform, 'linux')
+        run: bash scripts/linux-deps.sh
+
+      # The app's folder alone: a test build goes out as code, never as an installer.
+      - name: Package
+        run: |
+          if [[ $PLATFORM == linux-* ]]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" pnpm package --dir
+          else
+            pnpm package --dir
+          fi
+
+      # The app's code folder as a tar, which keeps the modes and links a
+      # zipped artifact loses, for `pnpm release` to pack.
+      - name: Collect
+        env:
+          COPYFILE_DISABLE: "1"
+        run: |
+          app=$(node --input-type=module -e '
+            import { join, relative } from "node:path";
+            import { builtApp, thisMachine } from "./scripts/app-layout.mjs";
+            const machine = thisMachine();
+            const files = join(builtApp("release", machine), machine.layout.files);
+            console.log(relative("release", files).replaceAll("\\", "/"));
+          ')
+          mkdir out
+          tar -czf out/code.tgz -C release "$app"
+          ls -l out
+
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-matter-${{ matrix.platform }}
+          path: out/code.tgz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    name: Publish
+    needs: [preflight, package]
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      MATTER_VERSION: ${{ needs.preflight.outputs.version }}
+      PLATFORMS: ${{ needs.preflight.outputs.platforms }}
+    steps:
+      # The exact main commit Preflight verified signs and uploads, never the ref's.
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.main_sha }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Download
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: test-matter-*
+          path: builds
+
+      # Every platform asked for, before anything is signed or goes up.
+      - name: Every build here
+        run: |
+          missing=()
+          for platform in $PLATFORMS; do
+            if [[ ! -s builds/test-matter-$platform/code.tgz ]]; then missing+=("$platform"); fi
+          done
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "::error::No build for ${missing[*]}: nothing was published."
+            exit 1
+          fi
+          mkdir release
+          for platform in $PLATFORMS; do
+            tar -xzf "builds/test-matter-$platform/code.tgz" -C release
+          done
+
+      - name: Not released yet
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm release:bucket fresh "$MATTER_VERSION"
+
+      # Signed as test.json by release-1, the key CI holds, uploading nothing:
+      # a build of any other version stops it here.
+      - name: Sign
+        env:
+          MATTER_RELEASE_KEY: ${{ secrets.MATTER_RELEASE_KEY }}
+        run: |
+          key="$RUNNER_TEMP/release-key.pem"
+          (umask 077 && printf '%s\n' "$MATTER_RELEASE_KEY" > "$key")
+          node scripts/release.mjs --key "release-1=$key" --channel test --code-only \
+            --platforms "$PLATFORMS" --expect-version "$MATTER_VERSION" --out "$RUNNER_TEMP/signed"
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release-key.pem"
+
+      - name: Upload
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm release --upload "$RUNNER_TEMP/signed"
+
+      - name: Read it back
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm release:bucket verify "$MATTER_VERSION" --channel test --platforms "$PLATFORMS"
+
+      - name: Clean the bucket
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm release:bucket clean

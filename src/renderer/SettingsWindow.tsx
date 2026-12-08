@@ -67,7 +67,12 @@ interface SettingsProps {
   askMatter(on: OpensOn, draft?: string): void;
   /** Matter's update: whether it is being taken, and how to take it. */
   /** With no `apply` in a page on another device. */
-  updating: { applying: boolean; apply?: () => void; download(): void };
+  updating: {
+    applying: boolean;
+    apply?: () => void;
+    leaveTestBuilds?: () => void;
+    download(): void;
+  };
   /** Opens a conversation on `computer`, as a schedule's row does. */
   showConversation(conversation: ShownConversation, computer: string): void;
 }
@@ -286,6 +291,9 @@ function SettingsPages({
             }
             // Taking an update restarts Matter: only its own window does.
             {...(updating.apply && own ? { onApply: updating.apply } : {})}
+            {...(updating.leaveTestBuilds && own
+              ? { onLeaveTestBuilds: updating.leaveTestBuilds }
+              : {})}
             // Another computer's download page opens here, as any link does.
             onDownload={own ? updating.download : () => openExternal(downloadPage(MATTER_SITE))}
             about={aboutOf(matter)}

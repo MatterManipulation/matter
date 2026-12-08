@@ -22,9 +22,9 @@ import {
   MATTER_REPO_URL,
   MATTER_SECURITY_URL,
 } from "../../contract/about.ts";
+import type { PageUpdatesView } from "../../contract/channels.ts";
 import { MATTER_SITE_REQUEST_NOTE, PRIVACY_CONNECTIONS } from "../../contract/privacy.ts";
 import { type Problem, problemOf } from "../../sdk/errors.ts";
-import type { UpdatesView } from "../../sdk/updates.ts";
 import { useShownWait } from "../../ui/shown-wait.ts";
 import { WaitingLine } from "../../ui/waiting.tsx";
 import type { AboutBridge } from "../bridges.ts";
@@ -600,6 +600,7 @@ export function AboutSettings({
   updates,
   applying,
   onApply,
+  onLeaveTestBuilds,
   onDownload,
   onCheck,
   about,
@@ -610,9 +611,10 @@ export function AboutSettings({
   onAsk,
   initialLicences,
 }: {
-  updates: UpdatesView | undefined;
+  updates: PageUpdatesView | undefined;
   applying: boolean;
   onApply?: () => void;
+  onLeaveTestBuilds?: () => void;
   onDownload(): void;
   onCheck(): Promise<void>;
   about: AboutBridge;
@@ -695,6 +697,7 @@ export function AboutSettings({
             applying={applying}
             away={away}
             {...(onApply ? { onApply } : {})}
+            {...(onLeaveTestBuilds ? { onLeaveTestBuilds } : {})}
             onDownload={onDownload}
             onCheck={onCheck}
           />

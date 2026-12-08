@@ -6,6 +6,8 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- Maintainers can opt a home into test builds (`<home>/test-builds.json` with `{"follow": true}`): a Matter that opts in reads each platform's `test.json` beside `latest.json` (published by the new **Test build** workflow as code-only branch builds signed with `"channel": "test"` and named `Matter-<version>-test.tar.gz`), keeps the last good Stable release beside older test builds, offers **Leave test builds** in Settings → About to return to Stable, and allows installing official quarks from an explicit Git branch (`ref`, no `list`) with a test-branch notice on its review card and a **Back to Matter's marketplace** switch in Settings. Stable installs refuse non-stable manifests at `latest.json` and see nothing of either.
+
 - A Claude turn started by a message from Matter (a subagent's task or report, or another agent's message to a thread) now ends cleanly instead of staying on "Working" and blocking new messages until Stop: Claude Code omits the replay echo for synthetic messages, so Matter now binds turns and steers from the `user_message_uuids` Claude reports on its init, status, stream, assistant and result frames too.
 - A quark's `client.openExternal` opens an editor's link to another computer's folder over SSH, in the exact shapes T3 Code's desktop opens (VS Code's family, Zed, JetBrains Gateway), in that editor on the computer the window is on: Code's Open in, away from a thread's computer, opens the thread in your editor here.
 - Stopping a conversation while a subagent notice is still on its way to an unresponsive engine drops that notice once Stop restarts the engine, instead of re-sending it and starting a new turn on its own.

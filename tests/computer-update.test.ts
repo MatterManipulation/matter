@@ -68,6 +68,7 @@ const updatesHere = (release: string | undefined) =>
       take: () => Effect.fail(new UpdateNotReady()),
       release,
       restartsInto: () => Effect.fail(new UpdateNotReady()),
+      leaveTestBuilds: Effect.void,
     }),
   );
 
@@ -459,6 +460,7 @@ const answering = (options: {
           take: () => Effect.fail(new UpdateNotReady()),
           release: OLDER,
           restartsInto: options.restartsInto,
+          leaveTestBuilds: Effect.void,
         }),
       ),
     ),
@@ -910,6 +912,7 @@ const readyHere = Layer.succeed(
     take: () => Effect.fail(new UpdateNotReady()),
     release: HERE,
     restartsInto: () => Effect.void,
+    leaveTestBuilds: Effect.void,
   }),
 );
 

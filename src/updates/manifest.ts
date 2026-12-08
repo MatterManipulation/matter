@@ -111,6 +111,26 @@ export function verifyManifest(text: string, keys: ReleaseKeys): Manifest {
   return decoded.success;
 }
 
+/** Which feed a signed manifest's text was released to, by its signed
+ * `channel`, which stays out of `manifestSchema` as every loader keeps it:
+ * none is Stable's `latest.json`, `"test"` a test build's `test.json`, and
+ * anything else, or text that isn't a JSON object, neither. A check takes a
+ * manifest only from the feed it names (`check.ts`), so a test build signed
+ * with the release keys never passes as Stable. */
+export function manifestChannel(text: string): "stable" | "test" | "unknown" {
+  let document: unknown;
+  try {
+    document = JSON.parse(text);
+  } catch {
+    return "unknown";
+  }
+  if (document === null || typeof document !== "object" || Array.isArray(document))
+    return "unknown";
+  const { channel } = document as { channel?: unknown };
+  if (channel === undefined) return "stable";
+  return channel === "test" ? "test" : "unknown";
+}
+
 /** Checks a file's bytes as they are read once, from the one open file they
  * are unpacked or copied from, so what is checked is what is used. */
 export interface ArchiveCheck {

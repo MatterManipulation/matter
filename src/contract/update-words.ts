@@ -1,4 +1,5 @@
-import type { UpdateStatus, UpdatesView } from "../sdk/updates.ts";
+import type { UpdateStatus } from "../sdk/updates.ts";
+import type { PageUpdatesView } from "./channels.ts";
 
 /** Where Matter's own update stands, in the words Settings → About says
  * under Version, which an agent reads too: none for a Matter that takes no
@@ -36,9 +37,15 @@ export const CHECK_FOR_UPDATES = "Check for updates";
 /** Where this computer's own update stands, as an agent reads it: the
  * version running, a version ready and what the person does to take it,
  * and the row's line, in Settings → About's words. */
-export function updateSentences(view: UpdatesView): string {
-  const { version, status, ready, didntStart, feedStale } = view;
+export function updateSentences(view: PageUpdatesView): string {
+  const { version, status, ready, didntStart, feedStale, testBuilds } = view;
   const said = [`Matter ${version}.`];
+  if (testBuilds)
+    said.push(
+      testBuilds.following
+        ? "It follows test builds, which the person leaves from Settings → About."
+        : "It runs a test build, which the person leaves from Settings → About.",
+    );
   if (didntStart) said.push(`Matter ${didntStart} didn't start, so this is the version before it.`);
   if (feedStale)
     said.push(

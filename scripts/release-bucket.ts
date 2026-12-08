@@ -1,13 +1,16 @@
-// pnpm release:bucket fresh <version> | verify <version> | clean
+// pnpm release:bucket fresh <version>
+//   | verify <version> [--channel stable|test] [--platforms <p1,p2>] | clean
 // A release's steps on the site's R2 bucket around `pnpm release`
 // (docs/releasing.md). fresh, before anything goes up, stops a version that is
-// out already or older than what is out: a platform's latest.json naming it
-// or a newer one, or any of its files in the bucket. verify reads every
-// platform's latest.json back, checks
-// its signature against RELEASE_KEYS and that it names <version>, then reads
+// out already or older than what is out: a platform's latest.json or
+// test.json naming it or a newer one, or any of its files in the bucket.
+// verify reads the channel's manifest (latest.json, or test.json) back for
+// each platform given, every one by default, checks its signature against
+// RELEASE_KEYS, its signed channel and that it names <version>, then reads
 // back each file it names and checks its size and sha256. clean removes every
-// update file under updates/ that no platform's latest.json names, so the
-// bucket keeps one release and stays within its free tier.
+// update file under updates/ that no platform's latest.json or test.json
+// names, so the bucket keeps one release and one test build and stays within
+// its free tier.
 // Files are read and removed with wrangler; the bucket is listed through
 // Cloudflare's API, which wrangler can't do, with CLOUDFLARE_API_TOKEN and
 // CLOUDFLARE_ACCOUNT_ID, never printed.
@@ -16,14 +19,34 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import * as Schema from "effect/Schema";
 import { PLATFORMS, type Platform } from "../src/platforms.ts";
 import { commandLine } from "../src/sdk/commands.ts";
 import { isVersion } from "../src/sdk/date-version.ts";
-import { type ReleaseFile, releaseFileSchema, verifyManifest } from "../src/updates/manifest.ts";
+import {
+  manifestChannel,
+  type ReleaseFile,
+  releaseFileSchema,
+  verifyManifest,
+} from "../src/updates/manifest.ts";
 import { RELEASE_KEYS } from "../src/updates/release-keys.ts";
-import { MATTER_SITE, updateKey, updatesPath } from "../src/updates/site.ts";
-import { keptReleases, keyIsFree, notNewerThanLive } from "./release-files.ts";
+import {
+  archiveName,
+  MATTER_SITE,
+  releaseUrl,
+  testArchiveName,
+  updateKey,
+  updatesPath,
+} from "../src/updates/site.ts";
+import {
+  keptReleases,
+  keyIsFree,
+  manifestName,
+  notNewerThanLive,
+  RELEASE_CHANNELS,
+  type ReleaseChannel,
+} from "./release-files.ts";
 
 /** The bucket site/wrangler.jsonc binds as BUILDS. */
 const BUCKET = "matter-builds";
@@ -87,47 +110,72 @@ function keyOf(platform: Platform, { url }: ReleaseFile): string {
   return key;
 }
 
-/** Each platform's latest.json, its signature checked, and the files it names. */
-function released() {
-  return PLATFORMS.map((platform) => {
-    const latest = `${updatesPath(platform)}/latest.json`;
-    const text = read(latest).toString("utf8");
-    const manifest = verifyManifest(text, RELEASE_KEYS);
-    // `app` is signed with the rest, outside the schema every app keeps (manifest.ts).
-    const { app } = JSON.parse(text) as { app?: unknown };
-    const files = [manifest.archive];
-    if (app !== undefined) files.push(Schema.decodeUnknownSync(releaseFileSchema)(app));
-    return { platform, latest, version: manifest.version, files };
-  });
+/** A platform's manifest for `channel` as the bucket holds it, its
+ * signature and signed channel checked, and the files it names. */
+function signed(platform: Platform, channel: ReleaseChannel, bytes: Buffer) {
+  const name = manifestName(channel);
+  const key = `${updatesPath(platform)}/${name}`;
+  const text = bytes.toString("utf8");
+  const manifest = verifyManifest(text, RELEASE_KEYS);
+  if (manifestChannel(text) !== channel)
+    throw new Error(`${key} isn't signed for the ${channel} channel`);
+  const expectedArchive =
+    channel === "test" ? testArchiveName(manifest.version) : archiveName(manifest.version);
+  if (manifest.archive.url !== releaseUrl(MATTER_SITE, platform, expectedArchive))
+    throw new Error(
+      `${key} names ${manifest.archive.url}, not ${releaseUrl(MATTER_SITE, platform, expectedArchive)}`,
+    );
+  // `app` is signed with the rest, outside the schema every app keeps (manifest.ts).
+  const { app } = JSON.parse(text) as { app?: unknown };
+  const files = [manifest.archive];
+  if (app !== undefined) files.push(Schema.decodeUnknownSync(releaseFileSchema)(app));
+  return { platform, key, name, version: manifest.version, files };
 }
 
-function verify(version: string) {
-  for (const { platform, version: named, files } of released()) {
-    if (named !== version)
-      throw new Error(`${platform}'s latest.json names ${named}, not ${version}`);
+/** Each of `platforms`' manifests for `channel`, which must be there. */
+const released = (channel: ReleaseChannel, platforms: readonly Platform[]) =>
+  platforms.map((platform) =>
+    signed(platform, channel, read(`${updatesPath(platform)}/${manifestName(channel)}`)),
+  );
+
+/** Each platform's test.json that is there: a platform no test build went to has none. */
+const tested = () =>
+  PLATFORMS.flatMap((platform) => {
+    const bytes = readIfThere(`${updatesPath(platform)}/${manifestName("test")}`);
+    return bytes ? [signed(platform, "test", bytes)] : [];
+  });
+
+function verify(version: string, channel: ReleaseChannel, platforms: readonly Platform[]) {
+  for (const { platform, name, version: named, files } of released(channel, platforms)) {
+    if (named !== version) throw new Error(`${platform}'s ${name} names ${named}, not ${version}`);
     for (const file of files) {
       const key = keyOf(platform, file);
       const bytes = read(key);
       const sha256 = createHash("sha256").update(bytes).digest("hex");
       if (bytes.length !== file.size || sha256 !== file.sha256)
-        throw new Error(`${key} isn't the file ${platform}'s latest.json names`);
+        throw new Error(`${key} isn't the file ${platform}'s ${name} names`);
     }
-    console.log(`${platform}: ${version}, signed, ${files.length} files as named`);
+    console.log(`${platform}: ${version} in ${name}, signed, ${files.length} files as named`);
   }
 }
 
 /** Stops a release of `version` that is out already, or older than what the
- * site serves now, before anything goes up. */
+ * site serves now on either channel, before anything goes up. */
 async function fresh(version: string) {
-  const live = PLATFORMS.map((platform) => {
-    const text = readIfThere(`${updatesPath(platform)}/latest.json`);
-    // Only its version is read here: its signature is verify's to check.
-    const named = text && (JSON.parse(text.toString("utf8")) as { version?: unknown }).version;
-    return { platform, version: named };
-  });
+  const live = PLATFORMS.flatMap((platform) =>
+    RELEASE_CHANNELS.map((channel) => {
+      const manifest = manifestName(channel);
+      const text = readIfThere(`${updatesPath(platform)}/${manifest}`);
+      // Only its version is read here: its signature is verify's to check.
+      const named = text && (JSON.parse(text.toString("utf8")) as { version?: unknown }).version;
+      return { platform, manifest, version: named };
+    }),
+  );
   const refusal = notNewerThanLive(version, live);
   if (refusal) throw new Error(refusal);
-  const there = (await list("updates/")).filter(({ key }) => key.includes(`/Matter-${version}.`));
+  const there = (await list("updates/")).filter(
+    ({ key }) => key.includes(`/Matter-${version}.`) || key.includes(`/Matter-${version}-test.`),
+  );
   if (there.length)
     throw new Error(
       `${version} has files in the bucket already (${there.map(({ key }) => key).join(", ")}): release a new version`,
@@ -172,18 +220,20 @@ async function list(prefix: string): Promise<Listed[]> {
 }
 
 async function clean() {
-  const releases = released();
+  const releases = released("stable", PLATFORMS);
+  const tests = tested();
   const listed = await list("updates/");
   // The release before each latest stays too: its installer bridges an
   // install the newest no longer reaches (docs/releasing.md).
   const kept = new Set([
-    ...releases.flatMap(({ platform, latest, files }) => [
-      latest,
+    ...[...releases, ...tests].flatMap(({ platform, key, files }) => [
+      key,
       ...files.map((file) => keyOf(platform, file)),
     ]),
     ...keptReleases(
       listed.map(({ key }) => key),
       releases,
+      tests,
     ),
   ]);
   let keptBytes = 0;
@@ -198,13 +248,33 @@ async function clean() {
   console.log(`The updates kept: ${kept.size} files, ${keptBytes} bytes`);
 }
 
-const [step, version] = process.argv.slice(2);
+const USAGE =
+  "pnpm release:bucket fresh <yyyy.mm.dd.hh> | verify <yyyy.mm.dd.hh> [--channel stable|test] [--platforms <p1,p2>] | clean";
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    channel: { type: "string", default: "stable" },
+    platforms: { type: "string" },
+  },
+});
+const [step, version] = positionals;
+/** The platforms `--platforms` names, by commas or spaces, or every one. */
+function platformsGiven(given: string | undefined): Platform[] {
+  if (given === undefined) return [...PLATFORMS];
+  const named = given.split(/[\s,]+/).filter(Boolean);
+  const unknown = named.filter((each) => !PLATFORMS.some((platform) => platform === each));
+  if (named.length === 0 || unknown.length > 0)
+    throw new Error(`--platforms names ${PLATFORMS.join(", ")}, not ${unknown.join(", ")}`);
+  return PLATFORMS.filter((platform) => named.includes(platform));
+}
 try {
+  const channel = RELEASE_CHANNELS.find((each) => each === values.channel);
+  if (!channel) throw new Error(`--channel is stable or test, not ${values.channel}`);
   if (step === "fresh" && version && isVersion(version)) await fresh(version);
-  else if (step === "verify" && version && isVersion(version)) verify(version);
+  else if (step === "verify" && version && isVersion(version))
+    verify(version, channel, platformsGiven(values.platforms));
   else if (step === "clean") await clean();
-  else
-    throw new Error("pnpm release:bucket fresh <yyyy.mm.dd.hh> | verify <yyyy.mm.dd.hh> | clean");
+  else throw new Error(USAGE);
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

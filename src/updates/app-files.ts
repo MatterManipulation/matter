@@ -3,7 +3,8 @@ import { type FileHandle, open, rm, writeFile } from "node:fs/promises";
 import * as Effect from "effect/Effect";
 import { readMigrating } from "../home/migrating.ts";
 import { fileCause, removeTree, replace } from "../sdk/files.ts";
-import { FileFailed, files } from "./disk.ts";
+import { versionFolder, writeStart } from "./app-folder.ts";
+import { FileFailed, files, reads } from "./disk.ts";
 import { readHomeAt } from "./eligible.ts";
 
 // Every change to what is under `<home>/app/` goes through this module, so
@@ -83,6 +84,16 @@ export const writeNewInApp = (path: string, text: string): Effect.Effect<void, F
  * and must go goes through `removeInApp` first. */
 export const openDownload = (file: string, append: boolean): Promise<FileHandle> =>
   open(file, append ? "a" : "wx", 0o600);
+
+/** Marks `version` bad, as the loader marks one that didn't start, so the
+ * loader never picks it again: what Leave test builds does to each test
+ * build on disk. Refused, `keptForMigration`, while a migration holds, as
+ * the version may be what a recovery needs. */
+export const markBadInApp = (home: string, version: string): Effect.Effect<void, FileFailed> =>
+  Effect.gen(function* () {
+    if (yield* migrationHolds(home)) return yield* keptForMigration(versionFolder(home, version));
+    yield* reads(() => writeStart(home, version, { state: "bad" }));
+  });
 
 /** What a step that needed `path` removed or renamed fails with while a migration holds. */
 export const keptForMigration = (path: string) =>

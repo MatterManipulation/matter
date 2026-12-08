@@ -1,7 +1,12 @@
 import { createPrivateKey, sign } from "node:crypto";
 import { expect, test } from "vitest";
 import { installerOf } from "../src/updates/installer.ts";
-import { type Manifest, signManifest, verifyManifest } from "../src/updates/manifest.ts";
+import {
+  type Manifest,
+  manifestChannel,
+  signManifest,
+  verifyManifest,
+} from "../src/updates/manifest.ts";
 import { testSigner, trustedKeys } from "./release-signers.ts";
 
 const release = testSigner("release-1");
@@ -172,3 +177,20 @@ function canonical(value: unknown): string {
       .join(",")}}`;
   return JSON.stringify(value);
 }
+
+test("a manifest's signed channel: none is Stable, test a test build's, anything else neither", () => {
+  expect(manifestChannel(signManifest(manifest, [release]))).toBe("stable");
+  expect(manifestChannel(signManifest({ ...manifest, channel: "test" }, [release]))).toBe("test");
+  expect(manifestChannel(signManifest({ ...manifest, channel: "stable" }, [release]))).toBe(
+    "unknown",
+  );
+  expect(manifestChannel(signManifest({ ...manifest, channel: null }, [release]))).toBe("unknown");
+  expect(manifestChannel("[]")).toBe("unknown");
+  expect(manifestChannel("{not json")).toBe("unknown");
+  // Signed with the rest: a channel added after signing refuses the manifest.
+  const added = JSON.stringify({
+    ...JSON.parse(signManifest(manifest, [release])),
+    channel: "test",
+  });
+  expect(verdict(added)).toMatch(/signature/);
+});

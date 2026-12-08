@@ -101,6 +101,7 @@ function clientComputersLayer(home: string, port: number) {
       take: () => Effect.fail(new UpdateNotReady()),
       release: undefined,
       restartsInto: () => Effect.fail(new UpdateNotReady()),
+      leaveTestBuilds: Effect.void,
     }),
   );
   return Computers.layerWith(() => new URL(`http://127.0.0.1:${port}`)).pipe(

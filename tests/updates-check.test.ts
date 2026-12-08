@@ -28,20 +28,24 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { create } from "tar";
+import type { PageUpdatesView } from "../src/contract/channels.ts";
 import { DeskUnavailable } from "../src/door/desk.ts";
 import { HOME_FORMAT, MIN_HOME_FORMAT, startHome } from "../src/home/home-format.ts";
 import { backupsFolder, migratingFile } from "../src/home/migrating.ts";
+import { testBuildsFile } from "../src/home/test-builds.ts";
 import { updateFeedFile } from "../src/home/update-feed.ts";
 import type { Platform } from "../src/platforms.ts";
 import { mainPoller } from "../src/quark-host/poller.ts";
 import { problemOf } from "../src/sdk/errors.ts";
-import type { UpdateReady, UpdatesView } from "../src/sdk/updates.ts";
+import type { UpdateReady } from "../src/sdk/updates.ts";
 import {
   appFolder,
   codeOf,
   installerFolder,
   installerPartial,
+  manifestFile,
   partialFile,
+  readStart,
   unpackingFolder,
   versionFolder,
   writeStart,
@@ -57,7 +61,7 @@ import {
   signManifest,
   verifyManifest,
 } from "../src/updates/manifest.ts";
-import { installerName } from "../src/updates/site.ts";
+import { archiveName, installerName, testArchiveName } from "../src/updates/site.ts";
 import { CHECK_EVERY_MS, Updates } from "../src/updates/updates.ts";
 import { placeCode } from "./placed-code.ts";
 import { type TestSigner, testSigner, trustedKeys } from "./release-signers.ts";
@@ -144,6 +148,8 @@ async function release(
     later?: Record<string, unknown>;
     signer?: TestSigner;
     platform?: Platform;
+    /** Released as the test build: `channel: "test"`, at test.json. */
+    test?: true;
     /** The installer's bytes; none, and latest.json names none. */
     installer?: Buffer | null;
     at?: { archive?: string; app?: string };
@@ -161,7 +167,8 @@ async function release(
   const archive = join(scratch, `Matter-${version}.tar.gz`);
   await create({ gzip: true, file: archive, cwd: code, portable: true }, ["."]);
   const bytes = readFileSync(archive);
-  const path = options.at?.archive ?? `/updates/${platform}/Matter-${version}.tar.gz`;
+  const archiveFile = options.test ? testArchiveName(version) : archiveName(version);
+  const path = options.at?.archive ?? `/updates/${platform}/${archiveFile}`;
   files.set(path, bytes);
   const installer =
     options.installer === null
@@ -191,8 +198,18 @@ async function release(
       sha256: createHash("sha256").update(installer).digest("hex"),
     };
   files.set(
-    `/updates/${platform}/latest.json`,
-    Buffer.from(signManifest({ ...manifest, ...(app ? { app } : {}) }, [options.signer ?? signer])),
+    `/updates/${platform}/${options.test ? "test.json" : "latest.json"}`,
+    Buffer.from(
+      signManifest(
+        {
+          ...manifest,
+          ...options.later,
+          ...(options.test ? { channel: "test" } : {}),
+          ...(app ? { app } : {}),
+        },
+        [options.signer ?? signer],
+      ),
+    ),
   );
   return { bytes, manifest, installer };
 }
@@ -273,7 +290,7 @@ const matter = (options: Running = {}) =>
       }).pipe(Layer.provide(mainPoller)),
     );
     const made = Context.get(context, Updates);
-    const seen: UpdatesView[] = [];
+    const seen: PageUpdatesView[] = [];
     yield* Stream.runForEach(made.views, (view) => Effect.sync(() => seen.push(view))).pipe(
       Effect.forkScoped({ startImmediately: true }),
     );
@@ -1120,7 +1137,7 @@ test("a restart another computer asks runs only the exact version ready to resta
 
 test("a release from a later loader's time: unknown fields are signed and passed over, and one that needs a newer loader or a newer home never runs, nor crashes the check", () =>
   Effect.gen(function* () {
-    yield* released("2026.11.01.11", { later: { channel: "alpha", steps: [{ to: 9 }] } });
+    yield* released("2026.11.01.11", { later: { track: "alpha", steps: [{ to: 9 }] } });
     const { made } = yield* matter();
     yield* check(made);
     expect((yield* made.view).ready).toEqual(RESTART_11);
@@ -1295,6 +1312,139 @@ test("a release whose archive is larger than Matter downloads comes as its insta
     );
     yield* check(made);
     expect((yield* made.view).status).toEqual({ kind: "freshDownload", version: "2026.11.01.12" });
+  }));
+
+/** A version on disk as a check places it: its code, and the manifest it
+ * came with, a test build's when `test`. */
+const placeSigned = (version: string, test = false) => {
+  placeCode(home, version);
+  writeFileSync(
+    manifestFile(home, version),
+    signManifest(
+      {
+        version,
+        platform: "darwin-arm64",
+        electron: 43,
+        minLoader: LOADER_VERSION,
+        homeFormat: HOME_FORMAT,
+        minHomeFormat: MIN_HOME_FORMAT,
+        archive: { url: `${site}/a`, size: 1, sha256: "a".repeat(64) },
+        ...(test ? { channel: "test" } : {}),
+      },
+      [signer],
+    ),
+  );
+};
+const follow = (follow: boolean) =>
+  Effect.sync(() => writeFileSync(testBuildsFile(home), JSON.stringify({ follow })));
+
+test("Stable's feed takes no test build; one that follows test builds reads test.json too and takes the newer, a missing one quietly", () =>
+  Effect.gen(function* () {
+    // Signed with the release keys, but for the test channel.
+    yield* released("2026.11.01.11", { later: { channel: "test" } });
+    const { made } = yield* matter();
+    yield* check(made);
+    expect((yield* made.view).ready).toBeUndefined();
+    expect(lines.some((line) => line.includes("isn't signed for the stable channel"))).toBe(true);
+    expect(existsSync(appFolder(home))).toBe(false);
+    expect(requested.filter((path) => path.endsWith("/test.json"))).toEqual([]);
+
+    // Following, with no test build out: Stable's update comes, and nothing fails.
+    yield* released("2026.11.01.11");
+    yield* follow(true);
+    yield* check(made);
+    expect(requested).toContain("/updates/darwin-arm64/test.json");
+    expect(yield* made.view).toEqual({
+      version: "2026.11.01.10",
+      status: { kind: "upToDate" },
+      ready: RESTART_11,
+      testBuilds: { following: true, runningTest: false },
+    });
+
+    // A newer test build is taken, placed with its own manifest.
+    yield* released("2026.11.01.13", { test: true });
+    yield* check(made);
+    expect((yield* made.view).ready).toEqual({ version: "2026.11.01.13", how: "restart" });
+    expect(readFileSync(manifestFile(home, "2026.11.01.13"), "utf8")).toContain(
+      '"channel": "test"',
+    );
+
+    // A newer release over it is taken in its turn.
+    yield* released("2026.11.01.14");
+    yield* check(made);
+    expect((yield* made.view).ready).toEqual({ version: "2026.11.01.14", how: "restart" });
+
+    // A Stable release served at test.json is passed over, Stable's own update standing.
+    const latest14 = files.get("/updates/darwin-arm64/latest.json");
+    yield* released("2026.11.01.15");
+    files.set(
+      "/updates/darwin-arm64/test.json",
+      files.get("/updates/darwin-arm64/latest.json") ?? Buffer.alloc(0),
+    );
+    if (latest14) files.set("/updates/darwin-arm64/latest.json", latest14);
+    yield* check(made);
+    expect(lines.some((line) => line.includes("isn't signed for the test channel"))).toBe(true);
+    // A newer test build already marked bad never hides an available Stable update.
+    yield* released("2026.11.01.17", { test: true });
+    placeSigned("2026.11.01.17", true);
+    writeStart(home, "2026.11.01.17", { state: "bad" });
+    yield* released("2026.11.01.16");
+    yield* check(made);
+    expect((yield* made.view).ready).toEqual({ version: "2026.11.01.16", how: "restart" });
+  }));
+
+test("Leave test builds stops following and marks only test builds bad, never while a migration holds, and the next start runs Stable with nothing said", () =>
+  Effect.gen(function* () {
+    placeSigned("2026.11.01.10");
+    placeSigned("2026.11.01.11");
+    placeSigned("2026.11.01.12", true);
+    placeSigned("2026.11.01.13", true);
+    placeSigned("2026.11.01.14", true);
+    yield* follow(true);
+    yield* released("2026.11.01.11");
+    const { made } = yield* matter({ running: "2026.11.01.13" });
+    yield* check(made);
+    // The one before is a test build: the newest Stable one before it stays too.
+    expect(readdirSync(appFolder(home)).sort()).toEqual([
+      "2026.11.01.11",
+      "2026.11.01.12",
+      "2026.11.01.13",
+      "2026.11.01.14",
+    ]);
+    expect(yield* made.view).toMatchObject({
+      ready: { version: "2026.11.01.14", how: "restart" },
+      testBuilds: { following: true, runningTest: true },
+    });
+
+    pendingMigration();
+    const refused = yield* Effect.flip(made.leaveTestBuilds);
+    expect(refused.code).toBe("TEST_BUILDS_NOT_LEFT");
+    // Leaving failed before any mark: test-builds.json and UI stay retryable.
+    expect(JSON.parse(readFileSync(testBuildsFile(home), "utf8"))).toEqual({ follow: true });
+    expect((yield* made.view).testBuilds).toEqual({ following: true, runningTest: true });
+    for (const version of ["2026.11.01.12", "2026.11.01.13", "2026.11.01.14"])
+      expect(readStart(home, version)).toBeUndefined();
+
+    rmSync(migratingFile(home));
+    writeFileSync(partialFile(home, "2026.11.01.15"), "a test build's first bytes");
+    yield* made.leaveTestBuilds;
+    expect(JSON.parse(readFileSync(testBuildsFile(home), "utf8"))).toEqual({ follow: false });
+    expect(
+      ["2026.11.01.11", "2026.11.01.12", "2026.11.01.13", "2026.11.01.14"].map((version) =>
+        readStart(home, version),
+      ),
+    ).toEqual([undefined, { state: "bad" }, { state: "bad" }, { state: "bad" }]);
+    expect(existsSync(partialFile(home, "2026.11.01.15"))).toBe(false);
+    const left = yield* made.view;
+    expect(left.ready).toBeUndefined();
+    expect(left.testBuilds).toEqual({ following: false, runningTest: true });
+
+    // Restarted: the loader runs the Stable version, and no test build left
+    // behind is said to have not started.
+    expect(next()).toMatchObject({ run: { version: "2026.11.01.11" } });
+    const after = (yield* matter({ running: "2026.11.01.11" })).made;
+    yield* check(after);
+    expect(yield* after.view).toEqual({ version: "2026.11.01.11", status: { kind: "upToDate" } });
   }));
 
 test("a manifest the feed serves for another platform is refused", () =>

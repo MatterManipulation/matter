@@ -56,6 +56,22 @@ A change to a page that shouldn't wait for a release of the app goes out with th
 
 The site it deploys is `main`'s, so merge a page that describes something unreleased only when the app that has it is out.
 
+## Test builds
+
+A test build puts a branch's code on the maintainer's own computers before it is released, through the same signed updates. It goes to each platform's `test.json`, beside `latest.json`, and only a Matter that follows test builds reads it ([Matter's updates](architecture/updates.md#test-builds)).
+
+1. **Press:** Actions → Test build → Run workflow, branch `main`, with **ref** the branch or commit and **platforms** `mine` (`linux-arm64` and `darwin-arm64`) or `all`. From a terminal: `gh workflow run test-build.yml -f ref=<branch>`. Then approve the `release` environment for Publish.
+2. **Follow, once per computer:** quit Matter, write `{"follow": true}` to `<home>/test-builds.json`, and open it. Each check then takes the newer of `latest.json` and `test.json`.
+3. **Leave:** Settings → About → **Leave test builds**. Matter stops following, marks every test build on disk bad and restarts into the newest Stable version it has.
+
+| Job | Runs on | What it does |
+| --- | --- | --- |
+| Preflight | `ubuntu-24.04`, no secret | Main's `scripts/ci/test-build-preflight.ts`: refuses a ref that isn't a branch of this repository or a commit reachable from one, one whose Electron version, `LOADER_VERSION`, `HOME_FORMAT` or `MIN_HOME_FORMAT` differ from `main`'s (an update can't bring those), or one predating Leave test builds. Picks the version: this UTC hour, or an hour past the newest `latest.json` or `test.json` live, refused more than 6 hours ahead (`nextTestVersion`), and pins `main_sha` for Publish |
+| Package | each platform's Release runner, `cache-mode: none`, no secret or environment | The ref's `MATTER_VERSION=<version> pnpm package --dir`, uploading only `code.tgz` for a day |
+| Publish, with **publish** (`environment: release`) | `ubuntu-24.04` | Preflight's pinned `main` commit alone: `pnpm release:bucket fresh`, `pnpm release --channel test --code-only --platforms <platforms> --expect-version <version>` (writing `Matter-<version>-test.tar.gz` and `test.json`), `pnpm release --upload`, `pnpm release:bucket verify <version> --channel test --platforms <platforms>`, `pnpm release:bucket clean` |
+
+A test build carries no installer, so it can't bridge to another Electron or loader, which Preflight refuses for that reason, and names its archive `Matter-<version>-test.tar.gz` so older Matters built before test builds refuse a replayed `test.json` at `latest.json` by its URL alone and `clean` never mistakes a test archive for a previous Stable release. It shares Release's concurrency group, so it never writes the bucket beside a release. `clean` keeps every file a `test.json` names. Release's own Preflight also checks both feeds when stamping its version (`--release-version`), so a test build never makes a Stable release fail late in Publish. The site serves `test.json` only once a deploy has this Worker (**Site** or a release).
+
 ## Minutes
 
 On a public repository, GitHub's standard hosted runners (`ubuntu-24.04`, `macos-15`, `windows-2025`, and the release arm64/Intel runners) are free. The builds kept a day count against artifact storage, measured by the hour.
@@ -211,6 +227,8 @@ When GitHub is down. Every platform from the same commit, CI green on it, and th
 2. With `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` set: `pnpm release:bucket fresh <version>`, then gather each build into one `release/` and `pnpm site:upload <platform> <file>` for each installer.
 3. `pnpm release --key release-1=<file>`, which signs every platform and then uploads. The key is never printed, logged or committed; delete the file after.
 4. `pnpm release:bucket verify <version>`, `pnpm site:deploy`, then `pnpm release:bucket clean`.
+
+A test build by hand is the same with `pnpm package --dir` and `pnpm release --key release-1=<file> --channel test --code-only --expect-version <version>`, verified with `--channel test`.
 
 ## The release keys
 

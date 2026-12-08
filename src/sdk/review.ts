@@ -1,4 +1,15 @@
 import type { QuarkReview } from "./desktop.ts";
+import { OFFICIAL_MARKETPLACE, officialRepository } from "./marketplace.ts";
+
+const isOfficialQuarkRepo = (url: string) => {
+  const name = officialRepository(url);
+  return (
+    name !== undefined &&
+    name === name.toLowerCase() &&
+    name !== OFFICIAL_MARKETPLACE.repository &&
+    name !== "matter"
+  );
+};
 
 /** One fact of an install's review, or a link to its code where the Git host
  * has one. */
@@ -43,8 +54,28 @@ export function reviewRows(review: QuarkReview): ReviewRow[] {
     : review.permissions.length
       ? [{ label: "Allowed actions", value: titles(review.permissions) }]
       : [];
+  const officialBranch =
+    source.list === undefined && isOfficialQuarkRepo(source.url) ? source.ref : undefined;
+  const fromOfficialMarketplace =
+    from?.list?.url === OFFICIAL_MARKETPLACE.url && from.list.ref === undefined;
+  const toOfficialMarketplace =
+    source.list?.url === OFFICIAL_MARKETPLACE.url && source.list.ref === undefined;
+  const fromOfficialBranch =
+    from !== undefined && from.list === undefined && isOfficialQuarkRepo(from.url);
+  const trackRow: ReviewRow | undefined = officialBranch
+    ? {
+        label: "Test branch",
+        value: fromOfficialMarketplace
+          ? `Switches from Matter's marketplace to ${officialBranch}`
+          : officialBranch,
+        warn: true,
+      }
+    : fromOfficialBranch && toOfficialMarketplace
+      ? { label: "Source", value: "Switches back to Matter's marketplace" }
+      : undefined;
   return [
     ...keptRows(review.kept, quark.title),
+    ...(trackRow ? [trackRow] : []),
     ...(review.returning
       ? [
           {
