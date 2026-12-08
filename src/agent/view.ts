@@ -131,6 +131,8 @@ interface UsageView {
   /** Tokens in context, and the context's size. */
   used: number;
   size: number;
+  /** Native auto-compact threshold reported by the engine, when known. */
+  autoCompactThreshold?: number;
 }
 
 /** The program an engine runs on, as Settings → Agent says it: the
@@ -268,6 +270,10 @@ export interface SessionView {
   readOnly?: true;
   /** The live session's context, once the engine has reported it. */
   usage?: UsageView;
+  /** Background idle or target compaction is running (not yet persisted). */
+  compacting?: true;
+  /** Exact instant when the engine's prompt cache expires (ms), when reported. */
+  cacheExpiresAt?: number;
   /** The plan's limits, as the engine last reported them. */
   quota?: QuotaReading;
   /** The live session's permission mode, once connected. */

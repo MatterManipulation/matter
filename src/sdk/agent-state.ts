@@ -223,7 +223,17 @@ export const agentStateSchema = Schema.Struct({
     ]),
   ),
   /** Its live session's context, once its engine reported it: tokens in it, and its size. */
-  usage: Schema.optionalKey(Schema.Struct({ used: Schema.Finite, size: Schema.Finite })),
+  usage: Schema.optionalKey(
+    Schema.Struct({
+      used: Schema.Finite,
+      size: Schema.Finite,
+      autoCompactThreshold: Schema.optionalKey(Schema.Finite),
+    }),
+  ),
+  /** Background idle or target compaction is currently running (not yet persisted). */
+  compacting: Schema.optionalKey(Schema.Literal(true)),
+  /** Exact instant when the engine's prompt cache expires (ms), when reported by the engine. */
+  cacheExpiresAt: Schema.optionalKey(Schema.Finite),
   /** Its plan's limits, as its engine last reported them. */
   quota: Schema.optionalKey(AgentQuota),
   /** The commands its live session offers, as its engine advertised them. */
@@ -318,7 +328,9 @@ export function agentStandingOf(state: AgentState): AgentStanding | undefined {
   if (state.waiting.length > 0) return "input";
   if (SETUP.has(state.connection)) return "setup";
   if (state.running && !state.blocked) return "working";
-  if (state.connection === "connecting") return "connecting";
+  // Background idle compaction wakes a rested engine silently: never pulse
+  // "connecting" so thread lists don't treat it as a finished turn.
+  if (state.connection === "connecting") return state.compacting ? undefined : "connecting";
   if (state.blocked || state.running || state.helpersWorking || state.background) return "waiting";
   if (state.planReady) return "plan";
   return undefined;

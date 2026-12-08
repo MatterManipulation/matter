@@ -524,7 +524,7 @@ const compactionSchema = Schema.Struct({
   at: Schema.Finite,
   turn: Schema.Union([Schema.Null, Schema.String]),
   state: Schema.Literals(["failed", "done", "running"]),
-  trigger: Schema.optionalKey(Schema.Literals(["auto", "manual"])),
+  trigger: Schema.optionalKey(Schema.Literals(["auto", "manual", "idle"])),
   before: Schema.optionalKey(Schema.Finite),
   after: Schema.optionalKey(Schema.Finite),
   agent: Schema.optionalKey(AgentAuthor),

@@ -27,7 +27,7 @@ import type { SessionView } from "./view.ts";
  * in the background is still work.
  */
 export function settledOf(view: SessionView, entries: readonly Entry[]): boolean {
-  return !view.background && !view.helpersWorking && endedOf(view, entries);
+  return !view.background && !view.helpersWorking && !view.compacting && endedOf(view, entries);
 }
 
 /**
@@ -107,6 +107,8 @@ export function publicState(
     ...publicOptions(view, view.engine),
     ...(view.optionsProblem ? { optionsProblem: said(view.optionsProblem) } : {}),
     ...(view.usage ? { usage: view.usage } : {}),
+    ...(view.compacting ? { compacting: true as const } : {}),
+    ...(view.cacheExpiresAt !== undefined ? { cacheExpiresAt: view.cacheExpiresAt } : {}),
     ...(view.quota ? { quota: view.quota } : {}),
     ...(view.commands.length ? { commands: view.commands } : {}),
     ...(view.sendNow?.length ? { sendNow: view.sendNow } : {}),

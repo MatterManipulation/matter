@@ -11,7 +11,7 @@ import type { ConversationAddress, ConversationTarget } from "../../sdk/conversa
 import type { Problem } from "../../sdk/errors.ts";
 import type { ToolImage } from "../../sdk/images.ts";
 import type { PageTheme } from "../../sdk/pages.ts";
-import type { Favourite, TimeFormat } from "../../sdk/preferences.ts";
+import type { Favourite, IdleCompactionMode, TimeFormat } from "../../sdk/preferences.ts";
 import type { FilePlace } from "./markdown/file-paths.ts";
 import type { QuarkTools } from "./tool-steps.ts";
 import type { ConversationTool } from "./types.ts";
@@ -126,6 +126,15 @@ export interface ConversationHost {
   /** Opens Settings → Agent, where the person adds an agent and sets each
    * one up: the picker under every conversation leads there. */
   openAgents(engine?: AgentEngine): void;
+  /** Opens Settings → Agent scrolled to a compaction setting. */
+  openCompactionSettings?(setting: "idleCompaction" | "autoCompactTargets"): void;
+  /** How Matter handles long idle conversations (Settings → Agent). */
+  idleCompaction?: IdleCompactionMode;
+  /** Optional per-engine auto-compact token target, read and saved in place. */
+  autoCompactTarget?: {
+    get(engine: AgentEngine): number | undefined;
+    set(engine: AgentEngine, tokens: number | undefined): void;
+  };
   /** The person's last model and effort per engine, shared by every picker. */
   agentChoices?: {
     get(engine: AgentEngine): Readonly<Record<string, string>> | undefined;

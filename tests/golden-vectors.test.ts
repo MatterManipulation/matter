@@ -257,6 +257,8 @@ test("format 7 sparse preference defaults are frozen: changing a default require
     favourites: [],
     agentChoices: [],
     quickAnswers: undefined,
+    idleCompaction: "auto",
+    autoCompactTargets: [],
   });
   expect(toolCallsShown({}, {})).toBe("showAll");
   expect(toolCallsShown({}, { codes: true })).toBe("showAll");

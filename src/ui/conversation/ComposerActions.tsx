@@ -19,6 +19,7 @@ export function ComposerActions({
   stop,
   sendable,
   sending,
+  sendLabel,
   why,
   form,
   onSendClick,
@@ -36,6 +37,8 @@ export function ComposerActions({
   stop(): void;
   sendable: boolean;
   sending: boolean;
+  /** Worded label for the primary Send pill (e.g. "Compact and send"). */
+  sendLabel?: string | undefined;
   /** Why nothing can go yet, though the box takes words: Send says so. */
   why?: string;
   form: string;
@@ -79,11 +82,16 @@ export function ComposerActions({
       {running && (onSendNow ? stopButton : <Tooltip label={stopLabel}>{stopButton}</Tooltip>)}
       {/* While a turn runs with nothing to send, Stop stands where Send does. */}
       {(sendable || !running) && (
-        <Tooltip label={sending ? "Sending" : explained && why ? why : "Send"}>
+        <Tooltip
+          label={
+            sending ? (sendLabel ?? "Sending") : explained && why ? why : (sendLabel ?? "Send")
+          }
+        >
           <button
             type="submit"
             form={form}
             className="conversation-send"
+            data-compact-send={sendLabel ? "" : undefined}
             // Off with a reason, it stays where a pointer or the keyboard
             // reaches it, so its tooltip can say why.
             disabled={((!sendable || sending) && !explained) || !armed}
@@ -94,7 +102,7 @@ export function ComposerActions({
               if (sendable && !sending) onSendClick(event);
             }}
           >
-            <Icon name="arrowUp" />
+            {sendLabel ? <span>{sendLabel}</span> : <Icon name="arrowUp" />}
           </button>
         </Tooltip>
       )}

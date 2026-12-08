@@ -85,9 +85,6 @@ export type ConversationComposerProps = {
     gluons: readonly GluonRef[],
     how: { command: boolean; finger: boolean },
   ): Promise<void>;
-  /** Whether the host holds this message back to ask the person first: the
-   * box keeps it all, and `submit` sends it once they choose. */
-  holds?(text: string): boolean;
   /** Stops the running turn; none where no turn runs, as before a
    * conversation exists (`NewConversation`). */
   onStop?(): Promise<void>;
@@ -126,8 +123,10 @@ export type ConversationComposerProps = {
   label?: string;
   placeholder?: string;
   focus?: number;
-  /** Each change sends the draft as Send would, with its checks: how a send
-   * held outside the box, as Compact and send holds one, goes. */
+  /** Worded label for Send when the next send performs an extra step first
+   * (such as "Compact and send"). */
+  sendLabel?: string | undefined;
+  /** Each change sends the draft as Send would, with its checks. */
   submit?: number;
   /** Whether the press that asked the last `submit` was a finger's. */
   submitByFinger?: boolean;
@@ -383,6 +382,7 @@ function Composer(props: ConversationComposerProps) {
                 stop={stop}
                 sendable={sendable}
                 sending={sending}
+                sendLabel={props.sendLabel}
                 {...(availability.kind === "waiting" && availability.why
                   ? { why: availability.why }
                   : {})}

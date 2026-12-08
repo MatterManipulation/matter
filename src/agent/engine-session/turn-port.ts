@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
-import { toldBefore } from "../catch-up.ts";
+import { catchUp, toldBefore } from "../catch-up.ts";
 import { EngineRefused } from "../drivers/engine.ts";
 import { loggedAccount } from "../engine-failures.ts";
 import { allowsNoMore } from "../engines.ts";
@@ -16,6 +16,7 @@ interface Port
     SessionState,
     | "deps"
     | "scope"
+    | "view"
     | "unread"
     | "told"
     | "heardAnnounced"
@@ -120,13 +121,26 @@ export function turnPort(port: Port, live: Live): TurnPort {
           ? unheardInstructions
           : unheardKnown
         : undefined;
-      const missed = yield* Ref.getAndSet(port.unread, undefined);
+      const missedRef = yield* Ref.getAndSet(port.unread, undefined);
       const heard = yield* Ref.get(port.heardTools);
       const tools = yield* toolsNews(port.heardTools, live.id, yield* Ref.get(port.toolsLost));
+      const usage = (yield* port.view).usage;
+      const promptChars =
+        (telling?.length ?? 0) +
+        (tools?.length ?? 0) +
+        input.reduce((sum, part) => sum + (part.kind === "text" ? part.text.length : 1_000), 0);
+      const missed = missedRef
+        ? catchUp(missedRef.entries, missedRef.joining, {
+            ...(usage
+              ? { contextSize: usage.size, contextUsed: missedRef.joining ? 0 : usage.used }
+              : {}),
+            promptChars,
+          })
+        : undefined;
       const before = [telling, missed, tools].filter(Boolean).join("\n\n");
       yield* mayGo(send).pipe(
         Effect.tapError(() =>
-          Ref.update(port.unread, (unread) => unread ?? missed).pipe(
+          Ref.update(port.unread, (unread) => unread ?? missedRef).pipe(
             Effect.andThen(Ref.set(port.heardTools, heard)),
           ),
         ),
@@ -142,7 +156,7 @@ export function turnPort(port: Port, live: Live): TurnPort {
         .pipe(
           Effect.tapError(() =>
             // Only a turn that never started is told it again.
-            Ref.update(port.unread, (unread) => unread ?? missed).pipe(
+            Ref.update(port.unread, (unread) => unread ?? missedRef).pipe(
               Effect.andThen(Ref.set(port.heardTools, heard)),
             ),
           ),

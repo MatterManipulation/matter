@@ -434,7 +434,7 @@ export const entrySchema = Schema.Union([
     at,
     turn: Schema.NullOr(id),
     state: Schema.Literals(["running", "done", "failed"]),
-    trigger: Schema.optional(Schema.Literals(["auto", "manual"])),
+    trigger: Schema.optional(Schema.Literals(["auto", "manual", "idle"])),
     before: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
     after: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
     engine,

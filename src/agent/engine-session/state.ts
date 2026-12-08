@@ -12,6 +12,7 @@ import { MISSED_MS } from "../../home/schedules.ts";
 import type { Entry } from "../../home/transcript.ts";
 import { SEND_NOW_MAX } from "../../sdk/agent-controls.ts";
 import { agentStandingOf } from "../../sdk/agent-state.ts";
+import type { UnreadCatchUp } from "../catch-up.ts";
 import type { SessionDeps, SessionFile } from "../engine-session.ts";
 import { ENGINE_CHOICES, engineSpec } from "../engines.ts";
 import { publicState } from "../public-agent.ts";
@@ -124,7 +125,7 @@ export const makeSessionState = Effect.fn("EngineSession.state")(function* (deps
    * the session file's `seen` when it loads and again at each connect: it
    * goes before its next prompt that isn't a command, and until then `seen`
    * doesn't move past it. */
-  const unread = yield* Ref.make<string | undefined>(undefined);
+  const unread = yield* Ref.make<UnreadCatchUp | undefined>(undefined);
   /** The digest of the instructions the session was last told: the session file's `told`. */
   const told = yield* Ref.make<string | undefined>(undefined);
   /** The session started new on this connection, so it heard `announced` as it is. */

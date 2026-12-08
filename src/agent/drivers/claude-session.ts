@@ -355,6 +355,9 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       allowDangerouslySkipPermissions: true,
       ...(model && model !== DEFAULT ? { model } : {}),
       ...(effort && effort !== DEFAULT ? { effort: effort as EffortLevel } : {}),
+      ...(!start.catalogue && start.autoCompactTarget !== undefined
+        ? { settings: { autoCompactWindow: start.autoCompactTarget } }
+        : {}),
       // Without it, recent models stream thinking blocks with no text.
       thinking: { type: "adaptive", display: "summarized" },
       includePartialMessages: true,
@@ -486,7 +489,17 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
               // A full count takes longer than a summary asked after it.
               if (asked < usageShown) return;
               usageShown = asked;
-              emit({ kind: "usage", used: usage.totalTokens, size: usage.maxTokens });
+              emit({
+                kind: "usage",
+                used: usage.totalTokens,
+                size: usage.maxTokens,
+                ...(usage.autoCompactThreshold !== undefined
+                  ? { autoCompactThreshold: usage.autoCompactThreshold }
+                  : {}),
+                ...(stream.cacheExpiresAt !== undefined
+                  ? { cacheExpiresAt: stream.cacheExpiresAt }
+                  : {}),
+              });
             }),
           onFailure: ({ cause }) =>
             Effect.sync(() => {
@@ -916,6 +929,22 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     implement,
     setOption,
     compact,
+    setAutoCompactTarget: Effect.fn("ClaudeSession.setAutoCompactTarget")(function* (
+      tokens: number | undefined,
+    ) {
+      if (yield* Ref.get(pending.closed)) return;
+      yield* Effect.tryPromise(() =>
+        engine.applyFlagSettings({ autoCompactWindow: tokens ?? null }),
+      ).pipe(
+        Effect.andThen(() => usage("summary")),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (!Ref.getUnsafe(pending.closed))
+              log(`auto-compact target: ${failureAccount(error)}`);
+          }),
+        ),
+      );
+    }),
     readResource,
     serverIdentity,
     authorize,

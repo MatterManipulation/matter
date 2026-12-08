@@ -12,13 +12,13 @@ import {
 import { helperHere } from "../../sdk/agent-entries.ts";
 import { CONTEXT_LIMITS } from "../../sdk/context-items.ts";
 import type { ConversationAddress } from "../../sdk/conversations.ts";
-import { type Problem, problemLine } from "../../sdk/errors.ts";
+import { failureError } from "../../sdk/errors.ts";
 import { focusBack } from "../focus-back.ts";
 import { WindowFrameContext } from "../frame.tsx";
-import { byFinger } from "../hand.ts";
-import { Button } from "../primitives.tsx";
+import { useNow } from "../relative-time.ts";
 import { AllowedKey } from "./AllowedKey.tsx";
 import type { AnswerBox, AnswerSlot } from "./answer-box.ts";
+import { useComputerAway } from "./away.ts";
 import type { BackgroundCommand } from "./CommandRow.tsx";
 import {
   type ComposerHandle,
@@ -34,6 +34,7 @@ import { FarHelperView } from "./FarHelperView.tsx";
 import { rowsOf } from "./flow.ts";
 import { HelperView } from "./HelperView.tsx";
 import { AnswerOwner, ConversationHostContext } from "./host.ts";
+import { Working } from "./marks.tsx";
 import { QuestionJournal } from "./question-asker.ts";
 import { PendingPanel, useAskInFrontOf } from "./RequestCards.tsx";
 import { pendingAsks, waitingSubagents, withTreeAsks } from "./requests.ts";
@@ -70,7 +71,6 @@ function answeringProps(
     draft: { text: slot.words, chips: [] },
     onDraftChange: (next) => slot.write(next.text),
     onSend: async () => slot.send(),
-    holds: () => false,
     label: "Your own answer",
     placeholder: "Or answer in your own words",
     entries: [],
@@ -116,8 +116,13 @@ export function AgentConversationView({
   dropFiles?: (files: FileList) => void;
   /** Told when the person has read to the latest entry, at `at`. */
   caughtUp?: { at: number; onCaughtUp(at: number): void };
-  /** The agent's context, which a message after an hour idle suggests compacting first. */
-  compact?: { owner: ConversationAddress; used: number | undefined };
+  /** The agent's context, which a message after idle suggests compacting first. */
+  compact?: {
+    owner: ConversationAddress;
+    used: number | undefined;
+    cacheExpiresAt?: number | undefined;
+    compacting?: boolean | undefined;
+  };
   /** The conversation its schedules are set on. */
   schedules?: ConversationAddress;
   /** Whether its box offers the allowed actions' key: none for a side
@@ -202,17 +207,10 @@ export function AgentConversationView({
   useCaughtUp(section, following && opened.length === 0, caughtUp);
   const act = usePersonAct();
   /** The suggestion to compact first, holding the message until the person picks. */
-  const [suggestion, setSuggestion] = useState<{ compacting: boolean; problem?: Problem }>();
-  /** Sends from the suggestion's line go through the box's own Send, with
-   * the draft as it is then; `chosen` lets that one send past the suggestion. */
-  const [submit, setSubmit] = useState({ count: 0, finger: false });
-  const chosen = useRef(false);
-  /** Sends the held message, `finger` saying whether a finger's press chose it. */
-  const sendHeld = (finger: boolean) => {
-    chosen.current = true;
-    setSuggestion(undefined);
-    setSubmit(({ count }) => ({ count: count + 1, finger }));
-  };
+  /** Whether the person chose to skip Compact and send for the current thread state. */
+  const [keepFullFor, setKeepFullFor] = useState<string | null>(null);
+  const [compactingOnSend, setCompactingOnSend] = useState(false);
+  const now = useNow();
   // While a plan waits for Implement, what the person types changes it, and the box says so.
   const planOpen =
     transcript.entries.findLast((entry) => entry.kind === "proposal")?.state === "open";
@@ -227,7 +225,10 @@ export function AgentConversationView({
     });
   };
   const beside = aside?.(quoteInChat);
-  const quarkTools = useContext(ConversationHostContext)?.quarks?.tool;
+  const host = useContext(ConversationHostContext);
+  const away = useComputerAway();
+  const quarkTools = host?.quarks?.tool;
+  const idleCompaction = host?.idleCompaction ?? "auto";
   const earlier = useContext(EarlierContext);
   const { entries } = transcript;
   // Ordered again only when the requests or the calls change, never with a
@@ -304,6 +305,8 @@ export function AgentConversationView({
   );
   const compactOwner = compact?.owner;
   const compactUsed = compact?.used;
+  const compactCacheExpiresAt = compact?.cacheExpiresAt;
+  const backgroundCompacting = compact?.compacting === true;
   const lastCompactEntry = entries.findLast(
     (entry) => entry.kind === "turn" || entry.kind === "compaction",
   );
@@ -311,6 +314,25 @@ export function AgentConversationView({
     () => (lastCompactEntry ? [lastCompactEntry] : []),
     [lastCompactEntry],
   );
+  const compactEpoch = lastCompactEntry?.id ?? "";
+  const keepFull = keepFullFor === compactEpoch;
+  const isCommand = composer.draft.text.trimStart().startsWith("/");
+  const canCompactOnReturn =
+    idleCompaction !== "off" &&
+    !!compactOwner &&
+    !away &&
+    composer.availability.kind === "ready" &&
+    !answering &&
+    !backgroundCompacting &&
+    !isCommand &&
+    suggestsCompact(
+      compactUsed,
+      compactHistory,
+      composer.running === true,
+      now,
+      compactCacheExpiresAt,
+    );
+  const compactFirst = canCompactOnReturn && !keepFull;
   // Spread first, so what a message carries is left out, and last, so the
   // box's own words and Send win over the host's.
   const answered = useMemo(
@@ -324,27 +346,22 @@ export function AgentConversationView({
         ref={box}
         rest={rest}
         {...(planOpen ? { placeholder: "Reply to change the plan" } : {})}
-        submit={submit.count}
-        submitByFinger={submit.finger}
-        // While it compacts, the message held for after waits in the box: nothing else goes.
-        {...(suggestion?.compacting && composer.availability.kind === "ready"
+        // While it compacts, keep the draft in the box until it sends.
+        {...(compactingOnSend && composer.availability.kind === "ready"
           ? { availability: { kind: "waiting", placeholder: "Compacting…" } }
           : {})}
-        holds={(text) => {
-          const past = chosen.current;
-          chosen.current = false;
-          // A command is the person's own call; sending again while it shows is "Send anyway".
-          const held =
-            !!compactOwner &&
-            !suggestion &&
-            !past &&
-            !text.trimStart().startsWith("/") &&
-            suggestsCompact(compactUsed, compactHistory, composer.running === true, Date.now());
-          if (held) setSuggestion({ compacting: false });
-          return held;
-        }}
+        sendLabel={compactingOnSend ? "Compacting…" : compactFirst ? "Compact and send" : undefined}
         onSend={async (text, context, gluons, how) => {
-          setSuggestion(undefined);
+          if (compactFirst && compactOwner && !text.trimStart().startsWith("/")) {
+            setCompactingOnSend(true);
+            try {
+              const result = await act(compactOwner, { op: "compact" });
+              if (!result.ok) throw failureError(result.problem);
+            } finally {
+              setCompactingOnSend(false);
+            }
+          }
+          setKeepFullFor(null);
           setSent((count) => count + 1);
           await composer.onSend(text, context, gluons, how);
         }}
@@ -365,6 +382,15 @@ export function AgentConversationView({
               )}
               {allowedActions && <AllowedKey onGone={() => box.current?.focus()} />}
               {composer.bar?.end}
+              {canCompactOnReturn && !compactingOnSend && (
+                <button
+                  type="button"
+                  className="conversation-compact-bypass"
+                  onClick={() => setKeepFullFor(keepFull ? null : compactEpoch)}
+                >
+                  {keepFull ? "Compact first" : "Keep full history"}
+                </button>
+              )}
             </>
           ),
         }}
@@ -374,11 +400,13 @@ export function AgentConversationView({
       composer,
       rest,
       planOpen,
-      submit,
-      suggestion,
+      compactingOnSend,
+      compactFirst,
       compactOwner,
-      compactUsed,
-      compactHistory,
+      canCompactOnReturn,
+      keepFull,
+      compactEpoch,
+      act,
       schedules,
       scheduling,
       allowedActions,
@@ -455,39 +483,10 @@ export function AgentConversationView({
             {notBack}
           </p>
         )}
-        {suggestion && compact && (
-          <div
-            className="conversation-suggestion"
-            role={suggestion.problem ? "alert" : "status"}
-            data-tone={suggestion.problem ? "problem" : undefined}
-          >
-            <span>
-              {suggestion.problem
-                ? problemLine(suggestion.problem)
-                : "After an hour idle, this conversation's whole context is read again at full cost."}
-            </span>
-            <Button
-              size="sm"
-              disabled={suggestion.compacting}
-              onClick={async (event) => {
-                const finger = byFinger(event);
-                setSuggestion({ compacting: true });
-                const result = await act(compact.owner, { op: "compact" });
-                if (!result.ok)
-                  return setSuggestion({ compacting: false, problem: result.problem });
-                sendHeld(finger);
-              }}
-            >
-              {suggestion.compacting ? "Compacting…" : "Compact and send"}
-            </Button>
-            <Button
-              size="sm"
-              disabled={suggestion.compacting}
-              onClick={(event) => sendHeld(byFinger(event))}
-            >
-              Send anyway
-            </Button>
-          </div>
+        {backgroundCompacting && (
+          <p className="conversation-line" data-tone="divider" role="status">
+            Compacting the context <Working label="Compacting the context" />
+          </p>
         )}
         {/* Covered by a subagent's view, it shows there instead. */}
         {!openPart && (

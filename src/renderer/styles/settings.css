@@ -1486,3 +1486,24 @@ button.quarks-open:hover .quarks-title {
 .about-show-all {
   padding-inline: 0;
 }
+/* Per-engine auto-compact targets on Settings → Agent. */
+.settings-compact-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+}
+.settings-compact-target-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.settings-compact-target-engine {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--matter-text);
+  font-size: 12.5px;
+}

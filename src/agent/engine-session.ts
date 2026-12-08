@@ -23,7 +23,11 @@ import type { EngineDriver, EngineEvent, InputPart, ReportedImage, Use } from ".
 import type { OptionsReadFailure } from "./engine-options.ts";
 import { makeSessionApps } from "./engine-session/apps.ts";
 import { makeSessionAsks } from "./engine-session/asks.ts";
-import { makeSessionCompaction } from "./engine-session/compaction.ts";
+import {
+  type CompactionPrefs,
+  DEFAULT_COMPACTION_PREFS,
+  makeSessionCompaction,
+} from "./engine-session/compaction.ts";
 import { type Ending, type Live, makeSessionConnection } from "./engine-session/connection.ts";
 import { failure, type SessionError } from "./engine-session/failures.ts";
 import { makeMatterTools } from "./engine-session/matter-tools.ts";
@@ -66,7 +70,10 @@ type Asks = Effect.Success<ReturnType<typeof makeSessionAsks>>;
 type Above = Pick<Messages, "drain" | "fromMatter" | "discardExpired" | "letGo"> &
   Pick<Asks, "cancelAsks"> &
   Pick<Options, "applyPending" | "chooseOffered"> &
-  Pick<Connection, "open" | "use" | "restart" | "resumable" | "answered" | "end" | "goOn">;
+  Pick<
+    Connection,
+    "open" | "openSilent" | "use" | "restart" | "resumable" | "answered" | "end" | "goOn"
+  >;
 
 /** The tools of Matter's endpoint the mode asks nothing of: those that only
  * read, in every mode, and those that ask the person themselves, on Matter's
@@ -194,6 +201,15 @@ export interface SessionDeps {
     readonly current: Effect.Effect<boolean>;
     readonly changes: Stream.Stream<boolean>;
   };
+  /** Live compaction preferences for this engine (`idleCompaction` + per-engine
+   * `autoCompactTarget`); defaults to `{ idle: "auto", target: undefined }`. */
+  compactionPrefs?: {
+    readonly current: Effect.Effect<CompactionPrefs>;
+    readonly changes: Stream.Stream<CompactionPrefs>;
+  };
+  /** Whether background idle compaction may run on this conversation (false
+   * for ephemeral/side questions and helper subagents). */
+  allowIdleCompaction?: boolean;
 }
 
 /** What a conversation's agent reaches of its helpers, on any engine,
@@ -345,6 +361,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
   const cancelAsks = (all = true) =>
     up((parts) => parts.cancelAsks(all).pipe(Effect.andThen(parts.discardExpired())));
   const open = () => up((parts) => parts.open);
+  const openSilent = () => up((parts) => parts.openSilent);
   const restart = (reason: string, fresh?: boolean) => up((parts) => parts.restart(reason, fresh));
   const end = (live: Live, ending: Ending) => up((parts) => parts.end(live, ending));
   const records = yield* makeSessionRecords({
@@ -384,6 +401,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
       {
         deps,
         scope,
+        view,
         unread,
         told,
         heardAnnounced,
@@ -662,6 +680,31 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     changed: deps.changed,
     log: deps.log,
   });
+  const compaction = yield* Scope.provide(
+    makeSessionCompaction({
+      engine: deps.engine,
+      transcript: deps.transcript,
+      scope,
+      live,
+      view,
+      set,
+      closed,
+      gate: shared.gate,
+      busy: turns.busy,
+      prefs: deps.compactionPrefs?.current ?? Effect.succeed(DEFAULT_COMPACTION_PREFS),
+      installed: deps.installed,
+      allowIdle: deps.allowIdleCompaction ?? false,
+      title,
+      lane,
+      updateSession,
+      drain,
+      takeUp: messages.takeUp,
+      log: deps.log,
+      open: open(),
+      openSilent: openSilent(),
+    }),
+    scope,
+  );
   const update = Effect.fn("EngineSession.update")(function* (live: Live, event: EngineEvent) {
     switch (event.kind) {
       // The saved mode is still the person's, applied at the next connect.
@@ -675,12 +718,25 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
         yield* options.cacheAdvertised().pipe(Effect.catch((error) => unsaved("choices", error)));
         return;
       case "usage":
-        return yield* set({ usage: { used: event.used, size: event.size } });
+        yield* set({
+          usage: {
+            used: event.used,
+            size: event.size,
+            ...(event.autoCompactThreshold !== undefined
+              ? { autoCompactThreshold: event.autoCompactThreshold }
+              : {}),
+          },
+          ...(event.cacheExpiresAt !== undefined
+            ? { cacheExpiresAt: event.cacheExpiresAt, forkCachedUntil: event.cacheExpiresAt }
+            : {}),
+        });
+        return yield* compaction.sync();
       case "quota":
         return yield* set({ quota: event.reading });
       case "background":
         live.background = event.running;
-        return yield* background.showBackground();
+        yield* background.showBackground();
+        return yield* compaction.sync();
       case "commands":
         return yield* background.showCommands(live.session.id, event.commands);
       case "identity":
@@ -719,9 +775,16 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
             toolEntryId(live.session.id, event.call),
             event.report.status === "pending" || event.report.status === "in_progress",
           );
+        if (event.kind === "compaction") {
+          const shown = yield* compaction.filterEvent(event);
+          if (!shown) return;
+          yield* turns.update(shown, port(live));
+          return yield* compaction.sync();
+        }
         // A tool may start processes of its own as it is announced or starts
         // to run: they are looked for then, and again as the turn ends.
         yield* turns.update(event, port(live));
+        if (event.kind === "turn-started" || event.kind === "turn-ended") yield* compaction.sync();
         if (
           event.kind === "turn-ended" &&
           event.end.outcome === "failed" &&
@@ -760,20 +823,6 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     ),
     (unsubscribe) => Effect.sync(unsubscribe),
   );
-  const compaction = yield* makeSessionCompaction({
-    scope,
-    live,
-    view,
-    gate: shared.gate,
-    busy: turns.busy,
-    title,
-    lane,
-    updateSession,
-    drain,
-    takeUp: messages.takeUp,
-    log: deps.log,
-    open: open(),
-  });
   const connection = yield* Scope.provide(
     makeSessionConnection({
       deps,
@@ -803,7 +852,9 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
         if (seen === undefined) return undefined;
         const entries = deps.transcript.list();
         const from = seen ? entries.findIndex((entry) => entry.id === seen) + 1 : 0;
-        return catchUp(entries.slice(from), seen === null);
+        const slice = entries.slice(from);
+        const joining = seen === null;
+        return catchUp(slice, joining) ? { entries: slice, joining } : undefined;
       },
       setChoice: options.setChoice,
       showQueue: records.showQueue,
@@ -840,6 +891,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     applyPending: options.applyPending,
     chooseOffered: options.chooseOffered,
     open: connection.open,
+    openSilent: connection.openSilent,
     use: connection.use,
     restart: connection.restart,
     resumable: connection.resumable,
@@ -864,12 +916,43 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
   yield* Stream.runForEach(Stream.fromQueue(events), (entry) =>
     Effect.gen(function* () {
       if (yield* closed) return;
-      if (entry.kind === "turn") yield* messages.cachedFrom(entry.at);
+      if (entry.kind === "turn") {
+        yield* messages.cachedFrom(entry.at);
+        yield* compaction.sync();
+      } else if (entry.kind === "compaction") {
+        yield* compaction.sync();
+      }
       if (entry.kind !== "user" && entry.kind !== "matter") return;
       yield* records.showQueue();
+      yield* compaction.sync();
       if (entry.delivery.state === "queued") yield* spawn(drain());
     }),
   ).pipe(Effect.forkIn(scope));
+  if (deps.tasksWorking) {
+    yield* Stream.runForEach(deps.tasksWorking.changes, () => compaction.sync()).pipe(
+      Effect.forkIn(scope),
+    );
+  }
+  if (deps.compactionPrefs) {
+    let lastTarget = (yield* deps.compactionPrefs.current).target;
+    yield* Stream.runForEach(
+      deps.compactionPrefs.changes.pipe(
+        Stream.changesWith(
+          (left, right) => left.idle === right.idle && left.target === right.target,
+        ),
+      ),
+      (next) =>
+        Effect.gen(function* () {
+          if (yield* closed) return;
+          const targetChanged = next.target !== lastTarget;
+          lastTarget = next.target;
+          const current = yield* live;
+          if (targetChanged && current?.session.setAutoCompactTarget)
+            yield* current.session.setAutoCompactTarget(next.target);
+          yield* compaction.sync();
+        }),
+    ).pipe(Effect.forkIn(scope));
+  }
   const helperAsksLock = yield* Semaphore.make(1);
   // Its helpers' cards wait over its box from its start, a switch of engine's too.
   const waiting = deps.helpers?.shown() ?? [];
@@ -885,7 +968,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
         )
         ? true
         : undefined,
-    }),
+    }).pipe(Effect.andThen(compaction.sync())),
   );
   yield* showHelpersWorking;
   const session: EngineSession = {
@@ -977,6 +1060,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
           const others = ((yield* view).helpers ?? []).filter((each) => each.helper !== helper);
           const helpers = asks ? [...others, asks] : others;
           yield* set({ helpers: helpers.length ? helpers : undefined });
+          yield* compaction.sync();
         }),
       ),
     helperWait: (turn, waits) => turns.helperWait(turn, waits),

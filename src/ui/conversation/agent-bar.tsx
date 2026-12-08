@@ -29,6 +29,7 @@ export function agentBar(
     | "optionsProblem"
     | "connection"
     | "usage"
+    | "compacting"
     | "quota"
     | "running"
   >,
@@ -65,6 +66,7 @@ export function agentBar(
         }
       }
       compact={owner}
+      compacting={state.compacting === true}
       running={state.running}
     />
   );

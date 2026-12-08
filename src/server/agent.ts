@@ -56,6 +56,7 @@ import type {
 } from "../sdk/conversations.ts";
 import { type Problem, problemOf } from "../sdk/errors.ts";
 import type { Person } from "../sdk/person.ts";
+import type { AgentPreferences } from "../sdk/preferences.ts";
 import type { QuickAnswerRequest } from "../sdk/quick-answer.ts";
 import { unmoved } from "../unmoved.ts";
 import {
@@ -260,6 +261,8 @@ export class Agent extends Context.Service<
     readonly showUnderCall: (to: ConversationAddress, shown: UnderCall) => Effect.Effect<void>;
     /** The person changed what they said about themselves. */
     readonly personChanged: (person: Person) => Effect.Effect<void>;
+    /** The person changed agent preferences. */
+    readonly preferencesChanged: (preferences: AgentPreferences) => Effect.Effect<void>;
     /** Which agent conversations have a task still running or waiting in Matter. */
     readonly tasksWorking: (conversations: readonly ConversationAddress[]) => Effect.Effect<void>;
     /** In development: a rebuilt agent process replaces a running one. */
@@ -784,6 +787,10 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
     personChanged: (person) =>
       Effect.flatMap(runningNow, (now) =>
         now ? now.send({ type: "person", person }) : Effect.void,
+      ),
+    preferencesChanged: (preferences) =>
+      Effect.flatMap(runningNow, (now) =>
+        now ? now.send({ type: "agent-preferences", preferences }) : Effect.void,
       ),
     tasksWorking: (conversations) =>
       Effect.gen(function* () {

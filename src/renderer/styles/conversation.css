@@ -1503,6 +1503,32 @@
   flex: 1;
   border-top: 1px solid var(--matter-border-subtle);
 }
+:where(.matter-conversation, .matter-conversation *).conversation-line-text {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-line-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--matter-text-faint);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--matter-border);
+  cursor: pointer;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-line-link:hover {
+  color: var(--matter-text);
+}
+:where(.matter-conversation, .matter-conversation *).conversation-line-link:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
 /* Above the latest rows, what came before them, drawn on request. */
 :where(.matter-conversation, .matter-conversation *).conversation-earlier {
   align-self: center;
@@ -1622,7 +1648,7 @@
 }
 /* What is said over the box reads on glass of its own. */
 :where(.matter-conversation, .matter-conversation *).conversation-dock
-  > :is(.conversation-problem, .conversation-suggestion, .conversation-not-back, .matter-problem) {
+  > :is(.conversation-problem, .conversation-not-back, .matter-problem) {
   margin: 0;
   padding: 7px 12px;
   border: 1px solid var(--matter-glass-edge);
@@ -1631,9 +1657,7 @@
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
-/* Matter's suggestion before a send, such as compacting first, and what of a
-   message Stop gave back couldn't come back with it. */
-:where(.matter-conversation, .matter-conversation *).conversation-suggestion,
+/* What of a message Stop gave back couldn't come back with it. */
 :where(.matter-conversation, .matter-conversation *).conversation-not-back {
   display: flex;
   flex-wrap: wrap;
@@ -1641,9 +1665,6 @@
   gap: 8px;
   color: var(--matter-text-secondary);
   font-size: 11.5px;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-suggestion[data-tone="problem"] {
-  color: var(--matter-danger);
 }
 /* Glass over the window: the words, then its foot. */
 :where(.matter-conversation, .matter-conversation *).conversation-composer {
@@ -1874,6 +1895,42 @@
 :where(.matter-conversation, .matter-conversation *).conversation-send svg {
   width: 16px;
   height: 16px;
+}
+/* Worded Send pill when returning to a long idle conversation ("Compact and send"). */
+:where(.matter-conversation, .matter-conversation *).conversation-send[data-compact-send] {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  padding: 0 12px;
+  font: 500 12px var(--matter-font);
+  white-space: nowrap;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-compact-bypass {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--matter-text-faint);
+  font: 11.5px var(--matter-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-compact-bypass:hover {
+  color: var(--matter-text);
+}
+:where(.matter-conversation, .matter-conversation *).conversation-compact-bypass:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 1px;
+}
+/* On narrow panes or phones, let the composer bar wrap cleanly when the
+   worded Compact and send pill and Keep full history link are shown. */
+@media (max-width: 480px) {
+  :where(.matter-conversation, .matter-conversation *).conversation-composer-bar:has(
+    .conversation-compact-bypass
+  ) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
 }
 :where(.matter-conversation, .matter-conversation *).conversation-stop {
   background: var(--matter-danger);
@@ -3491,9 +3548,9 @@
   left: auto;
   display: grid;
   grid-template-columns: auto 64px auto;
-  min-width: 260px;
+  min-width: 280px;
   /* Wide enough for the context's count and Compact beside a limit's reset time. */
-  max-width: 420px;
+  max-width: 440px;
   padding: 8px 10px;
   gap: 8px 10px;
 }
@@ -3540,6 +3597,91 @@
 }
 :where(.matter-conversation, .matter-conversation *).conversation-usage-note[data-tone="near"] {
   color: var(--matter-warn);
+}
+/* Per-engine auto-compact target picker right under the context bar. */
+:where(.matter-conversation, .matter-conversation *).conversation-usage-target {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 7px;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+:where(.matter-conversation, .matter-conversation *).conversation-usage-target-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-usage-target-label {
+  color: var(--matter-text-secondary);
+  font-size: 11.5px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-usage-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-usage-pill {
+  padding: 2px 7px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font: 11px var(--matter-font);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-usage-pill:hover {
+  border-color: var(--matter-border);
+  color: var(--matter-text);
+}
+:where(.matter-conversation, .matter-conversation *).conversation-usage-pill[data-active] {
+  border-color: var(--matter-accent);
+  background: color-mix(in srgb, var(--matter-accent) 12%, transparent);
+  color: var(--matter-text);
+  font-weight: 500;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-usage-pill:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 1px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-usage-custom {
+  width: 60px;
+  padding: 2px 6px;
+  border: 1px solid var(--matter-accent);
+  border-radius: 6px;
+  background: var(--matter-sunken);
+  color: var(--matter-text);
+  font: 11px var(--matter-font);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-usage-custom:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 1px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-bar-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-bar-tick {
+  position: absolute;
+  left: var(--tick);
+  top: -3px;
+  width: 1.5px;
+  height: 10px;
+  border-radius: 1px;
+  background: var(--matter-text);
+  opacity: 0.7;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 /* A <meter>, drawn as a thin bar in the tone's colour. */
 :where(.matter-conversation, .matter-conversation *).conversation-bar {

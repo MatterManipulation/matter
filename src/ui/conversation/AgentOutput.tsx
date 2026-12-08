@@ -334,16 +334,28 @@ function sameFold(a: Fold | undefined, b: Fold | undefined): boolean {
 }
 
 /** Where the context was compacted: while it runs, then how much it held
- * before and after, when the engine said. */
+ * before and after, when the engine said. Automatic and idle compactions
+ * include a quiet Settings link to adjust or turn them off. */
 export function CompactionLine({ entry }: { entry: Extract<AgentEntry, { kind: "compaction" }> }) {
+  const openSettings = useContext(ConversationHostContext)?.openCompactionSettings;
   const sizes =
     entry.before !== undefined && entry.after !== undefined
       ? ` · ${tokens(entry.before)} → ${tokens(entry.after)} tokens`
       : entry.before !== undefined
         ? ` · ${tokens(entry.before)} tokens before`
         : "";
-  const how =
-    entry.trigger === "manual" ? " (asked)" : entry.trigger === "auto" ? " (automatic)" : "";
+  const label =
+    entry.trigger === "idle"
+      ? `Context compacted while idle${sizes}`
+      : entry.trigger === "auto"
+        ? `Context compacted automatically${sizes}`
+        : `Context compacted${sizes}${entry.trigger === "manual" ? " (asked)" : ""}`;
+  const settingTarget =
+    entry.trigger === "idle"
+      ? "idleCompaction"
+      : entry.trigger === "auto"
+        ? "autoCompactTargets"
+        : undefined;
   return (
     <p
       className="conversation-line"
@@ -357,7 +369,21 @@ export function CompactionLine({ entry }: { entry: Extract<AgentEntry, { kind: "
       ) : entry.state === "failed" ? (
         "The context wasn't compacted"
       ) : (
-        `Context compacted${sizes}${how}`
+        <span className="conversation-line-text">
+          <span>{label}</span>
+          {settingTarget && openSettings && (
+            <>
+              <span aria-hidden="true"> · </span>
+              <button
+                type="button"
+                className="conversation-line-link"
+                onClick={() => openSettings(settingTarget)}
+              >
+                Settings
+              </button>
+            </>
+          )}
+        </span>
       )}
     </p>
   );

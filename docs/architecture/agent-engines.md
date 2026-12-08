@@ -196,7 +196,7 @@ What each driver can observe of its connection to Matter's endpoint, and whether
 | Send while working (`steer`) | yes | yes | yes | yes | yes: a prompt sent into its turn |
 | New chat from here (`fork`) | same folder | anywhere | same folder | anywhere | none |
 | Implement carries the plan's turn on | yes | no: Matter asks for the plan | no plans held | no plan mode | no plan mode |
-| Compact | yes | yes | yes | yes | yes, its `/compact` |
+| Compact | yes (plus native `autoCompactWindow` and cache-TTL idle auto-compact) | yes (post-turn target + Compact and send) | yes (post-turn target + Compact and send) | yes (post-turn target + Compact and send) | yes, its `/compact` (post-turn target + Compact and send) |
 | Starts helpers, on any engine | yes | yes | yes | yes | yes |
 | Runs as a helper | yes | yes | yes | yes | `agy acp`, the Agent Client Protocol on stdio |
 | Quarks' skills loaded natively | yes | yes | yes, a configuration layer's `skills` | yes, `--skill` | yes, copies in `additionalDirectories` |

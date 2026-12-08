@@ -372,6 +372,45 @@ const CATALOG = [
     words: ["schedule", "automation", "recurring", "timer", "repeat", "every day", "run now"],
   },
   {
+    id: "idleCompaction",
+    page: "agent",
+    name: "Long conversations",
+    help: "Compact long idle threads automatically on Claude, or when you return on other engines.",
+    words: [
+      "compact",
+      "compaction",
+      "context",
+      "idle",
+      "tokens",
+      "long",
+      "automatic",
+      "manual",
+      "cache",
+    ],
+    value: agentsOf("idleCompaction"),
+  },
+  {
+    id: "autoCompactTargets",
+    page: "agent",
+    name: "Auto-compact target",
+    help: "Optional token cap per engine before a thread compacts on its own.",
+    words: [
+      "compact",
+      "compaction",
+      "target",
+      "window",
+      "limit",
+      "context",
+      "tokens",
+      "claude",
+      "codex",
+      "antigravity",
+      "opencode",
+      "pi",
+    ],
+    value: agentsOf("autoCompactTargets"),
+  },
+  {
     id: "resume",
     page: "agent",
     advanced: true,
@@ -613,9 +652,9 @@ export function isChanged(setting: Setting, values: SettingValues): boolean {
   if (!bound || isUnknown(setting, values)) return false;
   switch (bound.store) {
     case "view":
-      return preference(values.view ?? {}, bound.key) !== DEFAULT_PREFERENCES[bound.key];
+      return !same(preference(values.view ?? {}, bound.key), DEFAULT_PREFERENCES[bound.key]);
     case "agents":
-      return preference(values.agents ?? {}, bound.key) !== DEFAULT_PREFERENCES[bound.key];
+      return !same(preference(values.agents ?? {}, bound.key), DEFAULT_PREFERENCES[bound.key]);
     case "appearance":
       return !same(values.appearance[bound.key], DEFAULT_APPEARANCE[bound.key]);
     case "dictation":
