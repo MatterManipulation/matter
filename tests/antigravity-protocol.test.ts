@@ -22,10 +22,11 @@ import { afterAll, describe, expect, test } from "vitest";
 import type { PermissionRequest } from "../src/agent/drivers/acp-schemas.ts";
 import { antigravityDriver } from "../src/agent/drivers/antigravity.ts";
 import { madeFolders, signedOut } from "../src/agent/drivers/antigravity-launch.ts";
-import { approvalOptions } from "../src/agent/drivers/antigravity-protocol.ts";
+import { approvalOptions, formOf } from "../src/agent/drivers/antigravity-protocol.ts";
 import { copySkills } from "../src/agent/drivers/antigravity-skills.ts";
 import {
   begin,
+  clearOutliving,
   ended,
   NO_TURN,
   presented,
@@ -472,4 +473,197 @@ The password of the garden shed is in references/password.md.
       }
     }).pipe(Effect.scoped),
   );
+});
+
+describe("Antigravity edit diffs, question ordering, toolSummary stripping, and outliving work", () => {
+  test("formOf restores numeric order for q1..q10 keys sent lexically", () => {
+    const form = formOf("req-1", "t1/call-1", {
+      mode: "form",
+      toolCallId: "call-1",
+      requestedSchema: {
+        properties: {
+          q1: { type: "string", title: "First" },
+          q10: { type: "string", title: "Tenth" },
+          q2: { type: "string", title: "Second" },
+        },
+      },
+    });
+    expect(form?.request.fields.map((field) => field.key)).toEqual(["q1", "q2", "q10"]);
+  });
+
+  test("presented synthesizes edit/write diffs from rawInput when ACP sends none and strips toolSummary", () => {
+    const edited = presented(
+      {
+        name: "multi_replace_file_content",
+        kind: "edit",
+        locations: [{ path: join(FOLDER, "app.ts") }],
+        rawInput: {
+          TargetFile: join(FOLDER, "app.ts"),
+          ReplacementChunks: [
+            { TargetContent: "oldA", ReplacementContent: "newA" },
+            { TargetContent: "oldB", ReplacementContent: "newB" },
+          ],
+          toolSummary: "Edit app.ts",
+        },
+      },
+      FOLDER,
+    );
+    expect(edited.diffs).toEqual([
+      { path: join(FOLDER, "app.ts"), before: "oldA", after: "newA" },
+      { path: join(FOLDER, "app.ts"), before: "oldB", after: "newB" },
+    ]);
+    expect(edited.input).not.toContain("toolSummary");
+
+    // Non-edit tools with a content field never synthesize fake file diffs.
+    const nonEdit = presented(
+      {
+        name: "mcp_matter_send",
+        kind: "other",
+        rawInput: { path: "note.md", content: "hello", toolSummary: "Send note" },
+      },
+      FOLDER,
+    );
+    expect(nonEdit.diffs).toBeUndefined();
+    expect(nonEdit.input).toBe(JSON.stringify({ path: "note.md", content: "hello" }));
+
+    // An overwrite without ACP's diff keeps rawInput visible instead of disguising it as a new file.
+    const overwrite = presented(
+      {
+        name: "write_to_file",
+        kind: "edit",
+        rawInput: {
+          TargetFile: join(FOLDER, "app.ts"),
+          CodeContent: "replacement",
+          Overwrite: true,
+        },
+      },
+      FOLDER,
+    );
+    expect(overwrite.diffs).toBeUndefined();
+    expect(overwrite.input).toContain('"Overwrite":true');
+  });
+
+  test("non-daemon background commands and schedules outlive a completed prompt without opening or stalling turns", () => {
+    let cur = begin(NO_TURN, "t1");
+    // A daemon command does not keep background running after the prompt settles.
+    cur = step(
+      cur.turns,
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "daemon-1",
+        kind: "execute",
+        status: "in_progress",
+        rawInput: { CommandLine: "npm run dev", IsDaemon: true },
+      },
+      FOLDER,
+    );
+    // A non-daemon command and a schedule outlive the prompt.
+    cur = step(
+      cur.turns,
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "cmd-1",
+        kind: "execute",
+        status: "in_progress",
+        rawInput: { CommandLine: "pnpm test" },
+      },
+      FOLDER,
+    );
+    cur = step(
+      cur.turns,
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "sched-1",
+        name: "schedule",
+        title: "Run schedule",
+        kind: "other",
+        status: "in_progress",
+      },
+      FOLDER,
+    );
+    const settled = ended(cur.turns, { outcome: "completed" });
+    expect(settled.events).toContainEqual({ kind: "background", running: true });
+
+    // A later transient failure on turn 2 preserves turn 1's outliving work.
+    const t2Failed = ended(begin(settled.turns, "t2").turns, {
+      outcome: "failed",
+      cause: "overloaded",
+    });
+    expect(t2Failed.turns.outliving.has("cmd-1")).toBe(true);
+    expect(t2Failed.turns.outliving.has("sched-1")).toBe(true);
+    expect(t2Failed.turns.background).toBe(true);
+
+    // An old progress update during a newer agy-owned wake never reopens the row or blocks usage_update.
+    let wake = step(
+      t2Failed.turns,
+      {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "wake" },
+      },
+      FOLDER,
+    );
+    wake = step(
+      wake.turns,
+      {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "cmd-1",
+        status: "in_progress",
+        rawOutput: { output: "still running" },
+      },
+      FOLDER,
+    );
+    expect(wake.events).toEqual([]);
+    expect(wake.turns.open.size).toBe(0);
+    const wakeDone = step(
+      wake.turns,
+      { sessionUpdate: "usage_update", used: 10, size: 1000 },
+      FOLDER,
+    );
+    expect(wakeDone.turns.turn).toBeNull();
+
+    // Completing the background command between turns updates its original call with turn: null.
+    const cmdDone = step(
+      wakeDone.turns,
+      {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "cmd-1",
+        status: "completed",
+        rawOutput: { output: "ok" },
+      },
+      FOLDER,
+    );
+    expect(cmdDone.turns.turn).toBeNull();
+    expect(cmdDone.events).toEqual([
+      { kind: "tool", turn: null, call: "t1/cmd-1", report: { status: "completed", output: "ok" } },
+    ]);
+    // Schedule is still open, keeping background true so Matter doesn't rest the connection.
+    expect(cmdDone.turns.outliving.has("sched-1")).toBe(true);
+    expect(cmdDone.turns.background).toBe(true);
+    const schedDone = step(
+      cmdDone.turns,
+      {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "sched-1",
+        status: "completed",
+      },
+      FOLDER,
+    );
+    expect(schedDone.turns.outliving.size).toBe(0);
+    expect(schedDone.turns.background).toBe(false);
+    expect(schedDone.events).toEqual([
+      { kind: "tool", turn: null, call: "t1/sched-1", report: { status: "completed" } },
+      { kind: "background", running: false },
+    ]);
+
+    // Hold expiry drops held commands while keeping schedules (and their background keepalive).
+    const expired = clearOutliving(t2Failed.turns, "commands");
+    expect(expired.turns.outliving.has("cmd-1")).toBe(false);
+    expect(expired.turns.outliving.has("sched-1")).toBe(true);
+    expect(expired.turns.background).toBe(true);
+    expect(expired.events).toEqual([]);
+    // Clearing all outliving work turns background off.
+    const allCleared = clearOutliving(expired.turns, "all");
+    expect(allCleared.turns.background).toBe(false);
+    expect(allCleared.events).toEqual([{ kind: "background", running: false }]);
+  });
 });

@@ -558,3 +558,139 @@ for (const [what, change] of [
       expect(cards).toEqual([]);
     }).pipe(Effect.scoped),
   );
+
+it.effect(
+  "appends session instructions natively when initialize advertises systemPrompt.append (scene)",
+  () =>
+    Effect.gen(function* () {
+      const root = yield* folder;
+      const instructions = "Follow Matter rules.";
+      const opened = through(recording("turn"), answers(5));
+      const withAppend: Item[] = opened.map((item) => {
+        if ("out" in item && item.out.id === 1 && typeof item.out.result === "object") {
+          const result = item.out.result as Record<string, unknown>;
+          const caps = (result.agentCapabilities ?? {}) as Record<string, unknown>;
+          return {
+            out: {
+              ...item.out,
+              result: {
+                ...result,
+                agentCapabilities: {
+                  ...caps,
+                  _meta: { antigravity: { systemPrompt: { append: true } } },
+                },
+              },
+            },
+          };
+        }
+        if ("in" in item && item.in.method === "session/new") {
+          return {
+            in: {
+              ...item.in,
+              params: {
+                ...(item.in.params as Record<string, unknown>),
+                _meta: { antigravity: { systemPrompt: { append: instructions } } },
+              },
+            },
+          };
+        }
+        return item;
+      });
+
+      const agyWith = recordedAgy([withAppend], { root });
+      const carried = yield* driverOn(agyWith).open(startIn(root, { instructions }), fakeHost());
+      expect(carried.carriesInstructions).toBe(instructions);
+      expect(yield* agyWith.unmade).toEqual([]);
+
+      // Without the capability, session/new omits _meta and leaves carriesInstructions unset.
+      const agyWithout = recordedAgy([opened], { root });
+      const fallback = yield* driverOn(agyWithout).open(
+        startIn(root, { instructions }),
+        fakeHost(),
+      );
+      expect(fallback.carriesInstructions).toBeUndefined();
+      expect(yield* agyWithout.unmade).toEqual([]);
+    }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "an outliving background command keeps background running across idle interrupt and clears on completion (scene)",
+  () =>
+    Effect.gen(function* () {
+      const root = yield* folder;
+      const sid = "4cd34aa7-0476-4af7-88d4-850b2654f443";
+      const scene: Item[] = [
+        ...through(recording("turn"), sends("session/prompt")),
+        {
+          out: {
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: {
+              sessionId: sid,
+              update: {
+                sessionUpdate: "tool_call",
+                toolCallId: "cmd-bg-1",
+                kind: "execute",
+                status: "in_progress",
+                rawInput: { CommandLine: "sleep 30" },
+              },
+            },
+          },
+        },
+        { out: { jsonrpc: "2.0", id: 6, result: { stopReason: "end_turn" } } },
+        // Gate the late completion behind a harmless option update so `t1` settles first.
+        {
+          in: {
+            jsonrpc: "2.0",
+            id: 7,
+            method: "session/set_config_option",
+            params: { sessionId: sid, configId: "thought_level", value: "medium" },
+          },
+        },
+        { out: { jsonrpc: "2.0", id: 7, result: { configOptions: [] } } },
+        {
+          out: {
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: {
+              sessionId: sid,
+              update: {
+                sessionUpdate: "tool_call_update",
+                toolCallId: "cmd-bg-1",
+                status: "completed",
+                rawOutput: { output: "done" },
+              },
+            },
+          },
+        },
+      ];
+      const agy = recordedAgy([scene], { root });
+      const session = yield* driverOn(agy).open(startIn(root), fakeHost());
+      const bgUp = yield* Deferred.make<void>();
+      const eventsFiber = yield* session.events.pipe(
+        Stream.tap((event) =>
+          event.kind === "background" && event.running
+            ? Deferred.succeed(bgUp, undefined)
+            : Effect.void,
+        ),
+        Stream.takeUntil((event) => event.kind === "background" && event.running === false),
+        Stream.runCollect,
+        Effect.forkScoped,
+      );
+      yield* say(session, "t1", "Reply with the single word: hi");
+      yield* Deferred.await(bgUp);
+      // Idle interrupt does not emit session/cancel or clear background work.
+      yield* session.interrupt;
+      yield* session.setOption({ id: "thought_level", value: "medium" });
+      const events = [...(yield* Fiber.join(eventsFiber))];
+      expect(events).toContainEqual({ kind: "background", running: true });
+      expect(events).toContainEqual({
+        kind: "tool",
+        turn: null,
+        call: "t1/cmd-bg-1",
+        report: { status: "completed", output: "done" },
+      });
+      expect(events).toContainEqual({ kind: "background", running: false });
+      expect(yield* agy.unmade).toEqual([]);
+    }).pipe(Effect.scoped),
+);

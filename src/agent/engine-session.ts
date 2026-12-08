@@ -722,6 +722,28 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
         // A tool may start processes of its own as it is announced or starts
         // to run: they are looked for then, and again as the turn ends.
         yield* turns.update(event, port(live));
+        if (
+          event.kind === "turn-ended" &&
+          event.end.outcome === "failed" &&
+          event.end.sessionBroken
+        ) {
+          const reason = "The engine's saved conversation can no longer be resumed";
+          // Save fresh origin and detach the broken live session before releasing
+          // the lane so neither a queued drain nor a competing Reconnect reuses it.
+          yield* updateSession(({ seen: _seen, told: _told, ...file }) => ({
+            ...file,
+            origin: { kind: "fresh" },
+          })).pipe(
+            Effect.catch((error) =>
+              Effect.sync(() =>
+                deps.log(`resetting a broken session failed: ${failureAccount(error)}`),
+              ),
+            ),
+          );
+          yield* up((parts) => parts.end(live, { how: "replaced", reason }));
+          // Open (or join any competing Reconnect already opening) a fresh session.
+          yield* spawn(up((parts) => parts.open));
+        }
     }
   });
   const events = yield* Scope.provide(

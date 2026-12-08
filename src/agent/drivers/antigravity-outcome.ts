@@ -5,11 +5,13 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { TurnEnd } from "./engine.ts";
 
 /**
- * Antigravity reports quota exhaustion via `stopReason: "refusal"` or an error
- * step hidden behind an ordinary `end_turn`. Its native session database
+ * Antigravity reports upstream API failures via `stopReason: "refusal"` or an
+ * error step hidden behind an ordinary `end_turn`. Its native session database
  * (`<profile>/conversations/<sessionId>.db`) records each turn's steps, so
  * Matter reads only steps added during the current prompt, read-only, from
  * this session's own unlinked database. Without that evidence, a typed
@@ -18,6 +20,8 @@ import type { TurnEnd } from "./engine.ts";
 
 /** CORTEX_STEP_TYPE_ERROR_MESSAGE in the native trajectory. */
 const ERROR_STEP_TYPE = 17;
+/** CORTEX_STEP_TYPE_PLANNER_RESPONSE: the model answered within this turn. */
+const PLANNER_RESPONSE_STEP_TYPE = 15;
 /** The error text leads the payload; a Go stack trace follows it. */
 const MAX_ERROR_PAYLOAD_BYTES = 16_384;
 /** A conversation's ID, which names a database file: never a path. */
@@ -28,13 +32,55 @@ const API_ERROR =
   /Error (\d{3}), Message: ((?:(?!, Status: |Error \d{3}, Message: ).)+), Status: ([A-Z_]+|\d{3}[^,\n]*)/s;
 /** Antigravity 1.5 with a Google account writes "STATUS (code NNN): message". */
 const STATUS_ERROR = /(?<![A-Z_])([A-Z_]+) \(code (\d{3})\): (\P{Cc}+)/u;
-const QUOTA_EXHAUSTED = /\breason:QUOTA_EXHAUSTED\b/;
+/** Details arrive as a Go map (`reason:QUOTA_EXHAUSTED`) or HTTP JSON (`"reason": "QUOTA_EXHAUSTED"`). */
+const QUOTA_EXHAUSTED = /\breason"?\s*:\s*"?QUOTA_EXHAUSTED\b/;
+/** Claude rejects a saved thinking block without a valid signature; every later
+ * prompt on that session fails the same way until a fresh session starts. */
+const INVALID_THINKING_SIGNATURE =
+  /\bmessages\.\d+\.content\.\d+(?:\.thinking\.signature: Field required|: Invalid `signature` in `thinking` block)/;
+/** Newer Antigravity builds attach the HTTP JSON body to the error step. */
+const ERROR_JSON_START = /\{\s*"error"\s*:/g;
 
-/** Structured Go-rendered proto fields on Google API error details. */
-const RESET_TIMESTAMP = /\bquotaResetTimeStamp:([^\s\]]+)/;
-const RESET_DELAY = /\bquotaResetDelay:((?:\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|h|m|s))+)(?=[\s\]])/;
+const decodeJsonApiError = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      error: Schema.Struct({
+        code: Schema.Number,
+        message: Schema.optionalKey(Schema.String),
+        status: Schema.optionalKey(Schema.String),
+      }),
+    }),
+  ),
+);
+const decodeVerificationError = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      error: Schema.Struct({
+        code: Schema.Literal(403),
+        status: Schema.Literal("PERMISSION_DENIED"),
+        details: Schema.Array(Schema.Unknown),
+      }),
+    }),
+  ),
+);
+const decodeVerificationErrorInfo = Schema.decodeUnknownOption(
+  Schema.Struct({
+    "@type": Schema.Literal("type.googleapis.com/google.rpc.ErrorInfo"),
+    domain: Schema.Literal("cloudcode-pa.googleapis.com"),
+    reason: Schema.Literal("VALIDATION_REQUIRED"),
+    metadata: Schema.optionalKey(
+      Schema.NullOr(Schema.Struct({ validation_url: Schema.optionalKey(Schema.Unknown) })),
+    ),
+  }),
+);
+
+/** Structured Go-rendered proto or JSON fields on Google API error details. */
+const RESET_TIMESTAMP = /\bquotaResetTimeStamp"?\s*:\s*"?([^\s\]",}]+)/;
+const RESET_DELAY =
+  /\bquotaResetDelay"?\s*:\s*"?((?:\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|h|m|s))+)(?=[\s\]",}])/;
 /** `google.rpc.RetryInfo`, which rate limits carry instead of a quota reset. */
-const RETRY_DELAY = /\bretryDelay:((?:\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|h|m|s))+)(?=[\s\]])/;
+const RETRY_DELAY =
+  /\bretryDelay"?\s*:\s*"?((?:\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|h|m|s))+)(?=[\s\]",}])/;
 
 /**
  * Prose heuristic for Antigravity 1.5 error notices that state the reset delay
@@ -60,6 +106,7 @@ const GO_DURATION_UNIT_MS: Readonly<Record<string, number>> = {
 export interface NativeStep {
   readonly type: number;
   readonly payload: Uint8Array | null;
+  readonly reachedModel?: boolean;
 }
 
 export interface ResetReading {
@@ -67,7 +114,7 @@ export interface ResetReading {
   readonly source: "structured" | "heuristic";
 }
 
-export interface QuotaFailure {
+export interface OutcomeFailure {
   readonly end: Extract<TurnEnd, { outcome: "failed" }>;
   readonly resetSource?: "structured" | "heuristic";
 }
@@ -89,7 +136,7 @@ export function proseResetDelayHeuristic(text: string): number | undefined {
 
 /**
  * Reads a quota reset time (epoch ms) from a native error step payload.
- * Structured proto fields (`quotaResetTimeStamp`, `quotaResetDelay`,
+ * Structured proto/JSON fields (`quotaResetTimeStamp`, `quotaResetDelay`,
  * `RetryInfo.retryDelay`) take precedence over the `proseResetDelayHeuristic`.
  */
 export function parseResetAt(text: string, nowMs: number | undefined): ResetReading | undefined {
@@ -115,15 +162,83 @@ function statusError(text: string) {
   return match === null ? null : ([match[0], match[2], match[3], match[1]] as const);
 }
 
+/** Extracts an API error tuple from a raw JSON `{"error": {...}}` payload. */
+function jsonApiError(text: string) {
+  for (const match of text.matchAll(ERROR_JSON_START)) {
+    const json = balancedJsonObject(text, match.index);
+    if (json === undefined) continue;
+    const parsed = Option.getOrUndefined(decodeJsonApiError(json));
+    if (parsed !== undefined) {
+      return [
+        json,
+        String(parsed.error.code),
+        parsed.error.message ?? "",
+        parsed.error.status ?? "",
+      ] as const;
+    }
+  }
+  return null;
+}
+
+function balancedJsonObject(text: string, start: number): string | undefined {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return undefined;
+}
+
+function safeHttpsUrl(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" ? parsed.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function verificationErrorInfo(text: string) {
+  for (const match of text.matchAll(ERROR_JSON_START)) {
+    const json = balancedJsonObject(text, match.index);
+    if (json === undefined) continue;
+    const response = Option.getOrUndefined(decodeVerificationError(json));
+    if (response === undefined) continue;
+    for (const detail of response.error.details) {
+      const info = Option.getOrUndefined(decodeVerificationErrorInfo(detail));
+      if (info !== undefined) return info;
+    }
+  }
+  return undefined;
+}
+
 /**
- * Classifies an Antigravity turn's quota / 429 / `RESOURCE_EXHAUSTED` outcome
- * from its ACP `stopReason` and the last native step added during the prompt.
+ * Classifies an Antigravity turn's upstream failure (quota/429, corrupted
+ * thinking signature, Google account verification, overload, 404/5xx, or other
+ * API error step) from its ACP `stopReason` and the last native step added
+ * during the prompt.
  */
-export function classifyQuotaOutcome(
+export function classifyOutcome(
   stopReason: string,
   step: NativeStep | undefined,
   nowMs: number | undefined,
-): QuotaFailure | undefined {
+): OutcomeFailure | undefined {
   if (stopReason === "cancelled") return undefined;
   const errorText =
     step?.type === ERROR_STEP_TYPE
@@ -131,26 +246,110 @@ export function classifyQuotaOutcome(
       : undefined;
   if (errorText === undefined && stopReason !== "refusal") return undefined;
   const text = errorText ?? "";
-  const apiError = API_ERROR.exec(text) ?? statusError(text);
-  const quota = stopReason === "refusal" || QUOTA_EXHAUSTED.test(text);
-  const rateLimited =
-    apiError !== null && (apiError[1] === "429" || apiError[3] === "RESOURCE_EXHAUSTED");
-  if (!quota && !rateLimited) return undefined;
-  const reset = parseResetAt(text, nowMs);
+  const apiError = API_ERROR.exec(text) ?? statusError(text) ?? jsonApiError(text);
+  const snippet = text
+    .replace(/\p{Cc}+/gu, " ")
+    .trim()
+    .slice(0, 240);
   const report = apiError
     ? `${apiError[3] ?? ""} (${apiError[1] ?? ""}): ${(apiError[2] ?? "").trim()}`
     : stopReason === "refusal"
       ? "Antigravity stopped with refusal (quota exhausted)"
-      : "Antigravity stopped with QUOTA_EXHAUSTED";
-  return {
-    end: {
-      outcome: "failed",
-      cause: "usageLimit",
-      ...(reset ? { resetsAt: reset.resetsAt } : {}),
-      report,
-    },
-    ...(reset ? { resetSource: reset.source } : {}),
-  };
+      : snippet || "Antigravity stopped with an error step";
+
+  // Corrupted Claude thinking signature in saved session: reset to fresh session.
+  // Checked before generic `stopReason === "refusal"` so explicit evidence wins.
+  if (INVALID_THINKING_SIGNATURE.test(text)) {
+    return {
+      end: {
+        outcome: "failed",
+        sessionBroken: true,
+        said: "Antigravity's saved conversation can no longer be sent to the model. The next message starts a fresh Antigravity session with this thread's context",
+        report,
+      },
+    };
+  }
+
+  // Google account validation required (403 PERMISSION_DENIED with ErrorInfo).
+  const verification = verificationErrorInfo(text);
+  if (verification !== undefined) {
+    const url = safeHttpsUrl(verification.metadata?.validation_url);
+    return {
+      end: {
+        outcome: "failed",
+        said: url
+          ? `Verify your Google account (${url}), then send again`
+          : "Verify your Google account, then send again",
+        report,
+      },
+    };
+  }
+
+  // Quota exhaustion / 429 / RESOURCE_EXHAUSTED (or generic refusal fallback).
+  const quota = stopReason === "refusal" || QUOTA_EXHAUSTED.test(text);
+  const rateLimited =
+    apiError !== null && (apiError[1] === "429" || apiError[3] === "RESOURCE_EXHAUSTED");
+  if (quota || rateLimited) {
+    const reset = parseResetAt(text, nowMs);
+    return {
+      end: {
+        outcome: "failed",
+        cause: "usageLimit",
+        ...(reset ? { resetsAt: reset.resetsAt } : {}),
+        report,
+      },
+      ...(reset ? { resetSource: reset.source } : {}),
+    };
+  }
+
+  if (apiError === null) {
+    return { end: { outcome: "failed", report } };
+  }
+
+  const [, httpStatus, , status] = apiError;
+  const upperStatus = (status ?? "").toUpperCase();
+  if (httpStatus === "401" || upperStatus === "UNAUTHENTICATED") {
+    return { end: { outcome: "failed", cause: "signedOut", report } };
+  }
+  if (httpStatus === "403" || upperStatus === "PERMISSION_DENIED") {
+    return { end: { outcome: "failed", model: true, denied: true, report } };
+  }
+  if (
+    httpStatus === "529" ||
+    httpStatus === "503" ||
+    upperStatus === "UNAVAILABLE" ||
+    upperStatus === "OVERLOADED"
+  ) {
+    return { end: { outcome: "failed", cause: "overloaded", report } };
+  }
+  if (httpStatus === "404") {
+    return {
+      end: {
+        outcome: "failed",
+        model: true,
+        ...(step?.reachedModel ? {} : { denied: true as const }),
+        report,
+      },
+    };
+  }
+  if (Number(httpStatus) >= 500) {
+    return { end: { outcome: "failed", model: true, report } };
+  }
+  // Never put raw API error prose into `TurnEnd.said`; keep it in `report` for logs.
+  return { end: { outcome: "failed", report } };
+}
+
+/** Classifies a raw JSON-RPC prompt error message using the same outcome rules. */
+export function classifyErrorText(
+  text: string,
+  nowMs: number | undefined,
+): OutcomeFailure | undefined {
+  if (!text.trim()) return undefined;
+  return classifyOutcome(
+    "error",
+    { type: ERROR_STEP_TYPE, payload: new TextEncoder().encode(text) },
+    nowMs,
+  );
 }
 
 const read = <A>(run: () => Promise<A>) =>
@@ -222,9 +421,14 @@ const lastStepAfter =
       )
       .get(MAX_ERROR_PAYLOAD_BYTES, index) as { type?: unknown; payload?: unknown } | undefined;
     if (typeof row?.type !== "number") return undefined;
+    const reachedModel =
+      database
+        .prepare("SELECT 1 FROM steps WHERE idx > ? AND step_type = ? LIMIT 1")
+        .get(index, PLANNER_RESPONSE_STEP_TYPE) !== undefined;
     return {
       type: row.type,
       payload: row.payload instanceof Uint8Array ? row.payload : null,
+      reachedModel,
     };
   };
 
@@ -246,7 +450,7 @@ export const watchPromptOutcome = Effect.fn("Antigravity.watchPromptOutcome")(fu
   const finish = (stopReason: string, step: NativeStep | undefined) =>
     Effect.gen(function* () {
       const nowMs = yield* Clock.currentTimeMillis;
-      const classified = classifyQuotaOutcome(stopReason, step, nowMs);
+      const classified = classifyOutcome(stopReason, step, nowMs);
       if (classified?.resetSource === "heuristic")
         yield* Effect.logDebug(
           "Antigravity quota reset time read via prose Resets in heuristic (no structured reset field)",

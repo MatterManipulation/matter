@@ -193,7 +193,7 @@ function ToolCard({ call }: { call: ToolEntry }) {
               )}
             </div>
           )}
-          {call.output && !call.diffs?.length && (
+          {call.output && (!call.diffs?.length || status === "failed") && (
             <div className="conversation-tool-body">
               <span className="conversation-tool-label">
                 result <Size chars={call.outputChars} />

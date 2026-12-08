@@ -235,3 +235,66 @@ it.effect("the window hears a start that fails, and one that waits for how agent
     expect(waiting.connections.at(-1)).toBe("needsAccess");
   }),
 );
+
+it.effect(
+  "a fresh session that carries instructions natively skips repeating them on turn 1, sends updates or clears, and avoids duplicating on resume",
+  () =>
+    Effect.gen(function* () {
+      let current: string | undefined = "Always be concise.";
+      const h = yield* sessionHarness(
+        {
+          session: (connection) =>
+            Effect.succeed({ carriesInstructions: connection.start.instructions }),
+        },
+        {
+          deps: {
+            announced: "Matter's current instructions.",
+            instructions: () => current,
+          },
+        },
+      );
+      yield* h.session.send({ text: "hello" });
+      const c = yield* h.opened;
+      expect(c.start.instructions).toBe("Always be concise.");
+      const p1 = yield* Queue.take(c.prompts);
+      expect(textOf(p1)).toBe("hello");
+      expect(h.saved().told).toBeTruthy();
+      yield* h.finish(c, p1.turn);
+
+      // When instructions change later, the next turn carries the update.
+      current = "Be thorough instead.";
+      yield* h.session.send({ text: "next" });
+      const p2 = yield* Queue.take(c.prompts);
+      expect(textOf(p2)).toContain("Be thorough instead.");
+      expect(textOf(p2)).toContain("next");
+      yield* h.finish(c, p2.turn);
+
+      // Clearing instructions tells the live session so stale system-prompt text no longer applies.
+      current = undefined;
+      yield* h.session.send({ text: "after-clear" });
+      const p3 = yield* Queue.take(c.prompts);
+      expect(textOf(p3)).toContain("cleared and no longer apply");
+      expect(textOf(p3)).toContain("after-clear");
+      yield* h.finish(c, p3.turn);
+
+      // Restoring the original startup instructions on the same live session sends them again.
+      current = "Always be concise.";
+      yield* h.session.send({ text: "restored" });
+      const pRestore = yield* Queue.take(c.prompts);
+      expect(textOf(pRestore)).toContain("Always be concise.");
+      expect(textOf(pRestore)).toContain("restored");
+      yield* h.finish(c, pRestore.turn);
+
+      // Resuming with new instructions carried natively does not duplicate them in the next prompt.
+      yield* h.session.rest();
+      current = "Resumed rules.";
+      yield* h.session.send({ text: "resumed-turn" });
+      const resumed = yield* h.opened;
+      expect(resumed.start).toMatchObject({ resume: "fake-1", instructions: "Resumed rules." });
+      const p4 = yield* Queue.take(resumed.prompts);
+      expect(textOf(p4)).toContain("Matter's current instructions.");
+      expect(textOf(p4)).not.toContain("Resumed rules.");
+      expect(textOf(p4)).toContain("resumed-turn");
+      yield* h.finish(resumed, p4.turn);
+    }),
+);

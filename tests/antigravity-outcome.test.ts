@@ -7,7 +7,7 @@ import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { describe, expect, test } from "vitest";
 import {
-  classifyQuotaOutcome,
+  classifyOutcome,
   parseResetAt,
   proseResetDelayHeuristic,
   watchPromptOutcome,
@@ -85,7 +85,7 @@ describe("Antigravity quota reset parsing", () => {
 
   test("cancelled turns stay cancelled even with an error step", () => {
     expect(
-      classifyQuotaOutcome("cancelled", { type: ERROR_MESSAGE, payload: QUOTA_ERROR }, 0),
+      classifyOutcome("cancelled", { type: ERROR_MESSAGE, payload: QUOTA_ERROR }, 0),
     ).toBeUndefined();
   });
 });
@@ -189,18 +189,161 @@ describe("watchPromptOutcome", () => {
           resetsAt: Date.parse("2026-11-09T01:05:00Z"),
         });
 
-        // Non-quota 400 error step is not misclassified as usageLimit.
+        // Non-quota 400 error step fails visibly and is never misclassified as usageLimit.
         expect(
           yield* turn([
             [USER_INPUT, input],
             [ERROR_MESSAGE, INVALID_ARGUMENT_ERROR],
           ]),
-        ).toBeUndefined();
+        ).toEqual({
+          outcome: "failed",
+          report: "INVALID_ARGUMENT (400): Request contains an invalid argument.",
+        });
+
+        // Newer HTTP JSON body for quota exhaustion ("reason": "QUOTA_EXHAUSTED").
+        const jsonQuota = errorPayload(
+          'Error 429, Message: Quota exhausted., Status: RESOURCE_EXHAUSTED, Body: {"error":{"details":[{"reason":"QUOTA_EXHAUSTED","metadata":{"quotaResetTimeStamp":"2026-11-09T02:00:00Z"}}]}}',
+        );
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [ERROR_MESSAGE, jsonQuota],
+          ]),
+        ).toMatchObject({
+          outcome: "failed",
+          cause: "usageLimit",
+          resetsAt: Date.parse("2026-11-09T02:00:00Z"),
+        });
+
+        // Corrupted Claude thinking signature marks the session broken so Matter resets fresh.
+        const badSig = errorPayload(
+          "Error 400, Message: messages.4.content.0: Invalid `signature` in `thinking` block, Status: INVALID_ARGUMENT",
+        );
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [ERROR_MESSAGE, badSig],
+          ]),
+        ).toMatchObject({
+          outcome: "failed",
+          sessionBroken: true,
+        });
+
+        // Google account VALIDATION_REQUIRED surfaces the HTTPS verification URL.
+        const validation = errorPayload(
+          '{"error":{"code":403,"status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","domain":"cloudcode-pa.googleapis.com","reason":"VALIDATION_REQUIRED","metadata":{"validation_url":"https://accounts.google.com/verify"}}]}}',
+        );
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [ERROR_MESSAGE, validation],
+          ]),
+        ).toMatchObject({
+          outcome: "failed",
+          said: "Verify your Google account (https://accounts.google.com/verify), then send again",
+        });
+
+        // 503 UNAVAILABLE maps to overloaded; 404 before vs. after a model reply sets denied appropriately.
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [
+              ERROR_MESSAGE,
+              errorPayload("Error 503, Message: Service unavailable., Status: UNAVAILABLE"),
+            ],
+          ]),
+        ).toMatchObject({ outcome: "failed", cause: "overloaded" });
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [
+              ERROR_MESSAGE,
+              errorPayload("Error 404, Message: Model not found., Status: NOT_FOUND"),
+            ],
+          ]),
+        ).toMatchObject({ outcome: "failed", model: true, denied: true });
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [PLANNER_RESPONSE, reply],
+            [ERROR_MESSAGE, errorPayload("Error 404, Message: Edge error., Status: NOT_FOUND")],
+          ]),
+        ).toEqual({
+          outcome: "failed",
+          model: true,
+          report: "NOT_FOUND (404): Edge error.",
+        });
 
         // Typed stopReason: "refusal" fails as usageLimit even with no new DB step.
         const refused = yield* turn([], "refusal");
         expect(refused).toMatchObject({ outcome: "failed", cause: "usageLimit" });
         expect(refused?.resetsAt).toBeUndefined();
+
+        // Explicit signature or verification evidence wins even if stopReason is "refusal".
+        expect(
+          yield* turn(
+            [
+              [USER_INPUT, input],
+              [ERROR_MESSAGE, badSig],
+            ],
+            "refusal",
+          ),
+        ).toMatchObject({ outcome: "failed", sessionBroken: true });
+        expect(
+          yield* turn(
+            [
+              [USER_INPUT, input],
+              [ERROR_MESSAGE, validation],
+            ],
+            "refusal",
+          ),
+        ).toMatchObject({
+          outcome: "failed",
+          said: "Verify your Google account (https://accounts.google.com/verify), then send again",
+        });
+
+        // Body-only JSON 429 RESOURCE_EXHAUSTED and HTTP 503 Service Unavailable classify cleanly.
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [
+              ERROR_MESSAGE,
+              errorPayload(
+                '{"error":{"code":429,"message":"Too many requests","status":"RESOURCE_EXHAUSTED"}}',
+              ),
+            ],
+          ]),
+        ).toMatchObject({ outcome: "failed", cause: "usageLimit" });
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [
+              ERROR_MESSAGE,
+              errorPayload(
+                "Error 503, Message: The service is currently unavailable., Status: 503 Service Unavailable",
+              ),
+            ],
+          ]),
+        ).toMatchObject({ outcome: "failed", cause: "overloaded" });
+        // 401 maps to signedOut; non-verification 403 maps to model denied.
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [
+              ERROR_MESSAGE,
+              errorPayload("Error 401, Message: Token expired., Status: UNAUTHENTICATED"),
+            ],
+          ]),
+        ).toMatchObject({ outcome: "failed", cause: "signedOut" });
+        expect(
+          yield* turn([
+            [USER_INPUT, input],
+            [
+              ERROR_MESSAGE,
+              errorPayload("Error 403, Message: Forbidden., Status: PERMISSION_DENIED"),
+            ],
+          ]),
+        ).toMatchObject({ outcome: "failed", model: true, denied: true });
       }).pipe(Effect.scoped),
   );
 

@@ -1,9 +1,11 @@
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
@@ -42,7 +44,7 @@ import {
   signedOut,
 } from "./antigravity-launch.ts";
 import type { LimitsWhen } from "./antigravity-limits.ts";
-import { type OutcomeCheck, watchPromptOutcome } from "./antigravity-outcome.ts";
+import { classifyErrorText, type OutcomeCheck, watchPromptOutcome } from "./antigravity-outcome.ts";
 import { approvalOptions, formOf, thinkingOption } from "./antigravity-protocol.ts";
 import { copySkills } from "./antigravity-skills.ts";
 import { endsOf, launchOf } from "./antigravity-subagents.ts";
@@ -52,6 +54,7 @@ import {
   begin,
   childOf,
   childrenEnded,
+  clearOutliving,
   ended,
   NO_TURN,
   presented,
@@ -109,6 +112,9 @@ export type { AgyDriverDeps };
 
 /** How long `agy` may take to start and open its session. */
 const START_LIMIT = Duration.seconds(30);
+/** Safety hold for non-daemon background commands that outlive `session/prompt`,
+ * in case `agy` drops their terminal update or wake. */
+const POST_SETTLE_COMMAND_HOLD = Duration.minutes(30);
 /** The most events waiting for the session's reader: past them `agy`'s updates wait. */
 const EVENTS_WAITING = 256;
 /** What `agy` answers a session it doesn't have, to `session/resume`. */
@@ -259,43 +265,51 @@ const session = Effect.fn("Antigravity.session")(function* (
   yield* madeFolders(start.folder);
   const handlers = yield* Ref.make(IGNORING);
   const mcpServers = serversOf(start.endpoint);
-  const { peer, images, files, opened, sessionId, launched } = yield* Effect.gen(function* () {
-    const connection = yield* launchAgy(deps, { folder: start.folder, quiet: false }, handlers);
-    const skills =
-      connection.folders && start.skills?.length
-        ? [yield* copySkills(connection.temp, start.skills)]
-        : [];
-    const params = {
-      cwd: start.folder,
-      mcpServers,
-      ...(skills.length ? { additionalDirectories: skills } : {}),
-    };
-    const opened = start.resume
-      ? yield* connection.peer
-          .request("session/resume", { sessionId: start.resume, ...params }, sessionOpened)
-          .pipe(
-            Effect.catchTag("ENGINE_REFUSED", (refused) =>
-              Effect.fail(
-                refused.message.includes(NO_SESSION)
-                  ? new EngineSessionGone({
-                      message: "Antigravity no longer has this conversation",
-                    })
-                  : refused,
+  const { peer, images, files, opened, sessionId, launched, carriedInstructions } =
+    yield* Effect.gen(function* () {
+      const connection = yield* launchAgy(deps, { folder: start.folder, quiet: false }, handlers);
+      const skills =
+        connection.folders && start.skills?.length
+          ? [yield* copySkills(connection.temp, start.skills)]
+          : [];
+      const carriedInstructions =
+        connection.systemPromptAppend && start.instructions ? start.instructions : undefined;
+      const params = {
+        cwd: start.folder,
+        mcpServers,
+        ...(skills.length ? { additionalDirectories: skills } : {}),
+        ...(carriedInstructions
+          ? { _meta: { antigravity: { systemPrompt: { append: carriedInstructions } } } }
+          : {}),
+      };
+      const opened = start.resume
+        ? yield* connection.peer
+            .request("session/resume", { sessionId: start.resume, ...params }, sessionOpened)
+            .pipe(
+              Effect.catchTag("ENGINE_REFUSED", (refused) =>
+                Effect.fail(
+                  refused.message.includes(NO_SESSION)
+                    ? new EngineSessionGone({
+                        message: "Antigravity no longer has this conversation",
+                      })
+                    : refused,
+                ),
               ),
-            ),
-          )
-      : yield* connection.peer.request("session/new", params, sessionOpened);
-    const sessionId = start.resume ?? opened.sessionId;
-    if (!sessionId)
-      return yield* new EngineStartFailed({ message: "Antigravity didn't name its conversation" });
-    return { ...connection, opened, sessionId };
-  }).pipe(
-    Effect.timeoutOrElse({
-      duration: START_LIMIT,
-      orElse: () =>
-        Effect.fail(new EngineStartFailed({ message: "Antigravity didn't answer in time" })),
-    }),
-  );
+            )
+        : yield* connection.peer.request("session/new", params, sessionOpened);
+      const sessionId = start.resume ?? opened.sessionId;
+      if (!sessionId)
+        return yield* new EngineStartFailed({
+          message: "Antigravity didn't name its conversation",
+        });
+      return { ...connection, opened, sessionId, carriedInstructions };
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: START_LIMIT,
+        orElse: () =>
+          Effect.fail(new EngineStartFailed({ message: "Antigravity didn't answer in time" })),
+      }),
+    );
   const scope = yield* Effect.scope;
   const offer = yield* Ref.make<AgyOffer>({
     options: opened.configOptions ?? [],
@@ -395,6 +409,29 @@ const session = Effect.fn("Antigravity.session")(function* (
   /** Done to withdraw every request waiting now: Stop, or its turn's end. */
   const withdraw = yield* Ref.make(yield* Deferred.make<void>());
   const compacting = yield* Ref.make(false);
+  /** Safety timer clearing held background commands if `agy` drops their end. */
+  const commandHold = yield* Ref.make<Fiber.Fiber<void> | null>(null);
+  const cancelHold = Effect.gen(function* () {
+    const fiber = yield* Ref.getAndSet(commandHold, null);
+    if (fiber) yield* Fiber.interrupt(fiber);
+  });
+  const syncHold = Effect.gen(function* () {
+    yield* cancelHold;
+    const now = yield* Ref.get(turns);
+    if (now.turn || ![...now.outliving.values()].some((entry) => entry.kind === "command")) return;
+    const fiber = yield* Effect.sleep(POST_SETTLE_COMMAND_HOLD).pipe(
+      Effect.andThen(
+        Effect.gen(function* () {
+          yield* Ref.set(commandHold, null);
+          const latest = yield* Ref.get(turns);
+          if (latest.turn) return;
+          yield* settle(clearOutliving(latest, "commands"));
+        }),
+      ),
+      Effect.forkIn(scope),
+    );
+    yield* Ref.set(commandHold, fiber);
+  });
 
   const withdrawAll = Effect.gen(function* () {
     yield* Deferred.succeed(
@@ -457,6 +494,7 @@ const session = Effect.fn("Antigravity.session")(function* (
     yield* Ref.set(prompts, []);
     yield* Ref.set(outcome, null);
     yield* rest;
+    yield* syncHold;
     yield* readLimits("turn");
   });
 
@@ -553,8 +591,16 @@ const session = Effect.fn("Antigravity.session")(function* (
       yield* known(childOf(change.toolCallId), `call:${change.toolCallId}`);
     if (change.sessionUpdate === "usage_update") yield* readEnds;
     const now = yield* Ref.get(turns);
-    // What a compaction says is not a turn of `agy`'s own.
-    if (!now.turn && change.sessionUpdate !== "usage_update" && (yield* Ref.get(compacting)))
+    const outlivingUpdate =
+      change.sessionUpdate === "tool_call_update" && now.outliving.has(change.toolCallId);
+    // What a compaction says is not a turn of `agy`'s own, but late updates
+    // for already-outliving background commands/schedules still land.
+    if (
+      !now.turn &&
+      change.sessionUpdate !== "usage_update" &&
+      !outlivingUpdate &&
+      (yield* Ref.get(compacting))
+    )
       return;
     // A thought frame with no turn open never starts a synthetic turn.
     if (
@@ -567,7 +613,10 @@ const session = Effect.fn("Antigravity.session")(function* (
         "Antigravity sent an agent_thought_chunk with no turn open, dropped",
       );
     const next = step(now, change, start.folder);
-    if (!now.turn && next.turns.turn) yield* busy;
+    if (!now.turn && next.turns.turn) {
+      yield* cancelHold;
+      yield* busy;
+    }
     // Held at once, before anything waits, so a prompt finds the turn begun.
     yield* Ref.set(turns, next.turns);
     // A call running now may have started a process, as a turn of `agy`'s own
@@ -577,7 +626,13 @@ const session = Effect.fn("Antigravity.session")(function* (
       change.status === "in_progress";
     if (running || (now.turn && !next.turns.turn)) yield* launched.track;
     yield* emit(next.events);
-    if (now.turn && !next.turns.turn) yield* Effect.andThen(rest, readLimits("turn"));
+    if (now.turn && !next.turns.turn) {
+      yield* rest;
+      yield* syncHold;
+      yield* readLimits("turn");
+    } else if (!now.turn && !next.turns.turn && outlivingUpdate) {
+      yield* syncHold;
+    }
   });
 
   yield* Ref.set(handlers, {
@@ -612,10 +667,32 @@ const session = Effect.fn("Antigravity.session")(function* (
       return;
     }
     if (prompt.steer) yield* Deferred.succeed(prompt.steer, { kind: "joined" } as const);
-    if ("failed" in result) return yield* endTurn(result.failed);
-    const now = yield* Ref.get(turns);
     const check = yield* Ref.getAndSet(outcome, null);
+    if ("failed" in result) {
+      let end = result.failed;
+      if (!end.cause) {
+        const fromDb = check ? yield* check("error") : undefined;
+        const fromText = end.report
+          ? classifyErrorText(end.report, yield* Clock.currentTimeMillis)?.end
+          : undefined;
+        const specific = (candidate: Extract<TurnEnd, { outcome: "failed" }> | undefined) =>
+          Boolean(
+            candidate &&
+              (candidate.cause || candidate.sessionBroken || candidate.said || candidate.model),
+          );
+        const classified = specific(fromDb)
+          ? fromDb
+          : specific(fromText)
+            ? fromText
+            : (fromDb ?? fromText);
+        if (classified) end = classified;
+        if (end.cause === "signedOut") yield* emit([{ kind: "identity", signedIn: false }]);
+      }
+      return yield* endTurn(end);
+    }
+    const now = yield* Ref.get(turns);
     const quotaFailure = check ? yield* check(result.answer.stopReason) : undefined;
+    if (quotaFailure?.cause === "signedOut") yield* emit([{ kind: "identity", signedIn: false }]);
     yield* endTurn(turnEnd(result.answer, now.refused, now.declined, quotaFailure));
   });
   const send = Effect.fn("Antigravity.send")(function* (
@@ -657,6 +734,7 @@ const session = Effect.fn("Antigravity.session")(function* (
 
   // `agy` ending on its own: the turn it cut short fails, then the events.
   const stopped = Effect.fn("Antigravity.stopped")(function* (failure: EngineEnded) {
+    yield* cancelHold;
     yield* withdrawAll;
     yield* Ref.set(outcome, null);
     const report = failure.detail?.report;
@@ -687,9 +765,11 @@ const session = Effect.fn("Antigravity.session")(function* (
   const live: DriverSession = {
     id: sessionId,
     fresh: start.resume === undefined,
+    ...(carriedInstructions ? { carriesInstructions: carriedInstructions } : {}),
     events: Stream.fromQueue(events),
     catalogue,
     prompt: Effect.fn("Antigravity.prompt")(function* ({ input, turn }) {
+      yield* cancelHold;
       const stop = yield* Deferred.make<void>();
       yield* Ref.set(unsent, stop);
       // A turn of `agy`'s own that began as the last one ended is waited for too.
@@ -719,6 +799,7 @@ const session = Effect.fn("Antigravity.session")(function* (
       if (held) yield* Deferred.succeed(held, undefined);
       const now = yield* Ref.get(turns);
       if (!now.turn) return;
+      yield* cancelHold;
       yield* withdrawAll;
       yield* peer.notify("session/cancel", { sessionId });
       // A turn of `agy`'s own has no prompt whose answer would end it.

@@ -94,15 +94,31 @@ export function turnPort(port: Port, live: Live): TurnPort {
         yield* mayGo(send);
         return yield* link.scoped(session.prompt({ input, turn, speaker }));
       }
+      const profile = port.deps.instructions?.();
+      const clearedNotice =
+        session.carriesInstructions !== undefined && !profile
+          ? "Your earlier conversation instructions were cleared and no longer apply."
+          : undefined;
       const instructions =
-        [port.deps.instructions?.(), copy].filter(Boolean).join("\n\n") || undefined;
+        [profile ?? clearedNotice, copy].filter(Boolean).join("\n\n") || undefined;
       const known = [port.deps.announced, instructions].filter(Boolean).join("\n\n");
       const digest = known ? createHash("sha256").update(known).digest("hex") : undefined;
       const changed = digest !== undefined && digest !== (yield* Ref.get(port.told));
+      // If this connection's native system prompt still holds `profile` unchanged,
+      // don't repeat it in the prompt; once any later prompt overrides or clears
+      // it, `live.nativeInstructions` is cleared so restoring `profile` sends it.
+      const nativeMatches =
+        profile !== undefined &&
+        live.nativeInstructions !== undefined &&
+        live.nativeInstructions === profile;
+      const profileToTell = nativeMatches ? undefined : (profile ?? clearedNotice);
+      const unheardInstructions = [profileToTell, copy].filter(Boolean).join("\n\n") || undefined;
+      const unheardKnown =
+        [port.deps.announced, unheardInstructions].filter(Boolean).join("\n\n") || undefined;
       const telling = changed
         ? (yield* Ref.get(port.heardAnnounced))
-          ? instructions
-          : known
+          ? unheardInstructions
+          : unheardKnown
         : undefined;
       const missed = yield* Ref.getAndSet(port.unread, undefined);
       const heard = yield* Ref.get(port.heardTools);
@@ -134,6 +150,7 @@ export function turnPort(port: Port, live: Live): TurnPort {
       // A turn that started has what went before it, however it ends
       // (a quark that stops cuts its agents' turns short).
       if (changed) {
+        if (!nativeMatches) live.nativeInstructions = undefined;
         yield* Ref.set(port.told, digest);
         yield* port.lane(port.updateSession((file) => ({ ...file, told: digest }))).pipe(
           Effect.catchCause((cause) =>

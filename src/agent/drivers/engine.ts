@@ -163,6 +163,10 @@ export type TurnEnd =
        * it where it is one of Matter's endpoint's (`ours`), by the engine's
        * otherwise. */
       tool?: { readonly name: string; readonly ours: boolean };
+      /** The engine's saved session can no longer be sent to the model (e.g.
+       * corrupted thinking signature): Matter resets to a fresh session with
+       * catch-up context for the next turn. */
+      sessionBroken?: true;
     };
 
 /** What the engine did with a message sent while a turn ran. The driver says
@@ -417,6 +421,9 @@ export interface SessionStart {
    * names them `matter-<quark>:<skill>` (`QUARK_PACKAGE.claudePlugin`). None
    * for a side question. */
   readonly skills?: readonly string[];
+  /** Conversation instructions to attach natively when the engine supports
+   * appending to its system prompt on session open (e.g. Antigravity). */
+  readonly instructions?: string;
 }
 
 /** A new session holding another's turns up to and including its checkpoint
@@ -787,6 +794,9 @@ export interface DriverSession {
   /** Started with none of an earlier session's turns: not a resume, and not
    * a fork, which holds its source's up to the checkpoint. */
   readonly fresh: boolean;
+  /** Exact instructions attached natively to this session's system prompt on
+   * open, so the first turn need not repeat them unless they change. */
+  readonly carriesInstructions?: string;
   /** Everything the session reports, in order, from its first moment: what
    * `open` produced on its way is first. One consumer; a slow one holds the
    * engine's reader back, and nothing is dropped. The ordering and

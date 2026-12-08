@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
@@ -60,6 +61,10 @@ export interface Live {
   /** How many times Matter's tools had moved (`SessionDeps.toolsMoved`) as
    * its engine last listed them: as it opened, or as it last relisted. */
   toolsListed: number;
+  /** Exact profile instructions currently active via this connection's native
+   * system prompt (`session.carriesInstructions`); cleared once a later prompt
+   * overrides or clears them so restoring the original text sends an update. */
+  nativeInstructions?: string;
 }
 
 import type { AdvertisedOptions } from "../../home/engine-options.ts";
@@ -363,6 +368,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       resumable: !session.fresh && saved.origin.kind !== "fork",
       id: session.id,
       toolsListed,
+      ...(session.carriesInstructions ? { nativeInstructions: session.carriesInstructions } : {}),
     };
     const summarize = saved.origin.kind === "fork" && saved.origin.compactFirst === true;
     const attached = yield* port.moveConnection((now) =>
@@ -376,7 +382,13 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     const fresh = session.fresh;
     // A new session has none of the conversation; a resume reads what it missed.
     yield* Ref.set(port.unread, port.missedSince(fresh ? null : saved.seen));
-    if (fresh) yield* Ref.set(port.told, undefined);
+    const carried =
+      fresh && session.carriesInstructions
+        ? createHash("sha256")
+            .update([port.deps.announced, session.carriesInstructions].filter(Boolean).join("\n\n"))
+            .digest("hex")
+        : undefined;
+    if (fresh) yield* Ref.set(port.told, carried);
     yield* Ref.set(port.heardAnnounced, fresh);
     for (const event of link.early.splice(0)) yield* port.update(live, event);
     // A refused resume or fork is visible, rather than silently losing its work.
@@ -390,6 +402,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     if (fresh)
       yield* port.updateSession(({ seen: _seen, told: _told, ...file }) => ({
         ...file,
+        ...(carried ? { told: carried } : {}),
         origin: { kind: "fresh" },
       }));
     yield* port.catalogued(live);
@@ -418,6 +431,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       return yield* new ReadOnlyFolderUnsupported({ engine: engineSpec(port.deps.engine).title });
     // Main's skills answer is covered by the same setup deadline.
     const skills = yield* port.skills.pipe(Effect.mapError(port.didntStart));
+    const instructions = port.deps.instructions?.();
     const input = {
       folder: port.deps.cwd,
       ...(untrustedFolder ? { untrustedFolder } : {}),
@@ -425,6 +439,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       ...(port.deps.declinePlans ? { declinePlans: port.deps.declinePlans } : {}),
       choices: saved.choices,
       ...(skills.length ? { skills } : {}),
+      ...(instructions ? { instructions } : {}),
     };
     const at = port.deps.driver.modes.includes(mode)
       ? mode
@@ -691,6 +706,11 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     requested?: Use,
   ): Effect.fn.Return<void, SessionError> {
     if (yield* closed) return;
+    if (fresh)
+      yield* port.updateSession(({ seen: _seen, told: _told, ...file }) => ({
+        ...file,
+        origin: { kind: "fresh" },
+      }));
     const start = yield* Ref.updateAndGet(latest, (last) => last + 1);
     const now = yield* read;
     if (now.kind === "opening" || now.kind === "live") yield* Fiber.interrupt(now.fiber);
@@ -708,11 +728,6 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       );
     }
     if ((yield* closed) || !port.deps.installed() || (yield* Ref.get(latest)) !== start) return;
-    if (fresh)
-      yield* port.updateSession(({ seen: _seen, told: _told, ...file }) => ({
-        ...file,
-        origin: { kind: "fresh" },
-      }));
     yield* begin(start, requested);
   });
   /** The person's Reconnect, as their Try again on a start that failed: the
