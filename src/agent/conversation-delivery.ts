@@ -1,6 +1,5 @@
 import * as Effect from "effect/Effect";
 import type { TakenBack } from "../sdk/agent-controls.ts";
-import { CONTINUE_TEXT, continueId } from "../sdk/cut-off.ts";
 import type { ConversationError } from "./conversation-failures.ts";
 import type { EngineSession } from "./engine-session.ts";
 import type {
@@ -94,12 +93,9 @@ export const deliver = Effect.fn("Conversation.deliver")(function* (
           yield* session.compact();
           return;
         case "continue-cut-off":
-          // The person's Continue on a turn Matter's end cut off: once per
-          // turn, under its ID, and only while it is still the last.
-          yield* session.fromMatter(
-            { kind: "matter", id: continueId(act.turn), text: CONTINUE_TEXT },
-            act.turn,
-          );
+          // The person's Continue on a cut-off turn: once per turn, under its
+          // ID, releasing any held queued messages or sending the carry-on note.
+          yield* session.continueTurn(act.turn);
           return;
         case "stop-subagent":
           yield* session.stopSubagent(act.call);
@@ -133,7 +129,7 @@ type ConversationSession = Pick<
   | "plan"
   | "implement"
   | "compact"
-  | "fromMatter"
+  | "continueTurn"
   | "stopSubagent"
   | "stopCommand"
   | "takeBack"

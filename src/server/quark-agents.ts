@@ -6,6 +6,7 @@ import type { QuarkAgentSnapshot } from "../agent/quark-sessions.ts";
 import type { StampedAgentsRequest } from "../quark-host/agents-broker.ts";
 import { EndpointAccess } from "../quark-host/endpoint-access.ts";
 import type { QuarkIdentity } from "../quark-host/identity.ts";
+import type { AgentsReleaseReason } from "../quark-host/ports.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { Agent } from "./agent.ts";
 import { ForksInProgress } from "./forks-in-progress.ts";
@@ -37,10 +38,38 @@ export class ForkNotMade extends matterFailure<ForkNotMade>()("AGENT_NOT_FOUND",
  */
 export const releaseQuarkAgents = Effect.fn("Agent.releaseQuarkAgents")(function* (
   installation: string,
+  reason?: AgentsReleaseReason,
 ) {
-  const closed = yield* Effect.exit(Agent.use((agent) => agent.closeQuarkAgents(installation)));
+  const closed = yield* Effect.exit(
+    Agent.use((agent) => agent.closeQuarkAgents(installation, reason)),
+  );
   yield* EndpointAccess.use((access) => access.revoke(installation));
   return yield* closed;
+});
+
+/** Reopens recorded agents of `identity` that have cut-off work ready to carry
+ * on under the person's preference, issuing each its endpoint token. */
+export const resumeQuarkAgents = Effect.fn("Agent.resumeQuarkAgents")(function* (
+  identity: QuarkIdentity,
+  title: string,
+) {
+  const agent = yield* Agent;
+  const access = yield* EndpointAccess;
+  const keys = yield* agent
+    .cutOffQuarkAgents(identity.installation)
+    .pipe(Effect.catch(() => Effect.succeed([] as readonly string[])));
+  yield* Effect.forEach(
+    keys,
+    (key) =>
+      Effect.gen(function* () {
+        const token = yield* access.issue({ installation: identity.installation, key });
+        yield* agent.quarkAgent(
+          { installation: identity.installation, key, quark: { id: identity.id, title } },
+          { op: "get", token },
+        );
+      }).pipe(Effect.catch(() => Effect.void)),
+    { concurrency: 4, discard: true },
+  );
 });
 
 /**

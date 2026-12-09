@@ -237,6 +237,8 @@ export interface SessionView {
   retrying?: "unreachable" | "problem" | undefined;
   /** Its message waits for the copy it works in to be ready (`SessionDeps.copy`). Never stored. */
   preparing?: true | undefined;
+  /** A turn's ID whose cut-off holds queued messages until the person presses Continue. */
+  cutOffHeld?: string;
   /** The engine runs work in the background, or Matter runs a task this
    * agent started, outside any turn, that it will answer: the conversation
    * isn't settled, and an idle quark agent doesn't rest, until it ends. */

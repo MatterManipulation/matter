@@ -11,6 +11,7 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { type AgentChoice, DEFAULT_CHOICE } from "../../sdk/agent-state.ts";
 import { isCodedFailure } from "../../sdk/coded-error.ts";
+import type { CutOffKind } from "../../sdk/cut-off.ts";
 import type { UnreadCatchUp } from "../catch-up.ts";
 import { ReadOnlyFolderUnsupported } from "../conversation-failures.ts";
 import {
@@ -811,7 +812,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
    * for the next owner, who may already be waiting. */
   const closing = Effect.fn("SessionConnection.closing")(function* (
     reason: string,
-    cutOff: boolean,
+    cutOff: CutOffKind | undefined,
     after: Effect.Effect<void>,
   ) {
     const started = yield* read;
@@ -835,7 +836,10 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
    * ends, a connect on its way ends what it opens, and nothing connects again.
    * `cutOff`: Matter is ending, so a turn it interrupts carries on once it
    * starts again. */
-  const close = Effect.fn("SessionConnection.close")(function* (reason: string, cutOff = false) {
+  const close = Effect.fn("SessionConnection.close")(function* (
+    reason: string,
+    cutOff?: CutOffKind,
+  ) {
     if (yield* closed) return;
     yield* closing(reason, cutOff, Effect.void);
   });
@@ -846,7 +850,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     if (yield* closed) return;
     yield* closing(
       "Another engine was chosen",
-      false,
+      undefined,
       Effect.gen(function* () {
         // Unwritten user messages return to the window which still holds them.
         for (const entry of (yield* port.pending).values())
@@ -898,5 +902,5 @@ export type Ending =
   /** Matter ended it until the person acts (`view`): a turn running stops;
    * `note` says why in the conversation. */
   | { readonly how: "held"; readonly reason: string; readonly view: Rest; readonly note?: string }
-  /** The session closes: a turn is cut off (`cutOff`: Matter is ending) and what streamed is written. */
-  | { readonly how: "closed"; readonly reason: string; readonly cutOff: boolean };
+  /** The session closes: a turn is cut off (`cutOff`: Matter or its quark stopped) and what streamed is written. */
+  | { readonly how: "closed"; readonly reason: string; readonly cutOff?: CutOffKind };

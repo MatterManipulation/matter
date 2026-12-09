@@ -503,3 +503,55 @@ it.effect("a start refused where the engine names no call draws no row", () =>
     expect(h.parent.of("tool")).toEqual([]);
   }),
 );
+
+it.effect(
+  "resuming a parent returns the names of resuming helpers once, and continueHeld resumes helpers held under ask",
+  () =>
+    Effect.gen(function* () {
+      let mode: "always" | "ask" = "ask";
+      const h = yield* helperHarness({
+        access: "own",
+        childDeps: { continues: () => Effect.succeed(mode) },
+      });
+      const started = yield* call(h, "sa1", {
+        engine: "codex",
+        description: "Review",
+        prompt: "Review it.",
+      });
+      const id = started.id;
+      const before = h.child(id);
+      const cc = yield* before.opened;
+      yield* Queue.take(cc.prompts);
+      yield* h.closeChild(id, true);
+      // Under "ask", automatic resume holds the helper and returns no resuming names.
+      const entries = yield* h.parent.session.transcript();
+      const firstResume = yield* h.helpers.resume({ kind: "matter" }, entries);
+      expect(firstResume).toEqual([]);
+      const heldChild = yield* h.whenOpen(id);
+      expect(yield* Queue.size(heldChild.engine.opened)).toBe(0);
+      // Calling continueHeld (as when the person clicks Continue on the parent) resumes the helper.
+      const continued = yield* h.helpers.continueHeld({ kind: "matter" }, entries);
+      expect(continued).toEqual(["Review"]);
+      const again = yield* heldChild.opened;
+      const carry = yield* Queue.take(again.prompts);
+      expect(textOf(carry)).toContain(CONTINUE_TEXT);
+      // Automatic resume under "always" is idempotent per starter life: a second call
+      // returns the same resuming names without re-resuming the helper.
+      mode = "always";
+      const h2 = yield* helperHarness({
+        access: "own",
+        childDeps: { continues: () => Effect.succeed(mode) },
+      });
+      const started2 = yield* call(h2, "sa2", {
+        engine: "codex",
+        description: "Audit",
+        prompt: "Audit it.",
+      });
+      const cc2 = yield* h2.child(started2.id).opened;
+      yield* Queue.take(cc2.prompts);
+      yield* h2.closeChild(started2.id, true);
+      const entries2 = yield* h2.parent.session.transcript();
+      expect(yield* h2.helpers.resume({ kind: "matter" }, entries2)).toEqual(["Audit"]);
+      expect(yield* h2.helpers.resume({ kind: "matter" }, entries2)).toEqual(["Audit"]);
+    }),
+);

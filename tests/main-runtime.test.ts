@@ -262,10 +262,22 @@ test("as Matter quits, a quark's agents are closed as cut off by the quit, befor
     const told = (await readFile(sent, "utf8"))
       .split("\n")
       .filter(Boolean)
-      .map((line) => JSON.parse(line) as { type: string; installation?: string; quit?: boolean });
+      .map(
+        (line) =>
+          JSON.parse(line) as {
+            type: string;
+            installation?: string;
+            cutOff?: string;
+            stopReason?: string;
+          },
+      );
     const closes = told.filter((message) => message.type === "quark-agents-close");
     expect(closes).toEqual([
-      expect.objectContaining({ installation: installed[0]?.installation, quit: true }),
+      expect.objectContaining({
+        installation: installed[0]?.installation,
+        cutOff: "clean",
+        stopReason: "quit",
+      }),
     ]);
     expect(told.indexOf(closes[0] as never)).toBeLessThan(
       told.findIndex((message) => message.type === "quit"),

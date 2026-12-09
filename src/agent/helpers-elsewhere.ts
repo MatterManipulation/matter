@@ -23,7 +23,7 @@ import type { HomeFileUnreadable, Unsaved } from "../home/file.ts";
 import { HELPER_ACCESS, type HelperAccess } from "../home/helpers.ts";
 import type { FollowedRecord } from "../home/helpers-elsewhere.ts";
 import type { MessageDraft } from "../home/transcript.ts";
-import type { HelperElsewhere, Unheard } from "../sdk/agent-entries.ts";
+import type { CutOffKind, HelperElsewhere, Unheard } from "../sdk/agent-entries.ts";
 import { AGENT_STANDING_WORDS } from "../sdk/agent-state.ts";
 import { type CodedFailure, matterFailure, matterFailureOf } from "../sdk/coded-error.ts";
 import {
@@ -1089,7 +1089,7 @@ export const makeHelpersElsewhere = Effect.fn("HelpersElsewhere.make")(function*
    */
   const treeClosed = Effect.fn("HelpersElsewhere.treeClosed")(function* (
     tree: ParentConversation,
-    cutOff: boolean,
+    cutOff?: CutOffKind,
   ) {
     if (cutOff) return;
     const inTree = (record: FollowedRecord) => {

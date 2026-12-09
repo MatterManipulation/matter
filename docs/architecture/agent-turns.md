@@ -175,16 +175,27 @@ flowchart TB
 </details>
 
 <details>
-<summary><b>A turn cut off by a quit or a crash</b></summary>
+<summary><b>A turn cut off by a quit, update, restart, or crash</b></summary>
 
-A turn Matter's end cut off, by a quit or a crash (an open turn the transcript repairs as it opens), is written `interrupted` with `cutOff`, whoever's agent ran it. After a quit its line says "Matter quit while this was running"; after a crash it says "Matter stopped while this was running" (`turnLine`, `src/ui/conversation/turn-lines.ts`). At a quit, Matter's own agents are closed so by the agent process's quit (`close(reason, true)`); a quark's are closed as their quark stops, which comes first, so main marks the quit before any quark stops (`Agent.quitting`, the first finalizer of `startLayer`, `src/server/server-graph.ts`) and its agents' close says so (`quark-agents-close` with `quit`). A quark stopped for any other reason (restarted for a new build, crashed, turned off) cuts nothing off: its agents' turns end `interrupted`, "<Quark> stopped". An engine moving cuts nothing off either.
+A turn cut off by Matter quitting, updating, or crashing, or by its quark restarting, updating, or crashing, is written `interrupted` with `cutOff: true` and `cutOffKind: "clean" | "crash"`, whoever's agent ran it:
 
-When a conversation is first put on an engine after Matter starts (`Conversation.move`'s first move; a quark's agent's when its quark opens it again), and its last turn is such a turn with nothing waiting after it, it carries on (`src/sdk/cut-off.ts`), while **Continue cut-off work** is on in Settings (`resume` in `agent-preferences.json`):
+- Matter quit (`Agent.quitting`, the first finalizer of `startLayer`, `src/server/server-graph.ts`): `"Matter quit"`, `cutOffKind: "clean"`.
+- Matter update (`Agent.updating`, set before `desk.install`/`desk.restart` in `settings-handlers.ts` and `remote-update.ts`): `"Matter updated"`, `cutOffKind: "clean"`.
+- Matter crash (an open turn the transcript repairs as it opens): no `reason` (`turnLine` renders `"Matter stopped unexpectedly while this was running"`), `cutOffKind: "crash"`.
+- Quark restart or update (`AgentsReleaseReason` with `follows: "again" | "quarks"` in `slot-lifecycle.ts`): `"<Quark> restarted"`, `cutOffKind: "clean"`.
+- Quark crash (`AgentsReleaseReason` with `kind: "crash"`): `"<Quark> crashed"`, `cutOffKind: "crash"`.
+- A quark disabled, removed, or broken, or switching engines, cuts nothing off (`cutOff` omitted).
 
-- Matter's own message, under `continue:<the turn's ID>` so it is said once, asks the agent to carry on, and goes as every message does. It is the agent's to read: the conversation draws no row for it, including while it waits for an engine. The cut-off turn's line says "… while this was running. Carrying on; press Stop to end it." only while it is being sent or its turn is running, then the first half alone (`flow.ts`). A turn that isn't carried on keeps its line as it was.
-- The engine takes its session up again with what it kept of that turn (Claude Code resumes its session, Codex its thread). A session it can't take up is caught up on the conversation first, as after any engine change.
-- What the journal recorded of the turn stays. A command that was running stopped with Matter's processes, and the message says so.
-- A carry-on turn cut off again, or a turn cut off over 24 hours ago (`CUT_OFF_MAX_AGE`), waits instead: its row says why and offers **Continue**, which sends the same carry-on message once for that turn.
+**Continue interrupted work** in Settings → Agent (`resume` in `agent-preferences.json`, default `"always"`; legacy `true`/`false` values map to `"always"`/`"ask"`) controls what happens when Matter or the quark starts again (`src/sdk/cut-off.ts`):
+
+- **Always (`"always"`):** continues automatically after quits, updates, restarts, and crashes. Only back-to-back crashes trip the loop guard (`"again"`), so back-to-back updates or restarts never lock the agent out.
+- **Only after updates & restarts (`"clean"`):** continues automatically after clean quits, updates, and restarts, and holds crashes for the person with a **Continue** button.
+- **Ask before continuing (`"ask"`):** never resumes on its own; every cut-off turn shows its reason with a **Continue** button and a **Settings** link.
+- Anything cut off over 24 hours ago (`CUT_OFF_MAX_AGE`) always waits for the person (`"old"`).
+- **Auto-reopen for quarks:** when any quark becomes `ready`, main sends `quark-agents-cut-off` and the agent service scans unopened recorded agents of that installation (`QuarkSessions.cutOffKeys`, reading at most the last 32 KiB of each `transcript.jsonl`) and reopens any with a resumable cut-off turn or running helper so settled threads don't stall until clicked. Under `"ask"`, nothing is scanned or reopened.
+- **Queued follow-ups:** when messages were already queued behind a cut-off turn, `initCutOffHold` holds the queue synchronously on load so nothing drains before the preference is checked. Under `"ask"` (or when held), the queued message shows `"Waiting until you continue"` until **Continue** is pressed (or the person sends a new message). When it runs (automatically or on **Continue**), Matter marks `continue:<turn>` as `carried` and prepends a brief cut-off note (`CONTINUE_QUEUED_NOTE`) to the queued prompt so the agent sees the interruption in one turn without wasting an extra turn.
+- **Subagent ordering:** when a parent and its local helpers were both cut off, `helpers.resume` resumes the helpers first and passes their names into the parent's carry-on prompt so the parent waits for them instead of duplicating work. Pressing **Continue** on a held parent also resumes its held helpers (`helpers.continueHeld`).
+- **Chat UI:** a cut-off line carrying on shows `"… while this was running. Carrying on; press Stop to end it. · Settings"` while the carry-on turn runs, then `"… while this was running · Settings"`; a held cut-off turn shows `HeldCutOff` with its reason, **Continue**, and **Settings**.
 - Side questions carry nothing on.
 
 </details>

@@ -19,6 +19,7 @@ import {
   sameTree,
   targetKey,
 } from "../sdk/conversations.ts";
+import type { CutOffKind } from "../sdk/cut-off.ts";
 import { type Conversation, makeConversation } from "./conversation.ts";
 import type { ConversationDelivery } from "./conversation-delivery.ts";
 import type { ConversationError } from "./conversation-failures.ts";
@@ -325,7 +326,7 @@ export const makeOwnConversations = Effect.fn("OwnConversations.make")(function*
   const close = Effect.fn("OwnConversations.close")(function* (
     open: Held,
     reason: string,
-    cutOff = false,
+    cutOff?: CutOffKind,
   ) {
     yield* FiberHandle.clear(open.resting);
     yield* open.feed.close(reason);
@@ -363,7 +364,7 @@ export const makeOwnConversations = Effect.fn("OwnConversations.make")(function*
   const closeHelpersOf = Effect.fn("OwnConversations.closeHelpersOf")(function* (
     parent: HelperTree,
     reason: string,
-    cutOff = false,
+    cutOff?: CutOffKind,
   ) {
     const helpers = [...(yield* Ref.get(held)).keys()].flatMap((key) => {
       const address = addresses.get(key);
@@ -395,7 +396,10 @@ export const makeOwnConversations = Effect.fn("OwnConversations.make")(function*
       if (session) yield* act(session);
     }
   });
-  const closeAll = Effect.fn("OwnConversations.closeAll")(function* (reason: string) {
+  const closeAll = Effect.fn("OwnConversations.closeAll")(function* (
+    reason: string,
+    cutOff: CutOffKind = "clean",
+  ) {
     const all = yield* Ref.getAndSet(
       held,
       new Map<string, Deferred.Deferred<Held, ConversationError>>(),
@@ -405,9 +409,9 @@ export const makeOwnConversations = Effect.fn("OwnConversations.make")(function*
       [...all],
       ([key, pending]) =>
         Deferred.await(pending).pipe(
-          // A helper's turn is cut off by the quit, and carries on as it opens again.
+          // A helper's turn is cut off by the quit/update, and carries on as it opens again.
           Effect.flatMap((open: Held) =>
-            close(open, reason, addresses.get(key)?.kind === "helper"),
+            close(open, reason, addresses.get(key)?.kind === "helper" ? cutOff : undefined),
           ),
           Effect.catchCause((cause) => Effect.logWarning("Closing a side question failed", cause)),
         ),

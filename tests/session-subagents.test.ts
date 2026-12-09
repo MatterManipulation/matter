@@ -391,7 +391,7 @@ it.effect(
       yield* h.finish(c, p.turn);
       yield* c.end("it exited with code 1");
       yield* windingDown.entered;
-      const closing = yield* Effect.forkScoped(h.session.close("Matter quit", true));
+      const closing = yield* Effect.forkScoped(h.session.close("Matter quit", "clean"));
       yield* Effect.repeat(Effect.yieldNow, { times: 50 });
       yield* windingDown.release;
       yield* Fiber.join(closing);

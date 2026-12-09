@@ -2,7 +2,7 @@
   "id": "example-settings",
   "title": "Keyed service",
   "version": "0.1.0",
-  "kit": "2026.12.08.23",
+  "kit": "2026.12.09.12",
   "description": "Calls a service with a key Matter keeps; Matter draws its settings.",
   "window": {
     "width": 420,

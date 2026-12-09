@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { AgentControlResult } from "../../sdk/agent-controls.ts";
 import type { AgentEntry } from "../../sdk/agent-entries.ts";
+import type { CutOffHoldReason } from "../../sdk/cut-off.ts";
 import { type Problem, problemLine, problemOf } from "../../sdk/errors.ts";
 import type { ScheduleView } from "../../sdk/schedules.ts";
 import { ActionMenu, useActionMenu } from "../action-menu.tsx";
@@ -9,6 +10,7 @@ import { Icon, type IconName } from "../icons.tsx";
 import { resetTime, useClockStyle, useNow } from "../relative-time.ts";
 import { Tooltip } from "../Tooltip.tsx";
 import type { TurnEnd } from "./flow-types.ts";
+import { ConversationHostContext } from "./host.ts";
 import {
   LIMIT_HOLDS,
   LIMIT_NEXT,
@@ -16,6 +18,7 @@ import {
   LIMIT_NO_RESET,
   LIMIT_REACHED,
 } from "./limit-words.ts";
+import { turnLine } from "./turn-lines.ts";
 
 export type { TurnEnd } from "./flow-types.ts";
 
@@ -80,6 +83,8 @@ export interface TranscriptActions {
   continueAt?(turn: string): Promise<AgentControlResult>;
   /** Carry on a cut-off turn held for the person. */
   continueCutOff?(turn: string): Promise<AgentControlResult>;
+  /** A turn's ID whose cut-off holds queued messages until Continue is pressed. */
+  cutOffHeld?: string;
   /** Takes a schedule away, as Cancel on a scheduled continue does. */
   cancelSchedule?(id: string): Promise<AgentControlResult>;
   /** Puts an answer's words into the person's next message, in the
@@ -365,31 +370,45 @@ export function ForkedFrom({ entry }: { entry: Extract<AgentEntry, { kind: "fork
 /** Why a cut-off turn waits for the person, with its one carry-on action. */
 export function HeldCutOff({
   row,
-  turn,
+  end,
   reason,
 }: {
   row: string;
-  turn: string;
-  reason: "again" | "old";
+  end: TurnEnd;
+  reason: CutOffHoldReason;
 }) {
   const actions = useContext(TranscriptActionsContext);
+  const openSettings = useContext(ConversationHostContext)?.openResumeSettings;
   const { busy, problem, run } = useRun();
+  const label =
+    reason === "again"
+      ? "Stopped unexpectedly again after resuming."
+      : reason === "old"
+        ? "Interrupted over a day ago."
+        : `${turnLine(end) ?? "Interrupted while this was running"}.`;
   return (
     <div className="conversation-continue" data-row={row}>
-      <span>
-        {reason === "again" ? "Interrupted again after resuming." : "Interrupted over a day ago."}
-      </span>
-      {actions.continueCutOff && (
-        <button
-          type="button"
-          className="conversation-continue-at"
-          aria-disabled={busy || undefined}
-          onClick={() =>
-            void run(() => actions.continueCutOff?.(turn) ?? Promise.resolve({ ok: true }))
-          }
-        >
-          Continue
-        </button>
+      <span data-tone="warn">{label}</span>
+      {(actions.continueCutOff || openSettings) && (
+        <span className="conversation-continue-actions">
+          {actions.continueCutOff && (
+            <button
+              type="button"
+              className="conversation-continue-at"
+              aria-disabled={busy || undefined}
+              onClick={() =>
+                void run(() => actions.continueCutOff?.(end.id) ?? Promise.resolve({ ok: true }))
+              }
+            >
+              {busy ? "Continuing…" : "Continue"}
+            </button>
+          )}
+          {openSettings && (
+            <button type="button" className="conversation-line-link" onClick={openSettings}>
+              Settings
+            </button>
+          )}
+        </span>
       )}
       {problem && <span role="alert">{problemLine(problem)}</span>}
     </div>

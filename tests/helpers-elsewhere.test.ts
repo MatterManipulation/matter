@@ -473,10 +473,10 @@ it.effect(
       const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
       const { helper } = yield* startOnMac(h, mac);
       yield* settle;
-      yield* h.helpers.treeClosed({ kind: "matter" }, true);
+      yield* h.helpers.treeClosed({ kind: "matter" }, "clean");
       yield* settle;
       expect(h.index.current.map((each) => each.stop)).toEqual([undefined]);
-      yield* h.helpers.treeClosed({ kind: "matter" }, false);
+      yield* h.helpers.treeClosed({ kind: "matter" }, undefined);
       yield* h.parent.whenEntry(
         (entry) => entry.kind === "tool" && entry.subagent?.state === "stopped",
       );
@@ -723,7 +723,7 @@ it.effect(
       mac.away = "silent";
       const { answer } = yield* startOnMac(h, mac);
       expect(answer.text).toContain("didn't answer");
-      yield* h.helpers.treeClosed({ kind: "matter" }, false);
+      yield* h.helpers.treeClosed({ kind: "matter" }, undefined);
       expect(h.index.current.map((each) => each.stop)).toEqual([true]);
       // Back, it says it has no such helper.
       mac.away = undefined;

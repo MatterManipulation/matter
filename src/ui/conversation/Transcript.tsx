@@ -295,15 +295,19 @@ function TranscriptBody({
   const earlier = useContext(EarlierContext);
   const computerAway = useComputerAway();
   const older = earlier?.older;
+  const host = useContext(ConversationHostContext);
+  const resumeMode = host?.resumeMode;
+  const openResumeSettings = host?.openResumeSettings;
+  const { waiting, held, cutOffHeld } = useContext(TranscriptActionsContext);
   const rows = useMemo(() => {
-    const all = rowsOf(entries, quarkTools);
+    const all = rowsOf(entries, quarkTools, resumeMode, cutOffHeld);
     return older ? rowsHeld(all, older) : all;
-  }, [entries, quarkTools, older]);
+  }, [entries, quarkTools, resumeMode, cutOffHeld, older]);
   const unread = useMemo(() => maybeUnread(facts.structure), [facts.structure]);
-  const { waiting, held } = useContext(TranscriptActionsContext);
   // A usage limit holds what waits: the first it holds says so, whoever sent it.
   const firstHeld =
     held && !turnRuns ? queued.find((message) => held.ids.has(message.id)) : undefined;
+  const firstCutOffHeld = cutOffHeld && !turnRuns ? queued[0] : undefined;
   /** Which schedule sent a message: by how it repeats, while it is there. */
   const scheduledBy = (message: JournalMessage) => {
     if (!message.schedule) return {};
@@ -721,7 +725,7 @@ function TranscriptBody({
                               <HeldCutOff
                                 key={row.key}
                                 row={row.key}
-                                turn={row.end.id}
+                                end={row.end}
                                 reason={row.end.heldCutOff}
                               />
                             ) : row.end?.outcome === "failed" &&
@@ -742,6 +746,18 @@ function TranscriptBody({
                                 data-tone={row.tone}
                               >
                                 {row.text}
+                                {row.cutOff && openResumeSettings && (
+                                  <span className="conversation-line-tail">
+                                    {"\u00a0·\u00a0"}
+                                    <button
+                                      type="button"
+                                      className="conversation-line-link"
+                                      onClick={openResumeSettings}
+                                    >
+                                      Settings
+                                    </button>
+                                  </span>
+                                )}
                               </p>
                             );
                           })}
@@ -828,6 +844,7 @@ function TranscriptBody({
                       waiting
                       {...(turnRuns && message === queued[0] ? { waitsForTurn: true } : {})}
                       {...(message === firstHeld ? { heldByLimit: true } : {})}
+                      {...(message === firstCutOffHeld ? { heldByCutOff: true } : {})}
                       {...scheduledBy(message)}
                     />
                   )}
@@ -837,6 +854,13 @@ function TranscriptBody({
                       <HeldByLimit />
                     </div>
                   )}
+                  {message === firstCutOffHeld &&
+                    message !== firstHeld &&
+                    message.from.kind !== "person" && (
+                      <div className="conversation-user-meta">
+                        <span>Waiting until you continue</span>
+                      </div>
+                    )}
                 </Fragment>
               ))}
             </Finding.Provider>

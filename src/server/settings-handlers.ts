@@ -103,11 +103,16 @@ export function registerSettingsIpc(
     Effect.gen(function* () {
       const updates = yield* Updates;
       const desk = yield* UpdateDesk;
+      const agent = yield* Agent;
       const taken = yield* updates.take(shown);
-      if (taken.how === "restart") return yield* desk.restart;
-      // The exact reviewed file, checked against its size and sha256 once
-      // main's runtime has ended.
-      yield* desk.install({ file: taken.file, size: taken.size, sha256: taken.sha256 });
+      yield* agent.updating;
+      return yield* (
+        taken.how === "restart"
+          ? desk.restart
+          : // The exact reviewed file, checked against its size and sha256 once
+            // main's runtime has ended.
+            desk.install({ file: taken.file, size: taken.size, sha256: taken.sha256 })
+      ).pipe(Effect.onError(() => agent.clearUpdating));
     }),
   );
   // Leave test builds: following off and every test build on disk marked,
@@ -117,8 +122,10 @@ export function registerSettingsIpc(
     Effect.gen(function* () {
       const updates = yield* Updates;
       const desk = yield* UpdateDesk;
+      const agent = yield* Agent;
       yield* updates.leaveTestBuilds;
-      return yield* desk.restart;
+      yield* agent.updating;
+      return yield* desk.restart.pipe(Effect.onError(() => agent.clearUpdating));
     }),
   );
   // The person's Check for updates: the service's own check, joined while

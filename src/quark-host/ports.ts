@@ -49,6 +49,7 @@ import { isThrown, type Thrown } from "../unmoved.ts";
 import type { Reachable } from "./agent-address.ts";
 import type { StampedAgentsRequest } from "./agents-broker.ts";
 import type { AgentDescription, AgentGone, Caller, QuarkAgentCaller } from "./callers.ts";
+import type { StopFollows } from "./failures.ts";
 import type { QuarkIdentity } from "./identity.ts";
 import type { LookChange, LookReply } from "./matter-tools/appearance.ts";
 import type { ScheduleAsk, ScheduleAskReply, SecretAsk } from "./matter-tools/asks.ts";
@@ -140,6 +141,12 @@ export class SecretRequests extends Context.Service<
   }
 >()("@matter/SecretRequests") {}
 
+/** Why a quark process ended, so Matter knows whether interrupted agent turns
+ * should carry on when the quark runs again. */
+export type AgentsReleaseReason =
+  | { readonly kind: "crash" }
+  | { readonly kind: "stopped"; readonly follows: StopFollows };
+
 /** Matter's agents, as quarks reach them. */
 export class OwnAgents extends Context.Service<
   OwnAgents,
@@ -157,7 +164,13 @@ export class OwnAgents extends Context.Service<
     /** Its process ended: its agents' tokens open nothing, and they close with
      * whatever their engines run, before it may start again. Fails when what
      * they ran couldn't be verified gone. */
-    readonly release: (identity: QuarkIdentity) => Effect.Effect<void, PortFailure>;
+    readonly release: (
+      identity: QuarkIdentity,
+      reason?: AgentsReleaseReason,
+    ) => Effect.Effect<void, PortFailure>;
+    /** The quark became ready: reopen any recorded agents with cut-off work
+     * ready to carry on under the person's preference. */
+    readonly ready?: (identity: QuarkIdentity, title: string) => Effect.Effect<void>;
     /** What a quark tells an agent, Matter's or one whose address a call
      * brought it. */
     readonly tell: (

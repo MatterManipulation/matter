@@ -15,7 +15,7 @@ export function turnLine(entry: Extract<Entry, { kind: "turn" }>): string | unde
       return `Didn't finish: ${entry.reason ?? "the engine stopped"}`;
     case "interrupted":
       // What closed its engine; a crash leaves nothing to say it but Matter's end.
-      return `${entry.reason ?? "Matter stopped"} while this was running`;
+      return `${entry.reason ?? "Matter stopped unexpectedly"} while this was running`;
     case "cancelled":
       return "Stopped";
     case "completed":

@@ -46,7 +46,7 @@ export interface AgentProcess {
   /** What it opened for the person, such as a sign-in's browser, runs on. */
   readonly release: Effect.Effect<void>;
   /** Asks it to quit, and ends its group if it hasn't within `QUIT_MS`. */
-  readonly quit: Effect.Effect<void>;
+  readonly quit: (reason?: "quit" | "update") => Effect.Effect<void>;
 }
 
 export interface ProcessStart {
@@ -168,13 +168,14 @@ export const startProcess = Effect.fn("AgentProcess.start")(function* (
     ask,
     exited: Deferred.await(ended),
     release: owned.release,
-    quit: Effect.gen(function* () {
-      yield* send({ type: "quit" });
-      const quit = yield* Deferred.await(ended).pipe(
-        Effect.timeoutOption(Duration.millis(QUIT_MS)),
-      );
-      if (quit._tag === "None") yield* owned.kill.pipe(Effect.ignore({ log: "Warn" }));
-    }),
+    quit: (reason?: "quit" | "update") =>
+      Effect.gen(function* () {
+        yield* send({ type: "quit", ...(reason === "update" ? { reason } : {}) });
+        const quit = yield* Deferred.await(ended).pipe(
+          Effect.timeoutOption(Duration.millis(QUIT_MS)),
+        );
+        if (quit._tag === "None") yield* owned.kill.pipe(Effect.ignore({ log: "Warn" }));
+      }),
   };
   const message = Effect.fn("AgentProcess.message")(function* (message: FromAgent) {
     switch (message.type) {

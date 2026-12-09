@@ -41,6 +41,7 @@ import type {
 } from "../sdk/conversations.ts";
 import { helperAddressSchema } from "../sdk/conversations-schema.ts";
 import type { CopyAsk, CopyOpened, CopyPlan } from "../sdk/copies-schema.ts";
+import type { CutOffKind } from "../sdk/cut-off.ts";
 import type { Problem } from "../sdk/errors.ts";
 import type { GluonRef } from "../sdk/gluons.ts";
 import { carriedGluonsSchema } from "../sdk/gluons-schema.ts";
@@ -265,10 +266,19 @@ export type ToAgent =
    * (`describeCall`): none when the tool has none, or its quark is slow,
    * fails or isn't running. */
   | { type: "describe-call"; id: string; line?: string }
-  /** The quark stopped: its agents close, their engines ended. `quit`:
-   * Matter is quitting, so a turn they run ends cut off by the quit and
-   * carries on once Matter starts again, as Matter's own does. */
-  | { type: "quark-agents-close"; id: string; installation: string; quit?: true }
+  /** The quark stopped: its agents close, their engines ended. `cutOff`:
+   * Matter or its quark stopped, updated, restarted, or crashed, so a turn
+   * they run carries on once it runs again (`cut-off.ts`). */
+  | {
+      type: "quark-agents-close";
+      id: string;
+      installation: string;
+      cutOff?: CutOffKind;
+      stopReason?: "quit" | "update" | "restart" | "crash";
+    }
+  /** Which recorded agents of `installation` aren't open yet and have a
+   * cut-off turn ready to carry on under the person's preference. */
+  | { type: "quark-agents-cut-off"; id: string; installation: string }
   /** The installations of the quarks installed now: every other
    * installation's agents are deleted. */
   | { type: "quarks-installed"; id: string; installations: string[] }
@@ -281,7 +291,7 @@ export type ToAgent =
     }
   /** Main's request `id`, which it no longer waits for (`isCancellable`). */
   | { type: "cancel"; id: string }
-  | { type: "quit" };
+  | { type: "quit"; reason?: "quit" | "update" };
 
 /** Where Claude names its own call on an MCP request: the `tool_use` block's ID. */
 const CLAUDE_CALL = "claudecode/toolUseId";
@@ -715,6 +725,7 @@ export function requestId(message: ToAgent): string | undefined {
     case "conversation":
     case "linked":
     case "quark-agents-close":
+    case "quark-agents-cut-off":
     case "quarks-installed":
     case "own-snapshot":
     case "fork":

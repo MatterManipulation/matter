@@ -28,7 +28,7 @@ import { makeDeadlineWheel } from "./deadline-wheel.ts";
 import type { StopFollows } from "./failures.ts";
 import { identityOf, type QuarkIdentity } from "./identity.ts";
 import { ownAgentOf, type StampedAgent } from "./own-agent.ts";
-import { Confirmations, OwnAgents, unthrown, WebPages } from "./ports.ts";
+import { type AgentsReleaseReason, Confirmations, OwnAgents, unthrown, WebPages } from "./ports.ts";
 import {
   answerOf,
   type CallContext,
@@ -354,6 +354,7 @@ const openRun = Effect.fnUntraced(function* (
   // the stack a crash reported. Both belong to how the run ends.
   let beforeSpeaking: string | undefined = "";
   let crash: { error: string; stack?: string } | undefined;
+  let stopFollows: StopFollows | undefined;
   const exited = Deferred.makeUnsafe<void>();
   child.once("exit", () => Deferred.doneUnsafe(exited, Effect.void));
   // A child that never started reports it here, and that is its end; a
@@ -387,7 +388,18 @@ const openRun = Effect.fnUntraced(function* (
           ),
           cleanup(
             "agents",
-            Effect.mapError(agents.release(identity), (error) => stopFailed(unthrown(error))),
+            Effect.mapError(
+              agents.release(
+                identity,
+                how.kind === "stopped"
+                  ? ({
+                      kind: "stopped",
+                      follows: stopFollows ?? "quarks",
+                    } satisfies AgentsReleaseReason)
+                  : ({ kind: "crash" } satisfies AgentsReleaseReason),
+              ),
+              (error) => stopFailed(unthrown(error)),
+            ),
           ),
         ],
         { concurrency: "unbounded", mode: "result" },
@@ -504,6 +516,7 @@ const openRun = Effect.fnUntraced(function* (
   const kill = (reason?: string) => end({ kind: "stopped", reason: reason ?? "Stopped" });
   const stopped = Deferred.makeUnsafe<string | undefined, StopFailed>();
   const stopWork = Effect.fnUntraced(function* (follows: StopFollows) {
+    stopFollows = follows;
     calls.endAll(endedUnder(quark, follows, "The quark is stopping"));
     yield* Scope.close(pagesScope, Exit.void);
     const asked = yield* commands.close.pipe(

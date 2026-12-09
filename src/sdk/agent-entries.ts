@@ -17,6 +17,9 @@ import type { Problem } from "./errors.ts";
 export const UNHEARD = ["off", "update", "unreachable", "unanswered", "stop", "narrower"] as const;
 export type Unheard = (typeof UNHEARD)[number];
 
+/** Whether a cut-off turn ended from a clean stop/update/restart or from a crash. */
+export type CutOffKind = "clean" | "crash";
+
 /** How the person answered an approval: the kind of the engine's option they chose. */
 export const APPROVAL_DECISIONS = [
   "allow_once",
@@ -678,6 +681,7 @@ export const AgentEntry = Schema.Union([
     ...turnFields,
     outcome: Schema.Literal("interrupted"),
     cutOff: Schema.optionalKey(Schema.Literal(true)),
+    cutOffKind: Schema.optionalKey(Schema.Literals(["clean", "crash"])),
   }),
   forkSchema,
 ]);

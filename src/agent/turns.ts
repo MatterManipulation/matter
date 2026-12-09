@@ -1,4 +1,5 @@
 import * as Ref from "effect/Ref";
+import type { CutOffKind } from "../sdk/cut-off.ts";
 import { makeTurnRecords } from "./turns/records.ts";
 import {
   begun,
@@ -252,11 +253,12 @@ export function makeTurns(
 
     /** Its engine closes, as `why` says: a turn running settles as interrupted
      * with it, as a crash leaves it (saying nothing) once the transcript is
-     * opened again, and nothing new starts. `cutOff`: Matter is ending, so the
-     * turn carries on once it starts again (`cut-off.ts`), as a crash's does. */
+     * opened again, and nothing new starts. `cutOff`: Matter or its quark
+     * stopped, updated, restarted, or crashed, so the turn carries on once it
+     * runs again (`cut-off.ts`). */
     interrupt: Effect.fn("Turns.interrupt")(function* (
       why: string,
-      cutOff = false,
+      cutOff?: CutOffKind,
     ): Effect.fn.Return<void> {
       const pending = sendingOf(yield* now);
       if (pending) yield* turns.unstarted(pending.id, { state: "unknown" });
@@ -266,7 +268,11 @@ export function makeTurns(
           turn.id,
           turn.work._tag === "Stopping"
             ? { outcome: "cancelled" }
-            : { outcome: "interrupted", reason: why, ...(cutOff ? { cutOff: true } : {}) },
+            : {
+                outcome: "interrupted",
+                reason: why,
+                ...(cutOff ? { cutOff: true as const, cutOffKind: cutOff } : {}),
+              },
         );
       yield* turns.closeTools("interrupted", (call) => Effect.succeed(call.turn === null));
       yield* turns.endSending();

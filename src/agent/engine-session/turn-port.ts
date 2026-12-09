@@ -22,6 +22,7 @@ interface Port
     | "heardAnnounced"
     | "heardTools"
     | "toolsLost"
+    | "cutOffNote"
     | "lane"
     | "set"
     | "updateSession"
@@ -144,11 +145,13 @@ export function turnPort(port: Port, live: Live): TurnPort {
       const missed = missedRef
         ? catchUp(missedRef.entries, missedRef.joining, catchUpBudget)
         : undefined;
-      const before = [telling, missed, tools].filter(Boolean).join("\n\n");
+      const noteRef = yield* Ref.getAndSet(port.cutOffNote, undefined);
+      const before = [telling, missed, tools, noteRef].filter(Boolean).join("\n\n");
       yield* mayGo(send).pipe(
         Effect.tapError(() =>
           Ref.update(port.unread, (unread) => unread ?? missedRef).pipe(
             Effect.andThen(Ref.set(port.heardTools, heard)),
+            Effect.andThen(Ref.update(port.cutOffNote, (note) => note ?? noteRef)),
           ),
         ),
       );
@@ -165,6 +168,7 @@ export function turnPort(port: Port, live: Live): TurnPort {
             // Only a turn that never started is told it again.
             Ref.update(port.unread, (unread) => unread ?? missedRef).pipe(
               Effect.andThen(Ref.set(port.heardTools, heard)),
+              Effect.andThen(Ref.update(port.cutOffNote, (note) => note ?? noteRef)),
             ),
           ),
         );

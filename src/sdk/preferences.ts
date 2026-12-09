@@ -26,6 +26,25 @@ export const notifyParts = (choice: NotifyChoice) => ({
 export const notifyOf = ({ notification, sound }: { notification: boolean; sound: boolean }) =>
   notification ? (sound ? "both" : "notification") : sound ? "sound" : "off";
 
+/** How Matter handles agents interrupted when Matter or a quark stops,
+ * restarts, updates, or crashes:
+ * - `always`: continue automatically (pausing with a Continue button on a
+ *   crash loop or after 24 hours).
+ * - `clean`: continue automatically after clean restarts and updates, but
+ *   pause with a Continue button after a crash.
+ * - `ask`: never continue automatically; show a Continue button and hold
+ *   queued follow-ups until the person confirms. */
+export const RESUME_MODES = ["always", "clean", "ask"] as const;
+export type ResumeMode = (typeof RESUME_MODES)[number];
+
+/** Normalises the stored `resume` preference (including legacy booleans) into a `ResumeMode`. */
+function resumeMode(preferences: Pick<AgentPreferences, "resume">): ResumeMode {
+  const value = preferences.resume;
+  if (value === "clean") return "clean";
+  if (value === "ask" || value === false) return "ask";
+  return "always";
+}
+
 /** How Matter handles long idle conversations (≥ 200K tokens):
  * - `auto`: Claude compacts automatically before its prompt cache expires;
  *   other engines offer Compact and send on return.
@@ -56,14 +75,15 @@ export type {
 } from "./preferences-schema.ts";
 export type PreferenceKey = keyof Preferences;
 /** Every preference, as Matter acts on it. */
-type Chosen = Omit<Required<Preferences>, "quickAnswers"> & {
+type Chosen = Omit<Required<Preferences>, "quickAnswers" | "resume"> & {
   quickAnswers: Preferences["quickAnswers"];
+  resume: ResumeMode;
 };
 
 export const DEFAULT_PREFERENCES = {
   notify: "notification",
   timeFormat: "system",
-  resume: true,
+  resume: "always",
   send: "enter",
   toolCalls: "showAll",
   wrapCode: false,
@@ -86,7 +106,9 @@ const isDefault = (key: PreferenceKey, value: unknown) =>
   key === "agentChoices" ||
   key === "autoCompactTargets"
     ? Array.isArray(value) && value.length === 0
-    : key !== "toolCalls" && value === DEFAULT_PREFERENCES[key];
+    : key === "resume"
+      ? value === DEFAULT_PREFERENCES.resume || value === true
+      : key !== "toolCalls" && value === DEFAULT_PREFERENCES[key];
 
 /** How much of agents' work conversations show: the person's choice, or,
  * where they made none, as Settings → You says: someone who doesn't write code
@@ -108,7 +130,10 @@ type Holding<Key extends PreferenceKey> = { readonly [K in Key]?: Preferences[K]
 export const preference = <Key extends PreferenceKey>(
   preferences: Holding<Key>,
   key: Key,
-): Chosen[Key] => (preferences[key] ?? DEFAULT_PREFERENCES[key]) as Chosen[Key];
+): Chosen[Key] =>
+  (key === "resume"
+    ? resumeMode(preferences as Pick<AgentPreferences, "resume">)
+    : (preferences[key] ?? DEFAULT_PREFERENCES[key])) as Chosen[Key];
 
 /** `preferences` with `key` at `value`, left out when that is its default. */
 export function withPreference<Key extends PreferenceKey, P extends Holding<Key>>(

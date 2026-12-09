@@ -8,7 +8,8 @@ import { expect } from "vitest";
 import { EngineSessionGone } from "../src/agent/drivers/engine.ts";
 import { deliver } from "../src/agent/quark-sessions.ts";
 import { STOP_SETTLE_MS } from "../src/agent/turns.ts";
-import { CONTINUE_TEXT, continueId } from "../src/sdk/cut-off.ts";
+import { CONTINUE_QUEUED_NOTE, CONTINUE_TEXT, continueId } from "../src/sdk/cut-off.ts";
+import type { ResumeMode } from "../src/sdk/preferences.ts";
 import { sessionHarness, textOf } from "./session-harness.ts";
 
 const fork = { kind: "fork", session: "parent-1", at: "m-9" } as const;
@@ -192,13 +193,13 @@ it.effect("Continue carries on the reviewed cut-off turn with Matter's once-only
     const p = yield* Queue.take(c.prompts);
     yield* c.emit({ kind: "text", turn: p.turn, message: "m", delta: "Working on it" });
     yield* quit.whenEntry((e) => e.kind === "agent");
-    yield* quit.session.close("Matter quit", true);
+    yield* quit.session.close("Matter quit", "clean");
     const h = yield* sessionHarness(
       {},
       {
         saved: quit.saved(),
         written: quit.disk.text,
-        deps: { continues: () => Effect.succeed(false) },
+        deps: { continues: () => Effect.succeed("ask" as const) },
       },
     );
     const ended = h.transcript.list().findLast((e) => e.kind === "turn");
@@ -225,9 +226,9 @@ const cutOffConversation = Effect.gen(function* () {
   const prompt = yield* Queue.take(connection.prompts);
   yield* connection.emit({ kind: "text", turn: prompt.turn, message: "m", delta: "Working on it" });
   yield* h.whenEntry((entry) => entry.kind === "agent");
-  yield* h.session.close("Matter quit", true);
+  yield* h.session.close("Matter quit", "clean");
   expect(h.of("turn")).toMatchObject([
-    { outcome: "interrupted", reason: "Matter quit", cutOff: true },
+    { outcome: "interrupted", reason: "Matter quit", cutOff: true, cutOffKind: "clean" },
   ]);
   return { saved: h.saved(), written: h.disk.text };
 });
@@ -239,7 +240,7 @@ it.effect(
       const before = yield* cutOffConversation;
       const h = yield* sessionHarness(
         {},
-        { ...before, deps: { continues: () => Effect.succeed(true) } },
+        { ...before, deps: { continues: () => Effect.succeed("always" as const) } },
       );
       yield* h.session.continueCutOff();
       const connection = yield* h.opened;
@@ -255,7 +256,7 @@ it.effect(
   "a cut-off turn doesn't carry on once the person's newer turn ran while the choice was read",
   () =>
     Effect.gen(function* () {
-      const read = yield* Deferred.make<boolean>();
+      const read = yield* Deferred.make<ResumeMode>();
       const entered = yield* Deferred.make<void>();
       const h = yield* sessionHarness(
         {},
@@ -273,7 +274,7 @@ it.effect(
       const connection = yield* h.opened;
       const prompt = yield* Queue.take(connection.prompts);
       yield* h.finish(connection, prompt.turn);
-      yield* Deferred.succeed(read, true);
+      yield* Deferred.succeed(read, "always");
       yield* Fiber.join(continuing);
       expect(yield* Queue.size(connection.prompts)).toBe(0);
       expect((yield* h.session.view).queued).toEqual([]);
@@ -284,7 +285,7 @@ it.effect(
   "a cut-off turn doesn't carry on once its conversation closed while the choice was read",
   () =>
     Effect.gen(function* () {
-      const read = yield* Deferred.make<boolean>();
+      const read = yield* Deferred.make<ResumeMode>();
       const entered = yield* Deferred.make<void>();
       const h = yield* sessionHarness(
         {},
@@ -298,8 +299,8 @@ it.effect(
       );
       const continuing = yield* Effect.forkScoped(h.session.continueCutOff());
       yield* Deferred.await(entered);
-      yield* h.session.close("Matter quit", true);
-      yield* Deferred.succeed(read, true);
+      yield* h.session.close("Matter quit", "clean");
+      yield* Deferred.succeed(read, "always");
       yield* Fiber.join(continuing);
       expect((yield* h.session.view).queued).toEqual([]);
       expect(h.disk.text).not.toContain(CONTINUE_TEXT);
@@ -307,12 +308,15 @@ it.effect(
 );
 
 it.effect(
-  "a cut-off turn waits for the person when they chose so, and a stop of its quark or engine cuts nothing off",
+  "a cut-off turn waits for the person under ask, and a disabled quark cuts nothing off",
   () =>
     Effect.gen(function* () {
       const off = yield* sessionHarness(
         {},
-        { ...(yield* cutOffConversation), deps: { continues: () => Effect.succeed(false) } },
+        {
+          ...(yield* cutOffConversation),
+          deps: { continues: () => Effect.succeed("ask" as const) },
+        },
       );
       yield* off.session.continueCutOff();
       expect((yield* off.session.view).queued).toEqual([]);
@@ -335,11 +339,121 @@ it.effect(
         {
           saved: stopped.saved(),
           written: stopped.disk.text,
-          deps: { continues: () => Effect.succeed(true) },
+          deps: { continues: () => Effect.succeed("always" as const) },
         },
       );
       yield* reopened.session.continueCutOff();
       expect((yield* reopened.session.view).queued).toEqual([]);
       expect(yield* Queue.size(reopened.engine.opened)).toBe(0);
+    }),
+);
+
+it.effect(
+  "a queued follow-up behind a cut-off turn is held under ask and sent with a cut-off note on Continue",
+  () =>
+    Effect.gen(function* () {
+      const first = yield* sessionHarness();
+      yield* first.session.send({ text: "long job" });
+      const c1 = yield* first.opened;
+      const p1 = yield* Queue.take(c1.prompts);
+      yield* c1.emit({ kind: "text", turn: p1.turn, message: "m", delta: "Working" });
+      yield* first.whenEntry((e) => e.kind === "agent");
+      // Queue a follow-up (FakeConnection has no steer, so it stays queued).
+      yield* first.session.send({ text: "also update changelog" });
+      yield* first.whenView((v) => v.queued.length === 1);
+      yield* first.session.close("Matter quit", "clean");
+      const held = yield* sessionHarness(
+        {},
+        {
+          saved: first.saved(),
+          written: first.disk.text,
+          deps: { continues: () => Effect.succeed("ask" as const) },
+        },
+      );
+      yield* held.session.continueCutOff();
+      const view = yield* held.session.view;
+      expect(view.cutOffHeld).toBe(p1.turn);
+      expect(view.queued.length).toBe(1);
+      // Even if open() is called, the queued message stays held until Continue.
+      yield* held.session.open();
+      const c2 = yield* held.opened;
+      expect(yield* Queue.size(c2.prompts)).toBe(0);
+      // Pressing Continue releases the queued message with the cut-off context note.
+      yield* deliver(held.session, {
+        kind: "act",
+        act: { op: "continue-cut-off", turn: p1.turn },
+      });
+      const p2 = yield* Queue.take(c2.prompts);
+      expect(textOf(p2)).toContain(CONTINUE_QUEUED_NOTE);
+      expect(textOf(p2)).toContain("also update changelog");
+      expect((yield* held.session.view).cutOffHeld).toBeUndefined();
+    }),
+);
+
+it.effect(
+  "a queued follow-up behind a cut-off turn auto-resumes with a cut-off note under always",
+  () =>
+    Effect.gen(function* () {
+      const first = yield* sessionHarness();
+      yield* first.session.send({ text: "long job" });
+      const c1 = yield* first.opened;
+      const p1 = yield* Queue.take(c1.prompts);
+      yield* c1.emit({ kind: "text", turn: p1.turn, message: "m", delta: "Working" });
+      yield* first.whenEntry((e) => e.kind === "agent");
+      yield* first.session.send({ text: "also update changelog" });
+      yield* first.whenView((v) => v.queued.length === 1);
+      yield* first.session.close("Matter quit", "clean");
+      const resumed = yield* sessionHarness(
+        {},
+        {
+          saved: first.saved(),
+          written: first.disk.text,
+          deps: { continues: () => Effect.succeed("always" as const) },
+        },
+      );
+      yield* resumed.session.continueCutOff();
+      const c2 = yield* resumed.opened;
+      const p2 = yield* Queue.take(c2.prompts);
+      expect(textOf(p2)).toContain(CONTINUE_QUEUED_NOTE);
+      expect(textOf(p2)).toContain("also update changelog");
+    }),
+);
+
+it.effect(
+  "under ask with an empty queue, a later Matter report stays held until Continue is pressed",
+  () =>
+    Effect.gen(function* () {
+      const first = yield* sessionHarness();
+      yield* first.session.send({ text: "long job" });
+      const c1 = yield* first.opened;
+      const p1 = yield* Queue.take(c1.prompts);
+      yield* c1.emit({ kind: "text", turn: p1.turn, message: "m", delta: "Working" });
+      yield* first.whenEntry((e) => e.kind === "agent");
+      yield* first.session.close("Matter quit", "clean");
+      const held = yield* sessionHarness(
+        {},
+        {
+          saved: first.saved(),
+          written: first.disk.text,
+          deps: { continues: () => Effect.succeed("ask" as const) },
+        },
+      );
+      yield* held.session.continueCutOff();
+      expect((yield* held.session.view).cutOffHeld).toBe(p1.turn);
+      // A helper report arriving while held must not wake the parent unasked.
+      yield* held.session.open();
+      const c2 = yield* held.opened;
+      yield* held.session.fromMatter({ kind: "matter", id: "r1", text: "Subagent stopped" });
+      expect((yield* held.session.view).queued.length).toBe(1);
+      expect(yield* Queue.size(c2.prompts)).toBe(0);
+      // Pressing Continue releases the held report with the cut-off context note.
+      yield* deliver(held.session, {
+        kind: "act",
+        act: { op: "continue-cut-off", turn: p1.turn },
+      });
+      const p2 = yield* Queue.take(c2.prompts);
+      expect(textOf(p2)).toContain(CONTINUE_QUEUED_NOTE);
+      expect(textOf(p2)).toContain("Subagent stopped");
+      expect((yield* held.session.view).cutOffHeld).toBeUndefined();
     }),
 );

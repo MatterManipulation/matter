@@ -9,6 +9,7 @@ import { inHomeFiles } from "../home/home-files.ts";
 import type { Transcript } from "../home/transcript.ts";
 // biome-ignore lint/correctness/noUnusedImports: the kit's declarations name makeConversation's failures by it (`tests/kit-declarations.ts`)
 import type { CodedFailure } from "../sdk/coded-error.ts";
+import type { CutOffKind } from "../sdk/cut-off.ts";
 import type { ConversationError } from "./conversation-failures.ts";
 import { ConversationClosed, ConversationNeedsEngine } from "./conversation-failures.ts";
 import { engineSelection } from "./engine-selection.ts";
@@ -132,7 +133,7 @@ export const makeConversation = Effect.fn("Conversation.make")(function* <S exte
       )
       .pipe(Effect.ensuring(Deferred.succeed(done, undefined)));
   });
-  const close = Effect.fn("Conversation.close")(function* (reason: string, cutOff = false) {
+  const close = Effect.fn("Conversation.close")(function* (reason: string, cutOff?: CutOffKind) {
     if (yield* Ref.get(closed)) return;
     yield* Ref.set(closed, true);
     // Closing the selection interrupts a pick waiting for the installation lane.

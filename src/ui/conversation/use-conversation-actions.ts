@@ -54,6 +54,7 @@ export function useConversationActions(
   const running = state?.running === true;
   const steered = running ? waitingNow : undefined;
   const held = running ? undefined : waitingNow;
+  const cutOffHeld = state?.cutOffHeld;
   // The same while what it offers is, so what reads it isn't drawn again with each word.
   const actions = useMemo((): TranscriptActions => {
     if (!owner) return {};
@@ -61,6 +62,7 @@ export function useConversationActions(
       ...(chooseModel ? { chooseModel } : {}),
       ...(steered ? { waiting: new Set(steered) } : {}),
       ...(held && sendNow ? { held: { ids: new Set(held), send: () => sendNow(held) } } : {}),
+      ...(cutOffHeld ? { cutOffHeld } : {}),
       // A fork is its quark's to show, as its fork hook kept it.
       ...(forks && owner.kind === "quark"
         ? {
@@ -95,6 +97,7 @@ export function useConversationActions(
     cachedUntil,
     steered,
     held,
+    cutOffHeld,
     sendNow,
     quoteInChat,
     chooseModel,

@@ -86,7 +86,7 @@ it.effect("a home where nothing was changed has every default", () =>
     expect([view, agents]).toEqual([{}, {}]);
     expect(preference(view, "notify")).toBe("notification");
     expect(preference(view, "timeFormat")).toBe("system");
-    expect(preference(agents, "resume")).toBe(true);
+    expect(preference(agents, "resume")).toBe("always");
   }),
 );
 

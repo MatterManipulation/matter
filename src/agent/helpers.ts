@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -22,6 +23,7 @@ import {
   targetKey,
 } from "../sdk/conversations.ts";
 import type { CopyAsk, CopyPlan } from "../sdk/copies-schema.ts";
+import { cutOffTurn } from "../sdk/cut-off.ts";
 import { failureAccount, problemText } from "../sdk/errors.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { personAnswered } from "./catch-up.ts";
@@ -1695,31 +1697,105 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
       ([here, far]) => here.length + far.length,
     );
 
+  const starterKey = (starter: Starter): string =>
+    starter.kind === "computer" ? `computer:${starter.device}:${starter.tree}` : targetKey(starter);
+  const resumedStarters = new Map<
+    string,
+    { tree: HelperTree; done: Deferred.Deferred<readonly string[]> }
+  >();
   /** A starter opened: each of its helpers its rows say still work is opened
    * again, its cut-off work carried on as any conversation's is, and its row
-   * read once from its own conversation. A helper's own are opened as it is. */
-  const resume: (starter: Starter, entries: readonly Entry[]) => Effect.Effect<void> = Effect.fn(
-    "Helpers.resume",
-  )(function* (starter: Starter, entries: readonly Entry[]) {
-    for (const entry of entries) {
-      if (entry.kind !== "tool") continue;
+   * read once from its own conversation. Idempotent per starter life; returns
+   * the names of helpers that are actually resuming. */
+  const resume: (starter: Starter, entries: readonly Entry[]) => Effect.Effect<readonly string[]> =
+    Effect.fn("Helpers.resume")(function* (starter: Starter, entries: readonly Entry[]) {
+      const key = starterKey(starter);
+      const existing = resumedStarters.get(key);
+      if (existing) return yield* Deferred.await(existing.done);
+      const targets = entries.flatMap((entry) => {
+        if (entry.kind !== "tool") return [];
+        const helper = helperHere(entry.subagent?.helper);
+        return helper && entry.subagent?.state === "running" ? [{ entry, helper }] : [];
+      });
+      if (targets.length === 0) return [];
+      const done = Deferred.makeUnsafe<readonly string[]>();
+      resumedStarters.set(key, { tree: treeOf(starter), done });
+      const names = yield* Effect.forEach(
+        targets,
+        ({ entry, helper }) =>
+          Effect.gen(function* () {
+            const address: HelperConversation = { kind: "helper", parent: treeOf(starter), helper };
+            const opened = yield* hold(address).pipe(Effect.result);
+            if (Result.isFailure(opened)) {
+              yield* lost(starter, address, entry.id, failureAccount(opened.failure));
+              return undefined;
+            }
+            const one = opened.success;
+            if (!one) {
+              yield* lost(starter, address, entry.id);
+              return undefined;
+            }
+            one.row = rowFromRecord(entry);
+            yield* one.session.continueCutOff();
+            one.resumed = true;
+            yield* sync(one);
+            const view = yield* one.session.view;
+            return view.running || view.queued.length > 0
+              ? (entry.subagent?.description ?? entry.title ?? helper)
+              : undefined;
+          }).pipe(Effect.catchCause(() => Effect.succeed(undefined))),
+        { concurrency: 4 },
+      ).pipe(
+        Effect.map((list) => list.filter((name): name is string => name !== undefined)),
+        Effect.tap((list) => Deferred.succeed(done, list)),
+        Effect.onInterrupt(() => Deferred.succeed(done, [])),
+      );
+      return names;
+    });
+
+  /** The person pressed Continue on a held parent turn: also resume any of its
+   * cut-off helpers that are still held waiting for Continue, returning the
+   * names of helpers that are now running or have released work. */
+  const continueHeld: (
+    starter: Starter,
+    entries: readonly Entry[],
+  ) => Effect.Effect<readonly string[]> = Effect.fn("Helpers.continueHeld")(function* (
+    starter: Starter,
+    entries: readonly Entry[],
+  ) {
+    const targets = entries.flatMap((entry) => {
+      if (entry.kind !== "tool") return [];
       const helper = helperHere(entry.subagent?.helper);
-      if (!helper || entry.subagent?.state !== "running") continue;
-      const address: HelperConversation = { kind: "helper", parent: treeOf(starter), helper };
-      yield* spawn(
+      const state = entry.subagent?.state;
+      return helper && (state === "running" || state === "stopped") ? [{ entry, helper }] : [];
+    });
+    if (targets.length === 0) return [];
+    const now = yield* Clock.currentTimeMillis;
+    const names = yield* Effect.forEach(
+      targets,
+      ({ entry, helper }) =>
         Effect.gen(function* () {
+          const address: HelperConversation = { kind: "helper", parent: treeOf(starter), helper };
           const opened = yield* hold(address).pipe(Effect.result);
-          if (Result.isFailure(opened))
-            return yield* lost(starter, address, entry.id, failureAccount(opened.failure));
+          if (Result.isFailure(opened) || !opened.success) return undefined;
           const one = opened.success;
-          if (!one) return yield* lost(starter, address, entry.id);
+          const helperEntries = yield* one.session.transcript();
+          const beforeView = yield* one.session.view;
+          // Only resume helpers whose last turn is actually an uncontinued cut-off.
+          const found = cutOffTurn(helperEntries, beforeView.queued.length, now, "ask");
+          if (found?.kind !== "held") return undefined;
           one.row = rowFromRecord(entry);
-          yield* one.session.continueCutOff();
+          yield* one.session.continueTurn(found.turn);
           one.resumed = true;
           yield* sync(one);
-        }),
-      );
-    }
+          const view = yield* one.session.view;
+          return view.running || (view.queued.length > 0 && !view.cutOffHeld)
+            ? (entry.subagent?.description ?? entry.title ?? helper)
+            : undefined;
+        }).pipe(Effect.catchCause(() => Effect.succeed(undefined))),
+      { concurrency: 4 },
+    );
+    return names.filter((name): name is string => name !== undefined);
   });
 
   /** A helper whose conversation can't be opened (its files are gone, or
@@ -1770,6 +1846,7 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
    * when something reaches it. */
   const released = (helper: HelperConversation) => {
     held.delete(keyOf(helper));
+    resumedStarters.delete(starterKey(helper));
   };
 
   /** The most a helper `starter` starts on another computer may run in now,
@@ -1800,8 +1877,13 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
     chosenMode,
     heard,
     resume,
+    continueHeld,
     released,
-    endWaits,
+    endWaits: (tree: HelperTree, reason: string) =>
+      Effect.sync(() => {
+        for (const [key, entry] of resumedStarters)
+          if (sameTree(entry.tree, tree)) resumedStarters.delete(key);
+      }).pipe(Effect.andThen(endWaits(tree, reason))),
     /** Matter started: the helpers on other computers are followed again. */
     beginElsewhere: elsewhere.begin,
     /** A tree's conversation closed: its helpers on other computers stop

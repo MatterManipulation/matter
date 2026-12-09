@@ -1,3 +1,5 @@
+import { open as openFile, readFile } from "node:fs/promises";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -38,9 +40,10 @@ import type { Attachment } from "../sdk/attachments.ts";
 import type { CodedFailure } from "../sdk/coded-error.ts";
 import type { ContextItem } from "../sdk/context-items.ts";
 import type { HelperConversation, QuarkConversation } from "../sdk/conversations.ts";
+import { type CutOffKind, cutOffTurn } from "../sdk/cut-off.ts";
 import type { Problem } from "../sdk/errors.ts";
 import type { GluonRef } from "../sdk/gluons.ts";
-import { type AgentPreferences, preference } from "../sdk/preferences.ts";
+import { type AgentPreferences, preference, type ResumeMode } from "../sdk/preferences.ts";
 import { type Conversation, makeConversation } from "./conversation.ts";
 import { type ConversationDelivery, deliver } from "./conversation-delivery.ts";
 import {
@@ -136,6 +139,7 @@ export type QuarkSession = Pick<
   | "followAccess"
   | "implement"
   | "compact"
+  | "continueTurn"
   | "stopSubagent"
   | "stopCommand"
   | "takeBack"
@@ -239,7 +243,7 @@ interface Deps {
   /** An agent's life opened: its helpers still at work carry on. */
   opened(address: QuarkConversation, session: QuarkSession): Effect.Effect<void>;
   /** An agent's life closes: its helpers close first, as it does (`cutOff`). */
-  closing(address: QuarkConversation, reason: string, cutOff: boolean): Effect.Effect<void>;
+  closing(address: QuarkConversation, reason: string, cutOff?: CutOffKind): Effect.Effect<void>;
 }
 
 interface Running {
@@ -546,8 +550,9 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
         ),
         ownerScope,
       );
-      // Queued work goes now; opening only to read starts no engine.
-      if ((yield* sessionOf(agent).view).queued.length > 0)
+      // Queued work goes now, unless held behind a cut-off turn waiting for the person.
+      const openingView = yield* sessionOf(agent).view;
+      if (openingView.queued.length > 0 && !openingView.cutOffHeld)
         yield* spawn(sessionOf(agent).open(), ownerScope);
       return agent;
     }).pipe(
@@ -769,7 +774,7 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
   const close = Effect.fn("QuarkSessions.close")(function* (
     running: Running,
     reason: string,
-    cutOff = false,
+    cutOff?: CutOffKind,
   ) {
     yield* Ref.update(agents, (all) => {
       const next = new Map(all);
@@ -809,32 +814,74 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
       { concurrency: 8, discard: true },
     );
   /** The quark stopped: each of its agents closes, its turn interrupted and
-   * its engine ended. Its records stay for the quark's next start. As Matter
-   * quits (`quit`), a turn it runs ends cut off by the quit, as `closeAll`
-   * ends one, and carries on once Matter starts again. */
-  const closeInstallation = (installation: string, quit = false) =>
+   * its engine ended. Its records stay for the quark's next start. When
+   * `cutOff` is set (Matter quit/updated, or quark restarted/crashed), a turn
+   * it runs carries on once it starts again (`cut-off.ts`). */
+  const closeInstallation = (
+    installation: string,
+    stop?: {
+      readonly cutOff?: CutOffKind;
+      readonly stopReason?: "quit" | "update" | "restart" | "crash";
+    },
+  ) =>
     lane(
       installation,
-      Effect.suspend(() =>
-        quit
-          ? Effect.forEach(
-              [...agents.ref.current.values()].filter(
-                (running) => running.owner.installation === installation,
-              ),
-              (running) => close(running, "Matter quit", true),
-              { concurrency: 8, discard: true },
-            )
-          : closeAllOf(installation, "stopped"),
-      ),
-    );
-  /** Matter quits: a turn each agent runs carries on once Matter starts again. */
-  const closeAll = (reason: string) =>
-    Effect.suspend(() =>
-      Effect.forEach([...agents.ref.current.values()], (running) => close(running, reason, true), {
-        concurrency: 8,
-        discard: true,
+      Effect.suspend(() => {
+        if (!stop?.cutOff) return closeAllOf(installation, "stopped");
+        const { cutOff, stopReason } = stop;
+        return Effect.forEach(
+          [...agents.ref.current.values()].filter(
+            (running) => running.owner.installation === installation,
+          ),
+          (running) => {
+            const title = running.owner.quark.title;
+            const why =
+              stopReason === "update"
+                ? "Matter updated"
+                : stopReason === "quit"
+                  ? "Matter quit"
+                  : stopReason === "crash"
+                    ? `${title} crashed`
+                    : `${title} restarted`;
+            return close(running, why, cutOff);
+          },
+          { concurrency: 8, discard: true },
+        );
       }),
     );
+  /** Matter quits or updates: a turn each agent runs carries on once Matter starts again. */
+  const closeAll = (reason: string, cutOff: CutOffKind = "clean") =>
+    Effect.suspend(() =>
+      Effect.forEach(
+        [...agents.ref.current.values()],
+        (running) => close(running, reason, cutOff),
+        {
+          concurrency: 8,
+          discard: true,
+        },
+      ),
+    );
+  /** Recorded agents of `installation` not open yet that have a cut-off turn
+   * ready to carry on under `mode` (or a running helper to resume). */
+  const cutOffKeys = Effect.fn("QuarkSessions.cutOffKeys")(function* (
+    installation: string,
+    mode: ResumeMode,
+  ) {
+    if (mode === "ask") return [] as readonly string[];
+    const recorded = yield* inHome(listAgents(deps.home, installation)).pipe(
+      Effect.orElseSucceed(() => []),
+    );
+    const open = yield* Ref.get(agents);
+    const now = yield* Clock.currentTimeMillis;
+    const found: string[] = [];
+    for (const each of recorded) {
+      if (open.has(nameOf({ installation, key: each.key }))) continue;
+      const transcriptPath = agentFiles(deps.home, installation, each.key).journal;
+      if (yield* Effect.promise(() => needsResumeCheck(transcriptPath, mode, now)))
+        found.push(each.key);
+    }
+    return found;
+  });
   /** Deletes the records of installations no longer installed. */
   const collect = Effect.fn("QuarkSessions.collect")(function* (
     installed: (installation: string) => boolean,
@@ -869,7 +916,122 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
     delete: deleteAgentOf,
     closeInstallation,
     closeAll,
+    cutOffKeys,
     collect,
   };
 });
 export type QuarkSessions = Effect.Success<ReturnType<typeof makeQuarkSessions>>;
+
+const TAIL_BYTES = 32_768;
+
+/** Fast read-only check whether a recorded agent's `transcript.jsonl` has a
+ * cut-off turn ready to resume under `mode`, an unrepaired open turn from a
+ * crash (when `mode === "always"`), or a running local helper to resume. */
+async function needsResumeCheck(
+  transcriptPath: string,
+  mode: ResumeMode,
+  now: number,
+): Promise<boolean> {
+  if (mode === "ask") return false;
+  try {
+    const handle = await openFile(transcriptPath, "r");
+    let text: string;
+    let partial = false;
+    try {
+      const info = await handle.stat();
+      if (info.size === 0) return false;
+      if (info.size <= TAIL_BYTES) {
+        text = await readFile(handle, "utf8");
+      } else {
+        partial = true;
+        const buf = Buffer.allocUnsafe(TAIL_BYTES);
+        const { bytesRead } = await handle.read(buf, 0, TAIL_BYTES, info.size - TAIL_BYTES);
+        text = buf.subarray(0, bytesRead).toString("utf8");
+      }
+    } finally {
+      await handle.close();
+    }
+    const rawLines = text.split("\n");
+    const lines = (partial ? rawLines.slice(1) : rawLines).filter((line) => line.trim().length > 0);
+    if (!partial && lines.length === 0) return false;
+    // Fast-skip conversations ending on a normal settled turn with no running helper in the tail.
+    const lastParsed = lines.length > 0 ? parseLine(lines.at(-1)) : undefined;
+    if (
+      lastParsed?.kind === "turn" &&
+      !(lastParsed.outcome === "interrupted" && lastParsed.cutOff) &&
+      !text.includes('"state":"running"')
+    )
+      return false;
+    const fullText = partial ? await readFile(transcriptPath, "utf8") : text;
+    const entries = new Map<string, ParsedTranscriptLine>();
+    const openTurns = new Set<string>();
+    for (const line of fullText.split("\n")) {
+      const entry = parseLine(line);
+      if (!entry) continue;
+      entries.set(entry.id, entry);
+      if (entry.kind === "start" && entry.turn) openTurns.add(entry.turn);
+      else if (entry.kind === "turn") openTurns.delete(entry.id);
+    }
+    // An unrepaired open turn is a crash cut-off (continues under "always" only).
+    if (openTurns.size > 0) return mode === "always";
+    const list = [...entries.values()];
+    if (
+      list.some(
+        (entry) =>
+          entry.kind === "tool" &&
+          typeof entry.subagent?.helper === "string" &&
+          entry.subagent.state === "running",
+      )
+    )
+      return true;
+    const queued = list.filter(
+      (entry) =>
+        (entry.kind === "user" || entry.kind === "matter") && entry.delivery?.state === "queued",
+    ).length;
+    return cutOffTurn(list, queued, now, mode)?.kind === "now";
+  } catch {
+    return false;
+  }
+}
+
+interface ParsedTranscriptLine {
+  kind: string;
+  id: string;
+  at: number;
+  turn?: string;
+  outcome?: string;
+  reason?: string;
+  cutOff?: boolean;
+  cutOffKind?: CutOffKind;
+  delivery?: { state?: string };
+  subagent?: { helper?: unknown; state?: string };
+}
+
+function parseLine(line: string | undefined): ParsedTranscriptLine | undefined {
+  if (!line) return undefined;
+  try {
+    const parsed = JSON.parse(line) as Partial<ParsedTranscriptLine>;
+    return typeof parsed?.kind === "string" && typeof parsed?.id === "string"
+      ? {
+          kind: parsed.kind,
+          id: parsed.id,
+          at: typeof parsed.at === "number" ? parsed.at : 0,
+          ...(typeof parsed.turn === "string" ? { turn: parsed.turn } : {}),
+          ...(typeof parsed.outcome === "string" ? { outcome: parsed.outcome } : {}),
+          ...(typeof parsed.reason === "string" ? { reason: parsed.reason } : {}),
+          ...(parsed.cutOff === true ? { cutOff: true } : {}),
+          ...(parsed.cutOffKind === "clean" || parsed.cutOffKind === "crash"
+            ? { cutOffKind: parsed.cutOffKind }
+            : {}),
+          ...(parsed.delivery && typeof parsed.delivery === "object"
+            ? { delivery: parsed.delivery }
+            : {}),
+          ...(parsed.subagent && typeof parsed.subagent === "object"
+            ? { subagent: parsed.subagent }
+            : {}),
+        }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}

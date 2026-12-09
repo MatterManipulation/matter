@@ -9,8 +9,15 @@ import { ENGINE_CACHE_MS } from "../../sdk/agents.ts";
 import type { Attachment } from "../../sdk/attachments.ts";
 import { isCodedFailure } from "../../sdk/coded-error.ts";
 import type { ContextItem } from "../../sdk/context-items.ts";
-import { CONTINUE_TEXT, continueId, cutOffTurn } from "../../sdk/cut-off.ts";
+import {
+  CONTINUE_QUEUED_NOTE,
+  CONTINUE_TEXT,
+  continueId,
+  continueText,
+  cutOffTurn,
+} from "../../sdk/cut-off.ts";
 import type { GluonRef } from "../../sdk/gluons.ts";
+import type { ResumeMode } from "../../sdk/preferences.ts";
 import { isCommand } from "../commands.ts";
 import { allowsNoMore, type EngineId } from "../engines.ts";
 import { greetingState } from "../first-greeting.ts";
@@ -46,6 +53,10 @@ interface Port
     | "set"
     | "limitHolding"
     | "letGoLimit"
+    | "cutOffHolding"
+    | "holdForCutOff"
+    | "letGoCutOff"
+    | "cutOffNote"
   > {
   readonly turns: Turns;
   readonly journal: SessionJournal;
@@ -100,7 +111,12 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
   }) {
     const draft = { kind: "user" as const, ...message, id: message.id ?? randomUUID() };
     if (!said(draft)) return yield* Effect.fail(new MessageEmpty({}));
-    yield* port.lane(arrive(draft));
+    yield* port.lane(
+      Effect.gen(function* () {
+        yield* port.letGoCutOff();
+        yield* arrive(draft);
+      }),
+    );
     yield* drain();
   });
 
@@ -189,39 +205,140 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
     if (wrote) yield* drain();
   });
 
-  /** The conversation first opened since Matter started: when its last turn
-   * was cut off by Matter's end and nothing waits after it, Matter tells its
-   * agent to carry on, once, as the person chose. It goes as every message
-   * does (`arrive`), so the engine connects for it, taking its session up
-   * again with what it kept of that turn. The choice is read before the
-   * lane, so the turn is checked again in it: a newer turn, a message waiting
-   * or running, or the conversation closed means it moved on. */
-  const continueCutOff = Effect.fn("SessionMessages.continueCutOff")(function* () {
-    const turn = yield* cutOff();
-    if (turn === undefined || !(yield* port.deps.continues?.() ?? Effect.succeed(false))) return;
+  /** Synchronously holds incoming/queued work on initial load when an
+   * uncontinued cut-off turn is last, so nothing drains (including helper
+   * reports or queued follow-ups) before `continueCutOff` checks the
+   * person's preference. */
+  const initCutOffHold = Effect.fn("SessionMessages.initCutOffHold")(function* () {
+    if (!port.deps.continues) return;
+    const queued = yield* waiting();
+    const found = cutOffTurn(
+      port.deps.transcript.list(),
+      queued.length,
+      yield* Clock.currentTimeMillis,
+      "ask",
+    );
+    if (found?.kind === "held") yield* port.holdForCutOff(found.turn);
+  });
+
+  const queuedCutOffNote = (resumingHelpers: readonly string[]) =>
+    resumingHelpers.length > 0
+      ? `${CONTINUE_QUEUED_NOTE} ${continueText(resumingHelpers).slice(CONTINUE_TEXT.length).trim()}`
+      : CONTINUE_QUEUED_NOTE;
+
+  /** The conversation first opened since Matter or its quark started: when its
+   * last turn was cut off, Matter carries it on automatically or holds any
+   * queued follow-up messages, as the person chose (`resume` preference). */
+  const continueCutOff = Effect.fn("SessionMessages.continueCutOff")(function* (
+    modeOverride?: ResumeMode,
+  ) {
+    if (!port.deps.continues) return;
+    const mode = modeOverride ?? (yield* port.deps.continues());
+    const found = yield* cutOff(mode);
+    if (!found) return;
+    if (found.kind === "held") {
+      yield* port.holdForCutOff(found.turn);
+      return;
+    }
+    const resumingHelpers = port.deps.resumingHelpers
+      ? yield* port.deps.resumingHelpers()
+      : ([] as readonly string[]);
+    let resumeQueued = false;
     let wrote = false;
     yield* port.lane(
       Effect.gen(function* () {
-        if ((yield* port.closed) || (yield* cutOff()) !== turn) return;
+        if (yield* port.closed) return;
+        const again = yield* cutOff(mode);
+        if (again?.kind !== "now" || again.turn !== found.turn) return;
+        yield* port.letGoCutOff(found.turn);
+        if (again.hasQueued) {
+          const text = queuedCutOffNote(resumingHelpers);
+          yield* port.record(
+            messageEntry(
+              { kind: "matter", id: continueId(found.turn), text },
+              { state: "carried" },
+            ),
+            true,
+          );
+          yield* Ref.set(port.cutOffNote, text);
+          resumeQueued = true;
+          return;
+        }
         wrote = true;
-        yield* arrive({ kind: "matter", id: continueId(turn), text: CONTINUE_TEXT });
+        yield* arrive({
+          kind: "matter",
+          id: continueId(found.turn),
+          text: continueText(resumingHelpers),
+        });
       }),
     );
-    if (wrote) yield* drain();
+    if (resumeQueued) {
+      yield* port.open();
+      yield* drain();
+    } else if (wrote) {
+      yield* drain();
+    }
   });
 
-  /** The cut-off turn to carry on now (`cutOffTurn`), while none runs. */
-  const cutOff = Effect.fn("SessionMessages.cutOff")(() =>
+  /** The person pressed Continue on a held cut-off turn: releases any queued
+   * messages held behind it (with a cut-off note) or sends the carry-on
+   * message, once per turn. */
+  const continueTurn = Effect.fn("SessionMessages.continueTurn")(function* (
+    turn: string,
+  ): Effect.fn.Return<void, SessionError> {
+    // Check before waking helpers so a double-press or stale Continue does nothing.
+    if (port.deps.transcript.get(continueId(turn))) return;
+    if (!(yield* port.turns.lastIs(turn)))
+      return yield* Effect.fail(new ConversationMovedOn({ reason: "continue" }));
+    const resumingHelpers = port.deps.continueHelpers
+      ? yield* port.deps.continueHelpers()
+      : ([] as readonly string[]);
+    let resumeQueued = false;
+    let wrote = false;
+    yield* port.lane(
+      Effect.gen(function* () {
+        if (port.deps.transcript.get(continueId(turn))) return;
+        if (!(yield* port.turns.lastIs(turn)))
+          return yield* Effect.fail(new ConversationMovedOn({ reason: "continue" }));
+        yield* port.letGoLimit(turn);
+        yield* port.letGoCutOff(turn);
+        const queued = yield* waiting();
+        if (queued.length > 0) {
+          const text = queuedCutOffNote(resumingHelpers);
+          yield* port.record(
+            messageEntry({ kind: "matter", id: continueId(turn), text }, { state: "carried" }),
+            true,
+          );
+          yield* Ref.set(port.cutOffNote, text);
+          resumeQueued = true;
+          return;
+        }
+        wrote = true;
+        yield* arrive(
+          { kind: "matter", id: continueId(turn), text: continueText(resumingHelpers) },
+          true,
+        );
+      }),
+    );
+    if (resumeQueued) {
+      yield* port.open();
+      yield* drain();
+    } else if (wrote) {
+      yield* drain();
+    }
+  });
+
+  /** The cut-off state now (`cutOffTurn`), while no turn runs. */
+  const cutOff = Effect.fn("SessionMessages.cutOff")((mode: ResumeMode) =>
     Effect.gen(function* () {
       const view = yield* port.view;
       if (view.running) return undefined;
-      // An older one, or one carried on and cut off again, offers Continue instead.
-      const found = cutOffTurn(
+      return cutOffTurn(
         port.deps.transcript.list(),
         view.queued.length,
         yield* Clock.currentTimeMillis,
+        mode,
       );
-      return found?.kind === "now" ? found.turn : undefined;
     }),
   );
 
@@ -330,6 +447,7 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
       (yield* port.ready) &&
       !(yield* port.turns.busy) &&
       (yield* port.limitHolding) === undefined &&
+      (yield* port.cutOffHolding) === undefined &&
       !currentView.transcriptProblem &&
       !currentView.compacting
     );
@@ -581,7 +699,9 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
     uncarried,
     carried,
     firstWords,
+    initCutOffHold,
     continueCutOff,
+    continueTurn,
     cutOff,
     scheduled,
     limitOf,

@@ -8,7 +8,6 @@ import {
   SettingRow,
   SettingsCard,
   StatusDot,
-  Switch,
   Tooltip,
 } from "@matter/ui";
 import { useCallback, useContext, useEffect, useState } from "react";
@@ -22,6 +21,7 @@ import {
   autoCompactTarget,
   type IdleCompactionMode,
   preference,
+  type ResumeMode,
   withAutoCompactTarget,
   withPreference,
 } from "../sdk/preferences.ts";
@@ -84,9 +84,11 @@ export function AgentSettings({
           ))}
         </SettingsCard>
       )}
+      <SettingsCard>
+        <Resume />
+      </SettingsCard>
       <ContextCompaction />
       <Advanced page="agent">
-        <Resume />
         {view && <FallbackModel />}
         <Setting id="connect" stacked>
           <ConnectAgents commands={connectCommands} />
@@ -225,21 +227,29 @@ function ContextCompaction() {
   );
 }
 
-/** Whether cut-off work continues once Matter starts again. */
+const RESUME_OPTIONS: { value: ResumeMode; label: string }[] = [
+  { value: "always", label: "Always" },
+  { value: "clean", label: "Updates & restarts" },
+  { value: "ask", label: "Ask first" },
+];
+
+/** How interrupted work continues once Matter or its quark starts again. */
 function Resume() {
   const state = useContext(SettingsStateContext);
   if (!state) return null;
   const { values, apply } = state;
+  const agents = values.agents ?? {};
   return (
     <Setting id="resume">
       {(name) => (
-        <Switch
+        <MenuField
           label={name}
-          checked={preference(values.agents ?? {}, "resume")}
-          onChange={(on) =>
+          value={preference(agents, "resume")}
+          options={RESUME_OPTIONS}
+          onChange={(value) =>
             apply({
               ...values,
-              agents: withPreference(values.agents ?? {}, "resume", on),
+              agents: withPreference(agents, "resume", value as ResumeMode),
             })
           }
         />

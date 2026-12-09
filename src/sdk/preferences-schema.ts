@@ -9,6 +9,7 @@ import {
   FAVOURITES_LIMIT,
   IDLE_COMPACTION_MODES,
   NOTIFY_CHOICES,
+  RESUME_MODES,
   TIME_FORMATS,
 } from "./preferences.ts";
 
@@ -119,8 +120,10 @@ export const agentPreferencesSchema = Schema.Struct({
       ),
     ),
   ),
-  /** A recent turn Matter's end cut off continues once Matter starts again; a carry-on cut off again waits for the person. */
-  resume: Schema.optional(Schema.Boolean),
+  /** How turns interrupted when Matter or a quark stops, updates, restarts,
+   * or crashes are continued (`"always"`, `"clean"`, `"ask"`). Legacy booleans
+   * (`true` / `false`) decode and map to `"always"` / `"ask"`. */
+  resume: Schema.optional(Schema.Union([Schema.Literals(RESUME_MODES), Schema.Boolean])),
   fallback: Schema.optional(Schema.Union([Schema.Literal("wait"), limitFallbackSchema])),
   quickAnswers: Schema.optional(
     Schema.Struct({
