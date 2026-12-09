@@ -73,7 +73,7 @@ Download the build for your computer at [mattermanipulation.com/#get](https://ma
 | --- | --- | --- | --- |
 | macOS | arm64, x64 | Desktop app (`.dmg`) | Runs all five engines |
 | Linux | arm64, x64 | Desktop app (`.deb`, `.tar.gz`) | Runs all five engines (Ubuntu 24.04+ uses `.deb`) |
-| Windows | arm64, x64 | Desktop app (`.exe`) | Runs Claude Code and Codex for now (`src/platforms.ts`) |
+| Windows | arm64, x64 | Desktop app (`.exe`) | Runs Claude Code, Codex and Antigravity for now (`src/platforms.ts`) |
 | Android (8.0+ / API 26) | — | WebView shell (`phone/android/`) | Connects to your desktop Matter over Tailscale (`phone/README.md`) |
 | iOS (17.0+) | — | WKWebView shell (`phone/ios/`) | Connects to your desktop Matter over Tailscale (`phone/README.md`) |
 

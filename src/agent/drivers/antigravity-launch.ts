@@ -64,27 +64,44 @@ const AUTH_REQUIRED = -32_000;
 const NO_BROWSER = "No browser is available here";
 
 /** The environment of one `agy`: the person's own, with a temporary folder
- * of its own and output unbuffered. `quiet`: for a read that runs no turn,
- * no display either, so a signed-out `agy` opens no sign-in page unasked. */
+ * of its own and output unbuffered. `quiet`: for a read that runs no turn (and
+ * for `agy acp --login`), suppress browser launch so a signed-out `agy` opens
+ * no browser unasked and `--login` prints Google's pasted-code link — removing
+ * `DISPLAY`/`WAYLAND_DISPLAY` on Linux, and setting `SSH_CONNECTION` on Windows
+ * where `agy` checks SSH variables rather than X11/Wayland displays. */
 export function agyEnv(
   env: Readonly<Record<string, string>>,
   temp: string,
   quiet: boolean,
+  windows = process.platform === "win32",
 ): Record<string, string> {
-  const windows = process.platform === "win32";
-  const kept = Object.entries(env).filter(
-    ([name]) => !(quiet && (name === "DISPLAY" || name === "WAYLAND_DISPLAY")),
-  );
+  const kept = Object.entries(env).filter(([name]) => {
+    if (quiet && (name === "DISPLAY" || name === "WAYLAND_DISPLAY")) return false;
+    if (windows) {
+      const upper = name.toUpperCase();
+      if (upper === "TEMP" || upper === "TMP") return false;
+    }
+    return true;
+  });
+  const hasSsh =
+    windows &&
+    kept.some(([name]) => {
+      const upper = name.toUpperCase();
+      return upper === "SSH_CONNECTION" || upper === "SSH_CLIENT" || upper === "SSH_TTY";
+    });
   return {
     ...Object.fromEntries(kept),
     PYTHONUNBUFFERED: "1",
-    ...(windows ? { TEMP: temp, TMP: temp } : { TMPDIR: temp }),
+    ...(windows
+      ? { TEMP: temp, TMP: temp, ...(quiet && !hasSsh ? { SSH_CONNECTION: "1" } : {}) }
+      : { TMPDIR: temp }),
   };
 }
 
-/** The environment of `agy acp --login`, for the scope it runs in: no
- * display, so it prints Google's link rather than opening a browser on a
- * screen nobody may be at, and a temporary folder of its own. */
+/** The environment of `agy acp --login`, for the scope it runs in: browser
+ * launch suppressed (`agyEnv` with `quiet: true`) so it prints Google's
+ * pasted-code link rather than opening a browser on a screen nobody may be at,
+ * and a temporary folder of its own. */
 export const agyLoginEnv = (env: Readonly<Record<string, string>>, temps: string) =>
   Effect.map(tempFolder(temps), (temp) => agyEnv(env, temp, true));
 
@@ -101,7 +118,25 @@ export const tempFolder = (temps: string) =>
       catch: (cause) =>
         new EngineStartFailed({ message: "Matter couldn't prepare Antigravity's folder", cause }),
     }),
-    (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true })),
+    (folder) =>
+      Effect.promise(() =>
+        rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).then(
+          () => undefined,
+          (error: NodeJS.ErrnoException) => ({
+            code: error?.code,
+            message: error instanceof Error ? error.message : String(error),
+          }),
+        ),
+      ).pipe(
+        Effect.flatMap((failed) => {
+          if (
+            failed === undefined ||
+            (process.platform === "win32" && (failed.code === "EPERM" || failed.code === "EBUSY"))
+          )
+            return Effect.void;
+          return Effect.logWarning(`Antigravity temp folder wasn't removed: ${failed.message}`);
+        }),
+      ),
   );
 
 /** The skills folders `agy` may make in the folder it works in. */

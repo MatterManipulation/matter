@@ -244,24 +244,29 @@ export const ENGINES = {
     limits: { fork: "none", side: false, asksEveryTime: false },
     account: "Google",
     oneAccount: true,
-    // `agy acp --login` with no display prints Google's link and reads the
-    // code its page shows (`agyLoginEnv`); it keeps the sign-in where the
-    // person's own `agy` does.
+    // `agy acp --login` with browser launch suppressed prints Google's link
+    // and reads the code its page shows (`agyLoginEnv`); it keeps the sign-in
+    // where the person's own `agy` does.
     signIn: {
       kind: "command",
       args: ["acp", "--login"],
       acceptsCode: true,
       checks: { link: agyLoginLink, code: agyLoginCode },
     },
-    // antigravity.google/docs/getting-started (its CLI tab, 2026-11-24): the
-    // installer and its default place. No update: `agy` updates itself.
-    // Windows isn't tried yet.
+    // antigravity.google/docs/getting-started (its CLI tab, 2026-11-24) and
+    // antigravity.google/cli/install.ps1 (2026-12-09): the installers and their
+    // default places. No update: `agy` updates itself.
     program: {
       command: "agy",
       installed: ".local/bin/agy",
       triedWith: AGY_VERSION,
       oldest: AGY_OLDEST,
       get: { by: "installer", url: "https://antigravity.google/cli/install.sh" },
+      // Its `$TARGET_DIR`: `$env:LOCALAPPDATA\agy\bin`.
+      windows: {
+        installer: "https://antigravity.google/cli/install.ps1",
+        installed: "AppData/Local/agy/bin/agy",
+      },
     },
     ...ENGINE_MODES.antigravity,
     readOnlyBy: "matter",

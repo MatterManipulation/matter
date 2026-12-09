@@ -237,7 +237,8 @@ export const PLATFORM_ROWS = DESKTOP_BUILDS.map((build) => ({
 if (PLATFORM_ROWS.length !== PLATFORMS.length) throw new Error("A platform has no build");
 
 /** What runs Matter's agent where it isn't every engine yet. The one place these words are. */
-export const PLATFORM_ENGINES = "On Windows, Matter's agent runs on Claude Code and Codex for now.";
+export const PLATFORM_ENGINES =
+  "On Windows, Matter's agent runs on Claude Code, Codex and Antigravity for now.";
 
 function platformsMarkdown(): string {
   return [

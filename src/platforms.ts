@@ -1,7 +1,7 @@
 /** The machines Matter runs on, as `${process.platform}-${process.arch}`.
- * On win32 Matter's agent has Claude Code, by the person's own `claude.exe`
- * or Anthropic's PowerShell installer, and Codex, by Matter's download; OpenCode,
- * Pi and Antigravity run on macOS and Linux only (`ownProgram`, `engines.ts`). */
+ * On win32 Matter's agent has Claude Code, Codex and Antigravity, each by the
+ * person's own `.exe` or its vendor's PowerShell installer; OpenCode and Pi run
+ * on macOS and Linux only (`ownProgram`, `engines.ts`). */
 export const PLATFORMS = [
   "darwin-arm64",
   "darwin-x64",
