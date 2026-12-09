@@ -149,7 +149,7 @@ final class Sessions {
         if status == errSecItemNotFound {
             var attributes = query
             attributes[kSecValueData as String] = data
-            attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             guard SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess else { throw PhoneFailure(.writeFailed) }
         } else if status != errSecSuccess {
             throw PhoneFailure(.writeFailed)
