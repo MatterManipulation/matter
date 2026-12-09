@@ -363,8 +363,13 @@ test("a network wake aborts a hung handshake and retries immediately; going offl
   reacher.networkOffline();
   expect(states.at(-1)).toBe("unreachable");
   expect(waiting).toEqual([]);
-  // Coming back online resumes immediately.
-  reacher.networkWake();
+  // Explicit Try now still attempts while offline (e.g. local LAN without public internet).
+  reacher.tryNow();
   await until(() => tickets === 3);
   expect(tickets).toBe(3);
+  // Going offline again and coming back online resumes immediately.
+  reacher.networkOffline();
+  reacher.networkWake();
+  await until(() => tickets === 4);
+  expect(tickets).toBe(4);
 });

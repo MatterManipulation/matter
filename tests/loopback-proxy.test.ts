@@ -258,7 +258,6 @@ const viewsOn = (loopback: Computers["Service"]["loopback"] = () => undefined) =
   Effect.gen(function* () {
     const routed: { computer: string; port: number | null }[] = [];
     const computerChanged = listeners<ComputersView>();
-    const computerAway = listeners<string>();
     const context = yield* Layer.build(
       LoopbackProxy.layer.pipe(
         Layer.provideMerge(OwnPorts.layer),
@@ -275,7 +274,6 @@ const viewsOn = (loopback: Computers["Service"]["loopback"] = () => undefined) =
                 },
               ]),
               heard: computerChanged.heard,
-              wentAway: computerAway.heard,
               loopback,
             } as unknown as Computers["Service"]),
             Layer.succeed(WebDesk, {
@@ -291,7 +289,6 @@ const viewsOn = (loopback: Computers["Service"]["loopback"] = () => undefined) =
       own: Context.get(context, OwnPorts),
       routed,
       computerChanged,
-      computerAway,
     };
   });
 
