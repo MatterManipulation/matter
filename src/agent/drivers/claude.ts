@@ -373,6 +373,10 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
       steer: ({ input, message, speaker, held }) =>
         current.steer([...input], message, speaker, held),
       compact: check(current.compact()),
+      setAutoCompactTarget: (tokens) =>
+        Effect.suspend(() =>
+          ended || closing ? Effect.void : current.setAutoCompactTarget(tokens),
+        ),
       implement: (proposal, mode) => check(current.implement(proposal, mode)),
       stopSubagent: (call) =>
         check(

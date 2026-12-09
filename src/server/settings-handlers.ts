@@ -59,10 +59,18 @@ export function registerSettingsIpc(
     AgentPreferences.use((preferences) => preferences.snapshot),
   );
   answer("matter.agentPreferences.save", (next) =>
-    AgentPreferences.use((preferences) => preferences.save(next)),
+    AgentPreferences.use((preferences) => preferences.save(next)).pipe(
+      Effect.tap(() => Agent.use((agent) => agent.preferencesChanged(next))),
+    ),
   );
   answer("matter.agentPreferences.restoreDefaults", () =>
-    AgentPreferences.use((preferences) => preferences.restoreDefaults),
+    AgentPreferences.use((preferences) => preferences.restoreDefaults).pipe(
+      Effect.tap((snapshot) =>
+        snapshot.ok
+          ? Agent.use((agent) => agent.preferencesChanged(snapshot.preferences))
+          : Effect.void,
+      ),
+    ),
   );
   read(
     "matter.person.snapshot",

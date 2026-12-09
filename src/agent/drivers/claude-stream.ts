@@ -42,6 +42,9 @@ import { shownUnder, UnderCallJoin } from "./under-call-join.ts";
 
 export type { Owner, StreamHost } from "./claude-stream-parts.ts";
 
+const CACHE_1H_MS = 60 * 60_000;
+const CACHE_5M_MS = 5 * 60_000;
+
 /** The HTTP status of a request the account may not make. */
 const FORBIDDEN = 403;
 /** Claude Code's word for the API failure an HTTP status is, for a result
@@ -118,6 +121,16 @@ export class ClaudeStream {
   commandsTold = "";
   /** A compaction done, whose size after is being read. */
   compacted: { turn: string | null; trigger: "auto" | "manual"; before: number } | undefined;
+  /** When the latest main-thread API request started (ms), used to compute
+   * exact prompt-cache expiry from `cache_creation` TTL buckets. */
+  lastRequestAt: number | undefined;
+  /** Prompt-cache TTL observed on this session (`5m` or `1h`), in ms. */
+  cacheTtlMs: number | undefined;
+  /** Whether a request-level message already recorded cache expiry this turn,
+   * so turn-level aggregate `result.usage` doesn't overwrite a shorter final request. */
+  sawRequestCacheUsage = false;
+  /** Exact instant when the session's current prompt cache expires (ms). */
+  cacheExpiresAt: number | undefined;
   /** Claude Code's word for the API failure the main thread met in the turn
    * running, or since the last result outside one, which the end that fails
    * it names. A turn begins without one. */
@@ -474,6 +487,10 @@ export class ClaudeStream {
     const event = message.event;
     if (event.type === "message_start") {
       this.streaming.set(thread, event.message.id);
+      if (message.parent_tool_use_id === null) {
+        this.lastRequestAt = Date.now();
+        this.noteCacheUsage(event.message.usage, true);
+      }
       return;
     }
     const id = this.streaming.get(thread);
@@ -520,6 +537,7 @@ export class ClaudeStream {
       }
       return;
     }
+    if (message.parent_tool_use_id === null) this.noteCacheUsage(message.message.usage, true);
     this.subagentModel(message);
     const id = message.message.id;
     for (const block of message.message.content) {
@@ -772,10 +790,44 @@ export class ClaudeStream {
       this.emit({ kind: "remote-message", message: message.uuid, delta: text });
   }
 
+  /** Records exact prompt-cache expiry from Anthropic's `cache_creation` TTL breakdown. */
+  noteCacheUsage(
+    usage:
+      | {
+          cache_creation?: {
+            ephemeral_1h_input_tokens?: number | null;
+            ephemeral_5m_input_tokens?: number | null;
+          } | null;
+          cache_read_input_tokens?: number | null;
+        }
+      | null
+      | undefined,
+    fromRequest = false,
+  ) {
+    if (!usage) return;
+    const oneHour = usage.cache_creation?.ephemeral_1h_input_tokens ?? 0;
+    const fiveMin = usage.cache_creation?.ephemeral_5m_input_tokens ?? 0;
+    const base = this.lastRequestAt ?? Date.now();
+    if (oneHour > 0) {
+      this.cacheTtlMs = CACHE_1H_MS;
+      this.cacheExpiresAt = base + CACHE_1H_MS;
+      if (fromRequest) this.sawRequestCacheUsage = true;
+    } else if (fiveMin > 0) {
+      this.cacheTtlMs = CACHE_5M_MS;
+      this.cacheExpiresAt = base + CACHE_5M_MS;
+      if (fromRequest) this.sawRequestCacheUsage = true;
+    } else if ((usage.cache_read_input_tokens ?? 0) > 0 && this.cacheTtlMs !== undefined) {
+      this.cacheExpiresAt = base + this.cacheTtlMs;
+      if (fromRequest) this.sawRequestCacheUsage = true;
+    }
+  }
+
   /** A result ends the turn the engine runs, and Matter's messages it lists
    * as taken in are done with. */
   result(result: SDKResultMessage) {
     this.fastReported(result.fast_mode_state, result.fast_mode_disabled_reason);
+    if (!this.sawRequestCacheUsage) this.noteCacheUsage(result.usage);
+    this.sawRequestCacheUsage = false;
     const cause = this.failure(result);
     this.apiError = undefined;
     this.refusedBy = undefined;

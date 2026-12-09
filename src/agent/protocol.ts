@@ -47,6 +47,7 @@ import { carriedGluonsSchema } from "../sdk/gluons-schema.ts";
 import type { JsonValue } from "../sdk/json.ts";
 import type { ServerIdentity } from "../sdk/mcp-apps.ts";
 import type { Person } from "../sdk/person.ts";
+import type { AgentPreferences } from "../sdk/preferences.ts";
 import type { ResetRule } from "../sdk/schedules.ts";
 import type { AppResource } from "./drivers/engine.ts";
 import { AGENT_ACCESS, type EngineId } from "./engines.ts";
@@ -178,6 +179,8 @@ export type ToAgent =
     }
   /** The person changed what they said about themselves (Settings → You). */
   | { type: "person"; person: Person }
+  /** The person changed agent preferences (Settings → Agent or composer context popover). */
+  | { type: "agent-preferences"; preferences: AgentPreferences }
   /** The agent conversations that have a live task in Matter (`Tasks.working`). */
   | { type: "tasks-working"; conversations: ConversationAddress[] }
   /** What Matter's endpoint lists of the quarks' tools moved (`listMoves`):

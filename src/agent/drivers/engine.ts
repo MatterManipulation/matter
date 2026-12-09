@@ -264,11 +264,19 @@ export type EngineEvent =
       kind: "compaction";
       turn: string | null;
       state: "running" | "done" | "failed";
-      trigger?: "auto" | "manual";
+      trigger?: "auto" | "manual" | "idle";
       before?: number;
       after?: number;
     }
-  | { kind: "usage"; used: number; size: number }
+  | {
+      kind: "usage";
+      used: number;
+      size: number;
+      /** Native auto-compact threshold reported by the engine, when known. */
+      autoCompactThreshold?: number;
+      /** Exact instant when the engine's prompt cache expires (ms), when reported. */
+      cacheExpiresAt?: number;
+    }
   | { kind: "quota"; reading: QuotaReading }
   /** An advisory of the engine's own: Fast mode off, a model fallback. */
   | { kind: "notice"; text: string; severity: "info" | "warning" }
@@ -424,6 +432,8 @@ export interface SessionStart {
   /** Conversation instructions to attach natively when the engine supports
    * appending to its system prompt on session open (e.g. Antigravity). */
   readonly instructions?: string;
+  /** Optional per-engine auto-compact token cap (e.g. Claude's native `autoCompactWindow`). */
+  readonly autoCompactTarget?: number;
 }
 
 /** A new session holding another's turns up to and including its checkpoint
@@ -829,6 +839,9 @@ export interface DriverSession {
   readonly steer: (input: Steer) => Effect.Effect<SteerOutcome>;
   /** Compacts the session's context; the compaction events report it. */
   readonly compact: Effect.Effect<void, EngineBusy | CompactFailed | CallFailure>;
+  /** Updates the live session's native auto-compact window without restarting,
+   * when the engine supports it (Claude's `applyFlagSettings`). */
+  readonly setAutoCompactTarget?: (tokens: number | undefined) => Effect.Effect<void>;
   /** Asks a subagent this engine runs, by the call that started it, to stop:
    * its `subagent` event says when it has. `told`: the engine tells its agent
    * so itself. */

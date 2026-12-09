@@ -1,7 +1,13 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { expect, test } from "vitest";
-import { CATCH_UP_CHARS, catchUp, personAnswered, toldBefore } from "../src/agent/catch-up.ts";
+import {
+  CATCH_UP_CHARS,
+  catchUp,
+  catchUpCharLimit,
+  personAnswered,
+  toldBefore,
+} from "../src/agent/catch-up.ts";
 import { contextText } from "../src/agent/context-text.ts";
 import { prompt } from "../src/agent/turns/state.ts";
 import type { Entry } from "../src/home/transcript.ts";
@@ -412,4 +418,112 @@ test("shared items stay inside Matter's frame, which an item can't close", () =>
   });
   expect(text?.match(/<\/context>/g)).toHaveLength(1);
   expect(text?.endsWith("</context>")).toBe(true);
+});
+
+test("a catch-up carries file edits, open/implemented plans, errors, and tailed command outputs while omitting read-only tools", () => {
+  const longOutput = `prefix-${"a".repeat(3_000)}-TAIL_MARKER`;
+  const text = catchUp(
+    [
+      asked("Fix tests"),
+      {
+        kind: "tool",
+        id: "t-read",
+        at,
+        turn: "t1",
+        title: "Read src/a.ts",
+        toolKind: "read",
+        status: "completed",
+        locations: [{ path: "src/a.ts" }],
+        engine: "claude",
+      },
+      {
+        kind: "tool",
+        id: "t-edit",
+        at,
+        turn: "t1",
+        title: "Edit files",
+        toolKind: "edit",
+        status: "completed",
+        diffs: [
+          { path: "src/a.ts", before: "old", after: "new" },
+          { path: "src/b.ts", before: null, after: "created" },
+        ],
+        engine: "claude",
+      },
+      {
+        kind: "tool",
+        id: "t-cmd",
+        at,
+        turn: "t1",
+        title: "pnpm test",
+        toolKind: "execute",
+        status: "completed",
+        output: longOutput,
+        engine: "claude",
+      },
+      {
+        kind: "tool",
+        id: "t-fail",
+        at,
+        turn: "t1",
+        title: "pnpm build",
+        toolKind: "execute",
+        status: "failed",
+        output: "Type error in src/a.ts",
+        engine: "claude",
+      },
+      {
+        kind: "proposal",
+        id: "p-dropped",
+        at,
+        turn: "t1",
+        text: "Old abandoned plan",
+        state: "dropped",
+        engine: "claude",
+      },
+      {
+        kind: "proposal",
+        id: "p-open",
+        at,
+        turn: "t1",
+        text: "Step 1: migrate handler",
+        state: "open",
+        engine: "claude",
+      },
+      {
+        kind: "turn",
+        id: "t1",
+        at,
+        outcome: "failed",
+        reason: "Rate limit reached",
+        engine: "claude",
+      },
+    ],
+    true,
+  );
+  expect(text).toContain("[Claude]: File change: src/a.ts, src/b.ts");
+  expect(text).toContain('[Claude]: Command "pnpm test" output:\n…\n');
+  expect(text).toContain("-TAIL_MARKER");
+  expect(text).not.toContain("prefix-");
+  expect(text).toContain('[Claude]: Failed "pnpm build":\nType error in src/a.ts');
+  expect(text).toContain("[Claude]: Proposed plan (open):\nStep 1: migrate handler");
+  expect(text).not.toContain("Old abandoned plan");
+  expect(text).toContain("[Claude]: Turn failed: Rate limit reached");
+  expect(text).not.toContain("Read src/a.ts");
+});
+
+test("catchUpCharLimit and catchUp narrow to the target engine's remaining context window", () => {
+  expect(catchUpCharLimit()).toBe(CATCH_UP_CHARS);
+  // 200K window, 170K already used, 2K prompt chars (500 tokens), 16K reserve -> 13.5K tokens (54,000 chars)
+  expect(catchUpCharLimit({ contextSize: 200_000, contextUsed: 170_000, promptChars: 2_000 })).toBe(
+    54_000,
+  );
+  // Nearly full window leaves zero room -> catchUp returns undefined rather than overflowing
+  expect(
+    catchUp([asked("Earlier context")], false, {
+      contextSize: 100_000,
+      contextUsed: 90_000,
+      promptChars: 4_000,
+    }),
+  ).toBeUndefined();
 });

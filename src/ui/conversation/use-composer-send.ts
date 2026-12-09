@@ -10,7 +10,6 @@ export function useComposerSend(
   {
     draft: { text },
     availability,
-    holds,
     onSend,
     onStop,
     onSendNow,
@@ -49,7 +48,7 @@ export function useComposerSend(
   const [sending, setSending] = useState(false);
   const posting = useRef(false);
   const send = async (command = false, finger = false) => {
-    if (!sendable || posting.current || holds?.(text)) return;
+    if (!sendable || posting.current) return;
     posting.current = true;
     setSending(true);
     setUnsent(undefined);

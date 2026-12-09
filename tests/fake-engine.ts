@@ -67,6 +67,7 @@ type Members = Partial<
     | "underCall"
     | "steer"
     | "compact"
+    | "setAutoCompactTarget"
     | "stopSubagent"
     | "stopCommand"
     | "implement"

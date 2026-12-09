@@ -5,12 +5,78 @@ import { contextText } from "./context-text.ts";
 import type { InputPart } from "./drivers/engine.ts";
 import { answererWords, engineSpec, writerWords } from "./engines.ts";
 
-/** A catch-up holds the latest of what was missed, at most this long; the
- * engine's own context holds the rest of what it remembers. */
-export const CATCH_UP_CHARS = 120_000;
+/** A catch-up holds the latest of what was missed, at most this long (~16K
+ * tokens); when the target engine's context window is known, the budget narrows
+ * further so the handoff leaves room for the incoming prompt and reply. */
+export const CATCH_UP_CHARS = 64_000;
+const COMMAND_OUTPUT_TAIL_CHARS = 2_000;
+const PROPOSAL_MAX_CHARS = 12_000;
+const CHARS_PER_TOKEN = 4;
+const WORK_RESERVE_TOKENS = 16_000;
+
+export interface CatchUpBudget {
+  /** Target engine's context window in tokens, when known. */
+  readonly contextSize?: number;
+  /** Tokens already used in the target session (0 when joining fresh). */
+  readonly contextUsed?: number;
+  /** Characters in the incoming prompt, instructions, and attachments. */
+  readonly promptChars?: number;
+  /** Hard cap in characters; defaults to `CATCH_UP_CHARS`. */
+  readonly maxChars?: number;
+}
+
+export interface UnreadCatchUp {
+  readonly entries: readonly Entry[];
+  readonly joining: boolean;
+}
+
+/** Maximum characters available for a catch-up block under `budget`. */
+export function catchUpCharLimit(budget?: CatchUpBudget): number {
+  const maxChars = Math.max(0, budget?.maxChars ?? CATCH_UP_CHARS);
+  if (budget?.contextSize === undefined || budget.contextSize <= 0) return maxChars;
+  const usedTokens = Math.max(0, budget.contextUsed ?? 0);
+  const promptTokens = Math.ceil(Math.max(0, budget.promptChars ?? 0) / CHARS_PER_TOKEN);
+  const reserveTokens = Math.min(WORK_RESERVE_TOKENS, Math.floor(budget.contextSize * 0.2));
+  const remainingTokens = Math.max(
+    0,
+    budget.contextSize - usedTokens - promptTokens - reserveTokens,
+  );
+  return Math.min(maxChars, remainingTokens * CHARS_PER_TOKEN);
+}
 
 /** What someone said, with no line of it reading as another speaker's. */
 const own = (text: string) => text.replace(/^\[/gm, "\\[");
+
+/** Keeps the tail of command or failure output within `limit` characters. */
+function tailOutput(text: string | undefined, limit: number): string {
+  const trimmed = text?.trim() ?? "";
+  if (!trimmed) return "";
+  return trimmed.length <= limit ? own(trimmed) : `…\n${own(trimmed.slice(-limit))}`;
+}
+
+/** High-signal work summary for a missed tool call: edited files, command
+ * output tails, and failures. Ordinary read/search calls stay out. */
+function toolWork(entry: Extract<Entry, { kind: "tool" }>): string[] {
+  const speaker = engineSpec(entry.engine).title;
+  if (entry.status === "failed") {
+    const out = tailOutput(entry.output, COMMAND_OUTPUT_TAIL_CHARS);
+    return [`[${speaker}]: Failed "${own(entry.title)}"${out ? `:\n${out}` : ""}`];
+  }
+  if (entry.status !== "completed") return [];
+  const rawPaths =
+    entry.diffs && entry.diffs.length > 0
+      ? entry.diffs.map((diff) => diff.path)
+      : entry.toolKind === "edit" || entry.toolKind === "delete"
+        ? (entry.locations?.map((location) => location.path) ?? [])
+        : [];
+  const paths = [...new Set(rawPaths.filter(Boolean))];
+  if (paths.length > 0) return [`[${speaker}]: File change: ${own(paths.join(", "))}`];
+  if (entry.toolKind === "execute") {
+    const out = tailOutput(entry.output, COMMAND_OUTPUT_TAIL_CHARS);
+    if (out) return [`[${speaker}]: Command "${own(entry.title)}" output:\n${out}`];
+  }
+  return [];
+}
 
 /** Who a message from Matter's side speaks as, in Matter's words, every
  * title and name quoted: a quark passing on what a stamped agent wrote, the
@@ -100,17 +166,22 @@ export function toldBefore(told: string | undefined, input: readonly InputPart[]
 /**
  * What an engine missed of the conversation, as one text it reads before the
  * next message: what the person, Matter, quarks and the other engine said,
- * oldest first, the person's answers to an agent's questions among it. Tool
- * calls, plans and notes stay out, as they did for the
- * person reading along, and so does a message no engine had: waiting in the
- * queue, which goes as a turn of its own, or never delivered; and one that
- * may not have reached it (`unknown`), which the person reads as not sent
- * again and sends again only by their own press. Nothing missed
- * is no text. It opens as a continued conversation does, saying why it is
- * there (`joining`: the session has none of the conversation yet), so the
- * engine reads it as its host's context, not as words that might be injected.
+ * oldest first, the person's answers to an agent's questions, and compact work
+ * records (file edits, open/implemented plans, errors, and tailed command
+ * outputs). Ordinary read/search calls and notes stay out, and so does a
+ * message no engine had (`queued`, `rejected`, `dropped`, `carried`,
+ * `returning`, `unknown`). Nothing missed, or zero remaining budget, is no
+ * text. It opens as a continued conversation does, saying why it is there
+ * (`joining`: the session has none of the conversation yet), so the engine
+ * reads it as its host's context, not as words that might be injected.
  */
-export function catchUp(missed: readonly Entry[], joining: boolean): string | undefined {
+export function catchUp(
+  missed: readonly Entry[],
+  joining: boolean,
+  budget?: CatchUpBudget,
+): string | undefined {
+  const limit = catchUpCharLimit(budget);
+  if (limit <= 0) return undefined;
   const greeting = missed.find(
     (entry) => entry.kind === "matter" && entry.id === FIRST_OPEN_GREETING_ID,
   );
@@ -127,7 +198,9 @@ export function catchUp(missed: readonly Entry[], joining: boolean): string | un
       (entry.kind === "matter" &&
         // An answer's message: its question's `asked` record says it.
         (entry.id === FIRST_OPEN_GREETING_ID || entry.answering !== undefined)) ||
-      (failedGreeting && "turn" in entry && entry.turn === greetingTurn)
+      (failedGreeting &&
+        (("turn" in entry && entry.turn === greetingTurn) ||
+          (entry.kind === "turn" && entry.id === greetingTurn)))
     )
       return [];
     if (
@@ -157,17 +230,27 @@ export function catchUp(missed: readonly Entry[], joining: boolean): string | un
     if (entry.kind === "agent" && entry.text.trim())
       return [`[${engineSpec(entry.engine).title}]: ${own(entry.text)}`];
     if (entry.kind === "asked") return replied(entry);
+    if (entry.kind === "tool") return toolWork(entry);
+    if (entry.kind === "proposal" && (entry.state === "open" || entry.state === "implemented")) {
+      const text = entry.text.trim();
+      if (!text) return [];
+      const body =
+        text.length > PROPOSAL_MAX_CHARS
+          ? `${own(text.slice(0, PROPOSAL_MAX_CHARS))}… (plan truncated)`
+          : own(text);
+      return [`[${engineSpec(entry.engine).title}]: Proposed plan (${entry.state}):\n${body}`];
+    }
+    if (entry.kind === "turn" && entry.outcome === "failed" && entry.reason?.trim())
+      return [`[${engineSpec(entry.engine).title}]: Turn failed: ${own(entry.reason.trim())}`];
     return [];
   });
   if (!lines.length) return undefined;
   let size = 0;
   const kept: string[] = [];
   for (const line of [...lines].reverse()) {
-    if (size + line.length > CATCH_UP_CHARS && kept.length) break;
+    if (size + line.length > limit && kept.length) break;
     // The newest always goes, as much of it as fits.
-    kept.unshift(
-      line.length > CATCH_UP_CHARS ? `${line.slice(0, CATCH_UP_CHARS)}… (the rest left out)` : line,
-    );
+    kept.unshift(line.length > limit ? `${line.slice(0, limit)}… (the rest left out)` : line);
     size += line.length;
   }
   const left = lines.length - kept.length;

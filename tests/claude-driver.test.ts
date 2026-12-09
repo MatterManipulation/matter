@@ -105,6 +105,54 @@ test("a permission asked before its call streamed makes the call known, and the 
   expect(said.some((entry) => "log" in entry)).toBe(false);
 });
 
+test("Claude stream records exact 1h and 5m prompt-cache expiry from cache_creation buckets", () => {
+  const { stream } = listening();
+  stream.prompted("p1", "turn-1");
+  stream.read(frame.echo("p1"));
+  const before1h = Date.now();
+  stream.read({
+    type: "assistant",
+    session_id: "s",
+    parent_tool_use_id: null,
+    uuid: "a1",
+    message: {
+      id: "m1",
+      content: [{ type: "text", text: "hi" }],
+      usage: {
+        input_tokens: 10,
+        output_tokens: 5,
+        cache_creation_input_tokens: 1000,
+        cache_read_input_tokens: 0,
+        cache_creation: { ephemeral_1h_input_tokens: 1000, ephemeral_5m_input_tokens: 0 },
+      },
+    },
+  } as unknown as SDKMessage);
+  expect(stream.cacheTtlMs).toBe(60 * 60_000);
+  expect(stream.cacheExpiresAt).toBeGreaterThanOrEqual(before1h + 60 * 60_000);
+
+  const before5m = Date.now();
+  stream.read({
+    type: "assistant",
+    session_id: "s",
+    parent_tool_use_id: null,
+    uuid: "a2",
+    message: {
+      id: "m2",
+      content: [{ type: "text", text: "ok" }],
+      usage: {
+        input_tokens: 10,
+        output_tokens: 5,
+        cache_creation_input_tokens: 500,
+        cache_read_input_tokens: 0,
+        cache_creation: { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 500 },
+      },
+    },
+  } as unknown as SDKMessage);
+  expect(stream.cacheTtlMs).toBe(5 * 60_000);
+  expect(stream.cacheExpiresAt).toBeGreaterThanOrEqual(before5m + 5 * 60_000);
+  expect(stream.cacheExpiresAt).toBeLessThan(before5m + 10 * 60_000);
+});
+
 test("an edit asked for after it streamed shows its change, and its result ends it", () => {
   const said = replay(fixture("permission"));
   const edit = events(said, "tool").filter(

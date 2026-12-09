@@ -825,7 +825,12 @@ export function ConversationAt({
                         : live.owner.kind === "helper"
                           ? {}
                           : { schedules: live.owner }),
-                      compact: { owner: live.owner, used: state.usage?.used },
+                      compact: {
+                        owner: live.owner,
+                        used: state.usage?.used,
+                        cacheExpiresAt: state.cacheExpiresAt,
+                        compacting: state.compacting,
+                      },
                       backgroundCommands: state.backgroundCommands,
                     }
                   : {})}

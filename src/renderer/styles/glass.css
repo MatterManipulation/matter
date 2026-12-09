@@ -121,13 +121,7 @@
     .conversation-pending,
     .conversation-now-subagents[data-open],
     .conversation-page-open,
-    .conversation-dock
-      > :is(
-        .conversation-problem,
-        .conversation-suggestion,
-        .conversation-not-back,
-        .matter-problem
-      )
+    .conversation-dock > :is(.conversation-problem, .conversation-not-back, .matter-problem)
   ) {
   background: var(--matter-raised);
   -webkit-backdrop-filter: none;

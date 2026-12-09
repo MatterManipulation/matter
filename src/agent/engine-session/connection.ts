@@ -11,6 +11,7 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { type AgentChoice, DEFAULT_CHOICE } from "../../sdk/agent-state.ts";
 import { isCodedFailure } from "../../sdk/coded-error.ts";
+import type { UnreadCatchUp } from "../catch-up.ts";
 import { ReadOnlyFolderUnsupported } from "../conversation-failures.ts";
 import {
   type Catalogue,
@@ -106,7 +107,7 @@ interface Port
   readonly pending: Effect.Effect<ReadonlyMap<string, Entry>>;
   readonly skills: Effect.Effect<readonly string[], SessionError>;
   cachedFrom(at: number): Effect.Effect<void>;
-  missedSince(seen: string | null | undefined): string | undefined;
+  missedSince(seen: string | null | undefined): UnreadCatchUp | undefined;
   setChoice(target: ChoiceTarget, choice: AgentChoice | undefined): Effect.Effect<void>;
   showQueue(): Effect.Effect<void>;
   identified(event: Extract<EngineEvent, { kind: "identity" }>): Effect.Effect<void>;
@@ -353,6 +354,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     saved: SessionFile,
     refused: boolean,
     toolsListed: number,
+    appliedTarget: number | undefined,
   ) {
     if (link.ended) return yield* Effect.fail(port.didntStart(new Error("It ended as it started")));
     const catalogue = yield* session.catalogue;
@@ -410,6 +412,11 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     const current = yield* port.updateSession((file) => file);
     yield* port.applyChoices(live, current);
     yield* port.cacheAdvertised();
+    // Reconcile if the person changed this engine's auto-compact target while connecting.
+    if (port.deps.compactionPrefs && session.setAutoCompactTarget) {
+      const latestTarget = (yield* port.deps.compactionPrefs.current).target;
+      if (latestTarget !== appliedTarget) yield* session.setAutoCompactTarget(latestTarget);
+    }
   });
 
   /** Takes the saved session up again, or starts a new one when the engine
@@ -432,6 +439,9 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     // Main's skills answer is covered by the same setup deadline.
     const skills = yield* port.skills.pipe(Effect.mapError(port.didntStart));
     const instructions = port.deps.instructions?.();
+    const autoCompactTarget = port.deps.compactionPrefs
+      ? (yield* port.deps.compactionPrefs.current).target
+      : undefined;
     const input = {
       folder: port.deps.cwd,
       ...(untrustedFolder ? { untrustedFolder } : {}),
@@ -440,6 +450,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       choices: saved.choices,
       ...(skills.length ? { skills } : {}),
       ...(instructions ? { instructions } : {}),
+      ...(autoCompactTarget !== undefined ? { autoCompactTarget } : {}),
     };
     const at = port.deps.driver.modes.includes(mode)
       ? mode
@@ -482,7 +493,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       ),
       Effect.forkIn(link.scope, { startImmediately: true }),
     );
-    yield* port.lane(attach(start, link, session, saved, refused, toolsListed));
+    yield* port.lane(attach(start, link, session, saved, refused, toolsListed, autoCompactTarget));
   });
 
   /** A start's state now leaves for `view`, if it is still opening. */
@@ -494,6 +505,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
   const connect = Effect.fn("SessionConnection.connect")(function* (
     start: number,
     requested: Use | undefined,
+    silent = false,
   ) {
     // Commands and identity belong to this connection, even after sign-in elsewhere.
     yield* port.set({
@@ -602,9 +614,11 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
           const failure =
             isCodedFailure(error) || isEngineFailure(error) ? error : port.didntStart(error);
           if (!signedOut) port.deps.log(`it didn't connect: ${failureAccount(failure)}`);
-          const view: Rest = signedOut
-            ? { state: "needsSignIn" }
-            : { state: "failed", problem: problemOf(failure) };
+          const view: Rest = silent
+            ? { state: "stopped" }
+            : signedOut
+              ? { state: "needsSignIn" }
+              : { state: "failed", problem: problemOf(failure) };
           const live = yield* liveNow;
           // Attached, it ends as any start does; still opening, it rests.
           if (live?.link === link)
@@ -636,6 +650,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
   const begin = (
     start: number,
     requested?: Use,
+    silent = false,
   ): Effect.Effect<{ readonly own: boolean; readonly interrupted: boolean }, SessionError> =>
     port
       .moveConnection<
@@ -646,7 +661,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
           ? Effect.succeed([{ fiber: now.fiber, own: false }, now] as const)
           : now.kind !== "idle"
             ? Effect.succeed([undefined, now] as const)
-            : connect(start, requested).pipe(
+            : connect(start, requested, silent).pipe(
                 Effect.ensuring(stopStart(start, { state: "stopped" })),
                 Effect.forkIn(port.scope, { startImmediately: false }),
                 Effect.map(
@@ -680,12 +695,20 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
    * readies nothing. */
   const openFor = Effect.fn("SessionConnection.openFor")(function* (
     requested?: Use,
+    silent = false,
   ): Effect.fn.Return<void, SessionError> {
     for (let tries = 0; tries < 3; tries++) {
       if ((yield* closed) || (yield* liveNow)) return;
-      if (!port.deps.installed()) return yield* port.rest({ state: "needsSetup" });
+      if (!port.deps.installed()) {
+        if (silent) return;
+        return yield* port.rest({ state: "needsSetup" });
+      }
       // A superseding Reconnect interrupts the start, not the caller waiting on it.
-      const ended = yield* begin(yield* Ref.updateAndGet(latest, (last) => last + 1), requested);
+      const ended = yield* begin(
+        yield* Ref.updateAndGet(latest, (last) => last + 1),
+        requested,
+        silent,
+      );
       if (ended.own && !ended.interrupted) return;
       const carrying = requested ?? (yield* port.carried())?.use;
       if (!carrying || (yield* liveNow)) return;
@@ -697,6 +720,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     }
   });
   const open = openFor().pipe(Effect.withSpan("SessionConnection.open"));
+  const openSilent = openFor(undefined, true).pipe(Effect.withSpan("SessionConnection.openSilent"));
   /** Ends the connection and connects again, as after signing in: the start
    * under way is interrupted, the live one ends, and a newer restart, or a
    * connect that began meanwhile, leaves this one nothing to start. */
@@ -852,6 +876,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
   return {
     load,
     open,
+    openSilent,
     use: openFor,
     restart,
     reconnect,

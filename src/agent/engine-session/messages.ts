@@ -323,13 +323,15 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
    * be written. */
   const idle = Effect.fn("SessionMessages.idle")(function* () {
     const live = yield* port.live;
+    const currentView = yield* port.view;
     return (
       live !== undefined &&
       !live.link.ended &&
       (yield* port.ready) &&
       !(yield* port.turns.busy) &&
       (yield* port.limitHolding) === undefined &&
-      !(yield* port.view).transcriptProblem
+      !currentView.transcriptProblem &&
+      !currentView.compacting
     );
   });
 
@@ -520,16 +522,18 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
    * engine or a subagent works in the background, something waits in the
    * queue, or the person is asked. Ending that connection would cut it. */
   const atWork = Effect.gen(function* () {
+    const currentView = yield* port.view;
     return (
       (yield* port.turns.busy) ||
-      (yield* port.view).background === true ||
+      currentView.background === true ||
+      currentView.compacting === true ||
       // Not every engine says its own subagents work in the background.
       port.deps.transcript
         .list()
         .some((entry) => entry.kind === "tool" && entry.subagent?.state === "running") ||
       port.deps.transcript.queued().length > 0 ||
-      (yield* port.view).approvals.length > 0 ||
-      (yield* port.view).questions.length > 0
+      currentView.approvals.length > 0 ||
+      currentView.questions.length > 0
     );
   });
 

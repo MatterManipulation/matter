@@ -3,7 +3,14 @@ import { AgentEngine, TOOL_CALLS } from "./agents.ts";
 
 import { SEND_KEYS } from "./chat.ts";
 
-import { FAVOURITES_LIMIT, NOTIFY_CHOICES, TIME_FORMATS } from "./preferences.ts";
+import {
+  AUTO_COMPACT_MAX_TOKENS,
+  AUTO_COMPACT_MIN_TOKENS,
+  FAVOURITES_LIMIT,
+  IDLE_COMPACTION_MODES,
+  NOTIFY_CHOICES,
+  TIME_FORMATS,
+} from "./preferences.ts";
 
 import { parseShortcut } from "./shortcuts.ts";
 
@@ -83,6 +90,14 @@ export const viewPreferencesSchema = Schema.Struct({
 
 export type ViewPreferences = typeof viewPreferencesSchema.Type;
 
+const autoCompactTargetSchema = Schema.Struct({
+  engine: AgentEngine,
+  tokens: Schema.Int.check(
+    Schema.isGreaterThanOrEqualTo(AUTO_COMPACT_MIN_TOKENS),
+    Schema.isLessThanOrEqualTo(AUTO_COMPACT_MAX_TOKENS),
+  ),
+});
+
 /** What a computer's agents start and carry on with, kept in its home and
  * read there by its agents: the computer's half of the preferences, written
  * sparse as the view's is. */
@@ -116,6 +131,17 @@ export const agentPreferencesSchema = Schema.Struct({
   /** The models starred in agents' pickers, in the order starred. */
   favourites: Schema.optional(
     Schema.Array(favouriteSchema).check(Schema.isMaxLength(FAVOURITES_LIMIT)),
+  ),
+  /** How long idle conversations (≥ 200K tokens) are compacted. */
+  idleCompaction: Schema.optional(Schema.Literals(IDLE_COMPACTION_MODES)),
+  /** Optional auto-compact token cap per engine. */
+  autoCompactTargets: Schema.optional(
+    Schema.Array(autoCompactTargetSchema).check(
+      Schema.isMaxLength(64),
+      Schema.makeFilter(
+        (entries) => new Set(entries.map((entry) => entry.engine)).size === entries.length,
+      ),
+    ),
   ),
 });
 

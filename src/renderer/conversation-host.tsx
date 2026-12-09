@@ -17,6 +17,7 @@ import {
   preference,
   rememberAgentChoice,
   toolCallsShown,
+  withAutoCompactTarget,
   withPreference,
 } from "../sdk/preferences.ts";
 import { shellServing } from "../sdk/shell-hook.ts";
@@ -182,6 +183,8 @@ export function useConversationHost({
   const agents = useAtomValue(agentPreferences) ?? {};
   const favourites = preference(agents, "favourites");
   const agentChoices = preference(agents, "agentChoices");
+  const idleCompaction = preference(agents, "idleCompaction");
+  const autoCompactTargets = preference(agents, "autoCompactTargets");
   const keep = useRequest(keepAgentPreferencesAtom(computer));
   const registry = useContext(RegistryContext);
   const own = useAtomValue(connectionsAtom).here?.matter;
@@ -287,6 +290,15 @@ export function useConversationHost({
         ),
       openAllowed: () => settings({ page: "allowed" }),
       openAgents: (engine) => settings({ page: "agent", ...(engine ? { setting: engine } : {}) }),
+      openCompactionSettings: (setting) => settings({ page: "agent", setting }),
+      idleCompaction,
+      autoCompactTarget: {
+        get: (engine) => autoCompactTargets.find((entry) => entry.engine === engine)?.tokens,
+        set: (engine, tokens) => {
+          const now = registry.get(agentPreferences);
+          if (now) void keep(withAutoCompactTarget(now, engine, tokens));
+        },
+      },
       // The model and effort a picker remembers are the conversation's own
       // computer's (its agents' preferences, through its connection): its
       // agents start on its own last picks (`startingChoices`).
@@ -431,6 +443,8 @@ export function useConversationHost({
     wrapCode,
     favourites,
     agentChoices,
+    idleCompaction,
+    autoCompactTargets,
     agentPreferences,
     keep,
     allowed,

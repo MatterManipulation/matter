@@ -3,6 +3,7 @@ import {
   Button,
   Icon,
   ListState,
+  MenuField,
   ProblemNotice,
   SettingRow,
   SettingsCard,
@@ -17,7 +18,13 @@ import type { AgentView } from "../agent/view.ts";
 import type { AgentEngineChoice } from "../sdk/agents.ts";
 import type { ConnectCommand } from "../sdk/desktop.ts";
 import { type Problem, problemLine, problemOf } from "../sdk/errors.ts";
-import { preference, withPreference } from "../sdk/preferences.ts";
+import {
+  autoCompactTarget,
+  type IdleCompactionMode,
+  preference,
+  withAutoCompactTarget,
+  withPreference,
+} from "../sdk/preferences.ts";
 import { Working } from "../ui/conversation/marks.tsx";
 import { copyText } from "../ui/copy.ts";
 import { EngineSetup } from "./EngineSetup.tsx";
@@ -77,6 +84,7 @@ export function AgentSettings({
           ))}
         </SettingsCard>
       )}
+      <ContextCompaction />
       <Advanced page="agent">
         <Resume />
         {view && <FallbackModel />}
@@ -128,6 +136,92 @@ function PathUnread({ agent, view }: { agent: AgentState; view: AgentView }) {
         />
       </div>
     </div>
+  );
+}
+
+/** Settings → Agent's Context card: idle compaction mode and per-engine
+ * optional auto-compact targets (synced with the composer's context ring). */
+const IDLE_COMPACTION_OPTIONS: { value: IdleCompactionMode; label: string }[] = [
+  { value: "auto", label: "Compact automatically" },
+  { value: "onReturn", label: "Compact when I return" },
+  { value: "off", label: "Manual only" },
+];
+
+const TARGET_PRESET_VALUES = [150_000, 200_000, 300_000, 500_000] as const;
+
+function targetLabel(tokens: number): string {
+  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  return `${Math.round(tokens / 1_000)}K`;
+}
+
+function ContextCompaction() {
+  const state = useContext(SettingsStateContext);
+  if (!state) return null;
+  const { values, apply } = state;
+  const agents = values.agents ?? {};
+  const idleMode = preference(agents, "idleCompaction");
+  return (
+    <SettingsCard title="Context">
+      <Setting id="idleCompaction">
+        {(name) => (
+          <MenuField
+            label={name}
+            value={idleMode}
+            options={IDLE_COMPACTION_OPTIONS}
+            onChange={(value) =>
+              apply({
+                ...values,
+                agents: withPreference(agents, "idleCompaction", value as IdleCompactionMode),
+              })
+            }
+          />
+        )}
+      </Setting>
+      <Setting id="autoCompactTargets" stacked>
+        {() => (
+          <div className="settings-compact-targets">
+            {ENGINE_CHOICES.map((choice) => {
+              const current = autoCompactTarget(agents, choice.id);
+              const presets: number[] = [...TARGET_PRESET_VALUES];
+              if (current !== undefined && !presets.includes(current)) {
+                presets.push(current);
+                presets.sort((a, b) => a - b);
+              }
+              return (
+                <div key={choice.id} className="settings-compact-target-row">
+                  <span className="settings-compact-target-engine">
+                    <AgentIcon engine={choice.id} />
+                    <span>{choice.name}</span>
+                  </span>
+                  <MenuField
+                    label={`Auto-compact target for ${choice.name}`}
+                    value={current === undefined ? "default" : String(current)}
+                    options={[
+                      { value: "default", label: "Default" },
+                      ...presets.map((tokens) => ({
+                        value: String(tokens),
+                        label: targetLabel(tokens),
+                      })),
+                    ]}
+                    onChange={(value) => {
+                      const nextTokens = value === "default" ? undefined : Number(value);
+                      apply({
+                        ...values,
+                        agents: withAutoCompactTarget(
+                          agents,
+                          choice.id,
+                          Number.isFinite(nextTokens) ? nextTokens : undefined,
+                        ),
+                      });
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Setting>
+    </SettingsCard>
   );
 }
 

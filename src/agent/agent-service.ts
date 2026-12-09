@@ -38,7 +38,7 @@ import {
 } from "../sdk/conversations.ts";
 import { FIRST_OPEN_GREETING_ID, firstOpenGreeting } from "../sdk/first-open-greeting.ts";
 import { personLine } from "../sdk/person.ts";
-import { preference } from "../sdk/preferences.ts";
+import { type AgentPreferences, autoCompactTarget, preference } from "../sdk/preferences.ts";
 import { EMIT_MS, engineEnv, env, platform, REST_MS } from "./agent-config.ts";
 import { ANNOUNCED, instructionsOf, keptAttachments, stackOf } from "./agent-context.ts";
 import { log, send } from "./agent-wire.ts";
@@ -157,6 +157,10 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
   const readsAsked = yield* makeMainAsk<{ tools: string[]; asking: string[] }>();
   const descriptions = yield* makeCallDescriptions;
   const tasksWorking = yield* SubscriptionRef.make<readonly ConversationAddress[]>([]);
+  const initialPreferences = yield* inHome(loadAgentPreferences(start.home)).pipe(
+    Effect.orElseSucceed((): AgentPreferences => ({})),
+  );
+  const agentPreferences = yield* SubscriptionRef.make<AgentPreferences>(initialPreferences);
   const viewDue = yield* Ref.make(false);
   const changes = yield* Effect.acquireRelease(Queue.dropping<void>(1), Queue.shutdown);
   const due = () => {
@@ -371,6 +375,17 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
               : {}),
           }
         : {}),
+      compactionPrefs: {
+        current: Effect.map(SubscriptionRef.get(agentPreferences), (prefs) => ({
+          idle: preference(prefs, "idleCompaction"),
+          target: autoCompactTarget(prefs, engine),
+        })),
+        changes: Stream.map(SubscriptionRef.changes(agentPreferences), (prefs) => ({
+          idle: preference(prefs, "idleCompaction"),
+          target: autoCompactTarget(prefs, engine),
+        })),
+      },
+      allowIdleCompaction: Boolean(of.token && !of.helper),
       ...(of.helper ? { bound: of.helper.bound } : {}),
       ...(of.copy ? { copy: of.copy } : {}),
       advertised: (options) => catalogueOf(engine).observe(options),
@@ -1051,6 +1066,8 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       case "person":
         yield* Ref.set(person, message.person);
         return;
+      case "agent-preferences":
+        return yield* SubscriptionRef.set(agentPreferences, message.preferences);
       case "tasks-working":
         return yield* SubscriptionRef.set(tasksWorking, message.conversations);
       case "tools-moved":

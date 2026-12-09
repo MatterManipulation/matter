@@ -26,6 +26,22 @@ export const notifyParts = (choice: NotifyChoice) => ({
 export const notifyOf = ({ notification, sound }: { notification: boolean; sound: boolean }) =>
   notification ? (sound ? "both" : "notification") : sound ? "sound" : "off";
 
+/** How Matter handles long idle conversations (≥ 200K tokens):
+ * - `auto`: Claude compacts automatically before its prompt cache expires;
+ *   other engines offer Compact and send on return.
+ * - `onReturn`: offer Compact and send when returning after idle.
+ * - `off`: manual compaction only. */
+export const IDLE_COMPACTION_MODES = ["auto", "onReturn", "off"] as const;
+export type IdleCompactionMode = (typeof IDLE_COMPACTION_MODES)[number];
+
+/** Bounds for a per-engine auto-compact token target. Claude's native
+ * `autoCompactWindow` requires at least 100,000 tokens. */
+export const AUTO_COMPACT_MIN_TOKENS = 100_000;
+export const AUTO_COMPACT_MAX_TOKENS = 2_000_000;
+
+/** A context at or over this many tokens is worth compacting after idle. */
+export const COMPACT_SUGGESTED_TOKENS = 200_000;
+
 /** How clock times read: as the person's language writes them, or 12- or 24-hour. */
 export const TIME_FORMATS = ["system", "12h", "24h"] as const;
 export type TimeFormat = (typeof TIME_FORMATS)[number];
@@ -56,6 +72,8 @@ export const DEFAULT_PREFERENCES = {
   favourites: [],
   agentChoices: [],
   quickAnswers: undefined,
+  idleCompaction: "auto",
+  autoCompactTargets: [],
 } as const satisfies Chosen;
 
 /** Whether `value` is `key`'s default: shortcuts are by none bound, and
@@ -63,7 +81,10 @@ export const DEFAULT_PREFERENCES = {
  * work has none of its own to fall back on (`toolCallsShown`), so a choice
  * of it is always kept. */
 const isDefault = (key: PreferenceKey, value: unknown) =>
-  key === "shortcuts" || key === "favourites" || key === "agentChoices"
+  key === "shortcuts" ||
+  key === "favourites" ||
+  key === "agentChoices" ||
+  key === "autoCompactTargets"
     ? Array.isArray(value) && value.length === 0
     : key !== "toolCalls" && value === DEFAULT_PREFERENCES[key];
 
@@ -149,5 +170,30 @@ export function rememberAgentChoice(
     preferences,
     "agentChoices",
     Object.keys(choices).length ? [...rest, { engine, choices }] : rest,
+  );
+}
+
+/** The person's optional auto-compact token target for `engine`, or undefined for its default. */
+export function autoCompactTarget(
+  preferences: AgentPreferences,
+  engine: AgentEngine,
+): number | undefined {
+  return preference(preferences, "autoCompactTargets").find((entry) => entry.engine === engine)
+    ?.tokens;
+}
+
+/** `preferences` with `engine`'s auto-compact target set to `tokens`, or cleared when undefined. */
+export function withAutoCompactTarget(
+  preferences: AgentPreferences,
+  engine: AgentEngine,
+  tokens: number | undefined,
+): AgentPreferences {
+  const rest = preference(preferences, "autoCompactTargets").filter(
+    (entry) => entry.engine !== engine,
+  );
+  return withPreference(
+    preferences,
+    "autoCompactTargets",
+    tokens !== undefined ? [...rest, { engine, tokens }] : rest,
   );
 }
