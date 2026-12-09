@@ -53,6 +53,11 @@ internal class HttpTransport : Exchange, Closeable {
             if (request.method == "HEAD" || request.headers.keys.any { it.equals("range", ignoreCase = true) }) {
                 connection.setRequestProperty("Accept-Encoding", "identity")
             }
+            // Control probes (identity, tickets, pairing) run on a fresh connection so
+            // a stale pooled socket after sleep or network switch never stalls wake recovery.
+            if (request.transfer == Transfer.CONTROL) {
+                connection.setRequestProperty("Connection", "close")
+            }
             request.headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
             request.form?.let { form ->
                 val body = form.toByteArray(Charsets.UTF_8)
@@ -87,6 +92,13 @@ internal class HttpTransport : Exchange, Closeable {
             connection.disconnect()
             throw failure
         }
+    }
+
+    /** Tears down active HTTP connections when the phone changes network,
+     * so requests hung on a vanished interface fail fast instead of waiting 10–30s. */
+    fun networkChanged() {
+        val disconnect = synchronized(this) { active.toList() }
+        disconnect.forEach(HttpURLConnection::disconnect)
     }
 
     override fun close() {

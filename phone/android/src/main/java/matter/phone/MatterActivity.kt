@@ -283,12 +283,15 @@ internal class MatterActivity : Activity() {
         if (connected == onlineNetwork) return
         val wasOnline = online
         onlineNetwork = connected
+        if (started) work.execute { transport.networkChanged() }
         if (wasOnline != online) {
             if (ready) {
                 pageScript?.remove()
                 pageScript = installBridge(browser, pairingScreen = false)
             }
             post(networkObserver, JSONObject().put("online", online))
+        } else if (online) {
+            post(networkObserver, JSONObject().put("online", true).put("moved", true))
         }
         if (online && page != null && preview == null && startFailure == null) {
             refreshNeeded = true

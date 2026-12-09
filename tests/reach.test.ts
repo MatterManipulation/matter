@@ -324,3 +324,52 @@ test("a network that comes and goes ends a computer's wait once; a return inside
   await until(() => page.tickets.length === 3);
   expect(page.tickets).toHaveLength(3);
 });
+
+test("a network wake aborts a hung handshake and retries immediately; going offline pauses retries until the network returns", async () => {
+  const at = await door(() => {});
+  const { life, waiting, networkBack } = steppedLife();
+  const states: Standing["kind"][] = [];
+  let tickets = 0;
+  const own = {
+    computers: {
+      ticket: async () => {
+        tickets += 1;
+        return { door: at, ticket: `t${tickets}` };
+      },
+    },
+  } as unknown as ReachingDevice;
+  const reacher = reach(
+    STUDIO,
+    own,
+    "build",
+    {
+      state: (state) => {
+        states.push(state.kind);
+        change();
+      },
+      connection: () => {},
+      trying: () => {},
+    },
+    life,
+  );
+  onTestFinished(reacher.stop);
+  await until(() => waiting.some(({ ms }) => ms === PROBE_LIMIT_MS));
+  expect(tickets).toBe(1);
+  // Network changes while firstFrame is still hung: aborts stale handshake and starts a fresh try.
+  networkBack();
+  await until(() => tickets === 2);
+  expect(tickets).toBe(2);
+  // Going offline retires the in-flight attempt and pauses retries without arming timers.
+  reacher.networkOffline();
+  expect(states.at(-1)).toBe("unreachable");
+  expect(waiting).toEqual([]);
+  // Explicit Try now still attempts while offline (e.g. local LAN without public internet).
+  reacher.tryNow();
+  await until(() => tickets === 3);
+  expect(tickets).toBe(3);
+  // Going offline again and coming back online resumes immediately.
+  reacher.networkOffline();
+  reacher.networkWake();
+  await until(() => tickets === 4);
+  expect(tickets).toBe(4);
+});

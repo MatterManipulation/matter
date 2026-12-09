@@ -70,9 +70,12 @@ const lookup = ownLookup();
  * `proxyEnv`, so no proxy the environment names (`NODE_USE_ENV_PROXY`
  * with `HTTP_PROXY`, which Node's global agents take) stands between:
  * a proxy would resolve the computer's name itself, past the rule. */
+/** Idle pooled sockets close well before Tailscale Serve's 90 s idle timeout,
+ * so kept connections aren't reused after Serve drops them. */
+const AGENT_IDLE_MS = 60_000;
 const direct = {
-  http: new HttpAgent({ keepAlive: true }),
-  https: new HttpsAgent({ keepAlive: true }),
+  http: new HttpAgent({ keepAlive: true, timeout: AGENT_IDLE_MS }),
+  https: new HttpsAgent({ keepAlive: true, timeout: AGENT_IDLE_MS }),
 };
 /** The same, keeping nothing: each request on a connection of its own. */
 const once = { http: new HttpAgent(), https: new HttpsAgent() };
@@ -177,10 +180,25 @@ export const upgraded = (target: Target): WebSocket => {
   });
 };
 
+/** Node's codes for a kept connection the other side closed before reading
+ * the next request (Tailscale Serve's 90s idle timeout, or peer restart). */
+const REUSED_CLOSED: ReadonlySet<string | undefined> = new Set([
+  "ECONNRESET",
+  "EPIPE",
+  "ERR_SOCKET_CLOSED",
+]);
+
+/** How long a forwarded `GET`/`HEAD` request may sit with no response headers
+ * before it is given up as unreachable (prevents blackholed pooled sockets from
+ * hanging indefinitely after sleep or a network switch). */
+const FORWARD_HEADER_MS = 30_000;
+
 /** `request` asked of `target`, with the span it asks and what it already
  * holds, and the answer streamed back as it comes, its status and type as
- * they were. When `target` can't be reached, or is outside the person's own
- * network, a plain 502: no retry, no queue. */
+ * they were. When a kept connection was closed unseen before any response
+ * began (idempotent `GET`/`HEAD`), tries once more on a fresh connection.
+ * When `target` can't be reached, or is outside the person's own network,
+ * a plain 502: no queue. */
 export const forwarded = (request: Request, target: Target) =>
   new Promise<Response>((answer) => {
     const headers: Record<string, string> = {};
@@ -188,38 +206,67 @@ export const forwarded = (request: Request, target: Target) =>
       const value = request.headers.get(name);
       if (value !== null) headers[name] = value;
     }
-    const away = () => answer(new Response(null, { status: 502 }));
-    let sent: ReturnType<typeof asked>;
-    try {
-      sent = asked(
-        target,
-        request.method,
-        headers,
-        (response) => {
-          const back = new Headers();
-          const raw = response.rawHeaders;
-          for (let at = 0; at < raw.length; at += 2) {
-            const [name = "", value = ""] = [raw[at], raw[at + 1]];
-            if (!UNFORWARDED.has(name.toLowerCase())) back.append(name, value);
-          }
-          const status = response.statusCode ?? 502;
-          const bodiless = status === 204 || status === 304 || request.method === "HEAD";
-          if (bodiless) response.resume();
-          answer(
-            new Response(
-              bodiless ? null : (Readable.toWeb(response) as ReadableStream<Uint8Array>),
-              {
-                status,
-                headers: back,
-              },
-            ),
-          );
-        },
-        request.signal,
-      );
-    } catch {
-      // Outside the person's own network: asked of nobody.
-      return away();
-    }
-    sent.on("error", away).end();
+    let settled = false;
+    const done = (response: Response) => {
+      if (settled) return;
+      settled = true;
+      answer(response);
+    };
+    const away = () => done(new Response(null, { status: 502 }));
+    const idempotent = request.method === "GET" || request.method === "HEAD";
+    const send = (fresh: boolean) => {
+      let answering = false;
+      let sent: ReturnType<typeof asked>;
+      try {
+        sent = asked(
+          target,
+          request.method,
+          headers,
+          (response) => {
+            answering = true;
+            sent.setTimeout(0);
+            const back = new Headers();
+            const raw = response.rawHeaders;
+            for (let at = 0; at < raw.length; at += 2) {
+              const [name = "", value = ""] = [raw[at], raw[at + 1]];
+              if (!UNFORWARDED.has(name.toLowerCase())) back.append(name, value);
+            }
+            const status = response.statusCode ?? 502;
+            const bodiless = status === 204 || status === 304 || request.method === "HEAD";
+            if (bodiless) response.resume();
+            done(
+              new Response(
+                bodiless ? null : (Readable.toWeb(response) as ReadableStream<Uint8Array>),
+                {
+                  status,
+                  headers: back,
+                },
+              ),
+            );
+          },
+          request.signal,
+          fresh,
+        );
+      } catch {
+        // Outside the person's own network: asked of nobody.
+        return away();
+      }
+      sent.setTimeout(FORWARD_HEADER_MS, () => sent.destroy());
+      sent.on("error", (error: NodeJS.ErrnoException) => {
+        if (
+          !answering &&
+          !fresh &&
+          idempotent &&
+          sent.reusedSocket &&
+          REUSED_CLOSED.has(error.code) &&
+          !request.signal.aborted
+        ) {
+          send(true);
+          return;
+        }
+        away();
+      });
+      sent.end();
+    };
+    send(false);
   });

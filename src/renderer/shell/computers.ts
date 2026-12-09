@@ -16,7 +16,7 @@ import type { Problem } from "../../sdk/errors.ts";
 import { isIpcFailure } from "../../sdk/ipc-failure.ts";
 import type { Reaches } from "../bridges.ts";
 import { type Connection, connectionOf, connections } from "../connections.ts";
-import { reach, waitsForThePerson } from "../reach.ts";
+import { pageLife, reach, waitsForThePerson } from "../reach.ts";
 import { pushed, started } from "./main.ts";
 import { connectionsAtom, deviceAtom, deviceOfPage } from "./registry.tsx";
 
@@ -358,13 +358,24 @@ export const reachersAtom = Atom.make((get) => {
         running.get(computer.id)?.stop();
         running.delete(computer.id);
       }
+    // On a phone, the native bridge (`device.network`) is the single authoritative
+    // source of network events (offline, online, and link handovers), avoiding
+    // duplicate wakes alongside `window`'s `online` event.
+    const life =
+      computers.kind === "pairing" ? { ...pageLife, onNetwork: () => () => {} } : pageLife;
     for (const computer of added)
       if (!running.has(computer.id)) {
-        const reacher = reach(computer, reaching, __MATTER_BUILD__, {
-          state: (state) => standing(computer.id, state),
-          connection: (connection) => held(computer.id, connection),
-          trying: (trying) => tried(computer.id, trying),
-        });
+        const reacher = reach(
+          computer,
+          reaching,
+          __MATTER_BUILD__,
+          {
+            state: (state) => standing(computer.id, state),
+            connection: (connection) => held(computer.id, connection),
+            trying: (trying) => tried(computer.id, trying),
+          },
+          life,
+        );
         running.set(computer.id, reacher);
         // The person's Try now: a try under way, or the one it starts, is
         // asked for; a press that started none (the reach wasn't waiting and
@@ -380,13 +391,16 @@ export const reachersAtom = Atom.make((get) => {
   };
   get.addFinalizer(registry.subscribe(addedAtom, follow, { immediate: true }));
   if (computers.kind === "link") get.addFinalizer(nameThere(registry));
-  // The device's network back while the page shows: every computer is woken
-  // as its page's own network events wake it, under the one floor its reach
-  // keeps (`networkWake`, `NETWORK_TRY_GAP_MS`), its backoff going on from
-  // where it was.
+  // The device's network going off retires live sockets immediately so messages
+  // queue cleanly instead of hanging on dead sockets; coming back while the page
+  // shows wakes every computer under its `NETWORK_TRY_GAP_MS` floor.
   get.addFinalizer(
     device.network.onChange((online) => {
-      if (!online || document.visibilityState !== "visible") return;
+      if (!online) {
+        for (const reacher of running.values()) reacher.networkOffline();
+        return;
+      }
+      if (document.visibilityState !== "visible") return;
       for (const reacher of running.values()) reacher.networkWake();
     }),
   );

@@ -266,8 +266,10 @@ final class ProtocolTests: XCTestCase {
     func testTicketRefusesChangedOrUnpairedIdentity() async throws {
         let pair = try record()
         let changed = ComputerProtocol { request in
-            if request.httpMethod == "POST" { XCTFail("A different computer was asked for a ticket") }
-            return HTTPAnswer(status: 200, text: #"{"id":"b30ac3e4-623d-4513-a137-54ba95ac0a84","name":"Other","build":"build"}"#)
+            if request.url?.path == "/computer/ticket", request.httpMethod == "POST" {
+                return HTTPAnswer(status: 200, text: #"{"ticket":"bad","computer":{"id":"b30ac3e4-623d-4513-a137-54ba95ac0a84","name":"Other","build":"build"}}"#)
+            }
+            return HTTPAnswer(status: 404)
         }
         await failure("COMPUTER_NOT_THE_SAME", computer: "Studio") { try await changed.ticket(pair) {} }
         let ended = ComputerProtocol { _ in HTTPAnswer(status: 404, headers: ["Matter-Not-Paired": "1"]) }
@@ -303,20 +305,33 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(saved, [expected])
     }
 
-    func testTicketUsesTwoTenSecondRequestsAndReturnsTheDoor() async throws {
+    func testTicketUsesOneTenSecondRequestWithInlineIdentityAndFallsBackForOlderMatters() async throws {
         let pair = try record()
-        let client = ComputerProtocol { request in
-            guard request.timeoutInterval == 10 else { return HTTPAnswer(status: 500) }
-            if request.url?.path == "/computer", request.httpMethod == "GET" {
-                return HTTPAnswer(status: 200, text: #"{"id":"\#(pair.computer.id)","name":"Studio","build":"build"}"#)
+        let oneRtt = ComputerProtocol { request in
+            guard request.timeoutInterval == 10, request.url?.path == "/computer/ticket", request.httpMethod == "POST" else {
+                XCTFail("Unexpected request: \(request.httpMethod ?? "") \(request.url?.path ?? "")")
+                return HTTPAnswer(status: 500)
             }
+            return HTTPAnswer(status: 200, text: #"{"ticket":"one-use","computer":{"id":"\#(pair.computer.id)","name":"Studio","build":"build"}}"#)
+        }
+        let fast = try await oneRtt.ticket(pair) {}
+        XCTAssertEqual(fast, ["door": "wss://100.64.2.3:8443/", "ticket": "one-use"])
+
+        var identified = false
+        let legacy = ComputerProtocol { request in
+            guard request.timeoutInterval == 10 else { return HTTPAnswer(status: 500) }
             if request.url?.path == "/computer/ticket", request.httpMethod == "POST" {
-                return HTTPAnswer(status: 200, text: #"{"ticket":"one-use"}"#)
+                return HTTPAnswer(status: 200, text: #"{"ticket":"legacy-use"}"#)
+            }
+            if request.url?.path == "/computer", request.httpMethod == "GET" {
+                identified = true
+                return HTTPAnswer(status: 200, text: #"{"id":"\#(pair.computer.id)","name":"Studio","build":"build"}"#)
             }
             return HTTPAnswer(status: 404)
         }
-        let ticket = try await client.ticket(pair) {}
-        XCTAssertEqual(ticket, ["door": "wss://100.64.2.3:8443/", "ticket": "one-use"])
+        let slow = try await legacy.ticket(pair) {}
+        XCTAssertTrue(identified)
+        XCTAssertEqual(slow, ["door": "wss://100.64.2.3:8443/", "ticket": "legacy-use"])
     }
 
     func testUnavailableControlRoutesKeepTheSession() async throws {

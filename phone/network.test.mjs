@@ -92,7 +92,7 @@ function bridge(platform, initiallyOnline, startup = false) {
       else refresh.resolve({ value: null });
     },
     publish(online, moved = false) {
-      if (android) port.onmessage({ data: JSON.stringify({ online }) });
+      if (android) port.onmessage({ data: JSON.stringify(moved ? { online, moved } : { online }) });
       else window.__matterPhoneNetwork(online, moved);
     },
     answerInitial(online) {
@@ -132,14 +132,16 @@ for (const platform of ["android", "ios"]) {
   });
 }
 
-test("ios tells the page it went to another link with no loss between", () => {
-  const { network, publish } = bridge("ios", true);
-  const changes = [];
-  network.onChange((online) => changes.push(online));
-  publish(true, true);
-  publish(true);
-  assert.deepEqual(changes, [true]);
-});
+for (const platform of ["android", "ios"]) {
+  test(`${platform} tells the page it went to another link with no loss between`, () => {
+    const { network, publish } = bridge(platform, true);
+    const changes = [];
+    network.onChange((online) => changes.push(online));
+    publish(true, true);
+    publish(true);
+    assert.deepEqual(changes, [true]);
+  });
+}
 
 for (const platform of ["android", "ios"]) {
   test(`${platform} sends a fieldless refreshPage and waits for native completion`, async () => {

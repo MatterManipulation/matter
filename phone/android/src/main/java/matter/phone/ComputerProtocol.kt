@@ -211,20 +211,31 @@ internal class ComputerProtocol(
     }
 
     fun ticket(paired: Paired, cancellation: RequestCancellation? = null, stillAdded: () -> Unit): JSONObject {
-        identify(paired, cancellation)
-        stillAdded()
-        val (_, name, origin) = paired.computer
-        return checkingSession(paired) {
+        val (id, name, origin) = paired.computer
+        // One round trip when the computer returns its identity alongside the
+        // ticket; an older Matter that answers `{ ticket }` alone falls back to
+        // `GET /computer`.
+        val (ticket, said) = checkingSession(paired) {
             contacting(name) {
                 ask(origin, "/computer/ticket", paired.credential(), method = "POST", transfer = Transfer.CONTROL,
                     cancellation = cancellation, computer = name).use { answer ->
-                    val ticket = computerJson(answer, name).string("ticket")
-                    val reached = reach(origin)
-                    val scheme = if (reached.scheme == "https") "wss" else "ws"
-                    JSONObject().put("door", "$scheme://${reached.rawAuthority}/").put("ticket", ticket)
+                    val body = computerJson(answer, name)
+                    val issued = body.string("ticket")
+                    val computer = body.optJSONObject("computer")?.let {
+                        Identity(it.string("id"), it.string("name"), it.string("build"))
+                    }
+                    if (computer != null && computer.id != id) {
+                        throw PhoneFailure(FailureCode.COMPUTER_NOT_THE_SAME, name)
+                    }
+                    issued to computer
                 }
             }
         }
+        if (said == null) identify(paired, cancellation)
+        stillAdded()
+        val reached = reach(origin)
+        val scheme = if (reached.scheme == "https") "wss" else "ws"
+        return JSONObject().put("door", "$scheme://${reached.rawAuthority}/").put("ticket", ticket)
     }
 
     fun availablePage(record: Paired, cancellation: RequestCancellation? = null): AvailablePage {

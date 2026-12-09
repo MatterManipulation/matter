@@ -273,34 +273,46 @@ class ComputerProtocolTest {
         assertEquals("page-a", available.list.page)
     }
 
-    @Test fun ticketBuysOnlyFromTheSameComputerAndGivesThePageTheDoor() {
-        var identified = false
-        val protocol = ComputerProtocol { request ->
-            if (request.method == "GET" && request.url.path == "/computer" && request.transfer.totalMs == 10_000) {
-                identified = true
-                said()
-            } else if (request.method == "POST" && identified && request.url.path == "/computer/ticket" &&
+    @Test fun ticketBuysInOneRoundTripWhenComputerIdentityIsReturnedAndFallsBackForOlderMatters() {
+        val oneRtt = ComputerProtocol { request ->
+            if (request.method == "POST" && request.url.path == "/computer/ticket" &&
                 request.transfer.totalMs == 10_000) {
-                answer(200, """{"ticket":"one-use"}""")
+                answer(200, """{"ticket":"one-use","computer":{"id":"$ID","name":"Desktop","build":"build-a"}}""")
+            } else throw AssertionError("Unexpected fallback request: ${request.method} ${request.url.path}")
+        }
+        val fast = oneRtt.ticket(paired) {}
+        assertEquals("wss://100.64.2.3:8443/", fast.getString("door"))
+        assertEquals("one-use", fast.getString("ticket"))
+        assertEquals(setOf("door", "ticket"), fast.keys().asSequence().toSet())
+
+        var legacyIdentified = false
+        val legacy = ComputerProtocol { request ->
+            if (request.method == "POST" && request.url.path == "/computer/ticket" &&
+                request.transfer.totalMs == 10_000) {
+                answer(200, """{"ticket":"legacy-use"}""")
+            } else if (request.method == "GET" && request.url.path == "/computer" &&
+                request.transfer.totalMs == 10_000) {
+                legacyIdentified = true
+                said()
             } else answer(404)
         }
-        val ticket = protocol.ticket(paired) {}
-        assertEquals("wss://100.64.2.3:8443/", ticket.getString("door"))
-        assertEquals("one-use", ticket.getString("ticket"))
-        assertEquals(setOf("door", "ticket"), ticket.keys().asSequence().toSet())
+        val slow = legacy.ticket(paired) {}
+        assertTrue(legacyIdentified)
+        assertEquals("legacy-use", slow.getString("ticket"))
 
         val changed = ComputerProtocol { request ->
-            if (request.method == "POST") throw AssertionError("Sent a ticket request to a different computer")
-            said(OTHER)
+            if (request.method == "POST" && request.url.path == "/computer/ticket") {
+                answer(200, """{"ticket":"bad","computer":{"id":"$OTHER","name":"Other","build":"build-a"}}""")
+            } else answer(404)
         }
         val failure = code(FailureCode.COMPUTER_NOT_THE_SAME) { changed.ticket(paired) {} }
         assertEquals("Desktop", failure.json().getString("computer"))
     }
 
-    @Test fun ticketReportsAnUnpairedComputerOnTheIdentityRequest() {
+    @Test fun ticketReportsAnUnpairedComputerOnTheTicketRequest() {
         val protocol = ComputerProtocol { request ->
-            if (request.method != "GET" || request.url.path != "/computer") {
-                throw AssertionError("Asked for a ticket without identifying the computer")
+            if (request.method != "POST" || request.url.path != "/computer/ticket") {
+                throw AssertionError("Unexpected request: ${request.method} ${request.url.path}")
             }
             unpaired()
         }
@@ -310,11 +322,10 @@ class ComputerProtocolTest {
 
     @Test fun ticketSeparatesAnEndedPairingFromABadAnswer() {
         code(FailureCode.COMPUTER_UNPAIRED) {
-            ComputerProtocol { if (it.method == "GET") said() else unpaired() }.ticket(paired) {}
+            ComputerProtocol { unpaired() }.ticket(paired) {}
         }
         code(FailureCode.COMPUTER_ANSWERED_WRONG) {
-            ComputerProtocol { if (it.method == "GET") said() else answer(200, """{"ticket":1}""") }
-                .ticket(paired) {}
+            ComputerProtocol { answer(200, """{"ticket":1}""") }.ticket(paired) {}
         }
     }
 

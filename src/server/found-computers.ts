@@ -112,6 +112,7 @@ export class FoundComputers extends Context.Service<
                     answered(response.statusCode === 200 && response.headers[PAIR_HEADER] === "1");
                   },
                   signal,
+                  true,
                 );
                 sent.on("error", failed);
                 sent.end();
