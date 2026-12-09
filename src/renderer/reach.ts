@@ -13,7 +13,7 @@ import { problemOf } from "../sdk/errors.ts";
 import { IPC_FAILURE, type IpcFailure, isIpcFailure } from "../sdk/ipc-failure.ts";
 import { COMPUTER_AWAY, COMPUTER_DIDNT_ANSWER } from "../ui/conversation/unknown-outcome.ts";
 import { bridgesOver, type Device, overSocket, type ReachingDevice } from "./bridges.ts";
-import { patienceAt, presenceChecks, retryDelay } from "./come-back.ts";
+import { onNetwork, patienceAt, presenceChecks, retryDelay } from "./come-back.ts";
 import type { Connection } from "./connections.ts";
 import { failedThere } from "./failed-there.ts";
 
@@ -89,30 +89,6 @@ export interface ReachLife {
   readonly onNetwork: (heard: () => void) => () => void;
   readonly random: () => number;
 }
-
-// Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/web/src/connection/platform.ts
-/** Hears `online`, and a change of `navigator.connection`'s kind of link
- * (Wi-Fi, cellular, ethernet): its estimates change all the time and say
- * nothing of the link, and a desktop's browser may give no kind at all. */
-const onNetwork = (heard: () => void) => {
-  const connection = (
-    navigator as Navigator & {
-      connection?: EventTarget & { readonly type?: string };
-    }
-  ).connection;
-  let kind = connection?.type;
-  const changed = () => {
-    if (connection?.type === kind) return;
-    kind = connection?.type;
-    heard();
-  };
-  window.addEventListener("online", heard);
-  connection?.addEventListener("change", changed);
-  return () => {
-    window.removeEventListener("online", heard);
-    connection?.removeEventListener("change", changed);
-  };
-};
 
 /** This page's, in its document. */
 export const pageLife: ReachLife = {
@@ -696,10 +672,16 @@ export function reach(
       close?.();
     },
     // The person asked: the wait ends now, as the page coming back to the
-    // front ends it, and the backoff goes on from where it was. Under way,
-    // `trying` says so, as it does for every try.
+    // front ends it, and the backoff goes on from where it was. Explicit Try now
+    // also tries when the OS reports offline (e.g. local LAN without public internet).
+    // Under way, `trying` says so, as it does for every try.
     tryNow: () => {
-      if (stopped || offline) return;
+      if (stopped) return;
+      if (offline) {
+        offline = false;
+        if (!trying && !waitsForThePerson(last)) void attempt();
+        return;
+      }
       waitingNow?.();
     },
     networkWake,

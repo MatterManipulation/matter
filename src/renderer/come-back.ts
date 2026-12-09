@@ -9,6 +9,30 @@ import {
 import type { Presence } from "../sdk/desktop.ts";
 import type { Problem } from "../sdk/errors.ts";
 
+// Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/web/src/connection/platform.ts
+/** Hears `online`, and a change of `navigator.connection`'s kind of link
+ * (Wi-Fi, cellular, ethernet): its estimates change all the time and say
+ * nothing of the link, and a desktop's browser may give no kind at all. */
+export const onNetwork = (heard: () => void) => {
+  const connection = (
+    navigator as Navigator & {
+      connection?: EventTarget & { readonly type?: string };
+    }
+  ).connection;
+  let kind = connection?.type;
+  const changed = () => {
+    if (connection?.type === kind) return;
+    kind = connection?.type;
+    heard();
+  };
+  window.addEventListener("online", heard);
+  connection?.addEventListener("change", changed);
+  return () => {
+    window.removeEventListener("online", heard);
+    connection?.removeEventListener("change", changed);
+  };
+};
+
 /** How long a computer on loopback may take to answer a check, or send a
  * new socket's first frame, before it counts as missed. */
 export const PROBE_LIMIT_MS = 3_000;
@@ -260,25 +284,13 @@ export function comeBack(watched: Watched, page: ComingBack, patience: Patience)
       ask(now.failures);
     }
   };
-  const connection = (
-    navigator as Navigator & {
-      connection?: EventTarget & { readonly type?: string };
-    }
-  ).connection;
-  let linkKind = connection?.type;
-  const linkChanged = () => {
-    if (connection?.type === linkKind) return;
-    linkKind = connection?.type;
-    networkWake();
-  };
+  const stopNetwork = onNetwork(networkWake);
   const events = [
     [document, "visibilitychange"],
     [window, "focus"],
     [window, "blur"],
   ] as const;
   for (const [target, event] of events) target.addEventListener(event, changed);
-  window.addEventListener("online", networkWake);
-  connection?.addEventListener("change", linkChanged);
 
   /** Nothing of the comeback runs after this: no handler, no timer. */
   const finish = () => {
@@ -286,8 +298,7 @@ export function comeBack(watched: Watched, page: ComingBack, patience: Patience)
     stopHearing();
     now = { at: "done" };
     for (const [target, event] of events) target.removeEventListener(event, changed);
-    window.removeEventListener("online", networkWake);
-    connection?.removeEventListener("change", linkChanged);
+    stopNetwork();
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
   };
