@@ -1,4 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
+import { ListState, ProblemNotice } from "@matter/ui";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useEffect } from "react";
 import { changesLook } from "../contract/look.ts";
@@ -7,6 +8,7 @@ import type { DesktopBridge, ShownConversation } from "../sdk/desktop.ts";
 import { IPC_FAILURE } from "../sdk/ipc-failure.ts";
 import { preference } from "../sdk/preferences.ts";
 import { downLine } from "../sdk/quark-standing.ts";
+import { WaitingLine } from "../ui/waiting.tsx";
 import { downloadPage, MATTER_SITE } from "../updates/site.ts";
 import { AgentSettings } from "./AgentSettings.tsx";
 import { AllowedActionsPage, quarkActions } from "./AllowedActions.tsx";
@@ -30,6 +32,7 @@ import { SettingsPart } from "./settings/Setting.tsx";
 import { ShortcutsSettings } from "./settings/ShortcutsSettings.tsx";
 import { NOWHERE } from "./shell/connection.tsx";
 import { dictationAtom, updatesAtom } from "./shell/facts.ts";
+import { refusal } from "./shell/main.ts";
 import { shownStateAtom } from "./shell/matter-state.ts";
 import { personAtom } from "./shell/person.ts";
 import { viewPreferencesAtom } from "./shell/preferences.ts";
@@ -144,7 +147,9 @@ function SettingsPages({
   // What its pages ask of Matter, and the pages they open, are the computer's they are for.
   const at: OpensOn = on === null ? SHOWN_NOW : { computer: on };
   const askOn = (draft?: string) => askMatter(at, draft);
-  const read = AsyncResult.getOrElse(useAtomValue(shownStateAtom(computer)), () => null);
+  const readResult = useAtomValue(shownStateAtom(computer));
+  const read = AsyncResult.getOrElse(readResult, () => null);
+  const readRefusal = connection ? refusal(readResult) : undefined;
   const dictation = useAtomValue(dictationAtom);
   const view = useAtomValue(viewPreferencesAtom);
   const matterUpdates = useAtomValue(updatesAtom(computer));
@@ -152,16 +157,30 @@ function SettingsPages({
   useSeenQuark("quark" in settingsTarget ? settingsTarget.quark : undefined);
   const navigateSettings = useAtomSet(settingsTargetAtom);
   const showSettings = useAtomSet(openSettingsAtom);
-  // A computer's state is a moment away: Settings waits for it.
-  const state = connection ? read : NO_PLACED_STATE;
-  if (!state || !device) return null;
+  if (!device) return null;
+  // Never blank the Settings window while a computer's state loads or fails:
+  // keep the sidebar, switcher, and device pages live, and show loading/error
+  // inside computer-scoped pages that need state.
+  const state = connection ? (read ?? NO_PLACED_STATE) : NO_PLACED_STATE;
+  const statePending = connection !== null && read === null;
   const bridge = connection?.matter;
   const agentBridge = connection?.agent;
   /** In place of a page of the computer's while the page doesn't hold it:
    * where it stands and what to check, or that none is connected. */
   const away = on === null ? <NoComputerWindow /> : <AwayWindow computer={on} />;
-  /** A page of the computer's: drawn while Settings holds its connection. */
-  const ofComputer = (page: (bridge: DesktopBridge) => ReactNode) => (bridge ? page(bridge) : away);
+  /** A page of the computer's: drawn while Settings holds its connection and state. */
+  const ofComputer = (page: (bridge: DesktopBridge) => ReactNode) =>
+    !bridge ? (
+      away
+    ) : readRefusal ? (
+      <ListState>
+        <ProblemNotice problem={readRefusal} />
+      </ListState>
+    ) : statePending ? (
+      <WaitingLine>Loading…</WaitingLine>
+    ) : (
+      page(bridge)
+    );
   const quarks = state.quarks.filter((quark) => quark.enabled);
   const showQuark = (quarkId: string, tab?: string, row?: string) =>
     showSettings({ target: { quark: quarkId, tab, row }, on: at });
@@ -182,6 +201,8 @@ function SettingsPages({
       shown={shown}
       computer={computer}
       connection={connection}
+      statePending={statePending}
+      stateRefusal={readRefusal}
       away={away}
       appearance={appearance}
       changeAppearance={changeAppearance}
@@ -235,13 +256,15 @@ function SettingsPages({
         agent: ofComputer((bridge) => (
           <AgentSettings openExternal={openExternal} connectCommands={bridge.connectCommands} />
         )),
-        dictation: ofComputer((bridge) => (
+        dictation: here ? (
           <DictationSettings
-            bridge={bridge.dictation}
+            bridge={here.matter.dictation}
             state={dictation}
             platform={device.platform}
           />
-        )),
+        ) : (
+          away
+        ),
         connections: (
           <ConnectionsPage
             roster={device.computers}

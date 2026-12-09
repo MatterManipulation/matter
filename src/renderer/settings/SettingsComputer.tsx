@@ -13,12 +13,16 @@ export function useSettingsHeadComputer() {
   const held = useAtomValue(connectionsAtom);
   const roster = useAtomValue(addedAtom);
   const on = useAtomValue(settingsComputerAtom);
-  const choices = held.all.map(({ computer }) => computer);
-  const away = on !== null && !choices.some(({ id }) => id === on);
-  const name =
-    choices.find(({ id }) => id === on)?.name ?? roster.find(({ id }) => id === on)?.name;
-  if (on === null || name === undefined || choices.length + (away ? 1 : 0) < 2) return null;
-  return { on, name, away, choices, here: held.here?.computer.id };
+  const connected = held.all.map(({ computer }) => computer);
+  const connectedIds = new Set(connected.map(({ id }) => id));
+  const offline = roster
+    .filter(({ id }) => !connectedIds.has(id))
+    .map(({ id, name, icon }) => ({ id, name, ...(icon ? { icon } : {}) }));
+  const choices = [...connected, ...offline];
+  const away = on !== null && !connectedIds.has(on);
+  const name = choices.find(({ id }) => id === on)?.name;
+  if (on === null || name === undefined || choices.length < 2) return null;
+  return { on, name, away, choices, connectedIds, here: held.here?.computer.id };
 }
 
 /** The computer a page of Settings is drawn for, after its title, where it
@@ -33,7 +37,7 @@ export function SettingsComputer() {
   const navigate = useAtomSet(settingsTargetAtom);
   const menu = useActionMenu();
   if (named === null) return null;
-  const { on, name, away, choices, here } = named;
+  const { on, name, choices, connectedIds, here } = named;
   const pick = (id: string) => {
     if (id === on) return;
     choose(id);
@@ -46,19 +50,21 @@ export function SettingsComputer() {
         menu={menu}
         label="Computer"
         groups={[
-          [
-            ...(away ? [{ id: on, name, detail: "Not connected" }] : []),
-            ...choices.map((computer) => ({
-              ...computer,
-              ...(computer.id === here ? { detail: "This computer" } : {}),
-            })),
-          ].map((computer) => ({
-            kind: "choice" as const,
-            label: computer.name,
-            ...("detail" in computer ? { detail: computer.detail } : {}),
-            checked: computer.id === on,
-            onSelect: () => pick(computer.id),
-          })),
+          choices.map((computer) => {
+            const detail =
+              computer.id === here
+                ? "This computer"
+                : !connectedIds.has(computer.id)
+                  ? "Not connected"
+                  : undefined;
+            return {
+              kind: "choice" as const,
+              label: computer.name,
+              ...(detail ? { detail } : {}),
+              checked: computer.id === on,
+              onSelect: () => pick(computer.id),
+            };
+          }),
         ]}
       />
     </>

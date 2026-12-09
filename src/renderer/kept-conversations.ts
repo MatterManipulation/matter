@@ -158,9 +158,10 @@ interface Held {
 const heldOf = (record: KeptRecord, text = JSON.stringify(record)): Held | undefined =>
   holds(record) ? { record, text, bytes: encoder.encode(text).length } : undefined;
 
-/** Whether `record` is still within its age at `now`. */
+/** Whether `record` is still within its age at `now`. Allows a +1 ms margin
+ * for a record kept in the same millisecond as a Clear fence (`before + 1`). */
 const youngAt = (record: KeptRecord, now: number) =>
-  record.at <= now && now - record.at < KEPT_FOR_MS;
+  record.at <= now + 1 && now - record.at < KEPT_FOR_MS;
 
 /**
  * What is kept at `now`, by key: each within its age, then the most recently
@@ -371,6 +372,8 @@ export function phoneKept(
   const rewritten = new Set<string>();
   /** A Clear was asked and isn't seen to end. */
   let uncleared = false;
+  /** Monotonic generation of Clear calls, so an in-flight load never clears a newer fence. */
+  let clearGeneration = 0;
   /** The last Clear to end was refused. */
   let refused = false;
   /** The computers nothing is shown of until they answer again. */
@@ -492,6 +495,8 @@ export function phoneKept(
   return {
     load: () =>
       inLane("read the conversations it kept", async () => {
+        const loadClearGen = clearGeneration;
+        const fencedBeforeLoad = fence.read().computers;
         const all = await store.all();
         const read = new Map<string, Held>();
         for (const [key, raw] of all) {
@@ -507,10 +512,14 @@ export function phoneKept(
         const kept = bounded(read, now());
         const removed = all.map(([key]) => key).filter((key) => !kept.has(key));
         if (removed.length) await store.change([], removed);
-        for (const computer of fence.read().computers) deleted(computer);
+        // Re-check readability after awaiting IndexedDB so a concurrent drop() or
+        // clear() that ran during load() is never undone by stale in-flight data.
+        const fresh = new Map([...kept].filter(([, held]) => readable(held.record)));
+        for (const computer of fencedBeforeLoad) deleted(computer);
         const { before: _cleared, ...rest } = fence.read();
-        if (_cleared !== undefined && !uncleared) fence.write(rest);
-        records = kept;
+        if (_cleared !== undefined && !uncleared && loadClearGen === clearGeneration)
+          fence.write(rest);
+        records = fresh;
         loaded = true;
         // Windows drawn while this was read draw what they drew then.
         for (const [window, key] of drawnIn) unclaim(window, key);
@@ -568,6 +577,7 @@ export function phoneKept(
       });
     },
     clear: (away = []) => {
+      clearGeneration += 1;
       unwritten.clear();
       records = new Map();
       uncleared = true;

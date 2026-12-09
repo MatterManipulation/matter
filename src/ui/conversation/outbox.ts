@@ -21,7 +21,7 @@ import type { DraftPlace } from "./draft-place.ts";
 import { turnOf } from "./entry-facts.ts";
 import { ConversationHostContext, useConversationComputer } from "./host.ts";
 import { keepDraft, keepDraftsWhileShown, keptDraft } from "./kept-drafts.ts";
-import { keepOutgoing, keptOutgoing, placesWaitingOn } from "./kept-outbox.ts";
+import { keepOutgoing, keptOutgoing, placesOutgoingOn, placesWaitingOn } from "./kept-outbox.ts";
 import {
   type Chip,
   chipsOf,
@@ -563,14 +563,13 @@ class Outbox {
     const going = this.held.outgoing.find((each) => each.message.id === id);
     if (!going || going.standing.state === "sending") return;
     // One that may be there already carries that, whatever this try says.
-    const wasWaiting = going.standing.state === "waiting" ? going.standing : undefined;
     const was = going.standing.state === "waiting" ? undefined : going.standing;
     const sending = { state: "sending", ...(was ? { was } : {}) } as const;
     this.set(id, (each) => ({ ...each, standing: sending }));
     try {
       const result = await send(going);
       if (result.ok === "wait") {
-        this.set(id, (each) => ({ ...each, standing: wasWaiting ?? { state: "waiting" } }));
+        this.set(id, (each) => ({ ...each, standing: going.standing }));
         return;
       }
       if (!result.ok) throw failureError(result.problem);
@@ -630,12 +629,15 @@ class Outbox {
     });
   };
   /** Every message waiting for its computer back into the draft, ahead of
-   * what is typed, its words and its quotes, none of it sent: as its
-   * computer is removed here, or ends this device's way in. Answers how
-   * many went back. */
+   * what is typed, its words and its quotes, none of it sent, and any orphaned
+   * resending/unknown entries cleared: as its computer is removed here, or ends
+   * this device's way in. Answers how many waiting messages went back. */
   waitingBack = (): number => {
     const waiting = this.held.outgoing.filter((each) => each.standing.state === "waiting");
-    if (!waiting.length) return 0;
+    const orphaned = this.held.outgoing.filter(
+      (each) => each.standing.state === "resending" || each.standing.state === "unknown",
+    );
+    if (!waiting.length && !orphaned.length) return 0;
     let draft = this.held.draft;
     let end: TakenAt | undefined;
     for (const { message } of waiting) {
@@ -650,7 +652,12 @@ class Outbox {
     this.publish({
       ...this.held,
       draft,
-      outgoing: this.held.outgoing.filter((each) => each.standing.state !== "waiting"),
+      outgoing: this.held.outgoing.filter(
+        (each) =>
+          each.standing.state !== "waiting" &&
+          each.standing.state !== "resending" &&
+          each.standing.state !== "unknown",
+      ),
     });
     return waiting.length;
   };
@@ -692,7 +699,7 @@ export function useOutbox(conversation: DraftPlace) {
  * into their boxes' drafts, none sent: as it is removed here, or ends this
  * device's way in. Answers how many went back, for the person to be told. */
 export function waitingBack(computer: string): number {
-  const count = placesWaitingOn(computer).reduce(
+  const count = placesOutgoingOn(computer).reduce(
     (total, place) => total + outboxOf(computer, place).waitingBack(),
     0,
   );

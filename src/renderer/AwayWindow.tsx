@@ -1,8 +1,9 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
+import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import { Button, ListState, ProblemNotice, StatusDot, Tooltip } from "@matter/ui";
 import { ComputerGlyph } from "@matter/ui/host";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Standing } from "../contract/computers.ts";
 import { type Problem, problemLine, problemOf } from "../sdk/errors.ts";
 import { Icon } from "../ui/icons.tsx";
@@ -15,26 +16,40 @@ import {
   type ComputerRecord,
   computersAtom,
   onlineAtom,
+  pressUpdate,
   recordsAtom,
 } from "./shell/computers.ts";
 import { refusal } from "./shell/main.ts";
-import { deviceAtom } from "./shell/registry.tsx";
+import { connectionsAtom, deviceAtom } from "./shell/registry.tsx";
 import { openSettingsAtom, SHOWN_NOW } from "./shell/settings.ts";
 import type { SpansLine } from "./spans-line.ts";
 import { useTrying } from "./use-trying.ts";
 
 const WAS_UNREACHABLE_PREFIX = "matter.was-unreachable:";
+/** Per-session cache hydrated once per computer ID from `sessionStorage` so
+ * React StrictMode double-invocations and multiple mounted windows (`WindowPill`
+ * + `AwayWindow`) all observe the same reload flag without consuming it away. */
+const wasUnreachableSession = new Map<string, boolean>();
 
-function consumeWasUnreachable(id: string | undefined): boolean {
-  if (!id || typeof sessionStorage === "undefined") return false;
-  try {
-    const key = `${WAS_UNREACHABLE_PREFIX}${id}`;
-    const had = sessionStorage.getItem(key) === "1";
-    if (had) sessionStorage.removeItem(key);
-    return had;
-  } catch {
-    return false;
+function readWasUnreachable(id: string | undefined): boolean {
+  if (!id) return false;
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      const key = `${WAS_UNREACHABLE_PREFIX}${id}`;
+      if (sessionStorage.getItem(key) === "1") {
+        sessionStorage.removeItem(key);
+        wasUnreachableSession.set(id, true);
+        return true;
+      }
+    } catch {
+      // Storage unavailable in restricted environments.
+    }
   }
+  return wasUnreachableSession.get(id) === true;
+}
+
+function clearWasUnreachable(id: string) {
+  wasUnreachableSession.delete(id);
 }
 
 function writeWasUnreachable(id: string, unreachable: boolean) {
@@ -89,12 +104,12 @@ function useSteadyPresented(id: string | undefined): {
   const online = useAtomValue(onlineAtom);
   const trying = useTrying(record);
   const [wasUnreachableAtReload, setWasUnreachableAtReload] = useState(() =>
-    consumeWasUnreachable(id),
+    readWasUnreachable(id),
   );
   const lastIdRef = useRef(id);
   if (lastIdRef.current !== id) {
     lastIdRef.current = id;
-    setWasUnreachableAtReload(consumeWasUnreachable(id));
+    setWasUnreachableAtReload(readWasUnreachable(id));
   }
   const unreachableNowRef = useRef(false);
   unreachableNowRef.current =
@@ -113,10 +128,11 @@ function useSteadyPresented(id: string | undefined): {
   }, [id]);
 
   useEffect(() => {
-    if (record?.reach && record.reach.kind !== "connecting") {
+    if (id && record?.reach && record.reach.kind !== "connecting") {
+      clearWasUnreachable(id);
       setWasUnreachableAtReload(false);
     }
-  }, [record?.reach]);
+  }, [id, record?.reach]);
 
   if (!record) return { record: undefined, name: undefined, shown: undefined, tryingNow: false };
 
@@ -375,8 +391,10 @@ export function AwayLiveRegion({
 
 /** Centered empty state for a cold-opened window whose computer isn't connected. */
 export function AwayWindow({ computer }: { computer: string | undefined }) {
+  const registry = useContext(RegistryContext);
   const said = useAtomValue(computersAtom);
   const roster = useAtomValue(deviceAtom)?.computers;
+  const here = useAtomValue(connectionsAtom).here;
   const [problem, setProblem] = useState<Problem>();
   const openSettings = useAtomSet(openSettingsAtom);
   const { record, name, shown, tryingNow } = useSteadyPresented(computer);
@@ -422,13 +440,52 @@ export function AwayWindow({ computer }: { computer: string | undefined }) {
                 else
                   openSettings({
                     target: { page: "connections", pairAgain: computer },
-                    on: SHOWN_NOW,
+                    on: here ? { computer: here.computer.id } : SHOWN_NOW,
                   });
               }}
             >
               Pair again
             </Button>
           )}
+          {shown.act === "update" &&
+            (record?.behind?.older === "here" ? (
+              <Button
+                size="sm"
+                onClick={() =>
+                  openSettings({
+                    target: { page: "about", setting: "version" },
+                    on: here ? { computer: here.computer.id } : SHOWN_NOW,
+                  })
+                }
+              >
+                Update this computer
+              </Button>
+            ) : (
+              roster?.kind === "link" &&
+              record?.behind?.older === "there" &&
+              record.behind.press.kind === "ready" && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    const behind = record.behind;
+                    if (behind?.older !== "there" || behind.press.kind !== "ready") return;
+                    if (behind.press.working > 0 || !behind.there) {
+                      openSettings({
+                        target: { page: "connections" },
+                        on: here ? { computer: here.computer.id } : SHOWN_NOW,
+                      });
+                      return;
+                    }
+                    setProblem(undefined);
+                    pressUpdate(registry, roster, computer, behind.there, behind.here).catch(
+                      (cause: unknown) => setProblem(problemOf(cause)),
+                    );
+                  }}
+                >
+                  Update
+                </Button>
+              )
+            ))}
           {shown.tryNow && (
             <Button
               size="sm"
@@ -473,6 +530,10 @@ export function AwayPlace({ name, back }: { name: string; back: (() => void) | u
 
 export function NoComputerWindow() {
   const said = useAtomValue(computersAtom);
+  const roster = useAtomValue(deviceAtom)?.computers;
+  const here = useAtomValue(connectionsAtom).here;
+  const openSettings = useAtomSet(openSettingsAtom);
+  const [problem, setProblem] = useState<Problem>();
   if (!AsyncResult.isSuccess(said))
     return refusal(said) ? <AwayWindow computer={undefined} /> : STARTING;
   if (!said.value.ok) return <AwayWindow computer={undefined} />;
@@ -480,7 +541,28 @@ export function NoComputerWindow() {
   return first ? (
     <AwayWindow computer={first.id} />
   ) : (
-    <ListState>No computer is connected.</ListState>
+    <ListState>
+      No computer is connected.
+      {roster && roster.kind !== "none" && (
+        <Button
+          size="sm"
+          className="away-window-action"
+          onClick={() => {
+            setProblem(undefined);
+            if (roster.kind === "pairing")
+              roster.pair().catch((cause: unknown) => setProblem(problemOf(cause)));
+            else
+              openSettings({
+                target: { page: "connections" },
+                on: here ? { computer: here.computer.id } : SHOWN_NOW,
+              });
+          }}
+        >
+          {roster.kind === "pairing" ? "Pair a computer" : "Add a computer"}
+        </Button>
+      )}
+      {problem && <ProblemNotice problem={problem} />}
+    </ListState>
   );
 }
 

@@ -264,9 +264,17 @@ export function Nucleus({
     const keptShowing = starting.current;
     starting.current = false;
     if (keptShowing) return;
-    automatic.current = empty && menu;
-    setOpen(empty && menu);
-  }, [empty, menu]);
+    if (empty && menu) {
+      automatic.current = true;
+      setOpen(true);
+    } else if (!menu) {
+      automatic.current = false;
+      setOpen(false);
+    } else if (!fills) {
+      automatic.current = false;
+      setOpen(false);
+    }
+  }, [empty, menu, fills]);
   const keep = useEffectEvent((now: boolean) => kept?.keep(now));
   // Kept again as the page turns compact, which the menu may have come or gone before.
   useEffect(() => {

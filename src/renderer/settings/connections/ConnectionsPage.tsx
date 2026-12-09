@@ -322,6 +322,9 @@ function Connections({
     // Unpaired there, or another answering at its address: off until paired again.
     const ended = standing === "unpaired" || standing === "another";
     const checked = record !== undefined && !record.computer.off && !ended;
+    // On a phone, don't present a Disconnect button that permanently removes the
+    // computer; Remove lives in the "…" menu, and Connect appears only to pair again.
+    if (roster.kind === "pairing" && checked) return undefined;
     return {
       checked,
       busy: turning[entry.id] === true,
@@ -459,7 +462,7 @@ function Connections({
           </div>
         </HeldWhileAway>
       ) : (
-        at.away
+        !listsComputers && at.away
       )}
       {listsComputers && (
         <div className="connections-computers">

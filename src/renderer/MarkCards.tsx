@@ -39,7 +39,7 @@ export function useMarkCards({
   computerOfWindow,
   conversation: { conversations },
   windows: { area, open, minimized, owner, windowed, openQuarkWindow },
-  opens: { showQuark, openedForPerson },
+  opens: { showSettings, openedForPerson },
 }: {
   registry: AtomRegistry.AtomRegistry;
   held: Connections;
@@ -51,7 +51,6 @@ export function useMarkCards({
   windows: WindowArea;
   opens: ReturnType<typeof usePersonOpens>;
 }) {
-  const here = held.here;
   /** Takes the person to what a notification tells them about; set once the window area is. */
   const openNotification = useRef<(unseen: On<UnseenNotification>) => void>(() => {});
   // Main hears whose window is in front: what that quark tells the person while
@@ -79,9 +78,6 @@ export function useMarkCards({
   /** A computer's name, while the page holds several; none with one. */
   const nameWhileSeveral = (computer: string) =>
     held.all.length > 1 ? connectionOf(held, computer)?.computer.name : undefined;
-  /** A computer's name, as the page holds it. */
-  const nameOn = (computer: string) =>
-    connectionOf(held, computer)?.computer.name ?? "that computer";
   /** The person saw a notification of `computer`'s: told to that computer. */
   const seenOn = (computer: string, id: string) =>
     void connectionOf(registry.get(connectionsAtom), computer)
@@ -125,11 +121,12 @@ export function useMarkCards({
     const windows = windowed.quarks.some(
       (each) => each.manifest.id === quark.id && each.computer === computer,
     );
-    // A quark of this computer's with no window says it on its page; another's, there.
-    if (!windows)
-      return computer === here?.computer.id
-        ? showQuark(quark.id)
-        : void toast(`${quark.title}'s notices are in Matter on ${nameOn(computer)}.`);
+    // A quark with no window says it on its Settings page, on its own computer.
+    if (!windows) {
+      showSettings({ target: { quark: quark.id }, on: { computer } });
+      seenOn(computer, unseen.id);
+      return;
+    }
     const plan = openedForPerson(
       openQuarkWindow(
         {
@@ -224,6 +221,7 @@ export function MarkCards({
   showConversation(conversation: ShownConversation, on: string): void;
 }) {
   const quarkIconOf = (installation: string) =>
+    everyQuark.find((quark) => quark.installation === installation)?.iconUrl ??
     frameState.quarks.find((quark) => quark.installation === installation)?.iconUrl;
   return drawUnderTheMark(card, holds, {
     waiting,

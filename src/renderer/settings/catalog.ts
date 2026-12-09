@@ -131,6 +131,7 @@ export const pageShown = (page: SettingsPage, onTheComputer: boolean): boolean =
 export const DEVICE_PAGES: ReadonlySet<SettingsPage> = new Set([
   "appearance",
   "chat",
+  "dictation",
   "connections",
 ]);
 
