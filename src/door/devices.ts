@@ -546,13 +546,13 @@ export class Devices extends Context.Service<
         const pages = yield* Ref.make<ReadonlyMap<string, number>>(new Map());
         const address = yield* Ref.make<number | undefined>(undefined);
         /** The person's switch, as kept, whether Tailscale refused the forward
-         * it asked for as Matter started, whether the person turned it off
-         * while Serve may still be on (until Serve confirms off or a turn on),
-         * and a counter of presses so a stale read or failed turn never reverts
-         * a newer press. */
+         * it asked for as Matter started, whether Serve was observed off or a
+         * turn on was refused so a subsequent manual `sudo tailscale serve`
+         * reconciles the switch on, and a counter of presses so a stale read
+         * or failed turn never reverts a newer press. */
         const forwardOn = yield* Ref.make(false);
         const refusedAtStart = yield* Ref.make(false);
-        const turnedOff = yield* Ref.make(false);
+        const awaitingManualOn = yield* Ref.make(false);
         const serveGen = yield* Ref.make(0);
         /** The tries at the start's forward, while there are any, and what
          * has one made now: a turn of the switch ends them. */
@@ -678,19 +678,20 @@ export class Devices extends Context.Service<
           // itself, to turn the forward the other way.
           const at = `https://${name.success}:${address}`;
           if (forwards) {
-            // Serve forwards our door now (for instance, after the person ran
-            // the manual `sudo tailscale serve --bg` command on Linux): open
-            // the door in memory to match without writing `forward: true` to
-            // `door.json` (which is only for forwards Matter manages itself),
-            // unless the person turned Remote access off here and Serve still
-            // needs to be cleared.
+            // Serve forwards our door now after being off or refused (e.g. the
+            // person ran `sudo tailscale serve --bg` on Linux): persist the
+            // switch on so restarts keep the door open, while leaving `ours`
+            // false so quit leaves the manual forward alone. An explicit Off
+            // whose Serve teardown was refused never sets `awaitingManualOn`,
+            // so relaunch + reading status never silently reopens access.
             if (
               !Ref.getUnsafe(forwardOn) &&
-              !(yield* Ref.get(turnedOff)) &&
+              (yield* Ref.get(awaitingManualOn)) &&
               (yield* Ref.get(serveGen)) === gen
             ) {
+              yield* Ref.set(awaitingManualOn, false);
               yield* Ref.set(refusedAtStart, false);
-              yield* Ref.set(forwardOn, true);
+              yield* keep(listened, true);
             }
             return {
               kind: "address",
@@ -698,7 +699,7 @@ export class Devices extends Context.Service<
               command: serveCommand(program, false, address, door),
             };
           }
-          if ((yield* Ref.get(serveGen)) === gen) yield* Ref.set(turnedOff, false);
+          if ((yield* Ref.get(serveGen)) === gen) yield* Ref.set(awaitingManualOn, true);
           const refused = yield* Ref.get(refusedAtStart);
           return {
             kind: "command",
@@ -759,6 +760,7 @@ export class Devices extends Context.Service<
               // refusal and turns it on again, and no later start opens
               // Matter behind a switch that shows off.
               yield* Ref.set(refusedAtStart, true);
+              yield* Ref.set(awaitingManualOn, true);
               yield* keep(listened, false);
               yield* Effect.logWarning("Tailscale refused Matter's forward as it started");
             }
@@ -914,14 +916,19 @@ export class Devices extends Context.Service<
                 // page says why.
                 const served = yield* Effect.result(servingNow(listened));
                 const taken = served._tag === "Failure" || served.success.taken !== false;
+                const alreadyForwarding = served._tag === "Success" && served.success.forwards;
                 /** The turn itself, after any under way, and what it came to. */
                 const turn = (gen: number) =>
                   turning.withPermit(
                     Effect.gen(function* () {
                       if (!taken) {
-                        // Re-check live Serve state inside `turning` after any earlier
-                        // turn settled so an OFF→ON toggle never skips `serve(true)`.
-                        const current = on ? yield* Effect.result(servingNow(listened)) : undefined;
+                        // Only re-check live Serve state inside `turning` when the
+                        // outer read saw an existing forward, so a rapid OFF→ON
+                        // never skips `serve(true)` while normal OFF→ON does one check.
+                        const current =
+                          on && alreadyForwarding
+                            ? yield* Effect.result(servingNow(listened))
+                            : undefined;
                         const skip =
                           current !== undefined &&
                           current._tag === "Success" &&
@@ -934,7 +941,10 @@ export class Devices extends Context.Service<
                           if (result._tag === "Failure") {
                             if (on) {
                               yield* Ref.set(ours, false);
-                              if ((yield* Ref.get(serveGen)) === gen) yield* keep(listened, false);
+                              if ((yield* Ref.get(serveGen)) === gen) {
+                                yield* Ref.set(awaitingManualOn, true);
+                                yield* keep(listened, false);
+                              }
                             }
                             return yield* Effect.fail(result.failure);
                           }
@@ -956,7 +966,7 @@ export class Devices extends Context.Service<
                   if (tries) yield* Fiber.interrupt(tries);
                   const gen = yield* Ref.updateAndGet(serveGen, (n) => n + 1);
                   yield* Ref.set(refusedAtStart, false);
-                  yield* Ref.set(turnedOff, !on);
+                  yield* Ref.set(awaitingManualOn, false);
                   // Kept before the turn: Matter's next start does as the person said.
                   yield* keep(listened, on && !taken);
                   // Off, nobody stays in: what is in through the forward ends now,

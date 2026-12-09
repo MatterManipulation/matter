@@ -1458,6 +1458,26 @@ it.effect(
         manualOn = true;
         expect(yield* devices.reach).toMatchObject({ kind: "address" });
         expect(devices.open()).toBe(true);
+        // Persisted in door.json so restarts keep the door open for manual forwards.
+        expect(
+          JSON.parse(yield* Effect.promise(() => readFile(join(manualHome, "door.json"), "utf8"))),
+        ).toEqual({ door: 5000, forward: true });
+        // Turning Off when Serve refuses teardown closes access and stays closed across restart.
+        expect(yield* Effect.flip(devices.serve(false))).toMatchObject({
+          code: "TAILSCALE_REFUSED",
+        });
+        expect(devices.open()).toBe(false);
+        expect(
+          JSON.parse(yield* Effect.promise(() => readFile(join(manualHome, "door.json"), "utf8"))),
+        ).toEqual({ door: 5000 });
+      }).pipe(Effect.scoped, Effect.provide(forwardOn(manualHome, tailnet, false)));
+
+      // Relaunch after Off: Serve still forwards, but reading reach does not silently reopen access.
+      yield* Effect.gen(function* () {
+        const devices = yield* Devices;
+        expect(devices.open()).toBe(false);
+        expect(yield* devices.reach).toMatchObject({ kind: "address" });
+        expect(devices.open()).toBe(false);
       }).pipe(Effect.scoped, Effect.provide(forwardOn(manualHome, tailnet, false)));
     }),
 );
