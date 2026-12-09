@@ -167,6 +167,11 @@
     margin-block: -12px;
     padding-block: 12px;
   }
+  .conversation-continue-at,
+  .conversation-continue-cancel {
+    min-height: 40px;
+    padding-inline: 14px;
+  }
   .nucleus-away-try--compact {
     min-width: 44px;
     min-height: 40px;

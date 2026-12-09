@@ -23,7 +23,7 @@ import type { HomeFileUnreadable, Unsaved } from "../home/file.ts";
 import { HELPER_ACCESS, type HelperAccess } from "../home/helpers.ts";
 import type { FollowedRecord } from "../home/helpers-elsewhere.ts";
 import type { MessageDraft } from "../home/transcript.ts";
-import type { HelperElsewhere, Unheard } from "../sdk/agent-entries.ts";
+import type { CutOffKind, HelperElsewhere, Unheard } from "../sdk/agent-entries.ts";
 import { AGENT_STANDING_WORDS } from "../sdk/agent-state.ts";
 import { type CodedFailure, matterFailure, matterFailureOf } from "../sdk/coded-error.ts";
 import {
@@ -32,7 +32,6 @@ import {
   type ParentConversation,
   sameConversation,
 } from "../sdk/conversations.ts";
-import type { CutOffKind } from "../sdk/cut-off.ts";
 import { failureAccount } from "../sdk/errors.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { codedFailureIn } from "../sdk/mcp-results.ts";

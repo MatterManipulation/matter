@@ -414,7 +414,7 @@ const CATALOG = [
     id: "resume",
     page: "agent",
     name: "Continue interrupted work",
-    help: "Resume agents that were working when Matter or a quark stopped, updated, or restarted.",
+    help: "Pick up active chats after Matter or a quark quits, updates, restarts, or crashes. Repeat crashes and work over a day old still wait.",
     words: ["resume", "restart", "crash", "update", "reboot", "interrupted", "carry on", "quark"],
     value: agentsOf("resume"),
   },

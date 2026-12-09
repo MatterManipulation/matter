@@ -229,8 +229,8 @@ function ContextCompaction() {
 
 const RESUME_OPTIONS: { value: ResumeMode; label: string }[] = [
   { value: "always", label: "Always" },
-  { value: "clean", label: "Only after updates & restarts" },
-  { value: "ask", label: "Ask before continuing" },
+  { value: "clean", label: "Updates & restarts" },
+  { value: "ask", label: "Ask first" },
 ];
 
 /** How interrupted work continues once Matter or its quark starts again. */

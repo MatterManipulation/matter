@@ -4,6 +4,7 @@ import type { AgentChange, AgentEntry, AgentSnapshot } from "../sdk/agent-entrie
 import { questionTitle } from "../sdk/agent-questions.ts";
 import type { AgentChoice, AgentState } from "../sdk/agent-state.ts";
 import { publicAttachment } from "../sdk/attachments.ts";
+import { continuedTurn } from "../sdk/cut-off.ts";
 import type { Problem } from "../sdk/errors.ts";
 import { problemLine } from "../sdk/problems.ts";
 import { silentTurns } from "../sdk/turn-answer.ts";
@@ -231,7 +232,7 @@ export const publicEntries = (entries: readonly Entry[]): AgentEntry[] =>
   entries.flatMap((entry) =>
     ((entry.kind === "matter" || entry.kind === "user") &&
       entry.delivery.state === "carried" &&
-      !(entry.kind === "matter" && entry.ended)) ||
+      !(entry.kind === "matter" && (entry.ended || continuedTurn(entry.id) !== undefined))) ||
     (entry.kind === "matter" && entry.answering !== undefined && reached(entry.delivery))
       ? []
       : [publicEntry(entry)],

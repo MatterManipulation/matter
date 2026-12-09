@@ -73,6 +73,7 @@ export class RemoteUpdate extends Context.Service<
   static readonly layerWith = (
     working: Effect.Effect<number>,
     updating: Effect.Effect<void> = Effect.void,
+    clearUpdating: Effect.Effect<void> = Effect.void,
   ) =>
     Layer.effect(
       RemoteUpdate,
@@ -122,10 +123,12 @@ export class RemoteUpdate extends Context.Service<
             yield* updating.pipe(
               Effect.andThen(desk.restart),
               Effect.catch((failure) =>
-                Effect.andThen(
-                  Ref.set(restarting, false),
-                  Effect.logError(
-                    `Another computer's update couldn't restart Matter: ${failureAccount(failure)}`,
+                clearUpdating.pipe(
+                  Effect.andThen(Ref.set(restarting, false)),
+                  Effect.andThen(
+                    Effect.logError(
+                      `Another computer's update couldn't restart Matter: ${failureAccount(failure)}`,
+                    ),
                   ),
                 ),
               ),
@@ -138,6 +141,8 @@ export class RemoteUpdate extends Context.Service<
     );
 
   static readonly layer = Layer.unwrap(
-    Effect.map(Agent, (agent) => RemoteUpdate.layerWith(agentsWorking(agent), agent.updating)),
+    Effect.map(Agent, (agent) =>
+      RemoteUpdate.layerWith(agentsWorking(agent), agent.updating, agent.clearUpdating),
+    ),
   );
 }

@@ -6,9 +6,13 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 
 ## Unreleased
 
-## Kit 2026.12.08.23
+## Kit 2026.12.09.12
 
-The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.06.08:
+The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.08.23:
+
+- Interrupted `AgentEntry` turn records carry optional `cutOffKind: "clean" | "crash"`, and `AgentState` carries optional `cutOffHeld` (the cut-off turn ID currently held waiting for Continue).
+
+Since 2026.12.06.08:
 
 - `AgentEntry` compaction records may report `trigger: "idle"` for background idle compaction, and `AgentState` carries optional `usage.autoCompactThreshold`, `compacting`, and `cacheExpiresAt` fields.
 

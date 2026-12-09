@@ -1,7 +1,7 @@
+import type { CutOffKind } from "./agent-entries.ts";
 import type { ResumeMode } from "./preferences.ts";
 
-/** Whether a cut-off turn ended from a clean stop/update/restart or from a crash. */
-export type CutOffKind = "clean" | "crash";
+export type { CutOffKind } from "./agent-entries.ts";
 
 /** What Matter tells an agent whose turn an interruption cut off, as Matter's own message. */
 export const CONTINUE_TEXT =

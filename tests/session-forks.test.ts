@@ -418,3 +418,42 @@ it.effect(
       expect(textOf(p2)).toContain("also update changelog");
     }),
 );
+
+it.effect(
+  "under ask with an empty queue, a later Matter report stays held until Continue is pressed",
+  () =>
+    Effect.gen(function* () {
+      const first = yield* sessionHarness();
+      yield* first.session.send({ text: "long job" });
+      const c1 = yield* first.opened;
+      const p1 = yield* Queue.take(c1.prompts);
+      yield* c1.emit({ kind: "text", turn: p1.turn, message: "m", delta: "Working" });
+      yield* first.whenEntry((e) => e.kind === "agent");
+      yield* first.session.close("Matter quit", "clean");
+      const held = yield* sessionHarness(
+        {},
+        {
+          saved: first.saved(),
+          written: first.disk.text,
+          deps: { continues: () => Effect.succeed("ask" as const) },
+        },
+      );
+      yield* held.session.continueCutOff();
+      expect((yield* held.session.view).cutOffHeld).toBe(p1.turn);
+      // A helper report arriving while held must not wake the parent unasked.
+      yield* held.session.open();
+      const c2 = yield* held.opened;
+      yield* held.session.fromMatter({ kind: "matter", id: "r1", text: "Subagent stopped" });
+      expect((yield* held.session.view).queued.length).toBe(1);
+      expect(yield* Queue.size(c2.prompts)).toBe(0);
+      // Pressing Continue releases the held report with the cut-off context note.
+      yield* deliver(held.session, {
+        kind: "act",
+        act: { op: "continue-cut-off", turn: p1.turn },
+      });
+      const p2 = yield* Queue.take(c2.prompts);
+      expect(textOf(p2)).toContain(CONTINUE_QUEUED_NOTE);
+      expect(textOf(p2)).toContain("Subagent stopped");
+      expect((yield* held.session.view).cutOffHeld).toBeUndefined();
+    }),
+);

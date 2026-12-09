@@ -266,6 +266,9 @@ export class Agent extends Context.Service<
     /** Matter is quitting to install an update: interrupted turns say
      * "Matter updated" instead of "Matter quit". */
     readonly updating: Effect.Effect<void>;
+    /** Clears `updating` if the restart or install failed so later stops are
+     * classified by their own reason. */
+    readonly clearUpdating: Effect.Effect<void>;
     /** The quarks installed now: every other installation's agents go. */
     readonly quarksInstalled: (
       installations: readonly string[],
@@ -790,6 +793,7 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
       }),
     quitting: Ref.update(quits, (now) => (now === "update" ? now : "quit")),
     updating: Ref.set(quits, "update"),
+    clearUpdating: Ref.update(quits, (now) => (now === "update" ? false : now)),
     quarksInstalled: (installations) =>
       Effect.gen(function* () {
         const kept_ = new Set(installations);

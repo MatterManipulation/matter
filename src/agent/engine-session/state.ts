@@ -229,7 +229,7 @@ export const makeSessionState = Effect.fn("EngineSession.state")(function* (deps
     const blocked = running
       ? work !== undefined && (work.helperWait || awaitsSubagents(entries, work.waits))
       : outlivesItsTurn(entries);
-    const cutOffHeld = !running && now.queued.length > 0 ? yield* cutOffHolding : undefined;
+    const cutOffHeld = !running ? yield* cutOffHolding : undefined;
     const facts = {
       running,
       ...(background ? { background: true as const } : {}),

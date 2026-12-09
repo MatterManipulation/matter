@@ -205,20 +205,20 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
     if (wrote) yield* drain();
   });
 
-  /** Synchronously holds queued messages on initial load when an uncontinued
-   * cut-off turn precedes them, so nothing drains before `continueCutOff` checks
-   * the person's preference. */
+  /** Synchronously holds incoming/queued work on initial load when an
+   * uncontinued cut-off turn is last, so nothing drains (including helper
+   * reports or queued follow-ups) before `continueCutOff` checks the
+   * person's preference. */
   const initCutOffHold = Effect.fn("SessionMessages.initCutOffHold")(function* () {
     if (!port.deps.continues) return;
     const queued = yield* waiting();
-    if (queued.length === 0) return;
     const found = cutOffTurn(
       port.deps.transcript.list(),
       queued.length,
       yield* Clock.currentTimeMillis,
       "ask",
     );
-    if (found?.kind === "held" && found.hasQueued) yield* port.holdForCutOff(found.turn);
+    if (found?.kind === "held") yield* port.holdForCutOff(found.turn);
   });
 
   const queuedCutOffNote = (resumingHelpers: readonly string[]) =>
@@ -237,7 +237,7 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
     const found = yield* cutOff(mode);
     if (!found) return;
     if (found.kind === "held") {
-      if (found.hasQueued) yield* port.holdForCutOff(found.turn);
+      yield* port.holdForCutOff(found.turn);
       return;
     }
     const resumingHelpers = port.deps.resumingHelpers
@@ -283,7 +283,13 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
   /** The person pressed Continue on a held cut-off turn: releases any queued
    * messages held behind it (with a cut-off note) or sends the carry-on
    * message, once per turn. */
-  const continueTurn = Effect.fn("SessionMessages.continueTurn")(function* (turn: string) {
+  const continueTurn = Effect.fn("SessionMessages.continueTurn")(function* (
+    turn: string,
+  ): Effect.fn.Return<void, SessionError> {
+    // Check before waking helpers so a double-press or stale Continue does nothing.
+    if (port.deps.transcript.get(continueId(turn))) return;
+    if (!(yield* port.turns.lastIs(turn)))
+      return yield* Effect.fail(new ConversationMovedOn({ reason: "continue" }));
     const resumingHelpers = port.deps.continueHelpers
       ? yield* port.deps.continueHelpers()
       : ([] as readonly string[]);

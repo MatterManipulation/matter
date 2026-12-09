@@ -298,12 +298,12 @@ function TranscriptBody({
   const host = useContext(ConversationHostContext);
   const resumeMode = host?.resumeMode;
   const openResumeSettings = host?.openResumeSettings;
-  const rows = useMemo(() => {
-    const all = rowsOf(entries, quarkTools, resumeMode);
-    return older ? rowsHeld(all, older) : all;
-  }, [entries, quarkTools, resumeMode, older]);
-  const unread = useMemo(() => maybeUnread(facts.structure), [facts.structure]);
   const { waiting, held, cutOffHeld } = useContext(TranscriptActionsContext);
+  const rows = useMemo(() => {
+    const all = rowsOf(entries, quarkTools, resumeMode, cutOffHeld);
+    return older ? rowsHeld(all, older) : all;
+  }, [entries, quarkTools, resumeMode, cutOffHeld, older]);
+  const unread = useMemo(() => maybeUnread(facts.structure), [facts.structure]);
   // A usage limit holds what waits: the first it holds says so, whoever sent it.
   const firstHeld =
     held && !turnRuns ? queued.find((message) => held.ids.has(message.id)) : undefined;
@@ -747,8 +747,8 @@ function TranscriptBody({
                               >
                                 {row.text}
                                 {row.cutOff && openResumeSettings && (
-                                  <>
-                                    {" · "}
+                                  <span className="conversation-line-tail">
+                                    {"\u00a0·\u00a0"}
                                     <button
                                       type="button"
                                       className="conversation-line-link"
@@ -756,7 +756,7 @@ function TranscriptBody({
                                     >
                                       Settings
                                     </button>
-                                  </>
+                                  </span>
                                 )}
                               </p>
                             );

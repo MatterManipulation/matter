@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -22,6 +23,7 @@ import {
   targetKey,
 } from "../sdk/conversations.ts";
 import type { CopyAsk, CopyPlan } from "../sdk/copies-schema.ts";
+import { cutOffTurn } from "../sdk/cut-off.ts";
 import { failureAccount, problemText } from "../sdk/errors.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { personAnswered } from "./catch-up.ts";
@@ -1752,8 +1754,8 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
     });
 
   /** The person pressed Continue on a held parent turn: also resume any of its
-   * cut-off helpers that were held under the user's preference, returning the
-   * names of helpers now resuming. */
+   * cut-off helpers that are still held waiting for Continue, returning the
+   * names of helpers that are now running or have released work. */
   const continueHeld: (
     starter: Starter,
     entries: readonly Entry[],
@@ -1768,6 +1770,7 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
       return helper && (state === "running" || state === "stopped") ? [{ entry, helper }] : [];
     });
     if (targets.length === 0) return [];
+    const now = yield* Clock.currentTimeMillis;
     const names = yield* Effect.forEach(
       targets,
       ({ entry, helper }) =>
@@ -1776,12 +1779,17 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
           const opened = yield* hold(address).pipe(Effect.result);
           if (Result.isFailure(opened) || !opened.success) return undefined;
           const one = opened.success;
+          const helperEntries = yield* one.session.transcript();
+          const beforeView = yield* one.session.view;
+          // Only resume helpers whose last turn is actually an uncontinued cut-off.
+          const found = cutOffTurn(helperEntries, beforeView.queued.length, now, "ask");
+          if (found?.kind !== "held") return undefined;
           one.row = rowFromRecord(entry);
-          yield* one.session.continueCutOff("always");
+          yield* one.session.continueTurn(found.turn);
           one.resumed = true;
           yield* sync(one);
           const view = yield* one.session.view;
-          return view.running || view.queued.length > 0
+          return view.running || (view.queued.length > 0 && !view.cutOffHeld)
             ? (entry.subagent?.description ?? entry.title ?? helper)
             : undefined;
         }).pipe(Effect.catchCause(() => Effect.succeed(undefined))),

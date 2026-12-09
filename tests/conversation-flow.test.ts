@@ -2403,3 +2403,49 @@ test("a replaced history releases a missing row and can hold a row in the new hi
   expect(rowRange(replaced, "row-220")).toEqual({ from: 260, first: undefined });
   expect(rowRange(replaced, "row-620")).toEqual({ from: 220, first: "row-620" });
 });
+
+test("cutOffHeld keeps Continue visible even after switching to Always, and only the latest cut-off line carries Settings", () => {
+  const now = Date.now();
+  const entries: AgentEntry[] = [
+    {
+      kind: "message",
+      id: "m1",
+      at: now - 3_000,
+      from: { kind: "person" },
+      text: "First",
+      delivery: { state: "accepted", turn: "t1" },
+    },
+    {
+      kind: "turn",
+      id: "t1",
+      at: now - 2_000,
+      outcome: "interrupted",
+      reason: "Matter updated",
+      cutOff: true,
+      cutOffKind: "clean",
+    },
+    {
+      kind: "message",
+      id: "m2",
+      at: now - 1_500,
+      from: { kind: "person" },
+      text: "Second",
+      delivery: { state: "accepted", turn: "t2" },
+    },
+    {
+      kind: "turn",
+      id: "t2",
+      at: now - 1_000,
+      outcome: "interrupted",
+      reason: "Matter quit",
+      cutOff: true,
+      cutOffKind: "clean",
+    },
+  ];
+  const rows = publicRows(entries, undefined, "always", "t2");
+  const lines = rows.filter((row) => row.kind === "line");
+  expect(lines).toHaveLength(2);
+  expect(lines[0]?.cutOff).toBeUndefined();
+  expect(lines[1]?.cutOff).toBe(true);
+  expect(lines[1]?.end?.heldCutOff).toBe("ask");
+});

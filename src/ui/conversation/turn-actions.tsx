@@ -388,23 +388,27 @@ export function HeldCutOff({
         : `${turnLine(end) ?? "Interrupted while this was running"}.`;
   return (
     <div className="conversation-continue" data-row={row}>
-      <span>{label}</span>
-      {actions.continueCutOff && (
-        <button
-          type="button"
-          className="conversation-continue-at"
-          aria-disabled={busy || undefined}
-          onClick={() =>
-            void run(() => actions.continueCutOff?.(end.id) ?? Promise.resolve({ ok: true }))
-          }
-        >
-          Continue
-        </button>
-      )}
-      {openSettings && (
-        <button type="button" className="conversation-line-link" onClick={openSettings}>
-          Settings
-        </button>
+      <span data-tone="warn">{label}</span>
+      {(actions.continueCutOff || openSettings) && (
+        <span className="conversation-continue-actions">
+          {actions.continueCutOff && (
+            <button
+              type="button"
+              className="conversation-continue-at"
+              aria-disabled={busy || undefined}
+              onClick={() =>
+                void run(() => actions.continueCutOff?.(end.id) ?? Promise.resolve({ ok: true }))
+              }
+            >
+              {busy ? "Continuing…" : "Continue"}
+            </button>
+          )}
+          {openSettings && (
+            <button type="button" className="conversation-line-link" onClick={openSettings}>
+              Settings
+            </button>
+          )}
+        </span>
       )}
       {problem && <span role="alert">{problemLine(problem)}</span>}
     </div>

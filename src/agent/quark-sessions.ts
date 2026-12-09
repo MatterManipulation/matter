@@ -953,9 +953,9 @@ async function needsResumeCheck(
     }
     const rawLines = text.split("\n");
     const lines = (partial ? rawLines.slice(1) : rawLines).filter((line) => line.trim().length > 0);
-    if (lines.length === 0) return false;
+    if (!partial && lines.length === 0) return false;
     // Fast-skip conversations ending on a normal settled turn with no running helper in the tail.
-    const lastParsed = parseLine(lines.at(-1));
+    const lastParsed = lines.length > 0 ? parseLine(lines.at(-1)) : undefined;
     if (
       lastParsed?.kind === "turn" &&
       !(lastParsed.outcome === "interrupted" && lastParsed.cutOff) &&

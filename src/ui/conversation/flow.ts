@@ -106,7 +106,12 @@ function inTurnOrder(entries: readonly Entry[]): readonly Entry[] {
  * the same one for each word that comes. */
 const read = new WeakMap<
   readonly Entry[],
-  { quarkTools: QuarkTools | undefined; resumeMode: ResumeMode; rows: Row[] }
+  {
+    quarkTools: QuarkTools | undefined;
+    resumeMode: ResumeMode;
+    cutOffHeld: string | undefined;
+    rows: Row[];
+  }
 >();
 
 const lastRead = new WeakMap<
@@ -115,6 +120,7 @@ const lastRead = new WeakMap<
     entries: readonly Entry[];
     quarkTools: QuarkTools | undefined;
     resumeMode: ResumeMode;
+    cutOffHeld: string | undefined;
     rows: Row[];
   }
 >();
@@ -168,18 +174,27 @@ export function rowsOf(
   entries: readonly Entry[],
   quarkTools?: QuarkTools,
   resumeMode: ResumeMode = "always",
+  cutOffHeld?: string,
 ): Row[] {
   const known = read.get(entries);
-  if (known && known.quarkTools === quarkTools && known.resumeMode === resumeMode)
+  if (
+    known &&
+    known.quarkTools === quarkTools &&
+    known.resumeMode === resumeMode &&
+    known.cutOffHeld === cutOffHeld
+  )
     return known.rows;
   const first = entries[0];
   const before = first && lastRead.get(first);
   const rows =
-    (before && before.quarkTools === quarkTools && before.resumeMode === resumeMode
+    (before &&
+    before.quarkTools === quarkTools &&
+    before.resumeMode === resumeMode &&
+    before.cutOffHeld === cutOffHeld
       ? streamedRows(before, entries)
-      : undefined) ?? readRows(entries, quarkTools, resumeMode);
-  if (first) lastRead.set(first, { entries, quarkTools, resumeMode, rows });
-  read.set(entries, { quarkTools, resumeMode, rows });
+      : undefined) ?? readRows(entries, quarkTools, resumeMode, cutOffHeld);
+  if (first) lastRead.set(first, { entries, quarkTools, resumeMode, cutOffHeld, rows });
+  read.set(entries, { quarkTools, resumeMode, cutOffHeld, rows });
   return rows;
 }
 
@@ -187,6 +202,7 @@ function readRows(
   entries: readonly Entry[],
   quarkTools?: QuarkTools,
   resumeMode: ResumeMode = "always",
+  cutOffHeld?: string,
 ): Row[] {
   const rows: Row[] = [];
   let agent: AgentRow | undefined;
@@ -482,6 +498,11 @@ function readRows(
   if (cutOff?.kind === "held") {
     const end = ends.get(cutOff.turn);
     if (end) ends.set(cutOff.turn, { ...end, heldCutOff: cutOff.reason });
+  } else if (cutOffHeld) {
+    // Keep Continue visible whenever the session is still holding a cut-off turn
+    // (e.g. if the preference changed from Ask to Always after the turn was held).
+    const end = ends.get(cutOffHeld);
+    if (end) ends.set(cutOffHeld, { ...end, heldCutOff: "ask" });
   }
   return marked(rows, ends);
 }
@@ -516,6 +537,7 @@ function marked(rows: Row[], ends: ReadonlyMap<string, TurnEnd>): Row[] {
       ),
     ),
   );
+  const latestCutOff = rows.findLast((row) => row.kind === "line" && row.cutOff);
   let ordinal = 0;
   for (const [index, row] of rows.entries()) {
     if (row.kind === "agent") {
@@ -523,6 +545,7 @@ function marked(rows: Row[], ends: ReadonlyMap<string, TurnEnd>): Row[] {
       if (index <= carried) row.inherited = true;
       if (row.turn !== null) lastOfTurn.set(row.turn, row);
     } else if (row.kind === "line" && row.tone === "problem") {
+      if (row.cutOff && row !== latestCutOff) row.cutOff = undefined;
       const end = ends.get(row.key);
       if (end) {
         row.end = end;
