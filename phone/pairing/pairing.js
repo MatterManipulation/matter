@@ -41,10 +41,12 @@ const failures = {
 };
 
 let current = { state: "pair" };
+let beforePaste = null;
 
 function render(view) {
   const previous = current;
   current = view;
+  if (view.state !== "paste") beforePaste = null;
   const { state, failure, mode } = view;
   const code = failure?.code;
   const scanning = state === "scanner";
@@ -107,11 +109,12 @@ function render(view) {
           : busy
             ? "Looking for your computers"
             : failure
-              ? failures[code](name)
+              ? (failures[code] ?? (() => "Something went wrong. Try again."))(name)
               : instructions;
 }
 
 function paste() {
+  beforePaste = current.state === "pair" ? current : null;
   render({
     state: "paste",
     mode: current.mode,
@@ -150,12 +153,23 @@ window.matterPairingBack = () => {
     return true;
   }
   if (current.state !== "paste") return false;
-  render({
-    state: "pair",
-    mode: current.mode,
-    returnToPage: current.returnToPage,
-    pasteBack: current.pasteBack,
-  });
+  const restored = beforePaste;
+  beforePaste = null;
+  render(
+    restored
+      ? {
+          ...restored,
+          mode: current.mode,
+          returnToPage: current.returnToPage,
+          pasteBack: current.pasteBack,
+        }
+      : {
+          state: "pair",
+          mode: current.mode,
+          returnToPage: current.returnToPage,
+          pasteBack: current.pasteBack,
+        },
+  );
   byId("paste").focus();
   return true;
 };

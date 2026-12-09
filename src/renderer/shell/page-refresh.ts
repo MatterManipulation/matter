@@ -39,6 +39,9 @@ export const pageRefreshAtom = Atom.make((get) => {
   if (roster.kind !== "pairing") return;
   /** The computers looked for since each turned outdated, in this turn in front. */
   const asked = new Set<string>();
+  /** Outdated computers currently in a person-requested Try now (`fact.asked`),
+   * so each rising edge clears `asked` and asks the phone app for a newer page. */
+  const wasAsked = new Set<string>();
   let looking = false;
   /** The name of a computer on the page's own release, other than `id`. */
   const beside = (id: string) =>
@@ -56,8 +59,55 @@ export const pageRefreshAtom = Atom.make((get) => {
     }
   };
   const look = () => {
-    const outdated = outdatedOf(registry.get(factsAtom));
+    const facts = registry.get(factsAtom);
+    const outdated = outdatedOf(facts);
     for (const id of asked) if (!outdated.includes(id)) asked.delete(id);
+    for (const id of wasAsked) if (!outdated.includes(id) || !facts[id]?.asked) wasAsked.delete(id);
+    // Clear stale `page` facts when a computer leaves `outdated`, and keep
+    // `beside` current as other computers connect or leave.
+    const cleared: string[] = [];
+    const refreshedBeside: string[] = [];
+    for (const [id, fact] of Object.entries(facts)) {
+      if (fact.page !== undefined && fact.reach?.kind !== "outdated") {
+        cleared.push(id);
+      } else if (
+        fact.reach?.kind === "outdated" &&
+        fact.page !== undefined &&
+        !("getting" in fact.page)
+      ) {
+        const named = beside(id);
+        if (fact.page.beside !== named) refreshedBeside.push(id);
+      }
+    }
+    if (cleared.length > 0 || refreshedBeside.length > 0) {
+      registry.update(factsAtom, (all) => {
+        const next = { ...all };
+        for (const id of cleared) {
+          const current = all[id];
+          if (!current) continue;
+          const { page: _page, ...rest } = current;
+          next[id] = rest;
+        }
+        for (const id of refreshedBeside) {
+          const current = all[id];
+          if (
+            current?.reach?.kind !== "outdated" ||
+            (current.page !== undefined && "getting" in current.page)
+          )
+            continue;
+          const named = beside(id);
+          next[id] = { ...current, page: named ? { beside: named } : {} };
+        }
+        return next;
+      });
+    }
+    // A person pressing Try now on an outdated computer re-checks for a newer page.
+    for (const id of outdated) {
+      if (facts[id]?.asked && !wasAsked.has(id)) {
+        wasAsked.add(id);
+        asked.delete(id);
+      }
+    }
     // Only in front: one due while behind waits for the next turn there.
     if (document.visibilityState !== "visible") return;
     if (looking || outdated.every((id) => asked.has(id))) return;

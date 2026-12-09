@@ -104,8 +104,8 @@ function phoneFailure(
   nameOf: (id: string) => string | undefined = () => undefined,
 ): IpcFailure {
   const code = isBridgeFailure(cause) ? cause.code : "PHONE_FAILED";
-  const name =
-    (isBridgeFailure(cause) && cause.computer && nameOf(cause.computer)) || "That computer";
+  const computer = isBridgeFailure(cause) ? cause.computer : undefined;
+  const name = (computer && (nameOf(computer) ?? computer)) || "That computer";
   const words = WORDS[code]?.(name) ?? {
     message: "Matter's app on this phone couldn't do that.",
     guidance: "Close Matter and open it again.",

@@ -94,15 +94,31 @@ internal class KeptPage(val build: String, val page: String, private val files: 
 internal class PageCache(private val root: File, private val downloads: Executor) {
     fun held(page: String): KeptPage? {
         val folder = destination(page)
-        return if (folder.exists()) open(folder) else null
+        if (!folder.exists()) return null
+        return try {
+            open(folder)
+        } catch (_: IOException) {
+            folder.deleteRecursively()
+            null
+        } catch (_: JSONException) {
+            folder.deleteRecursively()
+            null
+        }
     }
 
     fun newest(): KeptPage? {
         if (!root.exists()) return null
         val entries = root.listFiles() ?: throw IOException("Can't read page cache")
-        val newest = entries.filter { it.name.startsWith("page-") }
-            .maxByOrNull(File::lastModified)
-        return newest?.let(::open)
+        for (folder in entries.filter { it.name.startsWith("page-") }.sortedByDescending(File::lastModified)) {
+            try {
+                return open(folder)
+            } catch (_: IOException) {
+                folder.deleteRecursively()
+            } catch (_: JSONException) {
+                folder.deleteRecursively()
+            }
+        }
+        return null
     }
 
     fun markShown(page: KeptPage) {
@@ -204,6 +220,7 @@ internal class PageCache(private val root: File, private val downloads: Executor
                 .put("page", list.page).put("files", entries).toString())
             synchronized(this) {
                 held(list.page)?.let { return it }
+                if (complete.exists()) complete.deleteRecursively()
                 // Only published directories can be opened, even after the process dies mid-fetch.
                 Files.move(stage.toPath(), complete.toPath(), ATOMIC_MOVE)
                 return open(complete)

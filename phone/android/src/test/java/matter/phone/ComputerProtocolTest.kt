@@ -219,7 +219,7 @@ class ComputerProtocolTest {
         var address = "100.64.0.1"
         var sent = 0
         val protocol = ComputerProtocol(
-            onRefused = { error("Revoked a computer that moved outside the network") },
+            onRefused = { _, _ -> error("Revoked a computer that moved outside the network") },
             network = ComputerNetwork { listOf(checkNotNull(literalAddress(address))) },
         ) {
             sent++
@@ -247,7 +247,7 @@ class ComputerProtocolTest {
         }
         lateinit var computers: Computers
         var exchanges = 0
-        val protocol = ComputerProtocol(onRefused = { computers.sessionRefused(it) }) {
+        val protocol = ComputerProtocol(onRefused = { record, code -> computers.sessionRefused(record, code) }) {
             exchanges++
             unpaired()
         }
@@ -338,7 +338,7 @@ class ComputerProtocolTest {
         for ((route, ask) in routes) {
             for ((status, headers) in listOf(404 to emptyMap(), 404 to mapOf("matter-not-paired" to listOf("0")),
                 503 to emptyMap())) {
-                val protocol = ComputerProtocol(onRefused = { throw AssertionError("Revoked a session on $status") }) {
+                val protocol = ComputerProtocol(onRefused = { _, _ -> throw AssertionError("Revoked a session on $status") }) {
                     if (it.url.path == route) answer(status, headers = headers) else said()
                 }
                 assertEquals("Desktop", code(FailureCode.COMPUTER_UNREACHABLE) { ask(protocol) }.computer)
@@ -349,7 +349,7 @@ class ComputerProtocolTest {
     @Test fun aForwardedFileKeepsItsStatusUnlessMatterRefusesTheSession() {
         val path = ComputerPath(ID, "/asset")
         for (status in listOf(404, 503)) {
-            val protocol = ComputerProtocol(onRefused = { throw AssertionError("Revoked a session on $status") }) {
+            val protocol = ComputerProtocol(onRefused = { _, _ -> throw AssertionError("Revoked a session on $status") }) {
                 answer(status)
             }
             protocol.forward(paired, path, "GET", null, emptyMap()).use { assertEquals(status, it.status) }
@@ -460,7 +460,7 @@ class ComputerProtocolTest {
         val store = MemorySessions().apply { write(listOf(paired)) }
         val replacement = "y".repeat(43)
         lateinit var computers: Computers
-        val protocol = ComputerProtocol(onRefused = { computers.sessionRefused(it) }) { request ->
+        val protocol = ComputerProtocol(onRefused = { record, code -> computers.sessionRefused(record, code) }) { request ->
             when {
                 request.method == "HEAD" -> answer(200)
                 request.url.path == "/pair" -> answer(204, headers = mapOf("Set-Cookie" to

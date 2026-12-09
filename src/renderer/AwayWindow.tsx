@@ -177,7 +177,7 @@ export function awayLabel(
     case "off":
       return "Off here";
     case "outdated":
-      return "Update needed";
+      return status.waits ? "Updating" : "Update needed";
     default:
       return status.waits ? "Reconnecting" : "Not reachable";
   }

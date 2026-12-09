@@ -170,3 +170,25 @@ test("a phone whose page starts behind asks nothing until it is in front", async
   seen("visible");
   expect(phone.asked.refreshes).toBe(1);
 });
+
+test("pressing Try now on an outdated computer re-checks for a newer page and clears stale page state once connected", async () => {
+  const phone = scriptedPhone([answering(STUDIO), answering(MINI)]);
+  const { registry, stand, said } = page(phoneDevice(phone.bridge, pageStorage()));
+  await settle();
+  stand({ kind: "outdated" });
+  expect(phone.asked.refreshes).toBe(1);
+  phone.looked();
+  await settle();
+  expect(said(STUDIO.id, "pairing").waits).toBe(false);
+  // Person asks to try now: triggers a new page refresh even without leaving foreground.
+  registry.update(factsAtom, (all) => ({
+    ...all,
+    [STUDIO.id]: { ...all[STUDIO.id], trying: true, asked: true },
+  }));
+  expect(phone.asked.refreshes).toBe(2);
+  phone.looked();
+  await settle();
+  // Once connected, stale `page` fact is cleared.
+  stand({ kind: "connected" });
+  expect(registry.get(factsAtom)[STUDIO.id]?.page).toBeUndefined();
+});

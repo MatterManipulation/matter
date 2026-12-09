@@ -113,6 +113,8 @@ internal class Paired private constructor(val computer: Computer, val pairing: P
 
     fun withPage(page: String) = Paired(computer, pairing, page)
 
+    fun withName(name: String) = Paired(computer.copy(name = name), pairing, page)
+
     init {
         require(computerId.matches(computer.id) && computer.name.isNotBlank() &&
             computer.name.codePointCount(0, computer.name.length) <= 63 &&
@@ -155,12 +157,13 @@ internal fun interface Exchange {
 internal fun JSONObject.string(key: String): String = opt(key) as? String ?: throw JSONException(key)
 
 internal class ComputerProtocol(
-    private val onRefused: (Paired) -> Unit = {},
+    private val onRefused: (Paired, FailureCode) -> Unit = { _, _ -> },
+    private val onRenamed: (Paired, String) -> Unit = { _, _ -> },
     private val reach: (Origin) -> URI = { it.uri },
     private val network: ComputerNetwork = ComputerNetwork(),
     private val exchange: Exchange,
 ) {
-    fun connectionAttempt() = ComputerProtocol(onRefused, reach, network.connectionAttempt(), exchange)
+    fun connectionAttempt() = ComputerProtocol(onRefused, onRenamed, reach, network.connectionAttempt(), exchange)
 
     fun networkChanged() = network.networkChanged()
 
@@ -207,6 +210,7 @@ internal class ComputerProtocol(
         val computer = paired.computer
         val said = whoIs(computer.origin, paired.credential(), computer.name, cancellation)
         if (said.id != computer.id) throw PhoneFailure(FailureCode.COMPUTER_NOT_THE_SAME, computer.name)
+        if (said.name != computer.name) onRenamed(paired, said.name)
         said
     }
 
@@ -232,10 +236,20 @@ internal class ComputerProtocol(
             }
         }
         if (said == null) identify(paired, cancellation)
+        else if (said.name != name) onRenamed(paired, said.name)
         stillAdded()
         val reached = reach(origin)
         val scheme = if (reached.scheme == "https") "wss" else "ws"
         return JSONObject().put("door", "$scheme://${reached.rawAuthority}/").put("ticket", ticket)
+    }
+
+    /** Best-effort unpair notification to the desktop when removing a computer
+     * from this phone; never blocks or fails local removal if unreachable. */
+    fun unpair(computer: Computer, session: String) {
+        runCatching {
+            ask(computer.origin, "/computer/unpair", session, method = "POST",
+                transfer = Transfer.CONTROL, computer = computer.name).use {}
+        }
     }
 
     fun availablePage(record: Paired, cancellation: RequestCancellation? = null): AvailablePage {
@@ -250,8 +264,8 @@ internal class ComputerProtocol(
         paired: Paired, name: String = paired.computer.name, cancellation: RequestCancellation? = null,
     ) = checkingSession(paired) {
         contacting(name) {
-            ask(paired.computer.origin, "/computer/page", paired.credential(), cancellation = cancellation,
-                computer = name).use {
+            ask(paired.computer.origin, "/computer/page", paired.credential(), transfer = Transfer.CONTROL,
+                cancellation = cancellation, computer = name).use {
                 PageList.parse(computerJson(it, name))
             }
         }
@@ -283,7 +297,7 @@ internal class ComputerProtocol(
     private inline fun <T> checkingSession(paired: Paired, work: () -> T): T = try {
         work()
     } catch (failure: PhoneFailure) {
-        if (failure.code.sessionRefused && paired.session != null) onRefused(paired)
+        if (failure.code.sessionRefused && paired.session != null) onRefused(paired, failure.code)
         throw failure
     }
 

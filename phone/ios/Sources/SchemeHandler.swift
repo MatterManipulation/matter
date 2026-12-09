@@ -239,6 +239,11 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
                 }
                 return
             }
+            if (300...399).contains(upstream.statusCode) {
+                completionHandler(.cancel)
+                if let redirected = takeTransfer(id) { send(redirected.web, status: 502) }
+                return
+            }
             let headers = renamedHeaders(upstream.fields, from: record.computer.origin, computer: record.computer.id)
             guard let rewritten = HTTPURLResponse(url: url, statusCode: upstream.statusCode, httpVersion: "HTTP/1.1",
                                                   headerFields: headers) else { completionHandler(.cancel); return }

@@ -49,6 +49,22 @@ test("a bridge's code becomes the page's own failure and words, naming the compu
     ok: false,
     problem: { message: "This phone can't read the computers it reaches." },
   });
+  // Native shells pass the computer's display name in `failure.computer`: keep it rather than falling back to "That computer".
+  const namedBridge = {
+    ...phone.bridge,
+    computers: {
+      ...phone.bridge.computers,
+      ticket: async () => {
+        throw { code: "COMPUTER_UNREACHABLE", computer: "Studio Mac" };
+      },
+    },
+  };
+  const namedDevice = phoneDevice(namedBridge, pageStorage());
+  if (namedDevice.computers.kind !== "pairing") throw new Error("A phone pairs");
+  expect(await rejection(namedDevice.computers.ticket(STUDIO.id))).toMatchObject({
+    code: "COMPUTER_UNREACHABLE",
+    message: "Matter couldn't reach Studio Mac.",
+  });
 });
 
 test("a link the app won't open is said, not dropped", async () => {
