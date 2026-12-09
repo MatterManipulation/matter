@@ -9,9 +9,14 @@ import { usePopoverMenu } from "../menu.tsx";
 import { resetTime, useClockStyle, useNow } from "../relative-time.ts";
 import { usePersonAct } from "./controls.ts";
 import { ConversationHostContext } from "./host.ts";
+import { Working } from "./marks.tsx";
 
-/** Claude Code's native buffer below `autoCompactWindow` (33K tokens). */
-const CLAUDE_AUTO_COMPACT_BUFFER = 33_000;
+/** Highest valid custom auto-compact target for a given context window size. */
+function customCeiling(maxSize: number): number {
+  const belowWindow =
+    maxSize > 0 ? Math.floor((maxSize - 1) / 1_000) * 1_000 : AUTO_COMPACT_MAX_TOKENS;
+  return Math.min(AUTO_COMPACT_MAX_TOKENS, belowWindow);
+}
 
 /** A token count, short: "950", "28.7K", "57K", "200K", "1.2M". */
 function tokens(count: number): string {
@@ -33,10 +38,7 @@ export function parseCompactTarget(raw: string, maxSize: number): number | undef
   const unit = match[2];
   const multiplier = unit === "m" ? 1_000_000 : unit === "k" || value < 1_000 ? 1_000 : 1;
   const parsed = Math.round(value * multiplier);
-  const ceiling = Math.min(
-    AUTO_COMPACT_MAX_TOKENS,
-    maxSize > 0 ? maxSize - 1 : AUTO_COMPACT_MAX_TOKENS,
-  );
+  const ceiling = customCeiling(maxSize);
   if (parsed < AUTO_COMPACT_MIN_TOKENS || parsed > ceiling) return undefined;
   return parsed;
 }
@@ -93,10 +95,19 @@ function Bar({
   );
 }
 
-/** The context as a ring, filled as far as it is used. */
-function Ring({ percent, level }: { percent: number; level: "ok" | "near" | "reached" }) {
+/** The context as a ring, filled as far as it is used, with a hairline tick
+ * at the auto-compact target when one is active. */
+function Ring({
+  percent,
+  level,
+  tickPercent,
+}: {
+  percent: number;
+  level: "ok" | "near" | "reached";
+  tickPercent?: number | undefined;
+}) {
   const used = Math.min(100, Math.max(0, percent));
-  return (
+  const meter = (
     <meter
       className="conversation-ring"
       aria-label="Context"
@@ -106,6 +117,18 @@ function Ring({ percent, level }: { percent: number; level: "ok" | "near" | "rea
       data-tone={level}
       style={{ "--used": `${used}%` } as CSSProperties}
     />
+  );
+  if (tickPercent === undefined) return meter;
+  const deg = Math.min(355, Math.max(5, tickPercent * 3.6));
+  return (
+    <span className="conversation-ring-wrap">
+      {meter}
+      <span
+        className="conversation-ring-tick"
+        style={{ "--tick-deg": `${deg}deg` } as CSSProperties}
+        aria-hidden="true"
+      />
+    </span>
   );
 }
 
@@ -127,7 +150,13 @@ function Compact({
       disabled={running || compacting}
       onClick={onCompact}
     >
-      {compacting ? "Compacting…" : "Compact"}
+      {compacting ? (
+        <>
+          Compacting <Working label="Compacting" />
+        </>
+      ) : (
+        "Compact"
+      )}
     </button>
   );
 }
@@ -201,26 +230,9 @@ export function Usage({
   const targetStore = engine ? host?.autoCompactTarget : undefined;
   const savedTarget = engine && targetStore ? targetStore.get(engine.id) : undefined;
   const isClaude = engine?.id === "claude";
-  const expectedClaudeCap =
-    savedTarget !== undefined
-      ? Math.max(AUTO_COMPACT_MIN_TOKENS, savedTarget - CLAUDE_AUTO_COMPACT_BUFFER)
-      : undefined;
-  // Prefer Claude's live reported threshold only when it matches the saved
-  // target (a rested session still holds its last connection's threshold).
-  const reportedMatches =
-    usage?.autoCompactThreshold !== undefined &&
-    savedTarget !== undefined &&
-    expectedClaudeCap !== undefined &&
-    usage.autoCompactThreshold <= savedTarget &&
-    usage.autoCompactThreshold >= expectedClaudeCap - 50_000;
-  const effectiveCap =
-    savedTarget !== undefined
-      ? isClaude
-        ? reportedMatches
-          ? usage.autoCompactThreshold
-          : expectedClaudeCap
-        : savedTarget
-      : undefined;
+  const targetInRange =
+    usage !== undefined && savedTarget !== undefined && savedTarget < usage.size;
+  const effectiveCap = targetInRange ? savedTarget : undefined;
 
   const context = usage ? (usage.used / usage.size) * 100 : undefined;
   const contextLevel =
@@ -230,9 +242,7 @@ export function Usage({
         : tone(context)
       : "ok";
   const tickPercent =
-    usage && effectiveCap !== undefined && effectiveCap < usage.size
-      ? (effectiveCap / usage.size) * 100
-      : undefined;
+    usage && effectiveCap !== undefined ? (effectiveCap / usage.size) * 100 : undefined;
 
   const plan = quota?.windows.filter((window) => window.scope === "plan") ?? [];
   const fullest = plan.reduce<AgentQuota["windows"][number] | undefined>(
@@ -247,14 +257,21 @@ export function Usage({
         ? "near"
         : "ok";
 
-  const presets = usage ? targetPresets(usage.size) : [undefined];
-  const isPreset = presets.includes(savedTarget);
-  const maxCustom = usage
-    ? Math.min(AUTO_COMPACT_MAX_TOKENS, usage.size > 0 ? usage.size - 1 : AUTO_COMPACT_MAX_TOKENS)
-    : 0;
+  const basePresets = usage ? targetPresets(usage.size) : [undefined];
+  const presets: readonly (number | undefined)[] =
+    savedTarget !== undefined && targetInRange && !basePresets.includes(savedTarget)
+      ? [
+          undefined,
+          ...[
+            ...basePresets.filter((value): value is number => value !== undefined),
+            savedTarget,
+          ].sort((a, b) => a - b),
+        ]
+      : basePresets;
+  const maxCustom = usage ? customCeiling(usage.size) : 0;
   const allowsCustom = maxCustom >= AUTO_COMPACT_MIN_TOKENS;
 
-  const commitCustom = () => {
+  const commitCustom = (fromBlur = false) => {
     if (customCancelled.current) {
       customCancelled.current = false;
       return;
@@ -268,16 +285,25 @@ export function Usage({
     if (!trimmed) {
       targetStore.set(engine.id, undefined);
       setCustomError(undefined);
-    } else {
-      const parsed = parseCompactTarget(trimmed, usage.size);
-      if (parsed !== undefined) {
-        targetStore.set(engine.id, parsed);
-        setCustomError(undefined);
-      } else {
-        setCustomError(`Enter ${tokens(AUTO_COMPACT_MIN_TOKENS)}–${tokens(maxCustom)}.`);
-      }
+      setEditingCustom(false);
+      if (!fromBlur) panel.current?.focus();
+      return;
     }
-    setEditingCustom(false);
+    const parsed = parseCompactTarget(trimmed, usage.size);
+    if (parsed !== undefined) {
+      targetStore.set(engine.id, parsed);
+      setCustomError(undefined);
+      setEditingCustom(false);
+      if (!fromBlur) panel.current?.focus();
+      return;
+    }
+    if (fromBlur) {
+      setEditingCustom(false);
+      setCustomError(undefined);
+      return;
+    }
+    setCustomError(`Enter ${tokens(AUTO_COMPACT_MIN_TOKENS)}–${tokens(maxCustom)}.`);
+    customInput.current?.focus();
   };
 
   return (
@@ -295,7 +321,7 @@ export function Usage({
           <span>Limit reached · {resetTime(fullest.resetsAt, now, clock)}</span>
         ) : // The ring alone: the count and the plan's limits are a click away.
         context !== undefined ? (
-          <Ring percent={context} level={contextLevel} />
+          <Ring percent={context} level={contextLevel} tickPercent={tickPercent} />
         ) : (
           <span>{reached ? "Limit reached" : "Usage"}</span>
         )}
@@ -377,12 +403,15 @@ export function Usage({
                         aria-label={`Custom auto-compact target for ${engine.name}`}
                         placeholder="250K"
                         value={customDraft}
-                        onChange={(event) => setCustomDraft(event.target.value)}
+                        onChange={(event) => {
+                          setCustomDraft(event.target.value);
+                          if (customError) setCustomError(undefined);
+                        }}
                         onKeyDown={(event) => {
                           if (event.key === "Enter") {
                             event.preventDefault();
                             customCancelled.current = false;
-                            commitCustom();
+                            commitCustom(false);
                           } else if (event.key === "Escape") {
                             event.preventDefault();
                             event.stopPropagation();
@@ -392,14 +421,12 @@ export function Usage({
                             panel.current?.focus();
                           }
                         }}
-                        onBlur={commitCustom}
+                        onBlur={() => commitCustom(true)}
                       />
                     ) : (
                       <button
                         type="button"
                         className="conversation-usage-pill"
-                        aria-pressed={!isPreset && savedTarget !== undefined}
-                        data-active={!isPreset && savedTarget !== undefined ? "" : undefined}
                         onClick={() => {
                           customCancelled.current = false;
                           setCustomError(undefined);
@@ -407,7 +434,7 @@ export function Usage({
                           setEditingCustom(true);
                         }}
                       >
-                        {!isPreset && savedTarget !== undefined ? tokens(savedTarget) : "Custom"}
+                        Custom
                       </button>
                     ))}
                 </fieldset>
@@ -419,10 +446,12 @@ export function Usage({
               )}
               <p className="conversation-usage-note">
                 {savedTarget === undefined
-                  ? `Uses ${engine.name}'s built-in compaction when context fills up.`
-                  : isClaude && effectiveCap !== undefined
-                    ? `Saved for ${engine.name} · compacts natively around ${tokens(effectiveCap)}.`
-                    : `Saved for ${engine.name} · compacts right after a turn crosses ${tokens(savedTarget)}.`}
+                  ? "Compacts when context fills up."
+                  : !targetInRange
+                    ? `Saved target (${tokens(savedTarget)}) is above this model's ${tokens(usage.size)} context.`
+                    : isClaude
+                      ? `Compacts automatically around ${tokens(savedTarget)}.`
+                      : `Compacts after a turn passes ${tokens(savedTarget)}.`}
               </p>
             </div>
           )}

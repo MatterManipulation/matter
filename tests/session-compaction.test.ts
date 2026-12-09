@@ -367,3 +367,81 @@ it.effect(
       expect((yield* h.session.transcript()).filter((e) => e.kind === "compaction")).toEqual([]);
     }),
 );
+
+it.effect(
+  "Stop cancels a hung automatic compaction so subsequent sends are never wedged, and lowering a non-Claude target does not compact a cold thread",
+  () =>
+    Effect.gen(function* () {
+      // 1. Stop interrupts a hung automatic compaction and lets the next send proceed.
+      const started = yield* Deferred.make<void>();
+      const prefs = yield* SubscriptionRef.make<CompactionPrefs>({
+        idle: "auto",
+        target: 200_000,
+      });
+      const h = yield* sessionHarness(
+        {
+          session: () =>
+            Effect.succeed({
+              compact: Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
+            }),
+        },
+        {
+          deps: {
+            engine: "codex",
+            compactionPrefs: {
+              current: SubscriptionRef.get(prefs),
+              changes: SubscriptionRef.changes(prefs),
+            },
+          },
+        },
+      );
+      yield* h.session.send({ text: "First" });
+      const conn = yield* h.opened;
+      yield* conn.emit({ kind: "usage", used: 220_000, size: 400_000 });
+      yield* h.finish(conn, (yield* Queue.take(conn.prompts)).turn);
+      yield* Deferred.await(started);
+      expect((yield* h.session.view).compacting).toBe(true);
+
+      yield* h.session.stop();
+      yield* h.whenView((view) => view.compacting === undefined);
+
+      yield* h.session.send({ text: "After stop" });
+      const next = yield* Queue.take(conn.prompts);
+      expect(next.input[0]).toEqual({ kind: "text", text: "After stop" });
+      yield* h.finish(conn, next.turn);
+
+      // 2. Lowering a non-Claude target hours after the last turn does not compact a cold thread.
+      let coldCompacts = 0;
+      const coldPrefs = yield* SubscriptionRef.make<CompactionPrefs>({
+        idle: "auto",
+        target: undefined,
+      });
+      const cold = yield* sessionHarness(
+        {
+          session: () =>
+            Effect.succeed({
+              compact: Effect.sync(() => {
+                coldCompacts += 1;
+              }),
+            }),
+        },
+        {
+          deps: {
+            engine: "codex",
+            compactionPrefs: {
+              current: SubscriptionRef.get(coldPrefs),
+              changes: SubscriptionRef.changes(coldPrefs),
+            },
+          },
+        },
+      );
+      yield* cold.session.send({ text: "Earlier work" });
+      const c2 = yield* cold.opened;
+      yield* c2.emit({ kind: "usage", used: 260_000, size: 400_000 });
+      yield* cold.finish(c2, (yield* Queue.take(c2.prompts)).turn);
+      yield* TestClock.adjust(Duration.hours(2));
+      yield* SubscriptionRef.set(coldPrefs, { idle: "auto", target: 200_000 });
+      yield* TestClock.adjust(Duration.seconds(1));
+      expect(coldCompacts).toBe(0);
+    }),
+);

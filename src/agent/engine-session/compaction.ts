@@ -95,6 +95,9 @@ export const makeSessionCompaction = Effect.fn("SessionCompaction.make")(functio
   /** The last turn ID we already ran or attempted automatic compaction for, so
    * a failure or unchanged context never retries in a loop. */
   const attemptedTurn = yield* Ref.make<string | undefined>(undefined);
+  /** Clock timestamp when the most recent eligible turn finished in this session,
+   * so post-turn target compaction only runs while the cache is warm. */
+  const lastTurnEnded = yield* Ref.make<{ id: string; at: number } | undefined>(undefined);
   /** Scoped handle owning the scheduled Claude idle auto-compact timer. */
   const idleHandle = yield* FiberHandle.make();
   /** Scoped handle owning an in-flight automatic compaction run. */
@@ -106,6 +109,13 @@ export const makeSessionCompaction = Effect.fn("SessionCompaction.make")(functio
   const clearIdle = Effect.gen(function* () {
     yield* Ref.set(scheduled, undefined);
     yield* FiberHandle.clear(idleHandle);
+  });
+
+  /** Cancels any scheduled or in-flight automatic compaction (e.g. on Stop)
+   * so queued or subsequent user sends are never wedged behind it. */
+  const cancelAuto = Effect.gen(function* () {
+    yield* clearIdle;
+    yield* FiberHandle.clear(autoRun);
   });
 
   /** Filters engine compaction events while an automatic compaction is running:
@@ -186,7 +196,16 @@ export const makeSessionCompaction = Effect.fn("SessionCompaction.make")(functio
         }),
       );
       if (!started) return;
-      const exit = yield* Fiber.await(started.fiber);
+      const outcome = yield* Fiber.await(started.fiber).pipe(
+        Effect.timeoutOption(Duration.minutes(2)),
+        Effect.onInterrupt(() => Fiber.interrupt(started.fiber)),
+      );
+      if (outcome._tag === "None") {
+        yield* Fiber.interrupt(started.fiber);
+        port.log(`${trigger} auto-compaction timed out`);
+        return;
+      }
+      const exit = outcome.value;
       // Let queued session events (done/failed) pass through `filterEvent`
       // before `ensuring` clears `activeAuto`.
       yield* Effect.yieldNow;
@@ -216,11 +235,12 @@ export const makeSessionCompaction = Effect.fn("SessionCompaction.make")(functio
 
   /** Evaluates both automatic compaction triggers against current state and
    * preferences:
-   * 1. Non-Claude engines with a per-engine `target` set: compacts right after
-   *    a completed turn crosses `target` while the cache is hot.
+   * 1. Non-Claude engines with a per-engine `target` set: compacts only right
+   *    after a completed turn crosses `target` while the cache is hot (never
+   *    when lowering a target on an old cold thread).
    * 2. Claude with `idle === "auto"`: schedules idle compaction 2 minutes
    *    before exact `cacheExpiresAt` when context is ≥ 200K. */
-  const sync = Effect.fn("SessionCompaction.sync")(function* () {
+  const sync = Effect.fn("SessionCompaction.sync")(function* (reason?: "turn") {
     if (yield* port.closed) return yield* clearIdle;
     if ((yield* Ref.get(activeAuto)) !== undefined) return;
     const prefs = yield* port.prefs;
@@ -228,9 +248,19 @@ export const makeSessionCompaction = Effect.fn("SessionCompaction.make")(functio
     const entries = port.transcript.list();
     const eligible = eligibleForAutoCompact(currentView, entries);
     const attempted = yield* Ref.get(attemptedTurn);
+    const now = yield* Clock.currentTimeMillis;
+    if (reason === "turn" && eligible !== undefined)
+      yield* Ref.set(lastTurnEnded, { id: eligible.id, at: now });
+    const ended = yield* Ref.get(lastTurnEnded);
+    const turnFresh =
+      eligible !== undefined &&
+      ended !== undefined &&
+      ended.id === eligible.id &&
+      now - ended.at < 60_000;
 
     // 1. Per-engine auto-compact target for engines without native autoCompactWindow.
     if (
+      turnFresh &&
       port.engine !== "claude" &&
       prefs.target !== undefined &&
       currentView.usage !== undefined &&
@@ -259,7 +289,6 @@ export const makeSessionCompaction = Effect.fn("SessionCompaction.make")(functio
       return yield* clearIdle;
     }
 
-    const now = yield* Clock.currentTimeMillis;
     const expiresAt = currentView.cacheExpiresAt;
     if (now >= expiresAt) return yield* clearIdle;
 
@@ -362,5 +391,5 @@ export const makeSessionCompaction = Effect.fn("SessionCompaction.make")(functio
     yield* Fiber.join(compacted);
   });
 
-  return { summarizeFirst, compact, filterEvent, sync };
+  return { summarizeFirst, compact, cancelAuto, filterEvent, sync };
 });

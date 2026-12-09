@@ -370,10 +370,10 @@ export function CompactionLine({ entry }: { entry: Extract<AgentEntry, { kind: "
         "The context wasn't compacted"
       ) : (
         <span className="conversation-line-text">
-          <span>{label}</span>
+          {label}
           {settingTarget && openSettings && (
             <>
-              <span aria-hidden="true"> · </span>
+              {" · "}
               <button
                 type="button"
                 className="conversation-line-link"

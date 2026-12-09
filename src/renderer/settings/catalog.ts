@@ -375,7 +375,7 @@ const CATALOG = [
     id: "idleCompaction",
     page: "agent",
     name: "Long conversations",
-    help: "Compact long idle threads automatically on Claude, or when you return on other engines.",
+    help: "Automatically compact long idle Claude conversations, or offer Compact and send when you return.",
     words: [
       "compact",
       "compaction",
@@ -393,7 +393,7 @@ const CATALOG = [
     id: "autoCompactTargets",
     page: "agent",
     name: "Auto-compact target",
-    help: "Optional token cap per engine before a thread compacts on its own.",
+    help: "Optional size where each engine compacts a conversation on its own.",
     words: [
       "compact",
       "compaction",

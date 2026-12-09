@@ -126,6 +126,9 @@ export class ClaudeStream {
   lastRequestAt: number | undefined;
   /** Prompt-cache TTL observed on this session (`5m` or `1h`), in ms. */
   cacheTtlMs: number | undefined;
+  /** Whether a request-level message already recorded cache expiry this turn,
+   * so turn-level aggregate `result.usage` doesn't overwrite a shorter final request. */
+  sawRequestCacheUsage = false;
   /** Exact instant when the session's current prompt cache expires (ms). */
   cacheExpiresAt: number | undefined;
   /** Claude Code's word for the API failure the main thread met in the turn
@@ -486,7 +489,7 @@ export class ClaudeStream {
       this.streaming.set(thread, event.message.id);
       if (message.parent_tool_use_id === null) {
         this.lastRequestAt = Date.now();
-        this.noteCacheUsage(event.message.usage);
+        this.noteCacheUsage(event.message.usage, true);
       }
       return;
     }
@@ -534,7 +537,7 @@ export class ClaudeStream {
       }
       return;
     }
-    if (message.parent_tool_use_id === null) this.noteCacheUsage(message.message.usage);
+    if (message.parent_tool_use_id === null) this.noteCacheUsage(message.message.usage, true);
     this.subagentModel(message);
     const id = message.message.id;
     for (const block of message.message.content) {
@@ -799,6 +802,7 @@ export class ClaudeStream {
         }
       | null
       | undefined,
+    fromRequest = false,
   ) {
     if (!usage) return;
     const oneHour = usage.cache_creation?.ephemeral_1h_input_tokens ?? 0;
@@ -807,11 +811,14 @@ export class ClaudeStream {
     if (oneHour > 0) {
       this.cacheTtlMs = CACHE_1H_MS;
       this.cacheExpiresAt = base + CACHE_1H_MS;
+      if (fromRequest) this.sawRequestCacheUsage = true;
     } else if (fiveMin > 0) {
       this.cacheTtlMs = CACHE_5M_MS;
       this.cacheExpiresAt = base + CACHE_5M_MS;
+      if (fromRequest) this.sawRequestCacheUsage = true;
     } else if ((usage.cache_read_input_tokens ?? 0) > 0 && this.cacheTtlMs !== undefined) {
       this.cacheExpiresAt = base + this.cacheTtlMs;
+      if (fromRequest) this.sawRequestCacheUsage = true;
     }
   }
 
@@ -819,7 +826,8 @@ export class ClaudeStream {
    * as taken in are done with. */
   result(result: SDKResultMessage) {
     this.fastReported(result.fast_mode_state, result.fast_mode_disabled_reason);
-    this.noteCacheUsage(result.usage);
+    if (!this.sawRequestCacheUsage) this.noteCacheUsage(result.usage);
+    this.sawRequestCacheUsage = false;
     const cause = this.failure(result);
     this.apiError = undefined;
     this.refusedBy = undefined;

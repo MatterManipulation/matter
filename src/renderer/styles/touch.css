@@ -46,6 +46,8 @@
   }
   /* The composer's chips and a turn's fold: as wide as their words, 40 high. */
   .conversation-switch,
+  .conversation-usage-pill,
+  .conversation-compact-bypass,
   .conversation-turn-head {
     min-height: 40px;
   }
@@ -160,7 +162,8 @@
   }
   /* A link in a line of words reaches 40 without moving the line. */
   .conversation-user-more,
-  .conversation-details {
+  .conversation-details,
+  .conversation-line-link {
     margin-block: -12px;
     padding-block: 12px;
   }

@@ -5,6 +5,7 @@ import { Icon } from "../icons.tsx";
 import { Tooltip } from "../Tooltip.tsx";
 import { useArmed } from "./ApprovalOptions.tsx";
 import type { ConversationHost } from "./host.ts";
+import { Working } from "./marks.tsx";
 
 export function ComposerActions({
   dictation,
@@ -20,6 +21,7 @@ export function ComposerActions({
   sendable,
   sending,
   sendLabel,
+  sendWorking,
   why,
   form,
   onSendClick,
@@ -39,6 +41,8 @@ export function ComposerActions({
   sending: boolean;
   /** Worded label for the primary Send pill (e.g. "Compact and send"). */
   sendLabel?: string | undefined;
+  /** Active wait label rendered with stepping dots inside the Send pill. */
+  sendWorking?: string | undefined;
   /** Why nothing can go yet, though the box takes words: Send says so. */
   why?: string;
   form: string;
@@ -84,14 +88,20 @@ export function ComposerActions({
       {(sendable || !running) && (
         <Tooltip
           label={
-            sending ? (sendLabel ?? "Sending") : explained && why ? why : (sendLabel ?? "Send")
+            sendWorking
+              ? sendWorking
+              : sending
+                ? (sendLabel ?? "Sending")
+                : explained && why
+                  ? why
+                  : (sendLabel ?? "Send")
           }
         >
           <button
             type="submit"
             form={form}
             className="conversation-send"
-            data-compact-send={sendLabel ? "" : undefined}
+            data-compact-send={sendWorking || sendLabel ? "" : undefined}
             // Off with a reason, it stays where a pointer or the keyboard
             // reaches it, so its tooltip can say why.
             disabled={((!sendable || sending) && !explained) || !armed}
@@ -102,7 +112,16 @@ export function ComposerActions({
               if (sendable && !sending) onSendClick(event);
             }}
           >
-            {sendLabel ? <span>{sendLabel}</span> : <Icon name="arrowUp" />}
+            {sendWorking ? (
+              <>
+                <span>{sendWorking}</span>
+                <Working label={sendWorking} />
+              </>
+            ) : sendLabel ? (
+              <span>{sendLabel}</span>
+            ) : (
+              <Icon name="arrowUp" />
+            )}
           </button>
         </Tooltip>
       )}

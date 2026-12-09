@@ -1501,14 +1501,12 @@
 :where(.matter-conversation, .matter-conversation *).conversation-line[data-tone="divider"]::after {
   content: "";
   flex: 1;
+  min-width: 16px;
   border-top: 1px solid var(--matter-border-subtle);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-line-text {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0;
+  display: inline;
+  min-width: 0;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-line-link {
   padding: 0;
@@ -1896,14 +1894,34 @@
   width: 16px;
   height: 16px;
 }
-/* Worded Send pill when returning to a long idle conversation ("Compact and send"). */
+/* Worded Send pill when returning to a long idle conversation ("Compact and send"):
+   subtle tinted surface rather than a full-width bright accent bar. */
 :where(.matter-conversation, .matter-conversation *).conversation-send[data-compact-send] {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   width: auto;
   padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--matter-accent) 42%, transparent);
+  background: color-mix(in srgb, var(--matter-accent) 16%, transparent);
+  color: var(--matter-text);
   font: 500 12px var(--matter-font);
   white-space: nowrap;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-send[data-compact-send]:not(
+  :disabled,
+  [aria-disabled="true"]
+):hover {
+  border-color: color-mix(in srgb, var(--matter-accent) 60%, transparent);
+  background: color-mix(in srgb, var(--matter-accent) 24%, transparent);
+}
+:where(.matter-conversation, .matter-conversation *).conversation-send[data-compact-send]:is(
+  :disabled,
+  [aria-disabled="true"]
+) {
+  border-color: var(--matter-border-subtle);
+  background: color-mix(in srgb, var(--matter-text) 10%, transparent);
+  color: var(--matter-text-faint);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-compact-bypass {
   padding: 2px 6px;
@@ -1924,7 +1942,7 @@
 }
 /* On narrow panes or phones, let the composer bar wrap cleanly when the
    worded Compact and send pill and Keep full history link are shown. */
-@media (max-width: 480px) {
+@container (max-width: 480px) {
   :where(.matter-conversation, .matter-conversation *).conversation-composer-bar:has(
     .conversation-compact-bypass
   ) {
@@ -3526,6 +3544,31 @@
 :where(.matter-conversation, .matter-conversation *).conversation-ring[data-tone="reached"] {
   --conversation-ring-fill: var(--matter-danger);
 }
+:where(.matter-conversation, .matter-conversation *).conversation-ring-wrap {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-ring-tick {
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  transform: rotate(var(--tick-deg));
+}
+:where(.matter-conversation, .matter-conversation *).conversation-ring-tick::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1.5px;
+  height: 4px;
+  margin-left: -0.75px;
+  border-radius: 1px;
+  background: var(--matter-text);
+  opacity: 0.85;
+}
 :where(.matter-conversation, .matter-conversation *).conversation-usage {
   position: relative;
   display: inline-flex;
@@ -3593,7 +3636,7 @@
   grid-column: 1 / -1;
   margin: 0;
   color: var(--matter-text-faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-usage-note[data-tone="near"] {
   color: var(--matter-warn);

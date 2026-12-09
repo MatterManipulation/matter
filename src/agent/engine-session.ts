@@ -918,7 +918,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
       if (yield* closed) return;
       if (entry.kind === "turn") {
         yield* messages.cachedFrom(entry.at);
-        yield* compaction.sync();
+        yield* compaction.sync("turn");
       } else if (entry.kind === "compaction") {
         yield* compaction.sync();
       }
@@ -997,7 +997,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     lastIs: turns.lastIs,
     release: messages.release,
     letGo: messages.letGo,
-    stop: messages.stop,
+    stop: () => compaction.cancelAuto.pipe(Effect.andThen(messages.stop())),
     sendNow: messages.sendNow,
     takeBack: messages.takeBack,
     copyBack: messages.copyBack,

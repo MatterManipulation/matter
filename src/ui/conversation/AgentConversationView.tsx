@@ -346,11 +346,12 @@ export function AgentConversationView({
         ref={box}
         rest={rest}
         {...(planOpen ? { placeholder: "Reply to change the plan" } : {})}
-        // While it compacts, keep the draft in the box until it sends.
+        // While it compacts, lock the draft in place until it sends (or unlocks on failure).
         {...(compactingOnSend && composer.availability.kind === "ready"
-          ? { availability: { kind: "waiting", placeholder: "Compacting…" } }
+          ? { availability: { kind: "blocked" } }
           : {})}
-        sendLabel={compactingOnSend ? "Compacting…" : compactFirst ? "Compact and send" : undefined}
+        sendLabel={compactFirst ? "Compact and send" : undefined}
+        sendWorking={compactingOnSend ? "Compacting" : undefined}
         onSend={async (text, context, gluons, how) => {
           if (compactFirst && compactOwner && !text.trimStart().startsWith("/")) {
             setCompactingOnSend(true);
@@ -386,6 +387,7 @@ export function AgentConversationView({
                 <button
                   type="button"
                   className="conversation-compact-bypass"
+                  aria-pressed={keepFull}
                   onClick={() => setKeepFullFor(keepFull ? null : compactEpoch)}
                 >
                   {keepFull ? "Compact first" : "Keep full history"}

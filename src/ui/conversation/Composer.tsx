@@ -126,6 +126,9 @@ export type ConversationComposerProps = {
   /** Worded label for Send when the next send performs an extra step first
    * (such as "Compact and send"). */
   sendLabel?: string | undefined;
+  /** Active wait label shown with stepping dots on the Send pill while an extra
+   * step (such as compacting before sending) is in progress. */
+  sendWorking?: string | undefined;
   /** Each change sends the draft as Send would, with its checks. */
   submit?: number;
   /** Whether the press that asked the last `submit` was a finger's. */
@@ -383,6 +386,7 @@ function Composer(props: ConversationComposerProps) {
                 sendable={sendable}
                 sending={sending}
                 sendLabel={props.sendLabel}
+                sendWorking={props.sendWorking}
                 {...(availability.kind === "waiting" && availability.why
                   ? { why: availability.why }
                   : {})}
