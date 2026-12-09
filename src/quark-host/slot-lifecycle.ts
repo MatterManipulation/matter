@@ -101,6 +101,13 @@ export const makeSlotLifecycle = Effect.gen(function* () {
             error: undefined,
             detail: undefined,
           });
+          if (!stops && agents.ready)
+            yield* FiberSet.run(
+              watchers,
+              agents
+                .ready(identityOf(quark), quark.manifest.title)
+                .pipe(Effect.catchCause(() => Effect.void)),
+            );
           break;
         case "stopping":
           yield* logs.known(id, "stopping");

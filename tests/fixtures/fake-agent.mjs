@@ -194,6 +194,9 @@ process.on("message", (message) => {
   if (message.type === "quark-agents-close" && !process.env.FAKE_AGENT_FAILS) {
     process.send?.({ type: "quark-agent-done", id: message.id, reply: { ok: true } });
   }
+  if (message.type === "quark-agents-cut-off" && !process.env.FAKE_AGENT_FAILS) {
+    process.send?.({ type: "quark-agent-done", id: message.id, reply: { ok: true, value: [] } });
+  }
   if (sent) {
     if (process.env.FAKE_AGENT_DIES) process.exit(1);
     process.send?.({ type: "quark-agent-done", id: message.id, reply: { ok: true } });

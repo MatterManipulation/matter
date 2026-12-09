@@ -11,7 +11,12 @@ import type { ConversationAddress, ConversationTarget } from "../../sdk/conversa
 import type { Problem } from "../../sdk/errors.ts";
 import type { ToolImage } from "../../sdk/images.ts";
 import type { PageTheme } from "../../sdk/pages.ts";
-import type { Favourite, IdleCompactionMode, TimeFormat } from "../../sdk/preferences.ts";
+import type {
+  Favourite,
+  IdleCompactionMode,
+  ResumeMode,
+  TimeFormat,
+} from "../../sdk/preferences.ts";
 import type { FilePlace } from "./markdown/file-paths.ts";
 import type { QuarkTools } from "./tool-steps.ts";
 import type { ConversationTool } from "./types.ts";
@@ -128,6 +133,10 @@ export interface ConversationHost {
   openAgents(engine?: AgentEngine): void;
   /** Opens Settings → Agent scrolled to a compaction setting. */
   openCompactionSettings?(setting: "idleCompaction" | "autoCompactTargets"): void;
+  /** Opens Settings → Agent scrolled to Continue interrupted work. */
+  openResumeSettings?(): void;
+  /** How Matter handles agents interrupted by a restart, update, or crash. */
+  resumeMode?: ResumeMode;
   /** How Matter handles long idle conversations (Settings → Agent). */
   idleCompaction?: IdleCompactionMode;
   /** Optional per-engine auto-compact token target, read and saved in place. */

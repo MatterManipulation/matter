@@ -102,6 +102,7 @@ export function publicState(
     ...(view.backgroundCommands ? { backgroundCommands: view.backgroundCommands } : {}),
     ...(view.helpersWorking ? { helpersWorking: true as const } : {}),
     ...(view.blocked ? { blocked: true as const } : {}),
+    ...(view.cutOffHeld ? { cutOffHeld: view.cutOffHeld } : {}),
     ...(view.planReady ? { planReady: true as const } : {}),
     ...(view.readOnly ? { readOnly: true as const } : {}),
     ...publicOptions(view, view.engine),
@@ -561,6 +562,7 @@ function publicTurn(entry: TurnEntry): Extract<AgentEntry, { kind: "turn" }> {
         ...base,
         outcome: entry.outcome,
         ...(entry.cutOff ? { cutOff: true as const } : {}),
+        ...(entry.cutOffKind ? { cutOffKind: entry.cutOffKind } : {}),
       };
   }
 }

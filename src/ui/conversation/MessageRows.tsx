@@ -87,6 +87,7 @@ export const UserMessage = memo(function UserMessage({
   waitsOnAgent = false,
   waitsForTurn = false,
   heldByLimit = false,
+  heldByCutOff = false,
 }: {
   /** Steered into the running turn, its agent hasn't gone on from it yet:
    * dimmed, with a clock, until it has or Send now sends it. */
@@ -96,6 +97,8 @@ export const UserMessage = memo(function UserMessage({
   waitsForTurn?: boolean;
   /** The first a usage limit holds, with no turn running: it says so, with Send now. */
   heldByLimit?: boolean;
+  /** Held behind an interrupted turn waiting for the person to press Continue. */
+  heldByCutOff?: boolean;
   /** Brings a quote's source into view, opened: false when the conversation no longer holds it. */
   showSource(entry: string): boolean | Promise<boolean>;
   /** Its row, where the conversation scrolls to once it is sent. */
@@ -129,6 +132,7 @@ export const UserMessage = memo(function UserMessage({
     waitsOnAgent ||
     waitsForTurn ||
     heldByLimit ||
+    heldByCutOff ||
     delivery?.state === "unknown" ||
     delivery?.state === "dropped";
   const body = (
@@ -175,6 +179,7 @@ export const UserMessage = memo(function UserMessage({
           )}
           {waitsForTurn && <span>Sends when this turn ends</span>}
           {heldByLimit && <HeldByLimit />}
+          {heldByCutOff && !heldByLimit && <span>Waiting until you continue</span>}
           {delivery?.state === "unknown" && (
             <span data-tone="warn">May not have reached the agent. Not sent again.</span>
           )}

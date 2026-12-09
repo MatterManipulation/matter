@@ -570,10 +570,12 @@ export const entrySchema = Schema.Union([
     Schema.Struct({
       ...turnEnd,
       outcome: Schema.Literal("interrupted"),
-      /** Matter, or its agent's process, ended while it ran: it quit, crashed,
-       * or restarted for an update or the computer's own. Such a turn carries
-       * on once Matter starts again, as the person chose (`cut-off.ts`). */
+      /** Matter, or its quark, ended while it ran: it quit, crashed, or
+       * restarted for an update or the computer's own. Such a turn carries on
+       * once it runs again, as the person chose (`cut-off.ts`). */
       cutOff: Schema.optional(Schema.Literal(true)),
+      /** Whether that interruption was a clean stop/restart/update or a crash. */
+      cutOffKind: Schema.optional(Schema.Literals(["clean", "crash"])),
     }),
   ]),
 ]);

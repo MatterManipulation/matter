@@ -32,6 +32,7 @@ import {
   type ParentConversation,
   sameConversation,
 } from "../sdk/conversations.ts";
+import type { CutOffKind } from "../sdk/cut-off.ts";
 import { failureAccount } from "../sdk/errors.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { codedFailureIn } from "../sdk/mcp-results.ts";
@@ -1089,7 +1090,7 @@ export const makeHelpersElsewhere = Effect.fn("HelpersElsewhere.make")(function*
    */
   const treeClosed = Effect.fn("HelpersElsewhere.treeClosed")(function* (
     tree: ParentConversation,
-    cutOff: boolean,
+    cutOff?: CutOffKind,
   ) {
     if (cutOff) return;
     const inTree = (record: FollowedRecord) => {

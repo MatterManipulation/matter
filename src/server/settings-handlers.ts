@@ -103,7 +103,9 @@ export function registerSettingsIpc(
     Effect.gen(function* () {
       const updates = yield* Updates;
       const desk = yield* UpdateDesk;
+      const agent = yield* Agent;
       const taken = yield* updates.take(shown);
+      yield* agent.updating;
       if (taken.how === "restart") return yield* desk.restart;
       // The exact reviewed file, checked against its size and sha256 once
       // main's runtime has ended.
@@ -117,7 +119,9 @@ export function registerSettingsIpc(
     Effect.gen(function* () {
       const updates = yield* Updates;
       const desk = yield* UpdateDesk;
+      const agent = yield* Agent;
       yield* updates.leaveTestBuilds;
+      yield* agent.updating;
       return yield* desk.restart;
     }),
   );

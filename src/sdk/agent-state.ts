@@ -188,6 +188,8 @@ export const agentStateSchema = Schema.Struct({
   /** It waits on work it started: its turn only waits, or has ended while
    * its engine's own subagents still run. Only a display fact. */
   blocked: Schema.optionalKey(Schema.Literal(true)),
+  /** A turn's ID whose cut-off holds queued messages until the person presses Continue. */
+  cutOffHeld: Schema.optionalKey(Schema.String),
   /** A plan it proposed waits for the person to implement or change. */
   planReady: Schema.optionalKey(Schema.Literal(true)),
   /** Its quark made it to change nothing: implementing its plan asks the person first. */

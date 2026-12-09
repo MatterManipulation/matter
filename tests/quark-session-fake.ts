@@ -6,6 +6,7 @@ import type { SessionView } from "../src/agent/view.ts";
 import type { ScheduledMessage } from "../src/home/schedules.ts";
 import type { Entry, MessageDraft, PageDraft } from "../src/home/transcript.ts";
 import type { AgentStamp } from "../src/sdk/agent-stamp.ts";
+import type { CutOffKind } from "../src/sdk/cut-off.ts";
 
 /** A session that writes what it's sent at once, as a journal that never fails would. */
 /** A person's message as the fake session took it. */
@@ -80,7 +81,7 @@ export class FakeSession implements QuarkSession {
   underCalls: UnderCall[] = [];
   closed: string | undefined;
   /** Whether its close cut a running turn off, to carry on at the next start. */
-  closedCutOff: boolean | undefined;
+  closedCutOff: CutOffKind | undefined;
   refuse: string | undefined;
   private written: Entry[] = [];
   constructor(
@@ -299,7 +300,12 @@ export class FakeSession implements QuarkSession {
       this.acts.push("reply");
     });
   }
-  close(reason: string, cutOff = false) {
+  continueTurn(turn: string) {
+    return Effect.sync(() => {
+      this.acts.push(`continue-cut-off ${turn}`);
+    });
+  }
+  close(reason: string, cutOff?: CutOffKind) {
     return Effect.sync(() => {
       this.closed = reason;
       this.closedCutOff = cutOff;

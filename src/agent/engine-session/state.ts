@@ -183,6 +183,28 @@ export const makeSessionState = Effect.fn("EngineSession.state")(function* (deps
   /** Turn `turn`'s usage limit holds what waits until its recovery decides. */
   const holdForLimit = (turn: string) =>
     Ref.set(limitHold, turn).pipe(Effect.tap(Effect.sync(deps.changed)));
+  /** The turn whose cut-off holds queued messages until auto-continue decides
+   * or the person presses Continue (or sends a new message). */
+  const cutOffHold = yield* Ref.make<string | undefined>(undefined);
+  const cutOffHolding = Effect.gen(function* () {
+    const turn = yield* Ref.get(cutOffHold);
+    if (turn === undefined) return undefined;
+    const last = deps.transcript.list().findLast((entry) => entry.kind === "turn");
+    return last?.kind === "turn" && last.id === turn ? turn : undefined;
+  });
+  const holdForCutOff = (turn: string) =>
+    Ref.set(cutOffHold, turn).pipe(Effect.tap(Effect.sync(deps.changed)));
+  const letGoCutOff = (turn?: string) =>
+    Effect.gen(function* () {
+      const held = yield* Ref.get(cutOffHold);
+      if (held === undefined || (turn !== undefined && held !== turn)) return false;
+      yield* Ref.set(cutOffHold, undefined);
+      deps.changed();
+      return true;
+    });
+  /** One-shot cut-off note prepended to the next prompt sent when queued
+   * messages resume after an interrupted turn. */
+  const cutOffNote = yield* Ref.make<string | undefined>(undefined);
   const live = SynchronizedRef.get(connection).pipe(
     Effect.map((now) => (now.kind === "live" ? now.live : undefined)),
   );
@@ -207,12 +229,14 @@ export const makeSessionState = Effect.fn("EngineSession.state")(function* (deps
     const blocked = running
       ? work !== undefined && (work.helperWait || awaitsSubagents(entries, work.waits))
       : outlivesItsTurn(entries);
+    const cutOffHeld = !running && now.queued.length > 0 ? yield* cutOffHolding : undefined;
     const facts = {
       running,
       ...(background ? { background: true as const } : {}),
       ...(stoppingOf(turn) ? { stopping: true as const } : {}),
       ...(work?.retrying ? { retrying: work.retrying } : {}),
       ...(work?.helperWait ? { helperWait: true as const } : {}),
+      ...(cutOffHeld ? { cutOffHeld } : {}),
       // Held by a usage limit, what waits is what Send now sends, whoever wrote it.
       sendNow:
         !running && (yield* limitHolding) !== undefined
@@ -346,6 +370,10 @@ export const makeSessionState = Effect.fn("EngineSession.state")(function* (deps
     heldUntil,
     holdForLimit,
     letGoLimit,
+    cutOffHolding,
+    holdForCutOff,
+    letGoCutOff,
+    cutOffNote,
     turned,
     live,
     ready,
@@ -372,6 +400,7 @@ type Derived =
   | "background"
   | "toolsLost"
   | "toolsReconnecting"
+  | "cutOffHeld"
   | "planReady"
   | Turned;
 type Turned = "running" | "stopping" | "retrying" | "helperWait" | "sendNow" | "blocked";

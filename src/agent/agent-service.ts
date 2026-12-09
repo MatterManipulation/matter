@@ -304,7 +304,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
             "Cut-off work didn't carry on: Matter's preferences can't be read",
             stackOf(error),
           );
-          return false;
+          return "ask" as const;
         }),
       ),
     );
@@ -364,7 +364,13 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
             // A helper's first prompt is its task alone.
             ...(of.helper ? {} : { announced: ANNOUNCED }),
             continues,
-            ...(of.starter ? { helpers: helpers.forStarter(of.starter, engine) } : {}),
+            ...(starter
+              ? {
+                  helpers: helpers.forStarter(starter, engine),
+                  resumingHelpers: () => helpers.resume(starter, of.journal.list()),
+                  continueHelpers: () => helpers.continueHeld(starter, of.journal.list()),
+                }
+              : {}),
             ...(hasTasks
               ? {
                   tasksWorking: {
@@ -692,7 +698,9 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         session.answerQuestion(question, answers, by),
       ),
     opened: (address, session) =>
-      Effect.flatMap(session.transcript(), (entries) => helpers.resume(address, entries)),
+      Effect.flatMap(session.transcript(), (entries) =>
+        Effect.asVoid(helpers.resume(address, entries)),
+      ),
     closing: (address, reason, cutOff) =>
       Effect.flatMap(
         // Its waits answer first: none holds the close.
@@ -846,16 +854,17 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       folder: workshop,
     };
   });
-  const quit = Effect.fn("Agent.quit")(function* () {
+  const quit = Effect.fn("Agent.quit")(function* (reason: "quit" | "update" = "quit") {
+    const why = reason === "update" ? "Matter updated" : "Matter quit";
     yield* matter.selection.close();
     yield* matter.selection.drain();
     for (const engine of engines.ref.current.keys()) yield* engineOf(engine).dispose;
     for (const engine of engines.ref.current.keys()) yield* catalogueOf(engine).close();
-    yield* quarks.closeAll("Matter quit");
-    yield* own.closeAll("Matter quit");
+    yield* quarks.closeAll(why, "clean");
+    yield* own.closeAll(why, "clean");
     yield* matter.live();
-    yield* feed.close("Matter quit");
-    yield* matter.close("Matter quit", true);
+    yield* feed.close(why);
+    yield* matter.close(why, "clean");
     yield* feed.flush();
     yield* emit();
   });
@@ -1058,7 +1067,19 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       case "describe-call":
         return yield* descriptions.answered(message);
       case "quark-agents-close":
-        return yield* quarks.closeInstallation(message.installation, message.quit === true);
+        return yield* quarks.closeInstallation(
+          message.installation,
+          message.cutOff
+            ? {
+                cutOff: message.cutOff,
+                ...(message.stopReason ? { stopReason: message.stopReason } : {}),
+              }
+            : undefined,
+        );
+      case "quark-agents-cut-off":
+        return yield* Effect.flatMap(continues(), (mode) =>
+          quarks.cutOffKeys(message.installation, mode),
+        );
       case "quarks-installed": {
         const installed = new Set(message.installations);
         return yield* quarks.collect((installation) => installed.has(installation));
@@ -1073,7 +1094,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       case "tools-moved":
         return yield* Ref.update(toolsMoved, (moves) => moves + 1);
       case "quit":
-        yield* quit();
+        yield* quit(message.reason);
         send({ type: "quit-done" });
         return;
       case "own-snapshot":

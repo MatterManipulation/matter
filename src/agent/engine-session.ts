@@ -14,9 +14,11 @@ import type { Entry, Transcript } from "../home/transcript.ts";
 import type { HelperElsewhere } from "../sdk/agent-entries.ts";
 import type { Attachment } from "../sdk/attachments.ts";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
+import type { CutOffKind } from "../sdk/cut-off.ts";
 import { failureAccount, type Problem } from "../sdk/errors.ts";
 import type { ToolImage } from "../sdk/images.ts";
 import { MATTER_SERVER } from "../sdk/matter-names.ts";
+import type { ResumeMode } from "../sdk/preferences.ts";
 import { catchUp } from "./catch-up.ts";
 import { boundCommands } from "./commands.ts";
 import type { EngineDriver, EngineEvent, InputPart, ReportedImage, Use } from "./drivers/engine.ts";
@@ -164,9 +166,16 @@ export interface SessionDeps {
   declinePlans?: string;
   /** Matter may move its conversation to another engine between turns. */
   beforeTurn?(): Effect.Effect<boolean, SessionError>;
-  /** Whether a turn Matter's end cut off carries on (Settings → Agent), read
-   * when the conversation first opens; none for a conversation that never does. */
-  continues?(): Effect.Effect<boolean, SessionError>;
+  /** How a turn cut off by Matter or its quark carries on (Settings → Agent),
+   * read when the conversation first opens; none for a conversation that never does. */
+  continues?(): Effect.Effect<ResumeMode, SessionError>;
+  /** Waits for running helpers of this conversation to resume on open and
+   * returns the names of those that are resuming, so the parent's carry-on
+   * note tells it not to duplicate their work. */
+  resumingHelpers?(): Effect.Effect<readonly string[]>;
+  /** Resumes any held cut-off helpers of this conversation when the person
+   * clicks Continue on the parent, returning their names. */
+  continueHelpers?(): Effect.Effect<readonly string[]>;
   /** Its agent's helpers, each a conversation of its own (`Helpers`): none for a side
    * question, which reaches no tools of Matter's. */
   helpers?: SessionHelpers;
@@ -270,6 +279,7 @@ export interface EngineSession
       | "uncarried"
       | "firstWords"
       | "continueCutOff"
+      | "continueTurn"
       | "scheduled"
       | "limitOf"
       | "release"
@@ -298,7 +308,7 @@ export interface EngineSession
    * (`Use`), which this start carries: a choice of it, a helper's work. */
   use(use: Use): Effect.Effect<void, SessionError>;
   reconnect(): Effect.Effect<void, SessionError>;
-  close(reason: string, cutOff?: boolean): Effect.Effect<void, SessionError>;
+  close(reason: string, cutOff?: CutOffKind): Effect.Effect<void, SessionError>;
   leave(): Effect.Effect<void, SessionError>;
   retryWrites(): Effect.Effect<void, SessionError>;
   compact(): Effect.Effect<void, SessionError>;
@@ -407,6 +417,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
         heardAnnounced,
         heardTools,
         toolsLost,
+        cutOffNote: shared.cutOffNote,
         lane,
         set,
         updateSession,
@@ -605,6 +616,10 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     hold,
     limitHolding: shared.limitHolding,
     letGoLimit: shared.letGoLimit,
+    cutOffHolding: shared.cutOffHolding,
+    holdForCutOff: shared.holdForCutOff,
+    letGoCutOff: shared.letGoCutOff,
+    cutOffNote: shared.cutOffNote,
   });
   /** The skills each start is given: none for a side question, which
    * reaches no tools of Matter's that they use. */
@@ -974,7 +989,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
   const session: EngineSession = {
     view,
     transcript: () => Effect.sync(() => deps.transcript.list()),
-    load: () => connection.load,
+    load: () => connection.load.pipe(Effect.andThen(messages.initCutOffHold())),
     open: () => connection.open,
     use: connection.use,
     // The person's Reconnect: a turn under way stops first, as Stop stops
@@ -992,6 +1007,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     uncarried: messages.uncarried,
     firstWords: messages.firstWords,
     continueCutOff: messages.continueCutOff,
+    continueTurn: messages.continueTurn,
     scheduled: messages.scheduled,
     limitOf: messages.limitOf,
     lastIs: turns.lastIs,

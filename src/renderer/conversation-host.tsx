@@ -184,6 +184,7 @@ export function useConversationHost({
   const favourites = preference(agents, "favourites");
   const agentChoices = preference(agents, "agentChoices");
   const idleCompaction = preference(agents, "idleCompaction");
+  const resume = preference(agents, "resume");
   const autoCompactTargets = preference(agents, "autoCompactTargets");
   const keep = useRequest(keepAgentPreferencesAtom(computer));
   const registry = useContext(RegistryContext);
@@ -291,6 +292,8 @@ export function useConversationHost({
       openAllowed: () => settings({ page: "allowed" }),
       openAgents: (engine) => settings({ page: "agent", ...(engine ? { setting: engine } : {}) }),
       openCompactionSettings: (setting) => settings({ page: "agent", setting }),
+      openResumeSettings: () => settings({ page: "agent", setting: "resume" }),
+      resumeMode: resume,
       idleCompaction,
       autoCompactTarget: {
         get: (engine) => autoCompactTargets.find((entry) => entry.engine === engine)?.tokens,
@@ -444,6 +447,7 @@ export function useConversationHost({
     favourites,
     agentChoices,
     idleCompaction,
+    resume,
     autoCompactTargets,
     agentPreferences,
     keep,

@@ -28,7 +28,7 @@ import { Confirmations } from "./confirmations.ts";
 import type { ForksInProgress } from "./forks-in-progress.ts";
 import { MainNews } from "./main-news.ts";
 import { Palettes } from "./palette.ts";
-import { answerAgentsRequest, releaseQuarkAgents } from "./quark-agents.ts";
+import { answerAgentsRequest, releaseQuarkAgents, resumeQuarkAgents } from "./quark-agents.ts";
 import { QuarkNotices } from "./quark-notifications.ts";
 import { Scheduler } from "./scheduler.ts";
 import { webPort } from "./web-routes.ts";
@@ -158,7 +158,9 @@ const agentsPort = Layer.effect(
         }),
       // Its process ended: its agents' tokens open nothing, and they close
       // with whatever their engines run, before it may start again.
-      release: (identity) => releaseQuarkAgents(identity.installation).pipe(Effect.provide(agents)),
+      release: (identity, reason) =>
+        releaseQuarkAgents(identity.installation, reason).pipe(Effect.provide(agents)),
+      ready: (identity, title) => resumeQuarkAgents(identity, title).pipe(Effect.provide(agents)),
       // What a quark tells an agent, Matter's or one whose address a tool
       // call brought, goes to that agent's conversation, named as the
       // quark's, while Matter has it.

@@ -43,6 +43,7 @@ import type { MatterReport } from "../home/transcript.ts";
 import { type KeyedListeners, keyedListeners, type Listeners, listeners } from "../listeners.ts";
 import { ProcessLedger } from "../owned-process.ts";
 import { EndpointAccess, unavailableCause } from "../quark-host/endpoint-access.ts";
+import type { AgentsReleaseReason } from "../quark-host/ports.ts";
 import type { AgentForkPlace } from "../sdk/agents.ts";
 import type { Attachment } from "../sdk/attachments.ts";
 import { isCodedFailure } from "../sdk/coded-error.ts";
@@ -54,6 +55,7 @@ import type {
   QuarkConversation,
   SideConversation,
 } from "../sdk/conversations.ts";
+import type { CutOffKind } from "../sdk/cut-off.ts";
 import { type Problem, problemOf } from "../sdk/errors.ts";
 import type { Person } from "../sdk/person.ts";
 import type { AgentPreferences } from "../sdk/preferences.ts";
@@ -249,10 +251,21 @@ export class Agent extends Context.Service<
     /** The quark stopped: nothing more of its installation is taken, what
      * was taken settles, its agents close, then whatever their engines still
      * run ends, before the quark may start again. */
-    readonly closeQuarkAgents: (installation: string) => Effect.Effect<void, Ended>;
+    readonly closeQuarkAgents: (
+      installation: string,
+      reason?: AgentsReleaseReason,
+    ) => Effect.Effect<void, Ended>;
+    /** Which recorded agents of `installation` aren't open yet and have a
+     * cut-off turn ready to carry on under the person's preference. */
+    readonly cutOffQuarkAgents: (
+      installation: string,
+    ) => Effect.Effect<readonly string[], AskFailure>;
     /** Matter is quitting: a quark's agents closed from now on end a turn
      * they run cut off by the quit, not as their quark stopped. */
     readonly quitting: Effect.Effect<void>;
+    /** Matter is quitting to install an update: interrupted turns say
+     * "Matter updated" instead of "Matter quit". */
+    readonly updating: Effect.Effect<void>;
     /** The quarks installed now: every other installation's agents go. */
     readonly quarksInstalled: (
       installations: readonly string[],
@@ -580,8 +593,11 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
   };
 
   /** Set once Matter's quit has begun, before any quark stops. */
-  const quits = yield* Ref.make(false);
-  const closeQuarkAgents = Effect.fn("Agent.closeQuarkAgents")(function* (installation: string) {
+  const quits = yield* Ref.make<false | "quit" | "update">(false);
+  const closeQuarkAgents = Effect.fn("Agent.closeQuarkAgents")(function* (
+    installation: string,
+    reason?: AgentsReleaseReason,
+  ) {
     const closing = yield* SynchronizedRef.modify(installations, (now) => {
       const at = now.get(installation);
       if (!at) return [undefined, now] as const;
@@ -596,14 +612,28 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
       // A reopen's opens count among these, so none lands after the close.
       if (closing) yield* FiberSet.awaitEmpty(closing.work);
       const now = yield* runningNow;
-      const quit = yield* Ref.get(quits);
+      const quitKind = yield* Ref.get(quits);
+      const closeInfo: {
+        cutOff?: CutOffKind;
+        stopReason?: "quit" | "update" | "restart" | "crash";
+      } =
+        quitKind === "update"
+          ? { cutOff: "clean", stopReason: "update" }
+          : quitKind === "quit"
+            ? { cutOff: "clean", stopReason: "quit" }
+            : reason?.kind === "crash"
+              ? { cutOff: "crash", stopReason: "crash" }
+              : reason?.kind === "stopped" &&
+                  (reason.follows === "again" || reason.follows === "quarks")
+                ? { cutOff: "clean", stopReason: "restart" }
+                : {};
       if (now && (yield* now.connected))
         yield* now
           .ask((id) => ({
             type: "quark-agents-close",
             id,
             installation,
-            ...(quit ? { quit: true as const } : {}),
+            ...closeInfo,
           }))
           .pipe(
             Effect.catch((error) =>
@@ -751,7 +781,15 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
       }),
     toConversation,
     closeQuarkAgents,
-    quitting: Ref.set(quits, true),
+    cutOffQuarkAgents: (installation) =>
+      Effect.gen(function* () {
+        const hasRecorded = (yield* recordedInstallations(config.home)).includes(installation);
+        if (!hasRecorded) return [] as readonly string[];
+        const value = yield* ask((id) => ({ type: "quark-agents-cut-off", id, installation }));
+        return Array.isArray(value) ? (value as readonly string[]) : [];
+      }),
+    quitting: Ref.update(quits, (now) => (now === "update" ? now : "quit")),
+    updating: Ref.set(quits, "update"),
     quarksInstalled: (installations) =>
       Effect.gen(function* () {
         const kept_ = new Set(installations);
@@ -817,7 +855,8 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
     yield* FiberHandle.clear(reopener);
     const was = yield* SynchronizedRef.getAndSet(phase, { kind: "quit" });
     if (was.kind === "running") {
-      yield* was.process.quit;
+      const quitKind = yield* Ref.get(quits);
+      yield* was.process.quit(quitKind === "update" ? "update" : "quit");
       yield* Fiber.await(was.ended);
     }
     yield* owned.settled;

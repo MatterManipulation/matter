@@ -123,7 +123,7 @@ export const helperHarness = Effect.fn("HelperHarness.make")(function* (
             beforeTurn: () => helpers.beforeTurn(address).pipe(Effect.as(true)),
             // It starts helpers of its own, beside it in its tree.
             helpers: helpers.forStarter(address, one.engine),
-            continues: () => Effect.succeed(true),
+            continues: () => Effect.succeed("always" as const),
             ...(one.record.copy && options.copies
               ? { copy: options.copies.open(one.record.copy.id) }
               : {}),
@@ -258,7 +258,7 @@ export const helperHarness = Effect.fn("HelperHarness.make")(function* (
    * from what the parent's journal and the index kept. */
   const restart = Effect.fn("HelperHarness.restart")(function* () {
     yield* Scope.close(matter.ends, Exit.void);
-    yield* current.session.close("Matter quit", true);
+    yield* current.session.close("Matter quit", "clean");
     const written = current.disk.text;
     matter = yield* runOfHelpers;
     helpers = matter.helpers;
@@ -287,7 +287,7 @@ export const helperHarness = Effect.fn("HelperHarness.make")(function* (
     const one = made.get(id);
     if (!one?.harness) return;
     one.quiet = true;
-    yield* one.harness.session.close("Matter quit", cutOff);
+    yield* one.harness.session.close("Matter quit", cutOff ? "clean" : undefined);
     one.written = one.harness.disk.text;
     one.harness = undefined;
     delete one.quiet;

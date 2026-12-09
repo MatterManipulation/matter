@@ -1,6 +1,7 @@
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/web/src/components/chat/MessagesTimeline.logic.ts
 
 import type { AgentAuthor, AgentEntry as Entry } from "../../sdk/agent-entries.ts";
+import type { CutOffHoldReason } from "../../sdk/cut-off.ts";
 import type { SubagentEnd } from "./subagent-reading.ts";
 import type {
   JournalMessage,
@@ -122,6 +123,8 @@ export type Row =
       turn: string | null;
       /** A note that came while its turn ran, read after it. */
       held?: true;
+      /** A cut-off turn's line that shows the Settings link. */
+      cutOff?: true;
       /** The turn end it says, for a turn that failed, and whether it is the
        * conversation's latest: what Continue at reset offers under it. */
       end?: TurnEnd;
@@ -129,4 +132,4 @@ export type Row =
     };
 
 /** A turn's end, as its entry records it. */
-export type TurnEnd = Extract<Entry, { kind: "turn" }> & { heldCutOff?: "again" | "old" };
+export type TurnEnd = Extract<Entry, { kind: "turn" }> & { heldCutOff?: CutOffHoldReason };

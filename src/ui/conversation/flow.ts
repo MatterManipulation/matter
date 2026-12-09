@@ -3,6 +3,7 @@
 import type { AgentAuthor, AgentEntry as Entry } from "../../sdk/agent-entries.ts";
 import { continueId, cutOffTurn } from "../../sdk/cut-off.ts";
 import { FIRST_OPEN_GREETING_ID } from "../../sdk/first-open-greeting.ts";
+import type { ResumeMode } from "../../sdk/preferences.ts";
 import { answersByTurn, silentTurns } from "../../sdk/turn-answer.ts";
 import { delivered, entryFacts, givenBack, went } from "./entry-facts.ts";
 import type { Part, Row, TurnEnd } from "./flow-types.ts";
@@ -103,11 +104,19 @@ function inTurnOrder(entries: readonly Entry[]): readonly Entry[] {
 
 /** The last reading of each journal: the transcript and what's beside it read
  * the same one for each word that comes. */
-const read = new WeakMap<readonly Entry[], { quarkTools: QuarkTools | undefined; rows: Row[] }>();
+const read = new WeakMap<
+  readonly Entry[],
+  { quarkTools: QuarkTools | undefined; resumeMode: ResumeMode; rows: Row[] }
+>();
 
 const lastRead = new WeakMap<
   Entry,
-  { entries: readonly Entry[]; quarkTools: QuarkTools | undefined; rows: Row[] }
+  {
+    entries: readonly Entry[];
+    quarkTools: QuarkTools | undefined;
+    resumeMode: ResumeMode;
+    rows: Row[];
+  }
 >();
 
 /** A streamed replacement of the last text block changes only its live row.
@@ -155,20 +164,30 @@ function streamedRows(
  * started a turn reads at its start (`inTurnOrder`). A subagent's work goes
  * under the call that started it, wherever it comes. A fold names a quark's
  * calls by `quarkTools`. */
-export function rowsOf(entries: readonly Entry[], quarkTools?: QuarkTools): Row[] {
+export function rowsOf(
+  entries: readonly Entry[],
+  quarkTools?: QuarkTools,
+  resumeMode: ResumeMode = "always",
+): Row[] {
   const known = read.get(entries);
-  if (known && known.quarkTools === quarkTools) return known.rows;
+  if (known && known.quarkTools === quarkTools && known.resumeMode === resumeMode)
+    return known.rows;
   const first = entries[0];
   const before = first && lastRead.get(first);
   const rows =
-    (before?.quarkTools === quarkTools && before ? streamedRows(before, entries) : undefined) ??
-    readRows(entries, quarkTools);
-  if (first) lastRead.set(first, { entries, quarkTools, rows });
-  read.set(entries, { quarkTools, rows });
+    (before && before.quarkTools === quarkTools && before.resumeMode === resumeMode
+      ? streamedRows(before, entries)
+      : undefined) ?? readRows(entries, quarkTools, resumeMode);
+  if (first) lastRead.set(first, { entries, quarkTools, resumeMode, rows });
+  read.set(entries, { quarkTools, resumeMode, rows });
   return rows;
 }
 
-function readRows(entries: readonly Entry[], quarkTools?: QuarkTools): Row[] {
+function readRows(
+  entries: readonly Entry[],
+  quarkTools?: QuarkTools,
+  resumeMode: ResumeMode = "always",
+): Row[] {
   const rows: Row[] = [];
   let agent: AgentRow | undefined;
   /** Every call so far by its record's ID, where a subagent's work joins it. */
@@ -220,10 +239,11 @@ function readRows(entries: readonly Entry[], quarkTools?: QuarkTools): Row[] {
     text: string,
     author: AgentAuthor | undefined,
     turn: string | null,
+    cutOff?: true,
   ) => {
     flush();
     agent = undefined;
-    rows.push({ kind: "line", key, tone, text, author, turn });
+    rows.push({ kind: "line", key, tone, text, author, turn, ...(cutOff ? { cutOff } : {}) });
   };
   const rowFor = (entry: { id: string; at: number; agent?: AgentAuthor; turn: string | null }) => {
     if (!agent || agent.author?.id !== entry.agent?.id || agent.turn !== entry.turn) {
@@ -375,6 +395,7 @@ function readRows(entries: readonly Entry[], quarkTools?: QuarkTools): Row[] {
         const text = carrying.has(continueId(entry.id))
           ? `${said}. Carrying on; press Stop to end it.`
           : said;
+        const isCutOff = entry.outcome === "interrupted" && entry.cutOff === true;
         if (!text) flush();
         else
           line(
@@ -384,6 +405,7 @@ function readRows(entries: readonly Entry[], quarkTools?: QuarkTools): Row[] {
             text,
             entry.agent,
             entry.id,
+            isCutOff ? true : undefined,
           );
         break;
       }
@@ -455,6 +477,7 @@ function readRows(entries: readonly Entry[], quarkTools?: QuarkTools): Row[] {
     entries,
     entries.filter((entry) => entry.kind === "message" && entry.delivery.state === "queued").length,
     Date.now(),
+    resumeMode,
   );
   if (cutOff?.kind === "held") {
     const end = ends.get(cutOff.turn);

@@ -248,7 +248,7 @@ test("format 7 sparse preference defaults are frozen: changing a default require
   expect(DEFAULT_PREFERENCES).toEqual({
     notify: "notification",
     timeFormat: "system",
-    resume: true,
+    resume: "always",
     send: "enter",
     toolCalls: "showAll",
     wrapCode: false,

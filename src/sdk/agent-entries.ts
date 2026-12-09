@@ -678,6 +678,7 @@ export const AgentEntry = Schema.Union([
     ...turnFields,
     outcome: Schema.Literal("interrupted"),
     cutOff: Schema.optionalKey(Schema.Literal(true)),
+    cutOffKind: Schema.optionalKey(Schema.Literals(["clean", "crash"])),
   }),
   forkSchema,
 ]);

@@ -323,6 +323,7 @@ export const Transcript = {
         engine,
         outcome: "interrupted",
         cutOff: true,
+        cutOffKind: "crash",
       });
     // Once: the line it's about stays, and is read past at every open.
     if (damaged && !entries.has(DAMAGED_NOTE))

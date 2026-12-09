@@ -70,7 +70,10 @@ export class RemoteUpdate extends Context.Service<
   }
 >()("@matter/RemoteUpdate") {
   /** Counting the agents working by `working`. */
-  static readonly layerWith = (working: Effect.Effect<number>) =>
+  static readonly layerWith = (
+    working: Effect.Effect<number>,
+    updating: Effect.Effect<void> = Effect.void,
+  ) =>
     Layer.effect(
       RemoteUpdate,
       Effect.gen(function* () {
@@ -116,7 +119,8 @@ export class RemoteUpdate extends Context.Service<
             // answer is written long before the listener closes: the quit
             // that follows stops every quark first. A restart the desk
             // can't take leaves this Matter as it was, answering as before.
-            yield* desk.restart.pipe(
+            yield* updating.pipe(
+              Effect.andThen(desk.restart),
               Effect.catch((failure) =>
                 Effect.andThen(
                   Ref.set(restarting, false),
@@ -134,6 +138,6 @@ export class RemoteUpdate extends Context.Service<
     );
 
   static readonly layer = Layer.unwrap(
-    Effect.map(Agent, (agent) => RemoteUpdate.layerWith(agentsWorking(agent))),
+    Effect.map(Agent, (agent) => RemoteUpdate.layerWith(agentsWorking(agent), agent.updating)),
   );
 }

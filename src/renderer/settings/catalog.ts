@@ -413,10 +413,9 @@ const CATALOG = [
   {
     id: "resume",
     page: "agent",
-    advanced: true,
-    name: "Continue cut-off work",
-    help: "Resume work after a restart.",
-    words: ["resume", "restart", "crash", "update", "reboot", "interrupted", "carry on"],
+    name: "Continue interrupted work",
+    help: "Resume agents that were working when Matter or a quark stopped, updated, or restarted.",
+    words: ["resume", "restart", "crash", "update", "reboot", "interrupted", "carry on", "quark"],
     value: agentsOf("resume"),
   },
   {

@@ -1,13 +1,12 @@
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { describe, expect } from "vitest";
 import type { ConversationItem, UnderCall } from "../src/agent/protocol.ts";
-import { loadDescriptor, loadRecord } from "../src/home/quark-agents.ts";
+import { agentFiles, loadDescriptor, loadRecord } from "../src/home/quark-agents.ts";
 import type { QuarkConversation } from "../src/sdk/conversations.ts";
-import { CONTINUE_TEXT, continueId } from "../src/sdk/cut-off.ts";
 import { wholeFiles } from "./home.ts";
 import type { FakeSession } from "./quark-session-fake.ts";
 import { code, owner, quark, setup } from "./quark-session-harness.ts";
@@ -263,16 +262,26 @@ describe("quark agents' sessions", () => {
   );
 
   it.effect(
-    "as Matter quits, closes the stopped installation's agents as cut off by the quit, to carry on at the next start",
+    "closes an installation's agents with the right cut-off kind for quit, update, restart, crash, and disable",
     () =>
       Effect.gen(function* () {
         const { sessions, made, descriptor } = yield* setup();
         yield* sessions.get(owner("a1", "inst-a"), descriptor, "t");
         yield* sessions.get(owner("b1", "inst-b"), descriptor, "t");
-        yield* sessions.closeInstallation("inst-a", true);
+        yield* sessions.get(owner("c1", "inst-c"), descriptor, "t");
+        yield* sessions.get(owner("d1", "inst-d"), descriptor, "t");
+        yield* sessions.get(owner("e1", "inst-e"), descriptor, "t");
+        yield* sessions.closeInstallation("inst-a", { cutOff: "clean", stopReason: "quit" });
+        yield* sessions.closeInstallation("inst-b", { cutOff: "clean", stopReason: "update" });
+        yield* sessions.closeInstallation("inst-c", { cutOff: "clean", stopReason: "restart" });
+        yield* sessions.closeInstallation("inst-d", { cutOff: "crash", stopReason: "crash" });
+        yield* sessions.closeInstallation("inst-e");
         expect(made.map((session) => [session.closed, session.closedCutOff])).toEqual([
-          ["Matter quit", true],
-          [undefined, undefined],
+          ["Matter quit", "clean"],
+          ["Matter updated", "clean"],
+          ["Projects restarted", "clean"],
+          ["Projects crashed", "crash"],
+          ["Projects stopped", undefined],
         ]);
         expect((yield* sessions.list("inst-a")).map((agent) => agent.key)).toEqual(["a1"]);
         expect(
@@ -284,12 +293,6 @@ describe("quark agents' sessions", () => {
             }),
           ),
         ).toBe("AGENT_NOT_OPEN");
-        // A quark stopped for any other reason says so, and nothing carries on.
-        yield* sessions.closeInstallation("inst-b");
-        expect(made.map((session) => [session.closed, session.closedCutOff])[1]).toEqual([
-          "Projects stopped",
-          false,
-        ]);
       }).pipe(Effect.provide(wholeFiles)),
   );
 
@@ -415,13 +418,10 @@ describe("quark agents' sessions", () => {
         expect(session?.pages).toEqual([page]);
         expect(session?.scheduledSent).toEqual([run]);
         // Each under its own ID, which keeps it from being told twice; Continue
-        // only while the turn it carries on is still the last.
-        expect(session?.fromMatterSent).toEqual([
-          { kind: "matter", ...report },
-          { kind: "matter", id: continueId("turn-0"), text: CONTINUE_TEXT },
-        ]);
-        expect(session?.fromMatterAfter).toEqual([undefined, "turn-0"]);
-        expect(session?.acts).toEqual(["set-mode plan"]);
+        // goes through continueTurn so held queued messages and helpers resume too.
+        expect(session?.fromMatterSent).toEqual([{ kind: "matter", ...report }]);
+        expect(session?.fromMatterAfter).toEqual([undefined]);
+        expect(session?.acts).toEqual(["continue-cut-off turn-0", "set-mode plan"]);
         expect(session?.appAsked).toEqual([["document", "call-1"]]);
         expect(document).toMatchObject({ app: { call: "call-1" } });
         expect(limit).toEqual({ at: 1000, turn: "turn-1", engine: "claude" });
@@ -609,6 +609,81 @@ describe("quark agents' sessions", () => {
         expect(
           changes.every((change) => change.view !== undefined && change.settled !== undefined),
         ).toBe(true);
+      }).pipe(Effect.provide(wholeFiles)),
+  );
+
+  it.effect(
+    "cutOffKeys finds unopened agents with cut-off turns, crashes, or running helpers per resume mode",
+    () =>
+      Effect.gen(function* () {
+        const { home, sessions, descriptor } = yield* setup();
+        // Create four recorded agents, then close them so they are unopened on disk.
+        yield* sessions.get(owner("clean-cut"), descriptor, "t");
+        yield* sessions.get(owner("crash-cut"), descriptor, "t");
+        yield* sessions.get(owner("with-helper"), descriptor, "t");
+        yield* sessions.get(owner("finished"), descriptor, "t");
+        yield* sessions.closeInstallation("inst-a");
+
+        const now = 0; // TestClock starts at 0
+        const writeJournal = (key: string, lines: readonly Record<string, unknown>[]) =>
+          Effect.promise(() =>
+            writeFile(
+              agentFiles(home, "inst-a", key).journal,
+              `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`,
+            ),
+          );
+        yield* writeJournal("clean-cut", [
+          {
+            kind: "turn",
+            id: "t1",
+            at: now,
+            outcome: "interrupted",
+            reason: "Matter updated",
+            cutOff: true,
+            cutOffKind: "clean",
+          },
+        ]);
+        yield* writeJournal("crash-cut", [{ kind: "start", id: "start:t1", turn: "t1", at: now }]);
+        yield* writeJournal("with-helper", [
+          {
+            kind: "tool",
+            id: "call-1",
+            at: now,
+            turn: "t1",
+            title: "Start a subagent",
+            status: "completed",
+            subagent: {
+              helper: "h1",
+              engine: "codex",
+              description: "Review",
+              state: "running",
+            },
+          },
+          { kind: "turn", id: "t1", at: now, outcome: "completed" },
+        ]);
+        yield* writeJournal("finished", [
+          { kind: "turn", id: "t1", at: now, outcome: "completed" },
+        ]);
+
+        // Under "ask", nothing is auto-reopened.
+        expect(yield* sessions.cutOffKeys("inst-a", "ask")).toEqual([]);
+        // Under "clean", clean cut-offs and running helpers are found; unrepaired crash is skipped.
+        expect([...(yield* sessions.cutOffKeys("inst-a", "clean"))].sort()).toEqual([
+          "clean-cut",
+          "with-helper",
+        ]);
+        // Under "always", clean cut-offs, crashes, and running helpers are all found.
+        expect([...(yield* sessions.cutOffKeys("inst-a", "always"))].sort()).toEqual([
+          "clean-cut",
+          "crash-cut",
+          "with-helper",
+        ]);
+        // Already-open agents are skipped.
+        yield* sessions.get(owner("clean-cut"), descriptor, "t");
+        expect([...(yield* sessions.cutOffKeys("inst-a", "always"))].sort()).toEqual([
+          "crash-cut",
+          "with-helper",
+        ]);
       }).pipe(Effect.provide(wholeFiles)),
   );
 });
