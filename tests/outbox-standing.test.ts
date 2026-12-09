@@ -142,7 +142,7 @@ test("a waiting message goes by itself only with its computer live, its conversa
   expect(goesByItself({ ...waiting, standing: unknown }, now)).toBe(false);
 });
 
-test("waitingBack returns waiting messages to draft and clears orphaned resending and unknown entries", () => {
+test("waitingBack returns waiting, resending, and unknown messages to draft without silent loss", () => {
   const computer = "00000000-0000-4000-8000-000000000099";
   const box = outboxOf(computer, { kind: "matter" });
   box.add({ message: { id: "w1", text: "Wait one" }, at: 1, standing: { state: "waiting" } });
@@ -153,8 +153,10 @@ test("waitingBack returns waiting messages to draft and clears orphaned resendin
   });
   box.add({ message: { id: "u1", text: "Unknown one" }, at: 3, standing: unknown });
   const returned = box.waitingBack();
-  expect(returned).toBe(1);
-  expect(box.held.draft.text).toBe("Wait one");
+  expect(returned).toBe(3);
+  expect(box.held.draft.text).toContain("Wait one");
+  expect(box.held.draft.text).toContain("Resending one");
+  expect(box.held.draft.text).toContain("Unknown one");
   expect(box.held.outgoing).toEqual([]);
   expect(waitingBack(computer)).toBe(0);
 });

@@ -292,8 +292,6 @@ export function ConversationAt({
   /** Sends a message the outbox holds; one a finger's press sent answers in
    * the hand once it is taken, never one refused. */
   const away = useComputerAway();
-  const awayRef = useRef(away);
-  awayRef.current = away;
   const deliver = useCallback(
     (id: string, finger = false, auto = false) =>
       void outbox.deliver(
@@ -387,7 +385,7 @@ export function ConversationAt({
               ? requestAt(going.owner, { op: "send", ...message })
               : request({ op: "send", ...message }));
           } catch (error) {
-            if (auto && awayRef.current && problemOf(error).code === COMPUTER_AWAY) {
+            if (auto && problemOf(error).code === COMPUTER_AWAY) {
               return { ok: "wait" as const };
             }
             throw error;

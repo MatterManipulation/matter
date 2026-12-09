@@ -1,7 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
-import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import { StatusDot, Tooltip } from "@matter/ui";
-import { type CSSProperties, type ReactNode, useContext, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { AGENT_STANDS_ON_PERSON } from "../sdk/agent-state.ts";
 import type { HelperConversation } from "../sdk/conversations.ts";
@@ -31,7 +30,6 @@ import {
   addsAtom,
   type ComputerRecord,
   onlineAtom,
-  pressUpdate,
   recordsAtom,
 } from "./shell/computers.ts";
 import { framedQuarksAtom } from "./shell/matter-state.ts";
@@ -107,7 +105,6 @@ function AwayComputers({ close }: { close: () => void }) {
 /** One computer's row on home, while it isn't well: whether a try is said
  * is its own (`useTrying`), so each row holds one. */
 function AwayComputer({ record, close }: { record: ComputerRecord; close: () => void }) {
-  const registry = useContext(RegistryContext);
   const adds = useAtomValue(addsAtom);
   const online = useAtomValue(onlineAtom);
   const roster = useAtomValue(deviceAtom)?.computers;
@@ -206,19 +203,12 @@ function AwayComputer({ record, close }: { record: ComputerRecord; close: () => 
               role="menuitem"
               className="nucleus-away-try nucleus-away-try--compact"
               onClick={() => {
-                const behind = record.behind;
-                if (behind?.older !== "there" || behind.press.kind !== "ready") return;
-                if (behind.press.working > 0 || !behind.there) {
-                  close();
-                  openSettings({
-                    target: { page: "connections" },
-                    on: here ? { computer: here.computer.id } : SHOWN_NOW,
-                  });
-                  return;
-                }
-                void pressUpdate(registry, roster, id, behind.there, behind.here).catch(
-                  (cause: unknown) => toast.error(problemOf(cause).message),
-                );
+                // Route through Connections so it re-reads live state and asks for confirmation.
+                close();
+                openSettings({
+                  target: { page: "connections" },
+                  on: here ? { computer: here.computer.id } : SHOWN_NOW,
+                });
               }}
             >
               Update
@@ -348,10 +338,13 @@ export function MatterMenu({
       title: { ...title, place: title.place ? `${title.place} · ${name}` : name },
     };
   });
-  /** What any connected computer's copy of this quark told the person
-   * (matching `oncePerQuark` tile deduplication). */
-  const notificationOf = (quark: FramedQuark) =>
-    unseen.findLast((each) => each.quark.id === quark.manifest.id)?.notification.title;
+  /** What the computer this tile opens told the person for this quark. */
+  const notificationOf = (quark: FramedQuark) => {
+    const target = tileOn?.(quark.manifest.id) ?? quark.computer;
+    return unseen.findLast(
+      (each) => each.quark.id === quark.manifest.id && each.computer === target,
+    )?.notification.title;
+  };
   const shortcuts = useShortcutRegistry();
   const shortcut = (key: "settings" | "palette") => {
     const label = shortcuts?.label(key);

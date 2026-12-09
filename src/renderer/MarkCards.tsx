@@ -40,6 +40,7 @@ export function useMarkCards({
   conversation: { conversations },
   windows: { area, open, minimized, owner, windowed, openQuarkWindow },
   opens: { showSettings, openedForPerson },
+  closeHome,
 }: {
   registry: AtomRegistry.AtomRegistry;
   held: Connections;
@@ -50,6 +51,8 @@ export function useMarkCards({
   conversation: ReturnType<typeof useConversationOpens>;
   windows: WindowArea;
   opens: ReturnType<typeof usePersonOpens>;
+  /** Closes phone Home when the person explicitly opens a window from a card. */
+  closeHome?: () => void;
 }) {
   /** Takes the person to what a notification tells them about; set once the window area is. */
   const openNotification = useRef<(unseen: On<UnseenNotification>) => void>(() => {});
@@ -121,10 +124,11 @@ export function useMarkCards({
     const windows = windowed.quarks.some(
       (each) => each.manifest.id === quark.id && each.computer === computer,
     );
-    // A quark with no window says it on its Settings page, on its own computer.
+    // A quark with no window says it on its Settings page, on its own computer,
+    // where the person reads and dismisses it themselves.
     if (!windows) {
+      closeHome?.();
       showSettings({ target: { quark: quark.id }, on: { computer } });
-      seenOn(computer, unseen.id);
       return;
     }
     const plan = openedForPerson(
@@ -142,6 +146,7 @@ export function useMarkCards({
     );
     // A place its quark no longer has keeps the notification, saying why.
     if (!plan.ok) return void toast.error(plan.failure.message);
+    closeHome?.();
     seenOn(computer, unseen.id);
   };
   // Everything waiting waits until the first open is over, one plain rule: the first greeting's
@@ -206,6 +211,7 @@ export function MarkCards({
   askToFix,
   reviewUpdates,
   showConversation,
+  closeHome,
 }: {
   card: ReturnType<typeof underTheMark>;
   holds: Parameters<typeof drawUnderTheMark>[1];
@@ -219,6 +225,8 @@ export function MarkCards({
   askToFix(problem: string, on: OpensOn): void;
   reviewUpdates(quarkIds: readonly string[]): void;
   showConversation(conversation: ShownConversation, on: string): void;
+  /** Closes phone Home when the person explicitly opens a conversation or fix from a card. */
+  closeHome?: () => void;
 }) {
   const quarkIconOf = (installation: string) =>
     everyQuark.find((quark) => quark.installation === installation)?.iconUrl ??
@@ -262,8 +270,10 @@ export function MarkCards({
       open: () => {
         setFinishedCard(null);
         // Opened while its computer is still held: one gone took its card with it.
-        if (finished && connectionOf(registry.get(connectionsAtom), finished.computer))
+        if (finished && connectionOf(registry.get(connectionsAtom), finished.computer)) {
+          closeHome?.();
           showConversation(finished.conversation, finished.computer);
+        }
       },
       gone: () => setFinishedCard(null),
     },

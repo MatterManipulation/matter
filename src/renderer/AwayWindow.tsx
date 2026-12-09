@@ -1,9 +1,8 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
-import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import { Button, ListState, ProblemNotice, StatusDot, Tooltip } from "@matter/ui";
 import { ComputerGlyph } from "@matter/ui/host";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type CSSProperties, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import type { Standing } from "../contract/computers.ts";
 import { type Problem, problemLine, problemOf } from "../sdk/errors.ts";
 import { Icon } from "../ui/icons.tsx";
@@ -16,7 +15,6 @@ import {
   type ComputerRecord,
   computersAtom,
   onlineAtom,
-  pressUpdate,
   recordsAtom,
 } from "./shell/computers.ts";
 import { refusal } from "./shell/main.ts";
@@ -391,7 +389,6 @@ export function AwayLiveRegion({
 
 /** Centered empty state for a cold-opened window whose computer isn't connected. */
 export function AwayWindow({ computer }: { computer: string | undefined }) {
-  const registry = useContext(RegistryContext);
   const said = useAtomValue(computersAtom);
   const roster = useAtomValue(deviceAtom)?.computers;
   const here = useAtomValue(connectionsAtom).here;
@@ -466,21 +463,13 @@ export function AwayWindow({ computer }: { computer: string | undefined }) {
               record.behind.press.kind === "ready" && (
                 <Button
                   size="sm"
-                  onClick={() => {
-                    const behind = record.behind;
-                    if (behind?.older !== "there" || behind.press.kind !== "ready") return;
-                    if (behind.press.working > 0 || !behind.there) {
-                      openSettings({
-                        target: { page: "connections" },
-                        on: here ? { computer: here.computer.id } : SHOWN_NOW,
-                      });
-                      return;
-                    }
-                    setProblem(undefined);
-                    pressUpdate(registry, roster, computer, behind.there, behind.here).catch(
-                      (cause: unknown) => setProblem(problemOf(cause)),
-                    );
-                  }}
+                  onClick={() =>
+                    // Route through Connections so it re-reads live state and asks for confirmation.
+                    openSettings({
+                      target: { page: "connections" },
+                      on: here ? { computer: here.computer.id } : SHOWN_NOW,
+                    })
+                  }
                 >
                   Update
                 </Button>

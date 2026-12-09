@@ -667,12 +667,16 @@ export function isChanged(setting: Setting, values: SettingValues): boolean {
 }
 
 /** The settings the person changed, in the order Settings shows them. */
-export const changedSettings = (values: SettingValues): Setting[] =>
-  SETTINGS.filter((setting) => isChanged(setting, values));
+export const changedSettings = (values: SettingValues, onTheComputer = true): Setting[] =>
+  SETTINGS.filter(
+    (setting) => pageShown(setting.page, onTheComputer) && isChanged(setting, values),
+  );
 
 /** The settings whose values can't be read now, in the order Settings shows them. */
-export const unknownSettings = (values: SettingValues): Setting[] =>
-  SETTINGS.filter((setting) => isUnknown(setting, values));
+export const unknownSettings = (values: SettingValues, onTheComputer = true): Setting[] =>
+  SETTINGS.filter(
+    (setting) => pageShown(setting.page, onTheComputer) && isUnknown(setting, values),
+  );
 
 /** `values` with each of `settings` back at its default, one that can't be
  * read included: a half of the preferences that can't be read goes back whole. */

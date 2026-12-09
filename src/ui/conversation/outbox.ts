@@ -628,19 +628,21 @@ class Outbox {
       outgoing: this.held.outgoing.filter((each) => !removed.includes(each)),
     });
   };
-  /** Every message waiting for its computer back into the draft, ahead of
-   * what is typed, its words and its quotes, none of it sent, and any orphaned
-   * resending/unknown entries cleared: as its computer is removed here, or ends
-   * this device's way in. Answers how many waiting messages went back. */
+  /** Every message waiting for its computer (or still retrying / of unknown
+   * delivery) back into the draft, ahead of what is typed, its words and its
+   * quotes: as its computer is removed here, or ends this device's way in,
+   * so nothing is dropped in silence. Answers how many messages went back. */
   waitingBack = (): number => {
-    const waiting = this.held.outgoing.filter((each) => each.standing.state === "waiting");
-    const orphaned = this.held.outgoing.filter(
-      (each) => each.standing.state === "resending" || each.standing.state === "unknown",
+    const returning = this.held.outgoing.filter(
+      (each) =>
+        each.standing.state === "waiting" ||
+        each.standing.state === "resending" ||
+        each.standing.state === "unknown",
     );
-    if (!waiting.length && !orphaned.length) return 0;
+    if (!returning.length) return 0;
     let draft = this.held.draft;
     let end: TakenAt | undefined;
-    for (const { message } of waiting) {
+    for (const { message } of returning) {
       const given = takenBack(
         draft,
         { text: message.text, chips: chipsOf([], message.context ?? [], []) },
@@ -659,7 +661,7 @@ class Outbox {
           each.standing.state !== "unknown",
       ),
     });
-    return waiting.length;
+    return returning.length;
   };
   private publish(next: Held) {
     let held = next;

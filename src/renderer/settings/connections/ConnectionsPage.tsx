@@ -139,12 +139,11 @@ type Listed =
 
 /** What a confirmation asks about now. */
 type Asked =
-  /** A card's Remove, or a phone's Disconnect (`rosterOnly`). */
+  /** A card's Remove. */
   | {
       readonly kind: "remove";
       readonly entry: ComputerEntry;
       readonly name: string;
-      readonly rosterOnly: boolean;
     }
   /** Revoke access, or at another computer, a computer's Remove there. */
   | { readonly kind: "unpair"; readonly entry: ComputerEntry; readonly name: string }
@@ -269,11 +268,9 @@ function Connections({
   // Asked here, in the page that stays: a card is gone before its answer comes.
   const unpairAll = (entry: ComputerEntry) =>
     side ? Promise.all(entry.devices.map((device) => side.devices.unpair(device.id))) : undefined;
-  /** Remove ends both ways (but a phone's Disconnect, its roster's alone,
-   * `rosterOnly`): its session here, as today's Remove ends it, having
-   * asked that computer to end this one's pairing there, and each of its
-   * pairings here. */
-  const remove = ({ entry, name, rosterOnly }: Extract<Asked, { kind: "remove" }>) => {
+  /** Remove ends both ways: its session here, having asked that computer to
+   * end this one's pairing there, and each of its pairings here. */
+  const remove = ({ entry, name }: Extract<Asked, { kind: "remove" }>) => {
     setAsked(undefined);
     onProblem(undefined);
     setLeaving((was) => ({ ...was, [entry.id]: true }));
@@ -281,7 +278,7 @@ function Connections({
     const added = entry.record !== undefined && roster.kind !== "none" ? roster : undefined;
     // Its ask said so: what waited for it goes back into its boxes first.
     if (added) waitingBack(entry.id);
-    Promise.all([added?.remove(entry.id), rosterOnly ? undefined : unpairAll(entry)])
+    Promise.all([added?.remove(entry.id), unpairAll(entry)])
       .finally(over)
       .then(
         ([removed]) => {
@@ -331,8 +328,7 @@ function Connections({
       onChange: (on) => {
         if (!on) {
           if (roster.kind === "link") return turn(entry.id, false);
-          // A phone keeps no computer off: off is its Remove here.
-          return setAsked({ kind: "remove", entry, name, rosterOnly: true });
+          return;
         }
         if (roster.kind === "pairing") return add();
         if (!record) {
@@ -507,7 +503,7 @@ function Connections({
                     removing={leaving[entry.id] === true}
                     open={openOf(entry, name)}
                     access={accessOf(entry, name)}
-                    onRemove={() => setAsked({ kind: "remove", entry, name, rosterOnly: false })}
+                    onRemove={() => setAsked({ kind: "remove", entry, name })}
                     onProblem={onProblem}
                   />
                 );
