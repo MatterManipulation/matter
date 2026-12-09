@@ -1498,7 +1498,8 @@ button.quarks-open:hover .quarks-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
 .settings-compact-target-engine {
   display: inline-flex;
@@ -1506,4 +1507,27 @@ button.quarks-open:hover .quarks-title {
   gap: 8px;
   color: var(--matter-text);
   font-size: 12.5px;
+}
+.settings-compact-target-editor {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.settings-compact-target-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.settings-compact-target-custom > .matter-field.settings-compact-target-input {
+  width: 96px;
+  min-height: 28px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.settings-compact-target-error {
+  margin: 0;
+  color: var(--matter-danger);
+  font-size: 11px;
 }

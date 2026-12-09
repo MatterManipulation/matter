@@ -8,9 +8,12 @@ import {
   SettingRow,
   SettingsCard,
   StatusDot,
+  TextField,
   Tooltip,
+  useEscapeToClose,
 } from "@matter/ui";
-import { useCallback, useContext, useEffect, useState } from "react";
+import { formatCompactTarget, parseCompactTarget } from "@matter/ui/host";
+import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ENGINE_CHOICES, engineAccountLine, updateAdvice } from "../agent/engines.ts";
 import type { AgentView } from "../agent/view.ts";
@@ -18,6 +21,8 @@ import type { AgentEngineChoice } from "../sdk/agents.ts";
 import type { ConnectCommand } from "../sdk/desktop.ts";
 import { type Problem, problemLine, problemOf } from "../sdk/errors.ts";
 import {
+  AUTO_COMPACT_MAX_TOKENS,
+  AUTO_COMPACT_MIN_TOKENS,
   autoCompactTarget,
   type IdleCompactionMode,
   preference,
@@ -149,15 +154,155 @@ const IDLE_COMPACTION_OPTIONS: { value: IdleCompactionMode; label: string }[] = 
   { value: "off", label: "Manual only" },
 ];
 
-const TARGET_PRESET_VALUES = [150_000, 200_000, 300_000, 500_000] as const;
+const TARGET_PRESET_VALUES = [150_000, 200_000, 300_000, 500_000, 750_000, 1_000_000] as const;
 
-function targetLabel(tokens: number): string {
-  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  return `${Math.round(tokens / 1_000)}K`;
+function CompactTargetRow({
+  choice,
+  current,
+  editing,
+  onStartEdit,
+  onStopEdit,
+  onSave,
+}: {
+  choice: AgentEngineChoice;
+  current: number | undefined;
+  editing: boolean;
+  onStartEdit(): void;
+  onStopEdit(): void;
+  onSave(tokens: number | undefined): void;
+}) {
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string>();
+  const errorId = useId();
+  const rowRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const restoreFocus = useRef(false);
+
+  useEffect(() => {
+    if (editing) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    } else {
+      setError(undefined);
+      if (restoreFocus.current) {
+        restoreFocus.current = false;
+        rowRef.current?.querySelector<HTMLButtonElement>(".matter-menu-button")?.focus();
+      }
+    }
+  }, [editing]);
+
+  const presets: number[] = [...TARGET_PRESET_VALUES];
+  if (current !== undefined && !presets.includes(current)) {
+    presets.push(current);
+    presets.sort((a, b) => a - b);
+  }
+
+  const close = () => {
+    restoreFocus.current = true;
+    setError(undefined);
+    onStopEdit();
+  };
+
+  useEscapeToClose(close, editing, () => rowRef.current);
+
+  const commit = () => {
+    const trimmed = draft.trim();
+    if (!trimmed) {
+      onSave(undefined);
+      close();
+      return;
+    }
+    const parsed = parseCompactTarget(trimmed);
+    if (parsed !== undefined) {
+      onSave(parsed);
+      close();
+      return;
+    }
+    setError(
+      `Enter ${formatCompactTarget(AUTO_COMPACT_MIN_TOKENS)}–${formatCompactTarget(AUTO_COMPACT_MAX_TOKENS)}.`,
+    );
+    inputRef.current?.focus();
+  };
+
+  return (
+    <div ref={rowRef} className="settings-compact-target-row">
+      <span className="settings-compact-target-engine">
+        <AgentIcon engine={choice.id} />
+        <span>{choice.name}</span>
+      </span>
+      {editing ? (
+        <div className="settings-compact-target-editor">
+          <div className="settings-compact-target-custom">
+            <TextField
+              ref={inputRef}
+              size="sm"
+              mono
+              invalid={error !== undefined}
+              className="settings-compact-target-input"
+              aria-label={`Custom auto-compact target for ${choice.name}`}
+              aria-describedby={error ? errorId : undefined}
+              placeholder="750K or 1M"
+              value={draft}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                if (error) setError(undefined);
+              }}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commit();
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  close();
+                }
+              }}
+            />
+            <Button size="sm" variant="primary" onClick={commit}>
+              Save
+            </Button>
+            <Button size="sm" onClick={close}>
+              Cancel
+            </Button>
+          </div>
+          {error && (
+            <p id={errorId} className="settings-compact-target-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+      ) : (
+        <MenuField
+          label={`Auto-compact target for ${choice.name}`}
+          value={current === undefined ? "default" : String(current)}
+          options={[
+            { value: "default", label: "Default" },
+            ...presets.map((tokens) => ({
+              value: String(tokens),
+              label: formatCompactTarget(tokens),
+            })),
+            { value: "custom", label: "Custom…" },
+          ]}
+          onChange={(value) => {
+            if (value === "custom") {
+              setDraft(current !== undefined ? formatCompactTarget(current) : "");
+              setError(undefined);
+              onStartEdit();
+              return;
+            }
+            const nextTokens = value === "default" ? undefined : Number(value);
+            onSave(Number.isFinite(nextTokens) ? nextTokens : undefined);
+          }}
+        />
+      )}
+    </div>
+  );
 }
 
 function ContextCompaction() {
   const state = useContext(SettingsStateContext);
+  const [editingEngine, setEditingEngine] = useState<AgentEngineChoice["id"]>();
   if (!state) return null;
   const { values, apply } = state;
   const agents = values.agents ?? {};
@@ -182,44 +327,24 @@ function ContextCompaction() {
       <Setting id="autoCompactTargets" stacked>
         {() => (
           <div className="settings-compact-targets">
-            {ENGINE_CHOICES.map((choice) => {
-              const current = autoCompactTarget(agents, choice.id);
-              const presets: number[] = [...TARGET_PRESET_VALUES];
-              if (current !== undefined && !presets.includes(current)) {
-                presets.push(current);
-                presets.sort((a, b) => a - b);
-              }
-              return (
-                <div key={choice.id} className="settings-compact-target-row">
-                  <span className="settings-compact-target-engine">
-                    <AgentIcon engine={choice.id} />
-                    <span>{choice.name}</span>
-                  </span>
-                  <MenuField
-                    label={`Auto-compact target for ${choice.name}`}
-                    value={current === undefined ? "default" : String(current)}
-                    options={[
-                      { value: "default", label: "Default" },
-                      ...presets.map((tokens) => ({
-                        value: String(tokens),
-                        label: targetLabel(tokens),
-                      })),
-                    ]}
-                    onChange={(value) => {
-                      const nextTokens = value === "default" ? undefined : Number(value);
-                      apply({
-                        ...values,
-                        agents: withAutoCompactTarget(
-                          agents,
-                          choice.id,
-                          Number.isFinite(nextTokens) ? nextTokens : undefined,
-                        ),
-                      });
-                    }}
-                  />
-                </div>
-              );
-            })}
+            {ENGINE_CHOICES.map((choice) => (
+              <CompactTargetRow
+                key={choice.id}
+                choice={choice}
+                current={autoCompactTarget(agents, choice.id)}
+                editing={editingEngine === choice.id}
+                onStartEdit={() => setEditingEngine(choice.id)}
+                onStopEdit={() =>
+                  setEditingEngine((active) => (active === choice.id ? undefined : active))
+                }
+                onSave={(tokens) =>
+                  apply({
+                    ...values,
+                    agents: withAutoCompactTarget(agents, choice.id, tokens),
+                  })
+                }
+              />
+            ))}
           </div>
         )}
       </Setting>

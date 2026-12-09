@@ -17,7 +17,7 @@ import { agentStandingOf } from "../src/sdk/agent-state.ts";
 import { ENGINE_CACHE_MS } from "../src/sdk/agents.ts";
 import { autoCompactTarget, withAutoCompactTarget } from "../src/sdk/preferences.ts";
 import { suggestsCompact } from "../src/ui/conversation/compact.ts";
-import { parseCompactTarget } from "../src/ui/conversation/Usage.tsx";
+import { formatCompactTarget, parseCompactTarget } from "../src/ui/conversation/Usage.tsx";
 import { sessionHarness } from "./session-harness.ts";
 
 it.effect(
@@ -286,8 +286,21 @@ test("parseCompactTarget and per-engine preference helpers validate and preserve
   expect(parseCompactTarget("250K", 1_000_000)).toBe(250_000);
   expect(parseCompactTarget("0.5M", 1_000_000)).toBe(500_000);
   expect(parseCompactTarget("300", 1_000_000)).toBe(300_000);
+  expect(parseCompactTarget("1000", 1_000_000)).toBe(1_000_000);
+  expect(parseCompactTarget("1M", 1_000_000)).toBe(1_000_000);
+  expect(parseCompactTarget("1.2M", 1_000_000)).toBeUndefined();
+  expect(parseCompactTarget("1.5M")).toBe(1_500_000);
+  expect(parseCompactTarget("2M")).toBe(2_000_000);
+  expect(parseCompactTarget("2.5M")).toBeUndefined();
   expect(parseCompactTarget("50K", 1_000_000)).toBeUndefined();
-  expect(parseCompactTarget("1M", 1_000_000)).toBeUndefined();
+
+  expect(formatCompactTarget(750_000)).toBe("750K");
+  expect(formatCompactTarget(1_000_000)).toBe("1M");
+  expect(formatCompactTarget(1_005_000)).toBe("1005K");
+  expect(formatCompactTarget(1_250_000)).toBe("1.25M");
+  expect(formatCompactTarget(1_500_000)).toBe("1.5M");
+  expect(formatCompactTarget(999_999)).toBe("999999");
+  expect(formatCompactTarget(123_456)).toBe("123456");
 
   const p1 = withAutoCompactTarget({}, "claude", 300_000);
   const p2 = withAutoCompactTarget(p1, "codex", 200_000);
