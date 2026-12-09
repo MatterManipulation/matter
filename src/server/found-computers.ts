@@ -140,30 +140,43 @@ export class FoundComputers extends Context.Service<
           Effect.asVoid,
         );
 
+        const scope = yield* Effect.scope;
+        const lastFailed = yield* Ref.make(false);
         const read = Effect.gen(function* () {
           const peers = yield* tailnet.peers;
           const listed = yield* Effect.orElseSucceed(computers.listed, () => []);
-          const added = new Set(listed.map(({ origin }) => new URL(origin).hostname));
+          const added = new Set(
+            listed.map(({ origin }) => new URL(origin).hostname.replace(/^\[|\]$/g, "")),
+          );
           const found = yield* Effect.forEach(
-            peers.filter(({ name }) => !added.has(name)),
+            peers.filter(
+              ({ name, addresses }) =>
+                !added.has(name) && !addresses.some((address) => added.has(address)),
+            ),
             (peer) =>
               Effect.map(answers(peer), (yes): FoundComputer[] =>
                 yes ? [{ name: machineName(peer), peer: peer.name }] : [],
               ),
             { concurrency: PROBES_AT_ONCE },
           );
+          yield* Ref.set(lastFailed, false);
           yield* setShown({ kind: "found", computers: found.flat() });
         }).pipe(
           // Tailscale unread here: said in its own words, and the pace backs off.
-          Effect.tapError((failure) => setShown({ kind: "failed", problem: problemOf(failure) })),
+          Effect.tapError((failure) =>
+            Effect.andThen(
+              Ref.set(lastFailed, true),
+              setShown({ kind: "failed", problem: problemOf(failure) }),
+            ),
+          ),
         );
         /** One read, ended (nothing probed after) as the last sheet closes. */
         const look = Effect.raceFirst(read, unseen);
         // Opening shows the view and lets the pace look (`seen`): the first
-        // read at once, a later one once the gap since the last, and its
-        // backoff after a failure, has passed.
-        // Nobody looks past the pace: what `every` answers (a read now) is unused.
-        yield* Effect.asVoid(pollerOf(seen).every(FIND_EVERY, look, undefined));
+        // read at once, a later one once the gap since the last has passed.
+        // After a Tailscale failure (whose backoff can grow to an hour),
+        // reopening the sheet checks right away instead of sticking on "Looking…".
+        const checkNow = yield* pollerOf(seen).every(FIND_EVERY, look, undefined);
 
         /** `connection` shows it or no longer does: with the last gone, the
          * read under way ends and the view is looking again. */
@@ -176,6 +189,8 @@ export class FoundComputers extends Context.Service<
               else after.delete(connection);
               yield* Ref.set(shown, after);
               yield* SubscriptionRef.set(seen, after.size > 0);
+              if (before.size === 0 && after.size > 0 && (yield* Ref.get(lastFailed)))
+                yield* Effect.forkIn(Effect.ignore(checkNow), scope);
               if (before.size > 0 && after.size === 0) yield* set(looking);
             }),
           );
