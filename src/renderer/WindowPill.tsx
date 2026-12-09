@@ -20,8 +20,8 @@ import {
 import { Icon } from "../ui/icons.tsx";
 import { WorkingDots } from "../ui/waiting.tsx";
 import {
-  type AwayDisplay,
   AwayLiveRegion,
+  type AwayStatus,
   awayLabel,
   checkBesideName,
   trimDots,
@@ -53,8 +53,6 @@ const sideWords = (side: Side, name: string) => `${side.shut ? "Show" : "Hide"} 
  * view's acts, its sides and Find, the conversation's computers, About and
  * Close window.
  */
-const NO_AWAY: AwayDisplay = { status: null, leaving: false, active: null };
-
 interface WindowPillProps {
   title: string;
   parts: WindowTitle;
@@ -87,7 +85,7 @@ export function WindowPill(props: WindowPillProps) {
   return props.awayComputer !== undefined ? (
     <WindowPillWithAway {...props} awayComputer={props.awayComputer} />
   ) : (
-    <WindowPillView {...props} away={NO_AWAY} remote={false} />
+    <WindowPillView {...props} away={null} remote={false} />
   );
 }
 
@@ -115,10 +113,11 @@ function WindowPillView({
   onOpenSpans,
   onAbout,
   onClose,
-}: WindowPillProps & { away: AwayDisplay; remote: boolean }) {
+}: WindowPillProps & { away: AwayStatus | null; remote: boolean }) {
   const pill = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<{ byKeys: boolean }>();
-  const { status: awayStatus, leaving: awayLeaving, active: activeAway } = away;
+  const awayStatus = away;
+  const activeAway = away;
   const words = parts.place ?? parts.quark;
   const on = parts.computer;
   const lead = back ? (
@@ -313,7 +312,7 @@ function WindowPillView({
       ref={pillWrapRef}
       className="window-pill"
       data-remote={remote ? "" : undefined}
-      data-away={!awayLeaving ? pillAwayKind : undefined}
+      data-away={pillAwayKind}
     >
       <AwayLiveRegion active={activeAway} spans={spans} />
       {lead}
@@ -352,8 +351,6 @@ function WindowPillView({
             data-away-status=""
             data-state={pillAwayKind}
             data-dot-only={dotOnly ? "" : undefined}
-            data-leaving={awayLeaving ? "" : undefined}
-            aria-hidden={awayLeaving || undefined}
           >
             {pillAwayKind === "reconnecting" || pillAwayKind === "connecting" ? (
               <>
@@ -388,11 +385,8 @@ function WindowPillView({
           aria-label={`Try ${awayStatus.name} now`}
           aria-busy={awayStatus.tryingNow || undefined}
           aria-disabled={awayStatus.tryingNow || undefined}
-          data-leaving={awayLeaving ? "" : undefined}
-          aria-hidden={awayLeaving || undefined}
-          tabIndex={awayLeaving ? -1 : undefined}
           onClick={() => {
-            if (!awayLeaving && !awayStatus.tryingNow) awayStatus.tryNow?.();
+            if (!awayStatus.tryingNow) awayStatus.tryNow?.();
           }}
         >
           <span className="away-try-label" aria-hidden={awayStatus.tryingNow || undefined}>

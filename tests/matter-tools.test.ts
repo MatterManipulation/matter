@@ -32,7 +32,7 @@ import { issuesText } from "../src/sdk/errors.ts";
 import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { failureContent, jsonContent } from "../src/sdk/mcp-results.ts";
-import { QUARK_REMOVE_MS, quarkRemoveReplySchema } from "../src/sdk/quark-installs.ts";
+import { QUARK_REMOVE_MS } from "../src/sdk/quark-installs.ts";
 import { TOOL_DESCRIPTION_BYTES } from "../src/sdk/service.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import type { AgentWindow, WindowReply, WindowRequest } from "../src/sdk/windows.ts";
@@ -244,7 +244,6 @@ it.effect(
         wheel: yield* makeDeadlineWheel,
         ms: QUARK_REMOVE_MS,
         silent: "Matter did not answer",
-        reply: quarkRemoveReplySchema,
       });
       const decided = yield* asked(
         ({ turns }) =>

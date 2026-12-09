@@ -167,7 +167,7 @@ To have another model try to take over at once, choose it beforehand in **Settin
 
 | Setting | Does |
 | --- | --- |
-| **Settings → Agent → Continue interrupted work** | Chooses whether active chats pick up automatically after Matter or a quark quits, updates, restarts, or crashes (**Always**, **Updates & restarts**, or **Ask first**). Repeat crashes and work over a day old always offer **Continue** instead. |
+| **Settings → Agent → Advanced → Continue interrupted work** | Chooses whether active chats pick up automatically after Matter or a quark quits, updates, restarts, or crashes (**Always**, **Updates & restarts**, or **Ask first**). Repeat crashes and work over a day old always offer **Continue** instead. |
 | **Settings → Agent → Quick answers** | The quick model quarks use for titles and commit messages. |
 | **Settings → Dictation** | The key to hold, or off, and the speech model. |
 

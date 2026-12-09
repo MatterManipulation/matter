@@ -1,8 +1,8 @@
 import * as Effect from "effect/Effect";
 import { expect, onTestFinished, test } from "vitest";
+import { identityOf } from "../src/contract/quark-identity.ts";
 import { processRecords } from "../src/home/processes.ts";
 import { QuarkSecrets } from "../src/home/secrets.ts";
-import { identityOf } from "../src/quark-host/identity.ts";
 import { makeAgentSecrets } from "../src/server/agent-secrets.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { confirmationQueue } from "./confirmation-queue.ts";

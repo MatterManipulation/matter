@@ -7,6 +7,12 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import {
+  type CallTarget,
+  idOf,
+  type QuarkIdentity,
+  sameIdentity,
+} from "../contract/quark-identity.ts";
 import type { Connection } from "../door/connection.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import type { AgentForkPlace, AgentForkRequest } from "../sdk/agents.ts";
@@ -40,9 +46,8 @@ import {
   startingAgain,
   unknownQuark,
 } from "./failures.ts";
-import { type CallTarget, idOf, type QuarkIdentity, sameIdentity } from "./identity.ts";
 import { MethodInputInvalid } from "./input-failures.ts";
-import { JsonCheck } from "./json-check.ts";
+import { HostJsonCheck } from "./json-check.ts";
 import { makeMatterCalls, PERSON } from "./matter-calls.ts";
 import { askedBy, deepFrozen, permissionCard } from "./permission-card.ts";
 import { type ActionOffer, Confirmations } from "./ports.ts";
@@ -201,7 +206,7 @@ export class Router extends Context.Service<
   static readonly layer: Layer.Layer<
     Router,
     never,
-    QuarkStates | QuarkSlots | QuarkLogs | Bindings | CallAgents | Confirmations
+    QuarkStates | QuarkSlots | QuarkLogs | Bindings | CallAgents | Confirmations | HostJsonCheck
   > = Layer.effect(
     Router,
     Effect.gen(function* () {
@@ -212,7 +217,7 @@ export class Router extends Context.Service<
       const callAgents = yield* CallAgents;
       const confirmations = yield* Confirmations;
       /** Checks input against each method's declared schema. */
-      const inputs = new JsonCheck();
+      const inputs = yield* HostJsonCheck;
       const fail = <A = never>(error: Error): Effect.Effect<A, Error> => Effect.fail(error);
 
       const named = (quarkId: string) =>
@@ -592,7 +597,7 @@ export class Router extends Context.Service<
           return yield* ended(permissionUnanswered(quark, permission));
         });
 
-      const windowWatches = yield* makeWindowWatches(unavailable);
+      const windowWatches = yield* makeWindowWatches(unavailable, inputs);
       const matterCalls = makeMatterCalls(into, states, slots);
 
       return Router.of({

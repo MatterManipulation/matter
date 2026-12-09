@@ -6,13 +6,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import {
-  EngineRefused,
-  EngineSignedOut,
-  EngineUnreadable,
-  type Use,
-  usedFor,
-} from "../src/agent/drivers/engine.ts";
+import { EngineRefused, EngineSignedOut, EngineUnreadable } from "../src/agent/drivers/engine.ts";
 import { makeQuickAnswers } from "../src/agent/quick-answers.ts";
 import { makeWorld, type Native, nativesOf } from "../src/quark-host/quark-natives.ts";
 import { Generate } from "../src/sdk/backend/services.ts";
@@ -379,7 +373,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const downloaded = yield* Deferred.make<void>();
-      const readying = yield* Deferred.make<unknown>();
+      const readying = yield* Deferred.make<void>();
       const engine = yield* fakeEngine({ generate: () => Effect.never });
       const run = makeQuickAnswers({
         preferences: Effect.succeed({}),
@@ -389,8 +383,8 @@ it.effect(
             ...engine.driver,
             firstUse: {
               ready: Effect.succeed(false),
-              prepare: (use: Use) =>
-                Deferred.succeed(readying, use).pipe(
+              prepare: () =>
+                Deferred.succeed(readying, undefined).pipe(
                   Effect.andThen(Deferred.await(downloaded)),
                   Effect.as(true),
                 ),
@@ -399,7 +393,7 @@ it.effect(
         log: () => {},
       });
       const fiber = yield* Effect.flip(run("q", "Q", request)).pipe(Effect.forkScoped);
-      expect(yield* Deferred.await(readying)).toEqual(usedFor("quick-answer"));
+      yield* Deferred.await(readying);
       // A long download: the answer's clock doesn't run.
       yield* TestClock.adjust("5 minutes");
       expect(fiber.pollUnsafe()).toBeUndefined();

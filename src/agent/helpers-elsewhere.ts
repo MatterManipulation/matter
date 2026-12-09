@@ -3,8 +3,8 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Random from "effect/Random";
 import * as Result from "effect/Result";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import {
@@ -213,8 +213,8 @@ interface Line {
    * after the follows sent up to `fence`: what those follows say of it is
    * from before a message, and lets nothing go (`Hold`). */
   readonly holds: Map<string, Hold>;
-  /** Answers in a row of which its starters' journals couldn't keep something. */
-  unkept: number;
+  /** Next backoff sleep for consecutive answers whose starters' journals couldn't keep something. */
+  unkeptPause?: Effect.Effect<void>;
   /** A follow of it answered since this Matter started, and since the last
    * failed: until then the next asks with no wait, so its answer comes at
    * once and its rows say at once that it is heard again. */
@@ -284,7 +284,6 @@ export const makeHelpersElsewhere = Effect.fn("HelpersElsewhere.make")(function*
       asking: new Set(),
       following: false,
       asked: 0,
-      unkept: 0,
       rest: Semaphore.makeUnsafe(1),
       holds: new Map(),
       answered: false,
@@ -782,13 +781,15 @@ export const makeHelpersElsewhere = Effect.fn("HelpersElsewhere.make")(function*
     // What its journal couldn't keep is asked for again, answered at once
     // each time, spaced as after a failure: never held there for a change
     // that the answer it has already brings.
-    line.unkept = unkept ? line.unkept + 1 : 0;
     if (unkept) {
       line.answered = false;
-      yield* Effect.raceFirst(
-        Effect.flatMap(unkeptPause(line.unkept), Effect.sleep),
-        Deferred.await(bell),
-      );
+      if (!line.unkeptPause) {
+        const step = yield* Schedule.toStepWithSleep(FOLLOW_BACKOFF);
+        line.unkeptPause = Effect.suspend(() => step(undefined)).pipe(Effect.ignore);
+      }
+      yield* Effect.raceFirst(line.unkeptPause, Deferred.await(bell));
+    } else {
+      line.unkeptPause = undefined;
     }
     return true;
   });
@@ -1152,14 +1153,6 @@ export const makeHelpersElsewhere = Effect.fn("HelpersElsewhere.make")(function*
     unreadable: () => unreadable,
   };
 });
-
-/** The pause before asking again for what a journal couldn't keep, after
- * `times` such answers in a row: as a failure's backoff, from 2 s doubling
- * to at most 5 minutes, jittered by a quarter. */
-const unkeptPause = (times: number) => {
-  const base = Math.min(2_000 * 2 ** Math.max(0, times - 1), 300_000);
-  return Effect.map(Random.next, (draw) => Duration.millis(base * (0.75 + draw / 2)));
-};
 
 /** Whether `a` allows less than `b`: accesses go narrowest first. */
 export const narrower = (a: HelperAccess, b: HelperAccess) =>

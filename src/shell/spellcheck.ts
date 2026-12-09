@@ -6,7 +6,7 @@ type SpellcheckSession = Pick<Session, "setSpellCheckerEnabled" | "setSpellCheck
  * list on `target`. Clearing the language list is required on Windows and Linux
  * because Chromium still fetches hunspell `.bdic` dictionaries for configured
  * languages even when `setSpellCheckerEnabled(false)` is set alone (no-op on macOS). */
-export function disableSessionSpellcheck(target: SpellcheckSession): void {
+function disableSessionSpellcheck(target: SpellcheckSession): void {
   target.setSpellCheckerLanguages([]);
   target.setSpellCheckerEnabled(false);
 }

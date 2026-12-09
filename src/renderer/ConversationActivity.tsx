@@ -35,7 +35,7 @@ function Elapsed({ since }: { since: number }) {
 
 /** A computer as a row of home's names it: its icon alone, named, or its name
  * where it has said none. */
-export interface RowsComputer {
+interface RowsComputer {
   readonly name: string;
   readonly icon?: ComputerIcon;
 }

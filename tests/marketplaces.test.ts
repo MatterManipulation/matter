@@ -7,7 +7,6 @@ import { Marketplaces } from "../src/installer/marketplaces.ts";
 import type { ConfirmationDecision } from "../src/sdk/confirmations.ts";
 import { listedSource, type MarketplaceView } from "../src/sdk/marketplace.ts";
 import { agentMarketplaces } from "../src/server/agent-marketplaces.ts";
-import { unmoved } from "../src/unmoved.ts";
 import { askOf } from "./confirmations-of.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
@@ -371,7 +370,7 @@ describe("a list of repositories", () => {
       agentMarketplaces({
         marketplaces: await w.marketplaces.service(),
         installer: await w.installer.service(),
-        installed: unmoved(() => loadInstalledQuarks(w.home)),
+        installed: Effect.promise(() => loadInstalledQuarks(w.home)),
       }),
       () => ({ waiting: false, outcome: Promise.resolve({ decision: "timeout" as const }) }),
     );
@@ -491,7 +490,7 @@ describe("a list of repositories", () => {
       agentMarketplaces({
         marketplaces: await w.marketplaces.service(),
         installer: await w.installer.service(),
-        installed: unmoved(() => loadInstalledQuarks(w.home)),
+        installed: Effect.promise(() => loadInstalledQuarks(w.home)),
       }),
       () => ({ waiting: false, outcome: Promise.resolve({ decision: "timeout" as const }) }),
     );
@@ -746,7 +745,7 @@ describe("what agents read of a marketplace", () => {
       agentMarketplaces({
         marketplaces: await w.marketplaces.service(),
         installer: await w.installer.service(),
-        installed: unmoved(() => loadInstalledQuarks(w.home)),
+        installed: Effect.promise(() => loadInstalledQuarks(w.home)),
       }),
       () => ({ waiting: false, outcome: Promise.resolve({ decision: "timeout" as const }) }),
     );
@@ -766,7 +765,7 @@ describe("what agents read of a marketplace", () => {
       agentMarketplaces({
         marketplaces: await w.marketplaces.service(),
         installer: await w.installer.service(),
-        installed: unmoved(() => loadInstalledQuarks(w.home)),
+        installed: Effect.promise(() => loadInstalledQuarks(w.home)),
       }),
       () => ({ waiting: false, outcome: Promise.resolve({ decision: "timeout" as const }) }),
     );
@@ -825,7 +824,7 @@ describe("what agents do in a marketplace", () => {
       agentMarketplaces({
         marketplaces: await w.marketplaces.service(),
         installer: await w.installer.service(),
-        installed: unmoved(() => loadInstalledQuarks(w.home)),
+        installed: Effect.promise(() => loadInstalledQuarks(w.home)),
       }),
       () => ({ waiting: false, outcome: Promise.resolve({ decision: "timeout" as const }) }),
     );
@@ -870,7 +869,7 @@ describe("what agents do in a marketplace", () => {
       agentMarketplaces({
         marketplaces: await w.marketplaces.service(),
         installer: await w.installer.service(),
-        installed: unmoved(() => loadInstalledQuarks(w.home)),
+        installed: Effect.promise(() => loadInstalledQuarks(w.home)),
       }),
       (input) => {
         asked.push(input.rows.map((row) => row.value).join(" "));

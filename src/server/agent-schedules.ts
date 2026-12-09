@@ -2,8 +2,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Caller } from "../quark-host/callers.ts";
-import { scheduleIdInput } from "../quark-host/matter-tools/asks.ts";
-import type { ScheduleAsk, ScheduleAskReply } from "../quark-host/matter-tools.ts";
+import { type ScheduleReplyFor, scheduleIdInput } from "../quark-host/matter-tools/asks.ts";
+import type { ScheduleAsk } from "../quark-host/matter-tools.ts";
 import { type ClockStyle, clockText } from "../sdk/clock.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { type ConfirmationInput, MATTER_REQUESTER } from "../sdk/confirmations.ts";
@@ -13,7 +13,6 @@ import { problemOf } from "../sdk/errors.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { repeatText, type ScheduleView, scheduleName } from "../sdk/schedules.ts";
 import type { ScheduleDraft, ScheduleRepeat } from "../sdk/schedules-schema.ts";
-import { isThrown } from "../unmoved.ts";
 import { type AskContext, personDecides } from "./agent-asks.ts";
 import { envelopeOf } from "./agent-envelope.ts";
 import { clockReading } from "./schedule-times.ts";
@@ -126,19 +125,19 @@ const ownOf = (request: ScheduleAsk) =>
  * and done exactly as the card showed them. A failure is answered as the
  * agent reads it.
  */
-export const agentSchedules = Effect.fn("AgentSchedules.ask")(function* (
-  request: ScheduleAsk,
+export const agentSchedules = <R extends ScheduleAsk>(
+  request: R,
   context: AskContext & { readonly clock: ClockStyle },
-) {
-  return yield* answerOf(request, context).pipe(
+) =>
+  answerOf(request, context).pipe(
+    Effect.map((reply) => reply as ScheduleReplyFor<R["action"]>),
     Effect.catch((error) =>
       Effect.sync(
-        (): ScheduleAskReply =>
-          envelopeOf(problemOf(isThrown(error) ? error.error : error), "SCHEDULE_FAILED"),
+        () => envelopeOf(problemOf(error), "SCHEDULE_FAILED") as ScheduleReplyFor<R["action"]>,
       ),
     ),
+    Effect.withSpan("AgentSchedules.ask"),
   );
-});
 
 const answerOf = Effect.fn("AgentSchedules.answer")(function* (
   request: ScheduleAsk,

@@ -327,7 +327,6 @@ export const makeElsewhereCalls = (core: HelpersElsewhereCore, deps: ElsewhereDe
           "removed",
           (record: FollowedRecord) => `The subagent on ${record.name} is followed no more`,
         );
-      yield* core.drop(new Set(open.map((each) => each.helper)));
       for (const record of open) core.forget(line, record.helper);
       line.off = false;
     }

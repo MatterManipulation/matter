@@ -5,22 +5,14 @@ import type { ConversationAddress } from "../../sdk/conversations.ts";
 import type { CodedEnvelope } from "../../sdk/errors.ts";
 import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
 import { noFields } from "../../sdk/no-fields.ts";
-import { codedFailureSchema } from "../../sdk/problems-schema.ts";
 import {
   type ScheduleRepeat,
   scheduleDraftSchema,
   scheduleRepeatSchema,
 } from "../../sdk/schedules-schema.ts";
-import type { SecretAskReply } from "../../sdk/secret-requests.ts";
 import type { Caller } from "../callers.ts";
 import type { PortFailure } from "../ports.ts";
-import {
-  answeredMain,
-  answeredOtherwise,
-  askMain,
-  asTask,
-  type MainSilent,
-} from "./main-requests.ts";
+import { answeredMain, askMain, asTask, type MainSilent } from "./main-requests.ts";
 import { type McpRequest, matterTool, type ToolKit } from "./table.ts";
 
 const secretAskInput = Schema.Struct({
@@ -34,11 +26,6 @@ const secretAskInput = Schema.Struct({
 });
 /** One of a quark's declared secrets, which an agent asks the person for. */
 export type SecretAsk = typeof secretAskInput.Type;
-/** Saved: its key; anything else, why not. The value is never part of it. */
-const secretAskReplySchema: Schema.Codec<SecretAskReply> = Schema.Union([
-  Schema.Struct({ ok: Schema.Literal(true), set: Schema.String }),
-  codedFailureSchema,
-]);
 /** The person types a secret however long they take; saving it has this long. */
 const SECRET_ASK_MS = 30_000;
 
@@ -84,37 +71,31 @@ export type ScheduleAsk = { conversation: ConversationAddress } & (
 );
 /** A schedule as its conversation's agent reads it: `next` by the computer's
  * clock, while it is on, and why its last run was skipped, when it was. */
-const listedScheduleSchema = Schema.Struct({
-  name: Schema.String,
-  id: Schema.String,
-  text: Schema.String,
-  repeat: Schema.Union([scheduleRepeatSchema, Schema.Struct({ kind: Schema.Literal("reset") })]),
-  on: Schema.Boolean,
-  next: Schema.optionalKey(Schema.String),
-  skipped: Schema.optionalKey(Schema.String),
-});
-type ListedSchedule = typeof listedScheduleSchema.Type;
+interface ListedSchedule {
+  readonly name: string;
+  readonly id: string;
+  readonly text: string;
+  readonly repeat: ScheduleRepeat | { readonly kind: "reset" };
+  readonly on: boolean;
+  readonly next?: string;
+  readonly skipped?: string;
+}
+type ScheduleListReply = { ok: true; schedules: ListedSchedule[] } | CodedEnvelope;
+type ScheduleAddReply = { ok: true; name: string; added: string } | CodedEnvelope;
+type ScheduleChangeReply = { ok: true; name: string; changed: string } | CodedEnvelope;
+type ScheduleRemoveReply = { ok: true; name: string; removed: string } | CodedEnvelope;
 /** Run now answers `sent`, or why its run was `skipped`. */
-export type ScheduleAskReply =
-  | { ok: true; schedules: ListedSchedule[] }
-  | { ok: true; name: string; added: string }
-  | { ok: true; name: string; changed: string }
-  | { ok: true; name: string; removed: string }
+type ScheduleRunReply =
   | { ok: true; name: string; sent: string }
   | { ok: true; skipped: string }
   | CodedEnvelope;
-const scheduleAskReplySchema: Schema.Codec<ScheduleAskReply> = Schema.Union([
-  Schema.Struct({
-    ok: Schema.Literal(true),
-    schedules: Schema.mutable(Schema.Array(listedScheduleSchema)),
-  }),
-  Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, added: Schema.String }),
-  Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, changed: Schema.String }),
-  Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, removed: Schema.String }),
-  Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, sent: Schema.String }),
-  Schema.Struct({ ok: Schema.Literal(true), skipped: Schema.String }),
-  codedFailureSchema,
-]);
+export type ScheduleReplyFor<A extends ScheduleAsk["action"]> = {
+  list: ScheduleListReply;
+  add: ScheduleAddReply;
+  change: ScheduleChangeReply;
+  remove: ScheduleRemoveReply;
+  run: ScheduleRunReply;
+}[A];
 /** The person decides however long they take; writing their answer has this long. */
 const SCHEDULE_ASK_MS = 30_000;
 
@@ -136,17 +117,13 @@ const scheduling = (caller: Caller): Effect.Effect<ConversationAddress, Schedule
     : Effect.fail(new ScheduleNoConversation());
 
 /** One of an agent's asks of its schedules that asks nobody: main's reply, in its bound. */
-const scheduleNow = (ask: ScheduleAsk, kit: ToolKit) =>
-  askMain(kit, SCHEDULE_ASK_MS, scheduleAskReplySchema, (main, context) =>
-    main.schedule(ask, context),
-  );
+const scheduleNow = <R extends ScheduleAsk>(ask: R, kit: ToolKit) =>
+  askMain(kit, SCHEDULE_ASK_MS, (main, context) => main.schedule(ask, context));
 
 /** One of an agent's asks of its schedules that waits for the person, as a
  * task once it does: its reply as the agent reads it. */
 const scheduleTask = (tool: string, ask: ScheduleAsk, request: McpRequest, kit: ToolKit) =>
-  asTask(tool, SCHEDULE_ASK_MS, scheduleAskReplySchema)(request, kit, (main, context) =>
-    main.schedule(ask, context),
-  );
+  asTask(tool, SCHEDULE_ASK_MS)(request, kit, (main, context) => main.schedule(ask, context));
 
 /** Matter's tools that ask the person for a quark's secret, and for the
  * schedules of the caller's own conversation. */
@@ -167,15 +144,11 @@ export const askTools = {
     },
     deadlineMs: SECRET_ASK_MS,
     run: (input, request, kit) =>
-      asTask(MATTER_TOOLS.secretRequest, SECRET_ASK_MS, secretAskReplySchema)(
-        request,
-        kit,
-        (main, context) => main.secret(input, context),
+      asTask(MATTER_TOOLS.secretRequest, SECRET_ASK_MS)(request, kit, (main, context) =>
+        main.secret(input, context),
       ),
   }),
-  [MATTER_TOOLS.schedules]: matterTool<
-    ScheduleNoConversation | PortFailure | MainSilent | Schema.SchemaError
-  >()({
+  [MATTER_TOOLS.schedules]: matterTool<ScheduleNoConversation | PortFailure | MainSilent>()({
     description: `This conversation's schedules: name, text, repeat, on, next run and last skip. Names for people; ids for calls.`,
     input: noFields,
     annotations: { readOnlyHint: true, openWorldHint: false },
@@ -185,8 +158,6 @@ export const askTools = {
           { action: "list", conversation: yield* scheduling(caller) },
           kit,
         );
-        if (reply.ok && !("schedules" in reply))
-          return yield* answeredOtherwise("Matter answered schedules with something else");
         return answeredMain(reply);
       }),
   }),
@@ -250,9 +221,7 @@ export const askTools = {
         ),
       ),
   }),
-  [MATTER_TOOLS.scheduleRun]: matterTool<
-    ScheduleNoConversation | PortFailure | MainSilent | Schema.SchemaError
-  >()({
+  [MATTER_TOOLS.scheduleRun]: matterTool<ScheduleNoConversation | PortFailure | MainSilent>()({
     description:
       "Send a schedule now for a turn of its own; its next run stays. The answer names it; ids are for calls.",
     input: scheduleIdInput,
@@ -270,8 +239,6 @@ export const askTools = {
           { action: "run", conversation: yield* scheduling(caller), id },
           kit,
         );
-        if (reply.ok && !("sent" in reply) && !("skipped" in reply))
-          return yield* answeredOtherwise("Matter answered a run with something else");
         return answeredMain(reply);
       }),
   }),

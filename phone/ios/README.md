@@ -46,7 +46,7 @@ plutil -p "$app/PrivacyInfo.xcprivacy"
 
 The camera permission covers scanning a pairing code and taking an attachment photo. The photo library permission covers choosing an attachment. Release addresses use Tailscale's VPN or loopback, and the shell does no LAN discovery, so it needs no local-network purpose string. `ITSAppUsesNonExemptEncryption` is false. The shell uses system HTTPS, and CryptoKit hashes page bytes for integrity. [Local network privacy](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy), [system encryption](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations).
 
-The bundled `PrivacyInfo.xcprivacy` declares three required reasons. `C617.1` covers timestamps on files in the app's cache, `35F9.1` covers measuring elapsed time for haptics and request logs, and `CA92.1` covers the app's own defaults for the last page's appearance. [Required-reason APIs](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype).
+The bundled `PrivacyInfo.xcprivacy` declares three required reasons. `C617.1` covers timestamps on files in the app's cache, `35F9.1` covers measuring elapsed time for haptics, and `CA92.1` covers the app's own defaults for the last page's appearance. [Required-reason APIs](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype).
 
 ## Phone controls
 
@@ -66,7 +66,7 @@ xcrun simctl launch --terminate-running-process "$sim" com.mattermanipulation.ph
 
 Paste the link, check the digits, and approve in Matter. The override sends this origin’s requests to `http://127.0.0.1:$port` and gives the page a loopback `ws:` door. Relaunch without `--debug-reach` to clear it. Safari’s Develop menu lists both debug web views while they are open. Release builds use the paired HTTPS addresses and have inspection disabled.
 
-`--pairing-preview dark:waiting` shows the shared screen with fictitious data. Choose `light` or `dark` and `pair`, `keyboard`, `waiting`, `scanner`, or a failure code. The simulator reports the camera unavailable. Camera scanning requires an iPhone. iOS grants the user-assigned device name only to apps with Apple’s device-name entitlement. Matter uses the name `UIDevice` supplies.
+The simulator reports the camera unavailable. Camera scanning requires an iPhone. iOS grants the user-assigned device name only to apps with Apple’s device-name entitlement. Matter uses the name `UIDevice` supplies.
 
 ## Page downloads
 
@@ -75,5 +75,3 @@ A new page starts with the verified bytes copied from kept pages. The pairing sc
 ## Files Matter can reuse
 
 The iPhone keeps complete immutable answers by their exact address. A reload can read the kept bytes even when WebKit sends validators. Only `Range` and `If-Range` affect how a kept answer is read. A file the computer marks `no-store` is fetched on every request. Kept answers use up to 64 MiB of the iPhone’s cache, with up to 16 MiB per body. Removing a computer or learning that it refused the phone’s session cancels its requests and clears its kept answers. Closing or replacing the page cancels the document’s requests. If iOS ends the web content process, Matter reloads the verified page.
-
-Debug builds log `forwarded kept` or `forwarded fetched` with `first_byte_ms` in the `forwarded answers` log category. Answers without a body byte show `first_byte_ms=none` and `elapsed_ms`.

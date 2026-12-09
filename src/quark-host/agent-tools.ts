@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import { type CallTarget, identityOf, idOf } from "../contract/quark-identity.ts";
 import { QUARK_PACKAGE } from "../sdk/build/package-manifest.ts";
 import type { WireCallPart } from "../sdk/call-parts.ts";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
@@ -29,9 +30,8 @@ import {
   type ToolViewer,
   toolCallerFor,
 } from "./callers.ts";
-import { type CallTarget, identityOf, idOf } from "./identity.ts";
 import type { PersonTurns } from "./person-turns.ts";
-import { OwnAgents, unthrown } from "./ports.ts";
+import { OwnAgents } from "./ports.ts";
 import { QuarkStates } from "./quark-states.ts";
 import { cardVisibleTo, operationVisibleTo } from "./quark-tools.ts";
 import { Router } from "./router.ts";
@@ -183,7 +183,7 @@ export class AgentTools extends Context.Service<
           const caller = agent
             ? yield* Effect.mapError(
                 toolCallerFor(agent, chosen.installation, agents.describe),
-                (failure) => asError(unthrown(failure)),
+                (failure) => asError(failure),
               )
             : undefined;
           if (!isJsonValue(input))
@@ -195,16 +195,13 @@ export class AgentTools extends Context.Service<
           // Named only when a request needs it.
           const asker: Asker | undefined = agent
             ? requestCallerFor(agent, agents.describe).pipe(
-                Effect.catch((error) => {
-                  const cause = unthrown(error);
-                  return cause instanceof Error ? Effect.fail(cause) : Effect.die(cause);
-                }),
+                Effect.catch((error) =>
+                  error instanceof Error ? Effect.fail(error) : Effect.die(error),
+                ),
               )
             : undefined;
           const callAgent = agent
-            ? yield* Effect.mapError(callAgents.of(agent, chosen.id), (failure) =>
-                asError(unthrown(failure)),
-              )
+            ? yield* Effect.mapError(callAgents.of(agent, chosen.id), (failure) => asError(failure))
             : undefined;
           // Only an agent's direct call may ask the person to turn its tool's
           // action on: standing again at their yes as the same life of that

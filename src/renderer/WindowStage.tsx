@@ -56,7 +56,7 @@ export function WindowStage({
   },
   parts: { awayComputerOf, reading, standing },
   quarkRuntimes: { saidQuarks, runtimes, keptQuarks },
-  back: { backOf, mayGoBack },
+  back: { backOf },
   look: { background, theme, backgrounds },
   held,
   shortcuts,
@@ -154,7 +154,6 @@ export function WindowStage({
                 endPanelCollapsed={area.endPanelCollapsed.includes(id)}
                 endPanelWidth={area.endPanelWidths[id]}
                 back={backOf(id)}
-                mayGoBack={mayGoBack(id)}
                 quark={ownQuarkOf(id)}
                 owner={area.computers[id]}
                 computers={id === "conversation" ? conversationComputers() : undefined}

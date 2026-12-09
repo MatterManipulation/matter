@@ -8,11 +8,17 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { onTestFinished } from "vitest";
+import {
+  type CallTarget,
+  identityKey,
+  identityOf,
+  type QuarkIdentity,
+} from "../src/contract/quark-identity.ts";
 import { Connection } from "../src/door/connection.ts";
 import { Home } from "../src/home/home.ts";
 import { type ProcessRecords, processRecords } from "../src/home/processes.ts";
 import type { InstalledQuark } from "../src/home/registry.ts";
-import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
+import { aborted, ledgerOf, ProcessLedger } from "../src/owned-process.ts";
 import { AgentTools } from "../src/quark-host/agent-tools.ts";
 import { CallAgents } from "../src/quark-host/call-agents.ts";
 import type { Caller, QuarkAgentCaller } from "../src/quark-host/callers.ts";
@@ -20,15 +26,9 @@ import { HOST_VIEWER, type ToolViewer } from "../src/quark-host/callers.ts";
 import { describeCall } from "../src/quark-host/described-calls.ts";
 import { searchAborted } from "../src/quark-host/failures.ts";
 import { Gluons } from "../src/quark-host/gluon-hub.ts";
-import {
-  type CallTarget,
-  identityKey,
-  identityOf,
-  type QuarkIdentity,
-} from "../src/quark-host/identity.ts";
 import type { PersonTurns } from "../src/quark-host/person-turns.ts";
-import { type HostPorts, OwnAgents, unthrown } from "../src/quark-host/ports.ts";
-import { untilAborted } from "../src/quark-host/process-calls.ts";
+import { type HostPorts, OwnAgents } from "../src/quark-host/ports.ts";
+import { callStopped } from "../src/quark-host/process-calls.ts";
 import type { QuarkProcessLaunch } from "../src/quark-host/process-protocol.ts";
 import { QuarkHost as Host, type HostServices, hostLayer } from "../src/quark-host/quark-host.ts";
 import { QuarkLogs } from "../src/quark-host/quark-log.ts";
@@ -49,6 +49,18 @@ import type { WebEvent } from "../src/sdk/web.ts";
 import { hostEntriesFolder } from "../src/testing/hosted-home.ts";
 import { ownTasks, type TestEndpoint, type TestMain, testEndpoint } from "./endpoint-on.ts";
 import { hearingOf, portsOf, type TestPorts } from "./host-ports.ts";
+
+/** A call for a test caller that stops with an AbortSignal. */
+export const untilAborted = <A, E, R>(
+  call: Effect.Effect<A, E, R>,
+  signal: AbortSignal | undefined,
+  stopped: (mayHaveRun: boolean) => Error = callStopped,
+): Effect.Effect<A, E | Error, R> =>
+  signal?.aborted
+    ? Effect.fail(stopped(false))
+    : signal
+      ? Effect.raceFirst(call, Effect.andThen(aborted(signal), Effect.fail(stopped(true))))
+      : call;
 
 /** Plain Node over this run's build: another Vitest run rebuilding
  * the shared artifacts cannot remove modules from a quark still loading. A
@@ -343,7 +355,7 @@ function hostHandle(runtime: HostRuntime, ports: Context.Context<HostPorts>) {
         }),
       ),
     describe: (agent: QuarkAgentCaller) =>
-      runtime.runPromise(Effect.mapError(Context.get(ports, OwnAgents).describe(agent), unthrown)),
+      runtime.runPromise(Context.get(ports, OwnAgents).describe(agent)),
     /** What happened to a surface, for the run of exactly that identity. */
     webEvent: (identity: QuarkIdentity, event: WebEvent) =>
       hearing.web.tellNow(identityKey(identity), event),

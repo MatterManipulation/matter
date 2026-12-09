@@ -20,7 +20,6 @@ import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
 import { codedFailureIn, failureContent } from "../../sdk/mcp-results.ts";
 import { refusal } from "../../sdk/problems.ts";
 import { SEE_WINDOWS } from "../../sdk/windows.ts";
-import { isThrown } from "../../unmoved.ts";
 import type { Caller } from "../callers.ts";
 import type { PersonTurns } from "../person-turns.ts";
 import { MainRequests, type PortFailure } from "../ports.ts";
@@ -141,7 +140,6 @@ class TaskThereUnanswered extends matterFailure<TaskThereUnanswered>()("COMPUTER
  * so it is read again after a pause. Any other failure ends the call here. */
 const passing = (failure: PortFailure | TaskThereUnanswered) =>
   !(failure instanceof TaskThereUnanswered) &&
-  !isThrown(failure) &&
   (failure.code === "COMPUTER_UNREACHABLE" || failure.code === "COMPUTER_DIDNT_ANSWER");
 
 /** A stop there this computer can't confirm: what it left is unknown. */

@@ -189,17 +189,11 @@ it.effect("a later follow of the device ends the earlier before anything of it i
   }),
 );
 
-it.effect(
-  "another build is refused before anything, and an asker unpaired meanwhile is told so",
-  () =>
-    Effect.gen(function* () {
-      const { agents, requests } = yield* harness;
-      expect(yield* agents.follow(DEVICE, { ...asked(0), build: "other" }, paired)).toBe(
-        "outdated",
-      );
-      expect(requests).toEqual([]);
-      expect(yield* agents.follow(DEVICE, asked(0), Effect.succeed(false))).toBe("unpaired");
-    }),
+it.effect("an asker unpaired meanwhile is told so", () =>
+  Effect.gen(function* () {
+    const { agents } = yield* harness;
+    expect(yield* agents.follow(DEVICE, asked(0), Effect.succeed(false))).toBe("unpaired");
+  }),
 );
 
 it.effect(

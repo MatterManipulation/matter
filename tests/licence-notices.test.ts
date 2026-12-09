@@ -6,6 +6,7 @@ import { build } from "esbuild";
 import { build as viteBuild } from "vite";
 import { expect, test } from "vitest";
 import { checkMatterNotices, writeMatterNotices } from "../scripts/build-steps.mjs";
+import { viteRecord } from "../scripts/vite-licence-notices.ts";
 import {
   ALLOWED_LICENCES,
   collectLicenceNotices,
@@ -13,7 +14,6 @@ import {
   resolveLicence,
   shippedInputs,
   suppliedFile,
-  viteRecord,
 } from "../src/sdk/build/licence-notices.ts";
 import { tempFolder } from "./temp-folder.ts";
 

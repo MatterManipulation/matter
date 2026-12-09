@@ -7,6 +7,7 @@ import { makeQuarkSessions } from "../src/agent/quark-sessions.ts";
 import type { AgentEngine } from "../src/sdk/agents.ts";
 import { isCodedFailure } from "../src/sdk/coded-error.ts";
 import type { QuarkConversation } from "../src/sdk/conversations.ts";
+import type { AgentPreferences } from "../src/sdk/preferences.ts";
 import { FakeSession } from "./quark-session-fake.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -22,12 +23,14 @@ export const setup = Effect.fn("TestQuarkSessions.make")(function* ({
   emitMs = 1,
   answerHelper,
   matterEngine = () => "claude",
+  preferences,
 }: {
   waiting?: boolean;
   emitMs?: number;
   answerHelper?: Parameters<typeof makeQuarkSessions>[0]["answerHelper"];
   /** The engine Matter's own agent runs on now, if one is chosen. */
   matterEngine?: () => AgentEngine | undefined;
+  preferences?: AgentPreferences;
 } = {}) {
   const home = yield* Effect.promise(() => tempFolder("quark-sessions"));
   const folder = join(home, "work");
@@ -42,6 +45,7 @@ export const setup = Effect.fn("TestQuarkSessions.make")(function* ({
     home,
     emitMs,
     restMs: 5,
+    ...(preferences ? { preferences: Effect.succeed(preferences) } : {}),
     limited: () => Effect.void,
     // What the engine offers: a model, for choices made while an agent is closed.
     offered: () =>

@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
 import {
-  Button,
   MenuField,
   ProblemNotice,
   RangeField,
@@ -292,7 +291,6 @@ export function AppearancePanel({
   quarks,
   onChange,
   onPreview,
-  onReplay,
   onOpenQuark,
   onQuarkEnabled,
 }: {
@@ -305,9 +303,6 @@ export function AppearancePanel({
   onChange(appearance: Appearance, live?: boolean): void;
   /** Paints a look without saving it; null paints the saved one again. */
   onPreview(appearance: Appearance | null): void;
-  /** Plays the first open again, from its start: none on a device with no
-   * computer of its own, whose first open is its app's pairing. */
-  onReplay?: (() => void) | undefined;
 }) {
   const appearance = useAtomValue(savedAppearanceAtom);
   const { themes, notices } = useAtomValue(themeCatalogueAtom);
@@ -444,13 +439,6 @@ export function AppearancePanel({
             />
           )}
         </Setting>
-        {onReplay && (
-          <Setting id="welcome">
-            <Button size="sm" onClick={onReplay}>
-              Replay
-            </Button>
-          </Setting>
-        )}
       </SettingsCard>
       {appearanceQuarks.length > 0 && (
         <SettingsCard title="Quarks with themes and backgrounds">

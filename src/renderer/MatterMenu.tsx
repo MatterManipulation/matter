@@ -45,7 +45,7 @@ const PER_ROW = 3;
 const HOME_PER_ROW = 4;
 
 /** An open window as home lists it: its title, and whether it is the one in front. */
-export interface HomeWindow {
+interface HomeWindow {
   readonly id: string;
   readonly title: WindowTitle;
   readonly front: boolean;

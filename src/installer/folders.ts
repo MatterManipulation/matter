@@ -7,6 +7,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { diskFull } from "../home/file.ts";
 import { keptData } from "../home/quark-data.ts";
 import {
+  gitFormat,
   type InstalledQuark,
   type InstallTarget,
   identityConflict,
@@ -23,7 +24,7 @@ import type { QuarkManifest } from "../sdk/contracts.ts";
 import { removeTree } from "../sdk/files.ts";
 import { tryPromiseToEnd } from "../settled-promise.ts";
 import { buildKeys } from "./build-queue.ts";
-import { gitPart, sourceDigest } from "./changed-quarks.ts";
+import { sourceDigest } from "./changed-quarks.ts";
 import {
   type InstallFailure,
   isNotSelfContained,
@@ -94,7 +95,7 @@ const broughtIn = (
       return yield* Effect.fail(new NotTheOfferedUpdate());
     const { tree, version, title } = offered.upstream;
     return {
-      ...gitPart(changedFrom),
+      ...gitFormat(changedFrom),
       commit,
       tree,
       version,
@@ -358,7 +359,7 @@ export const prepareFolder = (
         ? {
             ...source,
             upstream: {
-              ...gitPart(current.source),
+              ...gitFormat(current.source),
               version: current.manifest.version,
               title: current.manifest.title,
             },

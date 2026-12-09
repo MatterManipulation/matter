@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import type { WebContents } from "electron";
 import type { QuarkIdentity } from "../contract/desk-web.ts";
-import { quarkDataDir } from "../quark-host/data-folder.ts";
+import { quarkDataDir } from "../home/home-path.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { WEB_RECORDING_LIMITS, type WebRecording } from "../sdk/web.ts";
 import { Recorders, recorded, startRecorder, stopRecorder, writeRecording } from "./recorder.ts";

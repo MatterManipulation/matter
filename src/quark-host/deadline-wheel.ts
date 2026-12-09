@@ -1,5 +1,7 @@
 import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
 
@@ -112,3 +114,13 @@ export const makeDeadlineWheel: Effect.Effect<DeadlineWheel, never, Scope.Scope>
     };
   },
 );
+
+/** One shared deadline wheel for the host's quark processes and Matter's tools. */
+export class HostDeadlineWheel extends Context.Service<HostDeadlineWheel, DeadlineWheel>()(
+  "@matter/DeadlineWheel",
+) {
+  static readonly layer: Layer.Layer<HostDeadlineWheel> = Layer.effect(
+    HostDeadlineWheel,
+    makeDeadlineWheel,
+  );
+}

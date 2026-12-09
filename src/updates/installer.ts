@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Platform } from "../platforms.ts";
-import { type CodedFailure, isCodedFailure, matterFailure } from "../sdk/coded-error.ts";
+import { isCodedFailure } from "../sdk/coded-error.ts";
 import { compareVersions } from "../sdk/date-version.ts";
 import { failureAccount, problemText } from "../sdk/errors.ts";
 import { keptForMigration, removeInApp, renameInApp, writeNewInApp } from "./app-files.ts";
@@ -13,7 +13,7 @@ import { installerFolder, placedInstallers } from "./app-folder.ts";
 import { checked, FileFailed, files, reads } from "./disk.ts";
 import {
   type ArchiveCheck,
-  type DownloadUntrusted,
+  DownloadUntrusted,
   fileCheck,
   type Manifest,
   type ReleaseFile,
@@ -22,37 +22,18 @@ import {
 } from "./manifest.ts";
 import { installerName, releaseUrl } from "./site.ts";
 
-/** A refusal of what was downloaded, in the loader's own words (`untrusted`,
- * `manifest.ts`): the person sees nothing of it, and Matter's log says why. */
-export class UpdateUntrusted extends matterFailure<UpdateUntrusted>()("UPDATE_UNTRUSTED", {
-  fields: { words: Schema.String, report: Schema.String },
-  message: ({ words }) => words,
-}) {
-  get detail() {
-    return { report: this.report };
-  }
-}
-
-const refusal = (refused: CodedFailure) =>
-  new UpdateUntrusted({ words: refused.message, report: String(refused.detail?.report ?? "") });
-
 /** One of the loader's checks, which throw their refusal: declared here, and
  * anything else one throws is a bug in it. */
-export const trusting = <A>(check: () => A): Effect.Effect<A, UpdateUntrusted> =>
+export const trusting = <A>(check: () => A): Effect.Effect<A, DownloadUntrusted> =>
   Effect.sync(check).pipe(
     Effect.catchDefect((error) =>
-      isCodedFailure(error) && error.code === "UPDATE_UNTRUSTED"
-        ? Effect.fail(refusal(error))
-        : Effect.die(error),
+      error instanceof DownloadUntrusted
+        ? Effect.fail(error)
+        : isCodedFailure(error) && error.code === "UPDATE_UNTRUSTED"
+          ? Effect.fail(untrusted(String(error.detail?.report ?? "")))
+          : Effect.die(error),
     ),
   );
-
-/** The loader's check of `latest.json` as the desk answers it: what it
- * refuses goes back as its refusal, and anything else it throws is its bug. */
-export const loaderCheck =
-  (verify: (text: string) => Manifest) =>
-  (text: string): Effect.Effect<Manifest, DownloadUntrusted> =>
-    trusting(() => verify(text)).pipe(Effect.mapError(({ report }) => untrusted(report)));
 
 /** `latest.json`'s `app`: the installer of a Matter built for another
  * Electron, on a Mac or Windows, from the text the loader verified,
@@ -70,7 +51,7 @@ export function installerOf(verified: string): ReleaseFile | undefined {
 const checkFile = (
   file: string,
   check: ArchiveCheck,
-): Effect.Effect<void, UpdateUntrusted | FileFailed> =>
+): Effect.Effect<void, DownloadUntrusted | FileFailed> =>
   Effect.andThen(
     Effect.suspend(() => checked(createReadStream(file), check)),
     trusting(() => check.finish()),
@@ -80,7 +61,7 @@ const checkFile = (
 export const checkToOpen = (file: string, installer: Pick<ReleaseFile, "size" | "sha256">) =>
   checkFile(file, fileCheck(installer)).pipe(
     Effect.catchTag("FileFailed", ({ cause }) =>
-      Effect.fail(refusal(untrusted(`The file can't be read: ${problemText(cause)}`))),
+      Effect.fail(untrusted(`The file can't be read: ${problemText(cause)}`)),
     ),
   );
 
@@ -96,7 +77,7 @@ export interface StagedInstaller {
 /** `latest.json`'s manifest once its signature checks with the release keys,
  * which only the loader holds: refused UPDATE_UNTRUSTED, or failing `E`
  * when the loader couldn't be asked. */
-export type Verify<E> = (text: string) => Effect.Effect<Manifest, UpdateUntrusted | E>;
+export type Verify<E> = (text: string) => Effect.Effect<Manifest, DownloadUntrusted | E>;
 
 /** What says which installers are this Matter's to offer. */
 interface Offered<E> {
@@ -150,7 +131,7 @@ export const stagedInstaller = <E>(
       return { version, file, installer, manifest } satisfies StagedInstaller;
     }).pipe(
       Effect.catchIf(
-        (failed) => failed instanceof FileFailed || failed instanceof UpdateUntrusted,
+        (failed) => failed instanceof FileFailed || failed instanceof DownloadUntrusted,
         (failed) =>
           Effect.gen(function* () {
             const why = failureAccount(failed instanceof FileFailed ? failed.cause : failed);

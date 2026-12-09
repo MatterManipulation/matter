@@ -301,7 +301,6 @@ export function desktopBridge({
       linkLeft: async () => null,
       onLink: () => () => {},
       unpair: async () => {},
-      unpairOthers: async () => 0,
       rename: async () => {},
     },
     computer: { id: HERE, name: "computer", icon: "desktop" },

@@ -19,7 +19,7 @@ import type { WindowId } from "./window-area.ts";
 
 /** Whose an agent's request is: Matter's agent, or one of a quark's, named
  * as the person knows it. Its answer goes back to that owner alone. */
-export type AgentOwner =
+type AgentOwner =
   | { kind: "matter-agent" }
   /** One of Matter's agent's side questions. */
   | ({ kind: "own" } & Omit<OwnAgentWaiting, "approvals" | "questions">)

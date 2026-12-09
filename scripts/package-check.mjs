@@ -156,7 +156,7 @@ try {
   }
   assert.deepEqual(naming, [], `files name the checkout:\n${naming.join("\n")}`);
 
-  // What a quark build needs is there whole.
+  // What Matter needs at run time is there whole.
   const manifest = JSON.parse(await readFile(join(files, "package.json"), "utf8"));
   for (const name of Object.keys(manifest.dependencies))
     assert.ok(existsSync(join(files, "node_modules", name, "package.json")), `${name} is missing`);
@@ -171,22 +171,6 @@ try {
       (file) => !relative(root, file).split(sep).some(isGenerated),
     ),
     "the preinstalled quarks' source isn't whole",
-  );
-  // TypeScript's compiler and the declarations it checks with are in the lib
-  // folder of this machine's package, found from TypeScript's own as it finds it.
-  const compiler = async (packages) =>
-    join(
-      dirname(
-        createRequire(await realpath(join(packages, "typescript/package.json"))).resolve(
-          `@typescript/typescript-${process.platform}-${process.arch}/package.json`,
-        ),
-      ),
-      "lib",
-    );
-  assert.deepEqual(
-    await filesIn(await compiler(join(files, "node_modules"))),
-    await filesIn(await compiler(join(root, "node_modules"))),
-    "TypeScript's compiler isn't whole",
   );
   assert.ok(existsSync(join(files, "artifacts/kit/kit.json")), "the kit isn't there");
   await checkMatterNotices(files);
@@ -211,9 +195,6 @@ try {
       await readFile(join(root, preinstalled, file)),
       `the preinstalled file changed: ${file}`,
     );
-  const target = `${machine.platform}-${machine.arch}`;
-  const esbuild = windows ? "esbuild.exe" : "bin/esbuild";
-  assert.ok((await lstat(join(files, `node_modules/@esbuild/${target}/${esbuild}`))).isFile());
   // Dictation's engine carries the speech library this machine installed,
   // where one exists for it (none does for Windows on Arm). pnpm keeps it
   // beside the binding rather than at the top, so it is found from there.

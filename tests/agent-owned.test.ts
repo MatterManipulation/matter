@@ -6,7 +6,6 @@ import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import { makeOwned, type Owned } from "../src/server/agent/owned.ts";
-import { unmoved } from "../src/unmoved.ts";
 
 const ownedBy = (pid: number, installation: string): Owned => ({
   pid,
@@ -116,7 +115,7 @@ for (const path of ["add", "remove", "end"] as const) {
             logs.push(line);
           }),
         scope,
-        () => (path === "end" ? unmoved(() => Promise.reject(failure)) : Effect.void),
+        () => (path === "end" ? Effect.fail(failure) : Effect.void),
       );
       const record = ownedBy(421, "fixture");
       yield* owned.add(record);

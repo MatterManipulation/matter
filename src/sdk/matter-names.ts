@@ -56,7 +56,6 @@ export const MATTER_TOOLS = {
   computerUpdate: "matter_computer_update",
   appearance: "matter_appearance",
 } as const;
-export const MATTER_TOOL_NAMES: readonly string[] = Object.values(MATTER_TOOLS);
 /** The tools an engine that holds Matter's tools back keeps loaded: the one
  * an agent needs before it knows to look for the rest. Claude Code reads it
  * as the tool's `anthropic/alwaysLoad`; Pi's gate lists these direct. */

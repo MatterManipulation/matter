@@ -2,16 +2,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "./icons.tsx";
 
-/** A titled run of settings fields. */
-export function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="settings-field-group">
-      <h3 className="matter-settings-card-title">{title}</h3>
-      {children}
-    </div>
-  );
-}
-
 /**
  * One setting: its name and its control, on one line. `note` is what the
  * person must know now, under them: why a value can’t be read, a shortcut

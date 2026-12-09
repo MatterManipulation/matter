@@ -68,7 +68,7 @@ export {
 export { RunOn } from "./RunOn.tsx";
 export { relativeTime, useNow } from "./relative-time.ts";
 export { type NamingRan, type RenameEntry, RenameField, useRename } from "./rename.tsx";
-export { SettingRow, SettingsAdvanced, SettingsCard, SettingsGroup } from "./settings.tsx";
+export { SettingRow, SettingsAdvanced, SettingsCard } from "./settings.tsx";
 export { type Sidebar, SidebarLayout, useSidebar } from "./sidebar.tsx";
 export { Tooltip, type TooltipSide } from "./Tooltip.tsx";
 export { useCompact } from "./use-compact.ts";

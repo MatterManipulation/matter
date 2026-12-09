@@ -2,15 +2,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import { chmod, lstat, mkdir, open, readdir, rm, rmdir, unlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import * as Clock from "effect/Clock";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { issuesText, problemText } from "../sdk/errors.ts";
-import { FileError, inUse, missingFile, replace, syncFolder } from "../sdk/files.ts";
+import { FileError, inUse, missingFile, replace, retryInUse, syncFolder } from "../sdk/files.ts";
 import { STRICT } from "./file.ts";
 import {
   FIRST_PUBLIC_HOME_FORMAT,
@@ -184,9 +182,6 @@ const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/
 const HOME_JSON_MAX_BYTES = 64 * 1024;
 const STREAM_CHUNK_BYTES = 64 * 1024;
 const NOFOLLOW = fsConstants.O_NOFOLLOW ?? 0;
-const CANT_FLUSH_FOLDER = new Set(["EINVAL", "ENOTSUP", "EOPNOTSUPP"]);
-const WINDOWS_RETRY_MS = [10, 20, 50, 100, 200, 400, 600, 800];
-const MACHINE_CLOCK = Clock.Clock.defaultValue();
 
 // ---------------------------------------------------------------------------
 // Validated in-memory plan (built before any live write)
@@ -231,7 +226,7 @@ type ValidatedRoot =
 
 /** A snapshot whose `restore.json`, paths, collisions, original `home.json`,
  * live ancestors and every referenced blob have all been validated. */
-export interface ValidatedSnapshot {
+interface ValidatedSnapshot {
   readonly snapshotPath: string;
   readonly blobsPath: string;
   readonly homeJsonBytes: Uint8Array;
@@ -244,13 +239,10 @@ export interface ValidatedSnapshot {
 export interface RestoreHooks {
   readonly onStep?: (
     step:
-      | { readonly kind: "reaped" }
-      | { readonly kind: "validated" }
       | { readonly kind: "absentRemoved" }
       | { readonly kind: "writeStaging"; readonly path: string; readonly staging: string }
       | { readonly kind: "wroteRoot"; readonly path: string }
-      | { readonly kind: "wroteHomeJson" }
-      | { readonly kind: "removedMigrating" },
+      | { readonly kind: "wroteHomeJson" },
   ) => Promise<void>;
   readonly onFlush?: (entry: { readonly kind: "file" | "folder"; readonly path: string }) => void;
   readonly reap?: (home: string) => Promise<readonly unknown[]>;
@@ -569,24 +561,8 @@ function parseAndValidateInventory(
 
 const fileFailed = (cause: unknown) => new FileError({ cause });
 
-const retryWindows = <A>(work: Effect.Effect<A, FileError>): Effect.Effect<A, FileError> =>
-  work.pipe(
-    Effect.retry({
-      while: (failure) => inUse(failure.cause),
-      schedule: WINDOWS_RETRY_MS.map(Schedule.duration).reduce((before, after) =>
-        Schedule.concat(before, after),
-      ),
-    }),
-    Effect.provideService(Clock.Clock, MACHINE_CLOCK),
-  );
-
 const flushFolder = (folder: string, hooks?: RestoreHooks): Effect.Effect<void, FileError> =>
   syncFolder(folder).pipe(
-    Effect.catchIf(
-      (failure) =>
-        CANT_FLUSH_FOLDER.has((failure.cause as NodeJS.ErrnoException | undefined)?.code ?? ""),
-      () => Effect.void,
-    ),
     Effect.tap(() => Effect.sync(() => hooks?.onFlush?.({ kind: "folder", path: folder }))),
   );
 
@@ -594,7 +570,7 @@ const flushFolder = (folder: string, hooks?: RestoreHooks): Effect.Effect<void, 
  * symlinks, used on retries where bytes already match so an earlier un-synced
  * write or mode change is durable before `home.json` and `migrating.json` move. */
 const flushFile = (path: string, hooks?: RestoreHooks): Effect.Effect<void, FileError> =>
-  retryWindows(
+  retryInUse(
     Effect.tryPromise({
       try: async () => {
         const st = await lstat(path);
@@ -623,7 +599,7 @@ const lstatOptional = (path: string) =>
   );
 
 const unlinkWithRetry = (path: string): Effect.Effect<void, FileError> =>
-  retryWindows(
+  retryInUse(
     Effect.tryPromise({
       try: async () => {
         try {
@@ -644,7 +620,7 @@ const unlinkWithRetry = (path: string): Effect.Effect<void, FileError> =>
   ).pipe(Effect.uninterruptible);
 
 const rmdirWithRetry = (path: string): Effect.Effect<void, FileError> =>
-  retryWindows(
+  retryInUse(
     Effect.tryPromise({
       try: async () => {
         try {
@@ -1445,11 +1421,9 @@ export const restoreHome = Effect.fn("restore.restoreHome")(function* (
 
   // 1. Reap earlier recorded processes so no lingering child writes live roots.
   yield* reapBeforeRestore(home, snapshotPath, hooks);
-  yield* notifyStep(home, snapshotPath, hooks, { kind: "reaped" });
 
   // 2. Validate the whole inventory, paths, original home.json and every blob.
   const validated = yield* validateSnapshot(home, record.snapshot, record.from);
-  yield* notifyStep(home, snapshotPath, hooks, { kind: "validated" });
 
   // 3. Remove each originally absent root first (reclaims disk space on full disk).
   for (const root of validated.roots) {
@@ -1497,5 +1471,4 @@ export const restoreHome = Effect.fn("restore.restoreHome")(function* (
       liveWriteRefusal(home, snapshotPath, migratingPath, failure.cause),
     ),
   );
-  yield* notifyStep(home, snapshotPath, hooks, { kind: "removedMigrating" });
 });

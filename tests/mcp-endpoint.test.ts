@@ -25,7 +25,7 @@ import { validateToolSchema } from "../src/sdk/build/validate-tool-json-schema.t
 import { inputJsonSchema } from "../src/sdk/build/wire-json-schema.ts";
 import { commandLine } from "../src/sdk/commands.ts";
 import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
-import { MATTER_TOOL_NAMES, MATTER_TOOLS } from "../src/sdk/matter-names.ts";
+import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { failureContent } from "../src/sdk/mcp-results.ts";
 import { type AnyMethodRef, SERVICE } from "../src/sdk/service.ts";
 import { OWN_TOOLS_HEADER, TOOL_NAME_HEADER, TOOL_NAME_META } from "../src/sdk/tool-names.ts";
@@ -325,7 +325,7 @@ it.live(
       const names = async (headers?: Record<string, string>) =>
         (await rpc("tools/list", {}, headers)).tools.map((tool: { name: string }) => tool.name);
       expect(await names()).toContain("matter_fixture_get");
-      expect((await names(own)).sort()).toEqual([...MATTER_TOOL_NAMES].sort());
+      expect((await names(own)).sort()).toEqual(Object.values(MATTER_TOOLS).sort());
       const operations = await rpc(
         "tools/call",
         { name: MATTER_TOOLS.quarkOperations, arguments: { quark: "fixture" } },

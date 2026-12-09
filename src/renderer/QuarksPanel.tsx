@@ -4,7 +4,6 @@ import {
   ListState,
   ProblemNotice,
   SearchField,
-  SettingsGroup,
   StatusDot,
   Switch,
   Tooltip,
@@ -33,6 +32,17 @@ import {
   quarkRefusedAtom,
   setQuarkEnabledAtom,
 } from "./shell/quark-requests.ts";
+
+/** A titled run of settings fields. */
+function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="settings-field-group">
+      <h3 className="matter-settings-card-title">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
 import { useRequest } from "./shell/use-request.ts";
 import { UpdatesCard, updatesLine, waitingUpdates } from "./UpdatesCard.tsx";
 

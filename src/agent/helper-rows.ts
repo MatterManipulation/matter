@@ -26,7 +26,7 @@ import type { SessionView } from "./view.ts";
  * work the person asked of it; neither, a wake (a schedule its agent set,
  * or a turn its engine began itself); `theirs`, its starter's work, whose
  * end its starter hears. */
-export interface TurnFor {
+interface TurnFor {
   readonly asked: boolean;
   readonly person: boolean;
   readonly theirs: boolean;
@@ -157,7 +157,7 @@ const MAKING_WORKTREE = "Making its worktree";
 
 /** A helper as its row is read: its ID, its row's words, the access its row
  * said last, and whether it was opened again after Matter's end. */
-export interface RowOf {
+interface RowOf {
   helper: string;
   description: string;
   access?: string | undefined;

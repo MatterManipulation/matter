@@ -120,7 +120,6 @@ const SHELL_READS = [
   "src/home/file.ts",
   "src/home/matter-log-line.ts",
   "src/home/window-recordings.ts",
-  "src/quark-host/data-folder.ts",
   "src/renderer/title-row.ts",
   "src/renderer/window-layout.ts",
   "src/renderer/window-styles.ts",

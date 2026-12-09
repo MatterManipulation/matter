@@ -11,8 +11,6 @@ import {
   EngineSignedOut,
   EngineStartFailed,
   EngineUntilUsed,
-  type Use,
-  usedFor,
 } from "../src/agent/drivers/engine.ts";
 import { piDriver } from "../src/agent/drivers/pi.ts";
 import { makeEngine } from "../src/agent/engine.ts";
@@ -55,7 +53,7 @@ const make = Effect.fn("test.catalogue")(function* (
   /** Whether what the engine needs before its first use is here. */
   here: () => boolean = () => true,
   /** Readies it for a use. */
-  prepare: (use: Use) => Effect.Effect<void, FirstUseFailed> = () => Effect.void,
+  prepare: () => Effect.Effect<void, FirstUseFailed> = () => Effect.void,
 ) {
   const folder = home ?? (yield* Effect.promise(() => tempFolder("engine-options")));
   const logs: string[] = [];
@@ -74,8 +72,7 @@ const make = Effect.fn("test.catalogue")(function* (
   return { owner: yield* engineOptions(folder, "claude", version, deps), home: folder, deps, logs };
 });
 const start = { folder: "/tmp", mode: "default" };
-/** The person's use of the engine, as their send is. */
-const USE = usedFor("send");
+const USE = true;
 
 it.effect(
   "a missing model refreshes the saved catalogue once, including providers signed out meanwhile",
@@ -433,7 +430,7 @@ it.effect(
         yield* catalogue.load();
         expect(catalogue.held).toBeUndefined();
         expect(logged.length).toBeGreaterThan(0);
-        expect(yield* catalogue.read("listing")).toEqual(offered);
+        expect(yield* catalogue.read(false)).toEqual(offered);
         expect(yield* loadEngineOptions(home, "pi")).toEqual({
           version: "1.5.0",
           advertised: offered,
@@ -508,21 +505,21 @@ it.effect(
     }).pipe(Effect.provide(wholeFiles)),
 );
 
-/** What the engine needs first, as a test drives it: here once readied,
- * each readying heard with its use; `fails` its failure while set. */
+/** What the engine needs first, as a test drives it: here once readied;
+ * `fails` its failure while set. */
 function readying(options: { here?: boolean } = {}) {
   const state = {
     here: options.here ?? false,
-    readied: [] as Use[],
+    readied: 0,
     fails: undefined as FirstUseFailed | undefined,
     gate: undefined as Deferred.Deferred<void> | undefined,
   };
   return {
     state,
     here: () => state.here,
-    prepare: (use: Use) =>
+    prepare: () =>
       Effect.gen(function* () {
-        state.readied.push(use);
+        state.readied += 1;
         if (state.gate) yield* Deferred.await(state.gate);
         if (state.fails) return yield* Effect.fail(state.fails);
         state.here = true;
@@ -548,21 +545,21 @@ it.effect(
         first.prepare,
       );
       for (const _ of [1, 2, 3])
-        expect(yield* Effect.flip(owner.read("listing"))).toMatchObject({
+        expect(yield* Effect.flip(owner.read(false))).toMatchObject({
           code: "ENGINE_OPTIONS_UNTIL_USED",
           message: "Claude's choices appear once a conversation on it starts.",
         });
       expect(yield* Effect.flip(owner.refresh())).toMatchObject({
         code: "ENGINE_OPTIONS_UNTIL_USED",
       });
-      expect([probes, first.state.readied]).toEqual([0, []]);
+      expect([probes, first.state.readied]).toEqual([0, 0]);
       expect(owner.view).toBeUndefined();
       expect(owner.held).toBeUndefined();
       expect((yield* owner.read(USE)).options).toEqual(offered.options);
-      expect([probes, first.state.readied]).toEqual([1, [USE]]);
+      expect([probes, first.state.readied]).toEqual([1, 1]);
       // Listed after, as Settings is once it has been used.
-      expect((yield* owner.read("listing")).options).toEqual(offered.options);
-      expect([probes, first.state.readied]).toEqual([1, [USE]]);
+      expect((yield* owner.read(false)).options).toEqual(offered.options);
+      expect([probes, first.state.readied]).toEqual([1, 1]);
     }).pipe(Effect.provide(wholeFiles)),
 );
 
@@ -573,7 +570,7 @@ it.effect(
       // Read before, with its SDK; then an update pinned a newer one, not here yet.
       const { home } = yield* make(Effect.succeed(offered));
       const { owner } = yield* make(Effect.succeed(offered), "1", home);
-      yield* owner.read("listing");
+      yield* owner.read(false);
       const first = readying();
       const { owner: after } = yield* make(
         Effect.die("The held catalogue answers"),
@@ -584,14 +581,13 @@ it.effect(
       );
       yield* after.load();
       expect(after.held?.options).toEqual(offered.options);
-      expect((yield* after.read("listing")).options).toEqual(offered.options);
-      expect(first.state.readied).toEqual([]);
-      const chosen = usedFor("choose");
-      expect((yield* after.read(chosen)).options).toEqual(offered.options);
-      expect(first.state.readied).toEqual([chosen]);
+      expect((yield* after.read(false)).options).toEqual(offered.options);
+      expect(first.state.readied).toBe(0);
+      expect((yield* after.read(true)).options).toEqual(offered.options);
+      expect(first.state.readied).toBe(1);
       // Readied, the next use asks nothing more.
-      yield* after.read(usedFor("send"));
-      expect(first.state.readied).toEqual([chosen]);
+      yield* after.read(true);
+      expect(first.state.readied).toBe(1);
       yield* owner.close();
     }).pipe(Effect.provide(wholeFiles)),
 );
@@ -621,14 +617,14 @@ it.effect(
         guidance: "Check your connection, then try again.",
       };
       expect(yield* Effect.flip(owner.read(USE))).toMatchObject(words);
-      expect(yield* Effect.flip(owner.read(usedFor("choose")))).toMatchObject(words);
+      expect(yield* Effect.flip(owner.read(true))).toMatchObject(words);
       // The catalogue holds nothing of it: its view says none, and what it held stands.
       expect(owner.view).toBeUndefined();
-      expect((yield* owner.read("listing")).options).toEqual(offered.options);
+      expect((yield* owner.read(false)).options).toEqual(offered.options);
       // No wait before the next: the person's Try again readies again.
       first.state.fails = undefined;
-      expect((yield* owner.read(usedFor("try-again"))).options).toEqual(offered.options);
-      expect(first.state.readied).toHaveLength(3);
+      expect((yield* owner.read(true)).options).toEqual(offered.options);
+      expect(first.state.readied).toBe(3);
     }).pipe(Effect.provide(wholeFiles)),
 );
 
@@ -675,7 +671,7 @@ it.effect(
       );
       const use = yield* owner.read(USE).pipe(Effect.forkScoped);
       yield* Effect.yieldNow;
-      const listing = yield* owner.read("listing").pipe(Effect.forkScoped);
+      const listing = yield* owner.read(false).pipe(Effect.forkScoped);
       yield* Effect.yieldNow;
       yield* Deferred.succeed(release, undefined);
       expect((yield* Fiber.join(listing)).options).toEqual(offered.options);
@@ -695,11 +691,11 @@ it.effect(
           return Effect.fail(new EngineUntilUsed({ message: "Not until used" }));
         }),
       );
-      expect(yield* Effect.flip(owner.read("listing"))).toMatchObject({
+      expect(yield* Effect.flip(owner.read(false))).toMatchObject({
         code: "ENGINE_OPTIONS_UNTIL_USED",
       });
       expect(owner.view).toBeUndefined();
-      yield* Effect.flip(owner.read("listing"));
+      yield* Effect.flip(owner.read(false));
       expect(probes).toBe(2);
     }).pipe(Effect.provide(wholeFiles)),
 );
@@ -707,9 +703,9 @@ it.effect(
 it.effect("a session on the engine gives its choices to listings, with nothing here to read", () =>
   Effect.gen(function* () {
     const { owner } = yield* make(Effect.die("A session gives these"), "1", undefined, () => false);
-    yield* Effect.flip(owner.read("listing"));
+    yield* Effect.flip(owner.read(false));
     yield* owner.observe(offered);
-    expect((yield* owner.read("listing")).options).toEqual(offered.options);
+    expect((yield* owner.read(false)).options).toEqual(offered.options);
   }).pipe(Effect.provide(wholeFiles)),
 );
 
@@ -751,7 +747,7 @@ it.effect(
         changed: () => {},
         log: () => {},
       });
-      const first = yield* Effect.flip(owner.read("listing"));
+      const first = yield* Effect.flip(owner.read(false));
       expect(first).toMatchObject({
         code: "ENGINE_TOO_OLD",
         message: "Pi 0.65.0 is older than 1.1.0, the oldest Matter runs",
@@ -768,7 +764,7 @@ it.effect(
       });
       // Stays failed without launching again even long after ordinary backoff.
       yield* TestClock.adjust("1 hour");
-      expect(yield* Effect.flip(owner.read("listing"))).toBe(first);
+      expect(yield* Effect.flip(owner.read(false))).toBe(first);
       expect(probes).toBe(1);
     }).pipe(Effect.provide(wholeFiles)),
 );

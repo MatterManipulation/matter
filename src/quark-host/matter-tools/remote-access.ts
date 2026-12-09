@@ -4,7 +4,6 @@ import type { ReachStep } from "../../sdk/devices.ts";
 import type { CodedEnvelope } from "../../sdk/errors.ts";
 import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
 import { noFields } from "../../sdk/no-fields.ts";
-import { codedFailureSchema } from "../../sdk/problems-schema.ts";
 import type { PortFailure } from "../ports.ts";
 import { answeredMain, askMain, asTask, type MainSilent } from "./main-requests.ts";
 import { matterTool } from "./table.ts";
@@ -27,40 +26,6 @@ export type RemoteAccessReach =
     }
   | { ok: true; kind: "on"; on: true; address: string; next: string };
 export type RemoteAccessReply = RemoteAccessReach | CodedEnvelope;
-const reachFields = [
-  {
-    ok: Schema.Literal(true),
-    kind: Schema.Literal("step"),
-    step: Schema.Literals(["install", "signIn", "https", "restart"]),
-    says: Schema.String,
-    next: Schema.String,
-  },
-  {
-    ok: Schema.Literal(true),
-    kind: Schema.Literal("funnel"),
-    funnel: Schema.Literal(true),
-    says: Schema.String,
-    next: Schema.String,
-  },
-  {
-    ok: Schema.Literal(true),
-    kind: Schema.Literals(["off", "refused", "taken", "unknown"]),
-    on: Schema.Literal(false),
-    says: Schema.optionalKey(Schema.String),
-    next: Schema.String,
-  },
-  {
-    ok: Schema.Literal(true),
-    kind: Schema.Literal("on"),
-    on: Schema.Literal(true),
-    address: Schema.String,
-    next: Schema.String,
-  },
-] as const;
-const remoteAccessReplySchema: Schema.Codec<RemoteAccessReply> = Schema.Union([
-  ...reachFields.map((fields) => Schema.Struct(fields)),
-  codedFailureSchema,
-]);
 
 /** A paired device as an agent reads it: its name, the computer's day it
  * last opened Matter or paired (`2026-11-17`), and whether a page of it is
@@ -74,20 +39,6 @@ export interface ListedDevice {
 export type PairedList = readonly ListedDevice[] | { readonly unreadable: string };
 /** The reach, with the devices paired. */
 export type RemoteAccessRead = (RemoteAccessReach & { devices: PairedList }) | CodedEnvelope;
-const pairedList = Schema.Union([
-  Schema.Array(
-    Schema.Struct({
-      name: Schema.String,
-      lastUsed: Schema.String,
-      connected: Schema.optionalKey(Schema.Literal(true)),
-    }),
-  ),
-  Schema.Struct({ unreadable: Schema.String }),
-]);
-const remoteAccessReadSchema: Schema.Codec<RemoteAccessRead> = Schema.Union([
-  ...reachFields.map((fields) => Schema.Struct({ ...fields, devices: pairedList })),
-  codedFailureSchema,
-]);
 
 /** What became of the link an agent asked the person to pair with: the
  * device they let in, by its name, or why none got in. Nothing of the link. */
@@ -95,11 +46,6 @@ export type PairAskReply =
   | { ok: true; paired: string }
   | { ok: true; paired: false; why: string }
   | CodedEnvelope;
-const pairAskReplySchema: Schema.Codec<PairAskReply> = Schema.Union([
-  Schema.Struct({ ok: Schema.Literal(true), paired: Schema.String }),
-  Schema.Struct({ ok: Schema.Literal(true), paired: Schema.Literal(false), why: Schema.String }),
-  codedFailureSchema,
-]);
 
 /** Two reads of Tailscale at once, each bounded by its own 5 s. */
 const READ_MS = 15_000;
@@ -119,7 +65,7 @@ const setInput = Schema.Struct({
  * to pair a device with. None runs a command of a step, the agent does with
  * its own tools, and none gives the agent anything of a link. */
 export const remoteAccessTools = {
-  [MATTER_TOOLS.remoteAccess]: matterTool<PortFailure | MainSilent | Schema.SchemaError>()({
+  [MATTER_TOOLS.remoteAccess]: matterTool<PortFailure | MainSilent>()({
     description:
       "Whether the person's phone or another computer can open Matter through Tailscale (a step left, off, on, or Funnel exposing it), and the devices paired; it says what acts next. Never suggest Funnel, a tunnel or a public address.",
     input: noFields,
@@ -127,7 +73,7 @@ export const remoteAccessTools = {
     deadlineMs: READ_MS,
     run: (_input, _request, kit) =>
       Effect.map(
-        askMain(kit, READ_MS, remoteAccessReadSchema, (main) => main.remoteAccess),
+        askMain(kit, READ_MS, (main) => main.remoteAccess),
         answeredMain,
       ),
   }),
@@ -148,10 +94,8 @@ export const remoteAccessTools = {
     },
     deadlineMs: SET_MS,
     run: ({ on }, request, kit) =>
-      asTask(MATTER_TOOLS.remoteAccessSet, SET_MS, remoteAccessReplySchema)(
-        request,
-        kit,
-        (main, context) => main.remoteAccessSet(on, context),
+      asTask(MATTER_TOOLS.remoteAccessSet, SET_MS)(request, kit, (main, context) =>
+        main.remoteAccessSet(on, context),
       ),
   }),
   // It waits for the person, so it answers with a task once it does. No
@@ -168,10 +112,8 @@ export const remoteAccessTools = {
     },
     deadlineMs: PAIR_MS,
     run: (_input, request, kit) =>
-      asTask(MATTER_TOOLS.remoteAccessPair, PAIR_MS, pairAskReplySchema)(
-        request,
-        kit,
-        (main, context) => main.remoteAccessPair(context),
+      asTask(MATTER_TOOLS.remoteAccessPair, PAIR_MS)(request, kit, (main, context) =>
+        main.remoteAccessPair(context),
       ),
   }),
 };

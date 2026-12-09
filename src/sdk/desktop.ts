@@ -560,9 +560,6 @@ export interface DesktopBridge {
     /** `linkLeft` each time a link is made, used, replaced or ended. */
     onLink(listener: (left: number | null) => void): () => void;
     unpair(id: string): Promise<void>;
-    /** Unpairs the devices `ids` that are still paired, never the one this
-     * page is on: how many went. */
-    unpairOthers(ids: readonly string[]): Promise<number>;
     /** Gives a device the name the person chose. */
     rename(id: string, name: string): Promise<void>;
   };

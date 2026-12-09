@@ -268,8 +268,7 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
                   brain: agyBrain(options.userHome),
                   limits: (when) => agyLimits(when, { binary, version }),
                 });
-    return program.by === "person" &&
-      compareVersions(program.version, ENGINES[engine].program.triedWith) !== 0
+    return compareVersions(program.version, ENGINES[engine].program.triedWith) !== 0
       ? saidVersion(engine, program)(made)
       : made;
   });

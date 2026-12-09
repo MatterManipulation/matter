@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import { identityKey, identityOf } from "../src/contract/quark-identity.ts";
 import { Home } from "../src/home/home.ts";
 import type { InstalledQuark } from "../src/home/registry.ts";
 import type { StopFailed } from "../src/owned-process.ts";
@@ -12,7 +13,7 @@ import { AgentTools } from "../src/quark-host/agent-tools.ts";
 import { Bindings } from "../src/quark-host/bindings.ts";
 import { CallAgents } from "../src/quark-host/call-agents.ts";
 import { Gluons } from "../src/quark-host/gluon-hub.ts";
-import { identityKey, identityOf } from "../src/quark-host/identity.ts";
+import { HostJsonCheck } from "../src/quark-host/json-check.ts";
 import {
   CleanupUnverified,
   type Ended,
@@ -138,6 +139,7 @@ const hostOf = (
       knownFile: (id) => id,
       matterTail: Effect.succeed([]),
       agent: () => Effect.void,
+      matter: () => Effect.void,
       known: (_id, line) =>
         Effect.sync(() => {
           const kind = line.startsWith("starting")
@@ -178,6 +180,7 @@ const hostOf = (
         Layer.provideMerge(
           Layer.mergeAll(
             QuarkSlots.layer,
+            HostJsonCheck.layer,
             Layer.succeed(QuarkLaunch, launch),
             Layer.succeed(QuarkLogs, logs),
           ),

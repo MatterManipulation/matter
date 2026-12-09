@@ -2,7 +2,8 @@ import * as Schema from "effect/Schema";
 
 import { stripObject } from "./build/strip-object.ts";
 
-import { codedFailureSchema, problemSchema } from "./problems-schema.ts";
+import type { CodedEnvelope, Problem } from "./problems.ts";
+import { problemSchema } from "./problems-schema.ts";
 
 import { gitSourceInputSchema } from "./quark-installs.ts";
 
@@ -91,30 +92,25 @@ const listedQuarkSchema = stripObject(
   }),
 );
 
-export const marketplaceReplySchema = Schema.Union([
-  stripObject(
-    Schema.Struct({
-      ok: Schema.Literal(true),
-      marketplaces: Schema.mutable(Schema.Array(marketplaceSchema)),
-      /** Why the person's list of marketplaces can't be read; Matter's own still is. */
-      problem: Schema.optional(problemSchema),
-      quarks: Schema.optional(Schema.mutable(Schema.Array(listedQuarkSchema))),
-      page: Schema.optional(Schema.Finite),
-      pages: Schema.optional(Schema.Finite),
-    }),
-  ),
-  /** A quark's page: its README, and its screenshots as data URLs. */
-  stripObject(
-    Schema.Struct({
-      ok: Schema.Literal(true),
-      readme: Schema.optional(Schema.String),
-      screenshots: Schema.mutable(Schema.Array(Schema.String)),
-    }),
-  ),
-  stripObject(Schema.Struct({ ok: Schema.Literal(true), added: Schema.String })),
-  stripObject(Schema.Struct({ ok: Schema.Literal(true), removed: Schema.String })),
-  codedFailureSchema,
-]);
-export type MarketplaceReply = typeof marketplaceReplySchema.Type;
-
 export type ListedQuark = typeof listedQuarkSchema.Type;
+type ListedMarketplace = typeof marketplaceSchema.Type;
+
+export type MarketplaceReply =
+  | {
+      readonly ok: true;
+      readonly marketplaces: ListedMarketplace[];
+      /** Why the person's list of marketplaces can't be read; Matter's own still is. */
+      readonly problem?: Problem | undefined;
+      readonly quarks?: ListedQuark[] | undefined;
+      readonly page?: number | undefined;
+      readonly pages?: number | undefined;
+    }
+  /** A quark's page: its README, and its screenshots as data URLs. */
+  | {
+      readonly ok: true;
+      readonly readme?: string | undefined;
+      readonly screenshots: string[];
+    }
+  | { readonly ok: true; readonly added: string }
+  | { readonly ok: true; readonly removed: string }
+  | CodedEnvelope;

@@ -1,6 +1,6 @@
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
-import type { QuarkIdentity } from "../quark-host/identity.ts";
+import type { QuarkIdentity } from "../contract/quark-identity.ts";
 import type { ConfirmationResolution } from "../sdk/confirmations.js";
 
 /**

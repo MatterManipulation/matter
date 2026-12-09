@@ -16,7 +16,7 @@ import { animateWindow, windowFrame } from "./WindowFrame.tsx";
 
 /** One window being poured into: its motes, and when the pour began
  * (seconds, `performance.now()`). */
-export interface Pouring {
+interface Pouring {
   id: number;
   motes: readonly Mote[];
   start: number;
@@ -32,17 +32,18 @@ const seconds = () => performance.now() / 1000;
 export function usePours(mark: { x: number; y: number }) {
   const { x, y } = mark;
   const into = useRef<{ id: string; formed(): void }[]>([]);
+  const [askedCount, setAskedCount] = useState(0);
   const count = useRef(0);
   const [pours, setPours] = useState<readonly Pouring[]>([]);
   const still = useStill();
-  useEffect(() => {
+  const flushPours = useEffectEvent(() => {
     const asked = into.current.splice(0);
     if (asked.length === 0) return;
     if (still || document.visibilityState !== "visible") {
       for (const { formed } of asked) formed();
       return;
     }
-    const from = mark;
+    const from = { x, y };
     const fresh = asked.flatMap(({ id, formed }) => {
       const frame = windowFrame(id);
       // None where the page can't animate an element, as in a test's document.
@@ -68,10 +69,15 @@ export function usePours(mark: { x: number; y: number }) {
     });
     if (fresh.length > 0) setPours((current) => [...current, ...fresh]);
   });
+  useEffect(() => {
+    if (askedCount === 0) return;
+    flushPours();
+  }, [askedCount]);
   const pour = useCallback(
     (id: string) =>
       new Promise<void>((formed) => {
         into.current.push({ id, formed });
+        setAskedCount((n) => n + 1);
       }),
     [],
   );

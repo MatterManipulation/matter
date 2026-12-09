@@ -89,11 +89,9 @@ export function AgentSettings({
           ))}
         </SettingsCard>
       )}
-      <SettingsCard>
-        <Resume />
-      </SettingsCard>
-      <ContextCompaction />
       <Advanced page="agent">
+        <Resume />
+        <ContextCompaction />
         {view && <FallbackModel />}
         <Setting id="connect" stacked>
           <ConnectAgents commands={connectCommands} />
@@ -308,7 +306,7 @@ function ContextCompaction() {
   const agents = values.agents ?? {};
   const idleMode = preference(agents, "idleCompaction");
   return (
-    <SettingsCard title="Context">
+    <>
       <Setting id="idleCompaction">
         {(name) => (
           <MenuField
@@ -348,7 +346,7 @@ function ContextCompaction() {
           </div>
         )}
       </Setting>
-    </SettingsCard>
+    </>
   );
 }
 

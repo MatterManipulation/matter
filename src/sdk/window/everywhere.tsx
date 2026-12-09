@@ -65,7 +65,7 @@ export interface Everywhere<A> {
 
 /** A scope's `on` that names no run the window reaches now: one kept from
  * before, or a computer that went. */
-export class NotReached extends matterFailure<NotReached>()("NOT_REACHED", {
+class NotReached extends matterFailure<NotReached>()("NOT_REACHED", {
   message: "That computer's run of this quark isn't reached now.",
 }) {}
 

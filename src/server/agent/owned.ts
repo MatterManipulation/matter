@@ -1,5 +1,6 @@
 // What the agent process reported it runs: recorded in the ledger as it
 // says so, ended by main when the agent itself ends first or its quark stops.
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
@@ -8,9 +9,12 @@ import type { ProcessIdentity } from "../../agent/process-tree.ts";
 import type { QuarkAgentKey } from "../../agent/protocol.ts";
 import type { ProcessRecords } from "../../home/processes.ts";
 import { isStopFailed } from "../../owned-process.ts";
+import type { CodedFailure } from "../../sdk/coded-error.ts";
 import { failureAccount } from "../../sdk/errors.ts";
-import type { Thrown } from "../../unmoved.ts";
 import { AgentProcessesRunning } from "./failures.ts";
+
+/** Ending recorded processes threw an unexpected error (not `PROCESS_STOP_FAILED`). */
+export class EndFailed extends Data.TaggedError("EndFailed")<{ readonly cause: unknown }> {}
 
 /** A process the agent process runs, as it reported it: alone or leading a
  * group, and for which quark's agent, if for one. */
@@ -24,7 +28,7 @@ export const makeOwned = Effect.fn("Agent.owned")(function* (
   scope: Scope.Scope,
   /** Ends what was recorded and waits until it can't write
    * (`endRecorded`, `src/agent/process-tree.ts`). */
-  endProcesses: (left: readonly Owned[]) => Effect.Effect<void, Thrown>,
+  endProcesses: (left: readonly Owned[]) => Effect.Effect<void, CodedFailure | EndFailed>,
 ) {
   /** What the running agent reported it runs, until it reports each ended. */
   const running = yield* Ref.make<readonly Owned[]>([]);
@@ -65,13 +69,15 @@ export const makeOwned = Effect.fn("Agent.owned")(function* (
         endProcesses(left).pipe(
           Effect.matchEffect({
             onSuccess: () => drop(left),
-            onFailure: ({ error }) =>
-              Effect.andThen(
-                log(`What an agent ran didn't end cleanly: ${failureAccount(error)}`),
-                isStopFailed(error)
+            onFailure: (error) => {
+              const cause = error instanceof EndFailed ? error.cause : error;
+              return Effect.andThen(
+                log(`What an agent ran didn't end cleanly: ${failureAccount(cause)}`),
+                isStopFailed(cause)
                   ? Ref.update(unverified, (now) => [...now, ...left])
                   : drop(left),
-              ),
+              );
+            },
           }),
           Effect.ensuring(endings.release(1)),
         ),

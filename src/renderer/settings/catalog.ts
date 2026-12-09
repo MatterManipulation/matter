@@ -335,13 +335,6 @@ const CATALOG = [
     value: appearanceOf("density"),
   },
   {
-    id: "welcome",
-    page: "appearance",
-    name: "Welcome",
-    help: "Play Matter’s first open again.",
-    words: ["intro", "onboarding", "first open", "tour", "replay"],
-  },
-  {
     id: "glassDetails",
     page: "appearance",
     name: "Glass controls",
@@ -374,6 +367,7 @@ const CATALOG = [
   {
     id: "idleCompaction",
     page: "agent",
+    advanced: true,
     name: "Long conversations",
     help: "Automatically compact long idle Claude conversations, or offer Compact and send when you return.",
     words: [
@@ -392,6 +386,7 @@ const CATALOG = [
   {
     id: "autoCompactTargets",
     page: "agent",
+    advanced: true,
     name: "Auto-compact target",
     help: "Optional size where each engine compacts a conversation on its own.",
     words: [
@@ -413,6 +408,7 @@ const CATALOG = [
   {
     id: "resume",
     page: "agent",
+    advanced: true,
     name: "Continue interrupted work",
     help: "Pick up active chats after Matter or a quark quits, updates, restarts, or crashes. Repeat crashes and work over a day old still wait.",
     words: ["resume", "restart", "crash", "update", "reboot", "interrupted", "carry on", "quark"],

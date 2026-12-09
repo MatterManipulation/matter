@@ -30,7 +30,6 @@ import {
   esbuildShipped,
   metafileInputs,
   shippedInputs,
-  viteRecord,
 } from "../src/sdk/build/licence-notices.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { isShared, vendorEntries, vendorName, vendorSource } from "../src/sdk/react-modules.ts";
@@ -39,6 +38,7 @@ import { buildKitCli, buildTesting, buildUi, packKit } from "./kit-build.mjs";
 import { KIT } from "./kit-paths.mjs";
 import { packageRuntime } from "./package-runtime.ts";
 import { throwawayKeys } from "./release-files.ts";
+import { viteRecord } from "./vite-licence-notices.ts";
 
 export const root = resolve(import.meta.dirname, "..");
 /** What packages share with this Matter at run time, resolved once for the

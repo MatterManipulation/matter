@@ -20,7 +20,6 @@ export {
   type Everywhere,
   type EverywhereRead,
   type EverywhereReady,
-  NotReached,
   On,
   OnEach,
   type Unreached,

@@ -1,12 +1,12 @@
-import { type CallToolResult, CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FiberHandle from "effect/FiberHandle";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
+import type { QuarkIdentity } from "../contract/quark-identity.ts";
 import { type Listeners, listeners } from "../listeners.ts";
-import type { QuarkIdentity } from "../quark-host/identity.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { InvalidInput } from "../sdk/failures.ts";
 import { codedFailureIn } from "../sdk/mcp-results.ts";
@@ -26,8 +26,7 @@ import type {
  * failure's guidance stays out: the answer's is the agent's where the quark
  * gave one (`codedResult`), which no screen shows.
  */
-export function paletteOutcome(answer: unknown): Awaited<ReturnType<PaletteBridge["run"]>> {
-  const result: CallToolResult = CallToolResultSchema.parse(answer);
+export function paletteOutcome(result: CallToolResult): Awaited<ReturnType<PaletteBridge["run"]>> {
   const coded = codedFailureIn(result);
   if (coded) return { ok: false, problem: { code: coded.code, message: coded.message } };
   if (!result.isError) return { ok: true };

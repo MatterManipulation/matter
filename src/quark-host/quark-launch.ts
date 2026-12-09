@@ -8,6 +8,7 @@ import type { ProcessRecords } from "../home/processes.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import type { ProcessLedger } from "../owned-process.ts";
 import { QUARK_LIMITS } from "../sdk/limits.ts";
+import { HostDeadlineWheel } from "./deadline-wheel.ts";
 import { type HostPorts, SecretRequests } from "./ports.ts";
 import {
   type ConfirmationRefusal,
@@ -42,11 +43,16 @@ export class QuarkLaunch extends Context.Service<
    * ledger, keeping what it compiled for the next (`compile-cache.ts`). */
   static layer(
     options: QuarkHostOptions,
-  ): Layer.Layer<QuarkLaunch, never, Home | ProcessLedger | Exclude<HostPorts, SecretRequests>> {
+  ): Layer.Layer<
+    QuarkLaunch,
+    never,
+    Home | ProcessLedger | HostDeadlineWheel | Exclude<HostPorts, SecretRequests>
+  > {
     return Layer.effect(
       QuarkLaunch,
       Effect.gen(function* () {
         const { path: home } = yield* Home;
+        const wheel = yield* HostDeadlineWheel;
         // Without the store, each run's own (`spawn`) being the one it asks,
         // and without this layer's scope: a run's process lives in the scope
         // its slot opens it in.
@@ -61,9 +67,14 @@ export class QuarkLaunch extends Context.Service<
         };
         return QuarkLaunch.of({
           open: (quark, events, refusal) =>
-            openQuarkProcess(quark, { ...launch, env }, events, refusal, options.processes).pipe(
-              Effect.provide(context),
-            ),
+            openQuarkProcess(
+              quark,
+              { ...launch, env },
+              events,
+              refusal,
+              options.processes,
+              wheel,
+            ).pipe(Effect.provide(context)),
           activationMs: options.activationMs ?? QUARK_LIMITS.activationMs,
         });
       }),

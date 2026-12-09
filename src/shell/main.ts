@@ -1,5 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -16,7 +14,6 @@ import {
 } from "electron";
 import type { WindowLook } from "../contract/desk.ts";
 import type { DoorReach } from "../contract/server.ts";
-import { HOME_FORMAT, MIN_HOME_FORMAT } from "../home/home-format.ts";
 import { matterHome } from "../home/home-path.ts";
 import { writeMatterLineSync } from "../home/matter-log-line.ts";
 import { holdNamedMutex } from "../job-objects.ts";
@@ -24,12 +21,11 @@ import { macLightsPosition, systemButtonsHeight } from "../renderer/title-row.ts
 import { failureAccount, problemOf } from "../sdk/errors.ts";
 import { logoColors } from "../sdk/logo.ts";
 import { loaderOf } from "../updates/loader.ts";
-import { appUserModelId, desktopNameFor, MATTER_APP_ID, MATTER_PRODUCT_NAME } from "./app-id.ts";
+import { appUserModelId, MATTER_APP_ID, MATTER_PRODUCT_NAME } from "./app-id.ts";
 import { dockIcon } from "./dock-icon.ts";
 import { startingWindow } from "./electron-desks.ts";
 import { type QuitOwner, quitOwner } from "./end-matter.ts";
-import { failureBox, refusalDialog, refusedThenQuit } from "./failure-box.ts";
-import { openingHome } from "./home-opening.ts";
+import { failureBox, refusalDialog } from "./failure-box.ts";
 import { MainWindow } from "./main-window.ts";
 import { matterZoom, zoomFactorOf } from "./matter-zoom.ts";
 import { PAGE_SCHEME } from "./page-rules.ts";
@@ -51,10 +47,6 @@ disableSpellcheck(app, () => session.defaultSession);
 // Windows shows Matter's notifications only under the ID its Start menu shortcut carries;
 // unpackaged runs use the development ID so they stay separate from an installed Matter.
 if (process.platform === "win32") app.setAppUserModelId(appUserModelId(app.isPackaged));
-// Unpackaged Linux runs override package.json's desktopName so window grouping and badges
-// stay separate from an installed Matter.
-if (process.platform === "linux" && !app.isPackaged)
-  app.setDesktopName(desktopNameFor(app.isPackaged));
 const home = matterHome(app.isPackaged);
 // What started this Matter, and which code: the app's own or a downloaded version's.
 const loader = loaderOf();
@@ -62,27 +54,8 @@ const loader = loaderOf();
 // reloads through stdin. Nothing a quark or the renderer controls can set it.
 const development = process.argv.includes("--matter-dev");
 const mac = process.platform === "darwin";
-// Decided before Electron writes to the home, by the loader's rule for the
-// code running, whatever loader picked it: a refused home is left exactly as
-// it was, Electron's own files going to a folder of their own.
-const opening = openingHome({
-  home,
-  bundled: {
-    root: loader.root,
-    version: loader.version,
-    homeFormat: HOME_FORMAT,
-    minHomeFormat: MIN_HOME_FORMAT,
-  },
-  here: { platform: `${process.platform}-${process.arch}`, electron: loader.electron },
-  keys: undefined,
-  log: () => {},
-});
-const refused = opening.kind === "refused" ? opening.problem : undefined;
-const userData =
-  opening.kind === "ready" ? opening.userData : mkdtempSync(join(tmpdir(), "matter-refused-"));
-// The loader set Electron's folder, in the home, and took the lock before it
-// picked this code. A refused home uses the temporary folder above.
-app.setPath("userData", userData);
+// `boot.ts` already validated the home, set `userData`, and acquired the single-instance lock.
+const userData = app.getPath("userData");
 protocol.registerSchemesAsPrivileged([
   // A page an agent shows: a secure context of its own, served by the pages' session alone.
   { scheme: PAGE_SCHEME, privileges: { standard: true, secure: true } },
@@ -100,10 +73,9 @@ protocol.registerSchemesAsPrivileged([
 ]);
 /** What went wrong in the shell that no window shows, on stderr and in
  * `<home>/logs/_matter.log`, written at once as boot writes it; the server
- * keeps its own lines there. Not in a refused home, which nothing is written to. */
+ * keeps its own lines there. */
 const logShell = (why: string, detail?: string) => {
   console.error(`[matter] ${why}`);
-  if (refused) return;
   try {
     writeMatterLineSync(home, why, detail);
   } catch {
@@ -217,21 +189,7 @@ const shellOf = (
     },
   });
 
-if (refused) {
-  app.on("quit", () => {
-    try {
-      rmSync(userData, { recursive: true, force: true });
-    } catch {
-      // Still held as Matter ends, as on Windows: the system's temporary folder keeps it.
-    }
-  });
-  void app.whenReady().then(() => {
-    console.error(`[matter] Matter couldn't start: ${failureAccount(refused)}`);
-    return refusedThenQuit("Matter couldn't start", refused, logShell);
-  });
-} else if (!app.requestSingleInstanceLock()) app.quit();
-// The loader took the lock before it picked: this asks again, and holds it.
-else run();
+run();
 
 /** Matter, once this is the one shell on its home. */
 function run() {

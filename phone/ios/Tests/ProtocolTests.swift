@@ -478,7 +478,6 @@ final class ProtocolTests: XCTestCase {
             (.writeFailed, "HOME_FILE_WRITE_FAILED"), (.pageUnreadable, "PHONE_PAGE_UNREADABLE"),
             (.webViewUnsupported, "PHONE_WEBVIEW_UNSUPPORTED"), (.cameraDenied, "PHONE_CAMERA_PERMISSION_DENIED"),
             (.cameraUnavailable, "PHONE_CAMERA_UNAVAILABLE"), (.linkCannotOpen, "PHONE_LINK_CANNOT_OPEN"),
-            (.debugReachUnreadable, "PHONE_DEBUG_REACH_UNREADABLE"),
         ] {
             XCTAssertEqual(PhoneFailure(code).wire, ["code": literal])
         }

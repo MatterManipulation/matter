@@ -30,7 +30,7 @@ const numberOf = (of: RunPort | Connection): number => {
 };
 
 /** One computer's run of a window's quark that the window may read. */
-export interface PeerRun {
+interface PeerRun {
   readonly quark: PlacedQuark;
   readonly connection: Connection;
   readonly port: RunPort;
@@ -77,7 +77,7 @@ export function peerRuns(
 }
 
 /** What the window's peers do on the page: Matter's, given once per window. */
-export interface PeerActs {
+interface PeerActs {
   navigate(computer: string, at: WindowLocation): void;
   open(computer: string, at: WindowLocation, options?: { readonly mini?: boolean }): void;
   scope(connection: Connection, children: ReactNode): ReactNode;

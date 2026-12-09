@@ -27,7 +27,8 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { type Implementation, QUARK, type QuarkDefinition } from "../sdk/backend/quark.ts";
+import { quarkDataDir } from "../home/home-path.ts";
+import type { Implementation, QuarkDefinition } from "../sdk/backend/quark.ts";
 import { Call, Settings, type State, type Web } from "../sdk/backend/services.ts";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import type { LiveFrame } from "../sdk/live-frame.ts";
@@ -42,10 +43,9 @@ import {
 } from "../sdk/service.ts";
 import { callAnswered, whileCalled } from "./call-life.ts";
 import { type Channel, openChannel, processPort } from "./channel.ts";
-import { quarkDataDir } from "./data-folder.ts";
 import { followKey, type Opened, runFollows } from "./follows.ts";
 import { MethodInputInvalid, StateInputInvalid, WatchNameTaken } from "./input-failures.ts";
-import { loadQuark } from "./quark-loader.ts";
+import { BackendNotDefined, loadQuark } from "./quark-loader.ts";
 import { makeWorld, type Native, type World } from "./quark-natives.ts";
 import { inLogAlready, runLayer } from "./quark-run.ts";
 import { quarkSettings } from "./quark-settings.ts";
@@ -70,10 +70,6 @@ class NoBackend extends matterFailure<NoBackend>()("QUARK_START_FAILED", {
   unsent: ["title"],
   message: ({ title }) => `${title} is missing the code it needs to start.`,
   agentGuidance: ({ title }) => `${title} has no backend`,
-}) {}
-class BackendNotDefined extends matterFailure<BackendNotDefined>()("QUARK_START_FAILED", {
-  message: "The quark isn't set up to start.",
-  agentGuidance: `The backend must default-export defineQuark(…)`,
 }) {}
 class UsesUndeclared extends matterFailure<UsesUndeclared>()("QUARK_DECLARATION_CHANGED", {
   fields: { unlisted: Schema.Array(Schema.String) },
@@ -299,13 +295,17 @@ const startRun = Effect.fnUntraced(function* (
   ).pipe(
     Scope.provide(scope),
     Effect.mapError(
-      ({ cause }): Failure => ({
-        message: clip(cause instanceof Error ? cause.message : String(cause)),
-      }),
+      (error): Failure =>
+        error instanceof BackendNotDefined
+          ? crossed(error)
+          : {
+              message: clip(
+                error.cause instanceof Error ? error.cause.message : String(error.cause),
+              ),
+            },
     ),
   );
   const definition = loaded.definition as QuarkDefinition;
-  if (!(QUARK in definition)) return yield* Effect.fail(crossed(new BackendNotDefined()));
   // What it uses is what its manifest says it uses: main routes by the
   // manifest, so a definition that drifted from it is built again first.
   const uses = new Set(

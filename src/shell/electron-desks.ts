@@ -19,7 +19,7 @@ import {
 } from "../contract/desk.ts";
 import { PLAIN_GROUND, PLAIN_STYLE } from "../contract/plain-page.ts";
 import { failureAccount, problemText } from "../sdk/errors.ts";
-import { loaderCheck } from "../updates/installer.ts";
+import { trusting } from "../updates/installer.ts";
 import type { Manifest } from "../updates/manifest.ts";
 import { capturePng } from "./capture.ts";
 import { DeskLink } from "./desk-link.ts";
@@ -274,7 +274,7 @@ const updateDesk = (
       handOff(handoff);
       app.quit();
     }),
-  verify: loaderCheck(verify),
+  verify: (text) => trusting(() => verify(text)),
 });
 
 /** What the desk answers the server with, every call of its table:

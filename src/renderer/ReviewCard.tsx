@@ -9,7 +9,7 @@ import { reviewRequest } from "./review-request.ts";
 /** A window's review, from the moment it arrives until it is discarded or
  * taken to install: on its card, closing (its discard asked and awaited), or
  * left open by a discard that failed, which the card says until it closes. */
-export type HeldReview =
+type HeldReview =
   | { state: "shown"; review: QuarkReview }
   | { state: "closing"; review: QuarkReview }
   | { state: "failed"; review: QuarkReview; problem: Problem };

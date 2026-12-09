@@ -5,6 +5,7 @@
 // `WindowDock`, `useCommand`).
 import type { MenuEntry, MenuGroups, WindowLead } from "@matter/ui";
 import {
+  type Dismissed,
   DockSide,
   dismissTop,
   type LeadRow,
@@ -23,8 +24,7 @@ import {
 } from "react";
 import type { CommandRef } from "../sdk/quark-commands.ts";
 
-/** What the page's Back met on top: a layer it closed, one that won't close now, or none. */
-export type Dismissed = "closed" | "held" | "none";
+export type { Dismissed };
 
 /** A view's actions as its window frame holds them. */
 export interface TestFrameActions {

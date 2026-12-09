@@ -1,8 +1,7 @@
 import { isAbsolute } from "node:path";
 import * as Schema from "effect/Schema";
-import { stripObject } from "./build/strip-object.ts";
 import { repositoryFolderSchema } from "./marketplace-schema.ts";
-import { codedFailureSchema } from "./problems-schema.ts";
+import type { CodedEnvelope } from "./problems.ts";
 
 /** A build and its npm install can take minutes; the tool call waits for both,
  * and for a Git source's fetch. The time the person takes to answer a review
@@ -145,42 +144,31 @@ export const quarkInstallFolderInputSchema = Schema.Struct({
 export type QuarkInstallRequest =
   | (Omit<typeof quarkInstallFolderInputSchema.Type, "replace"> & { replace: boolean })
   | { git: GitSourceInput; replace: boolean };
-export const quarkInstallReplySchema = Schema.Union([
-  stripObject(
-    Schema.Struct({
-      ok: Schema.Literal(true),
+export type QuarkInstallReply =
+  | {
+      readonly ok: true;
       /** The installed quark, once it runs or once it needs every quark to start again. */
-      quark: stripObject(
-        Schema.Struct({
-          id: Schema.String,
-          title: Schema.String,
-          version: Schema.String,
-          source: Schema.Unknown,
-          views: Schema.Record(
-            Schema.String,
-            stripObject(
-              Schema.Struct({
-                title: Schema.String,
-                params: Schema.Record(Schema.String, Schema.Unknown),
-              }),
-            ),
-          ),
-          /** Its agent tools' names. */
-          tools: Schema.mutable(Schema.Array(Schema.String)),
-          running: Schema.Boolean,
-          /** Why it doesn't run (turned off, or waiting for the quarks to
-           * restart), why nothing started again, and, after a replacement,
-           * which of its allowed actions stay on. */
-          guidance: Schema.optional(Schema.String),
-          /** The quarks built against what it offered before, which no longer fit it. */
-          rebuild: Schema.optional(Schema.mutable(Schema.Array(Schema.String))),
-        }),
-      ),
-    }),
-  ),
-  codedFailureSchema,
-]);
-export type QuarkInstallReply = typeof quarkInstallReplySchema.Type;
+      readonly quark: {
+        readonly id: string;
+        readonly title: string;
+        readonly version: string;
+        readonly source: unknown;
+        readonly views: Record<
+          string,
+          { readonly title: string; readonly params: Record<string, unknown> }
+        >;
+        /** Its agent tools' names. */
+        readonly tools: string[];
+        readonly running: boolean;
+        /** Why it doesn't run (turned off, or waiting for the quarks to
+         * restart), why nothing started again, and, after a replacement,
+         * which of its allowed actions stay on. */
+        readonly guidance?: string | undefined;
+        /** The quarks built against what it offered before, which no longer fit it. */
+        readonly rebuild?: string[] | undefined;
+      };
+    }
+  | CodedEnvelope;
 
 /** What an agent asks to remove: an installed quark, by its ID. */
 export const quarkRemoveInputSchema = Schema.Struct({
@@ -193,11 +181,7 @@ export type QuarkRemoveRequest = typeof quarkRemoveInputSchema.Type;
  * take; the change after it has this long. */
 export const QUARK_REMOVE_MS = 30_000;
 /** `guidance` says why a removed quark still runs: it waits for the quarks to restart. */
-export const quarkRemoveReplySchema = Schema.Union([
-  stripObject(Schema.Struct({ ok: Schema.Literal(true), removed: Schema.String })),
-  codedFailureSchema,
-]);
-export type QuarkRemoveReply = typeof quarkRemoveReplySchema.Type;
+export type QuarkRemoveReply = { readonly ok: true; readonly removed: string } | CodedEnvelope;
 
 /** What an agent asks to turn on or off: an installed quark, by its ID. */
 export const quarkSwitchInputSchema = Schema.Struct({
@@ -209,11 +193,7 @@ export const quarkSwitchInputSchema = Schema.Struct({
 /** The ask as it reaches main: `agentOf`, the installation whose agent
  * asks, read from the caller, never from its input. */
 export type QuarkSwitchRequest = typeof quarkSwitchInputSchema.Type & { agentOf?: string };
-export const quarkSwitchReplySchema = Schema.Union([
-  stripObject(Schema.Struct({ ok: Schema.Literal(true), on: Schema.Boolean })),
-  codedFailureSchema,
-]);
-export type QuarkSwitchReply = typeof quarkSwitchReplySchema.Type;
+export type QuarkSwitchReply = { readonly ok: true; readonly on: boolean } | CodedEnvelope;
 
 /** What an agent asks to start again: a quark that failed, by its ID. */
 export const quarkRestartInputSchema = Schema.Struct({
@@ -223,14 +203,6 @@ export const quarkRestartInputSchema = Schema.Struct({
 });
 export type QuarkRestartRequest = typeof quarkRestartInputSchema.Type;
 /** How the quark stands once its start ended: `problem`, why it doesn't run. */
-export const quarkRestartReplySchema = Schema.Union([
-  stripObject(
-    Schema.Struct({
-      ok: Schema.Literal(true),
-      status: Schema.String,
-      problem: Schema.optionalKey(Schema.String),
-    }),
-  ),
-  codedFailureSchema,
-]);
-export type QuarkRestartReply = typeof quarkRestartReplySchema.Type;
+export type QuarkRestartReply =
+  | { readonly ok: true; readonly status: string; readonly problem?: string }
+  | CodedEnvelope;

@@ -4,6 +4,7 @@ import type { InstalledQuark } from "../home/registry.ts";
 import { sourceText } from "../home/registry.ts";
 import type { Installer } from "../installer/installer.ts";
 import type { Marketplaces } from "../installer/marketplaces.ts";
+import type { MarketplaceReplyFor } from "../quark-host/ports.ts";
 import { matchesAll, searchWords } from "../renderer/search.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { MATTER_REQUESTER } from "../sdk/confirmations.ts";
@@ -26,7 +27,6 @@ import {
   type MarketplacesInput,
 } from "../sdk/marketplace-requests.ts";
 import type { GitSourceInput } from "../sdk/quark-installs.ts";
-import { isThrown, type Thrown } from "../unmoved.ts";
 import { type AskContext, personDecides } from "./agent-asks.ts";
 import { envelopeOf } from "./agent-envelope.ts";
 
@@ -62,7 +62,7 @@ export function agentMarketplaces(deps: {
   marketplaces: Marketplaces["Service"];
   installer: Pick<Installer["Service"], "check">;
   /** Every installed quark, on or off. */
-  installed: Effect.Effect<readonly InstalledQuark[], Thrown>;
+  installed: Effect.Effect<readonly InstalledQuark[]>;
 }) {
   const listed = (
     view: MarketplaceView,
@@ -133,8 +133,8 @@ export function agentMarketplaces(deps: {
   const list = Effect.fn("AgentMarketplaces.list")(function* (
     request: MarketplacesInput,
   ): Effect.fn.Return<
-    MarketplaceReply,
-    Effect.Error<ReturnType<typeof deps.marketplaces.read>> | Thrown
+    MarketplaceReplyFor<"list">,
+    Effect.Error<ReturnType<typeof deps.marketplaces.read>>
   > {
     const { marketplace, search, page = 1, refresh } = request;
     const only = marketplace === undefined ? {} : { url: marketplace };
@@ -294,25 +294,38 @@ export function agentMarketplaces(deps: {
     return { ok: true as const, removed: url };
   });
 
-  /** A coded failure as the agent reads it; anything else, what code not
-   * yet an Effect threw included, is a bug. */
-  const asReply = <E, R>(asked: Effect.Effect<MarketplaceReply, E, R>) =>
+  /** A coded failure as the agent reads it; anything else is a bug. */
+  const asReply = <Reply extends MarketplaceReply, E, R>(asked: Effect.Effect<Reply, E, R>) =>
     asked.pipe(
       Effect.catch((failure) => {
-        const reply = envelopeOf(problemOf(isThrown(failure) ? failure.error : failure));
-        return reply ? Effect.succeed<MarketplaceReply>(reply) : Effect.die(failure);
+        const reply = envelopeOf(problemOf(failure));
+        return reply ? Effect.succeed(reply as Reply) : Effect.die(failure);
       }),
     );
-  return (request: MarketplaceRequest, context: AskContext) => {
-    switch (request.action) {
-      case "list":
-        return asReply(list(request));
-      case "page":
-        return asReply(page(request.source, request.refresh === true));
-      case "add":
-        return asReply(add(request, context));
-      case "remove":
-        return asReply(remove(request, context));
-    }
+  return <R extends MarketplaceRequest>(
+    request: R,
+    context: AskContext,
+  ): Effect.Effect<
+    MarketplaceReplyFor<R["action"]>,
+    never,
+    Effect.Services<ReturnType<typeof add>>
+  > => {
+    const run: Effect.Effect<
+      MarketplaceReply,
+      never,
+      Effect.Services<ReturnType<typeof add>>
+    > = (() => {
+      switch (request.action) {
+        case "list":
+          return asReply(list(request));
+        case "page":
+          return asReply(page(request.source, request.refresh === true));
+        case "add":
+          return asReply(add(request, context));
+        case "remove":
+          return asReply(remove(request, context));
+      }
+    })();
+    return Effect.map(run, (reply) => reply as MarketplaceReplyFor<R["action"]>);
   };
 }

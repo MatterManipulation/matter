@@ -48,7 +48,7 @@ interface NewCall {
 }
 
 /** A driver's report once its pictures are kept: the copies' records. */
-export type KeptReport = Omit<ToolReport, "images"> & { images?: ToolImage[] };
+type KeptReport = Omit<ToolReport, "images"> & { images?: ToolImage[] };
 
 /**
  * A driver's report applied to what the transcript has. Each field the report

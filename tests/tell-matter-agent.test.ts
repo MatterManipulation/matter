@@ -118,7 +118,8 @@ async function booted() {
           own.tell({ id: "slides", title: "Slides" }, { kind: "matter" }, text),
         ).pipe(Effect.provide(ports)),
       ),
-    handle: (message: ToAgent) => Effect.runPromise(agent.handle(message)),
+    handle: (message: Exclude<ToAgent, { type: "quit" }>) =>
+      Effect.runPromise(agent.handle(message)),
   };
 }
 

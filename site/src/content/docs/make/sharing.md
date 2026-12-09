@@ -47,7 +47,7 @@ To have people get only a version you checked, pin an entry to its commit instea
   "url": "https://github.com/you/quark-site-visits.git",
   "commit": "0123456789abcdef0123456789abcdef01234567",
   "tree": "89abcdef0123456789abcdef0123456789abcdef",
-  "kit": "2026.12.09.12"
+  "kit": "2026.12.09.22"
 }
 ```
 

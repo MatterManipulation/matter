@@ -1052,11 +1052,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* A failure is marked by its sign and its count, in the danger ink; its
-   words stay as any step's. */
-:where(.matter-conversation, .matter-conversation *).conversation-tool-failed {
-  color: var(--matter-danger);
-}
 /* How the person answered the step's approval: a word at its row's end, and
    the reason they gave a decline under its words. */
 :where(.matter-conversation, .matter-conversation *).conversation-tool-answer {

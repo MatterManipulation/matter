@@ -10,7 +10,7 @@ import type { WatchReply } from "../sdk/desktop.ts";
 import { failureOf, problemText } from "../sdk/errors.ts";
 import { startedAgainSince } from "./failures.ts";
 import { StateInputInvalid, WatchNameTaken } from "./input-failures.ts";
-import { JsonCheck } from "./json-check.ts";
+import type { JsonCheck } from "./json-check.ts";
 import { QuarkSlots } from "./quark-slot.ts";
 import { QuarkStates } from "./quark-states.ts";
 import type { Router } from "./router.ts";
@@ -63,14 +63,13 @@ const without = (all: Watches, key: string): Watches => {
  * reaches that connection alone. Its end ends them; a provider that stops
  * lets go of them unsaid.
  */
-/** Checks a state's input against what it declares, as a call's is. */
-const inputs = new JsonCheck();
 
 /** Why a watch's `input` can't open: a state with an input takes one that
  * fits what it declares, as a call's is checked; any other state takes none.
  * How many a run holds is its process's to count (`runFollows`), which owns
  * each until its release has ended. */
 function followProblem(
+  inputs: JsonCheck,
   manifest: QuarkManifest,
   service: string,
   member: string,
@@ -91,7 +90,10 @@ function followProblem(
   return problem ? new StateInputInvalid({ member, problem }) : undefined;
 }
 
-export const makeWindowWatches = (unavailable: (quarkId: string) => Effect.Effect<never, Error>) =>
+export const makeWindowWatches = (
+  unavailable: (quarkId: string) => Effect.Effect<never, Error>,
+  inputs: JsonCheck,
+) =>
   Effect.gen(function* () {
     const states = yield* QuarkStates;
     const slots = yield* QuarkSlots;
@@ -126,7 +128,7 @@ export const makeWindowWatches = (unavailable: (quarkId: string) => Effect.Effec
             return refused(new UnknownService({ title: manifest.title, service }));
           const key = `${quarkId}/${watch}`;
           if ((yield* watches.own).has(key)) return refused(new WatchNameTaken());
-          const problem = followProblem(manifest, service, member, input);
+          const problem = followProblem(inputs, manifest, service, member, input);
           if (problem) return refused(problem);
           const token = {};
           const current = () => watches.peek(connection)?.get(key)?.token === token;

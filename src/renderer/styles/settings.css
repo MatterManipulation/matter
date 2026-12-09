@@ -794,19 +794,6 @@ button.quarks-open:hover .quarks-title {
   color: var(--matter-text-secondary);
   font-size: 12px;
 }
-.settings-version {
-  color: var(--matter-text-secondary);
-  font: 13px var(--matter-font);
-}
-/* An update's line in the version's card: a row among its rows. */
-.settings-update-row {
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 12px 14px;
-  border-top: 1px solid var(--matter-border-subtle);
-  color: var(--matter-text-secondary);
-  font-size: 12px;
-}
 /* Where the update stands, its progress or its own button beside it; Check
    for updates keeps the row's end. */
 .settings-update-line {
@@ -952,20 +939,6 @@ button.quarks-open:hover .quarks-title {
 .settings-fallback > .matter-field {
   flex: 1 1 200px;
   min-width: 0;
-}
-/* What a card's rows share, said once above them. */
-.settings-card-line {
-  margin: 0;
-  padding: 10px 14px 0;
-  color: var(--matter-text-secondary);
-  font: 12px / 1.45 var(--matter-font);
-}
-/* Adding an agent is the last row of its list. */
-/* Add an agent sits under the list it adds to, its words in line with the rows'. */
-.settings-add-agent {
-  align-self: flex-start;
-  justify-self: start;
-  margin: -6px 0 0 6px;
 }
 
 /* Its two lines are kept while empty, so the list stays put as it comes and

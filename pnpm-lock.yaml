@@ -208,84 +208,21 @@ importers:
 
   .:
     dependencies:
-      '@effect/atom-react':
-        specifier: 4.1.2
-        version: 4.1.2(effect@4.1.2)(react@19.3.1)(scheduler@0.28.0)
-      '@effect/platform-node':
-        specifier: 4.1.2
-        version: 4.1.2(effect@4.1.2)(redis@6.3.1)
-      '@effect/vitest':
-        specifier: 4.1.2
-        version: 4.1.2(effect@4.1.2)(vitest@5.1.0(@types/node@24.19.2)(jsdom@31.0.0(@noble/hashes@1.8.0))(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@matter/sdk':
-        specifier: workspace:*
-        version: link:src/sdk
-      '@matter/testing':
-        specifier: workspace:*
-        version: link:src/testing
-      '@matter/ui':
-        specifier: workspace:*
-        version: link:src/ui
-      '@modelcontextprotocol/sdk':
-        specifier: 1.32.2
-        version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
-      '@types/node':
-        specifier: 24.19.2
-        version: 24.19.2
-      '@types/react':
-        specifier: 19.3.0
-        version: 19.3.0
-      '@types/react-dom':
-        specifier: 19.3.0
-        version: 19.3.0(@types/react@19.3.0)
-      ajv:
-        specifier: 8.20.0
-        version: 8.20.0
-      cbor2:
-        specifier: 2.4.1
-        version: 2.4.1
       effect:
         specifier: 4.1.2
         version: 4.1.2
-      esbuild:
-        specifier: 0.28.2
-        version: 0.28.2
-      jsdom:
-        specifier: 31.0.0
-        version: 31.0.0(@noble/hashes@1.8.0)
       koffi:
         specifier: 3.3.7
         version: 3.3.7
-      lean-qr:
-        specifier: 2.7.4
-        version: 2.7.4
       node-pty:
         specifier: 1.2.0-beta.18
         version: 1.2.0-beta.18(patch_hash=b499dd2ed34f8887ef850398beee7b7083ae365a11ff5aaa298341f8759190c3)
-      npm:
-        specifier: 12.2.2
-        version: 12.2.2
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: 19.3.1
-        version: 19.3.1(react@19.3.1)
       tar:
         specifier: 8.1.3
         version: 8.1.3
       transcribe-cpp:
         specifier: 0.4.1
         version: 0.4.1
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vite:
-        specifier: 8.3.6
-        version: 8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
-      vitest:
-        specifier: 5.1.0
-        version: 5.1.0(@types/node@24.19.2)(jsdom@31.0.0(@noble/hashes@1.8.0))(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     devDependencies:
       '@anthropic-ai/claude-agent-sdk':
         specifier: 0.3.336
@@ -302,24 +239,57 @@ importers:
       '@biomejs/biome':
         specifier: 2.6.6
         version: 2.6.6
+      '@effect/atom-react':
+        specifier: 4.1.2
+        version: 4.1.2(effect@4.1.2)(react@19.3.1)(scheduler@0.28.0)
+      '@effect/platform-node':
+        specifier: 4.1.2
+        version: 4.1.2(effect@4.1.2)(redis@6.3.1)
       '@effect/tsgo':
         specifier: 0.67.5
         version: 0.67.5
-      '@openai/codex':
-        specifier: 0.174.0
-        version: 0.174.0
+      '@effect/vitest':
+        specifier: 4.1.2
+        version: 4.1.2(effect@4.1.2)(vitest@5.1.0(@types/node@24.19.2)(jsdom@31.0.0(@noble/hashes@1.8.0))(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@matter/sdk':
+        specifier: workspace:*
+        version: link:src/sdk
+      '@matter/testing':
+        specifier: workspace:*
+        version: link:src/testing
+      '@matter/ui':
+        specifier: workspace:*
+        version: link:src/ui
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.2
+        version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
       '@types/better-sqlite3':
         specifier: 9.6.0
         version: 9.6.0
+      '@types/node':
+        specifier: 24.19.2
+        version: 24.19.2
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.0)
       acorn:
         specifier: 8.19.0
         version: 8.19.0
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
       astro:
         specifier: 7.4.7
         version: 7.4.7(@astrojs/markdown-remark@7.3.6(supports-color@7.2.0))(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
+      cbor2:
+        specifier: 2.4.1
+        version: 2.4.1
       diff:
         specifier: 9.0.0
         version: 9.0.0
@@ -332,18 +302,36 @@ importers:
       electron-builder:
         specifier: 26.18.0
         version: 26.18.0(electron-builder-squirrel-windows@26.18.0)(supports-color@7.2.0)
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      jsdom:
+        specifier: 31.0.0
+        version: 31.0.0(@noble/hashes@1.8.0)
       katex:
         specifier: 'catalog:'
         version: 0.19.1
       knip:
         specifier: ^6.44.2
         version: 6.44.2
+      lean-qr:
+        specifier: 2.7.4
+        version: 2.7.4
       mermaid:
         specifier: 12.3.0
         version: 12.3.0
+      npm:
+        specifier: 12.2.2
+        version: 12.2.2
       pagefind:
         specifier: 1.6.0
         version: 1.6.0
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
       react-markdown:
         specifier: 10.1.0
         version: 10.1.0(@types/react@19.3.0)(react@19.3.1)(supports-color@7.2.0)
@@ -362,6 +350,15 @@ importers:
       sonner:
         specifier: 2.0.8
         version: 2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vite:
+        specifier: 8.3.6
+        version: 8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+      vitest:
+        specifier: 5.1.0
+        version: 5.1.0(@types/node@24.19.2)(jsdom@31.0.0(@noble/hashes@1.8.0))(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       wrangler:
         specifier: 4.168.0
         version: 4.168.0(@types/node@24.19.2)(vitest@5.1.0(@types/node@24.19.2)(jsdom@31.0.0(@noble/hashes@1.8.0))(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
@@ -1438,47 +1435,6 @@ packages:
   '@noble/hashes@1.8.0':
     resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
     engines: {node: ^14.21.3 || >=16}
-
-  '@openai/codex@0.174.0':
-    resolution: {integrity: sha512-lPOTUPn9688OtXstkfYbllzTrvOjdQQO5n6Z9k6+H6R4G8Yn6ZIJULBlDoDCEmZkQkRhJB0eohT2i7PjjYjxTQ==}
-    engines: {node: '>=16'}
-    hasBin: true
-
-  '@openai/codex@0.174.0-darwin-arm64':
-    resolution: {integrity: sha512-ie0JZzv1LN9jfbD8qNHYFSFNKdcaupfzHyxlXEyIpmyImAOq3Hf5Gj0FvQybgPIj7whAbypDM7Ym8ykf2AVANA==}
-    engines: {node: '>=16'}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@openai/codex@0.174.0-darwin-x64':
-    resolution: {integrity: sha512-1LyS4j3cZMJ3Hcad2z9nYWw+c/NXBQTlTfbKJJEXtK4scp3ukqBmo8Zy34GGNgm6k83HF9LYBmSxgt+nom6O5g==}
-    engines: {node: '>=16'}
-    cpu: [x64]
-    os: [darwin]
-
-  '@openai/codex@0.174.0-linux-arm64':
-    resolution: {integrity: sha512-CtIXduWiXm0+Nx1W2KAb0dtgs7WFm5acm8Je/eVqLbVqLIqmRCGZh9kMlGo66Uq+55SudhPpwjSTIeFBe/cmzw==}
-    engines: {node: '>=16'}
-    cpu: [arm64]
-    os: [linux]
-
-  '@openai/codex@0.174.0-linux-x64':
-    resolution: {integrity: sha512-QLkH+KleMFfkEZpVojdhbJkjSKpVi01CHu43KM8aeQ/prbp+6q1184cs061kFRdpSVI94xnKG85+iVfXAj0L8Q==}
-    engines: {node: '>=16'}
-    cpu: [x64]
-    os: [linux]
-
-  '@openai/codex@0.174.0-win32-arm64':
-    resolution: {integrity: sha512-m5z48pFiVAJVyi2ThBVr8r//uzGWCpa2zEFkFQH16Cw3dYhNySjQddfaVpp/3Qfslrc1o+52eSiN/eLppsVjEw==}
-    engines: {node: '>=16'}
-    cpu: [arm64]
-    os: [win32]
-
-  '@openai/codex@0.174.0-win32-x64':
-    resolution: {integrity: sha512-mtEih+wFTZwiWqY+zpuf7PIknEDUUAob5s3Cr5uRu4YeNYUZr9kJrNEZGLmYLs23gUj4Xu4kja1MpKiEr7DlEQ==}
-    engines: {node: '>=16'}
-    cpu: [x64]
-    os: [win32]
 
   '@oslojs/encoding@1.1.0':
     resolution: {integrity: sha512-70wQhgYmndg4GCPxPPxPGevRKqTIJ2Nh4OkiMWmDAVYsTQ+Ta7Sq+rPevXyXGdzr30/qZBnyOalCszoMxlyldQ==}
@@ -6302,33 +6258,6 @@ snapshots:
     optional: true
 
   '@noble/hashes@1.8.0': {}
-
-  '@openai/codex@0.174.0':
-    optionalDependencies:
-      '@openai/codex-darwin-arm64': '@openai/codex@0.174.0-darwin-arm64'
-      '@openai/codex-darwin-x64': '@openai/codex@0.174.0-darwin-x64'
-      '@openai/codex-linux-arm64': '@openai/codex@0.174.0-linux-arm64'
-      '@openai/codex-linux-x64': '@openai/codex@0.174.0-linux-x64'
-      '@openai/codex-win32-arm64': '@openai/codex@0.174.0-win32-arm64'
-      '@openai/codex-win32-x64': '@openai/codex@0.174.0-win32-x64'
-
-  '@openai/codex@0.174.0-darwin-arm64':
-    optional: true
-
-  '@openai/codex@0.174.0-darwin-x64':
-    optional: true
-
-  '@openai/codex@0.174.0-linux-arm64':
-    optional: true
-
-  '@openai/codex@0.174.0-linux-x64':
-    optional: true
-
-  '@openai/codex@0.174.0-win32-arm64':
-    optional: true
-
-  '@openai/codex@0.174.0-win32-x64':
-    optional: true
 
   '@oslojs/encoding@1.1.0': {}
 

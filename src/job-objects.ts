@@ -276,20 +276,8 @@ export function holdProcess(pid: number): HeldProcess | "gone" | WindowsError {
  * and a process given it after starts at another time. One Matter may query
  * but not wait on can't say it ended, and reads as running. */
 export function creationTime(pid: number): bigint | undefined {
-  const k = bound();
-  const waitable = k.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, pid);
-  const handle = waitable || k.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-  if (!handle) return undefined;
-  try {
-    if (waitable && k.WaitForSingleObject(handle, 0) === WAIT_OBJECT_0) return undefined;
-    const created = [0n];
-    const unused = () => [0n];
-    return k.GetProcessTimes(handle, created, unused(), unused(), unused())
-      ? BigInt(created[0] ?? 0)
-      : undefined;
-  } finally {
-    k.CloseHandle(handle);
-  }
+  const id = processIdentity(pid);
+  return id.kind === "running" ? BigInt(id.created) : undefined;
 }
 
 /** What one look at process `pid` found on Windows: running since

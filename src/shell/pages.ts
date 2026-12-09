@@ -37,7 +37,6 @@ import {
   servedAddress,
   tokenOf,
 } from "./page-rules.ts";
-import { disableSessionSpellcheck } from "./spellcheck.ts";
 import { type WebDeskInput, WebDeskSaid } from "./web-desk.ts";
 import { WebPages } from "./web-surfaces.ts";
 
@@ -176,7 +175,6 @@ const pagesSession = (served: Served) =>
     pages.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     pages.setPermissionCheckHandler(() => false);
     pages.setDevicePermissionHandler(() => false);
-    disableSessionSpellcheck(pages);
     pages.on("will-download", (event) => event.preventDefault());
     return pages;
   });

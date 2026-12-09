@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { onTestFinished } from "vitest";
+import type { CallTarget, QuarkIdentity } from "../src/contract/quark-identity.ts";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
 import {
@@ -12,7 +13,6 @@ import {
   type QuarkSource,
   readManifest,
 } from "../src/home/registry.ts";
-import type { CallTarget, QuarkIdentity } from "../src/quark-host/identity.ts";
 
 /** `layer`'s services over the folder at `home`, taken as it is: no home is
  * claimed, and each file is read as the layer is built. */

@@ -78,11 +78,11 @@ export const SlotPlaceContext = createContext<SlotPlace | null>(null);
 
 /** A quark view drawn outside its window: a call's card, fed the call's
  * input and result, or a held gluon, fed its ID. */
-export type SlotView = { kind: "card"; card: ToolCard } | { kind: "gluon"; gluon: GluonRef };
+type SlotView = { kind: "card"; card: ToolCard } | { kind: "gluon"; gluon: GluonRef };
 
 /** What a slot shows: its quark's view itself, or why not, which leaves
  * nothing stale on screen. */
-export type SlotShowing =
+type SlotShowing =
   | {
       kind: "card";
       quark: QuarkDescriptor;

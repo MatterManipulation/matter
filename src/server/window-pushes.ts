@@ -6,6 +6,7 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { encodeValue } from "../contract/codec.ts";
+import { identityOf } from "../contract/quark-identity.ts";
 import { Connections } from "../door/connections.ts";
 import { Devices } from "../door/devices.ts";
 import { AppServers } from "../home/app-servers.ts";
@@ -15,7 +16,6 @@ import { Permissions } from "../home/permissions.ts";
 import { Person } from "../home/person.ts";
 import { AgentPreferences, ViewPreferences } from "../home/preferences.ts";
 import { Marketplaces } from "../installer/marketplaces.ts";
-import { identityOf } from "../quark-host/identity.ts";
 import { QuarkLogs } from "../quark-host/quark-log.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
 import { Updates } from "../updates/updates.ts";
@@ -52,20 +52,31 @@ const wireDigest = (channel: string, value: unknown): Effect.Effect<Buffer | und
     ),
   );
 
-/** Sends one push, containing any transport/encoding error so the subscriber
- * fiber stays alive for later valid updates. Returns whether the push ran. */
-const tryTell = <A>(channel: string, tell: (value: A) => void, value: A): Effect.Effect<boolean> =>
-  Effect.try({
-    try: () => {
-      tell(value);
+/** Sends `value` on `channel` only when its 32-byte CBOR SHA-256 digest
+ * differs from the last broadcast. When `seedFirst` is true, the first
+ * emission only seeds the digest and returns `false` (skipping broadcast). */
+const wirePush = <A>(channel: string, tell: (value: A) => void, seedFirst = false) => {
+  let seeded = !seedFirst;
+  let last: Buffer | undefined;
+  return (value: A): Effect.Effect<boolean> =>
+    Effect.gen(function* () {
+      const next = yield* wireDigest(channel, value);
+      if (!seeded) {
+        seeded = true;
+        last = next;
+        return false;
+      }
+      if (next === undefined) {
+        last = undefined;
+        return true;
+      }
+      if (!last?.equals(next)) {
+        tell(value);
+        last = next;
+      }
       return true;
-    },
-    catch: errorText,
-  }).pipe(
-    Effect.catch((message) =>
-      Effect.as(Effect.logWarning(`Push on ${channel} failed: ${message}`), false),
-    ),
-  );
+    });
+};
 
 /**
  * Everyone's state, told to every connection for as long as Matter runs: for
@@ -90,51 +101,22 @@ export const windowPushesLayer = Layer.effectDiscard(
     const pushed = <A>(stream: Stream.Stream<A>, tell: (value: A) => void) =>
       Stream.runForEach(stream, (value) => Effect.sync(() => tell(value))).pipe(Effect.forkScoped);
     /** Pushes each value of `stream` whose 32-byte wire digest differs from
-     * the last successfully broadcast value. */
+     * the last broadcast value. */
     const pushedDistinct = <A>(
       channel: string,
       stream: Stream.Stream<A>,
       tell: (value: A) => void,
-    ) => {
-      let last: Buffer | undefined;
-      return Stream.runForEach(stream, (value) =>
-        Effect.gen(function* () {
-          const next = yield* wireDigest(channel, value);
-          if (next === undefined) {
-            last = undefined;
-            return;
-          }
-          if (last?.equals(next)) return;
-          last = (yield* tryTell(channel, tell, value)) ? next : undefined;
-        }),
-      ).pipe(Effect.forkScoped);
-    };
+    ) => Stream.runForEach(stream, wirePush(channel, tell)).pipe(Effect.forkScoped);
     /** Pushes each change of `ref` after its initial value, skipping no-op
      * updates whose 32-byte wire digest matches what was last broadcast. */
     const pushedChanges = <A>(
       channel: string,
       ref: SubscriptionRef.SubscriptionRef<A>,
       tell: (value: A) => void,
-    ) => {
-      let seeded = false;
-      let last: Buffer | undefined;
-      return Stream.runForEach(SubscriptionRef.changes(ref), (value) =>
-        Effect.gen(function* () {
-          const next = yield* wireDigest(channel, value);
-          if (!seeded) {
-            seeded = true;
-            last = next;
-            return;
-          }
-          if (next === undefined) {
-            last = undefined;
-            return;
-          }
-          if (last?.equals(next)) return;
-          last = (yield* tryTell(channel, tell, value)) ? next : undefined;
-        }),
-      ).pipe(Effect.forkScoped);
-    };
+    ) =>
+      Stream.runForEach(SubscriptionRef.changes(ref), wirePush(channel, tell, true)).pipe(
+        Effect.forkScoped,
+      );
 
     yield* pushedChanges("matterAgent.schedules.subscribe", (yield* Scheduler).published, (book) =>
       push("matterAgent.schedules.subscribe", book),
@@ -168,28 +150,14 @@ export const windowPushesLayer = Layer.effectDiscard(
     ).pipe(Effect.forkScoped);
     // Matter's state: the window's (trimmed to wire fields, deduplicated),
     // the palette's quarks, and what notices keep only for quarks still installed.
-    let seededState = false;
-    let lastState: Buffer | undefined;
+    const pushState = wirePush(
+      "matter.subscribe",
+      (value: ReturnType<typeof wireMatterState>) => push("matter.subscribe", value),
+      true,
+    );
     yield* Stream.runForEach(SubscriptionRef.changes(states.state), (state) =>
       Effect.gen(function* () {
-        const wired = wireMatterState(state);
-        const next = yield* wireDigest("matter.subscribe", wired);
-        if (!seededState) {
-          seededState = true;
-          lastState = next;
-          return;
-        }
-        if (next === undefined) {
-          lastState = undefined;
-        } else if (!lastState?.equals(next)) {
-          lastState = (yield* tryTell(
-            "matter.subscribe",
-            (value) => push("matter.subscribe", value),
-            wired,
-          ))
-            ? next
-            : undefined;
-        }
+        if (!(yield* pushState(wireMatterState(state)))) return;
         const installed = yield* Ref.get(states.installed);
         const has = (installation: string) =>
           installed.some((quark) => quark.installation === installation);

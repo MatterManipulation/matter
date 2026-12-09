@@ -4,6 +4,8 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { QuarkIdentity } from "../src/contract/quark-identity.ts";
+import { identityKey } from "../src/contract/quark-identity.ts";
 import {
   type KeyedListeners,
   keyedListeners,
@@ -13,8 +15,6 @@ import {
 import type { Reachable } from "../src/quark-host/agent-address.ts";
 import type { StampedAgentsRequest } from "../src/quark-host/agents-broker.ts";
 import type { AgentDescription, Caller, QuarkAgentCaller } from "../src/quark-host/callers.ts";
-import type { QuarkIdentity } from "../src/quark-host/identity.ts";
-import { identityKey } from "../src/quark-host/identity.ts";
 import {
   Confirmations,
   HostPorts,
@@ -22,6 +22,7 @@ import {
   Notices,
   OwnAgents,
   PaletteSink,
+  type PortFailure,
   SecretRequests,
   WebPages,
   Windows,
@@ -35,8 +36,10 @@ import type { PaletteEntry, PaletteSearch } from "../src/sdk/palette.ts";
 import type { QuickAnswerRequest } from "../src/sdk/quick-answer.ts";
 import type { WebEvent, WebRequest } from "../src/sdk/web.ts";
 import type { WindowReply, WindowRequest } from "../src/sdk/windows.ts";
-import { unmoved } from "../src/unmoved.ts";
 import type { ConfirmationHandler } from "./native-handlers.ts";
+
+const fromPromise = <A>(work: (signal: AbortSignal) => Promise<A>): Effect.Effect<A, PortFailure> =>
+  Effect.tryPromise({ try: work, catch: (error) => error as PortFailure });
 
 /** What a test stands in for, each optional: absent, `layerNone`'s answer. */
 export interface TestPorts {
@@ -142,7 +145,7 @@ export function portsOf(given: TestPorts = {}): Context.Context<HostPorts> {
               ).pipe(
                 Effect.map(({ asked }) => ({
                   waiting: asked.waiting,
-                  outcome: unmoved(() => asked.outcome).pipe(
+                  outcome: fromPromise(() => asked.outcome).pipe(
                     Effect.catch(() => Effect.succeed({ decision: "timeout" as const })),
                   ),
                 })),
@@ -153,24 +156,29 @@ export function portsOf(given: TestPorts = {}): Context.Context<HostPorts> {
     Context.add(SecretRequests, {
       ...(secrets
         ? {
-            request: (identity, request) => unmoved((signal) => secrets(identity, request, signal)),
+            request: (identity, request) =>
+              fromPromise((signal) => secrets(identity, request, signal)),
           }
         : Context.get(none, SecretRequests)),
       hear: (identity, heard) => hearing.secrets.heard(identityKey(identity), heard),
     }),
     Context.add(OwnAgents, {
       generate: generate
-        ? (identity, request) => unmoved((signal) => generate(identity, request, signal))
+        ? (identity, request) => fromPromise((signal) => generate(identity, request, signal))
         : agents.generate,
       request: requests
-        ? (identity, request) => unmoved((signal) => requests(identity, request, signal))
+        ? (identity, request) => fromPromise((signal) => requests(identity, request, signal))
         : agents.request,
       release: releaseAgents
-        ? (identity) => unmoved(() => releaseAgents(identity))
+        ? (identity) => fromPromise(() => releaseAgents(identity))
         : agents.release,
-      tell: tellAgent ? (from, to, text) => unmoved(() => tellAgent(from, to, text)) : agents.tell,
-      describe: describeAgent ? (agent) => unmoved(() => describeAgent(agent)) : agents.describe,
-      access: agentAccess ? (agent) => unmoved(() => agentAccess(agent)) : agents.access,
+      tell: tellAgent
+        ? (from, to, text) => fromPromise(() => tellAgent(from, to, text))
+        : agents.tell,
+      describe: describeAgent
+        ? (agent) => fromPromise(() => describeAgent(agent))
+        : agents.describe,
+      access: agentAccess ? (agent) => fromPromise(() => agentAccess(agent)) : agents.access,
       helperAccess: agents.helperAccess,
       engineOf: agents.engineOf,
       modeOf: agents.modeOf,
@@ -188,7 +196,7 @@ export function portsOf(given: TestPorts = {}): Context.Context<HostPorts> {
           yield* Effect.addFinalizer(() => Effect.sync(() => web.release(identity)));
           return {
             request: (request: WebRequest, person: boolean) =>
-              unmoved((signal) => web.request(identity, request, signal, person)),
+              fromPromise((signal) => web.request(identity, request, signal, person)),
           };
         }),
     }),
@@ -196,14 +204,15 @@ export function portsOf(given: TestPorts = {}): Context.Context<HostPorts> {
       Notices,
       notify
         ? {
-            notify: (identity, notification) => unmoved(async () => notify(identity, notification)),
+            notify: (identity, notification) =>
+              fromPromise(async () => notify(identity, notification)),
           }
         : Context.get(none, Notices),
     ),
     Context.add(
       Windows,
       windows
-        ? { request: (request) => unmoved(() => windows(request)) }
+        ? { request: (request) => fromPromise(() => windows(request)) }
         : Context.get(none, Windows),
     ),
     Context.add(

@@ -9,7 +9,7 @@ import { type ConversationHost, ConversationHostContext, type KeptJournal } from
 import { messageId } from "./message-draft.ts";
 import { type Outgoing, useOutbox } from "./outbox.ts";
 import { conversationPlace } from "./place.ts";
-import { ConversationTranscript } from "./Transcript.tsx";
+import { ConversationTranscript, type ConversationTranscriptProps } from "./Transcript.tsx";
 import { WaitingMessages } from "./WaitingMessages.tsx";
 
 const NOOP_HOST: Omit<ConversationHost, "connection"> = {
@@ -27,12 +27,164 @@ const NOOP_HOST: Omit<ConversationHost, "connection"> = {
   setupChanges: { subscribe: () => () => {}, get: () => undefined },
 };
 
+const MATTER_TARGET = { kind: "matter" } as const;
+
 function targetOf(kept: KeptJournal): ConversationTarget | undefined {
   if (kept.owner.kind === "matter") return { kind: "matter" };
   if (kept.owner.kind === "quark") {
     return { kind: "quark", installation: kept.owner.installation, key: kept.owner.key };
   }
   return undefined;
+}
+
+function useAwayHost(computer: string, computerName: string): ConversationHost {
+  const parentHost = useContext(ConversationHostContext);
+  return useMemo<ConversationHost>(
+    () => ({
+      ...(parentHost ?? NOOP_HOST),
+      connection: {
+        computer,
+        name: computerName,
+        agent: undefined,
+        base: "",
+        confirmations: undefined,
+      },
+    }),
+    [parentHost, computer, computerName],
+  );
+}
+
+/** Shared outbox + staged attachments + composer state for offline kept and cold-away views. */
+function useOfflineConversation({
+  computer,
+  target,
+  owner,
+  composerLabel,
+  lastSeen,
+}: {
+  computer: string;
+  target: ConversationTarget;
+  owner: Outgoing["owner"];
+  composerLabel: string;
+  lastSeen?: string | undefined;
+}) {
+  const attaching = useAttachments(target);
+  const { outbox, held } = useOutbox(target);
+  const waiting = useMemo(
+    () =>
+      held.outgoing.filter(
+        (going) => going.standing.state === "waiting" || going.standing.state === "resending",
+      ),
+    [held.outgoing],
+  );
+  const composer = useMemo<ConversationComposerProps>(
+    () => ({
+      conversation: placeKey(computer, target),
+      draft: held.draft,
+      onDraftChange: outbox.setDraft,
+      waitsWhileAway: true,
+      attachments: attaching.composer,
+      availability: { kind: "ready" },
+      label: composerLabel,
+      onSend: async (text, context, gluons) => {
+        const ready = attaching.ready();
+        const staged = attaching.staged();
+        const outgoing: Outgoing = {
+          message: {
+            id: messageId(),
+            text,
+            ...(ready.length ? { attachments: ready.map((item) => item.attachment) } : {}),
+            ...(context.length ? { context: [...context] } : {}),
+            ...(gluons.length ? { gluons: [...gluons] } : {}),
+          },
+          ...(staged.length ? { stagedAttachments: staged.map((item) => item.staged) } : {}),
+          at: Date.now(),
+          standing: { state: "waiting", ...(lastSeen ? { after: lastSeen } : {}) },
+          owner,
+        };
+        outbox.add(outgoing);
+        attaching.sent({ ready, staged, gluons });
+      },
+    }),
+    [computer, target, held.draft, outbox, attaching, composerLabel, owner, lastSeen],
+  );
+  return { attaching, outbox, held, waiting, composer };
+}
+
+function OfflineConversationView({
+  computer,
+  computerName,
+  target,
+  owner,
+  label,
+  composerLabel,
+  lastSeen,
+  transcript,
+  beforeWaiting,
+  now,
+  latchEmpty,
+  wrapperClassName,
+}: {
+  computer: string;
+  computerName: string;
+  target: ConversationTarget;
+  owner: Outgoing["owner"];
+  label: string;
+  composerLabel: string;
+  lastSeen?: string | undefined;
+  transcript: ConversationTranscriptProps;
+  beforeWaiting?: ReactNode;
+  now: number;
+  /** When set, renders this node alone until a waiting message, draft, or attachment exists. */
+  latchEmpty?: ReactNode;
+  wrapperClassName?: string;
+}) {
+  const { attaching, outbox, held, waiting, composer } = useOfflineConversation({
+    computer,
+    target,
+    owner,
+    composerLabel,
+    lastSeen,
+  });
+  const hasQueued =
+    latchEmpty !== undefined &&
+    (waiting.length > 0 ||
+      held.draft.text.trim().length > 0 ||
+      held.draft.chips.length > 0 ||
+      attaching.staged().length > 0 ||
+      attaching.ready().length > 0);
+  // Once the box is open for queued work, keep it mounted even after the last
+  // waiting item is removed or edited so the window does not jump away.
+  const latchedRef = useRef(false);
+  if (hasQueued) latchedRef.current = true;
+  if (latchEmpty !== undefined && !latchedRef.current) return <>{latchEmpty}</>;
+
+  const view = (
+    <AgentConversationView
+      life={owner}
+      label={label}
+      allowedActions={false}
+      transcript={transcript}
+      notices={
+        <>
+          {beforeWaiting}
+          <WaitingMessages
+            waiting={waiting}
+            name={computerName}
+            waitsFor={() => "computer"}
+            unkept={held.unkept}
+            now={now}
+            send={() => {}}
+            edit={(going) => outbox.editBack(going.message.id, attaching.giveBack)}
+            remove={(going) => outbox.remove(going.message.id)}
+          />
+        </>
+      }
+      composer={composer}
+      dropFiles={(files) => attaching.composer.addFiles([...files])}
+    />
+  );
+  return wrapperClassName ? <div className={wrapperClassName}>{view}</div> : view;
 }
 
 /**
@@ -60,20 +212,7 @@ export function KeptConversationView({
   onOpenLink(url: string): void | Promise<void>;
   onOpenAttachment(): void;
 }) {
-  const parentHost = useContext(ConversationHostContext);
-  const host = useMemo<ConversationHost>(
-    () => ({
-      ...(parentHost ?? NOOP_HOST),
-      connection: {
-        computer,
-        name: computerName,
-        agent: undefined,
-        base: "",
-        confirmations: undefined,
-      },
-    }),
-    [parentHost, computer, computerName],
-  );
+  const host = useAwayHost(computer, computerName);
   const where = useMemo(() => conversationPlace(computer, kept.owner), [computer, kept.owner]);
   const target = useMemo(() => targetOf(kept), [kept]);
 
@@ -98,117 +237,31 @@ export function KeptConversationView({
   return (
     <ComputerAwayContext.Provider value={true}>
       <ConversationHostContext.Provider value={host}>
-        <KeptConversationInteractive
+        <OfflineConversationView
           computer={computer}
           computerName={computerName}
           target={target}
-          kept={kept}
-          where={where}
-          caption={caption}
+          owner={kept.owner}
+          label={`Conversation with ${kept.name}, as kept on this phone`}
+          composerLabel={`Message ${kept.name}`}
+          lastSeen={kept.entries.at(-1)?.id}
+          transcript={{
+            kept: true,
+            entries: kept.entries,
+            name: kept.name,
+            where,
+            onOpenLink,
+            onOpenAttachment,
+          }}
+          beforeWaiting={
+            <p className="kept-conversation-foot" role="status">
+              {caption}
+            </p>
+          }
           now={now}
-          onOpenLink={onOpenLink}
-          onOpenAttachment={onOpenAttachment}
         />
       </ConversationHostContext.Provider>
     </ComputerAwayContext.Provider>
-  );
-}
-
-function KeptConversationInteractive({
-  computer,
-  computerName,
-  target,
-  kept,
-  where,
-  caption,
-  now,
-  onOpenLink,
-  onOpenAttachment,
-}: {
-  computer: string;
-  computerName: string;
-  target: ConversationTarget;
-  kept: KeptJournal;
-  where: ReturnType<typeof conversationPlace>;
-  caption: string;
-  now: number;
-  onOpenLink(url: string): void | Promise<void>;
-  onOpenAttachment(): void;
-}) {
-  const attaching = useAttachments(target);
-  const { outbox, held } = useOutbox(target);
-  const waiting = useMemo(
-    () =>
-      held.outgoing.filter(
-        (going) => going.standing.state === "waiting" || going.standing.state === "resending",
-      ),
-    [held.outgoing],
-  );
-  const lastSeen = kept.entries.at(-1)?.id;
-  const composer = useMemo<ConversationComposerProps>(
-    () => ({
-      conversation: placeKey(computer, target),
-      draft: held.draft,
-      onDraftChange: outbox.setDraft,
-      waitsWhileAway: true,
-      attachments: attaching.composer,
-      availability: { kind: "ready" },
-      label: `Message ${kept.name}`,
-      onSend: async (text, context, gluons) => {
-        const ready = attaching.ready();
-        const staged = attaching.staged();
-        const outgoing: Outgoing = {
-          message: {
-            id: messageId(),
-            text,
-            ...(ready.length ? { attachments: ready.map((item) => item.attachment) } : {}),
-            ...(context.length ? { context: [...context] } : {}),
-            ...(gluons.length ? { gluons: [...gluons] } : {}),
-          },
-          ...(staged.length ? { stagedAttachments: staged.map((item) => item.staged) } : {}),
-          at: Date.now(),
-          standing: { state: "waiting", ...(lastSeen ? { after: lastSeen } : {}) },
-          owner: kept.owner,
-        };
-        outbox.add(outgoing);
-        attaching.sent({ ready, staged, gluons });
-      },
-    }),
-    [computer, target, held.draft, outbox, attaching, kept.name, kept.owner, lastSeen],
-  );
-  return (
-    <AgentConversationView
-      life={kept.owner}
-      label={`Conversation with ${kept.name}, as kept on this phone`}
-      allowedActions={false}
-      transcript={{
-        kept: true,
-        entries: kept.entries,
-        name: kept.name,
-        where,
-        onOpenLink,
-        onOpenAttachment,
-      }}
-      notices={
-        <>
-          <p className="kept-conversation-foot" role="status">
-            {caption}
-          </p>
-          <WaitingMessages
-            waiting={waiting}
-            name={computerName}
-            waitsFor={() => "computer"}
-            unkept={held.unkept}
-            now={now}
-            send={() => {}}
-            edit={(going) => outbox.editBack(going.message.id, attaching.giveBack)}
-            remove={(going) => outbox.remove(going.message.id)}
-          />
-        </>
-      }
-      composer={composer}
-      dropFiles={(files) => attaching.composer.addFiles([...files])}
-    />
   );
 }
 
@@ -231,127 +284,30 @@ export function AwayConversationView({
   empty: ReactNode;
   now: number;
 }) {
-  const parentHost = useContext(ConversationHostContext);
-  const host = useMemo<ConversationHost>(
-    () => ({
-      ...(parentHost ?? NOOP_HOST),
-      connection: {
-        computer,
-        name: computerName,
-        agent: undefined,
-        base: "",
-        confirmations: undefined,
-      },
-    }),
-    [parentHost, computer, computerName],
-  );
+  const host = useAwayHost(computer, computerName);
   return (
     <ComputerAwayContext.Provider value={true}>
       <ConversationHostContext.Provider value={host}>
-        <AwayConversationInner
+        <OfflineConversationView
           computer={computer}
           computerName={computerName}
-          empty={empty}
+          target={MATTER_TARGET}
+          owner={MATTER_TARGET}
+          label={`Conversation on ${computerName}`}
+          composerLabel="Message Matter"
+          transcript={{
+            kept: true,
+            entries: [],
+            name: "Matter",
+            empty,
+            onOpenLink: () => {},
+            onOpenAttachment: () => {},
+          }}
           now={now}
+          latchEmpty={empty}
+          wrapperClassName="conversation-window away-conversation"
         />
       </ConversationHostContext.Provider>
     </ComputerAwayContext.Provider>
-  );
-}
-
-const MATTER_TARGET = { kind: "matter" } as const;
-
-function AwayConversationInner({
-  computer,
-  computerName,
-  empty,
-  now,
-}: {
-  computer: string;
-  computerName: string;
-  empty: ReactNode;
-  now: number;
-}) {
-  const attaching = useAttachments(MATTER_TARGET);
-  const { outbox, held } = useOutbox(MATTER_TARGET);
-  const waiting = useMemo(
-    () =>
-      held.outgoing.filter(
-        (going) => going.standing.state === "waiting" || going.standing.state === "resending",
-      ),
-    [held.outgoing],
-  );
-  const hasQueued =
-    waiting.length > 0 ||
-    held.draft.text.trim().length > 0 ||
-    held.draft.chips.length > 0 ||
-    attaching.staged().length > 0 ||
-    attaching.ready().length > 0;
-  // Once the box is open for queued work, keep it mounted even after the last
-  // waiting item is removed or edited so the window does not jump away.
-  const latchedRef = useRef(false);
-  if (hasQueued) latchedRef.current = true;
-  const composer = useMemo<ConversationComposerProps>(
-    () => ({
-      conversation: placeKey(computer, MATTER_TARGET),
-      draft: held.draft,
-      onDraftChange: outbox.setDraft,
-      waitsWhileAway: true,
-      attachments: attaching.composer,
-      availability: { kind: "ready" },
-      label: "Message Matter",
-      onSend: async (text, context, gluons) => {
-        const ready = attaching.ready();
-        const staged = attaching.staged();
-        const outgoing: Outgoing = {
-          message: {
-            id: messageId(),
-            text,
-            ...(ready.length ? { attachments: ready.map((item) => item.attachment) } : {}),
-            ...(context.length ? { context: [...context] } : {}),
-            ...(gluons.length ? { gluons: [...gluons] } : {}),
-          },
-          ...(staged.length ? { stagedAttachments: staged.map((item) => item.staged) } : {}),
-          at: Date.now(),
-          standing: { state: "waiting" },
-          owner: MATTER_TARGET,
-        };
-        outbox.add(outgoing);
-        attaching.sent({ ready, staged, gluons });
-      },
-    }),
-    [computer, held.draft, outbox, attaching],
-  );
-  if (!latchedRef.current) return <>{empty}</>;
-  return (
-    <div className="conversation-window away-conversation">
-      <AgentConversationView
-        life={MATTER_TARGET}
-        label={`Conversation on ${computerName}`}
-        allowedActions={false}
-        transcript={{
-          kept: true,
-          entries: [],
-          name: "Matter",
-          empty,
-          onOpenLink: () => {},
-          onOpenAttachment: () => {},
-        }}
-        notices={
-          <WaitingMessages
-            waiting={waiting}
-            name={computerName}
-            waitsFor={() => "computer"}
-            unkept={held.unkept}
-            now={now}
-            send={() => {}}
-            edit={(going) => outbox.editBack(going.message.id, attaching.giveBack)}
-            remove={(going) => outbox.remove(going.message.id)}
-          />
-        }
-        composer={composer}
-        dropFiles={(files) => attaching.composer.addFiles([...files])}
-      />
-    </div>
   );
 }

@@ -6,8 +6,14 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 import { QUARK, type QuarkDefinition } from "../sdk/backend/quark.ts";
+import { matterFailure } from "../sdk/coded-error.ts";
 import { isHostPackage } from "../sdk/host-packages.ts";
 import { externals } from "./externals.ts";
+
+export class BackendNotDefined extends matterFailure<BackendNotDefined>()("QUARK_START_FAILED", {
+  message: "The quark isn't set up to start.",
+  agentGuidance: `The backend must default-export defineQuark(…)`,
+}) {}
 
 /** A backend is native ESM: imports, top-level await and import.meta retain Node's semantics. */
 export const loadQuark = Effect.fn("Quark.load")(function* (
@@ -55,12 +61,10 @@ export const loadQuark = Effect.fn("Quark.load")(function* (
       (hooks) => Effect.sync(() => hooks.deregister()),
     );
     const module = yield* Effect.tryPromise(() => import(url));
-    return yield* Effect.try(() => {
-      const definition: unknown = module.default;
-      if (!definition || typeof definition !== "object" || !(QUARK in definition))
-        throw new Error("The backend must default-export defineQuark(…)");
-      return { definition: definition as QuarkDefinition };
-    });
+    const definition: unknown = module.default;
+    if (!definition || typeof definition !== "object" || !(QUARK in definition))
+      return yield* new BackendNotDefined();
+    return { definition: definition as QuarkDefinition };
   }).pipe(
     Scope.provide(scope),
     Effect.onError(() => Scope.close(scope, Exit.void)),

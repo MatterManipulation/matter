@@ -13,7 +13,6 @@ import type { InstalledQuark } from "../src/home/registry.ts";
 import { ledgerOf, ProcessLedger, type StopFailed } from "../src/owned-process.ts";
 import { openChannel, type Port } from "../src/quark-host/channel.ts";
 import { type ProcessPages, SecretRequests, WebPages } from "../src/quark-host/ports.ts";
-import { untilAborted } from "../src/quark-host/process-calls.ts";
 import {
   openQuarkProcess,
   type QuarkProcess,
@@ -26,6 +25,7 @@ import { NativeRpcs, QuarkRpcs } from "../src/quark-host/rpc.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import { HOST_LIMITS } from "../src/sdk/limits.ts";
 import type { LiveFrame } from "../src/sdk/live-frame.ts";
+import { untilAborted } from "./host-fixture.ts";
 import { idleEvents, portsOf, type TestPorts } from "./host-ports.ts";
 
 const { fork, groupOf } = vi.hoisted(() => ({ fork: vi.fn(), groupOf: vi.fn() }));

@@ -30,8 +30,6 @@ import {
   type SdkReadiness,
   tarballUrl,
 } from "../src/agent/claude-sdk-fetch.ts";
-import type { SignedIn } from "../src/agent/drivers/claude-sdk.ts";
-import { usedFor } from "../src/agent/drivers/engine.ts";
 import { fetchingFolder, placeCopy } from "../src/home/claude-sdk.ts";
 import { packageHash } from "../src/home/registry.ts";
 
@@ -172,18 +170,13 @@ const copies = () => {
   return existsSync(folder) ? readdirSync(folder, { recursive: true }).map(String).sort() : [];
 };
 
-/** The person's use, someone signed in: what Claude's driver alone passes
- * its loader's door, once it asked who is signed in. */
-const SIGNED_IN = {} as unknown as SignedIn;
-const USE = usedFor("send");
-
 const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
   Effect.runPromise(Effect.scoped(effect));
 /** What one start loads: the copy at hand's mark. */
 const loading = (pin: SdkPin, options: Start = {}) =>
   run(
     Effect.gen(function* () {
-      const sdk = yield* (yield* started(pin, options)).download(USE, SIGNED_IN);
+      const sdk = yield* (yield* started(pin, options)).download();
       return yield* Effect.promise(() => sdk.getSessionInfo("", { dir: scratch }));
     }),
   );
@@ -191,7 +184,7 @@ const loading = (pin: SdkPin, options: Start = {}) =>
 const failing = (pin: SdkPin, options: Start = {}) =>
   run(
     Effect.gen(function* () {
-      return yield* Effect.flip((yield* started(pin, options)).download(USE, SIGNED_IN));
+      return yield* Effect.flip((yield* started(pin, options)).download());
     }),
   );
 const offline: typeof fetch = () => Promise.reject(new TypeError("fetch failed"));
@@ -225,7 +218,7 @@ test("a listing's look for a copy at hand asks the registry nothing, and finds o
   await run(
     Effect.gen(function* () {
       const { download, here } = yield* started(pin);
-      const load = download(USE, SIGNED_IN);
+      const load = download();
       expect(Option.isNone(yield* here)).toBe(true);
       expect(asked).toEqual([]);
       yield* load;
@@ -247,7 +240,7 @@ test("callers at once share one download, which says it downloads while it does 
   await run(
     Effect.gen(function* () {
       const { download } = yield* started(pin, { stood });
-      yield* Effect.all([download(USE, SIGNED_IN), download(USE, SIGNED_IN)], { concurrency: 2 });
+      yield* Effect.all([download(), download()], { concurrency: 2 });
     }),
   );
   expect(stood).toEqual([{ kind: "downloading", doing: DOWNLOADING }, { kind: "ready" }]);
@@ -360,7 +353,7 @@ test("how the SDK stands is one state: needed once looked for and not here, then
       const sdk = yield* started(pin, { stood });
       yield* sdk.here;
       expect(stood).toEqual([{ kind: "needed" }]);
-      yield* Effect.flip(sdk.download(USE, SIGNED_IN));
+      yield* Effect.flip(sdk.download());
       expect(stood.slice(1, 2)).toEqual([{ kind: "downloading", doing: DOWNLOADING }]);
       expect(stood[2]).toMatchObject({
         kind: "failed",
@@ -370,7 +363,7 @@ test("how the SDK stands is one state: needed once looked for and not here, then
       yield* sdk.here;
       expect(stood).toHaveLength(3);
       answers.set(pathOf(pin), good.bytes);
-      yield* sdk.download(usedFor("try-again"), SIGNED_IN);
+      yield* sdk.download();
       expect(stood.slice(3)).toEqual([
         { kind: "downloading", doing: DOWNLOADING },
         { kind: "ready" },
@@ -412,7 +405,7 @@ test("a download cut off as its process ends leaves no folder behind, and a stal
   });
   await run(
     Effect.gen(function* () {
-      yield* Effect.forkScoped((yield* started(pin)).download(USE, SIGNED_IN));
+      yield* Effect.forkScoped((yield* started(pin)).download());
       yield* Effect.promise(() => asking.promise);
       expect(copies().filter((path) => path.startsWith(".fetching-"))).toHaveLength(1);
     }),
@@ -554,7 +547,7 @@ test("after an update pins another SDK, a copy of the one before never runs: the
   });
   await run(
     Effect.gen(function* () {
-      const loaded = yield* Effect.forkScoped((yield* started(newer)).download(USE, SIGNED_IN));
+      const loaded = yield* Effect.forkScoped((yield* started(newer)).download());
       yield* Effect.promise(() => asking.promise);
       // Asked of npm and not sent yet, so it can't have answered.
       expect(loaded.pollUnsafe()).toBeUndefined();

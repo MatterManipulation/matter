@@ -15,11 +15,11 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { Home } from "../home/home.ts";
+import { HomeFiles } from "../home/home-files.ts";
 import { endpointPort, endpointToken, saveEndpoint } from "../home/mcp.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import type { HelperConversation } from "../sdk/conversations.ts";
 import { failureContent } from "../sdk/mcp-results.ts";
-import { isThrown } from "../unmoved.ts";
 import type { QuarkAgentCaller } from "./callers.ts";
 import { MatterQuitting } from "./tasks.ts";
 
@@ -94,8 +94,7 @@ export class EndpointUnavailable extends Data.TaggedError("EndpointUnavailable")
 }> {}
 /** What kept the endpoint from starting, as its owner said it: a home file
  * that can't be read keeps its own code and words. */
-export const unavailableCause = ({ cause }: EndpointUnavailable): unknown =>
-  isThrown(cause) ? cause.error : cause;
+export const unavailableCause = ({ cause }: EndpointUnavailable): unknown => cause;
 
 /** A request's body couldn't be read. */
 class BodyUnreadable extends Data.TaggedError("BodyUnreadable")<{
@@ -241,6 +240,7 @@ export class EndpointAccess extends Context.Service<
     EndpointAccess,
     Effect.gen(function* () {
       const { path: home } = yield* Home;
+      const homeFiles = Option.getOrUndefined(yield* Effect.serviceOption(HomeFiles));
       const agentToken = randomBytes(32).toString("hex");
       // Who each token says calls, and each quark agent's token, changed
       // together: a token is a caller exactly while its agent holds it.
@@ -316,7 +316,7 @@ export class EndpointAccess extends Context.Service<
         const url = `http://127.0.0.1:${address.port}/mcp`;
         // Written whole, for what reads it while Matter starts: `matter-quark dev`.
         // Nothing finds a listener no file names: it serves no one, and closes.
-        yield* saveEndpoint(home, { url }).pipe(Effect.onError(() => close(server)));
+        yield* saveEndpoint(home, { url }, homeFiles).pipe(Effect.onError(() => close(server)));
         return { url, token, agentToken };
       });
       // A listener that couldn't start is what every caller hears.

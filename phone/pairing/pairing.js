@@ -36,8 +36,6 @@ const failures = {
   PHONE_CAMERA_PERMISSION_DENIED: () => "Allow camera access for Matter in your phone's Settings.",
   PHONE_CAMERA_UNAVAILABLE: () => "Matter couldn't open the camera.",
   PHONE_LINK_CANNOT_OPEN: () => "No app on this phone can open that link.",
-  PHONE_DEBUG_REACH_UNREADABLE: () =>
-    "Matter couldn't read the development address. Check the development address and reopen Matter.",
 };
 
 let current = { state: "pair" };
@@ -49,7 +47,7 @@ function render(view) {
   const code = failure?.code;
   const scanning = state === "scanner";
   const reset = code === "COMPUTERS_UNREADABLE" || state === "resetFailed";
-  const terminal = code === "PHONE_WEBVIEW_UNSUPPORTED" || code === "PHONE_DEBUG_REACH_UNREADABLE";
+  const terminal = code === "PHONE_WEBVIEW_UNSUPPORTED";
   const waiting = state === "waiting";
   const getting = state === "getting";
   const checking = state === "checking";

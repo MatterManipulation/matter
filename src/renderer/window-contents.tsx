@@ -44,7 +44,6 @@ export function windowContents({
   knownComputers,
   atHere,
   frames,
-  replayOnboarding,
   startAgain,
   openExternal,
   windows: {
@@ -75,8 +74,6 @@ export function windowContents({
   atHere: OpensOn;
   /** The windows as this draw placed them (`windowView`). */
   frames: readonly { readonly id: WindowId; readonly onScreen: boolean }[];
-  /** The first open again, which Settings offers on a page with a computer of its own. */
-  replayOnboarding: () => void;
   /** Start again for a quark of this computer's. */
   startAgain(quarkId: string): unknown;
   openExternal(url: string): void;
@@ -103,7 +100,6 @@ export function windowContents({
             changeAppearance={changeAppearance}
             previewAppearance={setPreview}
             backgrounds={backgrounds}
-            replayOnboarding={here ? replayOnboarding : undefined}
             askToFix={askToFix}
             askMatter={askMatter}
             updating={{ applying, ...updateActions }}

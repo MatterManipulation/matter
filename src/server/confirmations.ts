@@ -7,7 +7,7 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import type { QuarkIdentity } from "../quark-host/identity.ts";
+import type { QuarkIdentity } from "../contract/quark-identity.ts";
 import type { ActionOffer } from "../quark-host/ports.ts";
 import {
   type ConfirmationInput,

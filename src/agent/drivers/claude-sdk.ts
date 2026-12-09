@@ -14,14 +14,7 @@ import type { Command } from "../../sdk/agent-commands.ts";
 import { DEFAULT_CHOICE, MODEL_OPTION } from "../../sdk/agent-state.ts";
 import { ACCESS_NAMES, ENGINES, PLAN_DESCRIPTION } from "../engines.ts";
 import type { ClaudeStream } from "./claude-stream.ts";
-import type {
-  Catalogue,
-  EngineMode,
-  EngineStartFailed,
-  InputPart,
-  Speaker,
-  Use,
-} from "./engine.ts";
+import type { Catalogue, EngineMode, EngineStartFailed, InputPart, Speaker } from "./engine.ts";
 import { effortName } from "./engine.ts";
 
 /** The functions of the SDK the driver calls, from the copy Matter fetched
@@ -32,22 +25,15 @@ export interface Sdk {
   /** Undefined when Claude Code keeps no such session for the folder. */
   getSessionInfo(id: string, options: { dir: string }): Promise<object | undefined>;
 }
-declare const signedIn: unique symbol;
-/** That Claude said someone is signed in, read just before: only Claude's
- * driver makes one, from the answer it read (`claude.ts`). */
-export interface SignedIn {
-  readonly [signedIn]: true;
-}
-
 /** Where the driver gets the SDK (`makeClaudeSdk`). */
 export interface SdkSource {
   /** The copy at hand, loaded; none where there isn't one. It never
    * downloads, nor waits for a download under way. */
   readonly here: Effect.Effect<Option.Option<Sdk>>;
   /** The one way the SDK is downloaded: the copy at hand, else the pinned
-   * version downloaded, for the person's `use` and only once someone is
-   * `signedIn`. The agent's view says what it does meanwhile. */
-  readonly download: (use: Use, signedIn: SignedIn) => Effect.Effect<Sdk, EngineStartFailed>;
+   * version downloaded once someone is signed in. The agent's view says what
+   * it does meanwhile. */
+  readonly download: () => Effect.Effect<Sdk, EngineStartFailed>;
 }
 
 /** Where Claude Code reads the agent's token, as it expands in its MCP config:

@@ -28,7 +28,7 @@ import { failureAccount, problemText } from "../sdk/errors.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { personAnswered } from "./catch-up.ts";
 import { type ConversationError, OwnConversationGone } from "./conversation-failures.ts";
-import { DEFAULT_CHOICE, type EngineOption, usedFor } from "./drivers/engine.ts";
+import { DEFAULT_CHOICE, type EngineOption } from "./drivers/engine.ts";
 import type { OptionsReadFailure } from "./engine-options.ts";
 import { failure } from "./engine-session/failures.ts";
 import type { EngineSession, SessionHelpers } from "./engine-session.ts";
@@ -1288,7 +1288,7 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
           text: prompt,
           writer: from.stamp,
         })
-        .pipe(Effect.andThen(one.session.use(usedFor("helper")))),
+        .pipe(Effect.andThen(one.session.use())),
     ).pipe(
       Effect.andThen(
         Effect.sync(() => {

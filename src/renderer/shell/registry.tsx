@@ -62,7 +62,7 @@ export function deviceOfPage(get: <A>(atom: Atom.Atom<A>) => A): Device {
 /** What a page is drawn for: a computer's own page (its window, or a
  * browser it serves), whose device comes over its bridge, with the other
  * computers it reaches; or a device with no computer of its own. */
-export type PageOf =
+type PageOf =
   | {
       readonly bridge: DesktopBridge;
       /** Its agents; absent in a test of something else. */

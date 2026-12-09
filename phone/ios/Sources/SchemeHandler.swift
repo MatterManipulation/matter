@@ -16,9 +16,6 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
         let request: URLRequest
         let record: Paired
         let checkNetwork: () async throws -> Void
-        #if DEBUG
-        let askedAt = DispatchTime.now()
-        #endif
     }
 
     private struct Transfer {
@@ -28,9 +25,6 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
         var started = false
         var lease: KeptAnswers.Lease?
         var capture: KeptAnswerCapture?
-        #if DEBUG
-        var awaitingFirstByte = true
-        #endif
     }
 
     private struct Lookup {
@@ -190,9 +184,6 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
             guard lookups[id] != nil else { return }
             if let answer = found?.answer {
                 lookups[id] = nil
-                #if DEBUG
-                Self.logForwarded("kept", since: forward.askedAt, hasBodyByte: !answer.body.isEmpty)
-                #endif
                 send(task, status: answer.status, headers: answer.headers, data: answer.body)
             } else {
                 do { try await forward.checkNetwork() }
@@ -256,12 +247,6 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
         MainActor.assumeIsolated {
             guard owns(session) else { return }
             let id = ObjectIdentifier(dataTask)
-            #if DEBUG
-            if let transfer = forwards[id], transfer.awaitingFirstByte, !data.isEmpty {
-                forwards[id]?.awaitingFirstByte = false
-                Self.logForwarded("fetched", since: transfer.forward.askedAt, hasBodyByte: true)
-            }
-            #endif
             forwards[id]?.capture?.append(data)
             forwards[id]?.web.didReceive(data)
         }
@@ -271,11 +256,6 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
         MainActor.assumeIsolated {
             let id = ObjectIdentifier(task)
             guard owns(session), let transfer = forwards[id] else { return }
-            #if DEBUG
-            if transfer.awaitingFirstByte {
-                Self.logForwarded("fetched", since: transfer.forward.askedAt, hasBodyByte: false)
-            }
-            #endif
             if let kept, let lease = transfer.lease, let answer = transfer.capture?.complete(error: error) {
                 forwards[id]?.capture = nil
                 Task {
@@ -325,14 +305,6 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
         case .page: return address.path == "/"
         }
     }
-
-    #if DEBUG
-    private static func logForwarded(_ source: String, since askedAt: DispatchTime, hasBodyByte: Bool) {
-        let elapsed = (DispatchTime.now().uptimeNanoseconds - askedAt.uptimeNanoseconds) / 1_000_000
-        let firstByte = hasBodyByte ? "\(elapsed)" : "none elapsed_ms=\(elapsed)"
-        log.debug("forwarded \(source, privacy: .public) first_byte_ms=\(firstByte, privacy: .public)")
-    }
-    #endif
 
     private static func type(_ url: URL) -> String {
         switch url.pathExtension {

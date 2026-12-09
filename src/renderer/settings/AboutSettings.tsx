@@ -389,20 +389,16 @@ function LicenceViewer({
   about,
   openExternal,
   onBack,
-  initialQuery = "",
-  initialPackage,
 }: {
   about: AboutBridge;
   openExternal(url: string): void;
   onBack(): void;
-  initialQuery?: string;
-  initialPackage?: string;
 }) {
   const [state, setState] = useState<ReadState<AboutLicences>>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState("");
   const [matterOpen, setMatterOpen] = useState(false);
-  const [openPackage, setOpenPackage] = useState<string | null>(initialPackage ?? null);
+  const [openPackage, setOpenPackage] = useState<string | null>(null);
   const [texts, setTexts] = useState<ReadonlyMap<string, ReadState<string>>>(() => new Map());
   const matterPanelId = useId();
   const mounted = useRef(true);
@@ -473,14 +469,6 @@ function LicenceViewer({
     },
     [about],
   );
-
-  // Load initial package text if opened directly on one (e.g. in tests/captures).
-  const initialLoaded = useRef(false);
-  useEffect(() => {
-    if (state.kind !== "ready" || !initialPackage || initialLoaded.current) return;
-    initialLoaded.current = true;
-    loadPackageText(initialPackage);
-  }, [state.kind, initialPackage, loadPackageText]);
 
   const packages = state.kind === "ready" ? state.value.packages : [];
   const filtered = useMemo(() => filterLicencePackages(packages, query), [packages, query]);
@@ -609,7 +597,6 @@ export function AboutSettings({
   computerName,
   openExternal,
   onAsk,
-  initialLicences,
 }: {
   updates: PageUpdatesView | undefined;
   applying: boolean;
@@ -627,13 +614,11 @@ export function AboutSettings({
   openExternal(url: string): void;
   /** Puts a ready draft in Matter's conversation on the chosen computer without sending it. */
   onAsk?: (draft: string) => void;
-  /** Optional initial state for the licence viewer (used in tests/captures). */
-  initialLicences?: { readonly query?: string; readonly pkg?: string };
 }) {
   const away = useContext(ComputerAwayContext);
   const [commands, setCommands] = useState<ReadState<AboutCommands>>({ kind: "loading" });
   const [commandsAttempt, setCommandsAttempt] = useState(0);
-  const [showingLicences, setShowingLicences] = useState(Boolean(initialLicences));
+  const [showingLicences, setShowingLicences] = useState(false);
   const licencesButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
 
@@ -669,8 +654,6 @@ export function AboutSettings({
           returnFocus.current = true;
           setShowingLicences(false);
         }}
-        {...(initialLicences?.query ? { initialQuery: initialLicences.query } : {})}
-        {...(initialLicences?.pkg ? { initialPackage: initialLicences.pkg } : {})}
       />
     );
   }

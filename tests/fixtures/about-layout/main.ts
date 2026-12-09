@@ -74,6 +74,23 @@ async function main() {
       // Licence viewer searching and open on a long package name
       await page.executeJavaScript(`window.setScenario("licences")`);
       await wait();
+      await page.executeJavaScript(
+        `[...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Open-source licences'))?.click()`,
+      );
+      await wait();
+      await page.executeJavaScript(`(() => {
+        const input = document.querySelector('input[type="search"]');
+        if (input instanceof HTMLInputElement) {
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+          setter?.call(input, 'long');
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      })()`);
+      await wait();
+      await page.executeJavaScript(
+        `[...document.querySelectorAll('button.about-licence-trigger')].find((b) => b.textContent?.includes('very-long-package-name'))?.click()`,
+      );
+      await wait();
       results.push(await measure(width, "licences"));
     }
 

@@ -9,7 +9,7 @@ import type { Problem } from "../sdk/problems.ts";
 import type { PhoneKept } from "./kept-conversations.ts";
 
 /** What only the device the page shows on gives a connection's bridge, whatever computer it reaches. */
-export type DeviceParts = Pick<
+type DeviceParts = Pick<
   DesktopBridge,
   "windowState" | "platform" | "pathOf" | "served" | "inApp" | "answerWindows"
 >;
@@ -28,7 +28,7 @@ export const aboutOf = (matter: DesktopBridge): AboutBridge => (matter as PageBr
 
 /** The look on a computer's bridge as the page has it (`PageBridge`): an
  * agent's changes heard, and the person's switch for them. */
-export type LookBridge = PageBridge["appearance"];
+type LookBridge = PageBridge["appearance"];
 export const lookOf = (matter: DesktopBridge): LookBridge => (matter as PageBridge).appearance;
 
 /** How the device reaches other computers, and so how it adds one. */

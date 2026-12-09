@@ -47,7 +47,7 @@ export const TAILNET_PACE_MS = 5_000;
 /** How long a socket may bring nothing while a check is out before it is
  * lost (`limitMs`), and how often a check goes while the page shows
  * (`paceMs`). */
-export interface Patience {
+interface Patience {
   readonly limitMs: number;
   readonly paceMs: number;
 }
@@ -62,7 +62,7 @@ export const patienceAt = (host: string): Patience =>
     : { limitMs: TAILNET_PROBE_LIMIT_MS, paceMs: TAILNET_PACE_MS };
 
 /** What the checks of a socket need of their page. */
-export interface CheckLife {
+interface CheckLife {
   /** Runs `then` after `ms`; answers how to cancel it. */
   readonly after: (ms: number, then: () => void) => () => void;
   readonly shows: () => boolean;

@@ -13,7 +13,6 @@ import type { QuarkChange } from "../src/sdk/desktop.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { agentQuarkRestart, agentQuarkSwitch } from "../src/server/agent-quarks.ts";
-import { unmoved } from "../src/unmoved.ts";
 import { askOf } from "./confirmations-of.ts";
 import { agentRequest, testTools } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
@@ -45,10 +44,10 @@ async function bench(
       outcome: Promise.resolve(typeof answer === "function" ? answer() : answer),
     };
   };
-  const installed = unmoved(() => loadInstalledQuarks(home));
+  const installed = Effect.promise(() => loadInstalledQuarks(home));
   /** A change of the set as main's change lane answers it. */
   const changed = (work: () => Promise<unknown>) =>
-    unmoved(async (): Promise<QuarkChange> => {
+    Effect.promise(async (): Promise<QuarkChange> => {
       try {
         await work();
         return { ok: true, quarks: { quarks: [] } as never };

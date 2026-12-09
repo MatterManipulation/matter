@@ -235,7 +235,8 @@ interface RegistryEntry {
   readonly source: QuarkSource;
 }
 type Registry = Readonly<Record<string, RegistryEntry>>;
-const gitFormat = (source: GitFields): GitFields =>
+/** A Git source's own fields, normalized for storage or upstream tracking. */
+export const gitFormat = (source: GitFields): GitFields =>
   source.list !== undefined
     ? {
         url: source.url,

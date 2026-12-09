@@ -7,6 +7,7 @@ import {
   MODEL_OPTION,
 } from "./engine.ts";
 import { PI_GATE_COMMAND } from "./pi-gate.ts";
+import { field, list, nonEmptyText as text } from "./pi-rpc.ts";
 
 /** Pi has no modes: these are Matter's, and the gate makes each hold. Pi has
  * no middle posture either, so `decides` asks before every command and edit,
@@ -45,19 +46,6 @@ export interface PiOffer {
   readonly thinking: string;
   readonly commands: Catalogue["commands"];
 }
-
-const field = (record: unknown, key: string): unknown =>
-  typeof record === "object" && record !== null
-    ? (record as Record<string, unknown>)[key]
-    : undefined;
-const text = (record: unknown, key: string): string | undefined => {
-  const value = field(record, key);
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-};
-const list = (record: unknown, key: string): unknown[] => {
-  const value = field(record, key);
-  return Array.isArray(value) ? value : [];
-};
 
 /** A model's value as an option: Pi's provider and ID, which `set_model` takes apart. */
 const modelValue = (provider: string, id: string) => `${provider}/${id}`;

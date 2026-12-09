@@ -11,7 +11,6 @@ import * as Schema from "effect/Schema";
 import { expect, test } from "vitest";
 import { attachedContent, checkedParts } from "../src/quark-host/call-parts.ts";
 import { contractsOf } from "../src/sdk/build/declared-contracts.ts";
-import { checkProvider } from "../src/sdk/build/provider.ts";
 import { memberFingerprints, wireJsonSchema } from "../src/sdk/build/wire.ts";
 import { inputJsonSchema } from "../src/sdk/build/wire-json-schema.ts";
 import { arrivedFailure } from "../src/sdk/failures.ts";
@@ -170,14 +169,6 @@ test("a member's fingerprint changes with its input, output, errors or state, an
   );
   expect(named.label).not.toBe(renumbered.label);
   expect(base.add).toMatch(/^[0-9a-f]{64}$/);
-});
-
-test("a contract's declared provider must be the quark whose package exports it", () => {
-  const Counter = version({ read: { output: Schema.Int } });
-  expect(() => checkProvider(Counter, "p")).not.toThrow();
-  expect(() => checkProvider(Counter, "q")).toThrow(
-    /names p as its provider, but it is q's contract/,
-  );
 });
 
 test.each([

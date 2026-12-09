@@ -8,6 +8,7 @@ import * as SchemaAST from "effect/SchemaAST";
 import { type AnyCodedErrorClass, sentFields } from "../coded-error.ts";
 import { contractOf } from "../public-interface.ts";
 import { type AnyMethodRef, type AnyService, type AnyStateRef, SERVICE } from "../service.ts";
+import { isSchemaKeyword, mapJsonSchema } from "./json-schema-walk.ts";
 import { SCHEMA_ANNOTATIONS } from "./schema-annotations.ts";
 import { wireRefusal } from "./wire-json-schema.ts";
 
@@ -19,31 +20,6 @@ export function wireJsonSchema(schema: Schema.Constraint, what: string) {
   if (reason) throw new TypeError(reason);
   return Schema.toJsonSchemaDocument(schema, { onExcessProperty: "error" });
 }
-
-/** Keywords whose value is a map of names to schemas: the names are shape. */
-const SCHEMA_MAPS = new Set([
-  "properties",
-  "patternProperties",
-  "$defs",
-  "definitions",
-  "dependentSchemas",
-]);
-/** Keywords whose value is a schema, or a list of them. */
-const SCHEMAS = new Set([
-  "items",
-  "prefixItems",
-  "additionalProperties",
-  "unevaluatedProperties",
-  "propertyNames",
-  "contains",
-  "not",
-  "if",
-  "then",
-  "else",
-  "anyOf",
-  "allOf",
-  "oneOf",
-]);
 
 /** Sorted keys, and nothing else changed: a literal, an enum or `required`. */
 function sorted(value: unknown): unknown {
@@ -59,31 +35,22 @@ function sorted(value: unknown): unknown {
 
 /** A JSON Schema without its annotations, by keyword: a property named
  * `title`, or a literal holding one, stays. */
-function shape(schema: unknown): unknown {
-  if (Array.isArray(schema)) return schema.map(shape);
-  if (typeof schema !== "object" || schema === null) return schema;
-  const record = schema as Record<string, unknown>;
-  return Object.fromEntries(
-    Object.keys(record)
-      .filter((key) => !SCHEMA_ANNOTATIONS.has(key))
-      .sort()
-      .map((key) => {
-        const value = record[key];
-        if (SCHEMA_MAPS.has(key) && typeof value === "object" && value !== null)
-          return [
-            key,
-            Object.fromEntries(
-              Object.keys(value)
-                .sort()
-                .map((name) => [name, shape((value as Record<string, unknown>)[name])]),
-            ),
-          ];
-        // The order fields are written in never counts.
-        if (key === "required" && Array.isArray(value)) return [key, [...value].sort()];
-        return [key, SCHEMAS.has(key) ? shape(value) : sorted(value)];
-      }),
+const shape = (schema: unknown): unknown =>
+  mapJsonSchema(
+    schema,
+    (node) =>
+      Object.fromEntries(
+        Object.entries(node)
+          .filter(([key]) => !SCHEMA_ANNOTATIONS.has(key))
+          .map(([key, value]) => {
+            // The order fields are written in never counts.
+            if (key === "required" && Array.isArray(value)) return [key, [...value].sort()];
+            return [key, isSchemaKeyword(key) ? value : sorted(value)];
+          }),
+      ),
+    "",
+    { sorted: true },
   );
-}
 
 /** A wire shape's schemas, each without annotations. */
 const shapes = (wire: Record<string, ReturnType<typeof wireJsonSchema>>) =>

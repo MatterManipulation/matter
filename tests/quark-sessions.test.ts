@@ -6,6 +6,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { describe, expect } from "vitest";
 import type { ConversationItem, UnderCall } from "../src/agent/protocol.ts";
 import { agentFiles, loadDescriptor, loadRecord } from "../src/home/quark-agents.ts";
+import type { Entry } from "../src/home/transcript.ts";
 import type { QuarkConversation } from "../src/sdk/conversations.ts";
 import { wholeFiles } from "./home.ts";
 import type { FakeSession } from "./quark-session-fake.ts";
@@ -625,7 +626,7 @@ describe("quark agents' sessions", () => {
         yield* sessions.closeInstallation("inst-a");
 
         const now = 0; // TestClock starts at 0
-        const writeJournal = (key: string, lines: readonly Record<string, unknown>[]) =>
+        const writeJournal = (key: string, lines: readonly Entry[]) =>
           Effect.promise(() =>
             writeFile(
               agentFiles(home, "inst-a", key).journal,
@@ -637,13 +638,16 @@ describe("quark agents' sessions", () => {
             kind: "turn",
             id: "t1",
             at: now,
+            engine: "claude",
             outcome: "interrupted",
             reason: "Matter updated",
             cutOff: true,
             cutOffKind: "clean",
           },
         ]);
-        yield* writeJournal("crash-cut", [{ kind: "start", id: "start:t1", turn: "t1", at: now }]);
+        yield* writeJournal("crash-cut", [
+          { kind: "start", id: "start:t1", turn: "t1", at: now, engine: "claude" },
+        ]);
         yield* writeJournal("with-helper", [
           {
             kind: "tool",
@@ -652,17 +656,17 @@ describe("quark agents' sessions", () => {
             turn: "t1",
             title: "Start a subagent",
             status: "completed",
+            engine: "claude",
             subagent: {
               helper: "h1",
-              engine: "codex",
               description: "Review",
               state: "running",
             },
           },
-          { kind: "turn", id: "t1", at: now, outcome: "completed" },
+          { kind: "turn", id: "t1", at: now, engine: "claude", outcome: "completed" },
         ]);
         yield* writeJournal("finished", [
-          { kind: "turn", id: "t1", at: now, outcome: "completed" },
+          { kind: "turn", id: "t1", at: now, engine: "claude", outcome: "completed" },
         ]);
 
         // Under "ask", nothing is auto-reopened.

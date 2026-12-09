@@ -1,8 +1,8 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
-import { Button, ListState, ProblemNotice, StatusDot, Tooltip } from "@matter/ui";
+import { Button, ListState, ProblemNotice, StatusDot, Tooltip, useEscapeToClose } from "@matter/ui";
 import { ComputerGlyph } from "@matter/ui/host";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { Standing } from "../contract/computers.ts";
 import { type Problem, problemLine, problemOf } from "../sdk/errors.ts";
 import { Icon } from "../ui/icons.tsx";
@@ -25,13 +25,10 @@ import { useTrying } from "./use-trying.ts";
 
 const WAS_UNREACHABLE_PREFIX = "matter.was-unreachable:";
 
-function consumeWasUnreachable(id: string | undefined): boolean {
+function readWasUnreachable(id: string | undefined): boolean {
   if (!id || typeof sessionStorage === "undefined") return false;
   try {
-    const key = `${WAS_UNREACHABLE_PREFIX}${id}`;
-    const had = sessionStorage.getItem(key) === "1";
-    if (had) sessionStorage.removeItem(key);
-    return had;
+    return sessionStorage.getItem(`${WAS_UNREACHABLE_PREFIX}${id}`) === "1";
   } catch {
     return false;
   }
@@ -88,22 +85,18 @@ function useSteadyPresented(id: string | undefined): {
   const adds = useAtomValue(addsAtom);
   const online = useAtomValue(onlineAtom);
   const trying = useTrying(record);
-  const [wasUnreachableAtReload, setWasUnreachableAtReload] = useState(() =>
-    consumeWasUnreachable(id),
-  );
-  const lastIdRef = useRef(id);
-  if (lastIdRef.current !== id) {
-    lastIdRef.current = id;
-    setWasUnreachableAtReload(consumeWasUnreachable(id));
-  }
-  const unreachableNowRef = useRef(false);
-  unreachableNowRef.current =
-    record?.reach?.kind === "unreachable" ||
-    (wasUnreachableAtReload && (record?.reach === undefined || record.reach.kind === "connecting"));
+  const connecting = record?.reach === undefined || record.reach.kind === "connecting";
+  const rememberedUnreachable =
+    record !== undefined && record.connection === undefined && connecting && readWasUnreachable(id);
+  const persistUnreachable = useEffectEvent(() => {
+    if (id) {
+      writeWasUnreachable(id, record?.reach?.kind === "unreachable" || rememberedUnreachable);
+    }
+  });
 
   useEffect(() => {
     if (!id || typeof window === "undefined") return;
-    const persist = () => writeWasUnreachable(id, unreachableNowRef.current);
+    const persist = () => persistUnreachable();
     window.addEventListener("beforeunload", persist);
     window.addEventListener("pagehide", persist);
     return () => {
@@ -113,17 +106,13 @@ function useSteadyPresented(id: string | undefined): {
   }, [id]);
 
   useEffect(() => {
-    if (record?.reach && record.reach.kind !== "connecting") {
-      setWasUnreachableAtReload(false);
+    if (id && (record?.connection !== undefined || (record?.reach && !connecting))) {
+      writeWasUnreachable(id, false);
     }
-  }, [record?.reach]);
+  }, [id, record?.connection, record?.reach, connecting]);
 
   if (!record) return { record: undefined, name: undefined, shown: undefined, tryingNow: false };
 
-  const rememberedUnreachable =
-    record.connection === undefined &&
-    (record.reach === undefined || record.reach.kind === "connecting") &&
-    wasUnreachableAtReload;
   const effective: ComputerRecord = rememberedUnreachable
     ? { ...record, reach: { kind: "unreachable" } }
     : record;
@@ -143,15 +132,6 @@ export const trimDots = (text: string) => text.replace(/(?:\.\.\.|\u2026|\.)$/u,
 /** How long a window's computer is away before its chrome badge says so:
  * a drop shorter than two seconds shows nothing. */
 const AWAY_LINE_MS = 2000;
-
-/** Matches `--matter-motion-leave` in `tokens.css` so the badge fades out
- * smoothly when the computer comes back, with zero layout shift. */
-const AWAY_LEAVE_MS = 120;
-
-const reducedMotion = () =>
-  typeof window !== "undefined" &&
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Concise status words when the header or pill already names the computer;
  * full words naming the computer when the header does not. */
@@ -198,22 +178,12 @@ export interface AwayStatus {
   readonly liveAway: boolean;
 }
 
-export interface AwayDisplay {
-  /** Present while the status is active or fading out after reconnect. */
-  readonly status: AwayStatus | null;
-  /** True during the brief opacity fade-out after the computer returns. */
-  readonly leaving: boolean;
-  /** Active (non-leaving) status, used by the live region and actions. */
-  readonly active: AwayStatus | null;
-}
-
 /**
  * Delayed connection status for a window's computer: respects the 2 s grace
  * period and minimum 400 ms hold (`useShownWait`) for a dropped live
- * connection, shows immediately for a cold-opened kept window, and fades out
- * over `AWAY_LEAVE_MS` (instant under reduced motion) when returning.
+ * connection, and shows immediately for a cold-opened kept window.
  */
-export function useAwayStatus(computer: string | undefined): AwayDisplay {
+export function useAwayStatus(computer: string | undefined): AwayStatus | null {
   const { record, name, shown: presented, tryingNow } = useSteadyPresented(computer);
   const conn = record?.connection;
   const liveAway = conn?.state.kind === "away";
@@ -250,59 +220,35 @@ export function useAwayStatus(computer: string | undefined): AwayDisplay {
     }
   }, [tryingNow, stillAway]);
 
-  const active: AwayStatus | null =
-    !presented || name === undefined
-      ? null
-      : held !== null
+  return !presented || name === undefined
+    ? null
+    : held !== null
+      ? {
+          name,
+          said: held.said,
+          check: held.check,
+          waits: held.waits,
+          standing: held.standing,
+          offline: held.offline,
+          tryNow: liveAway ? presented.tryNow : undefined,
+          tryingNow: liveAway && tryingNow,
+          tryFailedCount,
+          liveAway,
+        }
+      : coldAway
         ? {
             name,
-            said: held.said,
-            check: held.check,
-            waits: held.waits,
-            standing: held.standing,
-            offline: held.offline,
-            tryNow: liveAway ? presented.tryNow : undefined,
-            tryingNow: liveAway && tryingNow,
+            said: presented.words.said,
+            check: presented.words.check,
+            waits: presented.waits === true,
+            standing: presented.standing.kind,
+            offline: presented.offline,
+            tryNow: presented.tryNow,
+            tryingNow,
             tryFailedCount,
-            liveAway,
+            liveAway: false,
           }
-        : coldAway
-          ? {
-              name,
-              said: presented.words.said,
-              check: presented.words.check,
-              waits: presented.waits === true,
-              standing: presented.standing.kind,
-              offline: presented.offline,
-              tryNow: presented.tryNow,
-              tryingNow,
-              tryFailedCount,
-              liveAway: false,
-            }
-          : null;
-
-  const [leavingStatus, setLeavingStatus] = useState<AwayStatus | null>(null);
-  const prevActive = useRef<AwayStatus | null>(null);
-
-  useEffect(() => {
-    const before = prevActive.current;
-    prevActive.current = active;
-    if (active !== null) {
-      setLeavingStatus(null);
-      return;
-    }
-    if (before === null || reducedMotion()) {
-      setLeavingStatus(null);
-      return;
-    }
-    setLeavingStatus(before);
-    const timer = setTimeout(() => setLeavingStatus(null), AWAY_LEAVE_MS);
-    return () => clearTimeout(timer);
-  }, [active]);
-
-  if (active !== null) return { status: active, leaving: false, active };
-  if (leavingStatus !== null) return { status: leavingStatus, leaving: true, active: null };
-  return { status: null, leaving: false, active: null };
+        : null;
 }
 
 /**
@@ -505,14 +451,19 @@ export function AwayHeaderBadge({
   spansTitle?: string | undefined;
   onOpenComputer?: ((computer: string) => void) | undefined;
 }) {
-  const { status, leaving, active } = useAwayStatus(computer);
+  const status = useAwayStatus(computer);
   const [open, setOpen] = useState(false);
   const slotRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (!active || active.waits) setOpen(false);
-  }, [active]);
+    if (!status || status.waits) setOpen(false);
+  }, [status]);
+
+  useEscapeToClose(() => {
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  }, open);
 
   useEffect(() => {
     if (!open) return;
@@ -521,22 +472,11 @@ export function AwayHeaderBadge({
         setOpen(false);
       }
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        setOpen(false);
-        triggerRef.current?.focus({ preventScroll: true });
-      }
-    };
     document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("keydown", onKey, true);
-    };
+    return () => document.removeEventListener("pointerdown", onDown, true);
   }, [open]);
 
-  const live = <AwayLiveRegion active={active} spans={spans} />;
+  const live = <AwayLiveRegion active={status} spans={spans} />;
 
   if (status) {
     const label = awayLabel(status, namesComputer);
@@ -548,8 +488,6 @@ export function AwayHeaderBadge({
             className="away-chrome-slot"
             data-away-status=""
             data-state={status.standing === "connecting" ? "connecting" : "reconnecting"}
-            data-leaving={leaving ? "" : undefined}
-            aria-hidden={leaving || undefined}
           >
             <Tooltip label={status.said}>
               <span className="away-chrome-badge away-chrome-badge--wait">
@@ -574,8 +512,6 @@ export function AwayHeaderBadge({
           data-away-status=""
           data-state="unreachable"
           data-trying={status.tryingNow ? "" : undefined}
-          data-leaving={leaving ? "" : undefined}
-          aria-hidden={leaving || undefined}
         >
           <div className="away-chrome-group">
             {advice || status.tryNow ? (
@@ -611,7 +547,7 @@ export function AwayHeaderBadge({
                 </span>
               </Tooltip>
             )}
-            {!leaving && status.tryNow && (
+            {status.tryNow && (
               <button
                 type="button"
                 className="away-chrome-try"
@@ -634,7 +570,7 @@ export function AwayHeaderBadge({
               </button>
             )}
           </div>
-          {open && !leaving && (
+          {open && (
             <div className="away-chrome-popover" role="note">
               <p className="away-chrome-popover-title">{status.said}</p>
               {advice && <p className="away-chrome-popover-body">{advice}</p>}

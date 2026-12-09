@@ -5,7 +5,6 @@ import { type ComputerIcon, ComputerIconSchema } from "../../sdk/computer-icons.
 import type { CodedEnvelope } from "../../sdk/errors.ts";
 import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
 import { noFields } from "../../sdk/no-fields.ts";
-import { codedFailureSchema } from "../../sdk/problems-schema.ts";
 import type { PortFailure } from "../ports.ts";
 import { answeredMain, askMain, asTask, type MainSilent } from "./main-requests.ts";
 import { matterTool } from "./table.ts";
@@ -34,27 +33,6 @@ export type ComputersReply =
       next: string;
     }
   | CodedEnvelope;
-const computersReplySchema: Schema.Codec<ComputersReply> = Schema.Union([
-  Schema.Struct({
-    ok: Schema.Literal(true),
-    here: Schema.String,
-    icon: ComputerIconSchema,
-    updates: Schema.String,
-    computers: Schema.Array(
-      Schema.Struct({
-        id: Schema.String,
-        name: Schema.String,
-        icon: Schema.optionalKey(ComputerIconSchema),
-        host: Schema.String,
-        version: Schema.optionalKey(Schema.String),
-        system: Schema.optionalKey(Schema.String),
-        state: Schema.String,
-      }),
-    ),
-    next: Schema.String,
-  }),
-  codedFailureSchema,
-]);
 
 /** What became of the Add a computer sheet an agent asked the person to
  * use: the computer added, by its name, or why none was. Nothing of its link. */
@@ -62,18 +40,9 @@ export type ComputerAddReply =
   | { ok: true; added: string }
   | { ok: true; added: false; why: string }
   | CodedEnvelope;
-const addReplySchema: Schema.Codec<ComputerAddReply> = Schema.Union([
-  Schema.Struct({ ok: Schema.Literal(true), added: Schema.String }),
-  Schema.Struct({ ok: Schema.Literal(true), added: Schema.Literal(false), why: Schema.String }),
-  codedFailureSchema,
-]);
 
 /** This computer's name and icon as they were kept. */
 export type ComputerRenameReply = { ok: true; name: string; icon: ComputerIcon } | CodedEnvelope;
-const renameReplySchema: Schema.Codec<ComputerRenameReply> = Schema.Union([
-  Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, icon: ComputerIconSchema }),
-  codedFailureSchema,
-]);
 
 /** The computer the person's card named is no longer reached from here,
  * and what that computer said of its own pairing with this one (`there`):
@@ -83,23 +52,11 @@ const renameReplySchema: Schema.Codec<ComputerRenameReply> = Schema.Union([
 export type ComputerRemoveReply =
   | { ok: true; removed: true; there: Removed["there"] }
   | CodedEnvelope;
-const removeReplySchema: Schema.Codec<ComputerRemoveReply> = Schema.Union([
-  Schema.Struct({
-    ok: Schema.Literal(true),
-    removed: Schema.Literal(true),
-    there: Schema.Literals(["unpaired", "already", "unconfirmed", "notAsked"]),
-  }),
-  codedFailureSchema,
-]);
 
 /** What a press of a computer's Update became, once the person said yes:
  * it restarts into this one's release (`restarting`); a refusal, or no
  * answer, is a coded failure. */
 export type ComputerUpdateReply = { ok: true; restarting: string; next: string } | CodedEnvelope;
-const updateReplySchema: Schema.Codec<ComputerUpdateReply> = Schema.Union([
-  Schema.Struct({ ok: Schema.Literal(true), restarting: Schema.String, next: Schema.String }),
-  codedFailureSchema,
-]);
 
 /** Each computer asked at once, each bounded by its own 10 s for who it is
  * and 10 s for its updates. */
@@ -137,7 +94,7 @@ const updateInput = removeInput;
  * name, and removing one at the person's yes. A pairing link is a secret
  * that never passes through an agent: the person pastes it in the sheet. */
 export const computersTools = {
-  [MATTER_TOOLS.computers]: matterTool<PortFailure | MainSilent | Schema.SchemaError>()({
+  [MATTER_TOOLS.computers]: matterTool<PortFailure | MainSilent>()({
     description: `The other computers this Matter reaches, each with whether it answers now, and this one's Matter update; ${MATTER_TOOLS.remoteAccess} says what reaches this one.`,
     input: noFields,
     // A read in every mode: nothing it takes acts, a check of the updates included.
@@ -145,7 +102,7 @@ export const computersTools = {
     deadlineMs: READ_MS,
     run: (_input, _request, kit) =>
       Effect.map(
-        askMain(kit, READ_MS, computersReplySchema, (main) => main.computers),
+        askMain(kit, READ_MS, (main) => main.computers),
         answeredMain,
       ),
   }),
@@ -163,11 +120,11 @@ export const computersTools = {
     },
     deadlineMs: ADD_MS,
     run: (_input, request, kit) =>
-      asTask(MATTER_TOOLS.computerAdd, ADD_MS, addReplySchema)(request, kit, (main, context) =>
+      asTask(MATTER_TOOLS.computerAdd, ADD_MS)(request, kit, (main, context) =>
         main.computerAdd(context),
       ),
   }),
-  [MATTER_TOOLS.computerRename]: matterTool<PortFailure | MainSilent | Schema.SchemaError>()({
+  [MATTER_TOOLS.computerRename]: matterTool<PortFailure | MainSilent>()({
     description: "Rename this computer or change its icon.",
     input: renameInput,
     // No card: the person's own Rename asks nothing either.
@@ -180,7 +137,7 @@ export const computersTools = {
     deadlineMs: RENAME_MS,
     run: (change, _request, kit) =>
       Effect.map(
-        askMain(kit, RENAME_MS, renameReplySchema, (main) => main.computerRename(change)),
+        askMain(kit, RENAME_MS, (main) => main.computerRename(change)),
         answeredMain,
       ),
   }),
@@ -200,10 +157,8 @@ export const computersTools = {
     },
     deadlineMs: REMOVE_MS,
     run: ({ name }, request, kit) =>
-      asTask(MATTER_TOOLS.computerRemove, REMOVE_MS, removeReplySchema)(
-        request,
-        kit,
-        (main, context) => main.computerRemove(name, context),
+      asTask(MATTER_TOOLS.computerRemove, REMOVE_MS)(request, kit, (main, context) =>
+        main.computerRemove(name, context),
       ),
   }),
   // It waits for the person, so it answers with a task once it does.
@@ -221,10 +176,8 @@ export const computersTools = {
     },
     deadlineMs: UPDATE_MS,
     run: ({ name }, request, kit) =>
-      asTask(MATTER_TOOLS.computerUpdate, UPDATE_MS, updateReplySchema)(
-        request,
-        kit,
-        (main, context) => main.computerUpdate(name, context),
+      asTask(MATTER_TOOLS.computerUpdate, UPDATE_MS)(request, kit, (main, context) =>
+        main.computerUpdate(name, context),
       ),
   }),
 };

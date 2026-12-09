@@ -14,7 +14,7 @@ import {
 } from "../src/sdk/build/source-manifest.ts";
 import { problemText } from "../src/sdk/errors.ts";
 import { declaredKit, KIT } from "../src/sdk/kit-version.ts";
-import { MATTER_TOOL_NAMES, RESERVED_QUARK_IDS } from "../src/sdk/matter-names.ts";
+import { MATTER_TOOLS, RESERVED_QUARK_IDS } from "../src/sdk/matter-names.ts";
 import { quarkIdProblem } from "../src/sdk/quark-id-rules.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -172,7 +172,7 @@ test("RESERVED_QUARK_IDS is a fixed list that covers every multi-word Matter too
   ]);
   for (const id of RESERVED_QUARK_IDS) expect(quarkIdProblem(id), id).toBeDefined();
   expect(quarkIdProblem("constructor")).toMatch(/reserved name/);
-  for (const name of MATTER_TOOL_NAMES) {
+  for (const name of Object.values(MATTER_TOOLS)) {
     expect(name.startsWith("matter_"), name).toBe(true);
     const [, word, ...rest] = name.split("_");
     if (rest.length > 0) expect(RESERVED_QUARK_IDS, name).toContain(word);

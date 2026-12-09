@@ -22,10 +22,8 @@ import { type ConversationAddress, targetKey } from "../sdk/conversations.ts";
 import { QUARK_LIMITS } from "../sdk/limits.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { codedFailureIn, failureContent, jsonContent } from "../sdk/mcp-results.ts";
-import { isThrown } from "../unmoved.ts";
 import { boundedResult } from "./answer-size.ts";
 import { type Caller, sameCaller } from "./callers.ts";
-import { makeDeadlineWheel } from "./deadline-wheel.ts";
 import type { PersonTurns, ToRead } from "./person-turns.ts";
 
 /** How a task stands: running, or waiting for the person while a
@@ -219,12 +217,8 @@ const answerOf = (exit: Exit.Exit<CallToolResult, unknown>, began: boolean): Cal
           ? began
             ? new MatterQuit()
             : new MatterQuitting()
-          : said(Cause.squash(exit.cause)),
+          : Cause.squash(exit.cause),
       );
-
-/** What a call failed with, as its owner said it: what code not yet an
- * Effect threw, as it threw it. */
-const said = (failure: unknown) => (isThrown(failure) ? failure.error : failure);
 
 /**
  * Matter's tasks, in memory: agent tool calls that answer with a task ID and
@@ -327,7 +321,6 @@ const sameWorking = (
 function makeTasks(afterMs: number) {
   return Effect.gen(function* () {
     const scope = yield* Effect.scope;
-    const wheel = yield* makeDeadlineWheel;
     // Each task's call, by the task's ID, from the moment it is one.
     const running = yield* FiberMap.make<string, CallToolResult, unknown>();
     const kept = yield* Ref.make<ReadonlyMap<string, Kept>>(new Map());
@@ -507,17 +500,12 @@ function makeTasks(afterMs: number) {
             ),
             scope,
           );
+          const wait =
+            deadlineMs > afterMs
+              ? Effect.raceFirst(Deferred.await(becomes), Effect.sleep(afterMs))
+              : Deferred.await(becomes);
           const first = yield* restore(
-            Effect.scoped(
-              Effect.gen(function* () {
-                if (deadlineMs > afterMs)
-                  yield* wheel.deadline(afterMs, Deferred.done(becomes, Exit.void));
-                return yield* Effect.raceFirst(
-                  Fiber.await(fiber),
-                  Effect.as(Deferred.await(becomes), "task" as const),
-                );
-              }),
-            ),
+            Effect.raceFirst(Fiber.await(fiber), Effect.as(wait, "task" as const)),
           ).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber)));
           if (first !== "task")
             return { kind: "answer", result: answerOf(first, yield* Deferred.isDone(began)) };

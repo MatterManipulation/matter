@@ -55,11 +55,9 @@ import {
   UPDATING_MS,
   type UpdateOutcome,
 } from "../contract/computers.ts";
-import { doorClient } from "../contract/door-client.ts";
 import { asked, forwarded, OutsideNetwork, type Target, upgraded } from "../contract/forwarded.ts";
 import { hostKind, loopbackHost } from "../contract/own-network.ts";
 import { computerOrigins, ORIGINS, type Origins, originsAt } from "../contract/page-files.ts";
-import { holdSocket, UNPAIRED_CLOSE } from "../contract/start.ts";
 import type { Connection } from "../door/connection.ts";
 import { ADD_SHEET, Devices, type LinkEnd } from "../door/devices.ts";
 import { sessionCookieName } from "../door/session.ts";
@@ -1001,8 +999,7 @@ export class Computers extends Context.Service<
 
         /** This computer's pairing there, ended within `UNPAIR_THERE`, once:
          * by one request (`COMPUTER_UNPAIR_PATH`), which that computer
-         * answers 204 once done. A Matter from before it answers the plain
-         * 404, and is asked as a device ends its own instead (`bySocket`). */
+         * answers 204 once done. */
         const unpairThere = (id: string) =>
           Effect.gen(function* () {
             const { off, origin, session, name } = yield* recordOf(id);
@@ -1014,38 +1011,12 @@ export class Computers extends Context.Service<
               notReached(name),
             );
             if (saysNotPaired(answer.headers)) return "already" as const;
-            if (answer.status === 204) return "unpaired" as const;
-            return answer.status === 404 ? yield* bySocket(id) : ("unconfirmed" as const);
+            return answer.status === 204 ? ("unpaired" as const) : ("unconfirmed" as const);
           }).pipe(
             Effect.timeoutOption(UNPAIR_THERE),
             Effect.map((said) => Option.getOrElse(said, () => "unconfirmed" as const)),
-            // Its own not-paired answer: it had ended this one's pairing already.
-            Effect.catchTag("COMPUTER_UNPAIRED", () => Effect.succeed("already" as const)),
             Effect.orElseSucceed(() => "unconfirmed" as const),
           );
-        /** This computer's pairing there, ended as a device ends its own: one
-         * socket bought as a page buys it, and that device's own Unpair
-         * (`matter.devices.unpair` of `matter.devices.here`). Whether that
-         * computer said it is done: it ends the socket with the unpaired close. */
-        const bySocket = (id: string) =>
-          Effect.gen(function* () {
-            const { door, ticket } = yield* ticketOf(id);
-            const held = holdSocket(`${door}?ticket=${ticket}&renderer=${__MATTER_BUILD__}`);
-            return yield* Effect.tryPromise({
-              try: async () => {
-                const client = doorClient(held, async () => undefined);
-                const { reads } = await client.snapshot;
-                const here = reads["matter.devices.here"];
-                if (typeof here !== "string") return "unconfirmed" as const;
-                // Its connection hears its unpairing before any answer.
-                void client.call("matter.devices.unpair", [here]).catch(() => undefined);
-                return (await client.closed).code === UNPAIRED_CLOSE
-                  ? ("unpaired" as const)
-                  : ("unconfirmed" as const);
-              },
-              catch: () => new ComputerUnreachable({ computer: id }),
-            }).pipe(Effect.ensuring(Effect.sync(() => held.socket.close())));
-          });
 
         /** `asked` at `origin`, as the device of `session` asks it there:
          * joined to where the origin is reached, so no path changes whom it

@@ -72,8 +72,6 @@ interface ShownWindowProps {
   endPanelWidth: number | undefined;
   /** The view its own names as its parent, which the header's back arrow goes to. */
   back: { label: string; view: string } | undefined;
-  /** Some view of its quark names a parent: Back keeps its place among tabs. */
-  mayGoBack?: boolean | undefined;
   /** Its quark, whose overview its ? opens; none for Matter's own windows
    * and another computer's quarks. */
   quark: string | undefined;

@@ -28,13 +28,6 @@ export function useOnboarding() {
   // A first open plays the intro if this window can; otherwise its still card shows at that step.
   const [introPlaying, setIntroPlaying] = useState(() => record.step === "intro" && canPlayIntro());
   const [markHidden, setMarkHidden] = useState(introPlaying);
-  /** The first open again, from its start. */
-  const replay = () => {
-    const plays = canPlayIntro();
-    change({ replay: true });
-    setIntroPlaying(plays);
-    setMarkHidden(plays);
-  };
   return {
     record,
     advance,
@@ -45,6 +38,5 @@ export function useOnboarding() {
     introEnded: () => setIntroPlaying(false),
     markHidden,
     showMark: () => setMarkHidden(false),
-    replay,
   };
 }

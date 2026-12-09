@@ -18,7 +18,7 @@ import type { RunPort } from "../window-port.ts";
 
 type Row = NonNullable<QuarkDescriptor["manifest"]["settingRows"]>[number];
 type Live = { value: unknown } | { problem: string };
-export interface ResetEntry {
+interface ResetEntry {
   id: string;
   name: string;
   owner: string;

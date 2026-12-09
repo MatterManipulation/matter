@@ -28,34 +28,27 @@ export class MainSilent extends matterFailure<MainSilent>()("MATTER_SILENT", {
   guidance: "Check whether it happened before trying again.",
 }) {}
 
-/** Main answered a request with a reply of another kind than it asked for:
- * a bug of Matter's, which the agent reads as an unexpected failure. */
-export const answeredOtherwise = (what: string) => Effect.die(new Error(what));
-
 /** A refusal main answered with, as the agent reads it: data, not a failure
  * of the tool's. */
 export const refusedContent = (reply: CodedEnvelope) => failureContent(refusal(reply));
 
 /** What one kind of request of main's is bounded by. */
-interface Bound<Reply> {
+interface Bound {
   readonly wheel: DeadlineWheel;
   readonly ms: number;
   /** What the agent reads when main says nothing in time. */
   readonly silent: string;
-  /** The reply's shape, checked strictly. */
-  readonly reply: Schema.Codec<Reply, unknown>;
 }
 
 /**
  * A request Matter's tools make of main: answered within `ms` of main's own
- * work, the time the person is asked not counted however long they take,
- * and its reply checked against its schema. The bound is a deadline on the
- * wheel, held from a turn asking the person to their answer, which the
- * caller's own `turns` hears once the hold is on, in order.
+ * work, the time the person is asked not counted however long they take.
+ * The bound is a deadline on the wheel, held from a turn asking the person to
+ * their answer, which the caller's own `turns` hears once the hold is on, in order.
  */
 export const boundedAsk =
-  <Reply>({ wheel, ms, silent, reply }: Bound<Reply>) =>
-  <E, R>(work: (context: AskContext) => Effect.Effect<unknown, E, R>, context: AskContext) =>
+  ({ wheel, ms, silent }: Bound) =>
+  <A, E, R>(work: (context: AskContext) => Effect.Effect<A, E, R>, context: AskContext) =>
     Effect.scoped(
       Effect.gen(function* () {
         const expired = yield* Deferred.make<void>();
@@ -73,7 +66,7 @@ export const boundedAsk =
           end?.();
           end = undefined;
         };
-        const got = yield* Effect.raceFirst(
+        return yield* Effect.raceFirst(
           work({ ...context, turns }),
           Effect.andThen(
             Deferred.await(expired),
@@ -86,24 +79,18 @@ export const boundedAsk =
             }),
           ),
         );
-        return yield* Schema.decodeUnknownEffect(reply, { onExcessProperty: "error" })(got);
       }),
     );
 
-/** One of main's requests from Matter's tools, answered within `ms` of
- * main's own work: its reply, checked. */
+/** One of main's requests from Matter's tools, answered within `ms` of main's own work. */
 export const askMain = <Reply, E>(
   kit: ToolKit,
   ms: number,
-  reply: Schema.Codec<Reply, unknown>,
-  ask: (main: MainRequests["Service"], context: AskContext) => Effect.Effect<unknown, E>,
+  ask: (main: MainRequests["Service"], context: AskContext) => Effect.Effect<Reply, E>,
   context: AskContext = {},
 ) =>
   Effect.flatMap(MainRequests, (main) =>
-    boundedAsk({ wheel: kit.wheel, ms, silent: SILENT, reply })(
-      (asked) => ask(main, asked),
-      context,
-    ),
+    boundedAsk({ wheel: kit.wheel, ms, silent: SILENT })((asked) => ask(main, asked), context),
   );
 
 /** Main's reply as the agent reads it: what it answered but `ok`, or its refusal. */
@@ -117,22 +104,20 @@ export const answeredMain = (reply: { readonly ok: true } | CodedEnvelope): Call
  * the agent reads it: a task once it does, then its reply (`answered`, or
  * all of it but `ok`) or refusal. Main answers within `ms` of its own work. */
 export const asTask =
-  <Reply extends { ok: boolean }>(tool: string, ms: number, reply: Schema.Codec<Reply, unknown>) =>
-  <E>(
+  (tool: string, ms: number) =>
+  <Reply extends { readonly ok: true } | CodedEnvelope, E>(
     { caller, asker, becameTask }: McpRequest,
     kit: ToolKit,
-    ask: (main: MainRequests["Service"], context: AskContext) => Effect.Effect<unknown, E>,
-    answered: (reply: Extract<Reply, { ok: true }>) => CallToolResult = answeredMain,
+    ask: (main: MainRequests["Service"], context: AskContext) => Effect.Effect<Reply, E>,
+    answered: (reply: Extract<Reply, { readonly ok: true }>) => CallToolResult = answeredMain,
   ) =>
     Effect.gen(function* () {
       const outcome = yield* (yield* Tasks).answer(
         { owner: MATTER_REQUESTER, tool, caller, effect: "write" },
         (turns) =>
-          askMain(kit, ms, reply, ask, { turns, ...(asker ? { asker } : {}) }).pipe(
+          askMain(kit, ms, ask, { turns, ...(asker ? { asker } : {}) }).pipe(
             Effect.map((got) =>
-              got.ok
-                ? answered(got as Extract<Reply, { ok: true }>)
-                : refusedContent(got as unknown as CodedEnvelope),
+              got.ok ? answered(got as Extract<Reply, { readonly ok: true }>) : refusedContent(got),
             ),
           ),
         ms,

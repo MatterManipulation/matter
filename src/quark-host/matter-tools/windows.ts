@@ -22,7 +22,7 @@ import {
   type WindowReply,
   type WindowRequest,
 } from "../../sdk/windows.ts";
-import { type WindowAnswer, windowAnswer, windowReplySchema } from "../../sdk/windows-schema.ts";
+import { type WindowAnswer, windowAnswer } from "../../sdk/windows-schema.ts";
 import type { JsonCheck } from "../json-check.ts";
 import { MainRequests, type PortFailure, Windows } from "../ports.ts";
 import { boundedAsk, type MainSilent, refusedContent } from "./main-requests.ts";
@@ -125,9 +125,8 @@ type OpenRefused =
   | ViewNotNamed
   | UnknownView
   | InvalidParams;
-/** How a request of the window's failed: main's failure, its silence, or a
- * reply of another shape. */
-type WindowFailure = PortFailure | MainSilent | Schema.SchemaError;
+/** How a request of the window's failed: main's failure, or its silence. */
+type WindowFailure = PortFailure | MainSilent;
 
 /** The window's reply to `request`. */
 const replyTo = (kit: ToolKit, request: WindowRequest) =>
@@ -136,7 +135,6 @@ const replyTo = (kit: ToolKit, request: WindowRequest) =>
       wheel: kit.wheel,
       ms: WINDOW_REQUEST_MS,
       silent: "Matter's window did not answer",
-      reply: windowReplySchema,
     })(() => windows.request(request), {}),
   );
 

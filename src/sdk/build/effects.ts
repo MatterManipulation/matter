@@ -3,7 +3,7 @@
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import { isCodedFailure } from "../coded-error.ts";
+import { type CodedFailure, isCodedFailure } from "../coded-error.ts";
 import { missingFile } from "../files.ts";
 
 export class ReadFailed extends Data.TaggedError("BuildReadFailed")<{
@@ -50,12 +50,9 @@ export const probe = <A, B>(read: () => Promise<A>, fallback: B) =>
 
 /** Existing synchronous validators throw their coded refusals. Keep those
  * in the typed channel; an unexpected throw remains a defect. */
-export const checked = <A>(read: () => A) =>
+export const checked = <A>(read: () => A): Effect.Effect<A, CodedFailure> =>
   Effect.sync(read).pipe(
-    Effect.catchCause((cause) => {
-      const error = Cause.squash(cause);
-      return isCodedFailure(error) ? Effect.fail(error) : Effect.failCause(cause);
-    }),
+    Effect.catchDefect((error) => (isCodedFailure(error) ? Effect.fail(error) : Effect.die(error))),
   );
 
 export const present = (read: () => Promise<unknown>) =>

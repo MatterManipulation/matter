@@ -74,16 +74,6 @@ export function logWriter() {
   };
 }
 
-/** Matter's agent's log, `<home>/logs/_agent.log`. */
-export function agentLog(home: string) {
-  const writer = logWriter();
-  return {
-    settled: writer.settled,
-    write: (line: string, detail?: string) =>
-      writer.append(agentLogFile(home), matterLine(line, detail)),
-  };
-}
-
 /** Matter's own log, `<home>/logs/_matter.log`: what went wrong in main that no window shows. */
 export function matterLog(home: string) {
   const writer = logWriter();
@@ -130,6 +120,8 @@ export class QuarkLogs extends Context.Service<
     readonly known: (quarkId: string, line: string, detail?: string) => Effect.Effect<void>;
     /** A line of Matter's agent's log (`_agent.log`): what its process printed, why it ended. */
     readonly agent: (line: string, detail?: string) => Effect.Effect<void>;
+    /** A line of Matter's own log (`_matter.log`), written through this service's writer. */
+    readonly matter: (line: string, detail?: string) => Effect.Effect<void>;
     /** An entry of the quark's own, within its budget. */
     readonly write: (
       quarkId: string,
@@ -205,6 +197,7 @@ export class QuarkLogs extends Context.Service<
           enqueue(writer.append(logFile(home, quarkId), matterLine(line, detail))),
         agent: (line, detail) =>
           enqueue(writer.append(agentLogFile(home), matterLine(line, detail))),
+        matter: (line, detail) => writer.append(matterLogFile(home), matterLine(line, detail)),
         write: (quarkId, level, message, fields) =>
           Effect.gen(function* () {
             const now = yield* Clock.currentTimeMillis;
@@ -246,9 +239,9 @@ export class QuarkLogs extends Context.Service<
         read: (quarkId, lines) =>
           // Its own log, which its writer keeps: a read that fails is Matter's bug.
           writer.after(tailOf(quarkOwnLog(home, quarkId), lines)),
-        // Written by the shell and the server's own writer, never this one's:
-        // a read sees what is on disk now.
-        matterTail: Effect.map(tailOf(matterLogFile(home), MATTER_LOG_SHOWN.lines), within),
+        matterTail: writer.after(
+          Effect.map(tailOf(matterLogFile(home), MATTER_LOG_SHOWN.lines), within),
+        ),
         lines: told.heard,
         settled: writer.settled(),
       });

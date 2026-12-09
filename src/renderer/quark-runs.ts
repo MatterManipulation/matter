@@ -5,7 +5,7 @@ import { type Runtime, runs } from "./quark-runtime.tsx";
 
 /** What the page holds now, read at each ask: a page's runs outlive every
  * window that asked. */
-export interface PageNow {
+interface PageNow {
   readonly held: Connections;
   /** Each held computer's quarks as its Matter has said them in this run of
    * the page, by computer; one whose state is unread or failed has none

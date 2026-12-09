@@ -47,8 +47,11 @@ import type { GluonPage, GluonSearch } from "../src/sdk/gluons.ts";
 import type { MatterToolName } from "../src/sdk/matter-names.ts";
 import type { DrawnPage } from "../src/sdk/pages.ts";
 import type { WindowReply, WindowRequest } from "../src/sdk/windows.ts";
-import { unmoved } from "../src/unmoved.ts";
 import { type QuarkHost, testHost } from "./host-fixture.ts";
+
+const fromPromise = <A>(work: (signal: AbortSignal) => Promise<A>): Effect.Effect<A, PortFailure> =>
+  Effect.tryPromise({ try: work, catch: (error) => error as PortFailure });
+
 import { tempFolder } from "./temp-folder.ts";
 
 /** One of main's requests as a test answers it, as main's promise code did. */
@@ -140,7 +143,7 @@ function mainOf(given: TestMain = {}): MainRequests["Service"] {
   const asked =
     <Request, Reply>(answer: Answer<Request> | undefined, what: string) =>
     (request: Request, context: AskContext) =>
-      unmoved((signal) =>
+      fromPromise((signal) =>
         (answer ?? none(what))(request, signal, context.turns, context.asker),
       ) as Effect.Effect<Reply, PortFailure>;
   const { sources, pages, underCalls, outsideTold, engines } = given;
@@ -149,7 +152,7 @@ function mainOf(given: TestMain = {}): MainRequests["Service"] {
     remove: asked(given.removals, "removals"),
     switchQuark: asked(given.quarkSwitches, "quark switches"),
     restartQuark: (request) =>
-      unmoved(() => (given.quarkRestarts ?? none("quark restarts"))(request)) as Effect.Effect<
+      fromPromise(() => (given.quarkRestarts ?? none("quark restarts"))(request)) as Effect.Effect<
         never,
         PortFailure
       >,
@@ -157,7 +160,7 @@ function mainOf(given: TestMain = {}): MainRequests["Service"] {
     secret: asked(given.secrets, "secrets"),
     schedule: asked(given.schedules, "schedules"),
     remoteAccess: given.remoteAccess
-      ? (unmoved(() => given.remoteAccess?.read() ?? Promise.resolve()) as Effect.Effect<
+      ? (fromPromise(() => given.remoteAccess?.read() ?? Promise.resolve()) as Effect.Effect<
           never,
           PortFailure
         >)
@@ -166,14 +169,14 @@ function mainOf(given: TestMain = {}): MainRequests["Service"] {
     remoteAccessPair: (context) =>
       asked<undefined, never>(given.remoteAccess?.pair, "pairing")(undefined, context),
     computers: given.computers
-      ? (unmoved(() => given.computers?.read() ?? Promise.resolve()) as Effect.Effect<
+      ? (fromPromise(() => given.computers?.read() ?? Promise.resolve()) as Effect.Effect<
           never,
           PortFailure
         >)
       : nothing.computers,
     computerRename: (change) =>
       given.computers
-        ? (unmoved(() => given.computers?.rename(change) ?? Promise.resolve()) as Effect.Effect<
+        ? (fromPromise(() => given.computers?.rename(change) ?? Promise.resolve()) as Effect.Effect<
             never,
             PortFailure
           >)
@@ -191,14 +194,14 @@ function mainOf(given: TestMain = {}): MainRequests["Service"] {
           })
         : nothing.computerTool(computer, call, within),
     appearance: given.look
-      ? (unmoved(() => given.look?.read() ?? Promise.resolve()) as Effect.Effect<
+      ? (fromPromise(() => given.look?.read() ?? Promise.resolve()) as Effect.Effect<
           never,
           PortFailure
         >)
       : nothing.appearance,
     appearanceSet: (change) =>
       given.look
-        ? (unmoved(() => given.look?.set(change) ?? Promise.resolve()) as Effect.Effect<
+        ? (fromPromise(() => given.look?.set(change) ?? Promise.resolve()) as Effect.Effect<
             never,
             PortFailure
           >)
@@ -206,14 +209,18 @@ function mainOf(given: TestMain = {}): MainRequests["Service"] {
     installFailures: Effect.sync(() => given.installFailures?.() ?? []),
     kit: given.kit ? Effect.sync(given.kit) : nothing.kit,
     source: (quarkId) =>
-      sources ? unmoved(() => sources.write(quarkId)) : nothing.source(quarkId),
+      sources ? fromPromise(() => sources.write(quarkId)) : nothing.source(quarkId),
     upstream: (quarkId) =>
-      sources ? unmoved(() => sources.upstream(quarkId)) : nothing.upstream(quarkId),
+      sources ? fromPromise(() => sources.upstream(quarkId)) : nothing.upstream(quarkId),
     updateOf: (quarkId) => Effect.sync(() => sources?.updateOf(quarkId)),
     drawPage: (html, seen) =>
-      pages ? unmoved((signal) => pages.draw(html, seen, signal)) : nothing.drawPage(html, seen),
+      pages
+        ? fromPromise((signal) => pages.draw(html, seen, signal))
+        : nothing.drawPage(html, seen),
     showPage: (conversation, page) =>
-      pages ? unmoved(() => pages.show(conversation, page)) : nothing.showPage(conversation, page),
+      pages
+        ? fromPromise(() => pages.show(conversation, page))
+        : nothing.showPage(conversation, page),
     subagent: (conversation, call) =>
       given.subagents
         ? Effect.sync(() => given.subagents?.(conversation, call) ?? { text: "", failed: true })
@@ -258,7 +265,7 @@ const toolsOver = (host: QuarkHost, home: string, options: ToolsOptions) => {
       ? [
           Context.make(Windows, {
             request: (request: WindowRequest) =>
-              unmoved((signal) =>
+              fromPromise((signal) =>
                 (main.windows as Answer<WindowRequest>)(request, signal),
               ) as Effect.Effect<WindowReply, PortFailure>,
           }),
@@ -269,9 +276,9 @@ const toolsOver = (host: QuarkHost, home: string, options: ToolsOptions) => {
           Context.make(Gluons, {
             ...Context.get(hostContext, Gluons),
             search: (quarkId: string, request: GluonSearch) =>
-              unmoved((signal) =>
+              fromPromise((signal) =>
                 (main.gluons as NonNullable<TestMain["gluons"]>).search(quarkId, request, signal),
-              ).pipe(Effect.mapError((failure) => failure.error as Error)),
+              ),
           }),
         ]
       : []),

@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Atom from "effect/reactivity/Atom";
 import * as Semaphore from "effect/Semaphore";
-import { FIRST_OPEN, ONBOARDED, type Onboarding } from "../../sdk/onboarding.ts";
+import { ONBOARDED, type Onboarding } from "../../sdk/onboarding.ts";
 import { stepAfter } from "../onboarding/first-open.ts";
 import { asked, request, saying, started } from "./main.ts";
 import { matterOn } from "./registry.tsx";
@@ -10,14 +10,10 @@ import { matterOn } from "./registry.tsx";
 export type OnboardingChange =
   /** The step it's on ends, by its Next or its Later: on to the one after. */
   | { readonly advance: true }
-  /** Matter asked its agent to greet the person: it never asks again, a replay included. */
-  | { readonly greeted: true }
-  /** The first open again, from its start; the greeting
-   * stays given, as the agent writes it only once into a conversation. */
-  | { readonly replay: true };
+  /** Matter asked its agent to greet the person: it never asks again. */
+  | { readonly greeted: true };
 
 const after = (current: Onboarding, change: OnboardingChange): Onboarding => {
-  if ("replay" in change) return { ...FIRST_OPEN, greeted: current.greeted };
   if ("advance" in change) return { ...current, step: stepAfter(current.step) };
   return current.greeted ? current : { ...current, greeted: true };
 };

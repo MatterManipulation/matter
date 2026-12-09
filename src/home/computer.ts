@@ -6,17 +6,16 @@ import { promisify } from "node:util";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Ref from "effect/Ref";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
 import type { Computer } from "../contract/computers.ts";
-import { type Listeners, listeners } from "../listeners.ts";
+import type { Listeners } from "../listeners.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { type ComputerIcon, ComputerIconSchema, detectedIcon } from "../sdk/computer-icons.ts";
 import { NAME_MAX } from "../sdk/naming.ts";
 import { isOneLineName } from "../sdk/one-line-rule.ts";
 import { text, type Unsaved } from "./file.ts";
-import { HomeFiles } from "./home-files.ts";
+import { HomeFiles, held } from "./home-files.ts";
 
 const FILE = "computer.json";
 
@@ -169,41 +168,42 @@ export class ThisComputer extends Context.Service<
           return made;
         }));
       const detected = detectedIcon(PLATFORM);
-      const held = yield* Ref.make<Computer>({
-        id: first.id,
-        name: first.name,
-        icon: first.icon ?? detected,
-        platform: PLATFORM,
-      });
-      const changes = yield* Semaphore.make(1);
-      const changed = listeners<Computer>();
+      const current = yield* held<Computer, typeof computerSchema.Type>(
+        FILE,
+        computerSchema,
+        {
+          id: first.id,
+          name: first.name,
+          icon: first.icon ?? detected,
+          platform: PLATFORM,
+        },
+        (next) => ({
+          id: next.id,
+          name: next.name,
+          // The system's own is kept as none, so a default follows what the system detects.
+          ...(next.icon === detected ? {} : { icon: next.icon }),
+        }),
+      );
       return {
-        now: Ref.get(held),
-        heard: changed.heard,
+        now: current.current,
+        heard: current.heard,
         change: ({ name, icon }: ComputerChange) =>
-          changes.withPermit(
-            Effect.gen(function* () {
-              const was = yield* Ref.get(held);
-              const trimmed =
-                name === undefined
-                  ? was.name
-                  : // Cut at a space, it ends before it: pairing takes none at an end.
-                    [...name.trim()].slice(0, COMPUTER_NAME_MAX).join("").trimEnd();
-              if (!trimmed) return yield* new ComputerNameEmpty();
-              if (name !== undefined && !isOneLineName(trimmed))
-                return yield* new ComputerNameNotOneLine();
-              const next = { ...was, name: trimmed, icon: icon ?? was.icon };
-              yield* files.write(FILE, computerSchema, {
-                id: next.id,
-                name: next.name,
-                // The system's own is kept as none, so a default follows what the system detects.
-                ...(next.icon === detected ? {} : { icon: next.icon }),
-              });
-              yield* Ref.set(held, next);
-              yield* changed.tell(next);
-              return next;
-            }),
-          ),
+          Effect.gen(function* () {
+            const updated = yield* current.change(
+              Effect.fn(function* (was) {
+                const trimmed =
+                  name === undefined
+                    ? was.name
+                    : // Cut at a space, it ends before it: pairing takes none at an end.
+                      [...name.trim()].slice(0, COMPUTER_NAME_MAX).join("").trimEnd();
+                if (!trimmed) return yield* new ComputerNameEmpty();
+                if (name !== undefined && !isOneLineName(trimmed))
+                  return yield* new ComputerNameNotOneLine();
+                return Option.some({ ...was, name: trimmed, icon: icon ?? was.icon });
+              }),
+            );
+            return Option.isSome(updated) ? updated.value : yield* current.current;
+          }),
       };
     }),
   );

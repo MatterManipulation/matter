@@ -1,4 +1,6 @@
 import { Ajv, type ValidateFunction } from "ajv";
+import * as Context from "effect/Context";
+import * as Layer from "effect/Layer";
 
 /** Keywords JSON Schema can't read as the quark's own schema does: a regex
  * keeps no flags (`/abc/i` is written `"abc"`), a format is another
@@ -90,4 +92,15 @@ export class JsonCheck {
     }
     return validate(value) ? undefined : this.ajv.errorsText(validate.errors, { dataVar: name });
   }
+}
+
+/** One shared JSON Schema validator cache for the host's router, slot
+ * lifecycle, window watches, and Matter's tools. */
+export class HostJsonCheck extends Context.Service<HostJsonCheck, JsonCheck>()(
+  "@matter/JsonCheck",
+) {
+  static readonly layer: Layer.Layer<HostJsonCheck> = Layer.sync(
+    HostJsonCheck,
+    () => new JsonCheck(),
+  );
 }

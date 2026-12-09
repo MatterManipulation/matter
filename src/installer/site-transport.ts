@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import type { HomeFileUnreadable, Unsaved } from "../home/file.ts";
+import type { HomeFiles } from "../home/home-files.ts";
 import { loadListingFloor, saveListingFloor } from "../home/listing-floor.ts";
 import type { GitQuarkSource } from "../home/registry.ts";
 import { type Coded, isCodedFailure, matterFailure } from "../sdk/coded-error.ts";
@@ -247,7 +248,12 @@ interface Expected {
  * `<home>/cache/archives/<url's hash>/`; everything in one repository's
  * copy takes one lane, so a replaced archive never meets a read.
  */
-export const makeSiteTransport = (home: string, site: Site, keys: ReadonlyMap<string, string>) =>
+export const makeSiteTransport = (
+  home: string,
+  site: Site,
+  keys: ReadonlyMap<string, string>,
+  files?: HomeFiles["Service"],
+) =>
   Effect.gen(function* () {
     /** A request to the site, bounded with what reads its answer by
      * `deadlineMs`; every way it fails is coded. */
@@ -280,11 +286,11 @@ export const makeSiteTransport = (home: string, site: Site, keys: ReadonlyMap<st
       const read = readListing(text, keys, site.address);
       if (read.ok) {
         // Never older than the newest accepted, whatever the clock says.
-        const newest = yield* loadListingFloor(home);
+        const newest = yield* loadListingFloor(home, files);
         if (newest !== undefined && read.listing.issued < newest)
           return yield* Effect.fail(new ListingOlder({ issued: read.listing.issued, newest }));
         if (newest === undefined || read.listing.issued > newest)
-          yield* saveListingFloor(home, read.listing.issued);
+          yield* saveListingFloor(home, read.listing.issued, files);
         return read.listing;
       }
       if (read.kind === "untrusted")
@@ -446,12 +452,16 @@ const makeCopy = (home: string, url: string, request: SiteRequest) => {
   );
   const name = officialRepository(url);
 
-  /** The archive of `commit` in the copy, downloaded and checked unless it
-   * is there. In the copy's lane. */
-  const archive = (commit: string, expected: Expected) =>
+  /** Downloads `commit`'s archive to a temp part, runs `verify(part)` (which
+   * unpacks and checks `expected.tree`), moves `part` into place as the kept
+   * archive, and prunes older archives in `folder`. In the copy's lane. */
+  const downloadAndKeep = <A, E, R>(
+    commit: string,
+    expected: Expected,
+    verify: (part: string) => Effect.Effect<A, E, R>,
+  ) =>
     Effect.gen(function* () {
       const file = join(folder, `${commit}.tar.gz`);
-      if (yield* kept(file)) return file;
       // The listing's own address for it, which its reader checked is the
       // site's; an installed commit it no longer lists, by its own path.
       if (name === undefined) return yield* Effect.fail(failed(`${url} isn't Matter's`));
@@ -460,11 +470,11 @@ const makeCopy = (home: string, url: string, request: SiteRequest) => {
         : marketplaceArchivePath(name, commit);
       yield* Effect.promise(() => mkdir(folder, { recursive: true }));
       const part = `${file}.part-${randomUUID()}`;
-      yield* request(path, ARCHIVE_MS, (response) =>
+      const verified = yield* request(path, ARCHIVE_MS, (response) =>
         download(response, commit, part, expected.archive),
       ).pipe(
-        Effect.andThen(Effect.scoped(checkTree(part, commit, expected.tree))),
-        Effect.andThen(replace(part, file).pipe(Effect.catch(({ cause }) => Effect.die(cause)))),
+        Effect.andThen(verify(part)),
+        Effect.tap(() => replace(part, file).pipe(Effect.catch(({ cause }) => Effect.die(cause)))),
         // A download cut short, or refused, leaves no part behind.
         Effect.onExit(() => Effect.promise(() => rm(part, { force: true }))),
       );
@@ -474,34 +484,46 @@ const makeCopy = (home: string, url: string, request: SiteRequest) => {
           yield* removeTree(join(folder, each)).pipe(
             Effect.catch(({ cause }) => Effect.die(cause)),
           );
-      return file;
+      return { file, verified };
     });
 
-  /** Runs `read` on the archive of `commit`: one it can't read, damaged or
-   * not what was listed, goes, so the next try downloads it again. One cut
-   * short, by its caller or its deadline, stays for the next reader. */
+  /** The archive of `commit` in the copy, downloaded and checked unless it
+   * is there. In the copy's lane. */
+  const archive = (commit: string, expected: Expected) =>
+    Effect.gen(function* () {
+      const file = join(folder, `${commit}.tar.gz`);
+      if (yield* kept(file)) return file;
+      const { file: saved } = yield* downloadAndKeep(commit, expected, (part) =>
+        Effect.scoped(checkTree(part, commit, expected.tree)),
+      );
+      return saved;
+    });
+
+  /** Runs `read` on a kept archive `file`: one it can't read, damaged or not
+   * what was listed, goes, so the next try downloads it again. One cut short,
+   * by its caller or its deadline, stays for the next reader. */
+  const readingKept = <A, E, R>(file: string, read: (archive: string) => Effect.Effect<A, E, R>) =>
+    read(file).pipe(
+      Effect.onError((cause) =>
+        cause.reasons.some(
+          (reason) =>
+            Cause.isDieReason(reason) ||
+            (Cause.isFailReason(reason) &&
+              !(isCodedFailure(reason.error) && reason.error.code === "QUARK_READ_TIMEOUT")),
+        )
+          ? Effect.andThen(
+              Effect.promise(() => rm(file, { force: true })),
+              Ref.set(listing, Option.none()),
+            )
+          : Effect.void,
+      ),
+    );
+
   const reading = <A, E>(
     commit: string,
     expected: Expected,
     read: (archive: string) => Effect.Effect<A, E>,
-  ) =>
-    Effect.flatMap(archive(commit, expected), (file) =>
-      read(file).pipe(
-        Effect.onError((cause) =>
-          cause.reasons.some(
-            (reason) =>
-              Cause.isDieReason(reason) ||
-              (Cause.isFailReason(reason) &&
-                !(isCodedFailure(reason.error) && reason.error.code === "QUARK_READ_TIMEOUT")),
-          )
-            ? Effect.andThen(
-                Effect.promise(() => rm(file, { force: true })),
-                Ref.set(listing, Option.none()),
-              )
-            : Effect.void,
-        ),
-      ),
-    );
+  ) => Effect.flatMap(archive(commit, expected), (file) => readingKept(file, read));
 
   return {
     /** Every entry of a commit, with the bytes of the files a page reads
@@ -534,15 +556,19 @@ const makeCopy = (home: string, url: string, request: SiteRequest) => {
         ),
       ),
     /** The commit's files, held in the caller's scope; they must be
-     * `expected.tree`, as its archive was when it was kept. */
+     * `expected.tree`, as its archive was when it was kept. On a fresh
+     * download, unpacks and tree-hashes once directly into the caller's
+     * folder before keeping the archive. */
     quarkAt: (commit: string, expected: Expected) =>
       Effect.flatMap(temporary, (root) =>
         inLane(
-          reading(commit, expected, (file) =>
-            fetchedQuark(root, expected.tree, (tar) => takeFolder(file, tar), {
-              mismatch: (found) => Effect.fail(treeMismatch(commit, found, expected.tree)),
-            }),
-          ),
+          Effect.gen(function* () {
+            const unpack = (from: string) => unpackChecked(root, from, commit, expected.tree);
+            const file = join(folder, `${commit}.tar.gz`);
+            if (yield* kept(file)) return yield* readingKept(file, unpack);
+            const { verified } = yield* downloadAndKeep(commit, expected, unpack);
+            return verified;
+          }),
         ),
       ),
     forget: inLane(removeTree(folder).pipe(Effect.catch(({ cause }) => Effect.die(cause)))),
@@ -554,13 +580,14 @@ const treeMismatch = (commit: string, found: string, tree: string) =>
     report: `The archive of ${commit} holds tree ${found}, where its pin says ${tree}`,
   });
 
+const unpackChecked = (root: string, archive: string, commit: string, tree: string) =>
+  fetchedQuark(root, tree, (tar) => takeFolder(archive, tar), {
+    mismatch: (found) => Effect.fail(treeMismatch(commit, found, tree)),
+  });
+
 /** Refuses an archive whose files aren't Git's `tree`, before it is kept. */
 const checkTree = (archive: string, commit: string, tree: string) =>
-  Effect.flatMap(temporary, (root) =>
-    fetchedQuark(root, tree, (tar) => takeFolder(archive, tar), {
-      mismatch: (found) => Effect.fail(treeMismatch(commit, found, tree)),
-    }),
-  );
+  Effect.flatMap(temporary, (root) => unpackChecked(root, archive, commit, tree));
 
 /** Writes an archive's body to `part`, refusing past its bound and, where
  * the listing says them, any size or sha256 but its own; the caller's

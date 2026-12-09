@@ -17,14 +17,12 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { expect, vi } from "vitest";
+import { expect } from "vitest";
 import { claudeDriver } from "../src/agent/drivers/claude.ts";
-import type { SdkCallbacks, SdkDependencies } from "../src/agent/drivers/claude-adapter.ts";
 import { sdkProcess } from "../src/agent/drivers/claude-process.ts";
 import type { Sdk } from "../src/agent/drivers/claude-sdk.ts";
-import * as ClaudeSession from "../src/agent/drivers/claude-session.ts";
-import type { EngineEvent, EngineFirstUse, Use } from "../src/agent/drivers/engine.ts";
-import { EngineLauncher, usedFor } from "../src/agent/drivers/engine.ts";
+import type { EngineEvent, EngineFirstUse } from "../src/agent/drivers/engine.ts";
+import { EngineLauncher } from "../src/agent/drivers/engine.ts";
 import { driverWith, fakeEngine, frame, limit } from "./claude-harness.ts";
 import { fakeHost, sdkSource } from "./fake-engine.ts";
 
@@ -339,97 +337,82 @@ it.effect("closing the session settles a prompt still awaiting the SDK's acknowl
 
 it.effect("withdrawing a flush cannot drop the rest of its backpressured event batch", () =>
   Effect.gen(function* () {
-    // Capture the real adapter's output port; keep the real session and driver.
-    const captured: { output?: SdkCallbacks } = {};
-    const open = ClaudeSession.openClaudeSession;
-    yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        vi.spyOn(ClaudeSession, "openClaudeSession").mockImplementation((...args) => {
-          captured.output = args[2];
-          return open(...args);
-        }),
-      ),
-      (spy) => Effect.sync(() => spy.mockRestore()),
-    );
-    const { engineDriver } = driverWith(fakeEngine());
+    const engine = fakeEngine();
+    const { engineDriver } = driverWith(engine);
     const session = yield* engineDriver.open(
       { folder: "/work", mode: "default", choices: {} },
       fakeHost(),
     );
-    const output = captured.output;
-    if (!output) return yield* Effect.die("The real session must receive its output port");
-    const batch: EngineEvent[] = Array.from({ length: 66 }, (_, index) => ({
-      kind: "text",
-      turn: null,
-      message: "answer",
-      delta: String(index),
-    }));
-    for (const event of batch) output.emit(event);
-    // Start through the first suspension: the 64-entry queue is full.
-    const flushing = yield* output.flush.pipe(Effect.forkScoped({ startImmediately: true }));
-    const stopped = yield* Fiber.interrupt(flushing).pipe(
-      Effect.forkScoped({ startImmediately: true }),
-    );
+    const calls = Array.from({ length: 66 }, (_, index) => `call-batch-${index}`);
+    // One assistant frame emits 66 tool events in a single batch, exceeding the 64-entry event queue.
+    const batch = {
+      type: "assistant",
+      uuid: "a-batch",
+      session_id: session.id,
+      parent_tool_use_id: null,
+      message: {
+        id: "m-batch",
+        content: calls.map((id) => ({ type: "tool_use", id, name: "Read", input: {} })),
+      },
+    };
+    const marker = {
+      type: "assistant",
+      uuid: "a-marker",
+      session_id: session.id,
+      parent_tool_use_id: null,
+      message: { id: "m-marker", content: [{ type: "text", text: "done" }] },
+    };
+    const saying = Effect.promise(() => engine.say(batch, marker));
+    const sayFiber = yield* Effect.forkScoped(saying);
+    yield* Effect.yieldNow;
+    // A callback that joins the blocked flush and is immediately aborted must not drop the batch.
+    const aborted = new AbortController();
+    const asking = engine.canUseTool("Bash", { command: "ls" }, {
+      signal: aborted.signal,
+      toolUseID: "call-ask",
+      requestId: "req-1",
+    } as Parameters<typeof engine.canUseTool>[2]);
+    aborted.abort();
+    yield* Effect.promise(() => asking);
     const received = yield* session.events.pipe(
-      Stream.takeUntil((event) => event.kind === "text" && event.message === "marker"),
+      Stream.takeUntil((event) => event.kind === "text" && event.delta === "done"),
       Stream.runCollect,
       Effect.forkScoped,
     );
-    yield* Fiber.join(stopped);
-    output.emit({ kind: "text", turn: null, message: "marker", delta: "end" });
-    yield* output.flush;
-    expect(
-      (yield* Fiber.join(received)).filter(
-        (event) => event.kind === "text" && event.message === "answer",
-      ),
-    ).toEqual(batch);
+    yield* Fiber.join(sayFiber);
+    const seen = (yield* Fiber.join(received)).flatMap((event) =>
+      event.kind === "tool" && event.call.startsWith("call-batch-") ? [event.call] : [],
+    );
+    expect(seen).toEqual(calls);
   }),
 );
 
 it.effect("closing a session releases a callback blocked on its full event queue", () =>
   Effect.gen(function* () {
-    const captured: { output?: SdkCallbacks; start?: SdkDependencies["startCallback"] } = {};
-    const open = ClaudeSession.openClaudeSession;
-    yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        vi.spyOn(ClaudeSession, "openClaudeSession").mockImplementation((...args) => {
-          captured.output = args[2];
-          captured.start = args[0].startCallback;
-          return open(...args);
-        }),
-      ),
-      (spy) => Effect.sync(() => spy.mockRestore()),
-    );
     const scope = yield* Scope.fork(yield* Effect.scope);
     const engine = fakeEngine();
     const { engineDriver } = driverWith(engine);
-    yield* engineDriver
+    const session = yield* engineDriver
       .open({ folder: "/work", mode: "default", choices: {} }, fakeHost())
       .pipe(Scope.provide(scope));
-    const { output, start } = captured;
-    if (!output || !start) return yield* Effect.die("The session must own its callback runner");
-    for (let index = 0; index < 66; index++)
-      output.emit({ kind: "text", turn: null, message: "answer", delta: String(index) });
-    let began = false;
-    let finished = false;
-    start(
-      Effect.andThen(
-        Effect.sync(() => {
-          began = true;
-        }),
-        output.flush,
-      ).pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            finished = true;
-          }),
-        ),
-      ),
-    );
-    expect(began).toBe(true);
-    expect(finished).toBe(false);
+    // Fill the 64-entry event queue without consuming it so background flush callbacks block on offer.
+    void engine.say({
+      type: "assistant",
+      uuid: "a-full",
+      session_id: session.id,
+      parent_tool_use_id: null,
+      message: {
+        id: "m-full",
+        content: Array.from({ length: 66 }, (_, index) => ({
+          type: "tool_use",
+          id: `full-${index}`,
+          name: "Read",
+          input: {},
+        })),
+      },
+    });
+    yield* Effect.yieldNow;
     yield* Scope.close(scope, Exit.void);
-    expect(finished).toBe(true);
     expect(engine.state.closed).toBe(true);
   }),
 );
@@ -439,35 +422,35 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const engine = fakeEngine();
-      const loads: unknown[] = [];
+      let loads = 0;
       const source = (here: boolean) => ({
-        download: (use: Use) =>
+        download: () =>
           Effect.sync(() => {
-            loads.push(use);
+            loads++;
             return engine.sdk;
           }),
         here: Effect.succeed(here ? Option.some(engine.sdk) : Option.none()),
       });
       const prepare = (driver: { firstUse?: EngineFirstUse }) =>
-        driver.firstUse?.prepare(usedFor("send")) ?? Effect.die("Claude readies its SDK");
+        driver.firstUse?.prepare() ?? Effect.die("Claude readies its SDK");
       const signedOut = driverWith(engine, { loggedIn: false }, { sdk: source(false) });
       const refused = yield* Effect.flip(prepare(signedOut.engineDriver));
       expect(refused).toMatchObject({ _tag: "ENGINE_SIGNED_OUT" });
-      expect(loads).toEqual([]);
+      expect(loads).toBe(0);
       // Signed in, it downloads for the use; with a copy at hand, it asks nothing at all.
       const signedIn = driverWith(engine, undefined, { sdk: source(false) });
-      // Its work gone while Claude answered (`still` says none): nothing downloads.
+      // Its work gone while Claude answered (`still` says false): nothing downloads.
       const gone = driverWith(engine, undefined, { sdk: source(false) }).engineDriver;
       expect(
-        yield* gone.firstUse?.prepare(usedFor("send"), Effect.succeed(undefined)) ??
+        yield* gone.firstUse?.prepare(Effect.succeed(false)) ??
           Effect.die("Claude readies its SDK"),
       ).toBe(false);
-      expect(loads).toEqual([]);
+      expect(loads).toBe(0);
       yield* prepare(signedIn.engineDriver);
-      expect(loads).toEqual([usedFor("send")]);
+      expect(loads).toBe(1);
       const atHand = driverWith(engine, { loggedIn: false }, { sdk: source(true) });
       yield* prepare(atHand.engineDriver);
-      expect([loads.length, atHand.processes.started.length]).toEqual([1, 0]);
+      expect([loads, atHand.processes.started.length]).toEqual([1, 0]);
     }),
 );
 

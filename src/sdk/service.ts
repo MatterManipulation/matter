@@ -425,10 +425,3 @@ function inputForm(ref: AnyMethodRef): WireForm<unknown> {
     encode: () => Effect.succeed(undefined),
   };
 }
-
-/** Decode a method's input strictly, as Matter does before its handler runs:
- * a missing, mistyped or unknown key fails. */
-export const decodeInput =
-  <I>(ref: MethodRef<I, unknown, unknown>) =>
-  (input: unknown) =>
-    wireOf(ref).input.decode(input);

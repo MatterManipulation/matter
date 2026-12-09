@@ -16,7 +16,6 @@ import {
 } from "../contract/channels.ts";
 import { type DeskRaise, deskEntries } from "../contract/desk.ts";
 import { ON_THE_COMPUTER } from "../contract/on-the-computer.ts";
-import { type PortFailure, unthrown } from "../quark-host/ports.ts";
 import {
   type CodedFailure,
   isCodedFailure,
@@ -46,12 +45,9 @@ type Handler<P extends RequestPath, R> = (
  * read; any other is a defect, which the client reads only as unexpected and
  * Matter's log keeps whole. */
 export const declared = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, Declared, R> =>
-  Effect.catch(effect, (error) => {
-    const failure = unthrown(error as PortFailure);
-    return isMatterFailure(failure) || isCodedFailure(failure)
-      ? Effect.fail(failure)
-      : Effect.die(failure);
-  });
+  Effect.catch(effect, (error) =>
+    isMatterFailure(error) || isCodedFailure(error) ? Effect.fail(error) : Effect.die(error),
+  );
 
 /** The door's handlers, as each domain registers its own. `answer` is a
  * property, never a method: a method's parameters are compared both ways,

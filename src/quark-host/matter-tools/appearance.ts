@@ -44,26 +44,6 @@ export interface LookReply {
 }
 
 const backgroundRef = Schema.Struct({ quark: Schema.String, name: Schema.String });
-const lookReplySchema: Schema.Codec<LookReply> = Schema.Struct({
-  ok: Schema.Literal(true),
-  background: Schema.NullOr(backgroundRef),
-  theme: Schema.String,
-  mode: Schema.Literals(MODES),
-  glass: Schema.String,
-  choices: Schema.optionalKey(
-    Schema.Struct({
-      backgrounds: Schema.Array(
-        Schema.Struct({ quark: Schema.String, name: Schema.String, title: Schema.String }),
-      ),
-      themes: Schema.Array(
-        Schema.Struct({ id: Schema.String, name: Schema.String, mode: Schema.Literals(MODES) }),
-      ),
-      modes: Schema.Array(Schema.Literals(MODES)),
-      glass: Schema.Array(Schema.String),
-    }),
-  ),
-  next: Schema.optionalKey(Schema.String),
-});
 
 /** One read, or one write of the home. */
 const LOOK_MS = 10_000;
@@ -82,7 +62,7 @@ const lookInput = Schema.Struct({
  * it: each computer's own. A change applies at once, and Matter's window
  * offers the person its Undo. */
 export const appearanceTools = {
-  [MATTER_TOOLS.appearance]: matterTool<PortFailure | MainSilent | Schema.SchemaError>()({
+  [MATTER_TOOLS.appearance]: matterTool<PortFailure | MainSilent>()({
     description:
       "This computer's look and what's installed to choose from. Give any of it to change it at once, as Settings → Appearance does; the person gets Undo.",
     input: lookInput,
@@ -100,7 +80,7 @@ export const appearanceTools = {
         if (computer) return yield* appearanceThere(computer, asked);
         const changes = Object.keys(asked).length > 0;
         return answeredMain(
-          yield* askMain(kit, LOOK_MS, lookReplySchema, (main) =>
+          yield* askMain(kit, LOOK_MS, (main) =>
             changes ? main.appearanceSet(asked) : main.appearance,
           ),
         );

@@ -8,7 +8,9 @@ import * as Semaphore from "effect/Semaphore";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { missingFile, syncFolder, writeWhole } from "../sdk/files.ts";
 import { fileFailure, readStored, writeStored } from "./file.ts";
+import type { HomeFiles } from "./home-files.ts";
 
+const FILE = "mcp.json";
 const TOKEN_FILE = "mcp-token";
 
 const formatSchema = Schema.Struct({
@@ -24,8 +26,10 @@ export interface Endpoint {
   url: string;
 }
 
-const readEndpoint = Effect.fn(function* (home: string) {
-  const format = yield* readStored(join(home, "mcp.json"), formatSchema);
+const readEndpoint = Effect.fn(function* (home: string, files?: HomeFiles["Service"]) {
+  const format = yield* files
+    ? files.read(FILE, formatSchema)
+    : readStored(join(home, FILE), formatSchema);
   if (!format) return undefined;
   const url = new URL(format.url);
   if (
@@ -41,8 +45,11 @@ const readEndpoint = Effect.fn(function* (home: string) {
     return yield* new McpConfigUnreadable();
   return { url: format.url };
 });
-export const endpointPort = Effect.fn("endpointPort")(function* (home: string) {
-  const endpoint = yield* readEndpoint(home);
+export const endpointPort = Effect.fn("endpointPort")(function* (
+  home: string,
+  files?: HomeFiles["Service"],
+) {
+  const endpoint = yield* readEndpoint(home, files);
   return endpoint ? Number(new URL(endpoint.url).port) : 0;
 });
 
@@ -69,8 +76,10 @@ const readToken = Effect.fn(function* (path: string) {
     return yield* fileFailure(path, new Error("Invalid endpoint token"));
   return token;
 });
-export const saveEndpoint = (home: string, value: Endpoint) =>
-  writeStored(join(home, "mcp.json"), formatSchema, { url: value.url });
+export const saveEndpoint = (home: string, value: Endpoint, files?: HomeFiles["Service"]) =>
+  files
+    ? files.write(FILE, formatSchema, { url: value.url })
+    : writeStored(join(home, FILE), formatSchema, { url: value.url });
 
 /** The endpoint token is opaque text, never a live configuration object. */
 const tokenWrites = Semaphore.makeUnsafe(1);

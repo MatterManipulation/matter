@@ -50,10 +50,6 @@ export interface EngineSpec {
   limits: Pick<AgentEngineChoice, "fork" | "side" | "asksEveryTime">;
   /** The account a person signs in with, which is how they recognise the engine. */
   account: string;
-  /** It runs as one account of `account`'s even where it signs in outside
-   * Matter (Antigravity's Google account), not on the person's providers:
-   * its card says so as Claude's and Codex's do (`engineAccountLine`). */
-  oneAccount?: true;
   signIn: EngineSignIn;
   /** Where the person's own program is looked for, and the version this
    * Matter was tried with. */
@@ -243,7 +239,6 @@ export const ENGINES = {
     // `agy` can't cut a conversation, so no fork and no throwaway copy of one.
     limits: { fork: "none", side: false, asksEveryTime: false },
     account: "Google",
-    oneAccount: true,
     // `agy acp --login` with browser launch suppressed prints Google's link
     // and reads the code its page shows (`agyLoginEnv`); it keeps the sign-in
     // where the person's own `agy` does.
@@ -381,9 +376,9 @@ export const asksEveryTimeLine = (name: string): string =>
 export function engineAccountLine(
   choice: Pick<AgentEngineChoice, "id" | "signIn" | "account" | "name">,
 ): string {
-  if (choice.signIn === "command" || engineSpec(choice.id).oneAccount)
-    return `With a ${choice.account} account`;
   switch (choice.signIn) {
+    case "command":
+      return `With a ${choice.account} account`;
     // What it runs on is the person's own setup of it, whether Matter can open its
     // sign-in or not: never "no account", which is true only while it has free models.
     case "none":

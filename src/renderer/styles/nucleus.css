@@ -139,10 +139,6 @@
   font-size: 12px;
   line-height: 1.35;
 }
-.nucleus-away-line {
-  flex: 1;
-  min-width: 0;
-}
 /* Try now: quiet, at the line's end, in words. */
 .nucleus-away-try {
   flex: none;

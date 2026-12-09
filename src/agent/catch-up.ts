@@ -14,7 +14,7 @@ const PROPOSAL_MAX_CHARS = 12_000;
 const CHARS_PER_TOKEN = 4;
 const WORK_RESERVE_TOKENS = 16_000;
 
-export interface CatchUpBudget {
+interface CatchUpBudget {
   /** Target engine's context window in tokens, when known. */
   readonly contextSize?: number;
   /** Tokens already used in the target session (0 when joining fresh). */
@@ -175,6 +175,75 @@ export function toldBefore(told: string | undefined, input: readonly InputPart[]
  * (`joining`: the session has none of the conversation yet), so the engine
  * reads it as its host's context, not as words that might be injected.
  */
+function failedGreetingTurn(missed: readonly Entry[]): string | undefined {
+  const greeting = missed.find(
+    (entry) => entry.kind === "matter" && entry.id === FIRST_OPEN_GREETING_ID,
+  );
+  const greetingTurn =
+    greeting?.kind === "matter" && "turn" in greeting.delivery ? greeting.delivery.turn : undefined;
+  if (
+    greetingTurn &&
+    missed.some(
+      (entry) =>
+        entry.kind === "turn" && entry.id === greetingTurn && entry.outcome !== "completed",
+    )
+  )
+    return greetingTurn;
+  return undefined;
+}
+
+function isSkippedEntry(entry: Entry, failedGreeting: string | undefined): boolean {
+  if (
+    (entry.kind === "matter" &&
+      // An answer's message: its question's `asked` record says it.
+      (entry.id === FIRST_OPEN_GREETING_ID || entry.answering !== undefined)) ||
+    (failedGreeting !== undefined &&
+      (("turn" in entry && entry.turn === failedGreeting) ||
+        (entry.kind === "turn" && entry.id === failedGreeting)))
+  )
+    return true;
+  if (
+    (entry.kind === "user" || entry.kind === "matter") &&
+    (entry.delivery.state === "queued" ||
+      entry.delivery.state === "rejected" ||
+      entry.delivery.state === "dropped" ||
+      entry.delivery.state === "carried" ||
+      entry.delivery.state === "returning" ||
+      entry.delivery.state === "unknown")
+  )
+    return true;
+  return false;
+}
+
+function hasToolWork(entry: Extract<Entry, { kind: "tool" }>): boolean {
+  if (entry.status === "failed") return true;
+  if (entry.status !== "completed") return false;
+  if (entry.diffs && entry.diffs.length > 0) return entry.diffs.some((diff) => Boolean(diff.path));
+  if (entry.toolKind === "edit" || entry.toolKind === "delete")
+    return entry.locations?.some((location) => Boolean(location.path)) ?? false;
+  if (entry.toolKind === "execute") return Boolean(entry.output?.trim());
+  return false;
+}
+
+/** Whether `missed` contains any entry that `catchUp` would include, without
+ * formatting or slicing up to `CATCH_UP_CHARS` of text. */
+export function hasCatchUp(missed: readonly Entry[]): boolean {
+  const failedGreeting = failedGreetingTurn(missed);
+  return missed.some((entry) => {
+    if (isSkippedEntry(entry, failedGreeting)) return false;
+    if (entry.kind === "user" || entry.kind === "matter") return true;
+    if (entry.kind === "agent") return entry.text.trim().length > 0;
+    if (entry.kind === "asked") return answers(entry).length > 0;
+    if (entry.kind === "tool") return hasToolWork(entry);
+    if (entry.kind === "proposal")
+      return (
+        (entry.state === "open" || entry.state === "implemented") && entry.text.trim().length > 0
+      );
+    if (entry.kind === "turn") return entry.outcome === "failed" && Boolean(entry.reason?.trim());
+    return false;
+  });
+}
+
 export function catchUp(
   missed: readonly Entry[],
   joining: boolean,
@@ -182,37 +251,9 @@ export function catchUp(
 ): string | undefined {
   const limit = catchUpCharLimit(budget);
   if (limit <= 0) return undefined;
-  const greeting = missed.find(
-    (entry) => entry.kind === "matter" && entry.id === FIRST_OPEN_GREETING_ID,
-  );
-  const greetingTurn =
-    greeting?.kind === "matter" && "turn" in greeting.delivery ? greeting.delivery.turn : undefined;
-  const failedGreeting =
-    greetingTurn &&
-    missed.some(
-      (entry) =>
-        entry.kind === "turn" && entry.id === greetingTurn && entry.outcome !== "completed",
-    );
+  const failedGreeting = failedGreetingTurn(missed);
   const lines = missed.flatMap((entry): string[] => {
-    if (
-      (entry.kind === "matter" &&
-        // An answer's message: its question's `asked` record says it.
-        (entry.id === FIRST_OPEN_GREETING_ID || entry.answering !== undefined)) ||
-      (failedGreeting &&
-        (("turn" in entry && entry.turn === greetingTurn) ||
-          (entry.kind === "turn" && entry.id === greetingTurn)))
-    )
-      return [];
-    if (
-      (entry.kind === "user" || entry.kind === "matter") &&
-      (entry.delivery.state === "queued" ||
-        entry.delivery.state === "rejected" ||
-        entry.delivery.state === "dropped" ||
-        entry.delivery.state === "carried" ||
-        entry.delivery.state === "returning" ||
-        entry.delivery.state === "unknown")
-    )
-      return [];
+    if (isSkippedEntry(entry, failedGreeting)) return [];
     if (entry.kind === "user") {
       const names = entry.attachments?.map((attachment) => attachment.name) ?? [];
       const attached = names.length ? ` (attached: ${names.join(", ")})` : "";

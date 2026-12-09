@@ -2,7 +2,6 @@ import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
 import { makeDeadlineWheel } from "../src/quark-host/deadline-wheel.ts";
@@ -13,7 +12,6 @@ import type { PersonTurns } from "../src/quark-host/person-turns.ts";
 // main's own work: the time the person is asked doesn't count.
 
 const BOUND_MS = 30_000;
-const okReply = Schema.Struct({ ok: Schema.Literal(true) });
 
 it.effect("a main request's bound doesn't run while the person is asked, and does after", () =>
   Effect.gen(function* () {
@@ -25,7 +23,6 @@ it.effect("a main request's bound doesn't run while the person is asked, and doe
       wheel,
       ms: BOUND_MS,
       silent: "Matter did not answer",
-      reply: okReply,
     })(
       ({ turns }) =>
         Effect.gen(function* () {
@@ -51,19 +48,6 @@ it.effect("a main request's bound doesn't run while the person is asked, and doe
   }),
 );
 
-it.effect("a reply main answers in another shape is refused", () =>
-  Effect.gen(function* () {
-    const wheel = yield* makeDeadlineWheel;
-    const refused = yield* boundedAsk({
-      wheel,
-      ms: BOUND_MS,
-      silent: "Matter did not answer",
-      reply: okReply,
-    })(() => Effect.succeed({ ok: true, extra: 1 }), {}).pipe(Effect.flip);
-    expect(refused).toBeInstanceOf(Error);
-  }),
-);
-
 it.effect("back-to-back turns asking are one pause, and no turn is heard after the answer", () =>
   Effect.gen(function* () {
     const wheel = yield* makeDeadlineWheel;
@@ -75,7 +59,6 @@ it.effect("back-to-back turns asking are one pause, and no turn is heard after t
       wheel,
       ms: BOUND_MS,
       silent: "Matter did not answer",
-      reply: okReply,
     })(
       ({ turns = () => {} }) =>
         Effect.gen(function* () {

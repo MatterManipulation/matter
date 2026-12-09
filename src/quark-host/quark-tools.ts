@@ -9,6 +9,7 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { CallShows, EngineCall } from "../agent/protocol.ts";
+import { identityOf } from "../contract/quark-identity.ts";
 import { listedJsonSchema } from "../sdk/build/wire-json-schema.ts";
 import { CARD_META, type OpenedWindow, openedWindow } from "../sdk/cards.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
@@ -23,7 +24,6 @@ import { PERMISSION_META, TIMEOUT_META, TOOL_NAME_META } from "../sdk/tool-names
 import { type AgentTool, AgentTools } from "./agent-tools.ts";
 import { type Caller, HOST_VIEWER, type ToolViewer } from "./callers.ts";
 import { type CallMoment, drawsRunning, shownOf } from "./cards.ts";
-import { identityOf } from "./identity.ts";
 import { MATTER_TOOL_DEFINITIONS } from "./matter-tools.ts";
 import { MainRequests, type OwnAgents } from "./ports.ts";
 import type { QuarkLogs } from "./quark-log.ts";

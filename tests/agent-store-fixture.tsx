@@ -109,7 +109,7 @@ export function onPage<Props extends object, Name extends string>(
 }
 
 /** Not on this computer: Install runs its own installer. */
-export const ABSENT: EngineView = {
+const ABSENT: EngineView = {
   program: { by: "none" },
   get: { by: "installer", command: "curl -fsSL https://example.test/install.sh | bash" },
   install: { state: "absent" },

@@ -10,6 +10,7 @@ import type * as Scope from "effect/Scope";
 import type { ComputerToolCall, SubagentCall, UnderCall } from "../agent/protocol.ts";
 import type { SubagentResult } from "../agent/subagents.ts";
 import type { ComputerToolAnswer } from "../contract/computer-agents.ts";
+import type { QuarkIdentity } from "../contract/quark-identity.ts";
 import type { ComputerChange } from "../home/computer.ts";
 import type { PageDraft } from "../home/transcript.ts";
 import type { OwnAgentEvent } from "../sdk/agent-journal.ts";
@@ -24,7 +25,7 @@ import type {
 } from "../sdk/confirmations.ts";
 import type { ConversationAddress, HelperConversation } from "../sdk/conversations.ts";
 import type { KitStatus, QuarkInstallFailure } from "../sdk/desktop.ts";
-import { failureOf, type Problem, type WireFailure } from "../sdk/errors.ts";
+import { type CodedEnvelope, failureOf, type Problem, type WireFailure } from "../sdk/errors.ts";
 import { GenerateUnavailable } from "../sdk/failures.ts";
 import { KIT } from "../sdk/kit-version.ts";
 import type { MarketplaceReply, MarketplaceRequest } from "../sdk/marketplace-requests.ts";
@@ -45,14 +46,12 @@ import type { QuickAnswerRequest } from "../sdk/quick-answer.ts";
 import type { SecretAskReply } from "../sdk/secret-requests.ts";
 import type { WebEvent, WebRequest } from "../sdk/web.ts";
 import type { WindowReply, WindowRequest } from "../sdk/windows.ts";
-import { isThrown, type Thrown } from "../unmoved.ts";
 import type { Reachable } from "./agent-address.ts";
 import type { StampedAgentsRequest } from "./agents-broker.ts";
 import type { AgentDescription, AgentGone, Caller, QuarkAgentCaller } from "./callers.ts";
 import type { StopFollows } from "./failures.ts";
-import type { QuarkIdentity } from "./identity.ts";
 import type { LookChange, LookReply } from "./matter-tools/appearance.ts";
-import type { ScheduleAsk, ScheduleAskReply, SecretAsk } from "./matter-tools/asks.ts";
+import type { ScheduleAsk, ScheduleReplyFor, SecretAsk } from "./matter-tools/asks.ts";
 import type {
   ComputerAddReply,
   ComputerRemoveReply,
@@ -70,14 +69,11 @@ import type { PersonTurns } from "./person-turns.ts";
 import type { NativeSecretRequest } from "./secret-broker.ts";
 import { secretFailure } from "./secret-broker.ts";
 
-/** How a port's work failed: its owner's coded failure, or what an owner
- * that is still promise code threw (`unmoved`). */
-export type PortFailure = CodedFailure | Thrown;
+/** How a port's work failed: its owner's coded failure. */
+export type PortFailure = CodedFailure;
 
-/** What a port's failure is, as the quark or the host's caller reads it. */
-export const unthrown = (error: PortFailure): unknown => (isThrown(error) ? error.error : error);
 /** A port's failure as it crosses to the quark. */
-export const wireOf = (error: PortFailure): WireFailure => failureOf(unthrown(error));
+export const wireOf = (error: PortFailure): WireFailure => failureOf(error);
 
 /** The host's own card asking to turn an undecided allowed action on, for
  * an agent's direct call (`Router.into`). No quark payload can supply it:
@@ -350,6 +346,15 @@ export interface KitNow {
   readonly workshopProblem?: Problem;
 }
 
+/** The concrete marketplace reply for `action`, or a coded refusal envelope. */
+export type MarketplaceReplyFor<A extends MarketplaceRequest["action"]> = A extends "list"
+  ? Extract<MarketplaceReply, { readonly marketplaces: unknown } | CodedEnvelope>
+  : A extends "page"
+    ? Extract<MarketplaceReply, { readonly screenshots: unknown } | CodedEnvelope>
+    : A extends "add"
+      ? Extract<MarketplaceReply, { readonly added: unknown } | CodedEnvelope>
+      : Extract<MarketplaceReply, { readonly removed: unknown } | CodedEnvelope>;
+
 /** What Matter's own tools ask of main: its installs, removals and
  * marketplaces, quarks' secrets and conversations' schedules from the person,
  * whether devices reach Matter and, at the person's yes, opening it to them,
@@ -379,18 +384,18 @@ export class MainRequests extends Context.Service<
     readonly restartQuark: (
       request: QuarkRestartRequest,
     ) => Effect.Effect<QuarkRestartReply, PortFailure>;
-    readonly marketplace: (
-      request: MarketplaceRequest,
+    readonly marketplace: <R extends MarketplaceRequest>(
+      request: R,
       context: AskContext,
-    ) => Effect.Effect<MarketplaceReply, PortFailure>;
+    ) => Effect.Effect<MarketplaceReplyFor<R["action"]>, PortFailure>;
     readonly secret: (
       request: SecretAsk,
       context: AskContext,
     ) => Effect.Effect<SecretAskReply, PortFailure>;
-    readonly schedule: (
-      request: ScheduleAsk,
+    readonly schedule: <R extends ScheduleAsk>(
+      request: R,
       context: AskContext,
-    ) => Effect.Effect<ScheduleAskReply, PortFailure>;
+    ) => Effect.Effect<ScheduleReplyFor<R["action"]>, PortFailure>;
     /** Whether the person's devices can reach Matter, read from Tailscale
      * now, and the devices paired. */
     readonly remoteAccess: Effect.Effect<RemoteAccessRead, PortFailure>;

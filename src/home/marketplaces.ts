@@ -2,6 +2,9 @@ import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { readStored, writeStored } from "./file.ts";
+import type { HomeFiles } from "./home-files.ts";
+
+const FILE = "marketplaces.json";
 
 /** A marketplace as the person added it, exactly as written. */
 export interface Marketplace {
@@ -19,10 +22,20 @@ export const marketplaceFormat = (item: Marketplace): typeof marketplaceSchema.T
 const formatSchema = Schema.Array(marketplaceSchema);
 const toFormat = (list: readonly Marketplace[]): typeof formatSchema.Type =>
   list.map(marketplaceFormat);
-export const loadMarketplaces = Effect.fn("loadMarketplaces")(function* (home: string) {
-  return ((yield* readStored(join(home, "marketplaces.json"), formatSchema)) ?? []).map(
-    marketplaceFormat,
-  );
+export const loadMarketplaces = Effect.fn("loadMarketplaces")(function* (
+  home: string,
+  files?: HomeFiles["Service"],
+) {
+  const stored = yield* files
+    ? files.read(FILE, formatSchema)
+    : readStored(join(home, FILE), formatSchema);
+  return (stored ?? []).map(marketplaceFormat);
 });
-export const saveMarketplaces = (home: string, list: readonly Marketplace[]) =>
-  writeStored(join(home, "marketplaces.json"), formatSchema, toFormat(list));
+export const saveMarketplaces = (
+  home: string,
+  list: readonly Marketplace[],
+  files?: HomeFiles["Service"],
+) =>
+  files
+    ? files.write(FILE, formatSchema, toFormat(list))
+    : writeStored(join(home, FILE), formatSchema, toFormat(list));

@@ -460,8 +460,8 @@ export interface Steer {
   readonly held?: Effect.Effect<void>;
 }
 
-/** The native option payload available to driver implementations. @public */
-export interface NativeOption {
+/** The native option payload available to driver implementations. */
+interface NativeOption {
   readonly id: string;
   readonly value: string;
 }
@@ -512,36 +512,17 @@ export class EngineUntilUsed extends Schema.TaggedError<EngineUntilUsed>()(
   failureFields,
 ) {}
 
-declare const used: unique symbol;
-/** What the person did that uses the engine now, which alone lets it ready
- * what it needs before its first use, as a download (`EngineFirstUse`). */
-export interface Use {
-  readonly [used]: UseReason;
-}
-/** The person's acts that use an engine: sending or answering in a
- * conversation on it (a schedule's run and a quark's send are sends),
- * choosing it for a conversation or opening a new conversation's box on it,
- * forking one, a helper's start on it, a quick answer on it, and Try again
- * on a failed readying. */
-export type UseReason = "send" | "choose" | "fork" | "helper" | "quick-answer" | "try-again";
-/** The person's `reason` to use an engine now. Only their acts make one:
- * a listing, a restore, a warm-up, a refresh, a Check again, an install or a
- * sign-in finishing has none, so it can't reach a download. */
-export const usedFor = (reason: UseReason): Use => Object.freeze({ reason }) as unknown as Use;
-
 /** What an engine needs before its first use, where it needs anything: only
  * Claude's SDK, downloaded from npm. */
 export interface EngineFirstUse {
   /** Whether it is here, verified: never downloads. */
   readonly ready: Effect.Effect<boolean>;
-  /** Readies it for `use`: asks who is signed in, and downloads only then,
-   * where it isn't here, for the use `still` says the work carries once
-   * that answer is back (the use itself when omitted): none, it downloads
-   * nothing and answers false. The agent's view says what it does meanwhile
-   * (`EngineView.firstUse`). */
+  /** Readies it before its first use: asks who is signed in, and downloads
+   * only then, where it isn't here, while `still` says the work still needs it
+   * (`true` when omitted): `false` downloads nothing and answers `false`. The
+   * agent's view says what it does meanwhile (`EngineView.firstUse`). */
   readonly prepare: (
-    use: Use,
-    still?: Effect.Effect<Use | undefined>,
+    still?: Effect.Effect<boolean>,
   ) => Effect.Effect<boolean, StartFailure | EngineTooOld>;
 }
 /** The engine said no, and nothing changed. */

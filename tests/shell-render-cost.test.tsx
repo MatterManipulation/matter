@@ -172,6 +172,10 @@ async function mount() {
       />,
     ),
   );
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(commits.some((count) => (count.names.SettingsView ?? 0) > 0)).toBe(true);
+  });
   expect(container.textContent).toContain("Board content");
   expect(container.querySelector('[aria-label="Message Matter"]')).not.toBeNull();
   const mark = container.querySelector<HTMLButtonElement>(

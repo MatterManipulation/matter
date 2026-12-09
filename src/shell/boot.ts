@@ -8,12 +8,10 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import * as Schema from "effect/Schema";
 import { app } from "electron";
 import { HOME_FORMAT, MIN_HOME_FORMAT } from "../home/home-format.ts";
 import { matterHome } from "../home/home-path.ts";
 import { writeMatterLineSync } from "../home/matter-log-line.ts";
-import { matterFailure } from "../sdk/coded-error.ts";
 import { failureAccount } from "../sdk/errors.ts";
 import { entryOf } from "../updates/app-folder.ts";
 import {
@@ -26,17 +24,12 @@ import {
 } from "../updates/choose.ts";
 import { LOADER_VERSION } from "../updates/eligible.ts";
 import { setLoader } from "../updates/loader.ts";
-import { type ReleaseKeys, verifyManifest } from "../updates/manifest.ts";
+import { type ReleaseKeys, untrusted, verifyManifest } from "../updates/manifest.ts";
 import { RELEASE_KEYS } from "../updates/release-keys.ts";
 import { startWatch } from "../updates/start-watch.ts";
 import { desktopNameFor } from "./app-id.ts";
 import { refusedThenQuit } from "./failure-box.ts";
 import { openingHome } from "./home-opening.ts";
-
-class UpdatesNotTaken extends matterFailure<UpdatesNotTaken>()("UPDATE_UNTRUSTED", {
-  fields: { report: Schema.String },
-  message: "This Matter takes no updates",
-}) {}
 
 // Unpackaged Linux runs would otherwise inherit package.json's installed desktopName
 // for their window class, Wayland app_id, and LauncherEntry badge.
@@ -139,8 +132,7 @@ function boot() {
     loaderVersion: LOADER_VERSION,
     updates: switches,
     verify(text) {
-      if (!keys)
-        throw new UpdatesNotTaken({ report: "The app was built without its release keys" });
+      if (!keys) throw untrusted("The app was built without its release keys");
       return verifyManifest(text, keys);
     },
     trying: trying !== undefined,

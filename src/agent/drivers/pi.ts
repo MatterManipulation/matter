@@ -45,7 +45,7 @@ import {
 import { gateAnswer, gateAsk, gateNotice } from "./pi-gate.ts";
 import { piGenerate } from "./pi-generate.ts";
 import { launchPi, type PiDriverDeps, sessionFolderArgs, unreadable } from "./pi-launch.ts";
-import { PiCommandFailed, type PiConnection, type PiRecord } from "./pi-rpc.ts";
+import { field, PiCommandFailed, type PiConnection, type PiRecord, text } from "./pi-rpc.ts";
 import {
   ended,
   HANDLED,
@@ -109,13 +109,6 @@ const BRIEF = [
   "--no-themes",
   "--no-context-files",
 ];
-
-const field = (record: unknown, key: string): unknown =>
-  typeof record === "object" && record !== null ? (record as PiRecord)[key] : undefined;
-const text = (record: unknown, key: string): string | undefined => {
-  const value = field(record, key);
-  return typeof value === "string" ? value : undefined;
-};
 
 /** Matter's record of Pi's answer that it queued a steer, put among Pi's
  * records where the answer came (`PiConnection.request`'s `inline`). */

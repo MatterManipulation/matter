@@ -10,6 +10,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import { identityOf, type QuarkIdentity } from "../contract/quark-identity.ts";
 import type { ProcessRecords } from "../home/processes.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import { ownProcess, type StopFailed } from "../owned-process.ts";
@@ -24,11 +25,10 @@ import type { LiveFrame } from "../sdk/live-frame.ts";
 import type { WebEvent } from "../sdk/web.ts";
 import { openChannel, processPort } from "./channel.ts";
 import { makeCommandBroker } from "./command-broker.ts";
-import { makeDeadlineWheel } from "./deadline-wheel.ts";
+import { type DeadlineWheel, makeDeadlineWheel } from "./deadline-wheel.ts";
 import type { StopFollows } from "./failures.ts";
-import { identityOf, type QuarkIdentity } from "./identity.ts";
 import { ownAgentOf, type StampedAgent } from "./own-agent.ts";
-import { type AgentsReleaseReason, Confirmations, OwnAgents, unthrown, WebPages } from "./ports.ts";
+import { type AgentsReleaseReason, Confirmations, OwnAgents, WebPages } from "./ports.ts";
 import {
   answerOf,
   type CallContext,
@@ -223,6 +223,7 @@ export const openQuarkProcess = Effect.fnUntraced(function* (
   refusal: ConfirmationRefusal,
   /** The ledger's records, which the command broker still takes as an object. */
   records: Pick<ProcessRecords, "track">,
+  sharedWheel?: DeadlineWheel,
 ) {
   const identity = identityOf(quark);
   const outer = yield* Effect.scope;
@@ -293,6 +294,7 @@ export const openQuarkProcess = Effect.fnUntraced(function* (
     run,
     outlive,
     end,
+    sharedWheel,
   }).pipe(Scope.provide(run));
 });
 
@@ -322,9 +324,10 @@ const openRun = Effect.fnUntraced(function* (
     readonly run: Scope.Closeable;
     readonly outlive: <A, E>(effect: Effect.Effect<A, E>) => Fiber.Fiber<A, E>;
     readonly end: (how: Ended) => Effect.Effect<void, StopFailed>;
+    readonly sharedWheel: DeadlineWheel | undefined;
   },
 ) {
-  const { identity, ended, closed, stopAsked, owned, end, outlive } = of;
+  const { identity, ended, closed, stopAsked, owned, end, outlive, sharedWheel } = of;
   const { child } = owned;
   const { title } = quark.manifest;
   const pid = child.pid ?? 0;
@@ -398,7 +401,7 @@ const openRun = Effect.fnUntraced(function* (
                     } satisfies AgentsReleaseReason)
                   : ({ kind: "crash" } satisfies AgentsReleaseReason),
               ),
-              (error) => stopFailed(unthrown(error)),
+              (error) => stopFailed(error),
             ),
           ),
         ],
@@ -422,7 +425,7 @@ const openRun = Effect.fnUntraced(function* (
     }),
     (data) => Effect.sync(() => child.stderr?.off("data", data)),
   );
-  const wheel = yield* makeDeadlineWheel;
+  const wheel = sharedWheel ?? (yield* makeDeadlineWheel);
   const beat = yield* heartbeatWatchdog(
     launch.heartbeatMs ?? HEARTBEAT_MS,
     launch.silentMs ?? SILENT_MS,

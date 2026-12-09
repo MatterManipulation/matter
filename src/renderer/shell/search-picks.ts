@@ -10,7 +10,7 @@ import { matterOn } from "./registry.tsx";
 
 /** A search-box row that runs in its quark: an operation its index names,
  * or one of its commands, in the run the person sees. */
-export type SearchRun =
+type SearchRun =
   | { readonly kind: "operation"; readonly run: PaletteRun }
   | {
       readonly kind: "command";

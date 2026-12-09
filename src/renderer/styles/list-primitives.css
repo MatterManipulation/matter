@@ -67,13 +67,6 @@
   display: flex;
   align-items: center;
 }
-/* What to check, under a window's line about its computer being away. */
-.away-window-check {
-  display: block;
-  margin-top: 4px;
-  color: var(--matter-text-secondary);
-}
-
 /* A failure where it happened, then what to do about it. */
 .matter-problem {
   margin: 0;
@@ -167,11 +160,6 @@
   margin-inline-start: 8px;
   -webkit-app-region: no-drag;
   animation: away-chrome-in var(--matter-motion-arrive) var(--matter-ease-out);
-  transition: opacity var(--matter-motion-leave) var(--matter-ease-in);
-}
-.away-chrome-slot[data-leaving] {
-  opacity: 0;
-  pointer-events: none;
 }
 .settings-head .away-chrome-slot {
   margin-inline-start: 4px;

@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
 import { Button, ListState, SettingsCard, SidebarLayout, WindowDock } from "@matter/ui";
 import { WindowFrameContext } from "@matter/ui/host";
-import { type ReactNode, useContext, useState } from "react";
+import { type ReactNode, useContext, useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import { changesLook } from "../contract/look.ts";
 import type { Appearance } from "../sdk/appearance.ts";
@@ -34,7 +34,6 @@ import { RemoveQuark } from "./settings/RemoveQuark.tsx";
 import { PageOwnerContext, SettingsPane, SettingsStateContext } from "./settings/Setting.tsx";
 import { SettingsComputer } from "./settings/SettingsComputer.tsx";
 import { SettingsSearch } from "./settings/SettingsSearch.tsx";
-import { useWhenShown } from "./settings/when-shown.ts";
 import { savedAppearanceAtom } from "./shell/appearance.ts";
 import { useOnTheComputer } from "./shell/connection.tsx";
 import { dictationAtom } from "./shell/facts.ts";
@@ -201,7 +200,10 @@ export function SettingsView({
   // Updates are checked each time Settings comes into view, besides main's
   // own paced checks: every page in it, Quarks and each quark's own, shows
   // what they found. Main reads again only once its last check is a minute old.
-  useWhenShown(shown, () => void bridge?.quarks.refresh().catch(() => {}));
+  const refreshQuarks = useEffectEvent(() => void bridge?.quarks.refresh().catch(() => {}));
+  useEffect(() => {
+    if (shown) refreshQuarks();
+  }, [shown]);
   const found =
     "page" in target && target.setting !== undefined && target.at !== undefined
       ? { setting: target.setting, at: target.at }

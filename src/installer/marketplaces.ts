@@ -9,6 +9,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { Unsaved } from "../home/file.ts";
 import { Home } from "../home/home.ts";
+import { HomeFiles } from "../home/home-files.ts";
 import { loadMarketplaces, type Marketplace, saveMarketplaces } from "../home/marketplaces.ts";
 import { parseSourceManifest } from "../sdk/build/source-manifest.ts";
 import { type Coded, matterFailure } from "../sdk/coded-error.ts";
@@ -258,9 +259,10 @@ export class Marketplaces extends Context.Service<
 
 const make = Effect.fn("Marketplaces.make")(function* (official: Marketplace) {
   const { path: home } = yield* Home;
+  const files = yield* HomeFiles;
   const repositories = yield* Repositories;
   const state = yield* SubscriptionRef.make<State>({
-    ...(yield* opened(home)),
+    ...(yield* opened(home, files)),
     found: new Map(),
     reading: new Set(),
   });
@@ -326,7 +328,7 @@ const make = Effect.fn("Marketplaces.make")(function* (official: Marketplace) {
   const save = (list: readonly Marketplace[], forget?: string) =>
     Effect.uninterruptible(
       Effect.gen(function* () {
-        yield* saveMarketplaces(home, list);
+        yield* saveMarketplaces(home, list, files);
         yield* SubscriptionRef.update(state, (now) => {
           const found = new Map(now.found);
           if (forget !== undefined) found.delete(forget);
@@ -468,8 +470,8 @@ const make = Effect.fn("Marketplaces.make")(function* (official: Marketplace) {
 
 /** The person's list as saved; one that can't be read lists Matter's own
  * alone, with why, and is never written over. */
-const opened = (home: string) =>
-  loadMarketplaces(home).pipe(
+const opened = (home: string, files: HomeFiles["Service"]) =>
+  loadMarketplaces(home, files).pipe(
     Effect.map((list): Pick<State, "list" | "problem"> => ({ list, problem: undefined })),
     Effect.catch((cause) => {
       const problem = problemOf(

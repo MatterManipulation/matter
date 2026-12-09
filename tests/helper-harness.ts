@@ -5,7 +5,7 @@ import * as Scope from "effect/Scope";
 import { AGY_MODES } from "../src/agent/drivers/antigravity-catalogue.ts";
 import { MODES as CLAUDE_MODES } from "../src/agent/drivers/claude-sdk.ts";
 import { MODES as CODEX_MODES } from "../src/agent/drivers/codex-config.ts";
-import { type EngineDriver, type EngineOption, usedFor } from "../src/agent/drivers/engine.ts";
+import type { EngineDriver, EngineOption } from "../src/agent/drivers/engine.ts";
 import { ENGINE_MODES as OPENCODE_MODES } from "../src/agent/drivers/opencode-modes.ts";
 import { PI_MODES } from "../src/agent/drivers/pi-catalogue.ts";
 import type { EngineOptions } from "../src/agent/engine-options.ts";
@@ -143,7 +143,7 @@ export const helperHarness = Effect.fn("HelperHarness.make")(function* (
       installed: () => options.installed ?? true,
       options: (model?: string) =>
         options.catalogue
-          ? Effect.map(options.catalogue.read(usedFor("helper"), model), (value) => value.options)
+          ? Effect.map(options.catalogue.read(true, model), (value) => value.options)
           : Effect.succeed(options.held),
     }),
     parent: () =>

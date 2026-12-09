@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import type { DownloadItem } from "electron";
 import type { QuarkIdentity } from "../contract/desk-web.ts";
-import { quarkDataDir } from "../quark-host/data-folder.ts";
+import { quarkDataDir } from "../home/home-path.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { removeTree } from "../sdk/files.ts";
 import { WEB_LIMITS, type WebDownload } from "../sdk/web.ts";

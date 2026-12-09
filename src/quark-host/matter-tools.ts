@@ -16,10 +16,9 @@ import {
   type MatterToolName,
 } from "../sdk/matter-names.ts";
 import { failureContent } from "../sdk/mcp-results.ts";
-import { isThrown } from "../unmoved.ts";
 import { boundedResult } from "./answer-size.ts";
-import { makeDeadlineWheel } from "./deadline-wheel.ts";
-import { JsonCheck } from "./json-check.ts";
+import { HostDeadlineWheel } from "./deadline-wheel.ts";
+import { HostJsonCheck } from "./json-check.ts";
 import { appearanceTools } from "./matter-tools/appearance.ts";
 import { askTools } from "./matter-tools/asks.ts";
 import { computersTools } from "./matter-tools/computers.ts";
@@ -40,7 +39,7 @@ import { windowTools } from "./matter-tools/windows.ts";
 import { hopRefused } from "./one-hop.ts";
 import { quarkGuide } from "./quark-guide.ts";
 
-export type { ScheduleAsk, ScheduleAskReply, SecretAsk } from "./matter-tools/asks.ts";
+export type { ScheduleAsk, SecretAsk } from "./matter-tools/asks.ts";
 
 /** Matter's own tools, one entry each, listed beside the quarks' on the MCP
  * endpoint, in the order agents have always seen them. */
@@ -143,10 +142,6 @@ const MATTER_TOOL_SCHEMAS = new Map<MatterToolName, Tool["inputSchema"]>(
   MATTER_TOOL_DEFINITIONS.map((tool) => [tool.name as MatterToolName, tool.inputSchema]),
 );
 
-/** What a tool's failure says to the agent: what code not yet an Effect
- * threw, as it threw it. */
-const said = (failure: unknown) => (isThrown(failure) ? failure.error : failure);
-
 /**
  * Matter's own tools, served against the quarks the host runs now and what
  * main answers. Each tool's Effect declares its failures; a call's input is
@@ -168,16 +163,20 @@ export class MatterTools extends Context.Service<
     ) => Effect.Effect<CallToolResult>;
   }
 >()("@matter/MatterTools") {
-  static readonly layer: Layer.Layer<MatterTools, never, ToolServices> = Layer.effect(
+  static readonly layer: Layer.Layer<
+    MatterTools,
+    never,
+    ToolServices | HostDeadlineWheel | HostJsonCheck
+  > = Layer.effect(
     MatterTools,
     Effect.gen(function* () {
       const { path: home } = yield* Home;
       const context = yield* Effect.context<ToolServices>();
       const kit: ToolKit = {
         home,
-        wheel: yield* makeDeadlineWheel,
+        wheel: yield* HostDeadlineWheel,
         guide: quarkGuide({ home }),
-        params: new JsonCheck(),
+        params: yield* HostJsonCheck,
       };
       return MatterTools.of({
         handles: isMatterTool,
@@ -196,13 +195,12 @@ export class MatterTools extends Context.Service<
               return failureContent(
                 invalidInput(name, issuesText(parsed.failure), {
                   ...(inputSchema ? { detail: { inputSchema } } : {}),
-                  guidance: tool.inputGuidance,
                 }),
               );
             }
             // A declared failure is an answer too, bounded as one: it can echo its input.
             return yield* tool.run(parsed.success, request, kit).pipe(
-              Effect.catch((failure) => Effect.succeed(failureContent(said(failure)))),
+              Effect.catch((failure) => Effect.succeed(failureContent(failure))),
               Effect.map((result) =>
                 boundedResult(name, tool.annotations?.readOnlyHint ? "read" : "write", result),
               ),

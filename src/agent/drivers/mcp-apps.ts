@@ -147,7 +147,7 @@ function readingOf(listing: Listing): Reading {
  * a call of its tool) is checked against a reading made for it, whole, and
  * refused when that reading fails: a server replaced since never passes.
  */
-export interface AppCatalogue {
+interface AppCatalogue {
   read(): Effect.Effect<boolean>;
   appOf(key: string, found: (app: McpApp) => void): McpApp | undefined;
   identity(server: string): Effect.Effect<ServerIdentity, AppUnavailable | AppServerUnknown>;

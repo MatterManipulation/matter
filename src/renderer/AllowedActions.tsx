@@ -24,7 +24,7 @@ export interface AllowedAction {
 
 /** A quark's allowed actions. They can be turned on only while it runs, as
  * main refuses otherwise; turning one off always works. */
-export interface QuarkActions {
+interface QuarkActions {
   quark: QuarkDescriptor;
   running: boolean;
   actions: AllowedAction[];

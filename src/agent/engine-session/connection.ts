@@ -14,14 +14,7 @@ import { isCodedFailure } from "../../sdk/coded-error.ts";
 import type { CutOffKind } from "../../sdk/cut-off.ts";
 import type { UnreadCatchUp } from "../catch-up.ts";
 import { ReadOnlyFolderUnsupported } from "../conversation-failures.ts";
-import {
-  type Catalogue,
-  type DriverHost,
-  type DriverSession,
-  type EngineEvent,
-  type Use,
-  usedFor,
-} from "../drivers/engine.ts";
+import type { Catalogue, DriverHost, DriverSession, EngineEvent } from "../drivers/engine.ts";
 import {
   loggedAccount as failureAccount,
   isEngineFailure,
@@ -131,7 +124,7 @@ interface Port
   flush(): Effect.Effect<void>;
   cancelCheckpoint(): Effect.Effect<void>;
   /** The person's use their messages waiting carry (`SessionRecords.carried`). */
-  carried(): Effect.Effect<{ readonly use: Use } | undefined, SessionError>;
+  carried(): Effect.Effect<boolean, SessionError>;
   /** A readying failed for what waits now: their uses are spent. */
   spend(): Effect.Effect<void, SessionError>;
 }
@@ -505,7 +498,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     );
   const connect = Effect.fn("SessionConnection.connect")(function* (
     start: number,
-    requested: Use | undefined,
+    download = false,
     silent = false,
   ) {
     // Commands and identity belong to this connection, even after sign-in elsewhere.
@@ -555,8 +548,8 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     // messages waiting. Without one, it connects only if that is here, and
     // otherwise rests till they send (`EngineView.firstUse` says so).
     const firstUse = port.deps.driver.firstUse;
-    const use = firstUse ? (requested ?? (yield* port.carried())?.use) : undefined;
-    if (firstUse && !use && !(yield* firstUse.ready))
+    const shouldDownload = Boolean(firstUse && (download || (yield* port.carried())));
+    if (firstUse && !shouldDownload && !(yield* firstUse.ready))
       return yield* stopStart(start, { state: "stopped" });
     // Said as the conversation first starts on this engine, before the start,
     // so one that fails has it said too; a session taken up again was told.
@@ -574,16 +567,13 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     // leaves them as they were, for the start after. Once Claude says who
     // is signed in, the work is asked again whether it still carries a use:
     // taken back or stopped meanwhile, nothing downloads and it rests.
-    const still: Effect.Effect<Use | undefined> = requested
-      ? Effect.succeed(requested)
-      : port.carried().pipe(
-          Effect.map((carried) => carried?.use),
-          Effect.orElseSucceed(() => undefined),
-        );
+    const still: Effect.Effect<boolean> = download
+      ? Effect.succeed(true)
+      : port.carried().pipe(Effect.orElseSucceed(() => false));
     const prepared =
-      firstUse && use
+      firstUse && shouldDownload
         ? firstUse
-            .prepare(use, still)
+            .prepare(still)
             .pipe(
               Effect.tapError((error) =>
                 error._tag === "ENGINE_SIGNED_OUT" ? Effect.void : port.spend(),
@@ -650,7 +640,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
    * whether it was interrupted, once it ends. */
   const begin = (
     start: number,
-    requested?: Use,
+    download = false,
     silent = false,
   ): Effect.Effect<{ readonly own: boolean; readonly interrupted: boolean }, SessionError> =>
     port
@@ -662,7 +652,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
           ? Effect.succeed([{ fiber: now.fiber, own: false }, now] as const)
           : now.kind !== "idle"
             ? Effect.succeed([undefined, now] as const)
-            : connect(start, requested, silent).pipe(
+            : connect(start, download, silent).pipe(
                 Effect.ensuring(stopStart(start, { state: "stopped" })),
                 Effect.forkIn(port.scope, { startImmediately: false }),
                 Effect.map(
@@ -695,7 +685,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
    * interrupted, gets a start of its own; a start for work carrying none
    * readies nothing. */
   const openFor = Effect.fn("SessionConnection.openFor")(function* (
-    requested?: Use,
+    download = false,
     silent = false,
   ): Effect.fn.Return<void, SessionError> {
     for (let tries = 0; tries < 3; tries++) {
@@ -707,11 +697,11 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       // A superseding Reconnect interrupts the start, not the caller waiting on it.
       const ended = yield* begin(
         yield* Ref.updateAndGet(latest, (last) => last + 1),
-        requested,
+        download,
         silent,
       );
       if (ended.own && !ended.interrupted) return;
-      const carrying = requested ?? (yield* port.carried())?.use;
+      const carrying = download || (yield* port.carried());
       if (!carrying || (yield* liveNow)) return;
       // Resting for nothing but a use: one that failed or asks the person
       // keeps that, till they act.
@@ -721,14 +711,14 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     }
   });
   const open = openFor().pipe(Effect.withSpan("SessionConnection.open"));
-  const openSilent = openFor(undefined, true).pipe(Effect.withSpan("SessionConnection.openSilent"));
+  const openSilent = openFor(false, true).pipe(Effect.withSpan("SessionConnection.openSilent"));
   /** Ends the connection and connects again, as after signing in: the start
    * under way is interrupted, the live one ends, and a newer restart, or a
    * connect that began meanwhile, leaves this one nothing to start. */
   const restart = Effect.fn("SessionConnection.restart")(function* (
     reason: string,
     fresh = false,
-    requested?: Use,
+    download = false,
   ): Effect.fn.Return<void, SessionError> {
     if (yield* closed) return;
     if (fresh)
@@ -753,14 +743,14 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       );
     }
     if ((yield* closed) || !port.deps.installed() || (yield* Ref.get(latest)) !== start) return;
-    yield* begin(start, requested);
+    yield* begin(start, download);
   });
   /** The person's Reconnect, as their Try again on a start that failed: the
    * engine's process ends, a turn it ran ends with it, and a new one starts
    * on the same session when the engine can resume it. It uses the engine,
    * so what that needs before its first use downloads again if it must. */
   const reconnect = Effect.gen(function* () {
-    if (port.deps.installed()) yield* restart("Reconnected", false, usedFor("try-again"));
+    if (port.deps.installed()) yield* restart("Reconnected", false, true);
   }).pipe(Effect.withSpan("SessionConnection.reconnect"));
 
   /** Saves the session's ID as a prompt goes, for the engine to take it up
@@ -881,7 +871,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     load,
     open,
     openSilent,
-    use: openFor,
+    use: () => openFor(true),
     restart,
     reconnect,
     close,

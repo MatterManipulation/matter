@@ -1,11 +1,14 @@
-// Child worker used by `tests/home-restore.test.ts` to run `Home.layer` in a
-// real separate process: pauses at a requested restore step so the parent test
-// can either SIGKILL it midway or test concurrent `HOME_IN_USE` locking.
+// Child worker used by `tests/home-restore.test.ts` to run a restore under
+// `home.lock` in a real separate process: pauses at a requested restore step
+// so the parent test can either SIGKILL it midway or test concurrent
+// `HOME_IN_USE` locking.
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
-import { Home } from "../../src/home/home.ts";
+import { openHome } from "../../src/home/home-format.ts";
+import { holdHome } from "../../src/home/home-lock.ts";
+import { readMigrating } from "../../src/home/migrating.ts";
+import { type RestoreHooks, restoreHome } from "../../src/home/restore.ts";
 import { problemOf } from "../../src/sdk/errors.ts";
 
 const [home, pauseAt, matchPath] = process.argv.slice(2);
@@ -21,27 +24,28 @@ const waitContinue = () =>
 const scope = Effect.runSync(Scope.make());
 let paused = false;
 
+const hooks: RestoreHooks | undefined = pauseAt
+  ? {
+      onStep: async (step) => {
+        if (paused || step.kind !== pauseAt) return;
+        if (matchPath && (!("path" in step) || step.path !== matchPath)) return;
+        paused = true;
+        process.send?.({ type: "paused", step });
+        await waitContinue();
+      },
+    }
+  : undefined;
+
 Effect.runPromise(
-  Layer.buildWithScope(
-    Home.layer(home, {
-      mayRestore: true,
-      onRestoring: () => Effect.sync(() => process.send?.({ type: "restoring" })),
-      ...(pauseAt
-        ? {
-            hooks: {
-              onStep: async (step) => {
-                if (paused || step.kind !== pauseAt) return;
-                if (matchPath && (!("path" in step) || step.path !== matchPath)) return;
-                paused = true;
-                process.send?.({ type: "paused", step });
-                await waitContinue();
-              },
-            },
-          }
-        : {}),
-    }),
-    scope,
-  ),
+  Effect.gen(function* () {
+    yield* holdHome(home);
+    const record = readMigrating(home);
+    if (record?.phase === "migrating") {
+      process.send?.({ type: "restoring" });
+      yield* restoreHome(home, record, hooks);
+      yield* openHome(home);
+    }
+  }).pipe(Scope.provide(scope)),
 ).then(
   async () => {
     process.send?.({ type: "done" });

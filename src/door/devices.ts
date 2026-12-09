@@ -473,14 +473,6 @@ export class Devices extends Context.Service<
     /** Unpairs the device `id`, if it is paired: out of memory at once, then
      * saved. A save that fails leaves it out for this run. */
     readonly unpair: (id: string) => Effect.Effect<void, UnpairUnsaved>;
-    /** Unpairs the devices `ids` names that are still paired, never `keep`
-     * (the one asking, none from Matter's window), as Unpair does each, in
-     * one save: how many went. A device paired since the person saw the
-     * names stays. */
-    readonly unpairOthers: (
-      keep: string | undefined,
-      ids: readonly string[],
-    ) => Effect.Effect<number, UnpairUnsaved>;
     /** Gives the device `id`, if it is paired, the name the person chose,
      * trimmed and kept. */
     readonly rename: (
@@ -1280,11 +1272,6 @@ export class Devices extends Context.Service<
               unpairing((each) => each.id === id),
               own,
             ).pipe(Effect.flatMap(Fiber.join), Effect.asVoid),
-          unpairOthers: (keep, ids) =>
-            Effect.forkIn(
-              unpairing((each) => each.id !== keep && ids.includes(each.id)),
-              own,
-            ).pipe(Effect.flatMap(Fiber.join)),
           rename: Effect.fn("Devices.rename")(function* (id: string, name: string) {
             const trimmed = [...name.trim()].slice(0, DEVICE_NAME_MAX).join("");
             if (!trimmed) return yield* new DeviceNameEmpty();

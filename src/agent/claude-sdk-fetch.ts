@@ -462,9 +462,7 @@ export const makeClaudeSdk = Effect.fn("ClaudeSdk.make")(function* (options: {
     return sdk;
   });
 
-  // `use` and `signedIn` say who may download: the person using Claude now,
-  // as Claude said someone is signed in. Nothing here can make either.
-  const theDoor: SdkSource["download"] = (_use, _signedIn) =>
+  const theDoor: SdkSource["download"] = () =>
     Effect.gen(function* () {
       const known = yield* Ref.get(loaded);
       if (Option.isSome(known)) return known.value;

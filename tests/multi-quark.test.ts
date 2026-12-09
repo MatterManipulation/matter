@@ -5,7 +5,7 @@ import { afterEach, expect, test } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
 import type { MatterState } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
-import { MATTER_TOOL_NAMES } from "../src/sdk/matter-names.ts";
+import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { bridgeForSupervisor, fixture } from "./fixture.ts";
 import { bindFixture } from "./fixture-client.ts";
 import { loadInstalledQuarks } from "./home.ts";
@@ -86,7 +86,7 @@ test("two installed quarks keep typed calls, replicated state, and MCP operation
   expect((await alpha.getState({})).pid).not.toBe((await beta.getState({})).pid);
   const listed = await rpc(home, "tools/list");
   expect(listed.tools.map((tool: { name: string }) => tool.name)).toEqual([
-    ...MATTER_TOOL_NAMES,
+    ...Object.values(MATTER_TOOLS),
     "matter_alpha_get",
     "matter_beta_get",
   ]);

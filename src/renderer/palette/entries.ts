@@ -100,7 +100,7 @@ export function standing(quark: QuarkDescriptor): string | undefined {
 const one = (id: string, title: string, target: PaletteTarget) => [{ id, title, target }] as const;
 
 /** One computer's quarks, as the page holds them. */
-export interface QuarksOn {
+interface QuarksOn {
   readonly computer: Computer;
   readonly quarks: readonly QuarkDescriptor[];
 }

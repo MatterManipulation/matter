@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import type { WindowRect } from "../sdk/windows.ts";
 import { motionMs, motionStill, motionToken } from "./motion.ts";
+import { useStill } from "./use-media.ts";
 import { animateWindow, windowFrame } from "./WindowFrame.tsx";
 import type { WindowId } from "./window-area.ts";
 
@@ -19,9 +20,6 @@ const boxOf = (element: Element): Box => {
   const { x, y, width, height } = element.getBoundingClientRect();
   return { x, y, width, height };
 };
-
-const reducedMotion = () =>
-  typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : undefined;
 
 const chipOf = (id: WindowId) => document.querySelector(`[data-window-chip="${CSS.escape(id)}"]`);
 const chipsOf = (ids: readonly WindowId[]) =>
@@ -112,6 +110,13 @@ export function WindowMotion({
    * moves the chips after it: they are measured again. */
   const watching = useRef<ResizeObserver | undefined>(undefined);
 
+  const still = useStill();
+  useEffect(() => {
+    if (!still) return;
+    for (const motion of [...motions.current.values()]) motion.cancel();
+    motions.current.clear();
+  }, [still]);
+
   useEffect(() => {
     const running = motions.current;
     const stopAll = () => {
@@ -120,10 +125,6 @@ export function WindowMotion({
     };
     const visibility = () => {
       if (document.visibilityState !== "visible") stopAll();
-    };
-    const reduced = reducedMotion();
-    const preference = () => {
-      if (reduced?.matches) stopAll();
     };
     const resized = () => {
       chips.current = chipsOf(before.current ?? []);
@@ -138,18 +139,24 @@ export function WindowMotion({
       }
     }
     document.addEventListener("visibilitychange", visibility);
-    reduced?.addEventListener("change", preference);
     window.addEventListener("resize", resized);
     return () => {
       document.removeEventListener("visibilitychange", visibility);
-      reduced?.removeEventListener("change", preference);
       window.removeEventListener("resize", resized);
       watching.current?.disconnect();
       stopAll();
     };
   }, []);
 
-  useLayoutEffect(() => {
+  const layoutKey = `${minimized.join("\0")}|${frames
+    .map((frame) =>
+      frame.onScreen
+        ? `${frame.id}:${frame.rect.x},${frame.rect.y},${frame.rect.width},${frame.rect.height}`
+        : frame.id,
+    )
+    .join("\0")}`;
+
+  const syncLayout = useEffectEvent(() => {
     const was = before.current;
     before.current = minimized;
     const changed =
@@ -212,5 +219,10 @@ export function WindowMotion({
       frames.flatMap((frame) => (frame.onScreen ? [[frame.id, frame.rect] as const] : [])),
     );
   });
+
+  useLayoutEffect(() => {
+    void layoutKey;
+    syncLayout();
+  }, [layoutKey]);
   return null;
 }

@@ -27,7 +27,7 @@ sequenceDiagram
 
 The site port (`MatterSite`, `src/server/installer-layers.ts`) asks with no credential and returns Effects: its request shares the checking fiber.
 
-The [loader](../glossary.md#loader), in the installed app, alone holds the release keys, and only in the shell. The server has a downloaded `latest.json`, the signed manifest, checked by the loader as a call of the desk (`update.verify`, `deskVerify`, `src/server/installer-layers.ts`): the shell answers the manifest or the loader's coded refusal, `UPDATE_UNTRUSTED` (`loaderCheck`, `src/updates/installer.ts`). With no desk connected the check ends where it is and says nothing. Checking the archive's bytes against a manifest so verified is the server's own code (`archiveCheck`, `src/updates/manifest.ts`). The loader checks the manifest again at each pick.
+The [loader](../glossary.md#loader), in the installed app, alone holds the release keys, and only in the shell. The server has a downloaded `latest.json`, the signed manifest, checked by the loader as a call of the desk (`update.verify`, `deskVerify`, `src/server/installer-layers.ts`): the shell answers the manifest or the loader's coded refusal, `UPDATE_UNTRUSTED` (`DownloadUntrusted`, `src/updates/manifest.ts`). With no desk connected the check ends where it is and says nothing. Checking the archive's bytes against a manifest so verified is the server's own code (`archiveCheck`, `src/updates/manifest.ts`). The loader checks the manifest again at each pick.
 
 Before its good start, how a version stops decides what opens next:
 

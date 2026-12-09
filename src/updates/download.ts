@@ -57,13 +57,10 @@ export const unstalled = <A, E, R, E2>(
   wait: Effect.Effect<A, E, R>,
   stalled: LazyArg<E2>,
 ): Effect.Effect<A, E | E2, R> =>
-  Effect.raceFirst(
-    Effect.andThen(
-      Effect.sleep(STALL_MS),
-      Effect.suspend(() => Effect.fail(stalled())),
-    ),
-    wait,
-  );
+  Effect.timeoutOrElse(wait, {
+    duration: STALL_MS,
+    orElse: () => Effect.fail(stalled()),
+  });
 
 /** A request's answer and its body's reader, in the caller's scope: its end
  * stops what is still arriving, however the answer was left. The body is

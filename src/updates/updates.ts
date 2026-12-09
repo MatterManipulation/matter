@@ -6,6 +6,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -14,6 +15,7 @@ import type { PageUpdatesView } from "../contract/channels.ts";
 import type { Handoff } from "../contract/desk.ts";
 import type { DeskGone } from "../door/desk.ts";
 import type { Unsaved } from "../home/file.ts";
+import { HomeFiles } from "../home/home-files.ts";
 import { readTestBuilds, writeTestBuilds } from "../home/test-builds.ts";
 import { Poller } from "../sdk/backend/services.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
@@ -314,6 +316,7 @@ export class Updates extends Context.Service<
 const make = Effect.fn("Updates.make")(function* (config: UpdatesConfig) {
   const poller = yield* Poller;
   const scope = yield* Effect.scope;
+  const homeFiles = Option.getOrUndefined(yield* Effect.serviceOption(HomeFiles));
   const following = yield* readTestBuilds(config.home);
   // Read once: only the loader marks a version bad, as Matter starts, and
   // Leave test builds, which restarts it.
@@ -326,7 +329,12 @@ const make = Effect.fn("Updates.make")(function* (config: UpdatesConfig) {
     feedStale: false,
     testBuilds: { following, runningTest: false },
   });
-  const checking: Checking = { ...config, state, placing: yield* Semaphore.make(1) };
+  const checking: Checking = {
+    ...config,
+    state,
+    placing: yield* Semaphore.make(1),
+    homeFiles,
+  };
   const viewOf = (now: State): PageUpdatesView => {
     const ready = readyNow(now);
     const { testBuilds } = now;
@@ -438,7 +446,7 @@ const make = Effect.fn("Updates.make")(function* (config: UpdatesConfig) {
       yield* Effect.gen(function* () {
         for (const version of yield* reads(() => placedVersions(home)))
           if (yield* verifiedTest(version)) yield* markBadInApp(home, version);
-        yield* writeTestBuilds(home, false);
+        yield* writeTestBuilds(home, false, homeFiles);
         const ready = yield* newestReady(config);
         yield* SubscriptionRef.update(state, (now) => ({
           ...now,

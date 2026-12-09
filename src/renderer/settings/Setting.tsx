@@ -26,7 +26,7 @@ import {
 
 /** What Settings' rows read: the values that have defaults, how they change
  * (Restore defaults), and the row a search picked, a number new for each pick. */
-export interface SettingsState {
+interface SettingsState {
   values: SettingValues;
   /** Saves each store whose value `next` changes. */
   apply(next: SettingValues): void;
@@ -144,7 +144,7 @@ const PageActionsContext = createContext<HTMLElement | null | undefined>(undefin
 /** Whose the pages drawn here are, as Settings says it: the device's; one
  * computer's; or the device's with a part of one computer's (General, whose
  * version is the computer's, held on its own by `HeldWhileAway`). */
-export type PageOwner = "device" | "computer" | "mixed";
+type PageOwner = "device" | "computer" | "mixed";
 export const PageOwnerContext = createContext<PageOwner>("device");
 
 /** A part of a page that is its computer's, held while that computer is

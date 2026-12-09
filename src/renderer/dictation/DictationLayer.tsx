@@ -460,7 +460,7 @@ export function useRecording(
 }
 
 /** What `useRecording` holds: the open recording, and which take it is for. */
-export type RecordingHold = ReturnType<typeof useRecording>;
+type RecordingHold = ReturnType<typeof useRecording>;
 
 /** The focused field's place, kept as the window scrolls or resizes. A frame
  * or a page's webview is the field for the window: its own element. */

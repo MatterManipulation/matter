@@ -24,7 +24,6 @@ import {
   EngineTooOld,
   EngineUntilUsed,
   type StartFailure,
-  type Use,
 } from "./drivers/engine.ts";
 import { loggedAccount } from "./engine-failures.ts";
 import { type EngineId, engineSpec, updateAdvice } from "./engines.ts";
@@ -46,10 +45,6 @@ export type OptionsReadFailure =
   | OptionsTooOld
   | OptionsUntilUsed
   | OptionsNotReadied;
-
-/** Who reads an engine's choices: the person's use of it now, which alone
- * readies what it needs before its first use, or a listing, which never does. */
-export type OptionsReader = Use | "listing";
 
 /** A use's read couldn't ready what the engine needs before its first use
  * (`EngineFirstUse.prepare`): the readying's own failure, never the
@@ -74,9 +69,9 @@ interface Deps<E> {
   /** Whether what the engine needs before its first use is here, as for
    * every engine that needs nothing: a listing reads its choices only then. */
   ready: Effect.Effect<boolean>;
-  /** Readies what the engine needs before its first use, for the person's
-   * `use`, with no clock: failing `FirstUseFailed`. */
-  prepare: (use: Use) => Effect.Effect<void, FirstUseFailed>;
+  /** Readies what the engine needs before its first use, with no clock:
+   * failing `FirstUseFailed`. */
+  prepare: () => Effect.Effect<void, FirstUseFailed>;
   /** One read of the engine's choices, under its own deadline. */
   probe: () => Effect.Effect<AdvertisedOptions, E>;
   needsSignIn(): boolean;
@@ -183,14 +178,15 @@ export const engineOptions = Effect.fn("EngineOptions.make")(function* <E>(
       needs: "signIn",
       cause: undefined,
     });
-  /** The engine's choices, for its `reader`: a listing never readies what
-   * the engine needs before its first use, and answers at once while that
-   * isn't here; the person's use readies it, its failure that read's alone. */
+  /** The engine's choices: when `download` is false (a listing), never readies
+   * what the engine needs before its first use and answers at once while that
+   * isn't here; when true (the person's use), readies it, its failure that
+   * read's alone. */
   const read: (
-    reader: OptionsReader,
+    download: boolean,
     model?: string,
   ) => Effect.Effect<AdvertisedOptions, OptionsReadFailure> = Effect.fn("EngineOptions.read")(
-    function* (reader: OptionsReader, model?: string) {
+    function* (download: boolean, model?: string) {
       const state = current();
       if (state.kind === "closed") return yield* new OptionsClosed({});
       if (!deps.installed())
@@ -206,8 +202,8 @@ export const engineOptions = Effect.fn("EngineOptions.make")(function* <E>(
       // A use readies what the engine needs first before anything answers
       // it: a catalogue held is no sign that it is here. Its failure is that
       // read's alone, kept nowhere.
-      if (reader !== "listing" && !(yield* deps.ready)) {
-        const readied = yield* Effect.result(deps.prepare(reader));
+      if (download && !(yield* deps.ready)) {
+        const readied = yield* Effect.result(deps.prepare());
         if (Result.isFailure(readied)) {
           if (readied.failure.cause instanceof EngineSignedOut) {
             yield* deps.signedOut;
@@ -223,18 +219,18 @@ export const engineOptions = Effect.fn("EngineOptions.make")(function* <E>(
           set({ kind: "empty" });
           // A saved catalogue can predate an engine's configuration. Discover
           // once before refusing; the fresh answer is final for this request.
-          return yield* read(reader);
+          return yield* read(download);
         }
         return structuredClone(state.value);
       }
       if (state.kind === "defect") return yield* Effect.failCause(state.cause);
-      if (reader === "listing" && !(yield* deps.ready)) return yield* untilUsed();
+      if (!download && !(yield* deps.ready)) return yield* untilUsed();
       if (state.kind === "probing") {
         // Superseding a probe interrupts only its worker, not callers waiting for the new reading.
         const exit = yield* Fiber.await(state.fiber);
         if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
           return yield* Effect.failCause(exit.cause);
-        return yield* read(reader);
+        return yield* read(download);
       }
       if (state.kind === "failed" && (yield* Clock.currentTimeMillis) < state.retryAt)
         return yield* Effect.fail(state.failure);
@@ -277,7 +273,7 @@ export const engineOptions = Effect.fn("EngineOptions.make")(function* <E>(
       const exit = yield* Fiber.await(probing.fiber);
       if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
         return yield* Effect.failCause(exit.cause);
-      return yield* read(reader);
+      return yield* read(download);
     },
   );
   const close = Effect.fn("EngineOptions.close")(function* () {
@@ -357,14 +353,14 @@ export const engineOptions = Effect.fn("EngineOptions.make")(function* <E>(
         Effect.tapError((error) => failed(error, 0)),
         Effect.uninterruptible,
       );
-      yield* read("listing");
+      yield* read(false);
     }),
     read,
     /** The person's Check again or a completed sign-in reads the engine anew, as a listing. */
     refresh: Effect.fn("EngineOptions.refresh")(function* () {
       const state = current();
       if (state.kind !== "closed" && state.kind !== "probing") set({ kind: "empty" });
-      return yield* read("listing");
+      return yield* read(false);
     }),
     close,
   };
@@ -384,9 +380,9 @@ export const heldFirst = Effect.fn("EngineOptions.heldFirst")(function* (
     readonly identify: Effect.Effect<void>;
     readonly behind: Effect.Effect<void>;
   },
-  reader: OptionsReader,
+  download: boolean,
 ) {
   if (signIn.installed && catalogue.held !== undefined) yield* signIn.behind;
   else if (signIn.installed) yield* signIn.identify;
-  return yield* catalogue.read(reader);
+  return yield* catalogue.read(download);
 });

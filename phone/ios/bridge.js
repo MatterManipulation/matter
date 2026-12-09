@@ -32,7 +32,6 @@
         async start(listener) {
           listeners.add(listener);
           const state = await call("welcome");
-          if (state.keyboardPreview) setTimeout(() => call("previewReady"), 0);
           revealAfterPaint();
           return state;
         },

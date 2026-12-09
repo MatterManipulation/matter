@@ -1,13 +1,13 @@
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FiberSet from "effect/FiberSet";
+import type { QuarkIdentity } from "../contract/quark-identity.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import { declaredSecret } from "../sdk/build/manifest.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { failureOf } from "../sdk/errors.ts";
 import { HOST_LIMITS } from "../sdk/limits.ts";
-import type { QuarkIdentity } from "./identity.ts";
-import { type PortFailure, SecretRequests, unthrown } from "./ports.ts";
+import { type PortFailure, SecretRequests } from "./ports.ts";
 import type { Failure } from "./rpc.ts";
 import { type NativeSecretRequest, secretFailure, secretFailureCode } from "./secret-broker.ts";
 
@@ -57,9 +57,7 @@ export const processSecrets = Effect.fnUntraced(function* (
         return yield* Effect.fail(secretFailure("SECRET_STORE_FAILED"));
       return result === undefined ? {} : { value: result };
     }).pipe(
-      Effect.mapError(
-        (error) => failureOf(secretFailure(secretFailureCode(unthrown(error)))) as Failure,
-      ),
+      Effect.mapError((error) => failureOf(secretFailure(secretFailureCode(error))) as Failure),
     );
 
   /** Settles once every writer has, within the shutdown grace; one still

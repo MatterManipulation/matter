@@ -3,7 +3,7 @@ import type { WindowArea } from "./window-area.ts";
 
 /** Where Matter's own conversation window is: on a connected computer, on
  * one chosen for it that isn't connected now, or nowhere. */
-export type MatterShown =
+type MatterShown =
   | { readonly kind: "on"; readonly connection: Connection }
   | { readonly kind: "away"; readonly computer: string }
   | { readonly kind: "nowhere" };

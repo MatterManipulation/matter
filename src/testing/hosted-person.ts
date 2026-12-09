@@ -6,10 +6,10 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { identityKey, type QuarkIdentity } from "../contract/quark-identity.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import { keyedListeners } from "../listeners.ts";
 import type { StampedAgentsRequest } from "../quark-host/agents-broker.ts";
-import { identityKey, type QuarkIdentity } from "../quark-host/identity.ts";
 import {
   Confirmations,
   type HostPorts,

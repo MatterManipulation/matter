@@ -22,7 +22,6 @@ enum PhoneCode: String, CaseIterable {
     case cameraDenied = "PHONE_CAMERA_PERMISSION_DENIED"
     case cameraUnavailable = "PHONE_CAMERA_UNAVAILABLE"
     case linkCannotOpen = "PHONE_LINK_CANNOT_OPEN"
-    case debugReachUnreadable = "PHONE_DEBUG_REACH_UNREADABLE"
 
     var sessionRefused: Bool { self == .unpaired || self == .notTheSame }
 }

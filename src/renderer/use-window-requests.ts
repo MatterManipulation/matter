@@ -1,4 +1,5 @@
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type * as Schema from "effect/Schema";
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DesktopBridge } from "../sdk/desktop.ts";
@@ -18,6 +19,7 @@ import { focusBack } from "../ui/focus-back.ts";
 import type { FramedQuark } from "./connections.ts";
 import { arriveNow } from "./pour.ts";
 import type { Runtime } from "./quark-runtime.tsx";
+import { runtimeAtom } from "./shell/runtimes.ts";
 import { windowAreaAtom } from "./use-window-area.ts";
 import { focusWindow, windowFrame, windowRect } from "./WindowFrame.tsx";
 import type { WindowId } from "./window-area.ts";
@@ -64,7 +66,11 @@ interface Replies {
   now(reply: WindowReply): void;
   /** Once the change has rendered and `ready` says so, the focus goes back
    * where the person was and the agent hears what is shown. */
-  afterRender(reply: (windows: AgentWindow[]) => WindowReply, ready?: () => boolean): void;
+  afterRender(
+    reply: (windows: AgentWindow[]) => WindowReply,
+    ready?: () => boolean,
+    dispose?: () => void,
+  ): void;
   /** Once a frame without the earlier change has painted. */
   afterPaint(reply: () => WindowReply): void;
   redraw(): void;
@@ -139,8 +145,8 @@ export function useWindowRequests(bridge: Pick<DesktopBridge, "answerWindows">) 
     },
     [registry, givingBack],
   );
-  const pending = useRef<{ ready(): boolean; run(): void }[]>([]);
-  const [, setChanges] = useState(0);
+  const pending = useRef<{ ready(): boolean; run(): void; dispose?: () => void }[]>([]);
+  const [changes, setChanges] = useState(0);
   const redraw = useCallback(() => setChanges((count) => count + 1), []);
   useEffect(
     () =>
@@ -157,11 +163,12 @@ export function useWindowRequests(bridge: Pick<DesktopBridge, "answerWindows">) 
             // An agent's change leaves the person where they were; a quark's own
             // open for the person takes them there.
             const restore = request.action === "open" && request.focus ? () => {} : keepFocus();
-            respond(request, at, {
+            respond(request, at, registry, {
               now: answer,
-              afterRender: (reply, ready = () => true) => {
+              afterRender: (reply, ready = () => true, dispose) => {
                 pending.current.push({
                   ready,
+                  ...(dispose ? { dispose } : {}),
                   run: () => {
                     givingBack(restore);
                     answer(reply(shown.current?.windows ?? []));
@@ -181,18 +188,32 @@ export function useWindowRequests(bridge: Pick<DesktopBridge, "answerWindows">) 
             });
           }),
       ),
-    [bridge, redraw, givingBack],
+    [bridge, registry, redraw, givingBack],
   );
   useEffect(() => {
+    if (changes === 0 && pending.current.length === 0) return;
     for (const reply of pending.current.splice(0))
-      if (reply.ready()) reply.run();
-      else pending.current.push(reply);
-  });
+      if (reply.ready()) {
+        reply.dispose?.();
+        reply.run();
+      } else pending.current.push(reply);
+  }, [changes]);
+  useEffect(
+    () => () => {
+      for (const reply of pending.current.splice(0)) reply.dispose?.();
+    },
+    [],
+  );
   return { shown, givingFocusBack, givingBack, keepRestoredFocus, used };
 }
 
 /** What one request does to the window as `at` last showed it, answered through `replies`. */
-function respond(request: ShellRequest, at: WindowsShown, replies: Replies) {
+function respond(
+  request: ShellRequest,
+  at: WindowsShown,
+  registry: AtomRegistry.AtomRegistry,
+  replies: Replies,
+) {
   const unknownWindow = (id: string) =>
     windowFailure("UNKNOWN_WINDOW", `No window is ${id}.`, "matter_windows lists the open ones.");
   if (request.action === "list")
@@ -311,33 +332,53 @@ function respond(request: ShellRequest, at: WindowsShown, replies: Replies) {
       formed = true;
       replies.redraw();
     });
-  const settled = uiSettled(() => at.phaseOf(quark.installation), replies.redraw);
+  const settled = uiSettled(
+    () => at.phaseOf(quark.installation),
+    (onChange) => registry.subscribe(runtimeAtom(quark.installation), onChange),
+    replies.redraw,
+  );
   replies.afterRender(
     (windows) => {
       const window = windows.find((item) => item.id === targetId);
       return window ? { ok: true, window } : unknownWindow(targetId);
     },
-    () => formed && settled(),
+    () => formed && settled.ready(),
+    settled.dispose,
   );
 }
 
 /** Ready once the quark's UI has loaded and drawn once more, so a UI that
  * fails at its first render says so in the answer; one still loading after
  * UI_LOAD_WAIT_MS is answered as it is. */
-function uiSettled(phase: () => Runtime["phase"] | undefined, redraw: () => void) {
+function uiSettled(
+  phase: () => Runtime["phase"] | undefined,
+  watchPhase: (onChange: () => void) => () => void,
+  redraw: () => void,
+) {
   const since = Date.now();
   let drawn = false;
+  let disposed = false;
+  const unwatch = watchPhase(redraw);
   const recheck = setTimeout(redraw, UI_LOAD_WAIT_MS);
-  return () => {
-    const now = phase();
-    const waited = Date.now() - since >= UI_LOAD_WAIT_MS;
-    if (!waited && (!now || now === "loading")) return false;
-    if (!waited && !drawn) {
-      drawn = true;
-      redraw();
-      return false;
-    }
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    unwatch();
     clearTimeout(recheck);
-    return true;
+  };
+  return {
+    ready: () => {
+      const now = phase();
+      const waited = Date.now() - since >= UI_LOAD_WAIT_MS;
+      if (!waited && (!now || now === "loading")) return false;
+      if (!waited && !drawn) {
+        drawn = true;
+        redraw();
+        return false;
+      }
+      dispose();
+      return true;
+    },
+    dispose,
   };
 }

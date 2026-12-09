@@ -3,6 +3,10 @@ import os
 
 struct Reach {
     #if DEBUG
+    enum DebugReachError: Error {
+        case unreadable
+    }
+
     private let debugOrigin: Origin?
     private let loopback: URL?
 
@@ -15,7 +19,7 @@ struct Reach {
         let parts = argument.split(separator: "=", omittingEmptySubsequences: false)
         guard parts.count == 2, let url = URL(string: String(parts[0])), let origin = Origin(url), origin.address == parts[0],
               let port = Int(parts[1]), (1...65535).contains(port),
-              let address = URL(string: "http://127.0.0.1:\(port)") else { throw PhoneFailure(.debugReachUnreadable) }
+              let address = URL(string: "http://127.0.0.1:\(port)") else { throw DebugReachError.unreadable }
         debugOrigin = origin
         loopback = address
     }

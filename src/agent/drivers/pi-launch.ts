@@ -7,7 +7,7 @@ import type { EngineLauncher } from "./engine.ts";
 import { EngineStartFailed, EngineTooOld } from "./engine.ts";
 import { PI_OLDEST } from "./pi-engine.ts";
 import { ENDPOINT_TOKEN, ENDPOINT_URL, PI_GATE_COMMAND, PI_GATE_SOURCE } from "./pi-gate.ts";
-import { connect, type PiCommandFailed, type PiRecord } from "./pi-rpc.ts";
+import { connect, field, type PiCommandFailed, text } from "./pi-rpc.ts";
 
 /** How Matter starts Pi: the program, and the environment Matter itself was
  * started with. */
@@ -33,13 +33,6 @@ export const sessionFolderArgs = (
   deps: Pick<PiDriverDeps, "sessions">,
   start: { readonly untrustedFolder?: true },
 ): string[] => (start.untrustedFolder ? ["--session-dir", deps.sessions] : []);
-
-const field = (record: unknown, key: string): unknown =>
-  typeof record === "object" && record !== null ? (record as PiRecord)[key] : undefined;
-const text = (record: unknown, key: string): string | undefined => {
-  const value = field(record, key);
-  return typeof value === "string" ? value : undefined;
-};
 
 /** The gate's file, in a folder of its own for the scope. */
 const gateFile = Effect.gen(function* () {

@@ -284,7 +284,7 @@ export function awayToggled(area: WindowArea, shown: readonly WindowId[]): Windo
 /** Those sent away come back where they were, the most recent in front. One
  * the person closed meanwhile is forgotten; one whose quark is off waits to
  * come back with the rest. With none to bring back, nothing changes. */
-export function broughtBack(area: WindowArea, shown: readonly WindowId[]): WindowArea {
+function broughtBack(area: WindowArea, shown: readonly WindowId[]): WindowArea {
   const back = comingBack(area, shown);
   const front = area.recent.findLast((id) => back.includes(id));
   if (!front) return area;

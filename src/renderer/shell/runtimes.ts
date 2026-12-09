@@ -24,7 +24,7 @@ interface Reports {
 }
 
 /** What happens to a quark's UI in the window, named by its installation. */
-export type RuntimeChange =
+type RuntimeChange =
   /** Its loader reports where it stands, or with null that it is gone. */
   | { readonly loaded: string; readonly runtime: Runtime | null }
   /** Its Controller failed: its whole UI goes down. */

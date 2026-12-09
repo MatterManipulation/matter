@@ -55,7 +55,7 @@ const fetchScript = Effect.fn("Installer.fetch")(function* (
 
 /** The shell an installer's script runs in, read on its stdin: `bash`, or
  * on Windows `powershell.exe`. */
-export interface InstallerShell {
+interface InstallerShell {
   readonly binary: string;
   readonly args: readonly string[];
 }

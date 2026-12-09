@@ -1,12 +1,11 @@
-import { join } from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import {
   type ClaimRefusal,
   checkMigratingRecord,
+  formatMismatch,
   HOME_FORMAT,
-  HomeFormatMismatch,
   HomeMigrationPending,
   isHomeRefused,
   openHome,
@@ -15,12 +14,7 @@ import {
 } from "./home-format.ts";
 import { type HomeInUse, holdHome } from "./home-lock.ts";
 import { type Migrating, MigrationUnreadable, readMigrating, snapshotThere } from "./migrating.ts";
-import {
-  type HomeRestoreFailed,
-  missingSnapshotRefusal,
-  type RestoreHooks,
-  restoreHome,
-} from "./restore.ts";
+import { type HomeRestoreFailed, missingSnapshotRefusal, restoreHome } from "./restore.ts";
 
 /** Options for opening Matter's home (`Home.layer`). */
 export interface OpenHomeOptions {
@@ -30,8 +24,6 @@ export interface OpenHomeOptions {
   /** Called once under `home.lock`, just before a restore begins, so the shell
    * can show its restoring notice before the server says it is listening. */
   readonly onRestoring?: () => Effect.Effect<void>;
-  /** Optional hooks for tests (fault injection and mid-restore crash tests). */
-  readonly hooks?: RestoreHooks;
 }
 
 /** Every typed refusal opening a home can raise. */
@@ -41,16 +33,6 @@ type Inspected =
   | { readonly kind: "new" }
   | { readonly kind: "ready" }
   | { readonly kind: "restore"; readonly record: Migrating };
-
-const formatMismatch = (home: string, format: number) =>
-  new HomeFormatMismatch({
-    home,
-    newer: format > HOME_FORMAT,
-    format,
-    min: HOME_FORMAT,
-    max: HOME_FORMAT,
-    report: `${join(home, "home.json")} says format ${format}; this Matter writes format ${HOME_FORMAT}`,
-  });
 
 /** Read-only check of `home.json` and `migrating.json`: writes nothing to disk
  * (never creates `home.lock`). Refuses non-public, unreadable, inconsistent,
@@ -130,7 +112,7 @@ export class Home extends Context.Service<Home, { readonly path: string }>()("@m
         if (underLock.kind === "new") return yield* formatMismatch(path, 0);
         if (underLock.kind === "restore") {
           if (options.onRestoring) yield* options.onRestoring();
-          yield* restoreHome(path, underLock.record, options.hooks);
+          yield* restoreHome(path, underLock.record);
           yield* openHome(path);
         }
         return { path };

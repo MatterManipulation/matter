@@ -191,7 +191,8 @@ async function boot(options: { held?: boolean } = {}) {
   return {
     home,
     /** One of main's messages, answered as main's request is. */
-    handle: (message: ToAgent) => Effect.runPromiseExit(agent.handle(message)),
+    handle: (message: Exclude<ToAgent, { type: "quit" }>) =>
+      Effect.runPromiseExit(agent.handle(message)),
     /** An engine's choices as Matter's window asks for them: `chosen`, as
      * a box whose person chose it. */
     options: (engine: "claude", chosen = false) =>

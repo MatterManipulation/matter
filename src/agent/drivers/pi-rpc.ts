@@ -10,6 +10,24 @@ import { EngineEnded, endedReport, type Launched } from "./engine.ts";
 /** One JSON object Pi wrote or reads. */
 export type PiRecord = { readonly [key: string]: unknown };
 
+export const field = (record: unknown, key: string): unknown =>
+  typeof record === "object" && record !== null ? (record as PiRecord)[key] : undefined;
+
+export const text = (record: unknown, key: string): string | undefined => {
+  const value = field(record, key);
+  return typeof value === "string" ? value : undefined;
+};
+
+export const nonEmptyText = (record: unknown, key: string): string | undefined => {
+  const value = field(record, key);
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+};
+
+export const list = (record: unknown, key: string): unknown[] => {
+  const value = field(record, key);
+  return Array.isArray(value) ? value : [];
+};
+
 /** Pi answered a command with `success: false`: `error` is its own words. */
 export class PiCommandFailed extends Data.TaggedError("PiCommandFailed")<{
   readonly command: string;

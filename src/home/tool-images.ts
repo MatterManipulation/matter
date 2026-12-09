@@ -1,12 +1,12 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { mkdir, open, readFile, rm, stat } from "node:fs/promises";
+import { open, readFile, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import { isDiskPath } from "../sdk/disk.ts";
 import { failureAccount } from "../sdk/errors.ts";
-import { fileCause, missingFile, replace, syncFolder } from "../sdk/files.ts";
+import { fileCause, missingFile, syncFolder, writeWhole } from "../sdk/files.ts";
 import {
   IMAGE_MAX_BYTES,
   rasterType,
@@ -140,37 +140,9 @@ const write = Effect.fn(function* (path: string, bytes: Uint8Array) {
     Effect.catch(() => Effect.succeed(undefined)),
   );
   if (found?.isFile()) return;
-  const folder = dirname(path);
-  yield* Effect.tryPromise({
-    try: () => mkdir(folder, { recursive: true, mode: 0o700 }),
-    catch: imageIoFailed,
-  });
-  const temporary = join(folder, `.${randomUUID()}`);
-  yield* Effect.gen(function* () {
-    yield* Effect.tryPromise({
-      try: async () => {
-        const handle = await open(temporary, "wx", 0o600);
-        try {
-          await handle.writeFile(bytes);
-          if (process.platform !== "win32") await handle.chmod(0o600);
-          await handle.sync();
-        } finally {
-          await handle.close();
-        }
-      },
-      catch: imageIoFailed,
-    });
-    yield* replace(temporary, path).pipe(
-      Effect.andThen(syncFolder(folder)),
-      Effect.mapError((failure) => imageIoFailed(fileCause(failure))),
-    );
-  }).pipe(
-    Effect.catch((failure) =>
-      Effect.andThen(
-        Effect.tryPromise({ try: () => rm(temporary, { force: true }), catch: imageIoFailed }),
-        Effect.fail(failure),
-      ),
-    ),
+  yield* writeWhole(path, bytes, { mode: 0o600, sync: true }).pipe(
+    Effect.andThen(syncFolder(dirname(path))),
+    Effect.mapError((failure) => imageIoFailed(fileCause(failure))),
     Effect.uninterruptible,
   );
 });

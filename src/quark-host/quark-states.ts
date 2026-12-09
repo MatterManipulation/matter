@@ -3,12 +3,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { identityOf, type QuarkIdentity, sameIdentity } from "../contract/quark-identity.ts";
 import { type Connection, type PerConnection, perConnection } from "../door/connection.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import { type Listeners, listeners } from "../listeners.ts";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import type { MatterState, Permissions } from "../sdk/contracts.ts";
-import { identityOf, type QuarkIdentity, sameIdentity } from "./identity.ts";
 import { initialState } from "./state.ts";
 
 class InstallationNotRunning extends matterFailure<InstallationNotRunning>()(

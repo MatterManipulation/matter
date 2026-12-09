@@ -77,11 +77,6 @@ const bundling = <const Options extends BuildOptions>(
     }),
   );
 
-// esbuild names inputs relative to its working directory, the current one.
-const inputsOf = (
-  result: { metafile?: { inputs: Record<string, unknown> } },
-  directory = process.cwd(),
-) => Object.keys(result.metafile?.inputs ?? {}).map((input) => resolve(directory, input));
 const exists = (path: string) => present(() => access(path));
 /** A backend imports only the Effect modules its quark shares with Matter
  * (`HOST_EFFECT_MODULES`), each by its subpath; any other would be a second
@@ -740,18 +735,19 @@ export const buildQuarkPackage = Effect.fn("buildQuarkPackage")(function* ({
       },
     };
     const read = yield* bundling(readOptions);
-    inputs.push(...inputsOf(read));
+    const readInputs = metafileInputs(read.metafile);
+    inputs.push(...readInputs);
     yield* Effect.gen(function* () {
       // The first bundle tells us which contract modules were actually imported.
       // Rebundle their namespaces with the entry to retain the same version objects.
-      const owned = yield* contractEntry(entry, inputsOf(read));
+      const owned = yield* contractEntry(entry, readInputs);
       if (owned) {
         const checked = yield* bundling({
           ...readOptions,
           entryPoints: undefined,
           stdin: { contents: owned, resolveDir: directory, loader: "js" },
         });
-        inputs.push(...inputsOf(checked));
+        inputs.push(...metafileInputs(checked.metafile));
       }
       ({ declarations, operations } = yield* reading(() =>
         readDeclarationBundle(temporary, entry, source.id, {
@@ -803,7 +799,7 @@ export default source.views === undefined ? undefined : { views: viewsManifest(s
       }),
     );
     // The entry is the build's own, which no watch can follow.
-    inputs.push(...inputsOf(read).filter((path) => !path.endsWith("<stdin>")));
+    inputs.push(...metafileInputs(read.metafile));
     // The module cannot be unloaded in this process. Race its native import
     // against the same deadline and release the temporary bundle either way.
     views = (yield* Effect.promise(() => import(pathToFileURL(temporary).href)).pipe(

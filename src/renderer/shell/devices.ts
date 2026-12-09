@@ -41,7 +41,7 @@ const UNLISTED_LINK: Pushes<number | null> = {
 /** A link Matter's agent asked the person to pair a device with, and when
  * it came: Settings → Connections shows it in a sheet with nothing to
  * copy until it closes, which ends the link. Only Matter's window is sent one. */
-export interface AskedLink {
+interface AskedLink {
   readonly link: string;
   readonly asked: number;
 }

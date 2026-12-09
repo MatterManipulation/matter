@@ -25,7 +25,7 @@ export interface Use {
 
 /** How an entry matched: whether every word typed is in its title, how
  * well, and the characters to light in each part the row shows. */
-export interface PaletteMatch {
+interface PaletteMatch {
   onTitle: boolean;
   score: number;
   lit: { title: readonly number[]; detail: readonly number[]; owner: readonly number[] };

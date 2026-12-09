@@ -2,36 +2,15 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import type { Listeners } from "../listeners.ts";
 import { DEFAULT_APPEARANCE, type Appearance as Look } from "../sdk/appearance.ts";
-import { appearanceSchema, zoomLevelSchema } from "../sdk/appearance-schema.ts";
+import { appearanceSchema } from "../sdk/appearance-schema.ts";
 import { type Problem, problemOf } from "../sdk/errors.ts";
 import type { Unsaved } from "./file.ts";
 import { HomeFiles, held } from "./home-files.ts";
 
 const FILE = "appearance.json";
-const named = Schema.String.check(Schema.isMinLength(1));
-const between = (minimum: number, maximum: number) =>
-  Schema.Finite.check(Schema.isBetween({ minimum, maximum }));
-const formatSchema = Schema.Struct({
-  theme: named,
-  otherTheme: Schema.optional(named),
-  font: named,
-  shape: Schema.Literals(["rounded", "square"]),
-  density: Schema.Literals(["comfortable", "compact"]),
-  zoom: Schema.optional(zoomLevelSchema),
-  glass: Schema.Struct({
-    blur: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 24 })),
-    brightness: between(0.8, 2),
-    saturation: between(1, 2),
-    density: between(0.3, 1),
-  }),
-  backdrop: Schema.NullOr(Schema.Struct({ quark: named, name: named })),
-  mark: appearanceSchema.fields.mark,
-});
-type Format = typeof formatSchema.Type;
-const toFormat = (value: Look): Format => ({
+const toFormat = (value: Look): Look => ({
   theme: value.theme,
   ...(value.otherTheme === undefined ? {} : { otherTheme: value.otherTheme }),
   font: value.font,
@@ -87,13 +66,13 @@ export class Appearance extends Context.Service<
     Appearance,
     Effect.gen(function* () {
       const files = yield* HomeFiles;
-      const read: SavedLook = yield* files.read(FILE, formatSchema).pipe(
+      const read: SavedLook = yield* files.read(FILE, appearanceSchema).pipe(
         Effect.map((format) => ({ appearance: toFormat(format ?? DEFAULT_APPEARANCE) })),
         Effect.catch((unreadable) =>
           Effect.succeed({ appearance: DEFAULT_APPEARANCE, unread: problemOf(unreadable) }),
         ),
       );
-      const look = yield* held<SavedLook, Format>(FILE, formatSchema, read, (saved) =>
+      const look = yield* held<SavedLook, Look>(FILE, appearanceSchema, read, (saved) =>
         toFormat(saved.appearance),
       );
       return {

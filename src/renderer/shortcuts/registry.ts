@@ -11,7 +11,7 @@ import {
 } from "../../sdk/shortcuts.ts";
 
 /** Whose a command is: Matter's, or a quark's installation's. */
-export type CommandOwner =
+type CommandOwner =
   | { readonly kind: "matter" }
   | {
       readonly kind: "quark";
@@ -190,7 +190,7 @@ export function tookKeys(
 }
 
 /** Where a press happens, as the registry's rules read it. */
-export interface PressPlace {
+interface PressPlace {
   /** In a text field, which keeps the keys it types. */
   readonly inField: boolean;
   /** Off a Mac, in an element that keeps its keys (`data-matter-keeps-keys`,

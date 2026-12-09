@@ -262,7 +262,7 @@ const agentsAsked = <A>(
   answer: (
     asked: A,
     still: Effect.Effect<boolean>,
-  ) => Effect.Effect<object | "unpaired" | "outdated" | "failed">,
+  ) => Effect.Effect<object | "unpaired" | "failed">,
 ) =>
   Effect.gen(function* () {
     const text = yield* bodyWithin(request, COMPUTER_ASKED_MAX_BYTES);
@@ -279,15 +279,12 @@ const agentsAsked = <A>(
       return at === CLOSED ? CLOSED : at?.device.id === paired.device.id;
     };
     const still = Effect.sync(() => now() !== false);
-    const away = () =>
-      new Response(null, { status: 503, headers: { "cache-control": "no-store" } });
-    if (now() === CLOSED) return away();
+    if (now() === CLOSED) return closedAnswer();
     if (!now()) return notPaired();
     if (Option.isNone(asked)) return new Response(null, { status: 409 });
     const said = yield* answer(asked.value, still);
-    if (now() === CLOSED) return away();
+    if (now() === CLOSED) return closedAnswer();
     if (said === "unpaired") return notPaired();
-    if (said === "outdated") return new Response(null, { status: 409 });
     if (said === "failed") return new Response(null, { status: 500 });
     return json(said);
   });

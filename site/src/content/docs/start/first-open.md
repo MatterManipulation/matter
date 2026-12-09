@@ -36,7 +36,3 @@ Matter's conversation opens, and the agent says what it can build for you. Ask f
 ## Make it yours
 
 **Settings → You** holds your name, what you do and whether you write code, which every agent in Matter reads. The agent's first message offers three quarks for your kind of work only when **Settings → You** says what you do; otherwise it says what you can ask for. **Settings → Appearance** has the theme, fonts and backgrounds. Arrange windows in [Matter's menu](/docs/use/desktop#windows).
-
-## Play it again
-
-**Settings → Appearance → Welcome → Replay** starts over from the intro and ends back in Settings.

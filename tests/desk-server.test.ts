@@ -29,7 +29,7 @@ import { AppDocuments, appPage } from "../src/server/mcp-apps.ts";
 import { QuarkNotices } from "../src/server/quark-notifications.ts";
 import { Looks } from "../src/server/themes.ts";
 import { WindowDoor, windowDoorLayer } from "../src/server/window-door.ts";
-import { loaderCheck } from "../src/updates/installer.ts";
+import { trusting } from "../src/updates/installer.ts";
 import { signManifest, verifyManifest } from "../src/updates/manifest.ts";
 import { fakeDesk } from "./desk-link-fake.ts";
 import { owners } from "./main-owners.ts";
@@ -352,14 +352,14 @@ test("the loader's check of an update, asked of the desk: a manifest it accepts 
     ...fake,
     update: {
       ...fake.update,
-      verify: loaderCheck((sent) => verifyManifest(sent, trustedKeys(signer))),
+      verify: (sent) => trusting(() => verifyManifest(sent, trustedKeys(signer))),
     },
   }));
   expect(await verify(text)).toEqual(manifest);
   const tampered = JSON.stringify({ ...JSON.parse(text), electron: 44 });
   expect(await verify(tampered)).toMatchObject({
     code: "UPDATE_UNTRUSTED",
-    words: "The update Matter downloaded isn't one it can trust",
+    message: "The update Matter downloaded isn't one it can trust",
     report: "latest.json: Its signature by release-1 doesn't match",
   });
 });

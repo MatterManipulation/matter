@@ -11,7 +11,7 @@
 const FLOOR = { chrome: 118, safari: [17, 4] } as const;
 
 /** What the page says in place of itself below the floor. */
-export interface BelowFloor {
+interface BelowFloor {
   readonly code: "MATTER_WEB_VIEW_TOO_OLD";
   readonly message: string;
   readonly guidance: string;

@@ -58,9 +58,6 @@ interface SettingsProps {
    * choices; null paints the saved one again. */
   previewAppearance(next: Appearance | null): void;
   backgrounds: BackgroundCatalogue;
-  /** Plays its computer's first open again: none on a device with no
-   * computer of its own, which has no first open. */
-  replayOnboarding?: (() => void) | undefined;
   /** Asks Matter's conversation on the computer asked to fix `problem`. */
   askToFix(problem: string, on: OpensOn): void;
   /** Opens Matter's conversation on the computer asked, `draft` in its box. */
@@ -119,7 +116,6 @@ function SettingsPages({
   changeAppearance,
   previewAppearance,
   backgrounds,
-  replayOnboarding,
   askToFix,
   askMatter,
   updating,
@@ -229,7 +225,6 @@ function SettingsPages({
             }
             onChange={changeAppearance}
             onPreview={previewAppearance}
-            {...(replayOnboarding ? { onReplay: replayOnboarding } : {})}
           />
         ),
         agent: ofComputer((bridge) => (

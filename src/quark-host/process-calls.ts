@@ -7,8 +7,8 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
+import type { QuarkIdentity } from "../contract/quark-identity.ts";
 import type { InstalledQuark } from "../home/registry.ts";
-import { aborted } from "../owned-process.ts";
 import type { Caller } from "../sdk/backend/services.ts";
 import type { WireCallPart } from "../sdk/call-parts.ts";
 import { isCodedFailure, matterFailure } from "../sdk/coded-error.ts";
@@ -31,7 +31,6 @@ import { checkedParts } from "./call-parts.ts";
 import { type Channel, ChannelGone } from "./channel.ts";
 import type { Deadline, DeadlineWheel } from "./deadline-wheel.ts";
 import { permissionOff, type StopFollows } from "./failures.ts";
-import type { QuarkIdentity } from "./identity.ts";
 import { ownAgentOf, type StampedAgent } from "./own-agent.ts";
 import type { PersonTurns } from "./person-turns.ts";
 import type { Confirmations } from "./ports.ts";
@@ -304,20 +303,6 @@ export const callTimedOut = (
   limitMs: number,
   effect?: CallContext["effect"],
 ) => new QuarkTimeout({ title, member, limitMs, mayHaveRun: effect !== "read" });
-
-/** A call for a caller that still stops with a signal, as the host does
- * until it moves: one stopped before it was made is never sent, and one
- * stopped on its way stops the call, as the caller's own interruption does. */
-export const untilAborted = <A, E, R>(
-  call: Effect.Effect<A, E, R>,
-  signal: AbortSignal | undefined,
-  stopped: (mayHaveRun: boolean) => Error = callStopped,
-): Effect.Effect<A, E | Error, R> =>
-  signal?.aborted
-    ? Effect.fail(stopped(false))
-    : signal
-      ? Effect.raceFirst(call, Effect.andThen(aborted(signal), Effect.fail(stopped(true))))
-      : call;
 
 /** What the process's calls are made over. */
 export interface CallsOf {

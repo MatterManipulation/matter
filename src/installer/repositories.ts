@@ -10,6 +10,7 @@ import * as Semaphore from "effect/Semaphore";
 import { isOfficialQuarkRepository } from "../contract/test-quarks.ts";
 import type { HomeFileUnreadable } from "../home/file.ts";
 import { Home } from "../home/home.ts";
+import { HomeFiles } from "../home/home-files.ts";
 import { type GitQuarkSource, InstalledQuarks, sourceFollows } from "../home/registry.ts";
 import { readTestBuilds } from "../home/test-builds.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
@@ -179,9 +180,10 @@ export class Repositories extends Context.Service<
 const make = (site: Site, keys: ReadonlyMap<string, string>) =>
   Effect.gen(function* () {
     const { path: home } = yield* Home;
+    const files = yield* HomeFiles;
     const installedQuarks = yield* InstalledQuarks;
     const { transport: git } = yield* makeGitTransport(home);
-    const official = yield* makeSiteTransport(home, site, keys);
+    const official = yield* makeSiteTransport(home, site, keys, files);
     type Mode = "official" | "git";
     /** The one decision of how a URL is reached: each of Matter's own
      * repositories on GitHub through Matter's site unless `mode` is `"git"`
@@ -206,7 +208,7 @@ const make = (site: Site, keys: ReadonlyMap<string, string>) =>
      * reach Git only with an explicit `ref`, no `list`, and `<home>/test-builds.json` enabled. */
     const modeFor = (source: Pick<GitSourceInput, "url" | "ref" | "list">): Effect.Effect<Mode> =>
       isOfficialQuarkRepository(source.url) && source.list === undefined && source.ref !== undefined
-        ? Effect.map(readTestBuilds(home), (enabled) => (enabled ? "git" : "official"))
+        ? Effect.map(readTestBuilds(home, files), (enabled) => (enabled ? "git" : "official"))
         : Effect.succeed("official");
     const viaSource = (source: Pick<GitSourceInput, "url" | "ref" | "list">) =>
       Effect.flatMap(modeFor(source), (mode) => via(source.url, mode));

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { REDUCED_MOTION } from "./motion.ts";
 
 /** A media query's answer, kept current. */
 function useMedia(query: string): boolean {
@@ -16,7 +17,7 @@ function useMedia(query: string): boolean {
 
 /** Whether the person asked for less motion, kept current: what moves stops
  * the moment they ask. */
-export const useStill = () => useMedia("(prefers-reduced-motion: reduce)");
+export const useStill = () => useMedia(REDUCED_MOTION);
 
 /** A device where nothing hovers and the pointer is a finger: no keyboard
  * is likely, so what is only about keys is left out (a tablet with its

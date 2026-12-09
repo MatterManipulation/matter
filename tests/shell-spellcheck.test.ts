@@ -79,7 +79,7 @@ describe("shell spellcheck", () => {
   test("src/shell/main.ts wires disableSpellcheck before ready and no shell file enables spellcheck", () => {
     const main = readFileSync(resolve("src/shell/main.ts"), "utf8");
     const wireAt = main.indexOf("disableSpellcheck(");
-    const readyAt = main.indexOf("app.whenReady()");
+    const readyAt = main.search(/\bapp\s*\.whenReady\(/);
     expect(wireAt).toBeGreaterThan(-1);
     expect(readyAt).toBeGreaterThan(wireAt);
 

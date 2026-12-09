@@ -72,8 +72,6 @@ export interface MatterTool<Input, Failure> {
   /** What the tool takes: agents see it as the tool's inputSchema, and every
    * call is decoded with it before the tool runs. */
   readonly input: Schema.Codec<Input, unknown>;
-  /** What to do about refused input, where the inputSchema doesn't show the way. */
-  readonly inputGuidance?: string;
   readonly annotations: Tool["annotations"];
   /** How long a call may take, when longer than a quark call's deadline. */
   readonly deadlineMs?: number;

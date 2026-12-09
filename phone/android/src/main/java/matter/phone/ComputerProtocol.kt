@@ -32,7 +32,6 @@ internal enum class FailureCode {
     PHONE_WEBVIEW_UNSUPPORTED,
     PHONE_CAMERA_PERMISSION_DENIED,
     PHONE_CAMERA_UNAVAILABLE,
-    PHONE_DEBUG_REACH_UNREADABLE,
 }
 
 internal class PhoneFailure(val code: FailureCode, val computer: String? = null) : Exception(code.name) {

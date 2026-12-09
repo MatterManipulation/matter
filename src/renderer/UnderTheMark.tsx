@@ -53,7 +53,7 @@ function GivesFocusBack({ children }: { children: ReactNode }) {
 }
 
 /** What each card does, as Matter's page answers it. */
-export interface UnderTheMarkActions {
+interface UnderTheMarkActions {
   /** The waiting dialog, drawn as it is. */
   waiting(): ReactNode;
   installs: Pick<

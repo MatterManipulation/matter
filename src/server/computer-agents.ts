@@ -152,9 +152,8 @@ const inTree = (device: string, tree: string | undefined) => (caller: Caller) =>
 };
 
 /** What the routes answer beside an answer: the asker was unpaired before
- * it was given (404), or runs another build (409); a follow that failed
- * here answers 500. */
-export type Refused = "unpaired" | "outdated";
+ * it was given (404); a follow that failed here answers 500. */
+export type Refused = "unpaired";
 
 /**
  * What another computer's Matter asks here for its agents, as a paired
@@ -317,7 +316,6 @@ export class ComputerAgents extends Context.Service<
         asked: ComputerToolAsked,
         still: Effect.Effect<boolean>,
       ) {
-        if (asked.build !== __MATTER_BUILD__) return "outdated" as const;
         const named = { kind: "computer", device: device.id, name: device.name } as const;
         const bound = "bound" in asked ? asked.bound : undefined;
         const caller: ComputerCaller =
@@ -340,7 +338,6 @@ export class ComputerAgents extends Context.Service<
         asked: ComputerHelpersAsked,
         still: Effect.Effect<boolean>,
       ) {
-        if (asked.build !== __MATTER_BUILD__) return "outdated" as const;
         const mine = yield* Deferred.make<void>();
         // The earlier follow of this device ends before this one applies anything.
         const earlier = current.get(device.id);

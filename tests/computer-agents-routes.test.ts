@@ -14,7 +14,7 @@ import { listenerServices, listeningWith } from "./listener-fixture.ts";
 
 /** Another computer's agents, as the door hands them over: what each call
  * was, and from which device, answered `answer`. */
-const recording = (answer: "unpaired" | "outdated" | "answered") => {
+const recording = (answer: "unpaired" | "answered") => {
   const asked: { device: string; asked: ComputerToolAsked | ComputerHelpersAsked }[] = [];
   const said = (device: { id: string }, value: ComputerToolAsked | ComputerHelpersAsked) =>
     Effect.sync(() => {
@@ -94,29 +94,17 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 
-it.live(
-  "another build answers 409, and an asker unpaired meanwhile Matter's own not-paired 404",
-  () =>
-    Effect.gen(function* () {
-      for (const [answer, status] of [
-        ["outdated", 409],
-        ["unpaired", 404],
-      ] as const) {
-        const { agents } = recording(answer);
-        const { send, device, origin } = yield* listeningWith(
-          undefined,
-          undefined,
-          undefined,
-          agents,
-        );
-        const { cookie } = yield* device;
-        const answered = yield* Effect.promise(() =>
-          send("POST", COMPUTER_TOOL_PATH, { cookie, origin }, tool),
-        );
-        expect(answered.status).toBe(status);
-        expect(saysNotPaired(answered.headers)).toBe(answer === "unpaired");
-      }
-    }).pipe(Effect.scoped, Effect.provide(listenerServices)),
+it.live("an asker unpaired meanwhile answers Matter's own not-paired 404", () =>
+  Effect.gen(function* () {
+    const { agents } = recording("unpaired");
+    const { send, device, origin } = yield* listeningWith(undefined, undefined, undefined, agents);
+    const { cookie } = yield* device;
+    const answered = yield* Effect.promise(() =>
+      send("POST", COMPUTER_TOOL_PATH, { cookie, origin }, tool),
+    );
+    expect(answered.status).toBe(404);
+    expect(saysNotPaired(answered.headers)).toBe(true);
+  }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 
 it.live(

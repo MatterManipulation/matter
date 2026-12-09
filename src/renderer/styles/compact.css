@@ -262,10 +262,6 @@
 .window-pill-away[data-state="spans"] {
   color: var(--matter-text);
 }
-.window-pill-away[data-leaving] {
-  opacity: 0;
-  pointer-events: none;
-}
 .window-pill-away .matter-working {
   margin-left: -1px;
   gap: 2.5px;
@@ -308,13 +304,7 @@
   white-space: nowrap;
   cursor: pointer;
   animation: away-chrome-in var(--matter-motion-arrive) var(--matter-ease-out);
-  transition:
-    opacity var(--matter-motion-leave) var(--matter-ease-in),
-    background var(--matter-motion-quick) var(--matter-ease-move);
-}
-.window-pill-try[data-leaving] {
-  opacity: 0;
-  pointer-events: none;
+  transition: background var(--matter-motion-quick) var(--matter-ease-move);
 }
 .window-pill-try[aria-busy="true"] {
   cursor: default;

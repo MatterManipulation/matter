@@ -68,6 +68,18 @@ export const inUse = (error: unknown) =>
  * which no test clock moves. */
 const MACHINE_CLOCK = Clock.Clock.defaultValue();
 
+/** Retries `work` on the machine's clock while Windows refuses a file as in use. */
+export const retryInUse = <A, E, R>(work: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  work.pipe(
+    Effect.retry({
+      while: (error) => inUse(error instanceof FileError ? error.cause : error),
+      schedule: RETRY_MS.map(Schedule.duration).reduce((before, after) =>
+        Schedule.concat(before, after),
+      ),
+    }),
+    Effect.provideService(Clock.Clock, MACHINE_CLOCK),
+  );
+
 /** Renames `from` over `to`, a file or a folder, waiting out a moment's hold
  * on Windows on the machine's clock; `ready`, when given, runs before each
  * try, on the caller's clock, and stops it by failing. */
@@ -77,16 +89,11 @@ export const replace = <E = never, R = never>(
   ready: Effect.Effect<void, E, R> = Effect.void,
 ): Effect.Effect<void, FileError | E, R> =>
   Effect.clockWith((callers) =>
-    ready.pipe(
-      Effect.provideService(Clock.Clock, callers),
-      Effect.andThen(Effect.tryPromise({ try: () => rename(from, to), catch: failed })),
-      Effect.retry({
-        while: (error) => inUse(error instanceof FileError ? error.cause : error),
-        schedule: RETRY_MS.map(Schedule.duration).reduce((before, after) =>
-          Schedule.concat(before, after),
-        ),
-      }),
-      Effect.provideService(Clock.Clock, MACHINE_CLOCK),
+    retryInUse(
+      ready.pipe(
+        Effect.provideService(Clock.Clock, callers),
+        Effect.andThen(Effect.tryPromise({ try: () => rename(from, to), catch: failed })),
+      ),
     ),
   ).pipe(
     // A caller may remove the staging folder as soon as this returns.

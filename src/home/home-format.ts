@@ -287,7 +287,7 @@ export function pendingMigrationRefusal(
   return undefined;
 }
 
-const formatMismatch = (home: string, format: number) =>
+export const formatMismatch = (home: string, format: number) =>
   new HomeFormatMismatch({
     home,
     newer: format > HOME_FORMAT,

@@ -336,7 +336,7 @@ for (const engine of ["claude", "codex"] as const)
       yield* h.session.open();
       const c = yield* h.opened;
       yield* Queue.take(observed);
-      expect((yield* service.read("listing")).options[0]?.current).toBe("opus");
+      expect((yield* service.read(false)).options[0]?.current).toBe("opus");
       current = {
         ...current,
         options: [
@@ -350,7 +350,7 @@ for (const engine of ["claude", "codex"] as const)
       };
       yield* c.emit({ kind: "catalogue" });
       yield* Queue.take(observed);
-      expect((yield* service.read("listing")).options[0]?.current).toBe("sonnet");
+      expect((yield* service.read(false)).options[0]?.current).toBe("sonnet");
       expect(yield* Queue.size(c.prompts)).toBe(0);
     }).pipe(Effect.provide(wholeFiles)),
   );

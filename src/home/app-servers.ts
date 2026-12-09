@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import { type Listeners, listeners } from "../listeners.ts";
+import type { Listeners } from "../listeners.ts";
 import { AgentEngine } from "../sdk/agents.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { serverIdentitySchema } from "../sdk/mcp-apps-schema.ts";
@@ -105,19 +105,18 @@ export class AppServers extends Context.Service<
         read.refused,
       );
       const removals = yield* Ref.make(0);
-      const told = listeners<readonly AppServer[]>();
       const change = (
         next: (now: readonly AppServer[], removals: number) => Option.Option<readonly AppServer[]>,
       ) =>
-        allowed
-          .change((now) => Effect.map(Ref.get(removals), (count) => next(now, count)))
-          .pipe(Effect.flatMap(Option.match({ onNone: () => Effect.void, onSome: told.tell })));
+        Effect.asVoid(
+          allowed.change((now) => Effect.map(Ref.get(removals), (count) => next(now, count))),
+        );
       return {
         allows: (server) =>
           Effect.map(allowed.current, (now) => now.some((each) => same(each, server))),
         revision: Ref.get(removals),
         current: allowed.current,
-        heard: told.heard,
+        heard: allowed.heard,
         allow: Effect.fn("AppServers.allow")((server, since) =>
           change((allowed, removals) =>
             since !== removals || allowed.some((each) => same(each, server))

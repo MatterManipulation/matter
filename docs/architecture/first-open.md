@@ -70,20 +70,6 @@ Next and Later both go on to the next step. Each step is saved as it ends, so qu
 | `agent` | One sentence on what an agent is for, which Matter's window says too while none is chosen (`AGENT_LINE`, `src/renderer/EngineCards.tsx`), then Matter's five engines ([Engines and drivers](agent-engines.md)), the first on this computer pressed, and under them when it asks (`AccessPicker`, later the message box’s picker), "Decides when to ask" pressed. Next sends `choose` and `set-access` for what is pressed and not yet chosen, which the agent process saves. |
 | `done` | The card's particles go home into the galaxy where it rests in the title row, each gone as it reaches it, all within about a second and a half; the intro ends on an empty frame (`leave`, `gone`). Matter's window opens meanwhile, and Matter's greeting shows its work there, not the empty conversation's mark. |
 
-**Replay** (Settings → Appearance → Welcome) replays it; the greeting stays given (`greeted`), as the agent writes it only once into a conversation. It puts the windows away as it starts and gives them back as it ends, Settings in front, where a first open ends in the conversation (`broughtBack`).
-
-</details>
-
-<details>
-<summary><b>Measuring it</b></summary>
-
-To compare the first open with and without what is drawn early, a debugger sets `window.matterFirstOpenTrial` before the page's own scripts run (`Page.addScriptToEvaluateOnNewDocument`), to an object with any of these `false` (`firstOpenTrial`, `src/renderer/onboarding/first-open-trial.ts`). Nothing in Matter sets it.
-
-| Key | What `false` leaves out |
-| --- | --- |
-| `page` | The page multiplying the sky by the blank canvas, and compositing the mark, before the word |
-| `everyFrame` | Drawing every frame from the name on: the end and the cards draw at 60 a second again |
-
 </details>
 
 <details>

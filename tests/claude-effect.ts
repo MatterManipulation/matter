@@ -5,7 +5,6 @@ import * as Exit from "effect/Exit";
 import * as FiberMap from "effect/FiberMap";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import type { SdkStart } from "../src/agent/drivers/claude-adapter.ts";
 import type {
   ApprovalAnswer,
   ApprovalRequest,
@@ -17,12 +16,20 @@ import type {
   InputPart,
   QuestionReply,
   QuestionRequest,
+  SessionStart,
   Speaker,
   SteerOutcome,
 } from "../src/agent/drivers/engine.ts";
 import { EngineEnded } from "../src/agent/drivers/engine.ts";
 import type { JsonValue } from "../src/sdk/json.ts";
 import { fakeHost } from "./fake-engine.ts";
+
+type TestStart = Omit<SessionStart, "resume"> & {
+  signal?: AbortSignal;
+  from?:
+    | { kind: "resume"; session: string }
+    | { kind: "fork"; session: string; at: string; ephemeral?: true };
+};
 
 type Runner = <A, E, R extends Scope.Scope = never>(
   effect: Effect.Effect<A, E, R>,
@@ -75,7 +82,7 @@ export function testDriver(
 ) {
   return {
     identity: (signal?: AbortSignal) => run(driver.identity, signal),
-    open: async (start: SdkStart, host: TestHost) => {
+    open: async (start: TestStart, host: TestHost) => {
       if (start.signal?.aborted) throw new EngineEnded({ message: "The start was let go of" });
       const scope = await run(Scope.fork(await run(Effect.scope)));
       const actual: DriverHost = fakeHost({

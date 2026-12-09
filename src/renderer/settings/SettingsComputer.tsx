@@ -68,7 +68,7 @@ export function SettingsComputer() {
 /** The computer's name after a page's title, as the button that opens the
  * computers' menu: the part of the head that gives way first, its name
  * shortening while the page's title stays whole (settings.css). */
-export function SettingsComputerButton({
+function SettingsComputerButton({
   name,
   button,
 }: {

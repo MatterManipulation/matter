@@ -40,7 +40,12 @@ import { serverProgram } from "../scripts/build-steps.mjs";
 import type { ServerSaid } from "../src/contract/server.ts";
 import { Home, type OpenHomeOptions } from "../src/home/home.ts";
 import { claimHome, openHome, startHome } from "../src/home/home-format.ts";
-import { backupsFolder, type Migrating, migratingFile } from "../src/home/migrating.ts";
+import {
+  backupsFolder,
+  type Migrating,
+  migratingFile,
+  readMigrating,
+} from "../src/home/migrating.ts";
 import { isRecorded, processRecords, seen } from "../src/home/processes.ts";
 import {
   BLOBS_FOLDER,
@@ -48,7 +53,9 @@ import {
   HomeRestoreFailed,
   RESERVED_ROOTS,
   RESTORE_FILE,
+  type RestoreHooks,
   type RestoreInventoryV1,
+  restoreHome,
 } from "../src/home/restore.ts";
 import { ownHome } from "../src/sdk/build/own-home.ts";
 import { problemOf } from "../src/sdk/errors.ts";
@@ -67,6 +74,13 @@ import { tempFolder } from "./temp-folder.ts";
 
 const GOLDEN_SNAPSHOT = resolve("tests/fixtures/restore-snapshot-v1");
 const WORKER = resolve("tests/fixtures/restore-worker.ts");
+
+/** Runs `restoreHome` directly with test `hooks` on a pending migration home. */
+async function restoreWithHooks(home: string, hooks: RestoreHooks) {
+  const record = readMigrating(home);
+  if (!record) throw new Error(`Expected migrating.json in ${home}`);
+  await Effect.runPromise(restoreHome(home, record, hooks));
+}
 
 /** Opens `home` via `Home.layer` inside a scoped runtime and closes it cleanly. */
 async function openViaHomeLayer(home: string, options: OpenHomeOptions = {}) {
@@ -252,16 +266,13 @@ test("disk full (ENOSPC) during restore cleans up temp file, refuses naming both
 
   let stagingPath: string | undefined;
   let injected = false;
-  const failure = await openViaHomeLayer(prepared.home, {
-    mayRestore: true,
-    hooks: {
-      onStep: async (step) => {
-        if (!injected && step.kind === "writeStaging" && step.path === "rehearsal-db/app.db") {
-          injected = true;
-          stagingPath = step.staging;
-          throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
-        }
-      },
+  const failure = await restoreWithHooks(prepared.home, {
+    onStep: async (step) => {
+      if (!injected && step.kind === "writeStaging" && step.path === "rehearsal-db/app.db") {
+        injected = true;
+        stagingPath = step.staging;
+        throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+      }
     },
   }).then(() => undefined, problemOf);
 
@@ -317,22 +328,19 @@ test("a file root's abandoned temporary sibling is swept BEFORE its replacement 
   // Retry on a tight disk: if the abandoned sibling is still on disk when the
   // replacement starts staging, inject ENOSPC.
   let checkedDuringStage = false;
-  await openViaHomeLayer(prepared.home, {
-    mayRestore: true,
-    hooks: {
-      onStep: async (step) => {
-        if (step.kind === "writeStaging" && step.path === "view-preferences.json") {
-          checkedDuringStage = true;
-          const stillThere = await lstat(abandoned).then(
-            () => true,
-            () => false,
-          );
-          if (stillThere)
-            throw Object.assign(new Error("ENOSPC: abandoned sibling still holding space"), {
-              code: "ENOSPC",
-            });
-        }
-      },
+  await restoreWithHooks(prepared.home, {
+    onStep: async (step) => {
+      if (step.kind === "writeStaging" && step.path === "view-preferences.json") {
+        checkedDuringStage = true;
+        const stillThere = await lstat(abandoned).then(
+          () => true,
+          () => false,
+        );
+        if (stillThere)
+          throw Object.assign(new Error("ENOSPC: abandoned sibling still holding space"), {
+            code: "ENOSPC",
+          });
+      }
     },
   });
   expect(checkedDuringStage).toBe(true);
@@ -371,15 +379,12 @@ test("on a retry where every file and folder already matches, every restored fil
 
   const flushesBeforeHome: { kind: "file" | "folder"; path: string }[] = [];
   let wroteHome = false;
-  await openViaHomeLayer(home, {
-    mayRestore: true,
-    hooks: {
-      onStep: async (step) => {
-        if (step.kind === "writeStaging" && step.path === "home.json") wroteHome = true;
-      },
-      onFlush: (entry) => {
-        if (!wroteHome) flushesBeforeHome.push(entry);
-      },
+  await restoreWithHooks(home, {
+    onStep: async (step) => {
+      if (step.kind === "writeStaging" && step.path === "home.json") wroteHome = true;
+    },
+    onFlush: (entry) => {
+      if (!wroteHome) flushesBeforeHome.push(entry);
     },
   });
 
@@ -1031,9 +1036,8 @@ test("an un-reapable recorded process or unreadable processes.json refuses resto
   const runA = await runRehearsalB(preparedA, { stopAt: "after-header" });
   await writeFile(join(preparedA.home, "home.lock"), "");
   const beforeA = await homeTree(preparedA.home);
-  const failA = await openViaHomeLayer(preparedA.home, {
-    mayRestore: true,
-    hooks: { reap: async () => [new Error("process 99999 still running")] },
+  const failA = await restoreWithHooks(preparedA.home, {
+    reap: async () => [new Error("process 99999 still running")],
   }).then(() => undefined, problemOf);
   expect(failA).toMatchObject({ code: "HOME_RESTORE_FAILED" });
   expect(failA?.guidance).toContain(preparedA.home);

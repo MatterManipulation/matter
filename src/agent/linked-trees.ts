@@ -112,7 +112,7 @@ export interface LinkedView {
   readonly standing: { readonly state: "approval" | "input" | "working"; readonly since: number };
 }
 
-export interface LinkedTreesDeps {
+interface LinkedTreesDeps {
   readonly home: string;
   /** Effects on the home's files, in its lane. */
   readonly inHome: <A, E>(work: Effect.Effect<A, E, HomeFiles>) => Effect.Effect<A, E>;

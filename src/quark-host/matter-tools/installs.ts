@@ -8,12 +8,11 @@ import {
   MARKETPLACE_ADD_MS,
   MARKETPLACE_READ_MS,
   MARKETPLACE_REMOVE_MS,
-  type MarketplaceReply,
+  type MarketplaceRequest,
 } from "../../sdk/marketplace-requests.ts";
 import {
   marketplaceAddInputSchema,
   marketplaceRemoveInputSchema,
-  marketplaceReplySchema,
   marketplacesInputSchema,
 } from "../../sdk/marketplace-requests-schema.ts";
 import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
@@ -24,24 +23,13 @@ import {
   type QuarkInstallRequest,
   quarkInstallFolderInputSchema,
   quarkInstallInputSchema,
-  quarkInstallReplySchema,
   quarkRemoveInputSchema,
-  quarkRemoveReplySchema,
   quarkRestartInputSchema,
-  quarkRestartReplySchema,
   quarkSwitchInputSchema,
-  quarkSwitchReplySchema,
 } from "../../sdk/quark-installs.ts";
 import type { Caller } from "../callers.ts";
 import { MainRequests, type PortFailure } from "../ports.ts";
-import {
-  answeredMain,
-  answeredOtherwise,
-  askMain,
-  asTask,
-  type MainSilent,
-  refusedContent,
-} from "./main-requests.ts";
+import { answeredMain, askMain, asTask, type MainSilent, refusedContent } from "./main-requests.ts";
 import { type McpRequest, matterTool, type ToolKit } from "./table.ts";
 import { computerNamed, installThere } from "./there.ts";
 
@@ -110,7 +98,7 @@ const installQuark = (
   request: McpRequest,
   kit: ToolKit,
 ) =>
-  asTask(tool, QUARK_INSTALL_MS, quarkInstallReplySchema)(
+  asTask(tool, QUARK_INSTALL_MS)(
     request,
     kit,
     (main, context) => main.install(input, context),
@@ -129,13 +117,8 @@ const installQuark = (
   );
 
 /** A request of main's that never waits for the person: its reply, as the agent reads it. */
-const marketplaceRead = (
-  kit: ToolKit,
-  request: Parameters<MainRequests["Service"]["marketplace"]>[0],
-) =>
-  askMain(kit, MARKETPLACE_ADD_MS, marketplaceReplySchema, (main, context) =>
-    main.marketplace(request, context),
-  );
+const marketplaceRead = <R extends MarketplaceRequest>(kit: ToolKit, request: R) =>
+  askMain(kit, MARKETPLACE_ADD_MS, (main, context) => main.marketplace(request, context));
 
 /** How much of a README a quark's page shows an agent: room in its context
  * for the rest of the conversation. */
@@ -166,7 +149,7 @@ export const pageContent = ({ readme, screenshots }: { readme?: string; screensh
     for (const url of screenshots) {
       const [, mimeType, data] = /^data:([^;,]+);base64,(.*)$/s.exec(url) ?? [];
       if (!mimeType || data === undefined)
-        return yield* answeredOtherwise("A screenshot isn't a base64 data URL");
+        return yield* Effect.die(new Error("A screenshot isn't a base64 data URL"));
       if (images.length === QUARK_LIMITS.images || data.length > room) break;
       room -= data.length;
       images.push({ type: "image" as const, mimeType, data });
@@ -184,7 +167,7 @@ export const pageContent = ({ readme, screenshots }: { readme?: string; screensh
   });
 
 /** What an agent's read of the marketplaces fails with. */
-type ReadFailure = PortFailure | MainSilent | Schema.SchemaError;
+type ReadFailure = PortFailure | MainSilent;
 
 /** Matter's tools that install, update and remove quarks, write their
  * sources, and read and change the marketplaces. */
@@ -197,14 +180,12 @@ export const installTools = {
     run: ({ quark, ...input }, _request, kit) =>
       Effect.gen(function* () {
         if (quark) {
-          const reply: MarketplaceReply = yield* marketplaceRead(kit, {
+          const reply = yield* marketplaceRead(kit, {
             action: "page",
             source: quark,
             ...(input.refresh ? { refresh: true } : {}),
           });
           if (!reply.ok) return refusedContent(reply);
-          if (!("screenshots" in reply))
-            return yield* answeredOtherwise("Matter answered a page with something else");
           return yield* pageContent(reply);
         }
         return answeredMain(yield* marketplaceRead(kit, { action: "list", ...input }));
@@ -226,10 +207,8 @@ export const installTools = {
     },
     deadlineMs: MARKETPLACE_ADD_MS,
     run: (input, request, kit) =>
-      asTask(MATTER_TOOLS.marketplaceAdd, MARKETPLACE_ADD_MS, marketplaceReplySchema)(
-        request,
-        kit,
-        (main, context) => main.marketplace({ action: "add", ...input }, context),
+      asTask(MATTER_TOOLS.marketplaceAdd, MARKETPLACE_ADD_MS)(request, kit, (main, context) =>
+        main.marketplace({ action: "add", ...input }, context),
       ),
   }),
   // It waits for the person, so it answers with a task once it does.
@@ -248,10 +227,8 @@ export const installTools = {
     },
     deadlineMs: MARKETPLACE_REMOVE_MS,
     run: (input, request, kit) =>
-      asTask(MATTER_TOOLS.marketplaceRemove, MARKETPLACE_REMOVE_MS, marketplaceReplySchema)(
-        request,
-        kit,
-        (main, context) => main.marketplace({ action: "remove", ...input }, context),
+      asTask(MATTER_TOOLS.marketplaceRemove, MARKETPLACE_REMOVE_MS)(request, kit, (main, context) =>
+        main.marketplace({ action: "remove", ...input }, context),
       ),
   }),
   [MATTER_TOOLS.quarkInstall]: matterTool<PortFailure>()({
@@ -330,10 +307,8 @@ export const installTools = {
     },
     deadlineMs: QUARK_REMOVE_MS,
     run: (input, request, kit) =>
-      asTask(MATTER_TOOLS.quarkRemove, QUARK_REMOVE_MS, quarkRemoveReplySchema)(
-        request,
-        kit,
-        (main, context) => main.remove(input, context),
+      asTask(MATTER_TOOLS.quarkRemove, QUARK_REMOVE_MS)(request, kit, (main, context) =>
+        main.remove(input, context),
       ),
   }),
   // It waits for the person, so it answers with a task once it does.
@@ -352,14 +327,14 @@ export const installTools = {
     },
     deadlineMs: QUARK_REMOVE_MS,
     run: (input, request, kit) =>
-      asTask(MATTER_TOOLS.quarkSwitch, QUARK_REMOVE_MS, quarkSwitchReplySchema)(
+      asTask(MATTER_TOOLS.quarkSwitch, QUARK_REMOVE_MS)(
         request,
         kit,
         // Whose agent asks is the caller's, never the input's: its card says it stops too.
         (main, context) => main.switchQuark({ ...input, ...agentOf(request.caller) }, context),
       ),
   }),
-  [MATTER_TOOLS.quarkRestart]: matterTool<PortFailure | MainSilent | Schema.SchemaError>()({
+  [MATTER_TOOLS.quarkRestart]: matterTool<PortFailure | MainSilent>()({
     description: `Start a failed quark again, as the person's Start again does; ${MATTER_TOOLS.quarks} says which failed and ${MATTER_TOOLS.quarks}({ quark }) why.`,
     input: quarkRestartInputSchema,
     // No card: it starts again what the person turned on and changes nothing they chose.
@@ -372,7 +347,7 @@ export const installTools = {
     deadlineMs: QUARK_RESTART_MS,
     run: (input, _request, kit) =>
       Effect.map(
-        askMain(kit, QUARK_RESTART_MS, quarkRestartReplySchema, (main) => main.restartQuark(input)),
+        askMain(kit, QUARK_RESTART_MS, (main) => main.restartQuark(input)),
         answeredMain,
       ),
   }),

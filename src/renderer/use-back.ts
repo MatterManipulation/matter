@@ -65,16 +65,9 @@ export function useBack({
     if (!parent || !to) return undefined;
     return { label: `Back to ${to.title}`, view: parent };
   };
-  const mayGoBack = (id: WindowId) => {
-    const quark = owner(id);
-    return (
-      quark !== undefined && Object.values(viewsOf(quark.manifest)).some(({ parent }) => parent)
-    );
-  };
   return {
     nucleusControl,
     backOf,
-    mayGoBack,
     /** The window this draw placed in front, none while it draws none. */
     drewFront: (id: WindowId | null) => {
       drawn.front = id;

@@ -125,7 +125,7 @@ const PiGateAsk = Schema.fromJsonString(
     mcp: Schema.optionalKey(Schema.Struct({ server: Schema.String, tool: Schema.String })),
   }),
 );
-export type PiGateAsk = typeof PiGateAsk.Type;
+type PiGateAsk = typeof PiGateAsk.Type;
 
 /** The gate's ask, when a dialog's title is one. */
 export const gateAsk = (title: unknown): PiGateAsk | undefined =>
@@ -140,7 +140,7 @@ const PiGateNotice = Schema.fromJsonString(
     provider: Schema.String,
   }),
 );
-export type PiGateNotice = typeof PiGateNotice.Type;
+type PiGateNotice = typeof PiGateNotice.Type;
 
 /** The gate's notice, when a notice's message is one. */
 export const gateNotice = (message: unknown): PiGateNotice | undefined =>

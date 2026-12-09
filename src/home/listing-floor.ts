@@ -2,6 +2,7 @@ import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { readStored, writeStored } from "./file.ts";
+import type { HomeFiles } from "./home-files.ts";
 
 // The newest official marketplace listing this Matter accepted, by the
 // `issued` its signers stamped on it: a listing signed earlier is refused,
@@ -16,8 +17,13 @@ const formatSchema = Schema.Struct({
 });
 
 /** The `issued` of the newest listing accepted, or none yet. */
-export const loadListingFloor = (home: string) =>
-  Effect.map(readStored(join(home, FILE), formatSchema), (stored) => stored?.issued);
+export const loadListingFloor = (home: string, files?: HomeFiles["Service"]) =>
+  Effect.map(
+    files ? files.read(FILE, formatSchema) : readStored(join(home, FILE), formatSchema),
+    (stored) => stored?.issued,
+  );
 
-export const saveListingFloor = (home: string, issued: number) =>
-  writeStored(join(home, FILE), formatSchema, { issued });
+export const saveListingFloor = (home: string, issued: number, files?: HomeFiles["Service"]) =>
+  files
+    ? files.write(FILE, formatSchema, { issued })
+    : writeStored(join(home, FILE), formatSchema, { issued });

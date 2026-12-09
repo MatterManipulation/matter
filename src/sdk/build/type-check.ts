@@ -418,17 +418,20 @@ function namesTypesOnly(node: Node): boolean {
 
 type ResolvedSymbol = { declarations: readonly { path: string }[] } | undefined;
 
-function backendFiles(
+function reachableFiles(
   directory: string,
   quarkFiles: readonly SourceFile[],
   literals: readonly { file: SourceFile; literal: StringLiteral; runtime: boolean }[],
   resolvedLiterals: readonly ResolvedSymbol[],
-): SourceFile[] {
+  options: {
+    readonly runtimeOnly: boolean;
+    readonly seed: (relativePath: string) => boolean;
+  },
+): { readonly byKey: ReadonlyMap<string, SourceFile>; readonly reached: ReadonlySet<string> } {
   const byKey = new Map(quarkFiles.map((file) => [pathKey(file.fileName), file]));
   const imports = new Map<string, string[]>();
-  // What the bundle takes: an import its types alone name is erased.
   literals.forEach(({ file, runtime }, index) => {
-    if (!runtime) return;
+    if (options.runtimeOnly && !runtime) return;
     const target = resolvedLiterals[index]?.declarations[0]?.path;
     if (!target) return;
     const from = pathKey(file.fileName);
@@ -441,8 +444,21 @@ function backendFiles(
     for (const next of imports.get(key) ?? []) visit(next);
   };
   for (const file of quarkFiles)
-    if (isBackendSource(portable(relative(directory, file.fileName))))
-      visit(pathKey(file.fileName));
+    if (options.seed(portable(relative(directory, file.fileName)))) visit(pathKey(file.fileName));
+  return { byKey, reached };
+}
+
+function backendFiles(
+  directory: string,
+  quarkFiles: readonly SourceFile[],
+  literals: readonly { file: SourceFile; literal: StringLiteral; runtime: boolean }[],
+  resolvedLiterals: readonly ResolvedSymbol[],
+): SourceFile[] {
+  // What the bundle takes: an import its types alone name is erased.
+  const { byKey, reached } = reachableFiles(directory, quarkFiles, literals, resolvedLiterals, {
+    runtimeOnly: true,
+    seed: isBackendSource,
+  });
   return [...reached].flatMap((key) => {
     const file = byKey.get(key);
     return file && !isTestSource(portable(relative(directory, file.fileName))) ? [file] : [];
@@ -458,21 +474,8 @@ function testReachableFiles(
   literals: readonly { file: SourceFile; literal: StringLiteral; runtime: boolean }[],
   resolvedLiterals: readonly ResolvedSymbol[],
 ): ReadonlySet<string> {
-  const byKey = new Map(quarkFiles.map((file) => [pathKey(file.fileName), file]));
-  const imports = new Map<string, string[]>();
-  literals.forEach(({ file }, index) => {
-    const target = resolvedLiterals[index]?.declarations[0]?.path;
-    if (!target) return;
-    const from = pathKey(file.fileName);
-    imports.set(from, [...(imports.get(from) ?? []), pathKey(target)]);
-  });
-  const reached = new Set<string>();
-  const visit = (key: string) => {
-    if (reached.has(key) || !byKey.has(key)) return;
-    reached.add(key);
-    for (const next of imports.get(key) ?? []) visit(next);
-  };
-  for (const file of quarkFiles)
-    if (isTestSource(portable(relative(directory, file.fileName)))) visit(pathKey(file.fileName));
-  return reached;
+  return reachableFiles(directory, quarkFiles, literals, resolvedLiterals, {
+    runtimeOnly: false,
+    seed: isTestSource,
+  }).reached;
 }

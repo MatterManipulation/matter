@@ -18,7 +18,7 @@ import type { Site } from "../installer/site-transport.ts";
 import { platformOf } from "../platforms.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
 import { failureAccount } from "../sdk/errors.ts";
-import { UpdateUntrusted, type Verify } from "../updates/installer.ts";
+import type { Verify } from "../updates/installer.ts";
 import { archiveCheck } from "../updates/manifest.ts";
 import { MATTER_SITE, SiteUnreached } from "../updates/site.ts";
 import { Updates } from "../updates/updates.ts";
@@ -116,13 +116,7 @@ export const installerLayer = (node: string) =>
 export const deskVerify =
   (desk: UpdateDesk["Service"]): Verify<DeskGone> =>
   (text) =>
-    desk
-      .verify(text)
-      .pipe(
-        Effect.catchTag("UPDATE_UNTRUSTED", ({ message, report }) =>
-          Effect.fail(new UpdateUntrusted({ words: message, report })),
-        ),
-      );
+    desk.verify(text);
 
 /** Matter's own update, checked on Matter's pace, when this Matter can take
  * one: a downloaded version that its loader can verify, on a platform it

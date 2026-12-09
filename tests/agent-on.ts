@@ -17,17 +17,17 @@ import type {
   ResetLimit,
 } from "../src/agent/protocol.ts";
 import type { QuarkAgentOwner } from "../src/agent/quark-sessions.ts";
+import { matterLine } from "../src/home/matter-log-line.ts";
 import { processRecords, RecordedProcesses } from "../src/home/processes.ts";
 import type { MatterReport } from "../src/home/transcript.ts";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
-import { agentLog } from "../src/quark-host/quark-log.ts";
+import { agentLogFile, logWriter } from "../src/quark-host/quark-log.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
 import type { QuickAnswerRequest } from "../src/sdk/quick-answer.ts";
 import { Agent, AgentPorts, type QuarkAgentEvent } from "../src/server/agent.ts";
 import { Attachments } from "../src/server/attachments.ts";
 import { ForksInProgress } from "../src/server/forks-in-progress.ts";
-import { isThrown } from "../src/unmoved.ts";
 import { endpointAccessOf } from "./endpoint-access-of.ts";
 import { onHome } from "./home.ts";
 
@@ -45,7 +45,11 @@ export interface AgentOptions {
 function agentLayer(options: AgentOptions) {
   const { home } = options;
   const records = processRecords(home);
-  const log = agentLog(home);
+  const writer = logWriter();
+  const log = {
+    write: (line: string, detail?: string) =>
+      writer.append(agentLogFile(home), matterLine(line, detail)),
+  };
   return Layer.mergeAll(
     Agent.layer({
       node: process.execPath,
@@ -99,11 +103,8 @@ export async function agentOn(options: AgentOptions) {
       return yield* Agent;
     }),
   );
-  // A rejection is what the code not yet an Effect under it threw, as main's `run` reads it.
   const run = <A, E>(effect: Effect.Effect<A, E>, signal?: AbortSignal) =>
-    runtime.runPromise(effect, signal ? { signal } : undefined).catch((failure: unknown) => {
-      throw isThrown(failure) ? failure.error : failure;
-    });
+    runtime.runPromise(effect, signal ? { signal } : undefined);
   /** Heard until what this answers is called. */
   const hearing = (heard: Effect.Effect<void, never, Scope.Scope>) => {
     const scope = runtime.runSync(Scope.make());

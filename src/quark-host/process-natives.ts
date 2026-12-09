@@ -7,6 +7,7 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import type { QuarkIdentity } from "../contract/quark-identity.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import type { ConfirmationOutcome } from "../sdk/confirmations.js";
@@ -26,8 +27,6 @@ import { webRequestSchema } from "../sdk/web-schema.ts";
 import { agentsRequestOf, NoCallingAgent, stampedRequest } from "./agents-broker.ts";
 import type { CommandBroker } from "./command-broker.ts";
 import { commandFailure, commandRequest } from "./command-protocol.ts";
-
-import type { QuarkIdentity } from "./identity.ts";
 import {
   AgentsUnreachable,
   Confirmations,

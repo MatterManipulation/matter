@@ -31,7 +31,7 @@ type AuthView =
   | { state: "signedOut" }
   /** `label` is who, when the engine named an account: one that runs with
    * nobody signed in (OpenCode's free models) names none. */
-  | { state: "signedIn"; label?: string; detail?: string };
+  | { state: "signedIn"; label?: string };
 
 type SignInView =
   | { state: "idle" }

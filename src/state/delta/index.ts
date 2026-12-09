@@ -1,5 +1,4 @@
 // Adapted from Chord (MIT, © Earendil Works): @earendil-works/chord 1.0.4, src/delta/index.ts
-import { itemAt } from "./item-at.ts";
 
 /** A strict JSON value. */
 export type JsonValue =
@@ -70,8 +69,6 @@ export function overlap(a: string, b: string, scan: number, probe = 64, maxCandi
   }
   return 0;
 }
-
-// ─── Immutable revision tracking ─────────────────────────────────────────────
 
 // ─── Path safety ─────────────────────────────────────────────────────────────
 
@@ -202,8 +199,21 @@ class PathError extends Error {
   }
 }
 
-function applyOps<T>(target: T | undefined, ops: readonly Op[]): T {
+/**
+ * The item at an index the delta engine's own bookkeeping keeps in range: a
+ * piece, a stored value, an index of a validated permutation. Strict JSON has
+ * no `undefined`, so a missing item is a broken invariant, never a value.
+ */
+function itemAt<T>(items: readonly T[], index: number): T {
+  const item = items[index];
+  if (item === undefined) throw new Error(`Delta engine invariant broken: no item at ${index}`);
+  return item;
+}
+
+/** Apply one operation batch without mutating the previous immutable value. */
+export function applyImmutable<T>(target: T | undefined, ops: readonly Op[]): T {
   let root = target as unknown as JsonValue;
+  const owned = new WeakSet<object>();
 
   for (const op of ops) {
     assertValidOp(op);
@@ -220,30 +230,31 @@ function applyOps<T>(target: T | undefined, ops: readonly Op[]): T {
     }
 
     const path = op[1];
-    assertSafePath(path);
-
-    if (op[0] === "p") {
-      const target_ = path.length === 0 ? root : resolve(root, path);
-      if (!Array.isArray(target_)) throw new PathError(path);
-      target_.splice(op[2], op[3]);
-      const chunkSize = 10_000;
-      for (let offset = 0; offset < op[4].length; offset += chunkSize) {
-        target_.splice(op[2] + offset, 0, ...op[4].slice(offset, offset + chunkSize));
+    if (op[0] === "p" || op[0] === "m") {
+      const copied = copyContainers(root, path, owned);
+      root = copied.root;
+      const target_ = copied.target;
+      if (op[0] === "p") {
+        if (!Array.isArray(target_)) throw new PathError(path);
+        target_.splice(op[2], op[3]);
+        const chunkSize = 10_000;
+        for (let offset = 0; offset < op[4].length; offset += chunkSize) {
+          target_.splice(op[2] + offset, 0, ...op[4].slice(offset, offset + chunkSize));
+        }
+      } else {
+        if (!Array.isArray(target_) || target_.length !== op[2].length) throw new PathError(path);
+        const previous = target_.slice();
+        // A validated permutation: every index is in range, each once.
+        for (let index = 0; index < op[2].length; index++)
+          target_[index] = itemAt(previous, itemAt(op[2], index));
       }
-      continue;
-    }
-    if (op[0] === "m") {
-      const target_ = path.length === 0 ? root : resolve(root, path);
-      if (!Array.isArray(target_) || target_.length !== op[2].length) throw new PathError(path);
-      const previous = target_.slice();
-      // A validated permutation: every index is in range, each once.
-      for (let index = 0; index < op[2].length; index++)
-        target_[index] = itemAt(previous, itemAt(op[2], index));
       continue;
     }
 
     // s/d/a/t can never target the root — the type forbids it.
-    const parent = resolve(root, path.slice(0, -1)) as Record<Seg, JsonValue>;
+    const copied = copyContainers(root, path.slice(0, -1), owned);
+    root = copied.root;
+    const parent = copied.target as Record<Seg, JsonValue>;
     const key = path[path.length - 1];
     if (key === undefined) throw new PathError(path);
     if (Array.isArray(parent)) {
@@ -288,39 +299,14 @@ function applyOps<T>(target: T | undefined, ops: readonly Op[]): T {
   return root as unknown as T;
 }
 
-/** Apply one operation batch without mutating the previous immutable value. */
-export function applyImmutable<T>(target: T | undefined, ops: readonly Op[]): T {
-  return applyImmutableBatches(target, [ops]);
-}
-
-/**
- * Apply operation batches as one final-result-only replay.
- *
- * Containers copied for an earlier batch may be mutated while applying a later
- * batch, so this deliberately exposes no intermediate revisions.
- */
-function applyImmutableBatches<T>(target: T | undefined, batches: Iterable<readonly Op[]>): T {
-  let root = target as unknown as JsonValue;
-  const owned = new WeakSet<object>();
-  for (const ops of batches) {
-    for (const op of ops) {
-      assertValidOp(op);
-      if (op[0] === "r") {
-        root = op[1];
-        continue;
-      }
-      root = copyContainers(
-        root,
-        op[0] === "p" || op[0] === "m" ? op[1] : op[1].slice(0, -1),
-        owned,
-      );
-      root = applyOps(root, [op]);
-    }
-  }
-  return root as unknown as T;
-}
-
-function copyContainers(root: JsonValue, path: Path, owned: WeakSet<object>): JsonValue {
+function copyContainers(
+  root: JsonValue,
+  path: Path,
+  owned: WeakSet<object>,
+): {
+  readonly root: JsonValue;
+  readonly target: JsonValue[] | Record<string, JsonValue>;
+} {
   const copy = (value: JsonValue): JsonValue[] | Record<string, JsonValue> => {
     if (Array.isArray(value)) return value.slice();
     if (!isObj(value)) throw new PathError(path);
@@ -365,24 +351,5 @@ function copyContainers(root: JsonValue, path: Path, owned: WeakSet<object>): Js
     owned.add(copiedChild);
     destination = copiedChild;
   }
-  return copiedRoot;
-}
-
-function resolveValue(root: JsonValue, path: Path): JsonValue | undefined {
-  let node: JsonValue | undefined = root;
-  for (const seg of path) {
-    if (!isObj(node)) throw new PathError(path);
-    if (Array.isArray(node) && typeof seg !== "number") throw new UnsafePathError(seg);
-    // Own properties only: an inherited getter must not run, and a walk must not
-    // escape the value into the prototype chain.
-    if (!Object.hasOwn(node, seg as PropertyKey)) throw new PathError(path);
-    node = (node as Record<Seg, JsonValue | undefined>)[seg];
-  }
-  return node;
-}
-
-function resolve(root: JsonValue, path: Path): JsonValue {
-  const node = resolveValue(root, path);
-  if (!isObj(node)) throw new PathError(path);
-  return node;
+  return { root: copiedRoot, target: destination };
 }

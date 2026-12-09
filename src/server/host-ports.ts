@@ -4,6 +4,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import { identityKey } from "../contract/quark-identity.ts";
 import { loadAgentSettings } from "../home/agent-settings.ts";
 import { loadEngine, matterConversation } from "../home/conversation-files.ts";
 import { Home } from "../home/home.ts";
@@ -12,7 +13,6 @@ import { agentFiles, loadRecord } from "../home/quark-agents.ts";
 import { QuarkSecrets } from "../home/secrets.ts";
 import { asParent } from "../quark-host/callers.ts";
 import type { EndpointAccess } from "../quark-host/endpoint-access.ts";
-import { identityKey } from "../quark-host/identity.ts";
 import {
   MatterAgentNotChosen,
   MatterAgentNotThere,

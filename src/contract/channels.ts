@@ -8,7 +8,6 @@ import {
 } from "../agent/protocol.ts";
 import { appServerSchema } from "../home/app-servers.ts";
 import { STRICT } from "../home/file.ts";
-import { identitySchema } from "../quark-host/identity.ts";
 import { AgentEngine } from "../sdk/agents.ts";
 import type { Appearance } from "../sdk/appearance.ts";
 import { appearanceSchema } from "../sdk/appearance-schema.ts";
@@ -57,6 +56,7 @@ import type { AboutCommands, AboutLicences } from "./about.ts";
 // Adds Matter's own members to `window.matter`'s type, outside the kit.
 import type {} from "./computers.ts";
 import type { Shape } from "./frames.ts";
+import { identitySchema } from "./quark-identity.ts";
 
 /** What the page asks to keep, parsed where it arrives: a file's bytes. */
 const attachSourceSchema = Schema.Struct({
@@ -644,12 +644,6 @@ export const IPC = {
       linkLeft: request("server"),
       onLink: push("everyone"),
       unpair: request("server", Schema.String.check(Schema.isUUID())),
-      // The devices the person saw in Unpair all's ask, by ID, but the one
-      // whose page asks; far more than anyone pairs.
-      unpairOthers: request(
-        "server",
-        Schema.Array(Schema.String.check(Schema.isUUID())).check(Schema.isMaxLength(1000)),
-      ),
       // The name the person gives a device, trimmed and kept as a computer's is.
       rename: request(
         "server",

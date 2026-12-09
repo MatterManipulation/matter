@@ -39,7 +39,6 @@ import { WorkingDots } from "../ui/waiting.tsx";
 import { AwayHeaderBadge } from "./AwayWindow.tsx";
 import { type ComputerChoice, ComputerName, ComputerNameBehind, TitleWords } from "./HeadParts.tsx";
 import { NavIcon } from "./nav-icon.tsx";
-import { paneScroll, useHeadRoom } from "./pane-heads.ts";
 import { CommandRegisterContext } from "./shortcuts/use-shortcuts.tsx";
 import type { SpansLine } from "./spans-line.ts";
 import { useTabStrip } from "./tab-strip.ts";
@@ -55,6 +54,10 @@ import {
 } from "./window-layout.ts";
 import { titleText, type WindowTitle } from "./window-places.ts";
 import { clamp, MIN_FLOATING_WINDOW_HEIGHT, MIN_FLOATING_WINDOW_WIDTH } from "./window-styles.ts";
+
+/** How far the pane of tabs was last scrolled: its strips are one to the
+ * person, each window drawing its own. Only one pane holds tabs (`placeWindows`). */
+const paneScroll = { current: 0 };
 
 /** The frame of a window that is drawn now; none when it's minimized or behind another's tab. */
 export function windowFrame(id: string): HTMLElement | undefined {
@@ -286,8 +289,6 @@ interface WindowFrameProps {
   endPanelWidth: number | undefined;
   /** Where the header's back arrow goes: the place its view names as its parent. */
   back?: { label: string; onBack: () => void };
-  /** Some view of its quark names a parent, so it has a back arrow at times. */
-  mayGoBack?: boolean | undefined;
   onGeometry: (value: WindowRect) => void;
   onFocus: () => void;
   /** Focus entered it while another window was in front. */
@@ -401,7 +402,6 @@ export function WindowFrame({
   endPanelCollapsed,
   endPanelWidth,
   back,
-  mayGoBack = false,
   onGeometry,
   onFocus,
   onFocusEnter,
@@ -592,17 +592,6 @@ export function WindowFrame({
   };
   const [recordingOver, setRecordingOver] = useState<HTMLElement | null>(null);
   const strip = useTabStrip(tabs.indexOf(id), tabs.length, grouped, paneScroll, recordingOver);
-  // What the head holds before its title and after it. Back keeps its place
-  // while its window could have it, so it moves no tab as it comes and goes.
-  const before = Number(sidebar.present) + Number(back !== undefined);
-  // The quark's ?, apart from the controls after it (`floating-window-about`).
-  const about = Number(onAbout !== undefined && !mini);
-  const after = actions.length + Number(endPanel.present);
-  const room = useHeadRoom(id, tabs, {
-    before: before + Number(mayGoBack && back === undefined),
-    about,
-    after,
-  });
   const zoomVerb = zoomed ? "Restore" : "Focus";
   const box = { left: geometry.x, top: geometry.y, width: geometry.width, height: geometry.height };
   const overId = useId();
@@ -688,17 +677,6 @@ export function WindowFrame({
       })}
     </div>
   );
-  /** Room for `count` controls another window of the pane holds here, each
-   * spaced as the control whose place it has. */
-  const emptyControls = (count: number, place = "") =>
-    Array.from({ length: Math.max(0, count) }, (_, at) => (
-      <span
-        // biome-ignore lint/suspicious/noArrayIndexKey: they are alike and empty.
-        key={`empty${place}${at}`}
-        className={`floating-window-control floating-window-control--empty ${place}`}
-        aria-hidden="true"
-      />
-    ));
   const actionButton = (action: MenuRow) => {
     if (action.kind === "choice" || action.kind === "submenu") return null;
     const { off, why } = offOf(action);
@@ -794,10 +772,7 @@ export function WindowFrame({
   );
   const controls = (
     <>
-      {grouped && emptyControls(room.before - before, "floating-window-back")}
       {titles}
-      {grouped && emptyControls(room.about - about, "floating-window-about")}
-      {grouped && emptyControls(room.after - after)}
       {grouped && recordingMark ? (
         <div className="floating-window-recording-over">
           <div ref={setRecordingOver}>{recordingMark}</div>

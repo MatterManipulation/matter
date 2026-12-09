@@ -66,34 +66,6 @@ private enum Welcome {
 }
 
 #if DEBUG
-private struct Preview {
-    let mode: String
-    let state: String
-
-    init?(_ argument: String?) {
-        guard let pieces = argument?.split(separator: ":", maxSplits: 1), pieces.count == 2,
-              pieces[0] == "dark" || pieces[0] == "light" else { return nil }
-        mode = String(pieces[0])
-        state = String(pieces[1])
-    }
-
-    var display: Welcome {
-        switch state {
-        case "keyboard": .paste()
-        case "waiting": .waiting("4821")
-        case "probing": .probing
-        case "getting": .getting("Studio Mac", 58)
-        case "reset-confirmation": .pair(PhoneFailure(.storeUnreadable))
-        case "reset-failed": .resetFailed
-        default:
-            if let code = PhoneCode(rawValue: state) {
-                .pair(PhoneFailure(code, "Studio Mac"), retry: code == .pageUnreadable,
-                      forget: code.sessionRefused ? "preview" : nil)
-            } else { .pair() }
-        }
-    }
-}
-
 private func argument(_ name: String) -> String? {
     let args = ProcessInfo.processInfo.arguments
     guard let index = args.firstIndex(of: name) else { return nil }
@@ -120,7 +92,6 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     private let keptAnswers = KeptAnswers(base: .cachesDirectory)
     private var discardingAnswers: [String: Int] = [:]
     private var client: ComputerProtocol?
-    private var startFailure: PhoneFailure?
     private var source: ((Bool) -> String)?
     private var pairing: WKWebView?
     private var matter: WKWebView?
@@ -148,25 +119,8 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     private var displayedMode: String?
     private let startupMark = UIImageView(image: UIImage(named: "MatterMark"))
     private var matterPainted = false
-    #if DEBUG
-    private let preview = Preview(argument("--pairing-preview"))
-    #endif
 
     private var systemMode: String { traitCollection.userInterfaceStyle == .dark ? "dark" : "light" }
-    private var forcedPreview: Bool {
-        #if DEBUG
-        return preview != nil
-        #else
-        return false
-        #endif
-    }
-    private var pairingMode: String? {
-        #if DEBUG
-        return preview?.mode
-        #else
-        return nil
-        #endif
-    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -206,29 +160,23 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         else { nativeFailure(); return }
         let json = String(decoding: arguments, as: UTF8.self)
         self.source = { online in bridge + "(...\(json), \(online));" }
-        do {
-            #if DEBUG
-            let reach = try Reach(argument("--debug-reach"))
-            #else
-            let reach = Reach()
-            #endif
-            client = ComputerProtocol(reach: reach.address, refused: { [weak self] record in
-                try await self?.refused(record)
-            }, network: ComputerNetwork(refused: {
-                Self.log.warning("COMPUTER_NETWORK_REFUSED: \($0, privacy: .public)")
-            }), exchange: transport.exchange)
-        } catch {
-            let failure = PhoneFailure(.debugReachUnreadable)
-            startFailure = failure
-            present(.pair(failure))
-            return
-        }
+        let reach: Reach
         #if DEBUG
-        if let preview {
-            present(preview.display)
+        do {
+            reach = try Reach(argument("--debug-reach"))
+        } catch {
+            Self.log.error("Invalid --debug-reach argument; expected <origin>=<port>.")
+            nativeFailure("Invalid --debug-reach argument. Check the origin and port and relaunch Matter.")
             return
         }
+        #else
+        reach = Reach()
         #endif
+        client = ComputerProtocol(reach: reach.address, refused: { [weak self] record in
+            try await self?.refused(record)
+        }, network: ComputerNetwork(refused: {
+            Self.log.warning("COMPUTER_NETWORK_REFUSED: \($0, privacy: .public)")
+        }), exchange: transport.exchange)
         try? FileManager.default.removeItem(at: shareCache)
         network.pathUpdateHandler = { [weak self] path in
             MainActor.assumeIsolated { self?.updateNetwork(path) }
@@ -267,7 +215,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
 
     private func paint() {
         let showingMatter = pairing == nil
-        let mode = showingMatter ? (pageMode ?? systemMode) : (pairingMode ?? systemMode)
+        let mode = showingMatter ? (pageMode ?? systemMode) : systemMode
         let traits = UITraitCollection(userInterfaceStyle: mode == "dark" ? .dark : .light)
         let defaultColor = UIColor(named: "MatterWindow", in: nil, compatibleWith: traits)?.resolvedColor(with: traits)
             ?? UIColor.systemBackground.resolvedColor(with: traits)
@@ -335,10 +283,6 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         var value = welcome.wire
         value["returnToPage"] = matter != nil && page != nil
         value["pasteBack"] = true
-        #if DEBUG
-        if preview?.state == "keyboard" { value["keyboardPreview"] = true }
-        #endif
-        value["mode"] = pairingMode
         return value
     }
 
@@ -435,8 +379,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     }
 
     private func refresh(retryingStartup: Bool = false) {
-        guard !workStopped, !forcedPreview, startFailure == nil, !resetInProgress,
-              let cache, let client else { return }
+        guard !workStopped, !resetInProgress, let cache, let client else { return }
         if retryingStartup { retryRequested = true }
         guard pairReplies.isEmpty, pairingAttempt == nil, !wantsScanner, scan == nil else { refreshAgain = true; return }
         guard refreshTask == nil else { return }
@@ -591,8 +534,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     }
 
     private func pair(_ raw: String, fromCamera: Bool = false) {
-        guard !forcedPreview, startFailure == nil, pairingAttempt == nil, !resetInProgress,
-              page != nil || refreshTask == nil, let client else { return }
+        guard pairingAttempt == nil, !resetInProgress, page != nil || refreshTask == nil, let client else { return }
         let attempt = UUID()
         pairingAttempt = attempt
         let code = String(format: "%04d", Int.random(in: 0..<10_000))
@@ -836,19 +778,8 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         }
         if browser === pairing, path == Self.pairingPath {
             if operation == "welcome" { welcomeReady = true; ok(welcomeWire); return }
-            #if DEBUG
-            if operation == "previewReady", preview?.state == "keyboard" {
-                ok()
-                DispatchQueue.main.async { [weak browser] in
-                    browser?.becomeFirstResponder()
-                    browser?.evaluateJavaScript("document.querySelector('input[aria-label=\"Pairing link\"]').focus()", completionHandler: nil)
-                }
-                return
-            }
-            #endif
-            if operation == "scan" { startScan(); ok(); return }
-            guard !forcedPreview else { ok(); return }
             switch operation {
+            case "scan": startScan()
             case "pair": pair(request["link"] as? String ?? "")
             case "cancel":
                 if scan != nil || wantsScanner { cancelScan(); present(.pair()) }
@@ -880,12 +811,12 @@ private final class Shell: UIViewController, WKNavigationDelegate {
             return
         }
 
-        guard browser === matter, path == "/", page != nil, !forcedPreview
+        guard browser === matter, path == "/", page != nil
         else { fail(PhoneFailure(.webViewUnsupported)); return }
         switch operation {
         case "snapshot": ok(sessions.snapshot)
         case "refreshPage":
-            guard startFailure == nil, !resetInProgress else { ok(); return }
+            guard !resetInProgress else { ok(); return }
             refreshReplies.append(reply)
             refresh()
         case "pageStartFailed":
@@ -979,15 +910,6 @@ private final class Shell: UIViewController, WKNavigationDelegate {
                 } catch { self.present(.pair(PhoneFailure(.writeFailed), retry: true)) }
             }
         }
-        #if DEBUG
-        if webView === pairing, let preview {
-            if preview.state == "scanner" {
-                startScan()
-            } else if preview.state == "reset-confirmation" {
-                webView.evaluateJavaScript("document.querySelector('dialog').showModal()", completionHandler: nil)
-            }
-        }
-        #endif
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -1025,10 +947,10 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         present(.pair(PhoneFailure(.pageUnreadable), retry: true))
     }
 
-    private func nativeFailure() {
+    private func nativeFailure(_ message: String = "Matter couldn’t open. Rebuild the app and try again.") {
         startupMark.removeFromSuperview()
         let label = UILabel()
-        label.text = "Matter couldn’t open. Rebuild the app and try again."
+        label.text = message
         label.numberOfLines = 0
         label.textColor = .label
         label.translatesAutoresizingMaskIntoConstraints = false

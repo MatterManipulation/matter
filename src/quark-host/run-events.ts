@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { identityOf } from "../contract/quark-identity.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import { declaredMethod } from "../sdk/build/manifest.ts";
 import { isCodedFailure, matterFailure } from "../sdk/coded-error.ts";
@@ -17,9 +18,8 @@ import { setupProblem } from "../sdk/setup.ts";
 import { viewsOf } from "../sdk/views.ts";
 import { reachableAt } from "./agent-address.ts";
 import { Gluons } from "./gluon-hub.ts";
-import { identityOf } from "./identity.ts";
 import type { JsonCheck } from "./json-check.ts";
-import { Notices, OwnAgents, PaletteSink, unthrown, Windows } from "./ports.ts";
+import { Notices, OwnAgents, PaletteSink, Windows } from "./ports.ts";
 import type { QuarkProcess, QuarkProcessEvents } from "./process-handle.ts";
 import { QuarkLogs } from "./quark-log.ts";
 import type { Slot } from "./quark-slot.ts";
@@ -154,7 +154,7 @@ export const makeRunEvents = Effect.gen(function* () {
             return yield* Effect.fail(new NotificationPlaceInvalid({ problem }) as Error);
           }
           return yield* Effect.mapError(notices.notify(identityOf(quark), notification), (error) =>
-            asError(unthrown(error)),
+            asError(error),
           );
         }),
       // What it tells an agent goes on within its rate for that agent; past
@@ -182,7 +182,7 @@ export const makeRunEvents = Effect.gen(function* () {
           // Counted once it is asked, as it was: a refused note still counts.
           yield* Ref.update(notes, (all) => new Map(all).set(key, [...recent, now]));
           yield* Effect.mapError(agents.tell({ id, title: manifest.title }, to, text), (error) =>
-            asError(unthrown(error)),
+            asError(error),
           );
         }),
       // Its own window at one of its places, as the person's or an agent's
@@ -207,12 +207,9 @@ export const makeRunEvents = Effect.gen(function* () {
               ...(focus ? { focus: true } : {}),
             })
             .pipe(
-              Effect.mapError((error) => {
-                const raised = unthrown(error);
-                return asError(
-                  isCodedFailure(raised) && raised.code === "NO_WINDOW" ? noWindow() : raised,
-                );
-              }),
+              Effect.mapError((error) =>
+                asError(isCodedFailure(error) && error.code === "NO_WINDOW" ? noWindow() : error),
+              ),
             );
           if (!reply.ok) return yield* Effect.fail(refusal(reply) as Error);
         }),

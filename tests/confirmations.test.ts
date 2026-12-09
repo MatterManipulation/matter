@@ -11,9 +11,9 @@ import { expect, expectTypeOf, test } from "vitest";
 import { Connections } from "../src/door/connections.ts";
 import { makeDoor } from "../src/door/dispatch.ts";
 import { STRICT } from "../src/home/file.ts";
+import { quarkDataDir } from "../src/home/home-path.ts";
 import { processRecords } from "../src/home/processes.ts";
 import { MATTER_AGENT } from "../src/quark-host/callers.ts";
-import { quarkDataDir } from "../src/quark-host/data-folder.ts";
 import { outcomeOfAnswer, requestedBy, takesNote } from "../src/sdk/confirmations.ts";
 import {
   confirmationInputSchema,

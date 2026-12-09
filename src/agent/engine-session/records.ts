@@ -9,7 +9,6 @@ import {
   type QueuedEntry,
   type QueuePlace,
 } from "../../home/transcript.ts";
-import { type Use, usedFor } from "../drivers/engine.ts";
 import { CHECKPOINT_MS } from "../engine-session.ts";
 import { queuedEntry } from "../turns.ts";
 import { isQueued } from "../view.ts";
@@ -49,7 +48,7 @@ export const makeSessionRecords = Effect.fn("SessionRecords.make")(function* (po
   /** Each person's message waiting, by ID, with the use of its engine their
    * Send made, beside it in memory alone: what a start readies the engine
    * for (`carried`), until a readying fails for it (`spend`). */
-  const uses = yield* Ref.make<ReadonlyMap<string, Use>>(new Map());
+  const uses = yield* Ref.make<ReadonlySet<string>>(new Set());
   /** The last of the engine's own output outside Matter's turns marked as read. */
   const markedOwn = yield* Ref.make<string | undefined>(undefined);
   const markSeen = (id: string) =>
@@ -190,24 +189,21 @@ export const makeSessionRecords = Effect.fn("SessionRecords.make")(function* (po
     });
   });
 
-  /** The person's use their messages waiting carry, the first one's, with
-   * every one that carries one: none once none does. */
+  /** Whether any message waiting in the queue carries the person's explicit use. */
   const carried = Effect.fn("SessionRecords.carried")(function* () {
     const queued = new Set((yield* waiting()).map((entry) => entry.id));
     // A message gone from the queue took its use with it.
     const held = yield* Ref.updateAndGet(
       uses,
-      (all) => new Map([...all].filter(([id]) => queued.has(id))),
+      (all) => new Set([...all].filter((id) => queued.has(id))),
     );
-    const ids = [...held.keys()];
-    const first = ids[0];
-    return first === undefined ? undefined : { use: held.get(first) as Use, ids };
+    return held.size > 0;
   });
   /** A readying failed for what waits now: its messages stay, and their uses
    * are spent, so only the person's next use readies again. */
   const spend = Effect.fn("SessionRecords.spend")(function* () {
     const ids = new Set((yield* waiting()).map((entry) => entry.id));
-    yield* Ref.update(uses, (held) => new Map([...held].filter(([id]) => !ids.has(id))));
+    yield* Ref.update(uses, (held) => new Set([...held].filter((id) => !ids.has(id))));
   });
 
   /** Whether `id` is Matter's message refused as unkeepable, which it stops
@@ -238,8 +234,7 @@ export const makeSessionRecords = Effect.fn("SessionRecords.make")(function* (po
     yield* record(entry, true);
     // The person's message (a schedule's run and a quark's send are theirs)
     // carries their use of the engine; Matter's own doesn't.
-    if (draft.kind === "user")
-      yield* Ref.update(uses, (held) => new Map(held).set(entry.id, usedFor("send")));
+    if (draft.kind === "user") yield* Ref.update(uses, (held) => new Set(held).add(entry.id));
     // Stopped for a choice, it connects again only once the person makes it.
     if (!(yield* port.live) && (yield* port.view).connection.state !== "needsChoice")
       yield* port.spawn(port.open());

@@ -21,7 +21,7 @@ type Movable = Pick<
   EngineSession,
   "view" | "load" | "leave" | "close" | "release" | "continueCutOff"
 >;
-export interface ConversationDeps<S> {
+interface ConversationDeps<S> {
   files: ConversationFiles;
   /** Made before leaving the previous engine; loaded only after it leaves. */
   make(

@@ -284,7 +284,7 @@ export function MatterWorkspace({
     windows,
     opens,
   });
-  const first = useFirstOpen({ ownId, conversation, windows });
+  const first = useFirstOpen({ ownId, conversation });
   const { workspaceShows } = first;
   const { viewport, coarse, hand, compact, titleRow, pours, pour, pourHome, poured } = useFrame({
     device,
@@ -370,7 +370,6 @@ export function MatterWorkspace({
     knownComputers,
     atHere,
     frames,
-    replayOnboarding: first.replayOnboarding,
     startAgain,
     openExternal,
     windows,

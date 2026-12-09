@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as References from "effect/References";
+import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -40,7 +41,7 @@ import { FIRST_OPEN_GREETING_ID, firstOpenGreeting } from "../sdk/first-open-gre
 import { personLine } from "../sdk/person.ts";
 import { type AgentPreferences, autoCompactTarget, preference } from "../sdk/preferences.ts";
 import { EMIT_MS, engineEnv, env, platform, REST_MS } from "./agent-config.ts";
-import { ANNOUNCED, instructionsOf, keptAttachments, stackOf } from "./agent-context.ts";
+import { ANNOUNCED, instructionsOf, keptAttachments } from "./agent-context.ts";
 import { log, send } from "./agent-wire.ts";
 import { makeClaudeSdk, type SdkReadiness } from "./claude-sdk-fetch.ts";
 import { type Conversation, makeConversation } from "./conversation.ts";
@@ -52,17 +53,11 @@ import {
 } from "./conversation-failures.ts";
 import { makeConversationFeed, windowRequest } from "./conversation-feed.ts";
 import { makeCallDescriptions } from "./described-calls.ts";
-import { type EngineDriver, usedFor } from "./drivers/engine.ts";
+import type { EngineDriver } from "./drivers/engine.ts";
 import { type Engine, makeEngine, type SignInWay } from "./engine.ts";
 import { commandToEnd, runEngineCommand } from "./engine-command.ts";
 import { engineProblem } from "./engine-failures.ts";
-import {
-  type EngineOptions,
-  engineOptions,
-  FirstUseFailed,
-  heldFirst,
-  type OptionsReader,
-} from "./engine-options.ts";
+import { type EngineOptions, engineOptions, FirstUseFailed, heldFirst } from "./engine-options.ts";
 import { EngineOwner } from "./engine-owner.ts";
 import { EnginePorts } from "./engine-ports.ts";
 import { engineLauncherLayer, recordedLedger } from "./engine-process.ts";
@@ -157,10 +152,21 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
   const readsAsked = yield* makeMainAsk<{ tools: string[]; asking: string[] }>();
   const descriptions = yield* makeCallDescriptions;
   const tasksWorking = yield* SubscriptionRef.make<readonly ConversationAddress[]>([]);
-  const initialPreferences = yield* inHome(loadAgentPreferences(start.home)).pipe(
-    Effect.orElseSucceed((): AgentPreferences => ({})),
+  const initialPreferences = yield* Effect.result(inHome(loadAgentPreferences(start.home)));
+  const agentPreferences = yield* SubscriptionRef.make(initialPreferences);
+  const currentPreferences = Effect.flatMap(
+    SubscriptionRef.get(agentPreferences),
+    Result.match({ onSuccess: Effect.succeed, onFailure: Effect.fail }),
   );
-  const agentPreferences = yield* SubscriptionRef.make<AgentPreferences>(initialPreferences);
+  const preferencesOrDefault = (what: string) =>
+    currentPreferences.pipe(
+      Effect.catch((error) =>
+        Effect.as(
+          Effect.logWarning(`Couldn't read agent preferences for ${what}`, error),
+          {} as AgentPreferences,
+        ),
+      ),
+    );
   const viewDue = yield* Ref.make(false);
   const changes = yield* Effect.acquireRelease(Queue.dropping<void>(1), Queue.shutdown);
   const due = () => {
@@ -290,37 +296,18 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
   /** The engine the person chose for Matter's own agent, if any. */
   const matterEngine = Effect.suspend(() => inHome(loadEngine(matter.files)));
   const generate = makeQuickAnswers({
-    preferences: inHome(loadAgentPreferences(start.home)),
+    preferences: currentPreferences,
     defaultEngine: matterEngine,
     driver: (engine, installation) => driver(engine, { installation, key: "quick-answers" }),
     log: (text, report) => log.write(text, report),
   });
   const continues = () =>
-    inHome(loadAgentPreferences(start.home)).pipe(
-      Effect.map((prefs) => preference(prefs, "resume")),
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          log.write(
-            "Cut-off work didn't carry on: Matter's preferences can't be read",
-            stackOf(error),
-          );
-          return "ask" as const;
-        }),
-      ),
-    );
+    Effect.map(preferencesOrDefault("resume"), (prefs) => preference(prefs, "resume"));
   const fallback = () =>
-    inHome(loadAgentPreferences(start.home)).pipe(
-      Effect.map((prefs) => {
-        const chosen = preference(prefs, "fallback");
-        return chosen === "wait" ? undefined : chosen;
-      }),
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          log.write("No fallback took over: Matter's preferences can't be read", stackOf(error));
-          return undefined;
-        }),
-      ),
-    );
+    Effect.map(preferencesOrDefault("fallback"), (prefs) => {
+      const chosen = preference(prefs, "fallback");
+      return chosen === "wait" ? undefined : chosen;
+    });
   /** The conversation's scope owns the automatic continuation, which a durable turn end starts once. */
   const limited = <S extends QuarkSession | EngineSession>(
     owner: ConversationAddress,
@@ -382,21 +369,27 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
           }
         : {}),
       compactionPrefs: {
-        current: Effect.map(SubscriptionRef.get(agentPreferences), (prefs) => ({
-          idle: preference(prefs, "idleCompaction"),
-          target: autoCompactTarget(prefs, engine),
-        })),
-        changes: Stream.map(SubscriptionRef.changes(agentPreferences), (prefs) => ({
-          idle: preference(prefs, "idleCompaction"),
-          target: autoCompactTarget(prefs, engine),
-        })),
+        current: Effect.map(SubscriptionRef.get(agentPreferences), (got) => {
+          const prefs = Result.getOrElse(got, (): AgentPreferences => ({}));
+          return {
+            idle: preference(prefs, "idleCompaction"),
+            target: autoCompactTarget(prefs, engine),
+          };
+        }),
+        changes: Stream.map(SubscriptionRef.changes(agentPreferences), (got) => {
+          const prefs = Result.getOrElse(got, (): AgentPreferences => ({}));
+          return {
+            idle: preference(prefs, "idleCompaction"),
+            target: autoCompactTarget(prefs, engine),
+          };
+        }),
       },
       allowIdleCompaction: Boolean(of.token && !of.helper),
       ...(of.helper ? { bound: of.helper.bound } : {}),
       ...(of.copy ? { copy: of.copy } : {}),
       advertised: (options) => catalogueOf(engine).observe(options),
       // Offered as it rests, which isn't a use: its start's use reads it.
-      catalogue: () => catalogueOf(engine).read("listing"),
+      catalogue: () => catalogueOf(engine).read(false),
       cwd: of.cwd,
       ...(of.readOnly ? { readOnly: true } : {}),
       ...(of.untrustedFolder ? { untrustedFolder: true as const } : {}),
@@ -564,10 +557,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       options: (model) =>
         model === undefined
           ? Effect.succeed(catalogues.ref.current.get(engine)?.held?.options)
-          : Effect.map(
-              catalogueOf(engine).read(usedFor("helper"), model),
-              (value) => value.options,
-            ),
+          : Effect.map(catalogueOf(engine).read(true, model), (value) => value.options),
     }),
     parent: (parent) =>
       parent.kind === "matter"
@@ -587,9 +577,8 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
             : Effect.die(new Error("Main answered a plan with something else")),
       ),
     starting: (engine, given) =>
-      inHome(loadAgentPreferences(start.home)).pipe(
-        Effect.map((preferences) => startingChoices(preferences, engine, given)),
-        Effect.orElseSucceed(() => given),
+      Effect.map(preferencesOrDefault("helper"), (preferences) =>
+        startingChoices(preferences, engine, given),
       ),
     create: (helper, record, engine, { mode, choices }) =>
       inHome(
@@ -666,6 +655,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
     home: start.home,
     emitMs: EMIT_MS,
     restMs: REST_MS,
+    preferences: preferencesOrDefault("quark session"),
     matterEngine: Effect.flatMap(matterEngine, (engine) =>
       engine ? Effect.succeed(engine) : Effect.fail(new ConversationNeedsEngine({})),
     ),
@@ -689,7 +679,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         hooks,
       });
     },
-    offered: (engine) => catalogueOf(engine).read("listing"),
+    offered: (engine) => catalogueOf(engine).read(false),
     changed: (change) => send({ type: "quark-agent-change", change }),
     reported: (owner, id) => send({ type: "quark-agent-reported", owner, id }),
     limited,
@@ -868,7 +858,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
     yield* feed.flush();
     yield* emit();
   });
-  const handle = Effect.fn("Agent.handle")(function* (message: ToAgent) {
+  const handle = Effect.fn("Agent.handle")(function* (message: Exclude<ToAgent, { type: "quit" }>) {
     switch (message.type) {
       case "start":
         return;
@@ -888,7 +878,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         // restored at startup isn't.
         const session = matter.session;
         if (picked === "applied" && session && (yield* session.view).engine === message.engine)
-          yield* spawn(session.use(usedFor("choose")));
+          yield* spawn(session.use());
         return picked;
       }
       case "try-again": {
@@ -901,9 +891,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         const implementation = yield* driver(message.engine);
         // A download's failure is the loader's, which the engine's view says;
         // nobody signed in is the engine's identity's.
-        yield* (
-          implementation.firstUse?.prepare(usedFor("try-again")) ?? Effect.succeed(true)
-        ).pipe(
+        yield* (implementation.firstUse?.prepare() ?? Effect.succeed(true)).pipe(
           Effect.catch((error) =>
             error._tag === "ENGINE_SIGNED_OUT"
               ? engineOf(message.engine).identified({ signedIn: false })
@@ -1017,7 +1005,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       case "engine-options": {
         const offered = message.held
           ? catalogueOf(message.engine).held
-          : yield* readOptions(message.engine, message.chosen ? usedFor("choose") : "listing");
+          : yield* readOptions(message.engine, Boolean(message.chosen));
         return offered === undefined ? null : publicOptions(offered, message.engine);
       }
       case "quark-agents-list":
@@ -1088,15 +1076,11 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         yield* Ref.set(person, message.person);
         return;
       case "agent-preferences":
-        return yield* SubscriptionRef.set(agentPreferences, message.preferences);
+        return yield* SubscriptionRef.set(agentPreferences, Result.succeed(message.preferences));
       case "tasks-working":
         return yield* SubscriptionRef.set(tasksWorking, message.conversations);
       case "tools-moved":
         return yield* Ref.update(toolsMoved, (moves) => moves + 1);
-      case "quit":
-        yield* quit(message.reason);
-        send({ type: "quit-done" });
-        return;
       case "own-snapshot":
         return yield* own.snapshot(message.conversation);
       case "fork":
@@ -1152,7 +1136,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
    * which lists engines, so none makes one download what it needs to be
    * used, but a new conversation's box open on it (`chosen`), which uses
    * it, as `catalogue`, `offered` and a helper's start do. */
-  const readOptions = (engine: EngineId, reader: OptionsReader) => {
+  const readOptions = (engine: EngineId, download: boolean) => {
     const service = engineOf(engine);
     return heldFirst(
       catalogueOf(engine),
@@ -1161,7 +1145,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         identify: service.identify,
         behind: spawn(service.checkBehind),
       },
-      reader,
+      download,
     );
   };
   // An install and a sign-in remain independently cancellable; neither holds the request lane.
@@ -1236,9 +1220,9 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         ),
         // A use readies what the engine needs first, unclocked: the read's
         // own deadline starts after.
-        prepare: (use) =>
+        prepare: () =>
           Effect.flatMap(driver(engine), ({ firstUse }) =>
-            (firstUse?.prepare(use) ?? Effect.succeed(true)).pipe(
+            (firstUse?.prepare() ?? Effect.succeed(true)).pipe(
               Effect.asVoid,
               Effect.mapError((cause) => new FirstUseFailed({ cause })),
             ),
@@ -1313,7 +1297,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
     if (engineOf(engine).installed)
       yield* spawn(
         catalogueOf(engine)
-          .read("listing")
+          .read(false)
           .pipe(Effect.catch(() => Effect.void)),
       );
   yield* Effect.forever(

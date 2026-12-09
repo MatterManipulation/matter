@@ -128,7 +128,7 @@ export const Conversation = memo(function Conversation({
 
 /** Matter's agent before its view is read: as the page starts it goes on
  * from the line before, in its place, so in no transcript's inset. */
-export function AgentStarting() {
+function AgentStarting() {
   return (
     <div className="matter-conversation conversation">
       <WaitingLine atOnce>Matter's agent is starting…</WaitingLine>

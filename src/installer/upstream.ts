@@ -3,8 +3,9 @@ import { cp, mkdir, readdir, rename, rmdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { gitFormat } from "../home/registry.ts";
 import { FileError, missingFile, removeTree } from "../sdk/files.ts";
-import { changedFiles, gitPart, unlinked, upstreamCall, writeOriginal } from "./changed-quarks.ts";
+import { changedFiles, unlinked, upstreamCall, writeOriginal } from "./changed-quarks.ts";
 import { FolderNotEmpty, NotFromGit, NotInstalled, NoUpstreamUpdate } from "./failures.ts";
 import { type Installing, installedAs } from "./installs.ts";
 
@@ -98,8 +99,8 @@ export const writeUpstream = (ctx: Installing, quarkId: string) =>
     const yours = quark.source.path;
     const [base, latest] = yield* Effect.all(
       [
-        ctx.repositories.installed({ kind: "git", ...gitPart(from) }),
-        ctx.repositories.installed({ kind: "git", ...gitPart(from), commit, tree }),
+        ctx.repositories.installed({ kind: "git", ...gitFormat(from) }),
+        ctx.repositories.installed({ kind: "git", ...gitFormat(from), commit, tree }),
       ],
       { concurrency: 2 },
     );

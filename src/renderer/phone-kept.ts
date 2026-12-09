@@ -54,7 +54,7 @@ const lookSchema = Schema.Struct({
 /** What a phone keeps of its look: the person's choices and the chosen
  * theme, palette and all, with the other mode's last (`otherTheme`), so
  * turning back to it paints with every computer away. */
-export interface KeptLook {
+interface KeptLook {
   readonly appearance: Appearance;
   readonly theme: ThemeRecord;
   readonly other?: ThemeRecord;

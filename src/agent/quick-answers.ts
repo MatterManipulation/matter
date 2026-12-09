@@ -21,7 +21,7 @@ import {
 import type { AgentPreferences } from "../sdk/preferences-schema.ts";
 import { QUICK_ANSWER_LIMITS, type QuickAnswerRequest } from "../sdk/quick-answer.ts";
 import { stackOf } from "./agent-context.ts";
-import { type EngineDriver, type StartFailure, usedFor } from "./drivers/engine.ts";
+import type { EngineDriver, StartFailure } from "./drivers/engine.ts";
 import { loggedAccount } from "./engine-failures.ts";
 import { type EngineId, engineSpec } from "./engines.ts";
 
@@ -103,7 +103,7 @@ const answer = <P, D>(
     // A quick answer uses the engine: what it needs before its first use
     // downloads with the answer's clock stopped.
     if (driver.firstUse)
-      yield* unclocked(driver.firstUse.prepare(usedFor("quick-answer"))).pipe(
+      yield* unclocked(driver.firstUse.prepare()).pipe(
         Effect.catch((error) => refused(title, error)),
       );
     const result = yield* Effect.scoped(

@@ -110,16 +110,6 @@ export function registerDevicesIpc(door: Answers<Devices | Confirmations>) {
     Devices.use((devices) => Effect.map(devices.linkLeft, (left) => left ?? null)),
   );
   door.answer("matter.devices.unpair", (id) => Devices.use((devices) => devices.unpair(id)));
-  // Never the device that asks: a page on one keeps it, Matter's window keeps none.
-  door.answer("matter.devices.unpairOthers", (ids) =>
-    Effect.gen(function* () {
-      const connection = yield* Connection;
-      return yield* (yield* Devices).unpairOthers(
-        connection.kind === "device" ? connection.device : undefined,
-        ids,
-      );
-    }),
-  );
   door.answer("matter.devices.rename", (id, name) =>
     Devices.use((devices) => devices.rename(id, name)),
   );

@@ -32,7 +32,6 @@ import type {
   ScheduleLast,
   ScheduleView,
 } from "../sdk/schedules.ts";
-import { isThrown, type Thrown } from "../unmoved.ts";
 import {
   AgentReplaced,
   LimitResetPast,
@@ -102,9 +101,8 @@ export function readinessOf(
     : { kind: "skip", reason: `It didn't go: ${title} isn't running.` };
 }
 
-/** How reaching a conversation fails: a coded failure of Matter's, or of
- * code not yet an Effect (`unmoved`). */
-type SendFailure = CodedFailure | Thrown;
+/** How reaching a conversation fails: a coded failure of Matter's. */
+type SendFailure = CodedFailure;
 
 /** What the scheduler reaches outside itself. */
 export class SchedulerPorts extends Context.Service<
@@ -449,7 +447,7 @@ const make = Effect.gen(function* () {
             Effect.catch((error) =>
               Effect.gen(function* () {
                 yield* ports.log(
-                  `A schedule's run didn't reach its conversation: ${failureAccount(isThrown(error) ? error.error : error)}`,
+                  `A schedule's run didn't reach its conversation: ${failureAccount(error)}`,
                 );
                 // Not sent again: the schedule says why, in the failure's own plain line.
                 return { outcome: "skipped" as const, at: yield* now, reason: unsentReason(error) };
@@ -680,9 +678,7 @@ const make = Effect.gen(function* () {
         Effect.andThen(Effect.map(now, (at): ScheduleLast => ({ outcome: "sent", at }))),
         Effect.catch((error) =>
           Effect.gen(function* () {
-            yield* ports.log(
-              `Run now didn't reach its conversation: ${failureAccount(isThrown(error) ? error.error : error)}`,
-            );
+            yield* ports.log(`Run now didn't reach its conversation: ${failureAccount(error)}`);
             return { outcome: "skipped" as const, at: yield* now, reason: unsentReason(error) };
           }),
         ),
@@ -715,7 +711,7 @@ const make = Effect.gen(function* () {
  * words: its failure's own line; the agent process ending as it went in
  * leaves its fate unknown, which is never sent again. */
 function unsentReason(failure: SendFailure): string {
-  const { code, message } = problemOf(isThrown(failure) ? failure.error : failure);
+  const { code, message } = problemOf(failure);
   if (code === undefined) return "It didn't go: Matter couldn't send it.";
   if (code === "AGENT_ENDED")
     return "Matter's agent stopped while sending it, so it may not have gone.";

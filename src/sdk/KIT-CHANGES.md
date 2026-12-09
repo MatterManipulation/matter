@@ -6,9 +6,13 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 
 ## Unreleased
 
-## Kit 2026.12.09.12
+## Kit 2026.12.09.22
 
-The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.08.23:
+The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.09.12:
+
+- Removed undocumented exports (`SettingsGroup` from `@matter/ui`, `NotReached` from `@matter/sdk/window`, `decodeInput` and `MATTER_TOOL_NAMES` from internal SDK modules), and aligned `@matter/testing`'s `TestGluonShowing` and `Dismissed` types directly with `@matter/ui/host`.
+
+Since 2026.12.08.23:
 
 - Interrupted `AgentEntry` turn records carry optional `cutOffKind: "clean" | "crash"`, and `AgentState` carries optional `cutOffHeld` (the cut-off turn ID currently held waiting for Continue).
 

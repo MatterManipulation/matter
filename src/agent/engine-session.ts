@@ -19,9 +19,9 @@ import { failureAccount, type Problem } from "../sdk/errors.ts";
 import type { ToolImage } from "../sdk/images.ts";
 import { MATTER_SERVER } from "../sdk/matter-names.ts";
 import type { ResumeMode } from "../sdk/preferences.ts";
-import { catchUp } from "./catch-up.ts";
+import { hasCatchUp } from "./catch-up.ts";
 import { boundCommands } from "./commands.ts";
-import type { EngineDriver, EngineEvent, InputPart, ReportedImage, Use } from "./drivers/engine.ts";
+import type { EngineDriver, EngineEvent, InputPart, ReportedImage } from "./drivers/engine.ts";
 import type { OptionsReadFailure } from "./engine-options.ts";
 import { makeSessionApps } from "./engine-session/apps.ts";
 import { makeSessionAsks } from "./engine-session/asks.ts";
@@ -304,9 +304,9 @@ export interface EngineSession
   transcript(): Effect.Effect<Entry[]>;
   load(): Effect.Effect<void, SessionError>;
   open(): Effect.Effect<void, SessionError>;
-  /** Connects for the request that is the person's use of its engine now
-   * (`Use`), which this start carries: a choice of it, a helper's work. */
-  use(use: Use): Effect.Effect<void, SessionError>;
+  /** Connects for an explicit user action (a choice of engine, a helper's work),
+   * allowing first-use setup such as downloading an engine's SDK. */
+  use(): Effect.Effect<void, SessionError>;
   reconnect(): Effect.Effect<void, SessionError>;
   close(reason: string, cutOff?: CutOffKind): Effect.Effect<void, SessionError>;
   leave(): Effect.Effect<void, SessionError>;
@@ -868,8 +868,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
         const entries = deps.transcript.list();
         const from = seen ? entries.findIndex((entry) => entry.id === seen) + 1 : 0;
         const slice = entries.slice(from);
-        const joining = seen === null;
-        return catchUp(slice, joining) ? { entries: slice, joining } : undefined;
+        return hasCatchUp(slice) ? { entries: slice, joining: seen === null } : undefined;
       },
       setChoice: options.setChoice,
       showQueue: records.showQueue,

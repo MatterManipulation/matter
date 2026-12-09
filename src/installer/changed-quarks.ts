@@ -5,7 +5,6 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import type { GitFields } from "../home/registry.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { byName, FileError, missingFile, portable, removeTree } from "../sdk/files.ts";
 import { type DiskFailed, diskFailed } from "./failures.ts";
@@ -15,24 +14,6 @@ import { type DiskFailed, diskFailed } from "./failures.ts";
 // update brought into it last. Bringing an update in is Matter's agent's work,
 // from the original at both commits, written where it reads them, into the
 // person's own folder, which installs as a folder does.
-
-/** A Git source's own fields, as a changed quark's `upstream` holds them. */
-export const gitPart = (source: GitFields): GitFields =>
-  source.list !== undefined
-    ? {
-        url: source.url,
-        ...(source.path === undefined ? {} : { path: source.path }),
-        list: source.list,
-        commit: source.commit,
-        tree: source.tree,
-      }
-    : {
-        url: source.url,
-        ref: source.ref,
-        ...(source.path === undefined ? {} : { path: source.path }),
-        commit: source.commit,
-        tree: source.tree,
-      };
 
 /** Where the originals of quark `id` are written for Matter's agent, one folder per ask. */
 const upstreamRoot = (home: string, id: string) => join(home, "upstream", id);

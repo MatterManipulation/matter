@@ -3,8 +3,8 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import { afterEach, describe, expect, test } from "vitest";
+import { identityOf } from "../src/contract/quark-identity.ts";
 import { Permissions } from "../src/home/permissions.ts";
-import { identityOf } from "../src/quark-host/identity.ts";
 import { reachNew } from "../src/quark-host/matter-tools/installs.ts";
 import { fillKit } from "../src/sdk/build/fill-kit.ts";
 import { linkKit } from "../src/sdk/build/links.ts";
@@ -20,7 +20,6 @@ import { agentInstalls } from "../src/server/agent-installs.ts";
 import { agentMarketplaces } from "../src/server/agent-marketplaces.ts";
 import { agentRemovals } from "../src/server/agent-removals.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
-import { unmoved } from "../src/unmoved.ts";
 import { askOf, confirmationsOf } from "./confirmations-of.ts";
 import { type Answer, agentRequest, testTools } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
@@ -93,7 +92,7 @@ async function workbench(afterMs?: number, { keptBuilds }: { keptBuilds?: true }
   const install = askOf(
     agentInstalls({
       installer: await installer.service(),
-      change: (built) => unmoved(() => change(() => run(built))),
+      change: (built) => Effect.promise(() => change(() => run(built))),
       running: Effect.sync(() => running),
       state: Effect.sync(() => host.state),
     }),
@@ -102,8 +101,9 @@ async function workbench(afterMs?: number, { keptBuilds }: { keptBuilds?: true }
   const installed = async () => (await loadedOn(home)).quarks;
   const removal = agentRemovals({
     home,
-    installed: unmoved(installed),
-    remove: (target, source) => unmoved(() => change(() => removeQuark(home, target, source))),
+    installed: Effect.promise(installed),
+    remove: (target, source) =>
+      Effect.promise(() => change(() => removeQuark(home, target, source))),
   });
   const remove: Answer<Parameters<typeof removal>[0]> = (request, signal, turns, asker) =>
     Effect.runPromise(
@@ -117,7 +117,7 @@ async function workbench(afterMs?: number, { keptBuilds }: { keptBuilds?: true }
     agentMarketplaces({
       marketplaces,
       installer: await installer.service(),
-      installed: unmoved(installed),
+      installed: Effect.promise(installed),
     }),
     confirm,
   );

@@ -398,11 +398,6 @@
 .floating-window-control:is(:disabled, [aria-disabled="true"]) {
   cursor: default;
 }
-/* Beside a pane's tabs: the room of a control another of its windows holds
-   there, so the tabs stand where they are whichever is in front. */
-.floating-window-control--empty {
-  visibility: hidden;
-}
 
 .floating-window-body {
   flex: 1;

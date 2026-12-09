@@ -153,7 +153,7 @@ export type AgentReply =
  * engine, or held for the running turn's end, or replaced by a later pick
  * (`engineSelection`); or with why not. */
 const ANSWERED_REQUESTS = ["set-access", "greet", "discover-options", "choose"] as const;
-export type AnsweredRequest = (typeof ANSWERED_REQUESTS)[number];
+type AnsweredRequest = (typeof ANSWERED_REQUESTS)[number];
 export const isAnswered = (request: {
   type: string;
 }): request is Extract<AgentRequest, { type: AnsweredRequest }> =>
@@ -238,13 +238,12 @@ export type ToAgent =
    * `helper-token` `id` (`EndpointAccess.issueHelper`). */
   | { type: "helper-token"; id: string; token: string }
   /** What the person did to computer `computer` in Settings → Connections,
-   * for the helpers started there (`ElsewhereCalls.act`): answered under
-   * `id` with how many were open there. */
+   * for the helpers started there (`ElsewhereCalls.act`). */
   | {
       type: "computer-helpers";
       id: string;
       computer: string;
-      act: "count" | "stop" | "removed" | "off" | "on";
+      act: "stop" | "removed" | "off" | "on";
     }
   /** What another computer answered `computer-ask` `id`, or why it didn't:
    * the server's coded failure (`AgentAskFailure`, `src/server/computers.ts`). */
@@ -398,7 +397,7 @@ export type ConversationItem =
 
 /** What an MCP App's host asks of the app's server, through the engine of
  * the conversation its call is in: its document, or one of its tools. */
-export type AppRequest =
+type AppRequest =
   /** The app of the call `call` names, answered with its document and what
    * it is bound to (`AppDocument`). */
   | { op: "document"; call: string }

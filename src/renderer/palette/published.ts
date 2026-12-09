@@ -96,7 +96,7 @@ function targetOf(
 
 /** The computer a quark's published entries are of: its ID, and its name
  * while the palette holds several computers' (none with one). */
-export interface PublishedOn {
+interface PublishedOn {
   readonly computer: string;
   readonly name: string | undefined;
 }

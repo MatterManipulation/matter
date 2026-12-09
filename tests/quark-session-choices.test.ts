@@ -1,5 +1,3 @@
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { expect } from "vitest";
@@ -130,13 +128,9 @@ it.effect(
   "a new agent whose quark gives no choices starts on the person's last model for its engine; choices its quark gives stand",
   () =>
     Effect.gen(function* () {
-      const { home, sessions, descriptor } = yield* setup();
-      yield* Effect.promise(() =>
-        writeFile(
-          join(home, "agent-preferences.json"),
-          JSON.stringify({ agentChoices: [{ engine: "claude", choices: { model: "opus" } }] }),
-        ),
-      );
+      const { home, sessions, descriptor } = yield* setup({
+        preferences: { agentChoices: [{ engine: "claude", choices: { model: "opus" } }] },
+      });
       const bare = descriptor;
       const choicesOf = (key: string, engine: "claude" | "codex", installation: string) =>
         Effect.map(

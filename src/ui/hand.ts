@@ -29,7 +29,7 @@ export const byFinger = (event: { readonly nativeEvent: Event }): boolean =>
   (event.nativeEvent as Partial<PointerEvent>).pointerType === "touch";
 
 /** A hand that answers nothing and shares nothing: a computer's window's, or a test's. */
-export const NO_HAND: Hand = { touched: () => {}, sharing: { kind: "none" } };
+const NO_HAND: Hand = { touched: () => {}, sharing: { kind: "none" } };
 
 export const HandContext = createContext<Hand>(NO_HAND);
 

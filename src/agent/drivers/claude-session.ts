@@ -12,12 +12,16 @@ import type {
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { Done } from "effect/Cause";
-import * as Data from "effect/Data";
+import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FiberMap from "effect/FiberMap";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { matterFailure } from "../../sdk/coded-error.ts";
 import { failureAccount, problemOf } from "../../sdk/errors.ts";
@@ -26,8 +30,8 @@ import { MATTER_SERVER } from "../../sdk/matter-names.ts";
 import { TOOLS_FOLLOW_HEADER } from "../../sdk/tool-names.ts";
 import { ENGINES } from "../engines.ts";
 import type { UnderCall } from "../protocol.ts";
-import type { SdkCallbacks, SdkDependencies, SdkStart } from "./claude-adapter.ts";
 import { claudePending } from "./claude-pending.ts";
+import { type RunCallback, sdkProcess } from "./claude-process.ts";
 import {
   approvalOf,
   elicitationOf,
@@ -37,48 +41,6 @@ import {
   REFUSAL_DIALOG,
   refusalOf,
 } from "./claude-requests.ts";
-import { ClaudeStream, type Owner } from "./claude-stream.ts";
-import { claudeServerIdentity, claudeToolName, mcpToolOf } from "./claude-tools.ts";
-import { MATTER_TOOL_TIMEOUT_S } from "./codex-config.ts";
-import type {
-  ApprovalAnswer,
-  AppTool,
-  Catalogue,
-  EngineEvent,
-  InputPart,
-  MatterTools,
-  QuestionReply,
-  Speaker,
-} from "./engine.ts";
-import {
-  AppUnavailable,
-  CompactFailed,
-  EngineBusy,
-  EngineEnded,
-  EngineFailure,
-  EngineRefused,
-  EngineSessionGone,
-  EngineSignedOut,
-  EngineTooOld,
-  EngineUnreadable,
-  ModeRefused,
-  OptionRefused,
-  RequestFailed,
-  SubagentNotStoppable,
-} from "./engine.ts";
-
-class UnknownTool extends matterFailure<UnknownTool>()("UNKNOWN_TOOL", {
-  fields: { tool: Schema.String },
-  unsent: ["tool"],
-  message: "That tool isn't available.",
-  agentGuidance: ({ tool }) => `MCP error -32602: Tool ${tool} not found`,
-}) {}
-
-/** The SDK start's rejection, classified by the driver without losing its cause. */
-class SdkStartFailed extends Data.TaggedError("SdkStartFailed")<{ readonly cause: unknown }> {}
-
-type EngineProcess = ReturnType<SdkDependencies["spawn"]>;
-
 import {
   catalogueOf,
   DEFAULT,
@@ -91,10 +53,49 @@ import {
   modelOf,
   OFF,
   ON,
+  type Sdk,
   TOKEN_VARIABLE,
   userMessage,
   WITHDRAWN,
 } from "./claude-sdk.ts";
+import { ClaudeStream, type Owner } from "./claude-stream.ts";
+import { claudeServerIdentity, claudeToolName, mcpToolOf } from "./claude-tools.ts";
+import { MATTER_TOOL_TIMEOUT_S } from "./codex-config.ts";
+import type {
+  ApprovalAnswer,
+  AppTool,
+  Catalogue,
+  DriverHost,
+  DriverSession,
+  EngineEvent,
+  EngineLauncher,
+  ForkStart,
+  InputPart,
+  MatterTools,
+  OpenFailure,
+  QuestionReply,
+  QuestionRequest,
+  SessionStart,
+  Speaker,
+  StartFailure,
+} from "./engine.ts";
+import {
+  AppUnavailable,
+  CompactFailed,
+  EngineBusy,
+  EngineEnded,
+  type EngineFailure,
+  EngineRefused,
+  EngineSessionGone,
+  EngineSignedOut,
+  EngineStartFailed,
+  EngineTooOld,
+  EngineUnreadable,
+  ModeRefused,
+  OptionRefused,
+  RequestFailed,
+  SubagentNotStoppable,
+} from "./engine.ts";
 import {
   appCatalogue,
   appDocument,
@@ -104,9 +105,32 @@ import {
   untilStarted,
 } from "./mcp-apps.ts";
 
+class UnknownTool extends matterFailure<UnknownTool>()("UNKNOWN_TOOL", {
+  fields: { tool: Schema.String },
+  unsent: ["tool"],
+  message: "That tool isn't available.",
+  agentGuidance: ({ tool }) => `MCP error -32602: Tool ${tool} not found`,
+}) {}
+
+export interface ClaudeSessionDeps {
+  readonly executable: string;
+  readonly env: Readonly<Record<string, string>>;
+  readonly sdk: Sdk;
+  readonly launcher: EngineLauncher["Service"];
+  readonly identity: Effect.Effect<{ signedIn: boolean; label?: string }, StartFailure>;
+}
+
 const unreadable = (cause: unknown) =>
   new EngineUnreadable({ message: "Claude Code didn't answer this request", cause });
 const approvedFailure = Schema.Union([EngineEnded, EngineRefused, EngineUnreadable]);
+const openFailure = Schema.Union([
+  EngineSessionGone,
+  EngineSignedOut,
+  EngineTooOld,
+  ModeRefused,
+  EngineStartFailed,
+  approvedFailure,
+]);
 
 const ERROR_RESULT_PREFIX = /^Claude Code returned an error result:\s*/;
 const TRY_OR_SIGN_IN = "Try again, or sign in to Claude.";
@@ -172,6 +196,7 @@ const matterToolsOf = (servers: readonly { name: string; status: string }[]): Ma
   const status = servers.find((server) => server.name === MATTER_SERVER)?.status;
   return status === "connected" ? "connected" : status === "pending" ? "connecting" : "lost";
 };
+
 /** One of Claude Code's requests, `request` its name for the log. */
 const operation = <A, E extends EngineFailure>(
   request: string,
@@ -200,15 +225,129 @@ const native = <A>(request: string, body: () => Promise<A>) =>
  * prompt.
  */
 export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
-  deps: SdkDependencies,
-  start: SdkStart,
-  host: SdkCallbacks,
-) {
+  deps: ClaudeSessionDeps,
+  start: SessionStart | ForkStart,
+  host: DriverHost,
+  catalogueMode?: { readonly managed: boolean },
+): Effect.fn.Return<DriverSession, OpenFailure, Scope.Scope> {
+  if ("from" in start && start.from.folder !== start.folder)
+    return yield* new EngineRefused({
+      message: "Claude can fork a conversation only in its original folder",
+    });
   const scope = yield* Effect.scope;
+  const events = yield* Effect.acquireRelease(
+    Queue.bounded<EngineEvent, EngineEnded>(64),
+    Queue.shutdown,
+  );
   // The parser is synchronous: callbacks start at once in the session's task
   // map, which outlives the event queue's shutdown, so a blocked flush can end.
-  const startCallback = deps.startCallback;
+  const tasks = yield* FiberMap.make<string>();
+  const requests = yield* FiberMap.make<string>();
+  const runTask = yield* FiberMap.runtimePromise(tasks)();
+  const forkTask = yield* FiberMap.runtime(tasks)();
+  let next = 0;
+  const run: RunCallback = (effect, signal) => {
+    const promise = runTask(`sdk-${++next}`, effect, { signal });
+    promise.catch(() => {});
+    return promise;
+  };
+  const startCallback = (effect: Effect.Effect<unknown, EngineEnded>) => {
+    forkTask(`callback-${++next}`, Effect.ignoreCause(effect));
+  };
   const log = (text: string) => startCallback(Effect.logWarning(text));
+  const processScope = yield* Scope.fork(scope);
+  const processReady = yield* Deferred.make<void>();
+  const processFailed = yield* Deferred.make<never, EngineStartFailed | EngineEnded>();
+  let ended = false;
+  let closing = false;
+  let runningTurn: string | null = null;
+  let pendingEvents: EngineEvent[] = [];
+  const offering = yield* Semaphore.make(1);
+  type Helper = { running: boolean };
+  type CallOwner = { turn: string | null; parent?: string; helper?: Helper };
+  const owners = new Map<string, CallOwner>();
+  // A request and an in-flight Stop keep the exact structured run they saw.
+  const helpers = new Map<string, Helper>();
+  const waiting = new Map<string, CallOwner>();
+  const alive = (owner: CallOwner) =>
+    owner.helper !== undefined
+      ? owner.helper.running
+      : owner.turn === null || owner.turn === runningTurn;
+  // A parser step is synchronous. Its finite batch is offered in order before
+  // reading another SDK frame, so a slow event consumer backpressures the SDK.
+  // Once taken, the batch must finish even if the SDK withdraws its callback.
+  const flush = offering.withPermit(
+    Effect.gen(function* () {
+      const batch = pendingEvents;
+      pendingEvents = [];
+      for (const event of batch) {
+        if (event.kind === "turn-ended") {
+          for (const [id, owner] of waiting)
+            if (owner.turn === event.turn && !alive(owner)) yield* FiberMap.remove(requests, id);
+        }
+        if (event.kind === "subagent" && event.state !== "running") {
+          for (const [id, owner] of waiting)
+            if (owner.parent === event.call) yield* FiberMap.remove(requests, id);
+        }
+        yield* Queue.offer(events, event);
+      }
+    }).pipe(Effect.uninterruptible),
+  );
+  const request = <A>(id: string, call: string | undefined, effect: Effect.Effect<A>) =>
+    Effect.gen(function* () {
+      const owner = (call === undefined ? undefined : owners.get(call)) ?? { turn: runningTurn };
+      waiting.set(id, owner);
+      yield* flush;
+      if (!alive(owner)) return yield* Effect.interrupt;
+      const fiber = yield* FiberMap.run(
+        requests,
+        id,
+        effect.pipe(
+          Effect.onError((cause) =>
+            Cause.hasInterruptsOnly(cause) ? Effect.void : Queue.failCause(events, cause),
+          ),
+        ),
+      );
+      return yield* Fiber.join(fiber).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber)));
+    }).pipe(Effect.ensuring(Effect.sync(() => waiting.delete(id))));
+  const pushEvent = (event: EngineEvent) => {
+    if (event.kind === "turn-started") runningTurn = event.turn;
+    if (event.kind === "tool")
+      owners.set(event.call, {
+        turn: event.turn,
+        parent: event.parent,
+        helper: event.parent === undefined ? undefined : helpers.get(event.parent),
+      });
+    if (event.kind === "subagent") {
+      if (event.state === "running") {
+        if (event.started || !helpers.has(event.call)) {
+          const helper = { running: true };
+          helpers.set(event.call, helper);
+          // A child can report its call before the helper reports its
+          // start. Bind both the call and any already waiting request.
+          for (const owner of [...owners.values(), ...waiting.values()])
+            if (owner.parent === event.call && owner.helper === undefined) owner.helper = helper;
+        }
+      } else {
+        const helper = helpers.get(event.call);
+        if (helper) helper.running = false;
+        for (const [call, owner] of owners) if (owner.parent === event.call) owners.delete(call);
+      }
+    }
+    if (event.kind === "turn-ended") {
+      if (runningTurn === event.turn) runningTurn = null;
+      for (const [call, owner] of owners)
+        if (owner.turn === event.turn && !alive(owner)) owners.delete(call);
+    }
+    pendingEvents.push(event);
+  };
+  yield* Effect.addFinalizer(() =>
+    Effect.gen(function* () {
+      closing = true;
+      yield* FiberMap.clear(requests);
+      yield* Queue.shutdown(events);
+    }),
+  );
   const pending = yield* claudePending();
   const input = yield* Effect.acquireRelease(
     Queue.bounded<SDKUserMessage, Done>(64),
@@ -216,7 +355,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
   );
   const sdkInput = yield* Stream.toAsyncIterableEffect(Stream.fromQueue(input));
   let engine: Engine;
-  let process: EngineProcess | undefined;
+  let childProcess: ReturnType<typeof sdkProcess> | undefined;
   let models: ModelInfo[] = [];
   let model = start.choices[MODEL] ?? DEFAULT;
   let effort = start.choices[EFFORT] ?? DEFAULT;
@@ -226,7 +365,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       : (models.find((entry) => entry.value === value)?.resolvedModel ?? value);
   let usageAsked = 0;
   let usageShown = 0;
-  const id = start.from?.kind === "resume" ? start.from.session : randomUUID();
+  const id = "from" in start ? randomUUID() : (start.resume ?? randomUUID());
   const apps = appCatalogue(
     () =>
       Effect.tryPromise({
@@ -260,7 +399,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       event: (event) => {
         emit(event);
         if (event.kind !== "turn-started") return;
-        startCallback(host.flush.pipe(Effect.andThen(pending.started(event.turn))));
+        startCallback(flush.pipe(Effect.andThen(pending.started(event.turn))));
       },
       promptDropped: (turn, code, reason) => {
         startCallback(
@@ -274,7 +413,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       },
       modelOf: (id) => modelOf(models, id),
       steerSettled: (message, kind) => {
-        startCallback(host.flush.pipe(Effect.andThen(pending.steered(message, { kind }))));
+        startCallback(flush.pipe(Effect.andThen(pending.steered(message, { kind }))));
       },
       commandEnded: (uuid, end) => {
         startCallback(pending.commanded(uuid, end));
@@ -289,7 +428,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
   stream.session = id;
 
   function options(mode: Mode): Options {
-    const { folder, endpoint, from, choices, skills = [] } = start;
+    const { folder, endpoint, choices, skills = [] } = start;
     const model = choices[MODEL];
     const effort = choices[EFFORT];
     return {
@@ -307,8 +446,8 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       // skills, commands, agents and CLAUDE.md come from (the SDK's
       // `settingSources`, 0.3.319), so none of them loads.
       settingSources: start.untrustedFolder ? ["user"] : ["user", "project", "local"],
-      ...(start.catalogue
-        ? { persistSession: false, ...(start.catalogue.managed ? {} : { strictMcpConfig: true }) }
+      ...(catalogueMode
+        ? { persistSession: false, ...(catalogueMode.managed ? {} : { strictMcpConfig: true }) }
         : {}),
       ...(skills.length
         ? { plugins: skills.map((folder) => ({ type: "local" as const, path: dirname(folder) })) }
@@ -340,22 +479,22 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       ...(endpoint ? {} : { disallowedTools: [`mcp__${MATTER_SERVER}`] }),
       // A fork is a new session that starts from the other's, up to its
       // checkpoint; an ephemeral one writes nothing of itself to disk.
-      ...(from?.kind === "fork"
+      ...("from" in start
         ? {
-            resume: from.session,
+            resume: start.from.session,
             forkSession: true,
-            resumeSessionAt: from.at,
+            resumeSessionAt: start.from.at,
             sessionId: id,
-            ...(from.ephemeral ? { persistSession: false } : {}),
+            ...(start.ephemeral ? { persistSession: false } : {}),
           }
-        : from?.kind === "resume"
-          ? { resume: from.session }
+        : start.resume
+          ? { resume: start.resume }
           : { sessionId: id }),
       permissionMode: mode,
       allowDangerouslySkipPermissions: true,
       ...(model && model !== DEFAULT ? { model } : {}),
       ...(effort && effort !== DEFAULT ? { effort: effort as EffortLevel } : {}),
-      ...(!start.catalogue && start.autoCompactTarget !== undefined
+      ...(!catalogueMode && start.autoCompactTarget !== undefined
         ? { settings: { autoCompactWindow: start.autoCompactTarget } }
         : {}),
       // Without it, recent models stream thinking blocks with no text.
@@ -363,14 +502,36 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       includePartialMessages: true,
       forwardSubagentText: true,
       agentProgressSummaries: true,
-      canUseTool: canUseTool,
-      onElicitation: onElicitation,
-      onUserDialog: onUserDialog,
+      canUseTool,
+      onElicitation,
+      onUserDialog,
       supportedDialogKinds: [REFUSAL_DIALOG],
       pathToClaudeCodeExecutable: deps.executable,
-      spawnClaudeCodeProcess: (options) => {
-        process = deps.spawn(options);
-        return process;
+      spawnClaudeCodeProcess: (spawnOptions) => {
+        childProcess = sdkProcess(
+          deps.launcher,
+          processScope,
+          run,
+          {
+            ...spawnOptions,
+            cwd: spawnOptions.cwd ?? start.folder,
+            env: { ...deps.env, ...spawnOptions.env },
+          },
+          (cause) =>
+            Effect.suspend(() => {
+              if (closing) return Effect.void;
+              const failure =
+                cause instanceof EngineStartFailed
+                  ? cause
+                  : new EngineEnded({
+                      message: "Claude Code stopped",
+                      detail: { report: String(cause) },
+                    });
+              return Deferred.fail(processFailed, failure).pipe(Effect.asVoid);
+            }),
+          Deferred.succeed(processReady, undefined).pipe(Effect.asVoid),
+        );
+        return childProcess;
       },
       // The echo of each message Matter writes is how the stream knows the
       // engine took it in; `session_state_changed` says when nothing runs.
@@ -389,9 +550,9 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     if (!Ref.getUnsafe(pending.closed)) {
       if (event.kind === "turn-ended" && Ref.getUnsafe(pending.proposal)?.turn === event.turn)
         startCallback(pending.answerPlan(WITHDRAWN));
-      host.emit(event);
-      startCallback(host.flush);
-      if (event.kind === "tool" || event.kind === "turn-ended") void process?.look();
+      pushEvent(event);
+      startCallback(flush);
+      if (event.kind === "tool" || event.kind === "turn-ended") void childProcess?.look();
     }
   }
 
@@ -403,7 +564,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       yield* pending.answerPlan({ behavior: "deny", message: reason });
       yield* Queue.end(input);
       engine?.close();
-      const running = process;
+      const running = childProcess;
       if (running) yield* Effect.promise(() => running.end());
     }).pipe(Effect.ensuring(Deferred.succeed(pending.ended, undefined)));
   });
@@ -411,7 +572,18 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     if (yield* Ref.get(pending.closed)) return;
     stream.gone(reason);
     yield* close(reason);
-    yield* host.streamEnded(reason);
+    ended = true;
+    yield* flush.pipe(
+      Effect.andThen(FiberMap.clear(requests)),
+      Effect.andThen(
+        Queue.fail(
+          events,
+          new EngineEnded({ message: "Claude Code stopped", detail: { report: reason } }),
+        ),
+      ),
+      Effect.ignoreCause,
+      Effect.forkIn(scope, { startImmediately: true }),
+    );
   });
   const read = Effect.suspend(() => {
     let compacted = false;
@@ -428,7 +600,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
             (start.endpoint && message.type === "system" && message.subtype === "init")
           )
             emit({ kind: "matter-tools" });
-          yield* host.flush;
+          yield* flush;
           if (message.type === "system" && message.subtype === "compact_boundary") {
             compacted = true;
             yield* usage("full", (used) => stream.compactedTo(used));
@@ -697,29 +869,18 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     if (status.status === "connected") return "started";
     return status.status === "pending" ? "starting" : { stopped: status.error ?? status.status };
   });
-  function serverIdentity(server: string) {
-    return apps.identity(server);
-  }
-  function authorize<E, R>(
-    server: string,
-    digest: string,
-    name: string,
-    allow: (tool: AppTool) => Effect.Effect<void, E, R>,
-  ) {
-    return apps.authorize(server, digest, name, allow);
-  }
   const callTool = Effect.fn("ClaudeSession.callTool")(function* (
     tool: string,
     args: Record<string, unknown>,
   ) {
-    const request = engine.request;
-    if (!request)
+    const req = engine.request;
+    if (!req)
       return yield* new AppUnavailable({
         message: "This Claude Code can't call a tool for an app.",
       });
     const { response } = yield* Effect.tryPromise({
       try: () =>
-        request.call(engine, {
+        req.call(engine, {
           subtype: "mcp_call",
           tool,
           arguments: args,
@@ -750,34 +911,34 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
    * withdrawn before it shows is refused unseen, and one withdrawn while it
    * waits gets no answer but a denial. */
   const canUseTool: CanUseTool = (name, input, options) =>
-    deps
-      .run(
-        Effect.gen(function* (): Effect.fn.Return<PermissionResult, EngineEnded> {
-          const { signal } = options;
-          if (withdrawn(signal)) return WITHDRAWN;
-          const owner = stream.asks(options.toolUseID, name, input, options.agentID);
-          if (!owner) return { behavior: "deny", message: "No running subagent asked for " };
-          if (name === "ExitPlanMode") return yield* plan(options.toolUseID, owner, input);
-          if (name === "AskUserQuestion") {
-            const questions = questionsOf(options.requestId, options.toolUseID, input);
-            if (!questions) return { behavior: "deny", message: "These questions can't be shown." };
-            const reply = yield* ask(questions.request);
-            return withdrawn(signal) ? WITHDRAWN : questions.answer(reply);
-          }
-          const request = approvalOf(options, name, input, start.folder);
-          const answer: ApprovalAnswer = yield* host
-            .approve(request)
-            .pipe(Effect.catchCause(() => Effect.succeed({ cancelled: true } as const)));
-          if (withdrawn(signal)) return WITHDRAWN;
-          const result = permissionOf(answer, name, input, options);
-          // Declined is the person's no; Matter's, from the mode, isn't theirs.
-          if (result.behavior === "deny" && !("cancelled" in answer) && !answer.unasked)
-            stream.declined(options.toolUseID);
-          return result;
-        }),
-        options.signal,
-      )
-      .catch(() => WITHDRAWN);
+    run(
+      Effect.gen(function* (): Effect.fn.Return<PermissionResult, EngineEnded> {
+        const { signal } = options;
+        if (withdrawn(signal)) return WITHDRAWN;
+        const owner = stream.asks(options.toolUseID, name, input, options.agentID);
+        if (!owner) return { behavior: "deny", message: "No running subagent asked for " };
+        if (name === "ExitPlanMode") return yield* plan(options.toolUseID, owner, input);
+        if (name === "AskUserQuestion") {
+          const questions = questionsOf(options.requestId, options.toolUseID, input);
+          if (!questions) return { behavior: "deny", message: "These questions can't be shown." };
+          const reply = yield* ask(questions.request);
+          return withdrawn(signal) ? WITHDRAWN : questions.answer(reply);
+        }
+        const approval = approvalOf(options, name, input, start.folder);
+        const answer: ApprovalAnswer = yield* request(
+          approval.id,
+          approval.call,
+          host.approve(approval),
+        ).pipe(Effect.catchCause(() => Effect.succeed({ cancelled: true } as const)));
+        if (withdrawn(signal)) return WITHDRAWN;
+        const result = permissionOf(answer, name, input, options);
+        // Declined is the person's no; Matter's, from the mode, isn't theirs.
+        if (result.behavior === "deny" && !("cancelled" in answer) && !answer.unasked)
+          stream.declined(options.toolUseID);
+        return result;
+      }),
+      options.signal,
+    ).catch(() => WITHDRAWN);
   /** The plan, waiting for the person until `implement` or `steer` answers
    * it, the engine withdraws it, or a newer plan replaces it. */
   const plan = Effect.fn("ClaudeSession.plan")(function* (
@@ -802,80 +963,69 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       yield* pending.answerPlan({ behavior: "deny", message: start.declinePlans }, call);
     return yield* Deferred.await(answer).pipe(Effect.ensuring(pending.answerPlan(WITHDRAWN, call)));
   });
-  const ask = (request: Parameters<SdkCallbacks["ask"]>[0]) =>
-    host
-      .ask(request)
-      .pipe(Effect.catchCause(() => Effect.succeed({ action: "cancel" } as QuestionReply)));
-  const onElicitation: OnElicitation = (request, { signal, requestId }) =>
-    deps
-      .run(
-        Effect.gen(function* () {
-          if (withdrawn(signal)) return { action: "cancel" as const };
-          const question = elicitationOf(requestId, request);
-          if (!question) return { action: "decline" as const };
-          const reply = yield* ask(question);
-          return withdrawn(signal) ? { action: "cancel" as const } : elicitationResult(reply);
-        }),
-        signal,
-      )
-      .catch(() => ({ action: "cancel" as const }));
+  const ask = (question: QuestionRequest) =>
+    request(question.id, question.call, host.ask(question)).pipe(
+      Effect.catchCause(() => Effect.succeed({ action: "cancel" } as QuestionReply)),
+    );
+  const onElicitation: OnElicitation = (elicitation, { signal, requestId }) =>
+    run(
+      Effect.gen(function* () {
+        if (withdrawn(signal)) return { action: "cancel" as const };
+        const question = elicitationOf(requestId, elicitation);
+        if (!question) return { action: "decline" as const };
+        const reply = yield* ask(question);
+        return withdrawn(signal) ? { action: "cancel" as const } : elicitationResult(reply);
+      }),
+      signal,
+    ).catch(() => ({ action: "cancel" as const }));
   /** Only the kind Matter declared reaches here; any other is cancelled, as
    * the protocol asks, which applies the dialog's default. */
-  const onUserDialog: OnUserDialog = (request, { signal, requestId }) =>
-    deps
-      .run(
-        Effect.gen(function* () {
-          const refusal =
-            request.dialogKind === REFUSAL_DIALOG && !withdrawn(signal)
-              ? refusalOf(requestId, request.payload)
-              : undefined;
-          if (!refusal) return { behavior: "cancelled" as const };
-          const reply = yield* ask(refusal.request);
-          if (reply.action === "cancel" || withdrawn(signal))
-            return { behavior: "cancelled" as const };
-          return { behavior: "completed" as const, result: refusal.answer(reply) };
-        }),
-        signal,
-      )
-      .catch(() => ({ behavior: "cancelled" as const }));
+  const onUserDialog: OnUserDialog = (dialog, { signal, requestId }) =>
+    run(
+      Effect.gen(function* () {
+        const refusal =
+          dialog.dialogKind === REFUSAL_DIALOG && !withdrawn(signal)
+            ? refusalOf(requestId, dialog.payload)
+            : undefined;
+        if (!refusal) return { behavior: "cancelled" as const };
+        const reply = yield* ask(refusal.request);
+        if (reply.action === "cancel" || withdrawn(signal))
+          return { behavior: "cancelled" as const };
+        return { behavior: "completed" as const, result: refusal.answer(reply) };
+      }),
+      signal,
+    ).catch(() => ({ behavior: "cancelled" as const }));
   yield* Effect.addFinalizer(() => close("The session ended"));
   /** As `operation`, for the session's start: what an engine failure is stays
    * it, and a refused sign-in becomes `EngineSignedOut` so the person sees the
    * sign-in step before sending a turn. */
-  const startNative = <A>(request: string, step: () => Promise<A>) =>
+  const startNative = <A>(name: string, step: () => Promise<A>): Effect.Effect<A, OpenFailure> =>
     Effect.tryPromise({
       try: step,
-      catch: (cause) => {
-        if (Schema.is(EngineFailure)(cause)) return new SdkStartFailed({ cause });
+      catch: (cause): OpenFailure => {
+        if (Schema.is(openFailure)(cause)) return cause;
         const classified = classifyStartupFailure(cause);
         if (classified?.kind === "signedOut")
-          return new SdkStartFailed({
-            cause: new EngineSignedOut({ message: "Nobody is signed in to Claude", cause }),
-          });
+          return new EngineSignedOut({ message: "Nobody is signed in to Claude", cause });
         if (classified?.kind === "tooOld")
-          return new SdkStartFailed({
-            cause: new EngineTooOld({
-              message: classified.message,
-              guidance: classified.guidance,
-              cause,
-            }),
+          return new EngineTooOld({
+            message: classified.message,
+            guidance: classified.guidance,
+            cause,
           });
         if (classified?.kind === "refused")
-          return new SdkStartFailed({
-            cause: new EngineRefused({
-              message: classified.message,
-              guidance: classified.guidance,
-              ...(classified.report ? { detail: { report: classified.report } } : {}),
-              cause,
-            }),
+          return new EngineRefused({
+            message: classified.message,
+            guidance: classified.guidance,
+            ...(classified.report ? { detail: { report: classified.report } } : {}),
+            cause,
           });
-        return new SdkStartFailed({ cause: new RequestFailed({ request, cause }) });
+        return unreadable(new RequestFailed({ request: name, cause }));
       },
     });
-  yield* Effect.gen(function* () {
+  const opening = Effect.gen(function* () {
     if (!isMode(start.mode))
       return yield* new ModeRefused({ message: `Claude has no permission mode ${start.mode}` });
-    const { from } = start;
     const { sdk } = deps;
     const who = yield* deps.identity.pipe(
       // Not knowing who runs isn't a reason not to start.
@@ -883,22 +1033,21 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
         Effect.logWarning(`sign-in status: ${failureAccount(error)}`).pipe(Effect.as(undefined)),
       ),
     );
-    if (who) host.emit({ kind: "identity", ...who });
+    if (who) pushEvent({ kind: "identity", ...who });
     if (who?.signedIn === false)
       return yield* new EngineSignedOut({ message: "Nobody is signed in to Claude" });
     // Claude Code keeps its sessions by folder: one it doesn't have is gone.
     // A resume that fails for any other reason is a failure, and the saved
     // session stays for the next start.
+    const prior = "from" in start ? start.from.session : start.resume;
     if (
-      from &&
-      !(yield* startNative("session_info", () =>
-        sdk.getSessionInfo(from.session, { dir: start.folder }),
-      ))
+      prior &&
+      !(yield* startNative("session_info", () => sdk.getSessionInfo(prior, { dir: start.folder })))
     )
       return yield* new EngineSessionGone({ message: "Claude no longer has this conversation" });
     engine = yield* Effect.try({
       try: () => sdk.query({ prompt: sdkInput, options: options(start.mode as Mode) }),
-      catch: (cause) => new SdkStartFailed({ cause }),
+      catch: (cause): OpenFailure => (Schema.is(openFailure)(cause) ? cause : unreadable(cause)),
     });
     const init = yield* startNative("initialize", () => engine.initializationResult());
     models = init.models;
@@ -909,47 +1058,87 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     yield* usage("summary");
     yield* apps.read().pipe(Effect.forkIn(scope, { startImmediately: true }));
     if (start.endpoint) emit({ kind: "matter-tools" });
-  }).pipe(
-    Effect.mapError((cause) =>
-      cause instanceof SdkStartFailed ? cause : new SdkStartFailed({ cause }),
-    ),
+  });
+  yield* opening.pipe(Effect.raceFirst(Deferred.await(processFailed)));
+  yield* Deferred.await(processReady).pipe(Effect.raceFirst(Deferred.await(processFailed)));
+  yield* Deferred.await(processFailed).pipe(
+    Effect.catchTag("ENGINE_ENDED", (error) => unexpected(String(error.detail?.report))),
+    Effect.catchTag("ENGINE_START_FAILED", (error) => unexpected(error.message)),
+    Effect.forkScoped,
   );
+  yield* flush;
   yield* read.pipe(Effect.forkScoped);
+  const check = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.suspend<A, E | EngineEnded, R>(() =>
+      ended || closing ? Effect.fail(new EngineEnded({ message: "Claude Code stopped" })) : effect,
+    );
+  const setAutoCompactTarget = Effect.fn("ClaudeSession.setAutoCompactTarget")(function* (
+    tokens: number | undefined,
+  ) {
+    if (ended || closing || (yield* Ref.get(pending.closed))) return;
+    yield* Effect.tryPromise(() =>
+      engine.applyFlagSettings({ autoCompactWindow: tokens ?? null }),
+    ).pipe(
+      Effect.andThen(() => usage("summary")),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (!Ref.getUnsafe(pending.closed)) log(`auto-compact target: ${failureAccount(error)}`);
+        }),
+      ),
+    );
+  });
   return {
     id,
-    fresh: start.from === undefined,
-    catalogue,
-    prompt,
-    underCall,
-    steer,
-    interrupt,
-    stopSubagent,
-    stopCommand,
-    setMode,
-    implement,
-    setOption,
-    compact,
-    setAutoCompactTarget: Effect.fn("ClaudeSession.setAutoCompactTarget")(function* (
-      tokens: number | undefined,
-    ) {
-      if (yield* Ref.get(pending.closed)) return;
-      yield* Effect.tryPromise(() =>
-        engine.applyFlagSettings({ autoCompactWindow: tokens ?? null }),
-      ).pipe(
-        Effect.andThen(() => usage("summary")),
-        Effect.catch((error) =>
-          Effect.sync(() => {
-            if (!Ref.getUnsafe(pending.closed))
-              log(`auto-compact target: ${failureAccount(error)}`);
+    fresh: !("from" in start) && !start.resume,
+    events: Stream.fromQueue(events),
+    catalogue: Effect.sync(catalogue),
+    prompt: ({ input: parts, turn, speaker }) => check(prompt([...parts], turn, speaker)),
+    interrupt: check(interrupt()),
+    setMode: (mode) => check(setMode(mode)),
+    setOption: ({ id: optionId, value }) => check(setOption(optionId, value)),
+    underCall: (shown) => underCall(shown).pipe(Effect.andThen(flush)),
+    steer: ({ input: parts, message, speaker, held }) => steer([...parts], message, speaker, held),
+    compact: check(compact()),
+    setAutoCompactTarget,
+    implement: (proposal, mode) => check(implement(proposal, mode)),
+    stopSubagent: (call) =>
+      check(
+        Effect.gen(function* () {
+          const helper = helpers.get(call);
+          const stopped = yield* stopSubagent(call);
+          if (helper && helpers.get(call) === helper) {
+            helper.running = false;
+            for (const [id, owner] of waiting)
+              if (owner.helper === helper) yield* FiberMap.remove(requests, id);
+          }
+          return stopped;
+        }),
+      ),
+    stopCommand: (call) => check(stopCommand(call)),
+    mcpApps: {
+      readResource: (server, uri) => check(readResource(server, uri)),
+      serverIdentity: (server) => check(apps.identity(server)),
+      callTool: <E, R>(
+        server: string,
+        digest: string,
+        name: string,
+        args: Record<string, unknown>,
+        allow: (tool: AppTool) => Effect.Effect<void, E, R>,
+      ) =>
+        check(
+          Effect.gen(function* () {
+            const tool = yield* apps.authorize(server, digest, name, allow);
+            return yield* check(callTool(tool, args));
           }),
         ),
-      );
-    }),
-    readResource,
-    serverIdentity,
-    authorize,
-    callTool,
-    ...(start.endpoint ? { matterTools: { read: matterTools, reconnect: reconnectMatter } } : {}),
-    unexpected,
+    },
+    ...(start.endpoint
+      ? {
+          matterTools: {
+            read: check(matterTools),
+            reconnect: check(reconnectMatter),
+          },
+        }
+      : {}),
   };
 });

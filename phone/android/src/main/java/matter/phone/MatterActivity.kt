@@ -5,7 +5,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.app.KeyguardManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -48,10 +47,8 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
-import java.net.URI
 import java.security.SecureRandom
 import java.util.Locale
 import java.util.concurrent.Callable
@@ -71,18 +68,6 @@ private const val WELCOME_URL_PATH = "${PHONE_PATH}index.html"
 private data class PairWait(val cancellation: RequestCancellation, val raw: String)
 
 private data class DocumentConnection(val document: Int, val protocol: ComputerProtocol)
-
-private data class PreviewState(val mode: String, val state: String) {
-    companion object {
-        fun from(intent: Intent): PreviewState? {
-            if (!BuildConfig.DEBUG) return null
-            val parts = intent.getStringExtra("pairing-preview")?.split(':', limit = 2) ?: return null
-            val mode = parts[0].takeIf { it == "light" || it == "dark" } ?: return null
-            val state = parts.getOrNull(1) ?: "pair"
-            return PreviewState(mode, state)
-        }
-    }
-}
 
 internal class MatterActivity : Activity() {
     private companion object {
@@ -143,7 +128,6 @@ internal class MatterActivity : Activity() {
     private var scanner: ScanCamera? = null
     private var cameraPermissionPending = false
     private var started = false
-    private var startFailure: PhoneFailure? = null
     private var pageChrome: Pair<Int, Boolean>? = null
     private var refreshing = false
     private val refreshReplies = mutableListOf<() -> Unit>()
@@ -154,7 +138,6 @@ internal class MatterActivity : Activity() {
     private var screen = JSONObject().put("state", "pair")
     private var ready = false
     private var destroyed = false
-    private var preview: PreviewState? = null
     @Volatile private var pairingView: WebView? = null
     private val pairingReplies = mutableListOf<() -> Unit>()
 
@@ -163,16 +146,7 @@ internal class MatterActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        if (BuildConfig.DEBUG && getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-            Log.i(TAG, "LOCK_SCREEN: The development phone is on its lock screen.")
-        }
-        val reach: (Origin) -> URI = try {
-            deviceReach(filesDir)
-        } catch (failure: PhoneFailure) {
-            startFailure = failure
-            val unavailable: (Origin) -> URI = { throw failure }
-            unavailable
-        }
+        val reach = deviceReach(filesDir)
         answers = processAnswers ?: KeptResponses(cacheDir, logFailure = {
             Log.w(TAG, "Kept resources: ${it.name} failed")
         }).also { processAnswers = it }
@@ -212,8 +186,7 @@ internal class MatterActivity : Activity() {
         })
         setContentView(frame)
         bars()
-        preview = PreviewState.from(intent)
-        paint(preview?.mode)
+        paint()
         if (!ready) showWelcome(failure = PhoneFailure(FailureCode.PHONE_WEBVIEW_UNSUPPORTED))
         connectivity.registerDefaultNetworkCallback(networkCallback)
         connectivity.registerNetworkCallback(
@@ -242,7 +215,7 @@ internal class MatterActivity : Activity() {
             override fun onShowFileChooser(
                 view: WebView, reply: ValueCallback<Array<Uri>>, params: FileChooserParams,
             ): Boolean {
-                if (view === browser && pairingView == null && preview == null && isPageRoot(view.url)) {
+                if (view === browser && pairingView == null && isPageRoot(view.url)) {
                     filePicker.choose(reply, params)
                 } else reply.onReceiveValue(null)
                 return true
@@ -293,25 +266,9 @@ internal class MatterActivity : Activity() {
         } else if (online) {
             post(networkObserver, JSONObject().put("online", true).put("moved", true))
         }
-        if (online && page != null && preview == null && startFailure == null) {
+        if (online && page != null) {
             refreshNeeded = true
             refresh()
-        }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        if (!ready) return
-        val next = PreviewState.from(intent)
-        if (next == null && preview == null) return
-        cancelPair()
-        closeScanner()
-        preview = next
-        paint(next?.mode)
-        if (next != null) showPreview(next)
-        else {
-            started = true
-            startFailure?.let { showWelcome(failure = it) } ?: refresh(cold = true)
         }
     }
 
@@ -332,31 +289,27 @@ internal class MatterActivity : Activity() {
         if (!ready) return
         if (!started) {
             started = true
-            val fixture = preview
-            val failure = startFailure
-            if (fixture != null) showPreview(fixture)
-            else if (failure != null) showWelcome(failure = failure)
-            else refresh(cold = true)
-        } else if (page != null && preview == null && startFailure == null) refresh()
+            refresh(cold = true)
+        } else if (page != null) refresh()
     }
 
     override fun onConfigurationChanged(configuration: Configuration) {
         super.onConfigurationChanged(configuration)
         frame.requestApplyInsets()
-        paint(preview?.mode)
+        paint()
         if (pairingView != null) {
             screen.put("mode", displayMode())
             post(welcome, JSONObject().put("welcome", screen))
         }
     }
 
-    private fun displayMode(): String = preview?.mode ?: if (
+    private fun displayMode(): String = if (
         resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     ) "dark" else "light"
 
     private fun refresh(cold: Boolean = false, retryingStartup: Boolean = false) {
         if (retryingStartup) retryRequested = true
-        if (refreshing || pairingReplies.isNotEmpty() || preview != null || startFailure != null) return
+        if (refreshing || pairingReplies.isNotEmpty()) return
         val retry = pageDocument.retryPage.takeIf { retryRequested }
         retryRequested = false
         refreshNeeded = false
@@ -364,7 +317,7 @@ internal class MatterActivity : Activity() {
         val attempt = protocol.connectionAttempt()
         val checking = AtomicBoolean(cold)
         if (cold) frame.postDelayed({
-            if (checking.get() && startupMark.showing && preview == null && !destroyed) showWelcome(state = "checking")
+            if (checking.get() && startupMark.showing && !destroyed) showWelcome(state = "checking")
         }, 400)
         pages.execute {
             try {
@@ -373,11 +326,11 @@ internal class MatterActivity : Activity() {
                 if (cold) {
                     cache.prune(paired.mapNotNull { it.page }, shown?.page)
                     checking.set(false)
-                    if (shown != null) onScreen { if (preview == null) showPage(shown) }
+                    if (shown != null) onScreen { showPage(shown) }
                 }
                 if (paired.isEmpty()) {
                     onScreen {
-                        if (preview == null && shown == null) {
+                        if (shown == null) {
                             if (retry == null) showWelcome() else showPage(retry)
                         }
                     }
@@ -404,7 +357,7 @@ internal class MatterActivity : Activity() {
     }
 
     private fun refreshFailed(failure: PhoneFailure) = onScreen {
-        if (preview != null || pairingReplies.isNotEmpty()) return@onScreen
+        if (pairingReplies.isNotEmpty()) return@onScreen
         when (refreshFailureView(page != null, failure.code)) {
             RefreshFailureView.KEEP_PAGE -> Unit
             RefreshFailureView.WELCOME -> showWelcome(failure = failure)
@@ -419,7 +372,7 @@ internal class MatterActivity : Activity() {
             probes.submit(Callable { attempt.availablePage(record, cancellation) }) to (index to cancellation)
         }.toMutableMap()
         if (shown == null) onScreen {
-            if (preview == null) showWelcome(state = "probing")
+            showWelcome(state = "probing")
         }
         val reachable = mutableMapOf<Int, AvailablePage>()
         var problem: Pair<Paired, PhoneFailure>? = null
@@ -459,7 +412,7 @@ internal class MatterActivity : Activity() {
         }
         if (chosen == null && shown == null) {
             if (retry != null) onScreen {
-                if (preview == null && page == null) showPage(retry)
+                if (page == null) showPage(retry)
             } else problem?.let { (record, failure) -> showComputerFailure(record, failure) }
         } else if (chosen != null && chosen.list.page != shown?.page) {
             try {
@@ -473,7 +426,7 @@ internal class MatterActivity : Activity() {
     }
 
     private fun showComputerFailure(record: Paired, failure: PhoneFailure) = onScreen {
-        if (preview == null && page == null && computers.isCurrent(record)) {
+        if (page == null && computers.isCurrent(record)) {
             val forget = record.computer.id.takeIf { failure.code.sessionRefused }
             showWelcome(failure = failure, retry = forget == null, forget = forget)
         }
@@ -489,7 +442,7 @@ internal class MatterActivity : Activity() {
         computers.requireCurrent(available.record)
         val shown = FutureTask {
             when {
-                destroyed || preview != null || !computers.isCurrent(available.record) -> false
+                destroyed || !computers.isCurrent(available.record) -> false
                 pairingReplies.isNotEmpty() -> {
                     refreshNeeded = true
                     false
@@ -511,7 +464,7 @@ internal class MatterActivity : Activity() {
             cache.held(list.page)?.let { return it }
             return cache.keep(list, record.computer.origin, { path, method -> attempt.pageFile(record, path, method) }, { percent ->
                 onScreen {
-                    if (preview == null && page == null) showWelcome(state = "getting", computer = name, progress = percent)
+                    if (page == null) showWelcome(state = "getting", computer = name, progress = percent)
                 }
             }) {
                 computers.requireCurrent(record)
@@ -550,7 +503,7 @@ internal class MatterActivity : Activity() {
                     if (page != null && waiting == null && scanner == null) closeWelcome()
                     return
                 }
-                "pair" -> if (preview == null) {
+                "pair" -> {
                     val rawLink = message.optString("link")
                     try {
                         startPair(rawLink, pairLink(rawLink))
@@ -559,9 +512,9 @@ internal class MatterActivity : Activity() {
                         showWelcome(state = "paste", failure = failure)
                     }
                 }
-                "refresh" -> if (preview == null) refresh(retryingStartup = true)
-                "reset" -> if (preview == null) reset()
-                "forget" -> if (preview == null) forget(message.optString("computer"))
+                "refresh" -> refresh(retryingStartup = true)
+                "reset" -> reset()
+                "forget" -> forget(message.optString("computer"))
                 else -> {
                     result(reply, id, null, PhoneFailure(FailureCode.COMPUTER_ANSWERED_WRONG))
                     return
@@ -570,19 +523,11 @@ internal class MatterActivity : Activity() {
             result(reply, id, null)
             return
         }
-        if (preview != null) {
-            if (operation == "share" || operation == "openExternal") result(reply, id, false)
-            return
-        }
         when (operation) {
             "refreshPage" -> {
-                if (startFailure != null) {
-                    result(reply, id, null)
-                } else {
-                    refreshReplies += { result(reply, id, null) }
-                    if (pairingReplies.isNotEmpty() && !refreshing) refreshNeeded = true
-                    refresh()
-                }
+                refreshReplies += { result(reply, id, null) }
+                if (pairingReplies.isNotEmpty() && !refreshing) refreshNeeded = true
+                refresh()
                 return
             }
             "pageStartFailed" -> {
@@ -637,7 +582,7 @@ internal class MatterActivity : Activity() {
                     if (chrome != pageChrome) {
                         pageChrome = chrome
                         appearance.edit().putInt("background", chrome.first).putBoolean("light", chrome.second).apply()
-                        if (pairingView == null) paint(null)
+                        if (pairingView == null) paint()
                     }
                 }
                 result(reply, id, null)
@@ -752,7 +697,7 @@ internal class MatterActivity : Activity() {
         view.destroy()
         browser.visibility = View.VISIBLE
         syncInsets()
-        paint(null)
+        paint()
         pairingReplies.forEach { it() }
         pairingReplies.clear()
         if (refreshNeeded) refresh()
@@ -782,7 +727,7 @@ internal class MatterActivity : Activity() {
             frame.addView(view, FrameLayout.LayoutParams(-1, -1))
             if (startupMark.showing) startupMarkView.bringToFront()
             syncInsets()
-            paint(preview?.mode)
+            paint()
             view.loadUrl("$matter$WELCOME_URL_PATH")
         }
     }
@@ -825,10 +770,8 @@ internal class MatterActivity : Activity() {
         frame.addView(cameraView, frame.indexOfChild(pairingView), FrameLayout.LayoutParams(-1, -1))
         showWelcome(state = "scanner")
         val active = ScanCamera(this, cameraView, cameraFrames, found = { raw, link ->
-            if (preview == null) {
-                closeScanner()
-                startPair(raw, link)
-            }
+            closeScanner()
+            startPair(raw, link)
         }, ready = { hasTorch, torchIsOn ->
             showWelcome(state = "scanner", torch = hasTorch, torchOn = torchIsOn)
         }, failed = {
@@ -836,10 +779,7 @@ internal class MatterActivity : Activity() {
             showWelcome(failure = PhoneFailure(FailureCode.PHONE_CAMERA_UNAVAILABLE))
         })
         scanner = active
-        if (BuildConfig.DEBUG && preview != null) cameraView.previewStreamState.observe(active) { state ->
-            if (state == PreviewView.StreamState.STREAMING) Log.i(TAG, "CAMERA_PREVIEW_STREAMING")
-        }
-        paint(preview?.mode)
+        paint()
     }
 
     private fun closeScanner() {
@@ -847,7 +787,7 @@ internal class MatterActivity : Activity() {
         scanner = null
         active.close()
         frame.removeView(active.view)
-        paint(preview?.mode)
+        paint()
     }
 
     private fun leaveScanner() {
@@ -857,7 +797,7 @@ internal class MatterActivity : Activity() {
 
     private fun startPair(raw: String, link: PairLink) {
         val view = pairingView ?: return
-        if (waiting != null || (refreshing && pairingReplies.isEmpty()) || startFailure != null) return
+        if (waiting != null || (refreshing && pairingReplies.isEmpty())) return
         val attempt = PairWait(RequestCancellation(), raw)
         val code = String.format(Locale.ROOT, "%04d", random.nextInt(10_000))
         waiting = attempt
@@ -918,7 +858,7 @@ internal class MatterActivity : Activity() {
     }
 
     private fun reset() {
-        if (refreshing || startFailure != null || computers.snapshot().getBoolean("ok")) return
+        if (refreshing || computers.snapshot().getBoolean("ok")) return
         refreshing = true
         pages.execute {
             try {
@@ -959,35 +899,6 @@ internal class MatterActivity : Activity() {
                         forget = id.takeIf { computers.find(id) != null })
                 }
             }
-        }
-    }
-
-    private fun showPreview(fixture: PreviewState) {
-        closeWelcome()
-        val problem = FailureCode.entries.firstOrNull { it.name == fixture.state }
-        val example = "Studio Mac"
-        when {
-            problem != null -> showWelcome(
-                state = when (problem) {
-                    FailureCode.COMPUTER_LINK_UNREADABLE, FailureCode.COMPUTER_LINK_REFUSED,
-                    FailureCode.COMPUTER_IS_THIS_ONE, FailureCode.COMPUTER_ALREADY_ADDED,
-                    FailureCode.COMPUTER_UNREACHABLE, FailureCode.COMPUTER_ANSWERED_WRONG,
-                    FailureCode.COMPUTER_NOT_ADDED, FailureCode.HOME_FILE_WRITE_FAILED -> "paste"
-                    else -> "pair"
-                },
-                failure = PhoneFailure(problem, example),
-                link = if (problem == FailureCode.COMPUTER_LINK_UNREADABLE) "studio.local"
-                    else "https://pc.test/pair#demo",
-                retry = problem == FailureCode.PHONE_PAGE_UNREADABLE,
-                forget = "preview".takeIf { problem.sessionRefused },
-            )
-            fixture.state == "waiting" -> showWelcome(state = "waiting", code = "4821")
-            fixture.state == "getting" -> showWelcome(state = "getting", computer = example, progress = 58)
-            fixture.state == "keyboard" -> showWelcome(state = "paste")
-            fixture.state == "probing" -> showWelcome(state = "probing")
-            fixture.state == "reset-confirmation" -> showWelcome(failure = PhoneFailure(FailureCode.COMPUTERS_UNREADABLE))
-            fixture.state == "reset-failed" -> showWelcome(state = "resetFailed", failure = PhoneFailure(FailureCode.HOME_FILE_WRITE_FAILED))
-            else -> showWelcome()
         }
     }
 
@@ -1055,7 +966,7 @@ internal class MatterActivity : Activity() {
             }
             runOnUiThread {
                 if (!request.finish() || destroyed) saved?.discard()
-                else if (pairingView == null && preview == null && saved != null) {
+                else if (pairingView == null && saved != null) {
                     result(reply, id, shares.file(saved))
                 } else {
                     saved?.discard()
@@ -1127,7 +1038,7 @@ internal class MatterActivity : Activity() {
             val replacement = webView(pairingScreen = true)
             pairingView = replacement
             frame.addView(replacement, FrameLayout.LayoutParams(-1, -1))
-            paint(preview?.mode)
+            paint()
             replacement.loadUrl("$matter$WELCOME_URL_PATH")
         } else {
             pairingReplies.clear()
@@ -1139,7 +1050,7 @@ internal class MatterActivity : Activity() {
             pageChanged()
             frame.addView(replacement, 0, FrameLayout.LayoutParams(-1, -1))
             replacement.visibility = if (pairingView == null) View.VISIBLE else View.INVISIBLE
-            paint(preview?.mode)
+            paint()
             if (page != null) {
                 pageNavigationPending = true
                 replacement.loadUrl("$matter/")
@@ -1173,7 +1084,7 @@ internal class MatterActivity : Activity() {
                 return originOf(request.url) != ServedOrigin.MATTER || path != WELCOME_URL_PATH
             }
             if (originOf(request.url) == ServedOrigin.MATTER && path == "/") return false
-            if (originOf(request.url) == null && preview == null && request.hasGesture()) {
+            if (originOf(request.url) == null && request.hasGesture()) {
                 openExternal(request.url.toString())
             }
             return true
@@ -1218,26 +1129,11 @@ internal class MatterActivity : Activity() {
                     .show()
             } else pageFailed()
         }
-
-        override fun onPageFinished(view: WebView, url: String) {
-            if (view !== pairingView || url != "$matter$WELCOME_URL_PATH") return
-            when (preview?.state) {
-                "keyboard" -> {
-                    view.requestFocus()
-                    view.evaluateJavascript("document.querySelector('input').focus()") {
-                        getSystemService(InputMethodManager::class.java).showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
-                    }
-                }
-                "scanner" -> requestScanner()
-                "reset-confirmation" -> view.evaluateJavascript("document.querySelector('dialog').showModal()", null)
-            }
-        }
     }
 
     private fun serve(
         url: ServedAddress, method: String, requestHeaders: Map<String, String>, document: Int, prepared: PageRequest? = null,
     ): WebResourceResponse {
-        val askedAt = if (BuildConfig.DEBUG) SystemClock.elapsedRealtime() else 0L
         val (origin, path, query) = url
         if (method != "GET" && method != "HEAD") return empty(405, "Method Not Allowed")
         val head = method == "HEAD"
@@ -1251,7 +1147,6 @@ internal class MatterActivity : Activity() {
                 return empty(404, "Not Found")
             }
             val paired = checkNotNull(request.paired)
-            val timing = if (BuildConfig.DEBUG) ForwardedTiming(askedAt) else null
             var streaming = false
             return try {
                 val answer = request.ask { cancellation ->
@@ -1260,7 +1155,6 @@ internal class MatterActivity : Activity() {
                         answers.access(address.id)
                     } ?: throw PhoneFailure(FailureCode.COMPUTER_NOT_ADDED)
                     answers.ask(access, url, method, requestHeaders) {
-                        timing?.fetched = true
                         val fetched = connection.protocol.forward(paired, address, method, query, requestHeaders, cancellation)
                         ForwardedAnswer(fetched.status, asThisPage(fetched.headers, paired.computer.origin, address.id),
                             fetched.body)
@@ -1268,7 +1162,7 @@ internal class MatterActivity : Activity() {
                 }
                 if (answer.status !in 100..599 || answer.status in 300..399) {
                     answer.close()
-                    empty(502, "Bad Gateway").also { timing?.observe(it, hasBody = false) }
+                    empty(502, "Bad Gateway")
                 } else {
                     val body = if (head || answer.status == 204) {
                         answer.close()
@@ -1277,7 +1171,6 @@ internal class MatterActivity : Activity() {
                     try {
                         request.ask {
                             response(answer.status, answer.headers, body, answer.length)
-                                .also { timing?.observe(it, hasBody = body != null) }
                         }.also { streaming = body != null }
                     } catch (failure: Exception) {
                         if (body != null) closeAfterFailure(body, failure)
@@ -1285,7 +1178,7 @@ internal class MatterActivity : Activity() {
                     }
                 }
             } catch (_: Exception) {
-                empty(502, "Bad Gateway").also { timing?.observe(it, hasBody = false) }
+                empty(502, "Bad Gateway")
             } finally {
                 if (prepared == null && !streaming) request.finish()
             }
@@ -1327,17 +1220,11 @@ internal class MatterActivity : Activity() {
     private fun assetText(path: String) = assets.open(path).bufferedReader().use { it.readText() }
 
     @Suppress("DEPRECATION")
-    private fun paint(mode: String?) {
-        val colors = if (mode == null) this else {
-            val config = Configuration(resources.configuration)
-            val night = if (mode == "dark") Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
-            config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
-            createConfigurationContext(config)
-        }
+    private fun paint() {
         val (background, light) = when {
             scanner != null -> Color.BLACK to false
-            pairingView == null && mode == null && pageChrome != null -> checkNotNull(pageChrome)
-            else -> colors.getColor(R.color.matter_window) to colors.resources.getBoolean(R.bool.matter_light_bars)
+            pairingView == null && pageChrome != null -> checkNotNull(pageChrome)
+            else -> getColor(R.color.matter_window) to resources.getBoolean(R.bool.matter_light_bars)
         }
         window.setBackgroundDrawable(ColorDrawable(background))
         frame.setBackgroundColor(background)
@@ -1452,48 +1339,6 @@ internal class MatterActivity : Activity() {
         frame.removeView(browser)
         browser.destroy()
         super.onDestroy()
-    }
-}
-
-private class ForwardedTiming(private val askedAt: Long) {
-    var fetched = false
-    private val reported = AtomicBoolean()
-
-    fun observe(response: WebResourceResponse, hasBody: Boolean) {
-        if (!hasBody) {
-            report(firstByte = false)
-            return
-        }
-        response.data = object : FilterInputStream(response.data) {
-            override fun read(): Int = observed(single = true) { super.read() }
-
-            override fun read(bytes: ByteArray, offset: Int, length: Int): Int =
-                observed { super.read(bytes, offset, length) }
-
-            override fun close() {
-                report(firstByte = false)
-                super.close()
-            }
-        }
-    }
-
-    private inline fun observed(single: Boolean = false, read: () -> Int): Int {
-        val result = try {
-            read()
-        } catch (failure: Exception) {
-            report(firstByte = false)
-            throw failure
-        }
-        if (single || result != 0) report(firstByte = result >= 0)
-        return result
-    }
-
-    private fun report(firstByte: Boolean) {
-        if (!reported.compareAndSet(false, true)) return
-        val source = if (fetched) "fetched" else "kept"
-        val elapsed = SystemClock.elapsedRealtime() - askedAt
-        val time = if (firstByte) "first_byte_ms=$elapsed" else "first_byte_ms=none elapsed_ms=$elapsed"
-        Log.d(TAG, "forwarded $source $time")
     }
 }
 

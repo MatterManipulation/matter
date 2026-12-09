@@ -26,8 +26,6 @@ The app's cache holds up to 64 MiB, with a 16 MiB limit per body. It evicts the 
 
 If the cache fails, forwarded resources come directly from the computer.
 
-In a debug build, `adb logcat -s MatterPhone:D` shows `forwarded kept` or `forwarded fetched` with `first_byte_ms` measured from the request to the first returned byte. Responses that hand over no bytes show `first_byte_ms=none` and `elapsed_ms`.
-
 ## Network, feedback and attachments
 
 The page gets Android’s default network state at startup and when it changes. A direct default needs `INTERNET` and `VALIDATED`. A VPN needs a non-VPN network with both capabilities on a transport Android reports beneath the VPN. This lets a split-tunnel VPN reach paired computers without validating the tunnel itself. Run `node --test phone/network.test.mjs` from the repository root to check the bridge.
@@ -84,5 +82,3 @@ adb shell cat /proc/net/unix | rg 'webview_devtools_remote_<pid>$'
 ```
 
 Use the PID from the first command in the second. In `chrome://inspect/#devices`, find the WebView under the development phone. The socket is enabled only in debug builds.
-
-For screenshots, the debug activity accepts `--es pairing-preview dark:waiting`. Use `light` or `dark` and one of `pair`, `scanner`, `keyboard`, `waiting`, `getting` or a failure code. These states leave saved computers alone.

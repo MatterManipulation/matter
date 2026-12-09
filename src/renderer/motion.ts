@@ -12,14 +12,19 @@ export function motionMs(name: string, fallback: number): number {
   return value.endsWith("ms") ? amount : amount * 1000;
 }
 
+/** Media query for reduced motion. */
+export const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+/** Whether the person asked for less motion right now. */
+export const prefersStill = () =>
+  typeof matchMedia === "function" && matchMedia(REDUCED_MOTION).matches;
+
 /** No motion under reduced motion, none while Matter's window is hidden, and
  * none where the page can't animate an element, as in a test's document. */
 export const motionStill = () =>
   typeof Element.prototype.animate !== "function" ||
   document.visibilityState !== "visible" ||
-  (typeof matchMedia === "function"
-    ? matchMedia("(prefers-reduced-motion: reduce)").matches
-    : true);
+  (typeof matchMedia === "function" ? matchMedia(REDUCED_MOTION).matches : true);
 
 /** A card hanging from the mark goes back into it: it rises a little and
  * fades, then `then` runs, which takes it away. It takes no second press on

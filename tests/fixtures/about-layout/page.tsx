@@ -99,14 +99,6 @@ function Page() {
             inApp={false}
             openExternal={() => {}}
             onAsk={() => {}}
-            {...(scenario === "licences"
-              ? {
-                  initialLicences: {
-                    query: "long",
-                    pkg: "@scope/very-long-package-name-for-layout-checks@14.2.1",
-                  },
-                }
-              : {})}
           />
         </SettingsPane>
       </PageOwnerContext.Provider>

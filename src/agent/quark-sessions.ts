@@ -1,4 +1,3 @@
-import { open as openFile, readFile } from "node:fs/promises";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -8,11 +7,11 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as References from "effect/References";
 import * as Scope from "effect/Scope";
+import { isQueued } from "../contract/queued-entries.ts";
 import { changeSession, loadSession, saveSession } from "../home/agent-sessions.ts";
 import { type ConversationFiles, loadEngine } from "../home/conversation-files.ts";
 import type { AdvertisedOptions } from "../home/engine-options.ts";
 import { inHomeFiles, makeLanes } from "../home/home-files.ts";
-import { loadAgentPreferences } from "../home/preferences.ts";
 import {
   agentFiles,
   deleteAgent,
@@ -25,7 +24,13 @@ import {
   saveDescriptor,
   validDescriptor,
 } from "../home/quark-agents.ts";
-import type { Entry, MatterReport, Sender, Transcript } from "../home/transcript.ts";
+import {
+  type Entry,
+  type MatterReport,
+  readEntries,
+  type Sender,
+  type Transcript,
+} from "../home/transcript.ts";
 import { offers } from "../sdk/agent-choices.ts";
 import type { QuestionAnswer } from "../sdk/agent-questions.ts";
 import type { AgentStamp } from "../sdk/agent-stamp.ts";
@@ -211,6 +216,8 @@ interface Deps {
       parent: QuarkConversation;
     },
   ): Effect.Effect<QuarkSession, ConversationError>;
+  /** What the person last picked in Settings, read when seeding a new agent's choices. */
+  preferences?: Effect.Effect<AgentPreferences>;
   /** The engine Matter's own agent is on, which a new agent naming none
    * starts on: `AGENT_NO_ENGINE` while none is chosen. */
   matterEngine: Effect.Effect<AgentEngine, ConversationError>;
@@ -461,11 +468,8 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
     if (!recorded) {
       yield* makeFolder(files.folder);
       // Without choices of its quark's it starts on the person's last pick
-      // for its engine; preferences that can't be read leave it the engine's own.
-      const preferences = yield* Effect.orElseSucceed(
-        inHome(loadAgentPreferences(deps.home)),
-        () => ({}),
-      );
+      // for its engine.
+      const preferences = deps.preferences ? yield* deps.preferences : {};
       // Read-only is saved as the person's mode would be: theirs to change.
       yield* inHome(
         saveSession(files.session(descriptor.engine), {
@@ -877,8 +881,7 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
     for (const each of recorded) {
       if (open.has(nameOf({ installation, key: each.key }))) continue;
       const transcriptPath = agentFiles(deps.home, installation, each.key).journal;
-      if (yield* Effect.promise(() => needsResumeCheck(transcriptPath, mode, now)))
-        found.push(each.key);
+      if (yield* needsResumeCheck(transcriptPath, mode, now)) found.push(each.key);
     }
     return found;
   });
@@ -922,116 +925,35 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
 });
 export type QuarkSessions = Effect.Success<ReturnType<typeof makeQuarkSessions>>;
 
-const TAIL_BYTES = 32_768;
-
-/** Fast read-only check whether a recorded agent's `transcript.jsonl` has a
+/** Read-only check whether a recorded agent's `transcript.jsonl` has a
  * cut-off turn ready to resume under `mode`, an unrepaired open turn from a
  * crash (when `mode === "always"`), or a running local helper to resume. */
-async function needsResumeCheck(
+const needsResumeCheck = Effect.fn("QuarkSessions.needsResumeCheck")(function* (
   transcriptPath: string,
   mode: ResumeMode,
   now: number,
-): Promise<boolean> {
+) {
   if (mode === "ask") return false;
-  try {
-    const handle = await openFile(transcriptPath, "r");
-    let text: string;
-    let partial = false;
-    try {
-      const info = await handle.stat();
-      if (info.size === 0) return false;
-      if (info.size <= TAIL_BYTES) {
-        text = await readFile(handle, "utf8");
-      } else {
-        partial = true;
-        const buf = Buffer.allocUnsafe(TAIL_BYTES);
-        const { bytesRead } = await handle.read(buf, 0, TAIL_BYTES, info.size - TAIL_BYTES);
-        text = buf.subarray(0, bytesRead).toString("utf8");
-      }
-    } finally {
-      await handle.close();
-    }
-    const rawLines = text.split("\n");
-    const lines = (partial ? rawLines.slice(1) : rawLines).filter((line) => line.trim().length > 0);
-    if (!partial && lines.length === 0) return false;
-    // Fast-skip conversations ending on a normal settled turn with no running helper in the tail.
-    const lastParsed = lines.length > 0 ? parseLine(lines.at(-1)) : undefined;
-    if (
-      lastParsed?.kind === "turn" &&
-      !(lastParsed.outcome === "interrupted" && lastParsed.cutOff) &&
-      !text.includes('"state":"running"')
-    )
-      return false;
-    const fullText = partial ? await readFile(transcriptPath, "utf8") : text;
-    const entries = new Map<string, ParsedTranscriptLine>();
-    const openTurns = new Set<string>();
-    for (const line of fullText.split("\n")) {
-      const entry = parseLine(line);
-      if (!entry) continue;
-      entries.set(entry.id, entry);
-      if (entry.kind === "start" && entry.turn) openTurns.add(entry.turn);
-      else if (entry.kind === "turn") openTurns.delete(entry.id);
-    }
-    // An unrepaired open turn is a crash cut-off (continues under "always" only).
-    if (openTurns.size > 0) return mode === "always";
-    const list = [...entries.values()];
-    if (
-      list.some(
-        (entry) =>
-          entry.kind === "tool" &&
-          typeof entry.subagent?.helper === "string" &&
-          entry.subagent.state === "running",
-      )
-    )
-      return true;
-    const queued = list.filter(
+  const entries = yield* readEntries(transcriptPath).pipe(
+    Effect.orElseSucceed((): readonly Entry[] => []),
+  );
+  if (entries.length === 0) return false;
+  const openTurns = new Set<string>();
+  for (const entry of entries) {
+    if (entry.kind === "start") openTurns.add(entry.turn);
+    else if (entry.kind === "turn") openTurns.delete(entry.id);
+  }
+  // An unrepaired open turn is a crash cut-off (continues under "always" only).
+  if (openTurns.size > 0) return mode === "always";
+  if (
+    entries.some(
       (entry) =>
-        (entry.kind === "user" || entry.kind === "matter") && entry.delivery?.state === "queued",
-    ).length;
-    return cutOffTurn(list, queued, now, mode)?.kind === "now";
-  } catch {
-    return false;
-  }
-}
-
-interface ParsedTranscriptLine {
-  kind: string;
-  id: string;
-  at: number;
-  turn?: string;
-  outcome?: string;
-  reason?: string;
-  cutOff?: boolean;
-  cutOffKind?: CutOffKind;
-  delivery?: { state?: string };
-  subagent?: { helper?: unknown; state?: string };
-}
-
-function parseLine(line: string | undefined): ParsedTranscriptLine | undefined {
-  if (!line) return undefined;
-  try {
-    const parsed = JSON.parse(line) as Partial<ParsedTranscriptLine>;
-    return typeof parsed?.kind === "string" && typeof parsed?.id === "string"
-      ? {
-          kind: parsed.kind,
-          id: parsed.id,
-          at: typeof parsed.at === "number" ? parsed.at : 0,
-          ...(typeof parsed.turn === "string" ? { turn: parsed.turn } : {}),
-          ...(typeof parsed.outcome === "string" ? { outcome: parsed.outcome } : {}),
-          ...(typeof parsed.reason === "string" ? { reason: parsed.reason } : {}),
-          ...(parsed.cutOff === true ? { cutOff: true } : {}),
-          ...(parsed.cutOffKind === "clean" || parsed.cutOffKind === "crash"
-            ? { cutOffKind: parsed.cutOffKind }
-            : {}),
-          ...(parsed.delivery && typeof parsed.delivery === "object"
-            ? { delivery: parsed.delivery }
-            : {}),
-          ...(parsed.subagent && typeof parsed.subagent === "object"
-            ? { subagent: parsed.subagent }
-            : {}),
-        }
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
+        entry.kind === "tool" &&
+        typeof entry.subagent?.helper === "string" &&
+        entry.subagent.state === "running",
+    )
+  )
+    return true;
+  const queued = entries.filter(isQueued).length;
+  return cutOffTurn(entries, queued, now, mode)?.kind === "now";
+});

@@ -8,24 +8,20 @@ import { keepPersonAtom, personAtom } from "../shell/person.ts";
 import { SHOWN_NOW } from "../shell/settings.ts";
 import { useRequest } from "../shell/use-request.ts";
 import type { useConversationOpens } from "../use-matter-conversation.ts";
-import type { useWindowArea } from "../use-window-area.ts";
-import { broughtBack, sentAway, shownIn } from "../window-area.ts";
 import { greetingDue, stepAfter } from "./first-open.ts";
 import { useOnboarding } from "./use-onboarding.ts";
 
 /**
  * The first open, as Matter's page holds it (`useOnboarding`): whether the
- * windows show yet, the person it names, its replay from Settings, the end
- * of each of its cards, and the agent's greeting once it is over.
+ * windows show yet, the person it names, the end of each of its cards, and
+ * the agent's greeting once it is over.
  */
 export function useFirstOpen({
   ownId,
   conversation: { openConversation },
-  windows: { area, windowed, change: changeArea },
 }: {
   ownId: string;
   conversation: ReturnType<typeof useConversationOpens>;
-  windows: ReturnType<typeof useWindowArea>;
 }) {
   const askAgent = useRequest(agentRequestAtom(ownId));
   // The view alone: a word the agent streams re-renders its conversation, not every window.
@@ -39,24 +35,12 @@ export function useFirstOpen({
   const markHidden = firstOpen.markHidden;
   const person = useAtomValue(personAtom(ownId));
   const keepPerson = useRequest(keepPersonAtom(ownId));
-  // The first open again, from its start: Settings offers it. Every window
-  // is sent away, Settings too, so it has the whole sky, as a first open does; the toggle
-  // that sends them away brings them back together.
-  const replayOnboarding = () => {
-    firstOpen.replay();
-    changeArea((current) => sentAway(current, shownIn(current, windowed)));
-  };
   // A first open's card ends, by its Next or its Later: the last opens Matter's
   // conversation, where the agent greets the person (`greetingDue`).
   const advanceFirstOpen = () => {
     const next = stepAfter(onboarding.step);
     firstOpen.advance();
-    if (next !== "done") return;
-    // A replay ends where it was pressed: the windows it sent away come back,
-    // the most recent in front. A first open sent none, and ends in the conversation.
-    const back = broughtBack(area, shownIn(area, windowed));
-    if (back === area) openConversation(SHOWN_NOW);
-    else changeArea((current) => broughtBack(current, shownIn(current, windowed)));
+    if (next === "done") openConversation(SHOWN_NOW);
   };
   // The greeting is tried once after first open. A refused attempt stays tried.
   const agentConnected = Boolean(
@@ -84,7 +68,6 @@ export function useFirstOpen({
     markHidden,
     person,
     keepPerson,
-    replayOnboarding,
     advanceFirstOpen,
   };
 }

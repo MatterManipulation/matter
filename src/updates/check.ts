@@ -10,6 +10,7 @@ import type * as Semaphore from "effect/Semaphore";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { extract } from "tar";
 import type { DeskGone } from "../door/desk.ts";
+import type { HomeFiles } from "../home/home-files.ts";
 import { readTestBuilds } from "../home/test-builds.ts";
 import { readFeedSince, writeFeedSince } from "../home/update-feed.ts";
 import type { Platform } from "../platforms.ts";
@@ -43,12 +44,12 @@ import {
   keepInstaller,
   type StagedInstaller,
   trusting,
-  type UpdateUntrusted,
   type Verify,
 } from "./installer.ts";
 import {
   type ArchiveCheck,
   DOWNLOAD_MAX_BYTES,
+  type DownloadUntrusted,
   MANIFEST_MAX_BYTES,
   type Manifest,
   manifestChannel,
@@ -143,6 +144,7 @@ const FEED_QUIET_MS = 7 * 24 * 60 * 60_000;
 export interface Checking extends UpdatesConfig {
   readonly state: SubscriptionRef.SubscriptionRef<State>;
   readonly placing: Semaphore.Semaphore;
+  readonly homeFiles?: HomeFiles["Service"] | undefined;
 }
 
 const UP_TO_DATE: UpdateStatus = { kind: "upToDate" };
@@ -159,7 +161,7 @@ const placed = ({ state }: Checking, version: string) =>
   }));
 
 /** Nothing the person can act on: what can't be trusted is as if it wasn't there. */
-const refused = (checking: Checking, what: string, why: UpdateUntrusted) =>
+const refused = (checking: Checking, what: string, why: DownloadUntrusted) =>
   Effect.andThen(
     Effect.log(`${what} was refused: ${failureAccount(why)}`),
     show(checking, UP_TO_DATE),
@@ -466,7 +468,7 @@ const fetchInstaller = Effect.fn("fetchInstaller")(function* (
 const feedTrusted = (checking: Checking) =>
   Effect.gen(function* () {
     yield* SubscriptionRef.update(checking.state, (now) => ({ ...now, feedStale: false }));
-    yield* writeFeedSince(checking.home, yield* Clock.currentTimeMillis);
+    yield* writeFeedSince(checking.home, yield* Clock.currentTimeMillis, checking.homeFiles);
   }).pipe(
     Effect.catch((failure) =>
       Effect.log(`Matter couldn't note its good update check: ${failureAccount(failure)}`),
@@ -482,7 +484,7 @@ const feedLost = (checking: Checking) =>
   Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
     const since = yield* readFeedSince(checking.home);
-    if (since === undefined) yield* writeFeedSince(checking.home, now);
+    if (since === undefined) yield* writeFeedSince(checking.home, now, checking.homeFiles);
     return now - (since ?? now) >= FEED_QUIET_MS;
   }).pipe(
     Effect.catch((failure) =>
