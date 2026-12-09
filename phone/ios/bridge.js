@@ -141,7 +141,7 @@
     context.fillStyle = windowColor;
     context.fillRect(0, 0, 1, 1);
     const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
-    if (a) call("paint", { mode, rgb: (r << 16) | (g << 8) | b });
+    if (a) void call("paint", { mode, rgb: (r << 16) | (g << 8) | b }).catch(() => {});
   }
 
   // Keep the served HTML bytes and policy intact. WebKit needs viewport-fit

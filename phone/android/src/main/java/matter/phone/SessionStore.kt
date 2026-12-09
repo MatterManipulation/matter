@@ -62,8 +62,8 @@ internal class SessionStore(private val file: File) : Sessions {
     }
 
     override fun clear() {
-        keyStore().deleteEntry(KEY)
         Files.deleteIfExists(file.toPath())
+        keyStore().deleteEntry(KEY)
     }
 
     private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -107,7 +107,10 @@ internal class Computers(
     private val dropKept: (String) -> Unit = {},
     closeLater: (() -> Unit) -> Unit = { it() },
 ) {
-    private var held = try {
+    private var held: List<Paired>? = readStore()
+    val requests = PageRequests(closeLater)
+
+    private fun readStore(): List<Paired>? = try {
         store.read().also { all ->
             check(all.map { it.computer.id }.distinct().size == all.size)
             check(all.map { it.computer.origin.address }.distinct().size == all.size)
@@ -115,7 +118,13 @@ internal class Computers(
     } catch (_: Exception) {
         null
     }
-    val requests = PageRequests(closeLater)
+
+    /** Retries reading Keystore on demand if an earlier read failed transiently
+     * (e.g. while the device was still unlocking). */
+    private fun load(): List<Paired>? {
+        if (held == null && !closed) held = readStore()
+        return held
+    }
 
     @Synchronized fun request(document: Int, id: String?, onCancelled: (PhoneFailure) -> Unit = {}): PageRequest {
         val paired = id?.let { find(it) ?: throw PhoneFailure(FailureCode.COMPUTER_NOT_ADDED) }
@@ -133,10 +142,10 @@ internal class Computers(
     }
 
     @Synchronized fun all(): List<Paired> =
-        held ?: throw PhoneFailure(FailureCode.COMPUTERS_UNREADABLE)
+        load() ?: throw PhoneFailure(FailureCode.COMPUTERS_UNREADABLE)
 
     @Synchronized fun snapshot(): JSONObject {
-        val all = held
+        val all = load()
         val view = JSONObject().put("ok", all != null)
         return if (all == null) view.put("problem", JSONObject()
             .put("code", FailureCode.COMPUTERS_UNREADABLE.name)
@@ -145,7 +154,7 @@ internal class Computers(
         else view.put("computers", JSONArray(all.map { it.computer.json() }))
     }
 
-    @Synchronized fun find(id: String): Paired? = held?.firstOrNull { it.computer.id == id }
+    @Synchronized fun find(id: String): Paired? = load()?.firstOrNull { it.computer.id == id }
 
     @Synchronized fun isCurrent(record: Paired): Boolean =
         find(record.computer.id)?.pairing === record.pairing
@@ -153,11 +162,11 @@ internal class Computers(
     @Synchronized fun <T> whileCurrent(record: Paired, use: () -> T): T? =
         if (!closed && isCurrent(record)) use() else null
 
-    fun sessionRefused(record: Paired) {
+    fun sessionRefused(record: Paired, code: FailureCode = FailureCode.COMPUTER_UNPAIRED) {
         whileCurrent(record) {
             if (record.session == null) return@whileCurrent
             val records = all()
-            endPairing(record, FailureCode.COMPUTER_UNPAIRED)
+            endPairing(record, code)
             try {
                 write(records)
             } finally {
@@ -178,8 +187,21 @@ internal class Computers(
         }
     }
 
+    @Synchronized fun renamed(record: Paired, name: String): Boolean {
+        if (closed || !isCurrent(record)) return false
+        val all = load() ?: return false
+        val current = all.firstOrNull { it.computer.id == record.computer.id } ?: return false
+        if (current.computer.name == name) return false
+        return try {
+            write(all.map { if (it.computer.id == record.computer.id) it.withName(name) else it })
+            true
+        } catch (_: PhoneFailure) {
+            false
+        }
+    }
+
     @Synchronized fun reset(clearPages: () -> Unit) {
-        if (held != null) return
+        if (load() != null) return
         try {
             check(!closed)
             clearPages()
@@ -214,11 +236,27 @@ internal class Computers(
                 val all = all()
                 val ended = all.firstOrNull { it.pairing === before?.pairing }
                 val same = all.firstOrNull { it !== ended && it.computer.id == record.computer.id }
-                if (same != null) throw PhoneFailure(FailureCode.COMPUTER_ALREADY_ADDED, same.computer.name)
+                if (same != null && same.session != null) {
+                    throw PhoneFailure(FailureCode.COMPUTER_ALREADY_ADDED, same.computer.name)
+                }
                 cancellation.commit {
                     if (ended != null) dropAnswers(ended.computer.id)
-                    write(if (ended == null) all + record else all.map { if (it === ended) record else it })
+                    if (same != null) dropAnswers(same.computer.id)
+                    val next = when {
+                        ended != null && same != null -> all.flatMap {
+                            when {
+                                it === ended -> listOf(record)
+                                it === same -> emptyList()
+                                else -> listOf(it)
+                            }
+                        }
+                        ended != null -> all.map { if (it === ended) record else it }
+                        same != null -> all.map { if (it === same) record else it }
+                        else -> all + record
+                    }
+                    write(next)
                     if (ended != null) endPairing(ended, FailureCode.COMPUTER_UNPAIRED)
+                    if (same != null) endPairing(same, FailureCode.COMPUTER_UNPAIRED)
                 }
             }
             return record

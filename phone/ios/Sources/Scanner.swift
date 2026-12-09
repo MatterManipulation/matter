@@ -45,6 +45,18 @@ final class Scanner: NSObject, AVCaptureMetadataOutputObjectsDelegate {
 
     func start() { queue.async { [session] in session.startRunning() } }
 
+    func orient(_ orientation: UIInterfaceOrientation) {
+        let angle: CGFloat = switch orientation {
+        case .landscapeLeft: 180
+        case .landscapeRight: 0
+        case .portraitUpsideDown: 270
+        default: 90
+        }
+        if let connection = preview.connection, connection.isVideoRotationAngleSupported(angle) {
+            connection.videoRotationAngle = angle
+        }
+    }
+
     func stop() {
         scanned = nil
         failed = nil

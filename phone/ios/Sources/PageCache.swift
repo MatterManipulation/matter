@@ -182,7 +182,12 @@ actor PageCache {
     func prepare(
         _ list: PageList, from origin: Origin, fetch: @escaping (String, String) async throws -> HTTPAnswer,
                  progress: (Int) async -> Void = { _ in }, validate: () async throws -> Void) async throws -> KeptPage {
-        if let existing = try kept(list.page) { return existing }
+        guard validFingerprint(list.page) else { throw PhoneFailure(.pageUnreadable) }
+        // Evicted corrupt cache is treated as a miss so this pass downloads fresh.
+        let existing: KeptPage?
+        do { existing = try kept(list.page) }
+        catch let failure as PhoneFailure where failure.code == .pageUnreadable { existing = nil }
+        if let existing { return existing }
         try fs.createDirectory(at: root, withIntermediateDirectories: true)
         var isolated = root
         var attributes = URLResourceValues()

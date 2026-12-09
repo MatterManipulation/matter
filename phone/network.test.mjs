@@ -221,6 +221,62 @@ test("the pairing screen uses the phone's roster failure wording", async () => {
   assert.equal(node("said").textContent, "This phone can't read the computers it reaches.");
 });
 
+test("the pairing screen preserves failure state across paste -> Back and falls back on unknown codes", async () => {
+  const nodes = new Map();
+  const node = (key) => {
+    if (!nodes.has(key)) {
+      nodes.set(key, {
+        dataset: {},
+        querySelector: node,
+        addEventListener() {},
+        toggleAttribute() {},
+        setAttribute() {},
+        focus() {},
+        hasAttribute() {
+          return false;
+        },
+      });
+    }
+    return nodes.get(key);
+  };
+  const document = {
+    getElementById: node,
+    querySelector: node,
+    documentElement: node("root"),
+  };
+  let renderFn;
+  const window = {
+    matterPairingScreen: {
+      start: async (render) => {
+        renderFn = render;
+        return {
+          state: "pair",
+          failure: { code: "COMPUTER_UNREACHABLE", computer: "Studio" },
+          retry: true,
+          pasteBack: true,
+        };
+      },
+    },
+  };
+  runInNewContext(readFileSync(new URL("pairing/pairing.js", import.meta.url), "utf8"), {
+    document,
+    window,
+  });
+  await new Promise(setImmediate);
+  const initialSaid = node("said").textContent;
+  assert.match(initialSaid, /Studio/);
+  assert.equal(node("retry").hidden, false);
+  // Navigate to paste and Back: failure and retry button stay intact.
+  node("paste").onclick();
+  assert.equal(node("paste-form").hidden, false);
+  assert.equal(window.matterPairingBack(), true);
+  assert.equal(node("said").textContent, initialSaid);
+  assert.equal(node("retry").hidden, false);
+  // Unknown error code falls back instead of throwing.
+  renderFn({ state: "pair", failure: { code: "FUTURE_ERROR_CODE" } });
+  assert.equal(node("said").textContent, "Something went wrong. Try again.");
+});
+
 test("android sets --matter-inset-* for opted-in pages, omits them for older pages, and switches cleanly between computers", async () => {
   const run = (pairingScreen, initialInsets, hasRootAtStart = true) => {
     const props = new Map();

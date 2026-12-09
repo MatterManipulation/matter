@@ -14,18 +14,27 @@ final class Sessions {
         kSecAttrSynchronizable as String: false,
     ]
 
+    private let read: () throws -> [Paired]
     private let write: ([Paired]) throws -> Void
     private var held: [Paired]?
 
     convenience init() { self.init(read: Self.read, write: Self.write) }
 
-    init(read: () throws -> [Paired], write: @escaping ([Paired]) throws -> Void) {
-        held = try? read()
+    init(read: @escaping () throws -> [Paired], write: @escaping ([Paired]) throws -> Void) {
+        self.read = read
         self.write = write
+        held = try? read()
+    }
+
+    /// Re-reads the Keychain on demand if an earlier read failed transiently
+    /// (for instance, during a prewarmed or locked-device launch).
+    private func load() -> [Paired]? {
+        if held == nil { held = try? read() }
+        return held
     }
 
     var snapshot: [String: Any] {
-        guard let held else {
+        guard let held = load() else {
             return ["ok": false, "problem": [
                 "code": PhoneCode.storeUnreadable.rawValue,
                 "message": "This phone can't read the computers it reaches.",
@@ -36,15 +45,29 @@ final class Sessions {
     }
 
     func all() throws -> [Paired] {
-        guard let held else { throw PhoneFailure(.storeUnreadable) }
+        guard let held = load() else { throw PhoneFailure(.storeUnreadable) }
         return held
     }
 
-    func find(_ id: String) -> Paired? { held?.first { $0.computer.id == id } }
+    func find(_ id: String) -> Paired? { load()?.first { $0.computer.id == id } }
 
     func isCurrent(_ record: Paired) -> Bool {
         guard let current = find(record.computer.id) else { return false }
-        return current.computer == record.computer && current.session == record.session
+        return current.computer.origin == record.computer.origin && current.session == record.session
+    }
+
+    func rename(_ record: Paired, to name: String) throws -> Bool {
+        guard isCurrent(record) else { return false }
+        let records = try all()
+        guard let current = records.first(where: { $0.computer.id == record.computer.id }),
+              current.computer.name != name else { return false }
+        let renamed = Computer(id: current.computer.id, name: name, origin: current.computer.origin)
+        guard renamed.valid else { return false }
+        try save(records.map { item in
+            item.computer.id == record.computer.id
+                ? Paired(computer: renamed, session: item.session, page: item.page) : item
+        })
+        return true
     }
 
     func remember(_ page: String, for record: Paired) throws {
@@ -69,7 +92,7 @@ final class Sessions {
 
     func isRefused(_ record: Paired) -> Bool {
         guard let current = find(record.computer.id) else { return false }
-        return current.computer == record.computer && current.session == nil
+        return current.computer.origin == record.computer.origin && current.session == nil
     }
 
     func refuse(_ record: Paired) throws {
@@ -92,7 +115,7 @@ final class Sessions {
     }
 
     func reset() throws {
-        guard held == nil else { return }
+        guard load() == nil else { return }
         let status = SecItemDelete(Self.query as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw PhoneFailure(.writeFailed) }
         held = []

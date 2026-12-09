@@ -132,17 +132,20 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     private var welcome: Welcome = .pair()
     private var welcomeReady = false
     private var pairReplies: [Reply] = []
+    private var pairingOpenForPage = false
     private var scan: Scanner?
     private var wantsScanner = false
     private var pairTask: Task<Void, Never>?
     private var pairingAttempt: UUID?
     private var refreshTask: Task<Void, Never>?
     private var refreshReplies: [Reply] = []
+    private var nextRefreshReplies: [Reply] = []
     private var refreshAgain = false
     private var retryRequested = false
     private var readCache = false
     private var workStopped = false
     private var resetInProgress = false
+    private var forgetting = false
     private var pageMode: String?
     private var pageColor: UIColor?
     private var displayedMode: String?
@@ -196,6 +199,9 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scan?.preview.frame = view.bounds
+        if let orientation = view.window?.windowScene?.interfaceOrientation {
+            scan?.orient(orientation)
+        }
     }
 
     func start() {
@@ -214,6 +220,8 @@ private final class Shell: UIViewController, WKNavigationDelegate {
             #endif
             client = ComputerProtocol(reach: reach.address, refused: { [weak self] record in
                 try await self?.refused(record)
+            }, renamed: { [weak self] record, name in
+                await self?.renamed(record, to: name)
             }, network: ComputerNetwork(refused: {
                 Self.log.warning("COMPUTER_NETWORK_REFUSED: \($0, privacy: .public)")
             }), exchange: transport.exchange)
@@ -370,12 +378,26 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         matterHandler?.networkChanged()
         let last = phonePath
         let links: Set<NWInterface.InterfaceType> = [.wifi, .cellular, .wiredEthernet, .other]
-        phonePath = PhonePath(online: path.status == .satisfied, links: links.filter(path.usesInterfaceType))
+        phonePath = PhonePath(
+            online: path.status == .satisfied,
+            links: links.filter(path.usesInterfaceType),
+            interfaces: Set(path.availableInterfaces.map(\.name))
+        )
         let moved = phonePath.moved(from: last)
         guard !workStopped, moved || phonePath.online != last.online else { return }
         matter?.callAsyncJavaScript("window.__matterPhoneNetwork?.(online, moved)",
                                     arguments: ["online": phonePath.online, "moved": moved], in: nil, in: .page,
                                     completionHandler: nil)
+        if phonePath.online && !last.online && page != nil && !forcedPreview && startFailure == nil {
+            refreshAgain = true
+            refresh()
+        }
+    }
+
+    private func renamed(_ record: Paired, to name: String) {
+        if (try? sessions.rename(record, to: name)) == true {
+            update(matter, sessions.snapshot)
+        }
     }
 
     private func closePairing() {
@@ -388,6 +410,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         if matterPainted { startupMark.removeFromSuperview() }
         matter?.accessibilityElementsHidden = false
         welcomeReady = false
+        pairingOpenForPage = false
         let replies = pairReplies
         pairReplies.removeAll()
         for reply in replies { reply(["value": NSNull()], nil) }
@@ -438,12 +461,14 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         guard !workStopped, !forcedPreview, startFailure == nil, !resetInProgress,
               let cache, let client else { return }
         if retryingStartup { retryRequested = true }
-        guard pairReplies.isEmpty, pairingAttempt == nil, !wantsScanner, scan == nil else { refreshAgain = true; return }
+        guard !pairingOpenForPage, pairingAttempt == nil, !wantsScanner, scan == nil else { refreshAgain = true; return }
         guard refreshTask == nil else { return }
         let retry = retryRequested ? pageDocument.retryPage : nil
         let attempt = client.connectionAttempt()
         refreshAgain = false
         retryRequested = false
+        refreshReplies.append(contentsOf: nextRefreshReplies)
+        nextRefreshReplies.removeAll()
         refreshTask = Task {
             defer {
                 refreshTask = nil
@@ -458,7 +483,9 @@ private final class Shell: UIViewController, WKNavigationDelegate {
                         if startupMark.superview != nil { present(.checking) }
                     }
                     defer { waiting.cancel() }
-                    let kept = try await cache.lastShown()
+                    let kept: KeptPage?
+                    do { kept = try await cache.lastShown() }
+                    catch let failure as PhoneFailure where failure.code == .pageUnreadable { kept = nil }
                     let fingerprints = Set(records.compactMap(\.page) + [kept?.inventory.page].compactMap { $0 })
                     try await cache.prune(keeping: fingerprints, removeInterrupted: true)
                     try Task.checkCancellation()
@@ -476,7 +503,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
                 if page == nil { present(.probing) }
                 try await probe(records, attempt, cache, retry: retry)
             } catch {
-                guard !Task.isCancelled, pairReplies.isEmpty, page == nil else { return }
+                guard !Task.isCancelled, !pairingOpenForPage, page == nil else { return }
                 let failure = error as? PhoneFailure ?? PhoneFailure(.pageUnreadable)
                 present(.pair(failure, retry: failure.code != .storeUnreadable))
             }
@@ -499,7 +526,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
                        retry: KeptPage?) async throws {
         let shown = page?.inventory.page
         var available: [Int: Offer] = [:]
-        var problem: (Paired, PhoneFailure)?
+        var problems: [Int: (Paired, PhoneFailure)] = [:]
         let opened = try await withThrowingTaskGroup(of: (Int, Result<Offer, PhoneFailure>).self) { group in
             var pending = Set(records.indices)
             for (rank, record) in records.enumerated() {
@@ -519,18 +546,26 @@ private final class Shell: UIViewController, WKNavigationDelegate {
                 switch result {
                 case .success(let offer):
                     if sessions.isCurrent(record) {
-                        try sessions.remember(offer.list.page, for: record)
+                        _ = try? sessions.remember(offer.list.page, for: record)
                         available[rank] = offer
                     }
                 case .failure(let failure):
-                    if sessions.isCurrent(record) || sessions.isRefused(record) { problem = (record, failure) }
+                    if sessions.isCurrent(record) || sessions.isRefused(record) { problems[rank] = (record, failure) }
                 }
                 if shown == nil, let chosen = firstPageReady(available.filter { sessions.isCurrent($0.value.record) },
                                                              pending: pending) {
-                    group.cancelAll()
-                    // Publish before the group joins the lower-ranked tasks.
-                    try await choose(chosen, client, cache)
-                    return true
+                    let chosenRank = available.first { $0.value.record.computer.id == chosen.record.computer.id }?.key
+                    do {
+                        // Publish before the group joins the lower-ranked tasks.
+                        try await choose(chosen, client, cache)
+                        group.cancelAll()
+                        return true
+                    } catch let failure as PhoneFailure {
+                        if let chosenRank {
+                            problems[chosenRank] = (chosen.record, failure)
+                            available.removeValue(forKey: chosenRank)
+                        }
+                    }
                 }
             }
             return false
@@ -539,16 +574,40 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         try Task.checkCancellation()
         let current = available.filter { sessions.isCurrent($0.value.record) }
         if let chosen = pageToShow(shown, current, page: { $0.list.page }) {
-            if chosen.list.page != page?.inventory.page { try await choose(chosen, client, cache) }
+            let candidates = [chosen] + current.sorted(by: { $0.key < $1.key })
+                .map(\.value).filter { $0.record.computer.id != chosen.record.computer.id }
+            var lastFailure: PhoneFailure?
+            var lastRecord = chosen.record
+            for candidate in candidates {
+                if candidate.list.page == page?.inventory.page { return }
+                do {
+                    try await choose(candidate, client, cache)
+                    return
+                } catch let failure as PhoneFailure {
+                    lastFailure = failure
+                    lastRecord = candidate.record
+                }
+            }
+            if let lastFailure {
+                if shown == nil && lastFailure.code.sessionRefused {
+                    present(.pair(lastFailure, retry: false, forget: lastRecord.computer.id))
+                    return
+                }
+                throw lastFailure
+            }
         } else if shown != nil {
             return
         } else if let retry {
             show(retry)
-        } else if let (record, failure) = problem, sessions.isCurrent(record) || sessions.isRefused(record) {
-            let forget = failure.code.sessionRefused ? record.computer.id : nil
-            present(.pair(failure, retry: forget == nil, forget: forget))
-        } else if page == nil {
-            present(.pair())
+        } else {
+            let ordered = problems.sorted(by: { $0.key < $1.key }).map(\.value)
+                .filter { sessions.isCurrent($0.0) || sessions.isRefused($0.0) }
+            if let (record, failure) = ordered.first(where: { !$0.1.code.sessionRefused }) ?? ordered.first {
+                let forget = failure.code.sessionRefused ? record.computer.id : nil
+                present(.pair(failure, retry: forget == nil, forget: forget))
+            } else if page == nil {
+                present(.pair())
+            }
         }
     }
 
@@ -570,16 +629,12 @@ private final class Shell: UIViewController, WKNavigationDelegate {
             )
             try Task.checkCancellation()
             try sessions.requireCurrent(record)
-            guard pairReplies.isEmpty else { refreshAgain = true; return }
+            guard !pairingOpenForPage else { refreshAgain = true; return }
             finishRefreshReplies()
             show(kept)
         } catch let failure as PhoneFailure where failure.code == .notAdded {
             refreshAgain = true
         } catch let failure as PhoneFailure {
-            if failure.code.sessionRefused, page == nil, sessions.isRefused(record) {
-                present(.pair(failure, forget: record.computer.id))
-                return
-            }
             throw PhoneFailure(failure.code, failure.computer ?? name)
         } catch {
             throw PhoneFailure(.pageUnreadable, name)
@@ -659,6 +714,9 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         }
         scan = scanner
         scanner.preview.frame = view.bounds
+        if let orientation = view.window?.windowScene?.interfaceOrientation {
+            scanner.orient(orientation)
+        }
         view.layer.insertSublayer(scanner.preview, below: pairing.layer)
         scanner.scanned = { [weak self] code in
             self?.cancelScan()
@@ -703,10 +761,17 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         _ = try sessions.all()
         guard let record = sessions.find(id) else { throw PhoneFailure(.notAdded) }
         try await discardAnswers(for: id, then: {
-            try sessions.requireCurrent(record)
+            guard sessions.find(id) != nil else { throw PhoneFailure(.notAdded) }
             try sessions.remove(id)
             update(matter, sessions.snapshot)
         })
+        if record.session != nil, let client {
+            Task { await client.unpair(record) }
+        }
+        if let cache {
+            let fingerprints = Set(((try? sessions.all()) ?? []).compactMap(\.page) + [page?.inventory.page].compactMap { $0 })
+            try? await cache.prune(keeping: fingerprints)
+        }
     }
 
     private func refused(_ record: Paired) async throws {
@@ -757,8 +822,8 @@ private final class Shell: UIViewController, WKNavigationDelegate {
                 switch item {
                 case .text(let text): activityItem = text
                 case .link(let url): activityItem = SharedLink(url)
-                case .file(let resource, let name):
-                    let file = try await stageShareFile(resource, name: name)
+                case .file(let address, let resource, let name):
+                    let file = try await stageShareFile(address, resource, name: name)
                     directory = file.deletingLastPathComponent()
                     activityItem = file
                 }
@@ -781,7 +846,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         }
     }
 
-    private func stageShareFile(_ resource: ServedAddress.Resource, name: String) async throws -> URL {
+    private func stageShareFile(_ address: ServedAddress, _ resource: ServedAddress.Resource, name: String) async throws -> URL {
         let directory = shareCache.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let destination = directory.appending(component: name, directoryHint: .notDirectory)
         let fs = FileManager.default
@@ -795,6 +860,14 @@ private final class Shell: UIViewController, WKNavigationDelegate {
                 guard let handler = matterHandler, let transfer = try forward(target, query: query, method: "GET")
                 else { throw PhoneFailure(.notAdded) }
                 let download = handler.request(for: target.id) {
+                    if let key = KeptAnswerKey(address),
+                       let found = try? await self.keptAnswers.lookup(key, transfer.request),
+                       let cached = found.answer, cached.status == 200 {
+                        try Task.checkCancellation()
+                        try self.sessions.requireCurrent(transfer.record)
+                        try cached.body.write(to: destination)
+                        return
+                    }
                     try await transfer.checkNetwork()
                     let (file, answer) = try await self.transport.download(transfer.request)
                     defer { try? fs.removeItem(at: file) }
@@ -868,10 +941,16 @@ private final class Shell: UIViewController, WKNavigationDelegate {
             case "refresh": refresh(retryingStartup: true)
             case "reset": reset()
             case "forget":
-                if let id = request["computer"] as? String, id == welcome.wire["forget"] as? String {
+                if !forgetting, let id = request["computer"] as? String, id == welcome.wire["forget"] as? String {
+                    forgetting = true
                     Task {
+                        defer { forgetting = false }
                         do { try await remove(id); refresh() }
-                        catch { present(.pair(error as? PhoneFailure ?? PhoneFailure(.writeFailed), forget: id)) }
+                        catch {
+                            let still = sessions.find(id) != nil ? id : nil
+                            present(.pair(error as? PhoneFailure ?? PhoneFailure(.writeFailed),
+                                          retry: still == nil, forget: still))
+                        }
                     }
                 }
             default: fail(PhoneFailure(.webViewUnsupported)); return
@@ -886,8 +965,13 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         case "snapshot": ok(sessions.snapshot)
         case "refreshPage":
             guard startFailure == nil, !resetInProgress else { ok(); return }
-            refreshReplies.append(reply)
-            refresh()
+            if refreshTask != nil || pairingOpenForPage || pairingAttempt != nil || wantsScanner || scan != nil {
+                nextRefreshReplies.append(reply)
+                refreshAgain = true
+            } else {
+                refreshReplies.append(reply)
+                refresh()
+            }
         case "pageStartFailed":
             ok()
             pageFailed()
@@ -895,7 +979,10 @@ private final class Shell: UIViewController, WKNavigationDelegate {
             refreshAgain = refreshTask != nil || refreshAgain
             refreshTask?.cancel()
             pairReplies.append(reply)
-            if pairReplies.count == 1 { present(.pair()) }
+            if !pairingOpenForPage {
+                pairingOpenForPage = true
+                present(.pair())
+            }
         case "remove":
             let id = request["computer"] as? String ?? ""
             Task {
@@ -968,15 +1055,19 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if webView === matter, navigation === loading, let page, let cache {
             loading = nil
-            if pairReplies.isEmpty { closePairing() }
+            if !pairingOpenForPage { closePairing() }
+            let finishedPage = page
             Task {
+                guard self.page?.inventory.page == finishedPage.inventory.page else { return }
                 do {
-                    try await cache.markShown(page)
+                    try await cache.markShown(finishedPage)
                     if refreshTask == nil {
                         let known = try sessions.all().compactMap(\.page)
-                        try await cache.prune(keeping: Set(known + [page.inventory.page]))
+                        try await cache.prune(keeping: Set(known + [finishedPage.inventory.page]))
                     }
-                } catch { self.present(.pair(PhoneFailure(.writeFailed), retry: true)) }
+                } catch {
+                    Self.log.warning("PHONE_PAGE_CACHE_MARK_FAILED")
+                }
             }
         }
         #if DEBUG
@@ -995,6 +1086,9 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         if webView === (pairing ?? matter) { startupMark.removeFromSuperview() }
         if webView === matter {
             loading = nil
+            pairReplies.removeAll()
+            refreshReplies.removeAll()
+            nextRefreshReplies.removeAll()
             if let kept = pageDocument.processTerminated() { show(kept) }
             else { endMatterRequests() }
         } else if webView === pairing {
@@ -1020,6 +1114,10 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         Self.log.warning("PHONE_PAGE_UNREADABLE: Matter could not start its page.")
         startupMark.removeFromSuperview()
         loading = nil
+        pairingOpenForPage = false
+        pairReplies.removeAll()
+        refreshReplies.removeAll()
+        nextRefreshReplies.removeAll()
         endMatterRequests()
         pageDocument.failed()
         present(.pair(PhoneFailure(.pageUnreadable), retry: true))

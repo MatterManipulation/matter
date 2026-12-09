@@ -197,6 +197,10 @@ actor KeptAnswers {
                 }
             } catch let error as CocoaError where Self.missing(error) {
                 files[name] = nil
+            } catch {
+                // Corrupt kept answer: drop it so the next fetch replaces it cleanly.
+                try? removeIfPresent(file)
+                files[name] = nil
             }
         }
         let generation = generations[key.computer] ?? UUID()

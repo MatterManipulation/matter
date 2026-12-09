@@ -123,34 +123,69 @@ private func insideNetwork(_ address: [UInt8], loopback: Bool) -> Bool {
 }
 
 private func systemAddresses(_ host: String) async -> [[UInt8]] {
-    await withCheckedContinuation { done in
-        DispatchQueue.global(qos: .userInitiated).async {
-            var head: UnsafeMutablePointer<addrinfo>?
-            var hints = addrinfo()
-            hints.ai_socktype = SOCK_STREAM
-            guard getaddrinfo(host + ".", nil, &hints, &head) == 0, let head else {
-                done.resume(returning: [])
+    struct State: Sendable {
+        var settled = false
+        var result: [[UInt8]]?
+        var continuation: CheckedContinuation<[[UInt8]], Never>?
+    }
+    let state = OSAllocatedUnfairLock(initialState: State())
+    let finish: @Sendable ([[UInt8]]) -> Void = { addresses in
+        let resume: CheckedContinuation<[[UInt8]], Never>? = state.withLock { box in
+            guard !box.settled else { return nil }
+            box.settled = true
+            if let continuation = box.continuation {
+                box.continuation = nil
+                return continuation
+            }
+            box.result = addresses
+            return nil
+        }
+        resume?.resume(returning: addresses)
+    }
+    return await withTaskCancellationHandler {
+        await withCheckedContinuation { continuation in
+            let immediate: [[UInt8]]? = state.withLock { box in
+                if box.settled { return box.result ?? [] }
+                box.continuation = continuation
+                return nil
+            }
+            if let immediate {
+                continuation.resume(returning: immediate)
                 return
             }
-            defer { freeaddrinfo(head) }
-            var addresses: [[UInt8]] = []
-            var row: UnsafeMutablePointer<addrinfo>? = head
-            while let current = row?.pointee {
-                row = current.ai_next
-                guard let address = current.ai_addr else { continue }
-                let bytes = UnsafeRawPointer(address)
-                switch current.ai_family {
-                case AF_INET:
-                    let ip = bytes.assumingMemoryBound(to: sockaddr_in.self).pointee.sin_addr
-                    addresses.append(withUnsafeBytes(of: ip, Array.init))
-                case AF_INET6:
-                    let ip = bytes.assumingMemoryBound(to: sockaddr_in6.self).pointee.sin6_addr
-                    addresses.append(withUnsafeBytes(of: ip, Array.init))
-                default: break
-                }
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + .seconds(5)) {
+                finish([])
             }
-            done.resume(returning: addresses)
+            DispatchQueue.global(qos: .userInitiated).async {
+                var head: UnsafeMutablePointer<addrinfo>?
+                var hints = addrinfo()
+                hints.ai_socktype = SOCK_STREAM
+                guard getaddrinfo(host + ".", nil, &hints, &head) == 0, let head else {
+                    finish([])
+                    return
+                }
+                defer { freeaddrinfo(head) }
+                var addresses: [[UInt8]] = []
+                var row: UnsafeMutablePointer<addrinfo>? = head
+                while let current = row?.pointee {
+                    row = current.ai_next
+                    guard let address = current.ai_addr else { continue }
+                    let bytes = UnsafeRawPointer(address)
+                    switch current.ai_family {
+                    case AF_INET:
+                        let ip = bytes.assumingMemoryBound(to: sockaddr_in.self).pointee.sin_addr
+                        addresses.append(withUnsafeBytes(of: ip, Array.init))
+                    case AF_INET6:
+                        let ip = bytes.assumingMemoryBound(to: sockaddr_in6.self).pointee.sin6_addr
+                        addresses.append(withUnsafeBytes(of: ip, Array.init))
+                    default: break
+                    }
+                }
+                finish(addresses)
+            }
         }
+    } onCancel: {
+        finish([])
     }
 }
 
@@ -284,16 +319,22 @@ struct Paired: Codable, Equatable {
 func accepting(_ record: Paired, in records: [Paired], ownID: String?) throws -> [Paired] {
     // A shell has no Matter runtime or advertised ID, so production supplies nil.
     guard record.computer.id != ownID else { throw PhoneFailure(.isThisOne) }
-    let replacement = records.firstIndex { $0.computer.origin == record.computer.origin && $0.session == nil }
+    let byOrigin = records.firstIndex { $0.computer.origin == record.computer.origin && $0.session == nil }
+    let byId = records.firstIndex { $0.computer.id == record.computer.id && $0.session == nil }
+    let replacement = byOrigin ?? byId
     if let conflict = records.indices.first(where: { index in
-        index != replacement && (records[index].computer.id == record.computer.id ||
-                                 records[index].computer.origin == record.computer.origin)
+        index != byOrigin && index != byId && (records[index].computer.id == record.computer.id ||
+                                               records[index].computer.origin == record.computer.origin)
     }) {
         throw PhoneFailure(.alreadyAdded, records[conflict].computer.name)
     }
     guard let replacement else { return records + [record] }
-    var updated = records
-    updated[replacement] = record
+    var updated: [Paired] = []
+    for (index, item) in records.enumerated() {
+        if index == replacement { updated.append(record) }
+        else if index == byId { continue }
+        else { updated.append(item) }
+    }
     return updated
 }
 
@@ -418,9 +459,12 @@ func openExternal(_ raw: String, using open: (URL) async -> Bool) async -> Bool 
 struct PhonePath {
     var online = false
     var links: Set<NWInterface.InterfaceType> = []
+    var interfaces: Set<String> = []
 
-    /// On another kind of link with no loss between, which `online` alone doesn't say.
-    func moved(from last: PhonePath) -> Bool { online && last.online && links != last.links }
+    /// On another kind of link or interface with no loss between, which `online` alone doesn't say.
+    func moved(from last: PhonePath) -> Bool {
+        online && last.online && (links != last.links || interfaces != last.interfaces)
+    }
 }
 
 struct HapticInterval {
@@ -436,7 +480,7 @@ struct HapticInterval {
 enum ShareItem {
     case text(String)
     case link(URL)
-    case file(ServedAddress.Resource, name: String)
+    case file(ServedAddress, ServedAddress.Resource, name: String)
 
     init?(_ fields: [String: Any]) {
         switch fields["kind"] as? String {
@@ -449,10 +493,10 @@ enum ShareItem {
             self = .link(url)
         case "file":
             guard let raw = fields["address"] as? String, let url = URL(string: raw, encodingInvalidCharacters: false),
-                  let resource = ServedAddress(url)?.resource, let name = fields["name"] as? String,
+                  let address = ServedAddress(url), let resource = address.resource, let name = fields["name"] as? String,
                   !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\\"),
                   !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return nil }
-            self = .file(resource, name: name)
+            self = .file(address, resource, name: name)
         default: return nil
         }
     }
@@ -506,18 +550,22 @@ struct ComputerProtocol {
     let exchange: Exchange
     let network: ComputerNetwork
     let refused: (Paired) async throws -> Void
+    let renamed: (Paired, String) async -> Void
 
     init(reach: @escaping (Origin) -> URL = { $0.url },
          refused: @escaping (Paired) async throws -> Void = { _ in },
+         renamed: @escaping (Paired, String) async -> Void = { _, _ in },
          network: ComputerNetwork = ComputerNetwork(), exchange: @escaping Exchange) {
         self.reach = reach
         self.exchange = exchange
         self.refused = refused
+        self.renamed = renamed
         self.network = network
     }
 
     func connectionAttempt() -> ComputerProtocol {
-        ComputerProtocol(reach: reach, refused: refused, network: network.connectionAttempt(), exchange: exchange)
+        ComputerProtocol(reach: reach, refused: refused, renamed: renamed,
+                         network: network.connectionAttempt(), exchange: exchange)
     }
 
     func networkChanged() { network.networkChanged() }
@@ -571,6 +619,7 @@ struct ComputerProtocol {
         }
         guard !said.build.isEmpty, Computer(id: said.id, name: said.name, origin: computer.origin).valid
         else { throw PhoneFailure(.answeredWrong, computer.name) }
+        if said.name != computer.name { await renamed(record, said.name) }
         return said
     }
 
@@ -592,6 +641,7 @@ struct ComputerProtocol {
             }
             guard !said.build.isEmpty, Computer(id: said.id, name: said.name, origin: computer.origin).valid
             else { throw PhoneFailure(.answeredWrong, computer.name) }
+            if said.name != computer.name { await renamed(record, said.name) }
         } else {
             _ = try await identify(record)
         }
@@ -605,6 +655,16 @@ struct ComputerProtocol {
         return ["door": address, "ticket": answer.ticket]
     }
 
+    /// Best-effort unpair notification to the desktop when removing a computer
+    /// from this phone; never blocks or fails local removal if unreachable.
+    func unpair(_ record: Paired) async {
+        guard let session = record.session,
+              let request = try? ask(record.computer.origin, "/computer/unpair", session: session,
+                                     method: "POST", timeout: controlTimeout)
+        else { return }
+        _ = try? await contacting(record.computer.name, request)
+    }
+
     func availablePage(_ record: Paired) async throws -> (list: PageList, name: String) {
         let identity = try await identify(record)
         let list = try await inventory(record, name: identity.name)
@@ -613,7 +673,7 @@ struct ComputerProtocol {
     }
 
     func inventory(_ record: Paired, name: String) async throws -> PageList {
-        let request = try ask(record.computer.origin, "/computer/page", session: record.credential(), timeout: 30)
+        let request = try ask(record.computer.origin, "/computer/page", session: record.credential(), timeout: controlTimeout)
         return try await json(PageList.self, request, name, record: record)
     }
 
