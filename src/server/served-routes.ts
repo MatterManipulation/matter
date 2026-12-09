@@ -426,7 +426,9 @@ const askedAsComputer = (
     );
   if (url.pathname === COMPUTER_HELPERS_PATH && request.method === "POST")
     return agentsAsked(request, paired, devices, decodeHelpersAsked, (asked, still) =>
-      agents.follow(paired.device, asked, still),
+      agents
+        .follow(paired.device, asked, still)
+        .pipe(Effect.raceFirst(Effect.as(abandoned(request.signal), "failed" as const))),
     );
   if (url.pathname === COMPUTER_ADD_BACK_PATH && request.method === "POST")
     return addBack(request, computers, devices, paired.device);

@@ -1282,6 +1282,7 @@ export class Computers extends Context.Service<
           }
           // As Matter's phone app posts, with a name of its own: answered once the
           // person answers its card there. Given up, its ask there ends.
+          // Bounded as a knock is: the card there waits two minutes.
           return yield* pairedAt(
             origin,
             host,
@@ -1290,6 +1291,11 @@ export class Computers extends Context.Service<
             row,
             (status) => (status === 403 ? new ComputerLinkRefused() : undefined),
             row ?? expects,
+          ).pipe(
+            Effect.timeoutOrElse({
+              duration: KNOCK_WITHIN,
+              orElse: () => Effect.fail(new ComputerUnreachable({ computer: host })),
+            }),
           );
         });
 
@@ -1358,15 +1364,24 @@ export class Computers extends Context.Service<
                 const all = yield* Ref.get(held);
                 const ended = all.find((each) => each.id === (before ?? row)?.id);
                 const same = all.find((each) => each.id === record.id && each !== ended);
-                if (same) return yield* new ComputerAlreadyAdded({ computer: same.name });
-                // Paired again: the ended row at its address keeps its place
-                // and takes the new session, and the ID that answers now.
-                const next = ended
-                  ? all.map((each) => (each === ended ? record : each))
-                  : [...all, record];
+                if (same?.off) return yield* new ComputerAlreadyAdded({ computer: same.name });
+                // Paired again, or the same computer reached at a new origin
+                // (e.g. a renamed Tailscale host): replace its row without
+                // leaving duplicate IDs in computers.json.
+                const next =
+                  ended && same
+                    ? all.flatMap((each) =>
+                        each === ended ? [record] : each === same ? [] : [each],
+                      )
+                    : ended
+                      ? all.map((each) => (each === ended ? record : each))
+                      : same
+                        ? all.map((each) => (each === same ? record : each))
+                        : [...all, record];
                 yield* write(next);
                 yield* Ref.set(held, next);
                 if (ended) forgetSaid(ended.id);
+                if (same) forgetSaid(same.id);
                 forgetSaid(record.id);
                 yield* rememberSaid(record.id, record.session, said);
               }),
@@ -1549,6 +1564,8 @@ export class Computers extends Context.Service<
           Effect.gen(function* () {
             const record = yield* askable(id);
             const { origin, session, name } = record;
+            // Remote access off here: nothing can redeem the lent link.
+            if (!devices.open()) return yield* new ComputerLetInFailed({ computer: name });
             // Nothing is handed to another computer than the one added, nor
             // to one on another Matter, which has no such route.
             const said = yield* whoIs(origin, session, name, id);
@@ -1576,12 +1593,18 @@ export class Computers extends Context.Service<
               return yield* new ComputerUnpaired({ computer: said.name });
             if (GATEWAY.has(answer.status))
               return yield* new ComputerUnreachable({ computer: said.name });
-            // Added there, and by this link: that computer is let in here.
-            const paired =
+            // Added there by this link, or already paired here with a valid
+            // session (in which case the peer returned 204 without spending the link).
+            const redeemed =
+              (yield* Deferred.isDone(ends)) && "paired" in (yield* Deferred.await(ends));
+            const alreadyPaired =
+              !redeemed &&
               answer.status === 204 &&
-              (yield* Deferred.isDone(ends)) &&
-              "paired" in (yield* Deferred.await(ends));
-            if (!paired) return yield* new ComputerLetInFailed({ computer: said.name });
+              (yield* devices.view.pipe(
+                Effect.map((now) => now.ok && now.devices.some((d) => d.computer === id)),
+              ));
+            if (answer.status !== 204 || (!redeemed && !alreadyPaired))
+              return yield* new ComputerLetInFailed({ computer: said.name });
           });
 
         /** `adding`, from the sheet shown for agent's ask `ask`: it settles

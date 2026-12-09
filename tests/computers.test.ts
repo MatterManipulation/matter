@@ -106,6 +106,13 @@ test("a computer starts with the name its system shows people: a Mac's Computer 
   expect(nameFor({ platform: "win32", host: "TOWER" })).toBe("TOWER");
   // As long as a name may be, counted in characters.
   expect(nameFor({ platform: "darwin", host, macName: "é".repeat(80) })).toBe("é".repeat(64));
+  // Control characters are stripped and slicing never leaves trailing whitespace.
+  expect(nameFor({ platform: "darwin", host, macName: `${"a".repeat(63)} b` })).toBe(
+    "a".repeat(63),
+  );
+  expect(nameFor({ platform: "linux", host, machineInfo: 'PRETTY_HOSTNAME="Studio\tOne"\n' })).toBe(
+    "Studio One",
+  );
 });
 
 const thisComputer = (home: string) =>
