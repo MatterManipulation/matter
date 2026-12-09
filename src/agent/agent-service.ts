@@ -41,7 +41,7 @@ import { FIRST_OPEN_GREETING_ID, firstOpenGreeting } from "../sdk/first-open-gre
 import { personLine } from "../sdk/person.ts";
 import { type AgentPreferences, autoCompactTarget, preference } from "../sdk/preferences.ts";
 import { EMIT_MS, engineEnv, env, platform, REST_MS } from "./agent-config.ts";
-import { ANNOUNCED, instructionsOf, keptAttachments } from "./agent-context.ts";
+import { ANNOUNCED, instructionsOf, keptAttachments, stackOf } from "./agent-context.ts";
 import { log, send } from "./agent-wire.ts";
 import { makeClaudeSdk, type SdkReadiness } from "./claude-sdk-fetch.ts";
 import { type Conversation, makeConversation } from "./conversation.ts";
@@ -302,12 +302,31 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
     log: (text, report) => log.write(text, report),
   });
   const continues = () =>
-    Effect.map(preferencesOrDefault("resume"), (prefs) => preference(prefs, "resume"));
+    currentPreferences.pipe(
+      Effect.map((prefs) => preference(prefs, "resume")),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          log.write(
+            "Cut-off work didn't carry on: Matter's preferences can't be read",
+            stackOf(error),
+          );
+          return "ask" as const;
+        }),
+      ),
+    );
   const fallback = () =>
-    Effect.map(preferencesOrDefault("fallback"), (prefs) => {
-      const chosen = preference(prefs, "fallback");
-      return chosen === "wait" ? undefined : chosen;
-    });
+    currentPreferences.pipe(
+      Effect.map((prefs) => {
+        const chosen = preference(prefs, "fallback");
+        return chosen === "wait" ? undefined : chosen;
+      }),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          log.write("No fallback took over: Matter's preferences can't be read", stackOf(error));
+          return undefined;
+        }),
+      ),
+    );
   /** The conversation's scope owns the automatic continuation, which a durable turn end starts once. */
   const limited = <S extends QuarkSession | EngineSession>(
     owner: ConversationAddress,

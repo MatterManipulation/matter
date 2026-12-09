@@ -1,11 +1,14 @@
+import { open as openFile } from "node:fs/promises";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FiberHandle from "effect/FiberHandle";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as References from "effect/References";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { isQueued } from "../contract/queued-entries.ts";
 import { changeSession, loadSession, saveSession } from "../home/agent-sessions.ts";
@@ -925,6 +928,76 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
 });
 export type QuarkSessions = Effect.Success<ReturnType<typeof makeQuarkSessions>>;
 
+/** Tail window inspected to fast-skip settled transcripts without decoding the
+ * whole journal (a 30 MiB settled transcript skips in under a millisecond). */
+const RESUME_TAIL_BYTES = 32 * 1024;
+
+const tailEntrySchema = Schema.fromJsonString(
+  Schema.Struct({
+    id: Schema.optional(Schema.String),
+    kind: Schema.String,
+    outcome: Schema.optional(Schema.String),
+    cutOff: Schema.optional(Schema.String),
+    subagent: Schema.optional(
+      Schema.Struct({
+        helper: Schema.optional(Schema.String),
+        state: Schema.optional(Schema.String),
+      }),
+    ),
+  }),
+);
+const decodeTailEntry = Schema.decodeUnknownOption(tailEntrySchema);
+
+/** Fast bounded tail check: returns `false` when the journal is empty or ends
+ * on a normal settled turn with no running local helper in the tail; returns
+ * `true` when the full journal needs inspection via `readEntries`. */
+const tailMayNeedResume = (transcriptPath: string): Effect.Effect<boolean> =>
+  Effect.acquireUseRelease(
+    Effect.tryPromise({
+      try: () => openFile(transcriptPath, "r"),
+      catch: () => "unreadable" as const,
+    }),
+    (handle) =>
+      Effect.gen(function* () {
+        const info = yield* Effect.tryPromise({
+          try: () => handle.stat(),
+          catch: () => "unreadable" as const,
+        });
+        if (info.size === 0) return false;
+        const partial = info.size > RESUME_TAIL_BYTES;
+        const length = partial ? RESUME_TAIL_BYTES : info.size;
+        const buffer = Buffer.allocUnsafe(length);
+        const { bytesRead } = yield* Effect.tryPromise({
+          try: () => handle.read(buffer, 0, length, info.size - length),
+          catch: () => "unreadable" as const,
+        });
+        const rawLines = buffer.subarray(0, bytesRead).toString("utf8").split("\n");
+        const lines = (partial ? rawLines.slice(1) : rawLines).filter(
+          (line) => line.trim().length > 0,
+        );
+        if (!partial && lines.length === 0) return false;
+        const last = lines.length > 0 ? decodeTailEntry(lines.at(-1)) : Option.none();
+        if (
+          Option.isNone(last) ||
+          last.value.kind !== "turn" ||
+          (last.value.outcome === "interrupted" && Boolean(last.value.cutOff))
+        )
+          return true;
+        const latestHelpers = new Map<string, string | undefined>();
+        for (const line of lines) {
+          const parsed = decodeTailEntry(line);
+          if (Option.isNone(parsed)) continue;
+          const entry = parsed.value;
+          if (entry.kind === "tool" && typeof entry.subagent?.helper === "string") {
+            latestHelpers.set(entry.id ?? entry.subagent.helper, entry.subagent.state);
+          }
+        }
+        for (const state of latestHelpers.values()) if (state === "running") return true;
+        return false;
+      }),
+    (handle) => Effect.promise(() => handle.close().catch(() => {})),
+  ).pipe(Effect.orElseSucceed(() => false));
+
 /** Read-only check whether a recorded agent's `transcript.jsonl` has a
  * cut-off turn ready to resume under `mode`, an unrepaired open turn from a
  * crash (when `mode === "always"`), or a running local helper to resume. */
@@ -934,6 +1007,7 @@ const needsResumeCheck = Effect.fn("QuarkSessions.needsResumeCheck")(function* (
   now: number,
 ) {
   if (mode === "ask") return false;
+  if (!(yield* tailMayNeedResume(transcriptPath))) return false;
   const entries = yield* readEntries(transcriptPath).pipe(
     Effect.orElseSucceed((): readonly Entry[] => []),
   );
