@@ -36,7 +36,11 @@ export function usePairingLink({
   onProblem(problem: Problem | undefined): void;
 }): { pair(title: string): void; asking: boolean; sheets: ReactNode; linkLeft: ReactNode } {
   /** The person's own link this page's sheet shows, and its title, while it does. */
-  const [shown, setShown] = useState<{ readonly link: string; readonly title: string }>();
+  const [shown, setShown] = useState<{
+    readonly link: string;
+    readonly title: string;
+    readonly at: number;
+  }>();
   // A link Matter's agent asked the person to pair with, of this computer's
   // making: its sheet shows over the page's own, whose link it replaced.
   const [askedLink, setAskedLink] = useAtom(askedLinkAtom(computer));
@@ -102,7 +106,7 @@ export function usePairingLink({
       const link = await devices.link();
       // Hidden as it arrives, it still works: the line says so.
       if (left.current || mine !== asks.current) return hideOwn(devices);
-      setShown({ link, title });
+      setShown({ link, title, at: Date.now() });
     } catch (cause) {
       if (mine !== asks.current) return;
       // Tailscale changed since the page read it: the card says its step.
@@ -129,7 +133,7 @@ export function usePairingLink({
         <PairingSheet
           title={shown.title}
           link={shown.link}
-          until={until ?? 0}
+          until={until ?? shown.at + PAIRING_LINK_MS}
           own={{ making: asking, onNew: () => void pair(shown.title) }}
           onClose={close}
         />

@@ -36,12 +36,13 @@ function targetOf(kept: KeptJournal): ConversationTarget | undefined {
 }
 
 /**
- * Renders a phone's kept conversation copy. When `caption` is omitted (brief
- * transition while the computer is live and its first read is on its way),
- * renders the transcript alone. When `caption` is provided (computer away or
- * connecting on a cold start), shows the message box and waiting messages
- * backed by the same persisted outbox and staged file store as the live
- * conversation, so messages and files wait and go once the computer is back.
+ * Renders a phone's kept conversation copy with the message box and waiting
+ * messages backed by the same persisted outbox and staged file store as the
+ * live conversation, so messages and files stay visible and queue seamlessly
+ * both while away and during the brief kept-to-live hydration window.
+ * When `caption` is omitted (computer live and first read on its way), the
+ * "Kept …" footer caption is hidden while keeping the composer and waiting
+ * outbox mounted.
  */
 export function KeptConversationView({
   computer,
@@ -77,7 +78,7 @@ export function KeptConversationView({
   const where = useMemo(() => conversationPlace(computer, kept.owner), [computer, kept.owner]);
   const target = useMemo(() => targetOf(kept), [kept]);
 
-  if (!caption || !target) {
+  if (!target) {
     return (
       <section
         className="matter-conversation conversation"
@@ -130,7 +131,7 @@ function KeptConversationInteractive({
   target: ConversationTarget;
   kept: KeptJournal;
   where: ReturnType<typeof conversationPlace>;
-  caption: string;
+  caption: string | undefined;
   now: number;
   onOpenLink(url: string): void | Promise<void>;
   onOpenAttachment(): void;
@@ -191,9 +192,11 @@ function KeptConversationInteractive({
       }}
       notices={
         <>
-          <p className="kept-conversation-foot" role="status">
-            {caption}
-          </p>
+          {caption && (
+            <p className="kept-conversation-foot" role="status">
+              {caption}
+            </p>
+          )}
           <WaitingMessages
             waiting={waiting}
             name={computerName}
@@ -249,6 +252,7 @@ export function AwayConversationView({
     <ComputerAwayContext.Provider value={true}>
       <ConversationHostContext.Provider value={host}>
         <AwayConversationInner
+          key={computer}
           computer={computer}
           computerName={computerName}
           empty={empty}

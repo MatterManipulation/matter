@@ -291,8 +291,9 @@ export function ConversationAt({
   const agent = host?.connection.agent;
   /** Sends a message the outbox holds; one a finger's press sent answers in
    * the hand once it is taken, never one refused. */
+  const away = useComputerAway();
   const deliver = useCallback(
-    (id: string, finger = false) =>
+    (id: string, finger = false, auto = false) =>
       void outbox.deliver(
         id,
         // To the life it was written in, and no other; one written before
@@ -378,9 +379,17 @@ export function ConversationAt({
               updateGoing(message, remaining);
             }
           }
-          const result = await (going.owner
-            ? requestAt(going.owner, { op: "send", ...message })
-            : request({ op: "send", ...message }));
+          let result: AgentControlResult;
+          try {
+            result = await (going.owner
+              ? requestAt(going.owner, { op: "send", ...message })
+              : request({ op: "send", ...message }));
+          } catch (error) {
+            if (auto && problemOf(error).code === COMPUTER_AWAY) {
+              return { ok: "wait" as const };
+            }
+            throw error;
+          }
           if (result.ok && finger) hand.touched("done");
           return result;
         },
@@ -418,7 +427,6 @@ export function ConversationAt({
   // Its computer away: Send again on a message of unknown outcome waits for it,
   // as the box's Send does (`ConversationComposer`), and nothing is read
   // meanwhile, so nothing says it opens: the away line says why.
-  const away = useComputerAway();
   const unread = loading
     ? away
       ? `${name} opens once its computer is back`
@@ -683,7 +691,8 @@ export function ConversationAt({
               : "front";
   useEffect(() => {
     const now = { live: !away, read, front, entries: shownEntries, owner: shownOwner };
-    for (const going of waiting) if (goesByItself(going, now)) deliver(going.message.id);
+    for (const going of waiting)
+      if (goesByItself(going, now)) deliver(going.message.id, false, true);
   }, [waiting, away, read, front, shownEntries, shownOwner, deliver]);
   /** The journal's last entry as the window reads it now: what a message
    * typed now waits after. */

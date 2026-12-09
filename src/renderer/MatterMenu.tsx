@@ -1,8 +1,10 @@
-import { useAtomValue } from "@effect/atom-react/Hooks";
+import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
 import { StatusDot, Tooltip } from "@matter/ui";
 import { type CSSProperties, type ReactNode, useState } from "react";
+import { toast } from "sonner";
 import { AGENT_STANDS_ON_PERSON } from "../sdk/agent-state.ts";
 import type { HelperConversation } from "../sdk/conversations.ts";
+import { problemOf } from "../sdk/errors.ts";
 import { shortcutAria } from "../sdk/shortcuts.ts";
 import { Icon } from "../ui/icons.tsx";
 import { QuarkIcon } from "../ui/QuarkIcon.tsx";
@@ -32,7 +34,8 @@ import {
 } from "./shell/computers.ts";
 import { framedQuarksAtom } from "./shell/matter-state.ts";
 import { activeAtom, unseenAtom } from "./shell/notices.ts";
-import { connectionsAtom } from "./shell/registry.tsx";
+import { connectionsAtom, deviceAtom } from "./shell/registry.tsx";
+import { openSettingsAtom, SHOWN_NOW } from "./shell/settings.ts";
 import { useShortcutRegistry } from "./shortcuts/use-shortcuts.tsx";
 import { updatesLine } from "./UpdatesCard.tsx";
 import { useTrying } from "./use-trying.ts";
@@ -59,15 +62,17 @@ export interface HomeWindow {
  * connects. None while all answer. While the device is offline, one line
  * (`OFFLINE`) for every computer it explains, with nothing to try, and their
  * own lines for those it doesn't. */
-function AwayComputers() {
+function AwayComputers({ close }: { close: () => void }) {
   const records = useAtomValue(recordsAtom);
   const adds = useAtomValue(addsAtom);
   const online = useAtomValue(onlineAtom);
   const offline = records.some(
     (record) => present(record, { adds, online, link: adds === "link" }, false).offline,
   );
+  // Pre-filter with `"itself"` so slow initial connects still mount `<AwayComputer>`
+  // and reveal "Connecting…" once `useTrying` elapses.
   const visible = records.filter((record) => {
-    const shown = present(record, { adds, online, link: adds === "link" }, false);
+    const shown = present(record, { adds, online, link: adds === "link" }, "itself");
     return shown.shows && !shown.offline;
   });
   if (!offline && visible.length === 0) return null;
@@ -91,7 +96,7 @@ function AwayComputers() {
         </div>
       )}
       {visible.map((record) => (
-        <AwayComputer key={record.computer.id} record={record} />
+        <AwayComputer key={record.computer.id} record={record} close={close} />
       ))}
     </div>
   );
@@ -99,11 +104,14 @@ function AwayComputers() {
 
 /** One computer's row on home, while it isn't well: whether a try is said
  * is its own (`useTrying`), so each row holds one. */
-function AwayComputer({ record }: { record: ComputerRecord }) {
+function AwayComputer({ record, close }: { record: ComputerRecord; close: () => void }) {
   const adds = useAtomValue(addsAtom);
   const online = useAtomValue(onlineAtom);
+  const roster = useAtomValue(deviceAtom)?.computers;
+  const here = useAtomValue(connectionsAtom).here;
+  const openSettings = useAtomSet(openSettingsAtom);
   const trying = useTrying(record);
-  const { shows, offline, waits, words, tryNow } = present(
+  const { shows, offline, waits, words, tryNow, act } = present(
     record,
     { adds, online, link: adds === "link" },
     trying,
@@ -121,6 +129,7 @@ function AwayComputer({ record }: { record: ComputerRecord }) {
       </div>
     );
   const check = checkBesideName(words.check, record.computer.name);
+  const id = record.computer.id;
   return (
     <div className="nucleus-away nucleus-away-row" role="none" data-menu-row="">
       <StatusDot
@@ -136,6 +145,76 @@ function AwayComputer({ record }: { record: ComputerRecord }) {
           </>
         )}
       </div>
+      {act === "turnOn" && roster?.kind === "link" && (
+        <button
+          type="button"
+          role="menuitem"
+          className="nucleus-away-try nucleus-away-try--compact"
+          onClick={() =>
+            void roster
+              .turn(id, true)
+              .catch((cause: unknown) => toast.error(problemOf(cause).message))
+          }
+        >
+          Turn on
+        </button>
+      )}
+      {act === "pairAgain" && roster && roster.kind !== "none" && (
+        <button
+          type="button"
+          role="menuitem"
+          className="nucleus-away-try nucleus-away-try--compact"
+          onClick={() => {
+            close();
+            if (roster.kind === "pairing")
+              void roster.pair().catch((cause: unknown) => toast.error(problemOf(cause).message));
+            else
+              openSettings({
+                target: { page: "connections", pairAgain: id },
+                on: here ? { computer: here.computer.id } : SHOWN_NOW,
+              });
+          }}
+        >
+          Pair again
+        </button>
+      )}
+      {act === "update" &&
+        (record.behind?.older === "here" ? (
+          <button
+            type="button"
+            role="menuitem"
+            className="nucleus-away-try nucleus-away-try--compact"
+            onClick={() => {
+              close();
+              openSettings({
+                target: { page: "about", setting: "version" },
+                on: here ? { computer: here.computer.id } : SHOWN_NOW,
+              });
+            }}
+          >
+            Update
+          </button>
+        ) : (
+          roster?.kind === "link" &&
+          record.behind?.older === "there" &&
+          record.behind.press.kind === "ready" && (
+            <button
+              type="button"
+              role="menuitem"
+              className="nucleus-away-try nucleus-away-try--compact"
+              onClick={() => {
+                // Route through Connections so it re-reads live state and asks for confirmation.
+                close();
+                openSettings({
+                  target: { page: "connections" },
+                  on: here ? { computer: here.computer.id } : SHOWN_NOW,
+                });
+              }}
+            >
+              Update
+            </button>
+          )
+        ))}
       {tryNow && (
         <button
           type="button"
@@ -259,11 +338,13 @@ export function MatterMenu({
       title: { ...title, place: title.place ? `${title.place} · ${name}` : name },
     };
   });
-  /** What a tile's own quark told the person: its computer's copy, never another's. */
-  const notificationOf = (quark: FramedQuark) =>
-    unseen.findLast(
-      (each) => each.computer === quark.computer && each.quark.installation === quark.installation,
+  /** What the computer this tile opens told the person for this quark. */
+  const notificationOf = (quark: FramedQuark) => {
+    const target = tileOn?.(quark.manifest.id) ?? quark.computer;
+    return unseen.findLast(
+      (each) => each.quark.id === quark.manifest.id && each.computer === target,
     )?.notification.title;
+  };
   const shortcuts = useShortcutRegistry();
   const shortcut = (key: "settings" | "palette") => {
     const label = shortcuts?.label(key);
@@ -397,7 +478,7 @@ export function MatterMenu({
             />
           )}
           {/* Each computer that isn't well; on home under its cards, over the quarks. */}
-          {!home && <AwayComputers />}
+          {!home && <AwayComputers close={close} />}
           {home && home.windows.length > 0 && (
             // biome-ignore lint/a11y/useSemanticElements: a menu groups its items with ARIA groups
             <div className="nucleus-windows" role="group" aria-label="Open">
@@ -449,7 +530,7 @@ export function MatterMenu({
               </div>
             </div>
           )}
-          {home && <AwayComputers />}
+          {home && <AwayComputers close={close} />}
           {/* Quarks made from a folder that need changes, on a line of their own
           whenever the status line says something else. */}
           {summary.changes &&

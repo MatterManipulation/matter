@@ -300,6 +300,7 @@ export function MatterWorkspace({
     conversation,
     windows,
     opens,
+    closeHome: () => backNav.nucleusControl.current?.close(),
   });
   useDesktopSignals({ registry, own, workspaceShows, windows, opens, atHere });
   const updates = useUpdates({ device, own, ownId, opens, atHere });
@@ -519,6 +520,7 @@ export function MatterWorkspace({
         askToFix={matterAsks.askToFix}
         reviewUpdates={updates.reviewUpdates}
         showConversation={conversation.showConversation}
+        closeHome={() => backNav.nucleusControl.current?.close()}
       />
       <FindingPalette
         commands={commands}
