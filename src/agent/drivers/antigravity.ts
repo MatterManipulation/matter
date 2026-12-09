@@ -349,8 +349,16 @@ const session = Effect.fn("Antigravity.session")(function* (
     yield* setOptions(answer.configOptions);
     yield* Ref.update(choices, (all) => ({ ...all, [id]: value }));
   });
+  const availableModes = new Set(opened.modes?.availableModes?.map((entry) => entry.id) ?? []);
   const setNative = Effect.fn("Antigravity.setNative")(function* (next: AgyMode) {
-    const modeId = NATIVE_MODE[next];
+    const wanted = NATIVE_MODE[next];
+    // On Windows builds without sandbox support or enterprise accounts, `agy`
+    // omits `auto` from `availableModes`; fall back safely to `default`
+    // (asks before edits and commands) rather than failing to open.
+    const modeId =
+      wanted !== "default" && availableModes.size > 0 && !availableModes.has(wanted)
+        ? "default"
+        : wanted;
     if ((yield* Ref.get(native)) === modeId) return;
     yield* peer
       .request("session/set_mode", { sessionId, modeId }, done)

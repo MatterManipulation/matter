@@ -244,9 +244,9 @@ export const ENGINES = {
     limits: { fork: "none", side: false, asksEveryTime: false },
     account: "Google",
     oneAccount: true,
-    // `agy acp --login` with no display prints Google's link and reads the
-    // code its page shows (`agyLoginEnv`); it keeps the sign-in where the
-    // person's own `agy` does.
+    // `agy acp --login` with browser launch suppressed prints Google's link
+    // and reads the code its page shows (`agyLoginEnv`); it keeps the sign-in
+    // where the person's own `agy` does.
     signIn: {
       kind: "command",
       args: ["acp", "--login"],

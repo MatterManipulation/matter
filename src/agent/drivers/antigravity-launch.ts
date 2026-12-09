@@ -98,9 +98,10 @@ export function agyEnv(
   };
 }
 
-/** The environment of `agy acp --login`, for the scope it runs in: no
- * display, so it prints Google's link rather than opening a browser on a
- * screen nobody may be at, and a temporary folder of its own. */
+/** The environment of `agy acp --login`, for the scope it runs in: browser
+ * launch suppressed (`agyEnv` with `quiet: true`) so it prints Google's
+ * pasted-code link rather than opening a browser on a screen nobody may be at,
+ * and a temporary folder of its own. */
 export const agyLoginEnv = (env: Readonly<Record<string, string>>, temps: string) =>
   Effect.map(tempFolder(temps), (temp) => agyEnv(env, temp, true));
 
@@ -119,11 +120,22 @@ export const tempFolder = (temps: string) =>
     }),
     (folder) =>
       Effect.promise(() =>
-        // Windows can hold a handle briefly after a killed `agy.exe` closes;
-        // retry and fall back to startup's `agyTemps` sweep rather than die.
-        rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
+        rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).then(
           () => undefined,
+          (error: NodeJS.ErrnoException) => ({
+            code: error?.code,
+            message: error instanceof Error ? error.message : String(error),
+          }),
         ),
+      ).pipe(
+        Effect.flatMap((failed) => {
+          if (
+            failed === undefined ||
+            (process.platform === "win32" && (failed.code === "EPERM" || failed.code === "EBUSY"))
+          )
+            return Effect.void;
+          return Effect.logWarning(`Antigravity temp folder wasn't removed: ${failed.message}`);
+        }),
       ),
   );
 
