@@ -22,6 +22,7 @@ import * as Semaphore from "effect/Semaphore";
 import { PRESENCE_PACE_MS } from "../contract/start.ts";
 import { Connection, perConnection } from "../door/connection.ts";
 import type { Answers } from "../door/dispatch.ts";
+import { keepWebSocketAlive } from "../door/socket.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { loopbackPartition, loopbackUrl, portOf } from "../sdk/loopback.ts";
 import { Computers } from "./computers.ts";
@@ -42,14 +43,11 @@ const passed = (headers: IncomingHttpHeaders) =>
   Object.fromEntries(Object.entries(headers).filter(([name]) => !HOP.has(name)));
 
 /** A carrier says it is there at the pace a device's page says its presence
- * at the door, while it is open: an idle one (a hot-reload socket between two
- * edits) sends nothing else, and what stands between (Tailscale Serve) could
- * close it as idle. That computer's `ws` answers each ping by itself. */
+ * at the door, while it is open, and terminates dead peers that stop answering
+ * pings: an idle one (a hot-reload socket between two edits) stays open across
+ * Tailscale Serve, and a dead one after sleep or disconnect ends cleanly. */
 const keptOpen = (socket: WebSocket) => {
-  const beat = setInterval(() => {
-    if (socket.readyState === socket.OPEN) socket.ping();
-  }, PRESENCE_PACE_MS);
-  socket.once("close", () => clearInterval(beat));
+  keepWebSocketAlive(socket, PRESENCE_PACE_MS);
   return socket;
 };
 
@@ -84,18 +82,22 @@ const ASK =
 const FORBIDDEN = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n";
 const UNREACHED = "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n";
 
-/** The listener, with a way to end every carrier it holds: a `CONNECT`'s
- * socket is no longer the HTTP server's to close once it is a tunnel. */
-export type LoopbackListener = Server & { readonly endCarriers: () => void };
+/** The listener, with a way to end every carrier it holds (or one computer's):
+ * a `CONNECT`'s socket is no longer the HTTP server's to close once it is a tunnel. */
+export type LoopbackListener = Server & {
+  readonly endCarriers: () => void;
+  readonly endComputer: (computer: string) => void;
+};
 
-/** The carriers one listener holds open now, which all end with it (`end`). */
+/** The carriers one listener holds open now, keyed by the computer each serves,
+ * which end with their computer (`endComputer`) or with the listener (`end`). */
 export const carriersOf = () => {
-  /** How each carrier open now ends. */
-  const carriers = new Set<() => void>();
+  /** How each carrier open now ends, mapped to the computer it serves. */
+  const carriers = new Map<() => void, string>();
   return {
-    /** `socket`, kept open while idle, ended by `ends` and with the listener:
-     * the function that ends it, which forgets it. */
-    opened: (socket: WebSocket | undefined, ends: () => void) => {
+    /** `socket`, kept open while idle, ended by `ends` and with its computer or
+     * the listener: the function that ends it, which forgets it. */
+    opened: (socket: WebSocket | undefined, ends: () => void, computer = "") => {
       if (!socket) return undefined;
       keptOpen(socket);
       // Ended before or after its handshake, a socket says so here, not as a crash.
@@ -105,12 +107,15 @@ export const carriersOf = () => {
         ends();
         socket.terminate();
       };
-      carriers.add(end);
+      carriers.set(end, computer);
       socket.once("close", () => carriers.delete(end));
       return { socket, end };
     },
+    endComputer: (computer: string) => {
+      for (const [end, owner] of [...carriers]) if (owner === computer) end();
+    },
     end: () => {
-      for (const end of [...carriers]) end();
+      for (const end of [...carriers.keys()]) end();
     },
   };
 };
@@ -133,7 +138,7 @@ export const loopbackProxy = (
 ): LoopbackListener => {
   const carriers = carriersOf();
   const opened = (computer: string, port: number, ends: () => void) =>
-    carriers.opened(tunnel(computer, port), ends);
+    carriers.opened(tunnel(computer, port), ends, computer);
   const server = createServer((request, response) => {
     const computer = computerOf(request.headers["proxy-authorization"], secret, shows);
     if (computer === undefined) {
@@ -215,7 +220,10 @@ export const loopbackProxy = (
   });
   // An upgrade written whole goes nowhere: Chromium sends a WebSocket as a `CONNECT`.
   server.on("upgrade", (_request, socket: Duplex) => socket.end(FORBIDDEN));
-  return Object.assign(server, { endCarriers: carriers.end });
+  return Object.assign(server, {
+    endCarriers: carriers.end,
+    endComputer: carriers.endComputer,
+  });
 };
 
 /** What Matter's page asks of the views: one shows, one went; each view a
@@ -384,9 +392,14 @@ export class LoopbackProxy extends Context.Service<
         label: "loopback credential",
       });
       const shown = yield* Ref.make<readonly Shown[]>([]);
-      /** The listener while a view shows: its scope, and its port. */
+      /** The listener while a view shows: its scope, its port, and how to end one computer's carriers. */
       const listening = yield* Ref.make<
-        { readonly scope: Scope.Closeable; readonly port: number } | undefined
+        | {
+            readonly scope: Scope.Closeable;
+            readonly port: number;
+            readonly endComputer: (computer: string) => void;
+          }
+        | undefined
       >(undefined);
       // One change at a time, so the listener and the routes follow the views in order.
       const lane = yield* Semaphore.make(1);
@@ -409,25 +422,41 @@ export class LoopbackProxy extends Context.Service<
           opened,
         ).pipe(Effect.onError(() => Scope.close(opened, Exit.void)));
         yield* Scope.provide(own.hold(port), opened);
-        yield* Ref.set(listening, { scope: opened, port });
+        yield* Ref.set(listening, { scope: opened, port, endComputer: server.endComputer });
         return port;
       });
 
-      /** What follows views going: a computer none shows is routed no more,
-       * and with none at all the listener closes, ending what it carries. */
+      /** What follows views going: a computer none shows has its carriers ended
+       * and is routed no more, and with none at all the listener closes. */
       const went = (before: readonly Shown[]) =>
         Effect.gen(function* () {
           const now = yield* Ref.get(shown);
           const left = new Set(before.map((view) => view.computer));
           for (const view of now) left.delete(view.computer);
-          for (const computer of left)
-            yield* Effect.ignore(desk.loopback({ computer, port: null }));
           const open = yield* Ref.get(listening);
+          for (const computer of left) {
+            open?.endComputer(computer);
+            yield* Effect.ignore(desk.loopback({ computer, port: null }));
+          }
           if (now.length === 0 && open) {
             yield* Ref.set(listening, undefined);
             yield* Scope.close(open.scope, Exit.void);
           }
         });
+
+      // A computer turned off, removed, or gone away: end its active carriers immediately
+      // so HMR/WebSocket tunnels don't stay open or hang behind a dead route.
+      yield* computers.heard((view) => {
+        if (!view.ok) return;
+        const active = new Set(view.computers.filter((c) => !c.off).map((c) => c.id));
+        const open = Ref.getUnsafe(listening);
+        if (!open) return;
+        for (const computer of new Set(Ref.getUnsafe(shown).map((each) => each.computer)))
+          if (!active.has(computer)) open.endComputer(computer);
+      });
+      yield* computers.wentAway((computer) => {
+        Ref.getUnsafe(listening)?.endComputer(computer);
+      });
 
       return LoopbackProxy.of({
         secret,

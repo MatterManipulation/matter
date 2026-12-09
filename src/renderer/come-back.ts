@@ -235,12 +235,41 @@ export function comeBack(watched: Watched, page: ComingBack, patience: Patience)
     patience,
   );
   const stopHearing = watched.frames(checks.heard);
-  const changed = () => {
+  /** Whether the "Reconnecting" and "still away" notice timers have been armed
+   * while visible: hidden tabs arm them only once the person looks. */
+  let noticesArmed = false;
+  const armNotices = () => {
+    if (noticesArmed) return;
+    noticesArmed = true;
+    after(RECONNECTING_AFTER_MS, () => page.reconnecting());
+    after(STILL_AWAY_AFTER_MS, () => page.reconnecting(STILL_AWAY));
+  };
+  const changed = (event: Event) => {
     if (now.at === "connected") return checks.again();
+    // Losing focus on a visible tab never cancels retry backoff.
+    if (event.type === "blur") return;
     if (now.at !== "waiting" && now.at !== "hidden") return;
     if (now.at === "waiting") cancel(now.retry);
     if (visible()) ask(now.failures);
     else now = { at: "hidden", failures: now.failures };
+  };
+  const networkWake = () => {
+    if (now.at === "connected") return void checks.again();
+    if (now.at === "waiting" && visible()) {
+      cancel(now.retry);
+      ask(now.failures);
+    }
+  };
+  const connection = (
+    navigator as Navigator & {
+      connection?: EventTarget & { readonly type?: string };
+    }
+  ).connection;
+  let linkKind = connection?.type;
+  const linkChanged = () => {
+    if (connection?.type === linkKind) return;
+    linkKind = connection?.type;
+    networkWake();
   };
   const events = [
     [document, "visibilitychange"],
@@ -248,6 +277,8 @@ export function comeBack(watched: Watched, page: ComingBack, patience: Patience)
     [window, "blur"],
   ] as const;
   for (const [target, event] of events) target.addEventListener(event, changed);
+  window.addEventListener("online", networkWake);
+  connection?.addEventListener("change", linkChanged);
 
   /** Nothing of the comeback runs after this: no handler, no timer. */
   const finish = () => {
@@ -255,6 +286,8 @@ export function comeBack(watched: Watched, page: ComingBack, patience: Patience)
     stopHearing();
     now = { at: "done" };
     for (const [target, event] of events) target.removeEventListener(event, changed);
+    window.removeEventListener("online", networkWake);
+    connection?.removeEventListener("change", linkChanged);
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
   };
@@ -268,6 +301,7 @@ export function comeBack(watched: Watched, page: ComingBack, patience: Patience)
     else now = { at: "hidden", failures };
   };
   const ask = (failures: number) => {
+    armNotices();
     const asking = { at: "asking" as const, failures };
     now = asking;
     // An ask given up is ended: the next never runs beside it.
@@ -307,8 +341,6 @@ export function comeBack(watched: Watched, page: ComingBack, patience: Patience)
     checks.stop();
     stopHearing();
     watched.close();
-    after(RECONNECTING_AFTER_MS, () => page.reconnecting());
-    after(STILL_AWAY_AFTER_MS, () => page.reconnecting(STILL_AWAY));
     askOrWait(0);
   }
 

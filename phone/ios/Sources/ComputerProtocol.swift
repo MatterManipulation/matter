@@ -575,12 +575,26 @@ struct ComputerProtocol {
     }
 
     func ticket(_ record: Paired, stillAdded: () async throws -> Void) async throws -> [String: String] {
-        _ = try await identify(record)
-        try await stillAdded()
         let computer = record.computer
+        // One round trip when the computer returns its identity alongside the
+        // ticket; an older Matter that answers `{ ticket }` alone falls back to
+        // `GET /computer`.
         let request = try ask(computer.origin, "/computer/ticket", session: record.credential(), method: "POST", timeout: controlTimeout)
-        struct Ticket: Decodable { let ticket: String }
+        struct Ticket: Decodable {
+            let ticket: String
+            let computer: Identity?
+        }
         let answer = try await json(Ticket.self, request, computer.name, record: record)
+        if let said = answer.computer {
+            guard said.id == computer.id else {
+                try await refused(record)
+                throw PhoneFailure(.notTheSame, computer.name)
+            }
+            guard !said.build.isEmpty, Computer(id: said.id, name: said.name, origin: computer.origin).valid
+            else { throw PhoneFailure(.answeredWrong, computer.name) }
+        } else {
+            _ = try await identify(record)
+        }
         try await stillAdded()
         guard var door = URLComponents(url: reach(computer.origin), resolvingAgainstBaseURL: false) else {
             throw PhoneFailure(.answeredWrong, computer.name)

@@ -47,55 +47,58 @@ func privateSession() -> URLSessionConfiguration {
     return config
 }
 
-/// One network's control requests. Each holds it, so its session ends after the last: a task made on an ended one traps.
-private final class ControlSession: Sendable {
-    private let session = URLSession(configuration: {
+/// One network's session. Each request holds a strong reference so the old session
+/// finishes in-flight tasks and invalidates once the last completes.
+private final class ManagedSession: Sendable {
+    private let session: URLSession
+
+    init(resourceTimeout: TimeInterval? = nil) {
         let config = privateSession()
-        config.timeoutIntervalForResource = controlTimeout
-        return config
-    }(), delegate: NoRedirects(), delegateQueue: nil)
+        if let resourceTimeout { config.timeoutIntervalForResource = resourceTimeout }
+        self.session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
+    }
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) { try await session.data(for: request) }
+
+    func download(for request: URLRequest) async throws -> (URL, URLResponse) { try await session.download(for: request) }
 
     deinit { session.finishTasksAndInvalidate() }
 }
 
 final class HTTPTransport {
-    private let control = OSAllocatedUnfairLock(initialState: ControlSession())
-    private let approval = URLSession(configuration: {
-        let config = privateSession()
-        config.timeoutIntervalForResource = approvalTimeout
-        return config
-    }(), delegate: NoRedirects(), delegateQueue: nil)
-    private let other = URLSession(configuration: privateSession(), delegate: NoRedirects(), delegateQueue: nil)
+    private struct Pool {
+        var control = ManagedSession(resourceTimeout: controlTimeout)
+        var approval = ManagedSession(resourceTimeout: approvalTimeout)
+        var other = ManagedSession()
+    }
+
+    private let pool = OSAllocatedUnfairLock(initialState: Pool())
 
     func exchange(_ request: URLRequest) async throws -> HTTPAnswer {
-        let body: Data
-        let metadata: URLResponse
-        switch request.timeoutInterval {
-        case controlTimeout: (body, metadata) = try await control.withLock { $0 }.data(for: request)
-        case approvalTimeout: (body, metadata) = try await approval.data(for: request)
-        default: (body, metadata) = try await other.data(for: request)
+        let session = pool.withLock { current in
+            switch request.timeoutInterval {
+            case controlTimeout: current.control
+            case approvalTimeout: current.approval
+            default: current.other
+            }
         }
+        let (body, metadata) = try await session.data(for: request)
         guard let response = metadata as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         return HTTPAnswer(response, body)
     }
 
-    /// The next control request goes on a new session's connection: one kept from the last network may be dead
-    /// unsaid, and `flush` keeps it. What is under way finishes on the old session.
-    func networkChanged() { control.withLock { $0 = ControlSession() } }
+    /// Every pool rotates on a network change so pooled keep-alive sockets from the
+    /// vanished interface are never reused (control probes, `/computer/page`, file
+    /// downloads, and pairing alike). In-flight requests finish on their old session.
+    func networkChanged() { pool.withLock { $0 = Pool() } }
 
     func download(_ request: URLRequest) async throws -> (URL, HTTPAnswer) {
-        let (file, response) = try await other.download(for: request)
+        let session = pool.withLock { $0.other }
+        let (file, response) = try await session.download(for: request)
         guard let response = response as? HTTPURLResponse else {
             try? FileManager.default.removeItem(at: file)
             throw URLError(.badServerResponse)
         }
         return (file, HTTPAnswer(response))
-    }
-
-    deinit {
-        approval.invalidateAndCancel()
-        other.invalidateAndCancel()
     }
 }

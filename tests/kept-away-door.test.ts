@@ -26,6 +26,7 @@ import {
   WAKE_SETTLE_MS,
   WAKE_SILENT_MS,
 } from "../src/renderer/reach.ts";
+import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
 import { resolvesToLoopback } from "./loopback-name.ts";
 import { served } from "./served-door.ts";
@@ -452,11 +453,26 @@ test.each([
     expect(studio.told).toEqual(["live"]);
     studio.runOut(WAKE_SILENT_MS - WAKE_SETTLE_MS);
     expect(studio.told).toEqual(["live", "away"]);
-    // Tried again at once, with no wait ending.
+    // Tried again at once, reusing the wake ticket with no second round-trip.
     while (studio.told.length < 3) await new Promise((resolve) => setTimeout(resolve, 5));
     expect(studio.told).toEqual(["live", "away", "live"]);
+    expect(studio.tickets()).toBe(2);
   },
 );
+
+test("woken, a definitive refusal (unpaired or outdated) retires immediately without polling 15 seconds", async () => {
+  const studio = await overTailscale(1, true, 1, () =>
+    Promise.reject({ [IPC_FAILURE]: true, code: "COMPUTER_UNPAIRED", message: "Unpaired" }),
+  );
+  await studio.checked(1);
+  await answered(studio);
+  studio.networkChanged();
+  studio.runOut(WAKE_SETTLE_MS);
+  await tick();
+  expect(studio.told).toEqual(["live", "none"]);
+  expect(studio.states.at(-1)).toBe("unpaired");
+  expect(studio.tickets()).toBe(2);
+});
 
 test("woken, a computer that doesn't answer is asked again each second, and its socket given up by its long wait alone", async () => {
   const studio = await overTailscale(1, true, 1, () => Promise.reject(new Error("Not reachable")));

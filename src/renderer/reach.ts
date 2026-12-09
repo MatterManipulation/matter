@@ -1,6 +1,7 @@
 import type { AgentBridge } from "../agent/bridge.ts";
 import {
   type Computer,
+  type ComputerTicket,
   type ReachedComputer,
   type Standing,
   standingOfFailure,
@@ -114,7 +115,7 @@ const onNetwork = (heard: () => void) => {
 };
 
 /** This page's, in its document. */
-const pageLife: ReachLife = {
+export const pageLife: ReachLife = {
   after: (ms, then) => {
     const timer = setTimeout(then, ms);
     return () => clearTimeout(timer);
@@ -245,10 +246,21 @@ export function reach(
   /** What the network coming back or changing does, the device's own way of
    * hearing it included: at most once per `NETWORK_TRY_GAP_MS`. */
   networkWake(): void;
+  /** The device went offline: retires any live or in-flight connection at once
+   * so sent messages queue cleanly instead of hanging on a dead socket, and
+   * pauses retries until the network returns. */
+  networkOffline(): void;
 } {
   let stopped = false;
+  let offline = device.network?.online() === false;
   let failures = 0;
+  let attemptGen = 0;
   let close: (() => void) | undefined;
+  /** Aborts a hung in-flight attempt (ticket or firstFrame) when the network
+   * changes or goes offline, without recording a failure from the stale attempt. */
+  let abortAttempt: (() => void) | undefined;
+  /** Retires a currently live connection immediately when the device goes offline. */
+  let retireOffline: (() => void) | undefined;
   let waiting: (() => void) | undefined;
   /** Ends the wait now and tries: what the page coming back to the front does. */
   let waitingNow: (() => void) | undefined;
@@ -295,7 +307,7 @@ export function reach(
    * nothing; so does the network coming back or changing kind.
    */
   const again = (atCap = false) => {
-    if (stopped) return;
+    if (stopped || offline) return;
     const wait = atCap
       ? retryDelay(Number.POSITIVE_INFINITY, life.random(), COMPUTER_RETRY_CAP_MS)
       : retryDelay(
@@ -340,9 +352,10 @@ export function reach(
    * without taking its forward down is answered for by Tailscale until it
    * starts again: not reachable, tried again in seconds. */
   const ended = (state: Standing) => {
-    // That computer ended this device's way in: nothing of it stays on screen,
-    // a connection kept away since included.
-    if (state.kind === "unpaired") told.connection(null);
+    if (stopped) return;
+    // That computer ended this device's way in, or another computer answers at
+    // its address: nothing of it stays on screen, a connection kept away since included.
+    if (state.kind === "unpaired" || state.kind === "another") told.connection(null);
     say(state);
     tries(false);
     if (state.kind === "unreachable") again();
@@ -352,23 +365,29 @@ export function reach(
   /** Where the page stands before its first connect ends: "connecting" once,
    * so a try again doesn't flicker what the last one said. */
   let tried = false;
-  const attempt = async () => {
-    if (stopped) return;
+  const attempt = async (prefetched?: ComputerTicket) => {
+    if (stopped || offline) return;
+    const gen = ++attemptGen;
     if (!tried) say({ kind: "connecting" });
     tried = true;
     tries(true);
     let door: string;
     let ticket: string;
-    try {
-      ({ door, ticket } = await device.computers.ticket(computer.id));
-    } catch (cause) {
-      const refusal = refusalOf(cause);
-      // Removed here: its row goes, and nothing is under way.
-      if (refusal === "removed") tries(false);
-      else ended(refusal);
-      return;
+    if (prefetched) {
+      ({ door, ticket } = prefetched);
+    } else {
+      try {
+        ({ door, ticket } = await device.computers.ticket(computer.id));
+      } catch (cause) {
+        if (stopped || gen !== attemptGen) return;
+        const refusal = refusalOf(cause);
+        // Removed here: its row goes, and nothing is under way.
+        if (refusal === "removed") tries(false);
+        else ended(refusal);
+        return;
+      }
     }
-    if (stopped) return;
+    if (stopped || gen !== attemptGen) return;
     const url = new URL(door);
     const patience = patienceAt(url.hostname);
     url.search = new URLSearchParams({ ticket, renderer: build }).toString();
@@ -396,6 +415,8 @@ export function reach(
       if (retired) return false;
       retired = true;
       close = undefined;
+      abortAttempt = undefined;
+      retireOffline = undefined;
       steady?.();
       stopProbing?.();
       stopNaming?.();
@@ -407,11 +428,12 @@ export function reach(
       return true;
     };
     const retire = (state: Standing, why: "unanswered" | "closed") => {
-      if (!end() || stopped) return;
+      if (!end() || stopped || gen !== attemptGen) return;
       if (connection) {
         // Its windows keep what it last said, away, until it is back; one that
-        // ended this device's way in keeps nothing (`ended`).
-        if (state.kind !== "unpaired") told.connection({ ...connection, state: { kind: "away" } });
+        // ended this device's way in or was replaced keeps nothing (`ended`).
+        if (state.kind !== "unpaired" && state.kind !== "another")
+          told.connection({ ...connection, state: { kind: "away" } });
         if (state.kind === "unreachable") lostNow();
         // Matter's window has its server say so in its log; it says too
         // when the next ticket comes back.
@@ -433,10 +455,14 @@ export function reach(
     );
     // Its first frame comes within a probe's limit, or the socket is gone.
     const firstFrame = life.after(patience.limitMs, unanswered);
+    abortAttempt = () => {
+      firstFrame();
+      end();
+    };
     try {
       const { shape, reads } = await client.snapshot;
       firstFrame();
-      if (retired) return;
+      if (retired || gen !== attemptGen) return;
       const said = reads["matter.computer"] as Computer | undefined;
       // Another computer at its address: said so, and not tried again by itself.
       if (said?.id !== computer.id) return retire({ kind: "another" }, "closed");
@@ -475,11 +501,13 @@ export function reach(
     } catch {
       firstFrame();
       // Closed before its first frame: its close says why, once it comes.
-      if (!retired && held.socket.readyState === WebSocket.OPEN)
+      if (!retired && gen === attemptGen && held.socket.readyState === WebSocket.OPEN)
         retire({ kind: "unreachable" }, "closed");
       return;
     }
-    if (stopped) return void end();
+    abortAttempt = undefined;
+    if (stopped || gen !== attemptGen) return void end();
+    retireOffline = () => retire({ kind: "unreachable" }, "closed");
     steady = life.after(STEADY_MS, () => {
       failures = 0;
     });
@@ -508,18 +536,49 @@ export function reach(
       // Its check's own answer may come before that moment is over.
       void checks.again()?.then(ends);
       let missing = 2;
+      let prefetchedTicket: ComputerTicket | undefined;
       const came = () => {
         missing -= 1;
         if (missing > 0 || wakeEnds !== ends) return;
         // A request's one large frame on its way says nothing until it is whole.
-        if (client.asking().some((path) => path !== PRESENCE_PATH)) return;
+        if (client.asking().some((path) => path !== PRESENCE_PATH)) {
+          ends();
+          return;
+        }
+        const ready = prefetchedTicket;
         unanswered();
-        waitingNow?.();
+        if (ready && waiting) {
+          waiting();
+          void attempt(ready);
+        } else {
+          waitingNow?.();
+        }
       };
       const ask = () =>
-        void device.computers.ticket(computer.id).then(came, () => {
-          if (wakeEnds === ends) waits.push(life.after(WAKE_ASK_AGAIN_MS, ask));
-        });
+        void device.computers.ticket(computer.id).then(
+          (given) => {
+            if (wakeEnds !== ends) return;
+            prefetchedTicket = given;
+            came();
+          },
+          (cause: unknown) => {
+            if (wakeEnds !== ends) return;
+            const refusal = refusalOf(cause);
+            if (refusal === "removed") {
+              ends();
+              end();
+              return;
+            }
+            // Definitive refusal (unpaired, another computer, outdated build):
+            // act immediately instead of polling every second for 15s.
+            if (waitsForThePerson(refusal) || refusal.kind === "outdated") {
+              ends();
+              retire(refusal, "closed");
+              return;
+            }
+            waits.push(life.after(WAKE_ASK_AGAIN_MS, ask));
+          },
+        );
       const settled = () => {
         held.socket.addEventListener("message", ends);
         waits.push(life.after(WAKE_SILENT_MS - WAKE_SETTLE_MS, came));
@@ -561,17 +620,31 @@ export function reach(
   /** The network's floor, while it runs: its end, and whether a wake waits for it. */
   let floor: (() => void) | undefined;
   let wakeWaits = false;
-  /** The network came back or changed kind: the socket is checked now, or a
-   * wait for the next try ends now, its backoff kept; at most once per
-   * `NETWORK_TRY_GAP_MS`, a wake inside it going at its end. */
+  /** The network came back or changed kind: the socket is checked now, a hung
+   * in-flight attempt is replaced at once, or a wait for the next try ends now,
+   * its backoff kept; at most once per `NETWORK_TRY_GAP_MS`, a wake inside it
+   * going at its end. */
   const networkWake = () => {
     if (stopped) return;
+    const wasOffline = offline;
+    offline = false;
+    if (waitsForThePerson(last)) return;
     if (floor) {
       wakeWaits = true;
       return;
     }
     if (checksAgain) checksAgain();
-    else waitingNow?.();
+    else if (waitingNow) waitingNow();
+    else if (trying) {
+      // An in-flight attempt on the old network may be hung waiting for a dead
+      // socket or ticket: abort it and start fresh immediately.
+      abortAttempt?.();
+      attemptGen += 1;
+      tries(false);
+      void attempt();
+    } else if (wasOffline) {
+      void attempt();
+    }
     floor = life.after(NETWORK_TRY_GAP_MS, () => {
       floor = undefined;
       if (!wakeWaits) return;
@@ -579,24 +652,57 @@ export function reach(
       networkWake();
     });
   };
+  const networkOffline = () => {
+    if (stopped) return;
+    offline = true;
+    waiting?.();
+    floor?.();
+    floor = undefined;
+    wakeWaits = false;
+    if (waitsForThePerson(last)) return;
+    if (retireOffline) {
+      retireOffline();
+    } else if (trying) {
+      abortAttempt?.();
+      attemptGen += 1;
+      ended({ kind: "unreachable" });
+    } else if (last?.kind === "connecting") {
+      ended({ kind: "unreachable" });
+    }
+  };
   const stopNetwork = life.onNetwork(networkWake);
+  // If the network returned while hidden (so `networkWake` was skipped), returning
+  // to the foreground while online resumes reaching immediately.
+  let wasVisible = life.shows();
+  const stopVisible = life.onPresence(() => {
+    const visible = life.shows();
+    const returned = visible && !wasVisible;
+    wasVisible = visible;
+    if (returned && offline && device.network?.online() !== false) networkWake();
+  });
 
-  void attempt();
+  if (offline) say({ kind: "unreachable" });
+  else void attempt();
   return {
     stop: () => {
       stopped = true;
+      attemptGen += 1;
       waiting?.();
       reconnecting?.();
       floor?.();
       stopNetwork();
+      stopVisible();
+      abortAttempt?.();
       close?.();
     },
     // The person asked: the wait ends now, as the page coming back to the
     // front ends it, and the backoff goes on from where it was. Under way,
     // `trying` says so, as it does for every try.
     tryNow: () => {
-      if (!stopped) waitingNow?.();
+      if (stopped || offline) return;
+      waitingNow?.();
     },
     networkWake,
+    networkOffline,
   };
 }

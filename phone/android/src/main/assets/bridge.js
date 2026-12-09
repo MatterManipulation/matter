@@ -32,8 +32,8 @@
     observer.disconnect();
     applyInsets(insets);
   }).observe(document, { childList: true });
-  function networkChanged(value) {
-    if (online === value) return;
+  function networkChanged(value, moved = false) {
+    if (online === value && !moved) return;
     online = value;
     for (const listen of networkListeners) listen(online);
   }
@@ -48,7 +48,7 @@
       applyInsets(message.insets);
     } else if ("online" in message) {
       receivedNetworkUpdate = true;
-      networkChanged(message.online);
+      networkChanged(message.online, message.moved === true);
     } else {
       const request = pending.get(message.id);
       if (!request) return;

@@ -367,6 +367,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     private func updateNetwork(_ path: NWPath) {
         client?.networkChanged()
         transport.networkChanged()
+        matterHandler?.networkChanged()
         let last = phonePath
         let links: Set<NWInterface.InterfaceType> = [.wifi, .cellular, .wiredEthernet, .other]
         phonePath = PhonePath(online: path.status == .satisfied, links: links.filter(path.usesInterfaceType))

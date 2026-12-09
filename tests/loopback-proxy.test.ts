@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { vi } from "vitest";
+import type { ComputersView } from "../src/contract/computers.ts";
 import { PRESENCE_PACE_MS } from "../src/contract/start.ts";
 import type { Device, Devices } from "../src/door/devices.ts";
 import { makeDoor } from "../src/door/dispatch.ts";
@@ -256,6 +257,8 @@ it.live("a CONNECT is the tunnel itself, and with studio out of reach nothing go
 const viewsOn = (loopback: Computers["Service"]["loopback"] = () => undefined) =>
   Effect.gen(function* () {
     const routed: { computer: string; port: number | null }[] = [];
+    const computerChanged = listeners<ComputersView>();
+    const computerAway = listeners<string>();
     const context = yield* Layer.build(
       LoopbackProxy.layer.pipe(
         Layer.provideMerge(OwnPorts.layer),
@@ -271,6 +274,8 @@ const viewsOn = (loopback: Computers["Service"]["loopback"] = () => undefined) =
                   off: true,
                 },
               ]),
+              heard: computerChanged.heard,
+              wentAway: computerAway.heard,
               loopback,
             } as unknown as Computers["Service"]),
             Layer.succeed(WebDesk, {
@@ -285,6 +290,8 @@ const viewsOn = (loopback: Computers["Service"]["loopback"] = () => undefined) =
       views: Context.get(context, LoopbackProxy),
       own: Context.get(context, OwnPorts),
       routed,
+      computerChanged,
+      computerAway,
     };
   });
 
