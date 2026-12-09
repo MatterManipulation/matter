@@ -1,4 +1,4 @@
-import { type CSSProperties, useContext, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useContext, useEffect, useId, useRef, useState } from "react";
 import type { AgentQuota, AgentState } from "../../sdk/agent-state.ts";
 import type { AgentEngineChoice } from "../../sdk/agents.ts";
 import type { ConversationAddress } from "../../sdk/conversations.ts";
@@ -13,9 +13,8 @@ import { Working } from "./marks.tsx";
 
 /** Highest valid custom auto-compact target for a given context window size. */
 function customCeiling(maxSize: number): number {
-  const belowWindow =
-    maxSize > 0 ? Math.floor((maxSize - 1) / 1_000) * 1_000 : AUTO_COMPACT_MAX_TOKENS;
-  return Math.min(AUTO_COMPACT_MAX_TOKENS, belowWindow);
+  if (maxSize <= 0) return AUTO_COMPACT_MAX_TOKENS;
+  return Math.floor(Math.min(AUTO_COMPACT_MAX_TOKENS, maxSize) / 1_000) * 1_000;
 }
 
 /** A token count, short: "950", "28.7K", "57K", "200K", "1.2M". */
@@ -26,8 +25,19 @@ function tokens(count: number): string {
   return String(count);
 }
 
-/** Parses a person's token input such as "250K", "0.5M", or "250000" within bounds. */
-export function parseCompactTarget(raw: string, maxSize: number): number | undefined {
+/** Formats a saved auto-compact target losslessly so it round-trips through `parseCompactTarget`. */
+export function formatCompactTarget(count: number): string {
+  if (count >= 1_000_000 && count % 10_000 === 0) {
+    return `${(count / 1_000_000).toFixed(2).replace(/\.?0+$/, "")}M`;
+  }
+  if (count >= 1_000 && count % 1_000 === 0) {
+    return `${count / 1_000}K`;
+  }
+  return String(count);
+}
+
+/** Parses a person's token input such as "250K", "0.5M", "1M", or "250000" within bounds. */
+export function parseCompactTarget(raw: string, maxSize = 0): number | undefined {
   const match = raw
     .trim()
     .toLowerCase()
@@ -36,19 +46,20 @@ export function parseCompactTarget(raw: string, maxSize: number): number | undef
   const value = Number.parseFloat(match[1] ?? "");
   if (!Number.isFinite(value)) return undefined;
   const unit = match[2];
-  const multiplier = unit === "m" ? 1_000_000 : unit === "k" || value < 1_000 ? 1_000 : 1;
+  const multiplier = unit === "m" ? 1_000_000 : unit === "k" || value <= 2_000 ? 1_000 : 1;
   const parsed = Math.round(value * multiplier);
   const ceiling = customCeiling(maxSize);
   if (parsed < AUTO_COMPACT_MIN_TOKENS || parsed > ceiling) return undefined;
   return parsed;
 }
 
-/** Preset token targets that fit below `size`, always starting with `undefined` (Default). */
+/** Preset token targets that fit within `size`, always starting with `undefined` (Default). */
 function targetPresets(size: number): readonly (number | undefined)[] {
-  if (size >= 800_000) return [undefined, 200_000, 300_000, 500_000];
+  if (size >= 1_500_000) return [undefined, 200_000, 500_000, 750_000, 1_000_000];
+  if (size >= 800_000) return [undefined, 200_000, 300_000, 500_000, 750_000];
   if (size >= 350_000) return [undefined, 150_000, 200_000, 300_000];
   if (size > 150_000) return [undefined, 100_000, 150_000];
-  if (size > AUTO_COMPACT_MIN_TOKENS) return [undefined, AUTO_COMPACT_MIN_TOKENS];
+  if (size >= AUTO_COMPACT_MIN_TOKENS) return [undefined, AUTO_COMPACT_MIN_TOKENS];
   return [undefined];
 }
 
@@ -192,6 +203,7 @@ export function Usage({
   const [editingCustom, setEditingCustom] = useState(false);
   const [customDraft, setCustomDraft] = useState("");
   const [customError, setCustomError] = useState<string>();
+  const customErrorId = useId();
   const customCancelled = useRef(false);
   const customInput = useRef<HTMLInputElement>(null);
 
@@ -207,7 +219,10 @@ export function Usage({
   }, [open, trigger]);
 
   useEffect(() => {
-    if (editingCustom) customInput.current?.focus();
+    if (editingCustom) {
+      customInput.current?.focus();
+      customInput.current?.select();
+    }
   }, [editingCustom]);
 
   const [compacting, setCompacting] = useState(false);
@@ -231,7 +246,7 @@ export function Usage({
   const savedTarget = engine && targetStore ? targetStore.get(engine.id) : undefined;
   const isClaude = engine?.id === "claude";
   const targetInRange =
-    usage !== undefined && savedTarget !== undefined && savedTarget < usage.size;
+    usage !== undefined && savedTarget !== undefined && savedTarget <= usage.size;
   const effectiveCap = targetInRange ? savedTarget : undefined;
 
   const context = usage ? (usage.used / usage.size) * 100 : undefined;
@@ -242,7 +257,9 @@ export function Usage({
         : tone(context)
       : "ok";
   const tickPercent =
-    usage && effectiveCap !== undefined ? (effectiveCap / usage.size) * 100 : undefined;
+    usage && effectiveCap !== undefined && effectiveCap < usage.size
+      ? (effectiveCap / usage.size) * 100
+      : undefined;
 
   const plan = quota?.windows.filter((window) => window.scope === "plan") ?? [];
   const fullest = plan.reduce<AgentQuota["windows"][number] | undefined>(
@@ -302,7 +319,9 @@ export function Usage({
       setCustomError(undefined);
       return;
     }
-    setCustomError(`Enter ${tokens(AUTO_COMPACT_MIN_TOKENS)}–${tokens(maxCustom)}.`);
+    setCustomError(
+      `Enter ${formatCompactTarget(AUTO_COMPACT_MIN_TOKENS)}–${formatCompactTarget(maxCustom)}.`,
+    );
     customInput.current?.focus();
   };
 
@@ -344,7 +363,7 @@ export function Usage({
                 tickPercent={tickPercent}
                 tickTitle={
                   effectiveCap !== undefined
-                    ? `Auto-compacts around ${tokens(effectiveCap)}`
+                    ? `Auto-compacts around ${formatCompactTarget(effectiveCap)}`
                     : undefined
                 }
               />
@@ -390,7 +409,7 @@ export function Usage({
                           targetStore.set(engine.id, preset);
                         }}
                       >
-                        {preset === undefined ? "Default" : tokens(preset)}
+                        {preset === undefined ? "Default" : formatCompactTarget(preset)}
                       </button>
                     );
                   })}
@@ -401,6 +420,8 @@ export function Usage({
                         type="text"
                         className="conversation-usage-custom"
                         aria-label={`Custom auto-compact target for ${engine.name}`}
+                        aria-invalid={customError ? true : undefined}
+                        aria-describedby={customError ? customErrorId : undefined}
                         placeholder="250K"
                         value={customDraft}
                         onChange={(event) => {
@@ -430,7 +451,9 @@ export function Usage({
                         onClick={() => {
                           customCancelled.current = false;
                           setCustomError(undefined);
-                          setCustomDraft(savedTarget !== undefined ? tokens(savedTarget) : "");
+                          setCustomDraft(
+                            savedTarget !== undefined ? formatCompactTarget(savedTarget) : "",
+                          );
                           setEditingCustom(true);
                         }}
                       >
@@ -440,7 +463,12 @@ export function Usage({
                 </fieldset>
               </div>
               {customError && (
-                <p className="conversation-usage-note" data-tone="near" role="alert">
+                <p
+                  id={customErrorId}
+                  className="conversation-usage-note"
+                  data-tone="near"
+                  role="alert"
+                >
                   {customError}
                 </p>
               )}
@@ -448,10 +476,12 @@ export function Usage({
                 {savedTarget === undefined
                   ? "Compacts when context fills up."
                   : !targetInRange
-                    ? `Saved target (${tokens(savedTarget)}) is above this model's ${tokens(usage.size)} context.`
+                    ? `Saved target (${formatCompactTarget(savedTarget)}) is above this model's ${tokens(usage.size)} context.`
                     : isClaude
-                      ? `Compacts automatically around ${tokens(savedTarget)}.`
-                      : `Compacts after a turn passes ${tokens(savedTarget)}.`}
+                      ? `Compacts automatically around ${formatCompactTarget(savedTarget)}.`
+                      : savedTarget === usage.size
+                        ? "Compacts when context fills up."
+                        : `Compacts after a turn passes ${formatCompactTarget(savedTarget)}.`}
               </p>
             </div>
           )}
