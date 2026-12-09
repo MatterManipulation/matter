@@ -46,7 +46,7 @@ let beforePaste = null;
 function render(view) {
   const previous = current;
   current = view;
-  if (view.state !== "paste") beforePaste = null;
+  if (view.state === "pair" || view.state === "scanner") beforePaste = null;
   const { state, failure, mode } = view;
   const code = failure?.code;
   const scanning = state === "scanner";

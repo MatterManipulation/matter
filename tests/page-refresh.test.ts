@@ -188,7 +188,7 @@ test("pressing Try now on an outdated computer re-checks for a newer page and cl
   expect(phone.asked.refreshes).toBe(2);
   phone.looked();
   await settle();
-  // Once connected, stale `page` fact is cleared.
+  // Once connected, record's `page` state is cleared.
   stand({ kind: "connected" });
-  expect(registry.get(factsAtom)[STUDIO.id]?.page).toBeUndefined();
+  expect(registry.get(recordsAtom).find((r) => r.computer.id === STUDIO.id)?.page).toBeUndefined();
 });

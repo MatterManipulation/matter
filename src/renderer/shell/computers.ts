@@ -152,7 +152,9 @@ export interface ComputerRecord extends ComputerFacts {
 export const recordsAtom = Atom.make((get): readonly ComputerRecord[] => {
   const facts = get(factsAtom);
   const held = get(connectionsAtom);
-  return get(addedAtom).map((computer) => {
+  const added = get(addedAtom);
+  return added.map((computer) => {
+    const fact = facts[computer.id];
     const connection = connectionOf(held, computer.id);
     const live = connection
       ? {
@@ -161,7 +163,19 @@ export const recordsAtom = Atom.make((get): readonly ComputerRecord[] => {
           ...(connection.computer.icon ? { icon: connection.computer.icon } : {}),
         }
       : computer;
-    return { ...facts[computer.id], computer: live, ...(connection ? { connection } : {}) };
+    const page =
+      fact?.reach?.kind === "outdated" && fact.page !== undefined
+        ? "getting" in fact.page
+          ? fact.page
+          : (() => {
+              const peer = added.find(
+                (each) => each.id !== computer.id && facts[each.id]?.reach?.kind === "connected",
+              );
+              const beside = peer && (connectionOf(held, peer.id)?.computer.name ?? peer.name);
+              return beside ? { beside } : {};
+            })()
+        : undefined;
+    return { ...fact, page, computer: live, ...(connection ? { connection } : {}) };
   });
 });
 

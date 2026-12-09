@@ -1,6 +1,6 @@
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { type ComputerFacts, factsAtom, recordsAtom } from "./computers.ts";
+import { type ComputerFacts, factsAtom } from "./computers.ts";
 import { deviceOfPage } from "./registry.tsx";
 
 /** The computers that stand on another release than the page's now. */
@@ -11,11 +11,11 @@ const outdatedOf = (facts: Readonly<Record<string, ComputerFacts>>) =>
 const setPage = (
   registry: AtomRegistry.AtomRegistry,
   ids: readonly string[],
-  page: (id: string) => ComputerFacts["page"],
+  page: () => ComputerFacts["page"],
 ) =>
   registry.update(factsAtom, (all) => {
     const next = { ...all };
-    for (const id of ids) next[id] = { ...all[id], page: page(id) };
+    for (const id of ids) next[id] = { ...all[id], page: page() };
     return next;
   });
 
@@ -43,11 +43,6 @@ export const pageRefreshAtom = Atom.make((get) => {
    * so each rising edge clears `asked` and asks the phone app for a newer page. */
   const wasAsked = new Set<string>();
   let looking = false;
-  /** The name of a computer on the page's own release, other than `id`. */
-  const beside = (id: string) =>
-    registry
-      .get(recordsAtom)
-      .find((each) => each.computer.id !== id && each.reach?.kind === "connected")?.computer.name;
   let ended = false;
   /** The app asked to look: an app without the call, or one that throws
    * making it, fails as a look that failed, so its end is the same. */
@@ -63,44 +58,6 @@ export const pageRefreshAtom = Atom.make((get) => {
     const outdated = outdatedOf(facts);
     for (const id of asked) if (!outdated.includes(id)) asked.delete(id);
     for (const id of wasAsked) if (!outdated.includes(id) || !facts[id]?.asked) wasAsked.delete(id);
-    // Clear stale `page` facts when a computer leaves `outdated`, and keep
-    // `beside` current as other computers connect or leave.
-    const cleared: string[] = [];
-    const refreshedBeside: string[] = [];
-    for (const [id, fact] of Object.entries(facts)) {
-      if (fact.page !== undefined && fact.reach?.kind !== "outdated") {
-        cleared.push(id);
-      } else if (
-        fact.reach?.kind === "outdated" &&
-        fact.page !== undefined &&
-        !("getting" in fact.page)
-      ) {
-        const named = beside(id);
-        if (fact.page.beside !== named) refreshedBeside.push(id);
-      }
-    }
-    if (cleared.length > 0 || refreshedBeside.length > 0) {
-      registry.update(factsAtom, (all) => {
-        const next = { ...all };
-        for (const id of cleared) {
-          const current = all[id];
-          if (!current) continue;
-          const { page: _page, ...rest } = current;
-          next[id] = rest;
-        }
-        for (const id of refreshedBeside) {
-          const current = all[id];
-          if (
-            current?.reach?.kind !== "outdated" ||
-            (current.page !== undefined && "getting" in current.page)
-          )
-            continue;
-          const named = beside(id);
-          next[id] = { ...current, page: named ? { beside: named } : {} };
-        }
-        return next;
-      });
-    }
     // A person pressing Try now on an outdated computer re-checks for a newer page.
     for (const id of outdated) {
       if (facts[id]?.asked && !wasAsked.has(id)) {
@@ -122,11 +79,9 @@ export const pageRefreshAtom = Atom.make((get) => {
         looking = false;
         if (ended) return;
         // Nothing newer taken: what remains true of each still outdated.
+        // `beside` is derived reactively in `recordsAtom`.
         const still = outdatedOf(registry.get(factsAtom));
-        setPage(registry, still, (id) => {
-          const named = beside(id);
-          return named ? { beside: named } : {};
-        });
+        setPage(registry, still, () => ({}));
         look();
       });
   };

@@ -444,8 +444,8 @@ export class LoopbackProxy extends Context.Service<
           }
         });
 
-      // A computer turned off, removed, or gone away: end its active carriers immediately
-      // so HMR/WebSocket tunnels don't stay open or hang behind a dead route.
+      // A computer turned off or removed: end its active carriers immediately
+      // so HMR/WebSocket tunnels don't stay open behind a disabled route.
       yield* computers.heard((view) => {
         if (!view.ok) return;
         const active = new Set(view.computers.filter((c) => !c.off).map((c) => c.id));
@@ -453,9 +453,6 @@ export class LoopbackProxy extends Context.Service<
         if (!open) return;
         for (const computer of new Set(Ref.getUnsafe(shown).map((each) => each.computer)))
           if (!active.has(computer)) open.endComputer(computer);
-      });
-      yield* computers.wentAway((computer) => {
-        Ref.getUnsafe(listening)?.endComputer(computer);
       });
 
       return LoopbackProxy.of({
