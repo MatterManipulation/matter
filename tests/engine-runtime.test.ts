@@ -56,6 +56,39 @@ it.effect.runIf(posix)(
 );
 
 it.effect.runIf(posix)(
+  "on Windows, Antigravity offers its PowerShell installer and runs agy.exe (never a .cmd shim)",
+  () =>
+    Effect.gen(function* () {
+      const windows = { platform: "win32-x64", pathName: "Path" } as const;
+      const greet =
+        'read line; echo \'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"Antigravity ACP Server","version":"1.5.27"}}}\'';
+      const shimOnly = yield* computer({
+        ...windows,
+        programs: { "agy.cmd": greet, agy: greet },
+      });
+      const absent = yield* shimOnly.runtime.installation("antigravity");
+      expect(absent.shown).toEqual({ by: "none" });
+      expect(absent.get).toEqual({
+        by: "installer",
+        command: "irm https://antigravity.google/cli/install.ps1 | iex",
+      });
+      const exe = yield* computer({
+        ...windows,
+        programs: { "agy.cmd": greet, "agy.exe": greet },
+      });
+      expect((yield* exe.runtime.installation("antigravity")).program).toEqual({
+        by: "person",
+        path: join(exe.tools, "agy.exe"),
+        version: "1.5.27",
+      });
+      yield* exe.open("antigravity");
+      expect(new Set(exe.started.map((each) => each.command))).toEqual(
+        new Set([join(exe.tools, "agy.exe")]),
+      );
+    }).pipe(Effect.scoped),
+);
+
+it.effect.runIf(posix)(
   "a program of theirs that doesn't start runs nothing, with its last line",
   () =>
     Effect.gen(function* () {

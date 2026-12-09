@@ -462,10 +462,10 @@ The password of the garden shed is in references/password.md.
 
       // One log line per skipped link naming the quark and path inside the package.
       const expectedPaths = [
-        "skills/shed/references/outside.md",
-        "skills/shed/outside-dir",
-        "skills/shed/inside-dir/escape.md",
-        "skills/linked/SKILL.md",
+        join("skills", "shed", "references", "outside.md"),
+        join("skills", "shed", "outside-dir"),
+        join("skills", "shed", "inside-dir", "escape.md"),
+        join("skills", "linked", "SKILL.md"),
       ];
       expect(logged).toHaveLength(expectedPaths.length);
       for (const rel of expectedPaths) {

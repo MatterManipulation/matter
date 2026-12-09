@@ -7,6 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { describe, expect, test } from "vitest";
+import { agyEnv } from "../src/agent/drivers/antigravity-launch.ts";
 import { agyLoginCode, agyLoginLink } from "../src/agent/drivers/antigravity-sign-in.ts";
 import { type EngineCommand, signInUrl } from "../src/agent/engine-command.ts";
 import { sessionHarness } from "./session-harness.ts";
@@ -112,3 +113,23 @@ it.effect("a sign-in link that isn't Google's is never shown, and the sign-in en
     expect(h.logs.join("\n")).not.toContain("example.com");
   }),
 );
+
+test("agyEnv on Windows normalizes TEMP/TMP case and sets SSH_CONNECTION only for quiet/login runs", () => {
+  const base = { Path: "C:\\Windows", Temp: "C:\\OldTemp", Tmp: "C:\\OldTmp", DISPLAY: ":0" };
+  const quiet = agyEnv(base, "C:\\MatterTemp", true, true);
+  expect(quiet.Temp).toBeUndefined();
+  expect(quiet.Tmp).toBeUndefined();
+  expect(quiet.DISPLAY).toBeUndefined();
+  expect(quiet.TEMP).toBe("C:\\MatterTemp");
+  expect(quiet.TMP).toBe("C:\\MatterTemp");
+  expect(quiet.SSH_CONNECTION).toBe("1");
+
+  const interactive = agyEnv(base, "C:\\MatterTemp", false, true);
+  expect(interactive.TEMP).toBe("C:\\MatterTemp");
+  expect(interactive.TMP).toBe("C:\\MatterTemp");
+  expect(interactive.SSH_CONNECTION).toBeUndefined();
+
+  const alreadySsh = agyEnv({ ...base, SSH_CLIENT: "10.0.0.1" }, "C:\\MatterTemp", true, true);
+  expect(alreadySsh.SSH_CLIENT).toBe("10.0.0.1");
+  expect(alreadySsh.SSH_CONNECTION).toBeUndefined();
+});

@@ -22,7 +22,7 @@ If macOS says it could not verify Matter is free of malware, see [macOS or Windo
 
 Choose **x64** for most PCs, or **Arm** for one with an Arm chip. Run the `.exe`. It installs Matter for your user, adds it to the Start menu and opens it. If Windows says it protected your PC, see [macOS or Windows won't open Matter](/docs/use/troubleshooting#macos-or-windows-wont-open-matter).
 
-On Windows, Matter's agent runs on Claude Code and Codex for now ([Platforms](/docs/reference/platforms)).
+On Windows, Matter's agent runs on Claude Code, Codex and Antigravity for now ([Platforms](/docs/reference/platforms)).
 
 ## Linux
 
