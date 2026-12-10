@@ -25,6 +25,6 @@ Cut on reread:
 
 A page in `docs/architecture/` answers, in order: what it does for a person, the diagram, **Rules** (what a change must keep), **Why it is shaped this way** (one line and a link to `docs/decisions.md`, which owns the history), **How it fails**, then folded **Reference**. Plain words first, code names after.
 
-When a name changes, grep for the old one. Never name T3 Code in UI or the site; adapted code keeps its licence line ([effect.md](effect.md)). The website's voice lives in `.agents/skills/matter-website/voice.md`.
+When a name changes, grep for the old one. Adapted code keeps its licence line ([effect.md](effect.md)). The website's voice lives in `.agents/skills/matter-website/voice.md`.
 
 A change to the kit's public declarations (`@matter/sdk`, `@matter/ui`, `@matter/testing`, source `quark.json`) gets a new version: update `KIT` in `src/sdk/kit-version.ts`, the `## Kit <UTC yyyy.mm.dd.hh>` heading in `src/sdk/KIT-CHANGES.md` and `DECLARED` in `tests/kit-version.test.ts` together; that test fails on declarations that changed without one. `fillKit` stamps the current `kit` onto copies Matter makes. Until Matter's first release, `KIT-CHANGES.md` holds one section with no `### Breaking` entries; what the kit gains goes in the guide and contract.

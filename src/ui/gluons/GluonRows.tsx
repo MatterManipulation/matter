@@ -12,6 +12,9 @@ export interface GluonRowsProps {
   /** Each item opens as a card with its owner's box under it; without it,
    * each is a chip whose peek opens at a press. */
   previews?: boolean;
+  /** Installation of the quark whose icon the step above already shows: its
+   * items omit their own icon tile. */
+  shownQuark?: string;
 }
 
 /**
@@ -25,7 +28,7 @@ export interface GluonRowsProps {
  * screen, so its conversation hears when it is answered elsewhere. While one
  * waits, the list tells its conversation so.
  */
-export function GluonRows({ gluons, label, previews = false }: GluonRowsProps) {
+export function GluonRows({ gluons, label, previews = false, shownQuark }: GluonRowsProps) {
   const host = useContext(GluonHostContext);
   const tell = useContext(WaitsContext);
   const id = useId();
@@ -66,6 +69,7 @@ export function GluonRows({ gluons, label, previews = false }: GluonRowsProps) {
             gluon={gluon}
             showing={showings.get(key) ?? { state: "opening" }}
             open={previews}
+            icon={gluon.quark.installation !== shownQuark}
           />
         );
       })}

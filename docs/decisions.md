@@ -32,7 +32,7 @@ A quark's window's title has no computers' menu; it keeps the computer's name as
 
 ### Each turn folds under a Worked for line of its own
 
-Each of an agent's turns is a row of its own, one it starts by itself too: a subagent's return, a background task, an answer to a question asked without waiting. A turn that did work folds under its own "Worked for" line and keeps its answer in view; a turn with no steps is its words alone. This is T3 Code's way.
+Each of an agent's turns is a row of its own, one it starts by itself too: a subagent's return, a background task, an answer to a question asked without waiting. A turn that did work folds under its own "Worked for" line and keeps its answer in view; a turn with no steps is its words alone.
 
 **Why:** two turns must never read as one answer. Folded together, a subagent's return runs the agent's next answer on from the one before with nothing between.
 
@@ -58,7 +58,7 @@ Matter's conversation window keeps, per computer, the side question open beside 
 
 The phone app keeps the newest part of each conversation it drew live (200 entries or 256 KiB, eight per computer, 8 MiB in all) in the web view's database for seven days, checked as it opens; a conversation shows it read-only until its first live read, keyed by the same life, and a window whose computer hasn't answered draws it under where that computer stands.
 
-**Why:** keeping recent conversations on the phone lets it open immediately offline, as T3 Code's phone app keeps threads on the device, with the trade-off that an unlocked lost phone still shows them until they expire. Only the age reaches a phone that never connects again.
+**Why:** keeping recent conversations on the phone lets it open immediately offline, with the trade-off that an unlocked lost phone still shows them until they expire. Only the age reaches a phone that never connects again.
 
 **Turned down:** a phone whose windows show only where their computer stands until it answers. **Cost:** what was said stays on the phone, readable by its holder and any quark's code there, until that computer is removed or refuses it, Clear, or seven days; a quark's own view waits for its computer. → [The shell](architecture/shell.md)
 
@@ -74,7 +74,7 @@ The phone app keeps the newest part of each conversation it drew live (200 entri
 
 What the page holds of a computer is one record by its ID (`recordsAtom`: its roster entry, `factsAtom`'s facts, its connection), and one presentation of it (`present`) gives its standing, words, line, act and Try now to every place; why a try failed reads by one table (`standingOfFailure`), and the connections are held in the roster's order, kept where they are joined. Something that doesn't answer as Matter is not reachable, tried again in seconds.
 
-**Why:** separate maps and folds disagree (Try now beside "Updating…" at home and not in the row, another computer at the address read "Not reachable" by an agent), and a reconnect moved a computer to the end of the order a tile and an agent's open take (modelled on T3 Code's `presentConnectionState`).
+**Why:** separate maps and folds disagree (Try now beside "Updating…" at home and not in the row, another computer at the address read "Not reachable" by an agent), and a reconnect moved a computer to the end of the order a tile and an agent's open take.
 
 **Turned down:** several maps and folds of a computer's standing, and a standing of its own for what "doesn't answer as Matter does". → [The shell](architecture/shell.md)
 
@@ -82,7 +82,7 @@ What the page holds of a computer is one record by its ID (`recordsAtom`: its ro
 
 Matter's two acts, opening its conversation and opening Settings, take where to open as a required part of what they are asked (`OpensOn`, `shell/settings.ts`): the computer of the thing the caller holds, or `SHOWN_NOW`, named, for a caller that holds none; one asked on a computer that is away opens there and says where it stands. For Matter's conversation, `SHOWN_NOW` opens as [Matter's own conversation opens on the computer you are at](#matters-own-conversation-opens-on-the-computer-you-are-at) says: on the page's own computer while closed, keeping the shown computer while open, and leaving the window in front out.
 
-**Why:** a caller with a quark, a failure, a schedule or a request in hand can't forget its computer, and nothing falls back to this one: the window is just a view and every action is sent to the computer that owns it, as in T3 Code.
+**Why:** a caller with a quark, a failure, a schedule or a request in hand can't forget its computer, and nothing falls back to this one: the window is just a view and every action is sent to the computer that owns it.
 
 **Turned down:** an optional computer that falls to the window in front, so a schedule's row, search's Settings for a stopped quark and an agent's pairing ask open on whichever computer's window is in front; and "this is done in Matter on `<computer>`." for another computer's quark settings and its conversation's links to Settings. → [The shell](architecture/shell.md)
 
@@ -130,7 +130,7 @@ Each entry carries `own`, true for the window's own computer's, by the window's 
 
 `useEverywhere(ref)` answers each connected computer's run of the quark at the window's source, read through that run's own port and registry, each with its `on`; `<On on>` draws its children on that computer, so every hook of the kit and the conversation's parts work there; while a view reads everywhere, each other run holds a pane and, while the window shows, a lease.
 
-**Why:** a list holds every computer's things and each acts where it lives, with no global ID and no call that can forget its computer: the window is a view and every action runs on the machine that owns it, as in T3 Code.
+**Why:** a list holds every computer's things and each acts where it lives, with no global ID and no call that can forget its computer: the window is a view and every action runs on the machine that owns it.
 
 **Turned down:** an `{ on }` argument, which a wrapper drops in silence; a computer inside a quark's records; a merge across versions. **Cost:** the other computers' pollers run while a reading view shows. → [The page's state](architecture/shell.md)
 
@@ -160,7 +160,7 @@ A quark window one of whose views reads everywhere, shown on another computer wh
 
 ### A message typed while its computer is away waits, and goes once
 
-Send while a conversation's computer is away makes a waiting message, kept on the device with the drafts, drawn after the conversation; it goes by itself under its own ID once its computer is back, the conversation read again, the page in front and nothing came after it, else it waits with Send, Edit and Remove. One standing per message (waiting, sending, unknown); an unknown one stays unknown whatever a later try says. A message is bound to the life of the conversation it was written in and goes nowhere else; every send passes one claim, so two windows send once. It leans on the server's one-message-per-ID rule, which holds in every state. Removing the computer or being unpaired puts the words back into the box and says so. As in T3 Code (`thread-outbox-model.ts`), the message is whole and its ID fixed as it is queued, waiting until connected and read.
+Send while a conversation's computer is away makes a waiting message, kept on the device with the drafts, drawn after the conversation; it goes by itself under its own ID once its computer is back, the conversation read again, the page in front and nothing came after it, else it waits with Send, Edit and Remove. One standing per message (waiting, sending, unknown); an unknown one stays unknown whatever a later try says. A message is bound to the life of the conversation it was written in and goes nowhere else; every send passes one claim, so two windows send once. It leans on the server's one-message-per-ID rule, which holds in every state. Removing the computer or being unpaired puts the words back into the box and says so. The message is whole and its ID fixed as it is queued, waiting until connected and read.
 
 **Why:** once paired, sending should work smoothly even across a brief disconnect; a held Send leaves typed words sitting in the box until the person comes back to press Send again.
 
@@ -170,7 +170,7 @@ Send while a conversation's computer is away makes a waiting message, kept on th
 
 `matter.computer`, every connection's first frame, says the computer's `platform` beside its ID and name, which no record keeps; a connected computer's row reads "Connected · Linux", this computer's "This computer · Linux"; any other state keeps its sentence; the host is on the name's tooltip.
 
-**Why:** T3 Code's row names its route and machine in its subtitle (`SavedEnvironmentRows.tsx`).
+**Why:** a computer's row says what machine it is in its subtitle, beside its state.
 
 **Turned down:** "Connected" alone; an icon by system (a word says it), a route list, a retry count. **Cost:** the system is known only once a computer has connected this run. → [The page's state](architecture/shell.md)
 
@@ -184,7 +184,7 @@ A connection that goes away stays in the page, `away`, on its bridges, retired a
 
 ### A code block still being written is drawn without parsing it
 
-An answer's last block, while it is one fenced code block, being written or closed, is read as the one `code` node remark-parse would make of it, without parsing (`codeBlockAlone`, `remarkCodeBlockAlone`, `markdown/blocks.ts`); each of its coloured lines is drawn on its own and kept as the block grows (`CodeLine`, `CodeBlock.tsx`, after T3 Code's `HighlightedCodeLines`).
+An answer's last block, while it is one fenced code block, being written or closed, is read as the one `code` node remark-parse would make of it, without parsing (`codeBlockAlone`, `remarkCodeBlockAlone`, `markdown/blocks.ts`); each of its coloured lines is drawn on its own and kept as the block grows (`CodeLine`, `CodeBlock.tsx`).
 
 **Why:** on a real phone, a streamed answer's frames reached 84 ms at the 99th percentile when a growing code block was parsed and drawn whole with every batch of words.
 
@@ -196,7 +196,7 @@ An answer's last block, while it is one fenced code block, being written or clos
 
 **Why:** keeping the phone app responsive across network changes, touch input and sharing requires device-level signals that only the phone shells have; without them each computer says "isn't reachable" while the phone has no network, and waits out its backoff after Wi-Fi returns.
 
-**Turned down:** a touch as an answer streams, as T3 Code ticks, until the phone is measured. → [The page's state](architecture/shell.md)
+**Turned down:** a touch as an answer streams, until the phone is measured. → [The page's state](architecture/shell.md)
 
 ### An answer lost on the way is kept above the cards, and a card keeps to its computer
 
@@ -242,7 +242,7 @@ Appearance, Chat, General's view and the Computers roster are drawn from the dev
 
 In compact, Matter's menu is home: who works and waits, who is away, a row per open window, the quarks; it shows by itself only when nothing is open. The system's Back (`window.matterBack`) asks Escape's one stack to dismiss its top (`dismissTop`: closed, held or none), else takes the drawn front window's own Back, else shows its list where that covers the page (from a thread Back returns to the list, and Back from the list goes home), else goes home; home is the stack's root, and Back at home lets the app leave whatever is open (`back`).
 
-**Why:** a phone needs one place every path ends at, as T3 Code's list of threads is, and a way out of the app from there; the stack already knows what is on top, its drawers, Find and sheets among it, and a sheet at work that must stay.
+**Why:** a phone needs one place every path ends at, and a way out of the app from there; the stack already knows what is on top, its drawers, Find and sheets among it, and a sheet at work that must stay.
 
 **Turned down:** a tab strip as the way between windows in compact; a Back that leaves the app from any window; a synthetic Escape pressed at the window (it skips drawers and Find, can reach a quark's own keys and opens home over a busy sheet); a bottom tab bar. **Cost:** a sheet that can't be dismissed holds Escape too, rather than letting it pass to what lies beneath. → [The page's state](architecture/shell.md)
 
@@ -266,7 +266,7 @@ The page's `deviceAtom` holds the device (`Device`: its window state, platform, 
 
 Where two panes don't fit across, or the page is under 600 px high under a finger, the page is compact: one window edge to edge, its head the 48 px title row with More, the mark's menu filling the page (`isCompact`, `window-layout.ts`, the one owner). A coarse pointer, apart from that, gives 40 px targets and 16 px fields, and no hover shows what hover would.
 
-**Why:** a phone's browser paired with one computer and the app get the same frame, and a narrow desktop window with a mouse gets compact without the touch rules; a phone on its side stays one window, as T3 Code's phone layout does below 600 high. At a phone's width, tiled layouts with every window as a tab in one margined pane under two rows of chrome don't fit.
+**Why:** a phone's browser paired with one computer and the app get the same frame, and a narrow desktop window with a mouse gets compact without the touch rules; a phone on its side stays one window. At a phone's width, tiled layouts with every window as a tab in one margined pane under two rows of chrome don't fit.
 
 **Turned down:** deciding by "is this the app", a separate phone build or stylesheet bundle. **Cost:** a desktop window under 600 px high keeps its tiles. → [The page's state](architecture/shell.md)
 
@@ -296,7 +296,7 @@ A page with no preload that lost its socket asks for its own document until it a
 
 ### What the page loads is validated, kept and compressed
 
-The page's own files and packages' files are answered by `keptFile` (`src/contract/served-file.ts`, through `keptAnswer` in `kept-file.ts`): a weak tag from size and modified time, read through the handle that reads the bytes (`index.html`'s from its bytes and its policy), answers 304; a package's file at a URL that names its revision is `immutable`; text is compressed with brotli at 4 or gzip at 6 as the request offers, as T3 Code's `apps/server/src/http.ts` does through Effect's compression.
+The page's own files and packages' files are answered by `keptFile` (`src/contract/served-file.ts`, through `keptAnswer` in `kept-file.ts`): a weak tag from size and modified time, read through the handle that reads the bytes (`index.html`'s from its bytes and its policy), answers 304; a package's file at a URL that names its revision is `immutable`; text is compressed with brotli at 4 or gzip at 6 as the request offers.
 
 **Why:** a phone on the person's network reloads the page from 304s and gets its scripts compressed, while the window, whose scheme keeps nothing and decodes nothing, gets plain bytes.
 
@@ -304,7 +304,7 @@ The page's own files and packages' files are answered by `keptFile` (`src/contra
 
 ### The shell serves the page's own files and forwards the rest with the start-up secret
 
-The shell's `app://` handler (`src/shell/app-scheme.ts`) reads the page's own files from `dist/renderer` itself, under the page's policy, as T3 Code's released shell does, and forwards anything else (a package's file, an attachment's copy, a disk file, an app's document) to the server's routes on the door's listener, with Node's own client, carrying the start-up secret (`StartSecret`, `src/door/start-secret.ts`): 32 random bytes made at start, held in memory as a value that prints `<redacted>`. The listener answers the shell's routes only to that secret.
+The shell's `app://` handler (`src/shell/app-scheme.ts`) reads the page's own files from `dist/renderer` itself, under the page's policy, and forwards anything else (a package's file, an attachment's copy, a disk file, an app's document) to the server's routes on the door's listener, with Node's own client, carrying the start-up secret (`StartSecret`, `src/door/start-secret.ts`): 32 random bytes made at start, held in memory as a value that prints `<redacted>`. The listener answers the shell's routes only to that secret.
 
 **Why:** the shell answers `app://` holding none of the server's code, the hundreds of requests of a load stay off the socket, and launching the server process only has to hand the secret over at launch.
 
@@ -320,7 +320,7 @@ The server reaches the shell's web surfaces and agents' pages only by `WebDesk` 
 
 ### Matter's window reaches the door on a socket only a one-use ticket opens
 
-Main listens on 127.0.0.1 and upgrades the door's socket only for the ticket it holds for the window: one slot, a new ask replaces the last, and the upgrade that redeems it spends it; anything else gets nothing. The preload asks once over the one IPC left (`matter:ticket`), without waiting for the answer (`invoke`); main answers only Matter's own page in the main frame (`trustedSender`) and issues asks one at a time in the order they came; the preload hands the page the answer as one promise, which the page awaits before it opens the socket. The ticket rides the socket's URL, as T3 Code's does (`EnvironmentAuth.ts`).
+Main listens on 127.0.0.1 and upgrades the door's socket only for the ticket it holds for the window: one slot, a new ask replaces the last, and the upgrade that redeems it spends it; anything else gets nothing. The preload asks once over the one IPC left (`matter:ticket`), without waiting for the answer (`invoke`); main answers only Matter's own page in the main frame (`trustedSender`) and issues asks one at a time in the order they came; the preload hands the page the answer as one promise, which the page awaits before it opens the socket. The ticket rides the socket's URL.
 
 **Why:** the window talks to Matter as any client does, and the ticket is the proof, so no `Origin` or `Host` check is needed; one promise, not a function, means nothing in the page can get a second. Asked rather than answered in the same turn so a shell that reaches the server over a socket can ask the server for it; in order, so an older document's late issue never replaces a newer one's ticket.
 
@@ -358,7 +358,7 @@ The last saved record wins, even when two pages changed different fields in it a
 
 In the tiled arrangements and for a window alone or in Focus, windows run to the stage's margin at the top and their headers along the top are the title row: a Mac's lights, then the mark and what stands beside it at its start, the system's buttons at its end, each header kept clear of both ends by one rule from the boxes. An empty part of a header there moves and zooms Matter's window. The mark sits after the lights, 48 to 90 wide by Settings' size; on the stage of the first open it keeps its place and size. Floating keeps the row clear.
 
-**Why:** using the top strip reclaims vertical space, and placing the mark after the window controls with nothing in the middle follows T3 Code's cleaner title bar.
+**Why:** using the top strip reclaims vertical space, and placing the mark after the window controls with nothing in the middle keeps the title bar clean.
 
 **Turned down:** a 40 px row of its own above every window, the mark in its middle at Settings' size. **Cost:** the mark is half the width it had in a row of its own; an empty part of a top-row header doesn't move its window among the panes. → [The page's state](architecture/shell.md)
 
@@ -398,7 +398,7 @@ With no window up, the galaxy's menu shows open (the person's quarks as tiles an
 
 A pick in a sidebar's navigation is what the sidebar says it is: its handler calls `useSidebar().picked()` (`src/ui/sidebar.tsx`), and a drawer lying over the page is put away; `useSidebar()` also says whether each side is put away.
 
-**Why:** a drawer that reads the page for a link, an option or a button that became `aria-current` needs a rule that is hard to settle and a paragraph of the contract to state, laid on every quark's markup; said by the pick's own handler, as T3 Code closes its drawer, it is one call.
+**Why:** a drawer that reads the page for a link, an option or a button that became `aria-current` needs a rule that is hard to settle and a paragraph of the contract to state, laid on every quark's markup; said by the pick's own handler, it is one call.
 
 **Turned down:** inferring a pick from the navigation's markup. **Cost:** a sidebar that never says it picked stays open on a narrow window. → [SidebarLayout](quark-contract.md#sidebarlayout)
 
@@ -870,15 +870,15 @@ Every pairing sheet a page draws, whichever computer's link it holds, is drawn o
 
 A computer's record in `computers.json` may say `off` (none means on); while it is, nothing asks it, not its reach, which side is older, its update or an agent's read, and it stays paired. Home has no line for it.
 
-**Why:** T3 Code switches a machine off without unlinking it (`SavedEnvironmentRows.tsx`).
+**Why:** a computer the person doesn't want asked for now stays paired, so turning it on again needs no new pairing.
 
-**Turned down:** a switch at the row's end; an agent tool to turn one on or off (T3 Code's tools have none); off on a phone's roster, which its app keeps. → [The page's state](architecture/shell.md)
+**Turned down:** a switch at the row's end; an agent tool to turn one on or off; off on a phone's roster, which its app keeps. → [The page's state](architecture/shell.md)
 
 ### Two Matters connect on the same release, said before the socket
 
 `GET /computer` adds `version`, `release` and `platform`, read tolerantly for good (a field unknown is ignored; one missing is a Matter from before it was said, older than any that says one); a ticket is refused between two releases that differ (`COMPUTER_OUTDATED`), and the door's build check decides where a development run is one of them; the row and the windows' away line say which side is older in one sentence, a version only where it is the point (this one's is in Settings → General).
 
-**Why:** a build hash only says "different": it can't say which side to update, and it leaves `@matter/ui` and the packages quarks share out; T3 Code reads `serverVersion` before its socket and says "Update T3 Code on {host}" or "Update your app" (`packages/client-runtime/src/connection/compatibility.ts`).
+**Why:** a build hash only says "different": it can't say which side to update, and it leaves `@matter/ui` and the packages quarks share out.
 
 **Turned down:** the build alone deciding between releases; `__MATTER_RUNTIME__` as a second field, since one field orders and decides. → [Matter's updates](architecture/updates.md)
 
@@ -886,7 +886,7 @@ A computer's record in `computers.json` may say `off` (none means on); while it 
 
 Its row's Update posts the two releases it read to `POST /computer/update`, after asking with the agents working there; that computer checks for the release itself and restarts only while it runs `from` and only into exactly `to` once its own check has it ready and its manifest reads this home's format, else answers why with what its Settings shows; the row says Updating… for at most five minutes, then Updated or Still on its release; what a press can't do is said in the row with no button; `matter_computer_update` is the same press at the person's card, refusing on drift. A Matter started from a terminal reads "Update Matter on <name> at that computer".
 
-**Why:** after a release every other computer would read "Needs an update" with nothing to press; T3 Code updates another machine from its row (`apps/web/src/components/ServerUpdateAction.tsx`), carrying the target version and checking the outcome after it reconnects.
+**Why:** after a release every other computer would read "Needs an update" with nothing to press.
 
 **Turned down:** a headless loader, carrying a release between computers, "Update all", and download progress on the row, which would need a watch of that computer. **Cost:** a restart for each other computer after each release. → [Matter's updates](architecture/updates.md)
 
@@ -894,13 +894,13 @@ Its row's Update posts the two releases it read to `POST /computer/update`, afte
 
 A device's record keeps an optional `from`, the last address Tailscale Serve's `X-Forwarded-For` gave, shown after its time; the person's link is one fact every connection reads by the server's clock and any ends, shown where the list begins with End it while no sheet of that page shows it (`linkLeft`, `onLink`, `endLink`); `matter_remote_access` lists the devices by name and day.
 
-**Why:** as T3 Code's client list places and revokes clients, and lists links not yet used so they can be revoked.
+**Why:** a device's last address helps the person place it before revoking it, and a link not yet used can be ended.
 
 **Turned down:** Done ending the link, since adding a computer copies the link here and pastes it there; a device's Tailscale name, which would need `tailscale status` read for its peers; a name typed as the link is made. **Cost:** a write when a device's address changes. → [Trust](architecture/trust.md)
 
 ### Matter's agent can ask the person to add a computer, and gets only its name
 
-`matter_computer_add` shows Settings' own Add a computer in Matter's window for an ask with an ID, saying an agent asked; the person pastes the other computer's link and compares the code there, and the tool answers once what became of the sheet shown for that ask: the computer's name, or why none, in a fixed sentence with no name or host. While the sheet shows, Matter's windows reach no agent, by the pairing link's own rule. No card comes before the sheet: the other computer's card is the gate. A sheet holding the person's own link stays theirs; a call cancelled retires its ask. The shape is T3 Code's `t3_environment_link` (`apps/server/src/peer/PeerLinkRequests.ts`): the agent asks, the person pairs, and the code never enters the agent's context.
+`matter_computer_add` shows Settings' own Add a computer in Matter's window for an ask with an ID, saying an agent asked; the person pastes the other computer's link and compares the code there, and the tool answers once what became of the sheet shown for that ask: the computer's name, or why none, in a fixed sentence with no name or host. While the sheet shows, Matter's windows reach no agent, by the pairing link's own rule. No card comes before the sheet: the other computer's card is the gate. A sheet holding the person's own link stays theirs; a call cancelled retires its ask. The agent asks, the person pairs, and the code never enters the agent's context.
 
 **Why:** agents and people do the same things; adding a computer with no tool at all breaks parity.
 
@@ -926,15 +926,15 @@ A device's record keeps an optional `from`, the last address Tailscale Serve's `
 
 Adding a computer posts its pairing link, named "Matter on <this computer>", and keeps that device's token in `computers.json`; this computer asks there with that cookie and origin, as a browser does, through one route of its own there, `POST /computer/ticket`, a one-use ticket per device good for a minute, and `GET /computer`, who answers, checked before each ticket. What the page loads of it is asked through this computer's server under `/computers/<id>/`.
 
-**Why:** no second pairing flow, and the other computer's `pairedBy` unchanged; a page at `app://matter` can send no other computer's cookie, so the ticket is the one way in, as T3 Code's bearer clients buy theirs (`docs/internals/environment-auth.md`, at `c7157d37`).
+**Why:** no second pairing flow, and the other computer's `pairedBy` unchanged; a page at `app://matter` can send no other computer's cookie, so the ticket is the one way in.
 
-**Turned down:** a bearer token or a second kind of client on the other computer, T3 Code's five-minute signed ticket. **Cost:** the session is a key one computer holds for another, in a file an agent here can read. → [What is trusted](architecture/trust.md)
+**Turned down:** a bearer token or a second kind of client on the other computer, a five-minute signed ticket. **Cost:** the session is a key one computer holds for another, in a file an agent here can read. → [What is trusted](architecture/trust.md)
 
 ### Matter's agent can ask the person to pair a device, and gets only its name
 
-`matter_remote_access_pair` shows the person, in Matter's window, a sheet with a link the server made for that window, with the code alone and nothing to copy; the link ends with its sheet, and the tool answers once what became of it, the device's name after the person's yes on its card or why none, never anything of the link. No card comes before the sheet: the device's own card is the gate. The shape is T3 Code's `LinkRequestCard.tsx`: the agent asks, the person makes the link, and the code lives only in that dialog.
+`matter_remote_access_pair` shows the person, in Matter's window, a sheet with a link the server made for that window, with the code alone and nothing to copy; the link ends with its sheet, and the tool answers once what became of it, the device's name after the person's yes on its card or why none, never anything of the link. No card comes before the sheet: the device's own card is the gate. The agent asks, the person makes the link, and the code lives only in that dialog.
 
-**Why:** agents can help set up device pairing, as in T3 Code, without ever receiving the pairing link themselves.
+**Why:** agents can help set up device pairing without ever receiving the pairing link themselves.
 
 **Turned down:** a card before the sheet, a sheet on a paired device's page, a tool that unpairs devices. **Cost:** an agent can make a sheet appear and replace a link the person was showing. → [Trust](architecture/trust.md)
 
@@ -942,23 +942,23 @@ Adding a computer posts its pairing link, named "Matter on <this computer>", and
 
 Remote access's switch is the person's choice, kept in `door.json` (`forward`); while it is on, Matter turns Serve's forward on to this start's door once the door listens and Tailscale is ready, in the background, and off as it quits in order, within a second, before its listener closes (`Devices.forward`). A refusal at start shows as a turn's (`refused`).
 
-**Why:** a forward left pointing at a port Matter no longer holds hands a device's cookie to whatever listens there, and a port that moved would read as off. T3 Code keeps the choice in its settings, turns Serve on at start and removes its route at an orderly end (`apps/server/src/server.ts`).
+**Why:** a forward left pointing at a port Matter no longer holds hands a device's cookie to whatever listens there, and a port that moved would read as off.
 
-**Turned down:** a forward only the switch's turn changes, which outlives Matter; T3 Code's check of who holds the root first. **Cost:** a crash leaves the forward until the next start; a start or quit runs Tailscale once, and a start again on a pace while Tailscale isn't ready. → [Trust](architecture/trust.md)
+**Turned down:** a forward only the switch's turn changes, which outlives Matter; a check of who holds the root first. **Cost:** a crash leaves the forward until the next start; a start or quit runs Tailscale once, and a start again on a pace while Tailscale isn't ready. → [Trust](architecture/trust.md)
 
 ### A paired device keeps the day it was last used, and ends 400 days unused
 
 `devices.json` keeps, per device, the day a page of it was first let in on the last day one was, written at most once a day in the file's lane (`used`, `Devices.opened`); one unused for 400 days from then, or from its pairing, is refused and unpaired (`DEVICE_UNUSED_MS`). Its row reads "Last used 3 days ago" or "Paired 3 days ago, never used since" (`deviceLine`).
 
-**Why:** without expiry or last-used tracking, a device stays valid forever on the server and a lost device looks identical to one used daily. T3 Code keeps a session's last connection and an expiry (`SessionStore.ts`).
+**Why:** without expiry or last-used tracking, a device stays valid forever on the server and a lost device looks identical to one used daily.
 
-**Turned down:** a device ended only by Unpair or the browser forgetting its cookie; 30 days, as T3 Code's. **Cost:** one write per device per day it is used. → [Trust](architecture/trust.md)
+**Turned down:** a device ended only by Unpair or the browser forgetting its cookie; 30 days. **Cost:** one write per device per day it is used. → [Trust](architecture/trust.md)
 
 ### A device gets in only at the person's yes, on a card that names it
 
 A device that opens a pairing link spends it and waits: it shows a code of four digits it made and posts it, and whoever asked for the link answers, Matter's own card "Pair this device?" with the device's name and code for a page's link, or the terminal that made it (`Approves`, `Devices.link`; `pairingCard`, `src/server/devices-handlers.ts`; `pairAtTerminal`). Yes saves it; Refuse, two minutes, or the device giving up save nothing and leave the link spent.
 
-**Why:** on a shared Tailscale network, whoever opens a link first would get in with nothing on the computer asking or showing who. Matching T3 Code's host approval with a code shown on both screens (`PairingGrantStore.ts`, `ConnectDeviceApprovalCoordinator.tsx`) keeps pairing safe for non-technical users.
+**Why:** on a shared Tailscale network, whoever opens a link first would get in with nothing on the computer asking or showing who. The host's approval with a code shown on both screens keeps pairing safe for non-technical users.
 
 **Turned down:** the first to open a link getting in, a code the person types, a device key. **Cost:** a pairing needs the person at the computer (or a paired device) within two minutes. → [Trust](architecture/trust.md)
 
@@ -972,11 +972,11 @@ While a step is left or after a refusal, Remote access in Settings offers the st
 
 ### Remote access turns Tailscale Serve on at the person's switch
 
-Remote access is a switch that runs `tailscale serve --bg --https=<address> http://127.0.0.1:<door>` to turn on and `tailscale serve --https=<address> --set-path=/ off` to turn off, once each, bounded at ten seconds, as T3 Code does (`serveArgs`, `src/door/tailnet.ts`; `Devices.serve`); the page then shows what Tailscale says, never what it hoped, and only a refusal shows the command to run in a terminal. The switch is the person's (`matter.devices.serve`), and a device's page shows the row with no switch, since turning it off there would cut that device off.
+Remote access is a switch that runs `tailscale serve --bg --https=<address> http://127.0.0.1:<door>` to turn on and `tailscale serve --https=<address> --set-path=/ off` to turn off, once each, bounded at ten seconds (`serveArgs`, `src/door/tailnet.ts`; `Devices.serve`); the page then shows what Tailscale says, never what it hoped, and only a refusal shows the command to run in a terminal. The switch is the person's (`matter.devices.serve`), and a device's page shows the row with no switch, since turning it off there would cut that device off.
 
-**Why:** as in T3 Code's Settings → Sharing & access, a person who isn't a developer shouldn't need a terminal.
+**Why:** a person who isn't a developer shouldn't need a terminal.
 
-**Turned down:** the command shown to copy whenever Serve doesn't forward to Matter; T3 Code's dialogs before a turn, its port of the person's choosing, its probe of the address, Tailscale Services. **Cost:** Matter changes the person's Serve set-up for its own port's root. → [Trust](architecture/trust.md)
+**Turned down:** the command shown to copy whenever Serve doesn't forward to Matter; dialogs before a turn, a port of the person's choosing, a probe of the address, Tailscale Services. **Cost:** Matter changes the person's Serve set-up for its own port's root. → [Trust](architecture/trust.md)
 
 ### Remote access shows what Tailscale says, and a link outlives its sheet
 
@@ -998,7 +998,7 @@ As Settings opens on Remote access, and each time its window comes back to the f
 
 Every request at the listener is decided first: the shell's (the start-up secret), a pairing post, or a paired device's, whose `__Host-matter-<port>` cookie (`HttpOnly; Secure; SameSite=Strict`; the port of Matter's address, so two Matters at one name keep a cookie each) holds its token and whose `Origin` is the origin it paired at, or with none the request came to that origin's host and `Sec-Fetch-Site` is `same-origin` or `none`; anything else gets an empty 404. The device posts the link's token itself, and a paired page's socket opens by the same cookie, with no ticket; unpairing closes it with `UNPAIRED_CLOSE`, and 60 s of silence after its page said it shows ends it (`src/door/session.ts`, `pair-page.ts`).
 
-**Why:** T3 Code's browser session, made stricter: Strict where it is Lax, Secure always, and a request with no `Origin` must say where it came from, so a page elsewhere that embeds Matter's address gets nothing; the cookie on the upgrade is the check a ticket's fetch would run, without a store of tickets that would lock two tabs out of each other.
+**Why:** the cookie is Strict, not Lax, and Secure always, and a request with no `Origin` must say where it came from, so a page elsewhere that embeds Matter's address gets nothing; the cookie on the upgrade is the check a ticket's fetch would run, without a store of tickets that would lock two tabs out of each other.
 
 **Turned down:** a ticket for paired pages, a cookie dropped to `Lax` or without `Secure` over plain HTTP, and redeeming by GET, which a link preview spends. **Cost:** cookies ignore ports, so another program on the same name receives the cookie (the origin rule keeps its pages out), and a phone that slept a minute while showing Matter loads it again as it wakes. → [Trust](architecture/trust.md)
 
@@ -1028,9 +1028,9 @@ One owner (`Devices`, `src/door/devices.ts`) keeps the devices in `devices.json`
 
 ### Secrets are files only the person's account can read
 
-A secret (a quark's) is its own bytes in a file of mode 0600 in a 0700 directory of the home, written whole and renamed in, as T3 Code's `ServerSecretStore` keeps its own; nothing encrypts it. A value an earlier Matter sealed isn't converted: a quark's reads `SECRET_STORE_FAILED` until it is set again.
+A secret (a quark's) is its own bytes in a file of mode 0600 in a 0700 directory of the home, written whole and renamed in; nothing encrypts it. A value an earlier Matter sealed isn't converted: a quark's reads `SECRET_STORE_FAILED` until it is set again.
 
-**Why:** matching T3 Code: Matter's server started from a terminal has no app and no password store to take a key from, and one way on every machine, the app's too, needs no key, no keyring check and no failure for a store that is missing, locked or denied.
+**Why:** Matter's server started from a terminal has no app and no password store to take a key from, and one way on every machine, the app's too, needs no key, no keyring check and no failure for a store that is missing, locked or denied.
 
 **Turned down:** one key sealed by `safeStorage` in the home, and each value encrypted by `safeStorage`. **Cost:** anything that runs as the person, any agent among them, can read every secret, as it can `<home>/mcp-token`; a secret kept the old way is set again once. → [Trust](architecture/trust.md)
 
@@ -1040,15 +1040,15 @@ A quark's window reaches its own backend's server on another of the person's com
 
 **Why:** a quark window on one computer may need a plain loopback address to reach a quark server on another computer (for example, drawing a mobile device screen plugged into another machine); the views' proxy is for a page that keeps its own.
 
-**Turned down:** a card saying the screen shows on that computer, T3's proxy at the door behind a ticket (narrower, one offered port, and it serves phones; 12 to 14 hours and a lasting credential in the page), and the views' proxy for Matter's own page (it would break its own loopback). **Cost:** the listener asks for no credential, so the server behind it must; a phone keeps the card. → [Trust](architecture/trust.md), [Web surfaces](architecture/web-surfaces.md)
+**Turned down:** a card saying the screen shows on that computer, a proxy at the door behind a ticket (narrower, one offered port, and it serves phones; 12 to 14 hours and a lasting credential in the page), and the views' proxy for Matter's own page (it would break its own loopback). **Cost:** the listener asks for no credential, so the server behind it must; a phone keeps the card. → [Trust](architecture/trust.md), [Web surfaces](architecture/web-surfaces.md)
 
 ### Another computer's `localhost` shows here, carried through the door, by a proxy only Matter's view can use
 
 A paired device may open connections to its computer's own loopback ports through the door (`GET /computer/loopback`, a WebSocket that carries one TCP connection's bytes), refused for every port Matter's own listeners hold there. Where the person sits, a `LoopbackView` draws the page in a session of that computer's own, whose proxy is an HTTP listener on 127.0.0.1 in the server that takes only Matter's credential, made at each start and held in memory by the server and the shell; ordinary requests are forwarded over a carrier each, a `CONNECT` (WebSockets, `https:`) is one.
 
-**Why:** a dev server's page an agent opens on another computer should show on the computer where the person sits, carried through a guarded loopback tunnel as T3 Code does. Testing in Chromium verified the credential reaches only main and the listener on Linux.
+**Why:** a dev server's page an agent opens on another computer should show on the computer where the person sits, carried through a guarded loopback tunnel. Testing in Chromium verified the credential reaches only main and the listener on Linux.
 
-**Turned down:** a card saying the page shows on that computer, T3's unauthenticated SOCKS listener (Chromium can't authenticate to SOCKS, so on macOS and Windows any other account could reach that computer's loopback), a route that serves the page at the door's own origin (its scripts would run as Matter there), and streaming the other computer's tab. **Cost:** the listener reads HTTP (Chromium sends plain `http:` to a proxy as whole requests), a page a computer's agent drives there and the person's view here are two documents, and a phone keeps the card. → [Trust](architecture/trust.md), [Web surfaces](architecture/web-surfaces.md)
+**Turned down:** a card saying the page shows on that computer, an unauthenticated SOCKS listener (Chromium can't authenticate to SOCKS, so on macOS and Windows any other account could reach that computer's loopback), a route that serves the page at the door's own origin (its scripts would run as Matter there), and streaming the other computer's tab. **Cost:** the listener reads HTTP (Chromium sends plain `http:` to a proxy as whole requests), a page a computer's agent drives there and the person's view here are two documents, and a phone keeps the card. → [Trust](architecture/trust.md), [Web surfaces](architecture/web-surfaces.md)
 
 ### A limit names what it protects
 
@@ -1114,7 +1114,7 @@ Another server's app asks on the approval card as the agent's own calls do: a to
 
 ### An agent's schedule needs the person's yes
 
-An agent adds or removes a schedule of its own conversation only through a card the person accepts; what the card showed is what is saved. It changes and pauses one the same way ([an agent changes, pauses and runs its schedules as T3 Code's do](#an-agent-changes-pauses-and-runs-its-schedules-as-t3-codes-do)).
+An agent adds or removes a schedule of its own conversation only through a card the person accepts; what the card showed is what is saved. It changes and pauses one the same way ([an agent changes, pauses and runs its schedules as the person's row does](#an-agent-changes-pauses-and-runs-its-schedules-as-the-persons-row-does)).
 
 **Why:** agents can create schedules, with the person's approval before a schedule is saved.
 
@@ -1258,7 +1258,7 @@ When a usage limit ends a turn, what waits in the queue doesn't go to the limite
 
 Antigravity is an engine beside the four (`AgentEngine`), run as the person's own `agy acp` with its default profile and the sign-in it keeps, over a client of Matter's own for the protocol's dozen messages `agy` sends (`acp-schemas.ts`). Its version is its answer to the protocol's greeting, and one older than 1.5 is refused there. It forks nowhere, a fork limit of `none` (`limits.fork`, `src/agent/engines.ts`; `AGENT_FORK_REFUSED`'s `unsupported`), so it offers no New chat from here and no side question. No agent from the ACP registry runs.
 
-**Why:** Matter adds Antigravity for its models, as T3 Code has it. `agy` can't cut a conversation, and Matter never makes one by replaying words. `agy --version` unpacks the program before it answers.
+**Why:** Matter adds Antigravity for its models. `agy` can't cut a conversation, and Matter never makes one by replaying words. `agy --version` unpacks the program before it answers.
 
 **Cost:** reading what it offers leaves an empty conversation in `agy`'s history. → [Engines and drivers](architecture/agent-engines.md)
 
@@ -1316,11 +1316,11 @@ On Windows Matter looks for Claude Code's `claude.exe` alone, first on the perso
 
 **Turned down:** Windows looking for none of the person's own programs and running no installer. **Cost:** only a real `.exe` counts, so a Claude Code installed by npm, whose `.cmd` the Claude SDK can't start, isn't found; Anthropic's installer is the way there. → [Engines and drivers](architecture/agent-engines.md)
 
-### An agent's state means what T3 Code's thread states mean, with one Matter adds
+### An agent's state means one thing on every surface
 
 How an agent stands is one field of the kit, `AgentStatus.standing`, computed by `agentStandingOf` (`src/sdk/agent-state.ts`) from its state, the first that holds: Failed (it can't go on), Pending approval (an approval, confirmation or form waits, its own or a helper's), Awaiting input (its question waits), Needs setup (Matter's own: its engine waits to be set up, signed in to, or given a choice), Working (its turn runs and does something), Connecting, Waiting (it waits on work it started: its turn ended, or only waits in Matter's wait or on its engine's own subagents, while a helper, a subagent or background work goes on), Plan ready. Its words are `AGENT_STANDING_WORDS`; Code, Projects, the mark's menu and the conversation read them, and a quark keeps only what the person hasn't looked at (Code's Completed, Projects' finished mark). Two facts join `AgentState` to tell them: `blocked` and `planReady`.
 
-**Why:** aligning state semantics with T3 Code removes ambiguity: otherwise "Waiting" can mean waiting on the person, an agent waiting on its helpers reads Working, and each surface derives its own states.
+**Why:** one meaning for each state removes ambiguity: otherwise "Waiting" can mean waiting on the person, an agent waiting on its helpers reads Working, and each surface derives its own states.
 
 **Turned down:** each quark's own states (Code's own four, Projects' "needs-you"), and "Waiting for you" on subagent rows. **Cost:** one more field every quark reads. → [Quarks' agents](architecture/quark-agents.md)
 
@@ -1328,13 +1328,13 @@ How an agent stands is one field of the kit, `AgentStatus.standing`, computed by
 
 Where the person's Claude Code, Codex or OpenCode is older than this Matter was tried with and is the file its own installer put under their home folder (the same file by its real path), its row in Settings → Agent offers Update, which runs that program's own update command (`claude update`, `codex update`, `opencode upgrade`) unseen, with Cancel and its last line, then looks for the program again. Any other copy, and Pi, which has no installer of its own, reads "Update it the way you installed it". No "latest" lookup, no Update for a program that isn't older, no Update all, no retry, and no tool for an agent to update a person's program.
 
-**Why:** running the engine's own update command works cleanly for a copy where its own installer puts it, while working out how any other copy was installed is most of T3 Code's updater and unnecessary here. → [Engines and drivers](architecture/agent-engines.md)
+**Why:** running the engine's own update command works cleanly for a copy where its own installer puts it, while working out how any other copy was installed is unnecessary here. → [Engines and drivers](architecture/agent-engines.md)
 
 ### Matter runs the person's own engine
 
 For Claude Code, Codex, OpenCode and Pi, Matter runs the program the person's terminal would run: the engine's command on their login PATH, never in Matter's home, else where the engine's own installer puts it. It reads the program's version (`--version`, once per file as it is) as each conversation starts, so an update is in use from the next one. Where the one found doesn't say its version, its row says what that program last said. The engine table holds one number per engine, the version its driver was built and recorded with: an older program runs, and Settings → Agent and the conversation say it is older; a newer one runs with no notice, and only a failure to start or read it names both versions. The engine's own updater is left on for the person's program.
 
-**Why:** running the person's own engine CLI (as T3 Code does) is cleaner and lets the person get provider updates without waiting on a Matter release. With nothing installed, Matter uses the engine's own installer; Update runs the engine's own update command only for a copy at its installer's path and tells the person to update any other copy the way they installed it; an older engine runs with a warning; "works with Matter" is one number per engine in Matter's release; and Matter uses the first binary on PATH with no custom path setting.
+**Why:** running the person's own engine CLI is cleaner and lets the person get provider updates without waiting on a Matter release. With nothing installed, Matter uses the engine's own installer; Update runs the engine's own update command only for a copy at its installer's path and tells the person to update any other copy the way they installed it; an older engine runs with a warning; "works with Matter" is one number per engine in Matter's release; and Matter uses the first binary on PATH with no custom path setting.
 
 **Turned down:** Matter running only its own copy, pinned by its release. **Cost:** an engine release reaches the person's conversations at once, and a driver meeting a protocol it wasn't written for needs a Matter release to mend. → [Engines and drivers](architecture/agent-engines.md)
 
@@ -1350,7 +1350,7 @@ An engine is one of Matter's own (`AgentEngine`), and nothing else: no agent add
 
 Matter leaves Codex's question tools as the person's Codex has them. The one that waits is a card answered as Codex's own answer. The one asked without waiting is a card too, in the same store, answerable by the person or by a helper's starter: it stays past its turn's end and Stop, and its answer goes to Codex as Matter's message, into the running turn or as the next, drawing nothing beside the question's row. A decline sends nothing. The question shows once, on its card: Codex's own words of it, and a message of its turn saying no more than it, aren't drawn. The card goes with the connection, and the question with it.
 
-**Why:** matching T3 Code, Codex's question asked without waiting answers itself at once and its answer is ordinary input, so it stalls no turn once someone can see and answer it.
+**Why:** Codex's question asked without waiting answers itself at once and its answer is ordinary input, so it stalls no turn once someone can see and answer it.
 
 **Turned down:** both tools switched off on every start, with developer instructions telling Codex to ask in its reply, which leaves the question asked without waiting reaching nobody. **Cost:** a card that goes with a Reconnect or a restart takes the question off the screen; a message still answers it. → [Engines](architecture/agent-engines.md)
 
@@ -1362,11 +1362,11 @@ Matter leaves Codex's question tools as the person's Codex has them. The one tha
 
 **Turned down:** both acts in Settings → Quarks alone (`matter.quarks.setEnabled`, `startAgain`), with agents told "Only the person can turn it on". **Cost:** two tools, about 1,000 bytes of every listing. → [Quark processes](architecture/quark-processes.md)
 
-### An agent changes, pauses and runs its schedules as T3 Code's do
+### An agent changes, pauses and runs its schedules as the person's row does
 
 `matter_schedule_set` without an `id` adds a schedule; with one it changes only the fields given, `on: false` pausing it and `on: true` resuming it, on the person's card as an add is, the card showing each changed field beside what it was and refused if the schedule changed since (`SCHEDULE_CHANGED`). `matter_schedule_run` sends one now, as the row's Run now does, with no card. Both reach only the caller's own conversation's schedules.
 
-**Why:** matching T3 Code's `schedule_task` and `run_scheduled_task_now`: changing or pausing by ID updates only given fields, and Run now asks nothing because the message is already approved and no schedule changes.
+**Why:** changing or pausing by ID updates only given fields, and Run now asks nothing because the message is already approved and no schedule changes.
 
 **Turned down:** an agent that removes and adds again, each on a card, and no Run now. **Cost:** one more tool, and an `id` and an `on` in the set tool's input beside an add's. → [Schedules](architecture/agent-schedules.md)
 
@@ -1374,7 +1374,7 @@ Matter leaves Codex's question tools as the person's Codex has them. The one tha
 
 A helper's box draws the mode control every conversation has, offering every mode its engine has. A mode the person picks there is the helper's mode from then, even broader than its tree's, until they pick again; its record says so (`chosenMode`, an optional key). A mode nobody picked stays held to the narrower of its start and the tree's bound. No agent sets or raises it by any path: the pick enters only as the person's act over the trusted window's IPC (`matterAgent.act`, `src/server/agent-handlers.ts`); the start, the send and every subagent tool take no mode, and an engine's own mode move is narrowed back before its next turn. A helper started by a helper the person raised is still bound by the tree's bound.
 
-**Why:** matching T3 Code, the person's explicit pick of a helper's mode wins over the tree's bound.
+**Why:** the person's explicit pick of a helper's mode wins over the tree's bound.
 
 **Turned down:** a helper's mode fixed at its start under its tree's bound (`HELPER_FIXED`). **Cost:** a helper the person raised runs broader than the conversation that started it. → [Subagents](architecture/agent-subagents.md)
 
@@ -1382,7 +1382,7 @@ A helper's box draws the mode control every conversation has, offering every mod
 
 `matter_subagent_read` and `_send` work on any helper of the caller's tree; `_stop` works for the helper's starter and for the tree's own agent; `_answer` and `_wait` stay the starter's. A send from an agent that didn't start the helper is named as that agent's, and the helper's ends still go to its starter. Another tree's helper answers as an unknown ID. A send is held to the receiving helper's own bound as any message is.
 
-**Why:** T3 Code lets any agent read and write any thread no broader than itself, so every agent in a tree can read and send to its helpers.
+**Why:** a send is held to the receiving helper's own bound, as any message is, so every agent in a tree can read and send to its helpers.
 
 **Turned down:** only its starter reaching a helper, the tree's own agent included. **Cost:** two agents may give one helper work; its answer goes to its starter alone. → [Subagents](architecture/agent-subagents.md)
 
@@ -1390,7 +1390,7 @@ A helper's box draws the mode control every conversation has, offering every mod
 
 `matter_subagent_start` takes every engine from every caller, the caller's own included. A helper on its starter's engine is a conversation of its own with a session of its own, as one on another engine is; the bound, `startedBy`, the starting choices and the wait are the same. An engine's own subagent tool stays, and the agent may use either.
 
-**Why:** refusing a helper on its starter's own engine is an arbitrary limit: T3 Code lets an agent delegate to any provider, its own included, and a Pi agent (which has no native subagents) otherwise could not start a Pi helper at all.
+**Why:** refusing a helper on its starter's own engine is an arbitrary limit: a Pi agent (which has no native subagents) otherwise could not start a Pi helper at all.
 
 **Turned down:** a helper only on another engine than its starter, each engine starting its own subagents and Matter opening the other. → [Subagents](architecture/agent-subagents.md)
 
@@ -1398,7 +1398,7 @@ A helper's box draws the mode control every conversation has, offering every mod
 
 A helper starts helpers of its own with the same tools, and waits for them with a sixth, `matter_subagent_wait`. A tree is flat: every helper's address names the tree's conversation as its parent, and its record names the helper that started it (`startedBy`). No cap on how many or how deep. Every rule between a conversation and its helpers holds between a helper and its own: its end and its questions go to its starter, its row is in its starter's conversation, an agent acts only on the helpers it started (though any agent of the tree reads and sends, by [read and send for all](#every-agent-of-a-tree-reads-and-sends-to-its-helpers)), and its cards wait over the tree's box. The bound is carried by the start: a helper's helper keeps the narrower of what it asked and, at its start, the tree's bound and its starter's mode, and every turn runs at that within the tree's current bound.
 
-**Why:** helpers are ordinary conversations and can spawn their own without artificial caps, matching T3 Code's single rule: "The target cannot run with broader modes than yours". Keeping the tree flat avoids recursive schemas, growing paths and kit changes, while cards and working status still resolve to the root.
+**Why:** helpers are ordinary conversations and can spawn their own without artificial caps, under one rule: a helper cannot run with broader modes than its starter's. Keeping the tree flat avoids recursive schemas, growing paths and kit changes, while cards and working status still resolve to the root.
 
 **Turned down:** a helper that starts none, a cap of eight at once for a conversation, and "don't wait or poll". **Cost:** a careless agent can start many; a starter's own access is fixed when it starts a helper, so a later narrowing reaches that helper only through the tree's mode; the wait stays at most an hour, under what Codex, Pi and Claude Code let a call take as Matter sets them. → [Subagents](architecture/agent-subagents.md)
 
@@ -1414,7 +1414,7 @@ A helper starts helpers of its own with the same tools, and waits for them with 
 
 A helper an agent starts is a conversation of its own, run as every conversation is: its own journal, lane, session, cards, mode and endpoint token, its files under its parent's (`helpers/<id>/`), linked to its parent and the call that started it, and listed nowhere on its own. Its row stays where it was started; `Helpers` is its row's only writer and the one place facts cross: its end tells its parent's agent, its cards wait over its parent's box too, more work is a message to it, and its parent's mode bounds it before each turn and again before its prompt. It outlives its parent's Reconnect, a switch of engine and Matter's restart; the engine's own subagents are left as they are.
 
-**Why:** a helper run inside its parent's session can't be written to, stops when its parent's connection ends, and opens its engine again for more work. Adapting T3 Code's model gives each helper its own conversation while keeping Matter's core small.
+**Why:** a helper run inside its parent's session can't be written to, stops when its parent's connection ends, and opens its engine again for more work. Giving each helper its own conversation keeps Matter's core small.
 
 **Turned down:** a helper run inside its parent's session, its work kept under the call in the parent's journal, with a connection's end stopping it and its asks waiting only while its parent's connection lives. **Cost:** a helper's row reads what its one writer last wrote, so one the person changes while it is closed reads anew only once it opens; its files go only with its parent's. → [Subagents](architecture/agent-subagents.md)
 
@@ -1422,7 +1422,7 @@ A helper an agent starts is a conversation of its own, run as every conversation
 
 A question is one foldable card with quiet radio or check rows and number keys. One nonsecret question that takes own words lends the empty message box to its answer; a draft stays a message, and other questions keep inline fields.
 
-**Why:** a heavy question card reads as visually heavy; matching T3 Code's choice rows with the message box for free-form answers is lighter and cleaner.
+**Why:** a heavy question card reads as visually heavy; choice rows with the message box for free-form answers are lighter and cleaner.
 
 **Turned down:** a heavier card with **Something else** inline for every own answer. **Cost:** the empty message box temporarily answers the question. → [How a conversation is drawn](architecture/agent-timeline.md)
 
@@ -1446,7 +1446,7 @@ One watcher per live connection reads the engine's own status of its connection 
 
 A helper's question, including one from its engine's own native children, reaches its starter as well as the person's waiting card. The starter may answer when the answer follows from its task or the person's instructions; the first valid answer settles the question. The journal keeps who answered. Approvals, confirmations and MCP forms remain the person's alone.
 
-**Why:** as in T3 Code, the calling agent often already knows what its subagent needs and can answer directly without interrupting the person.
+**Why:** the calling agent often already knows what its subagent needs and can answer directly without interrupting the person.
 
 **Turned down:** only the person answering, so a subagent waits while they are away. **Cost:** who answered is kept in the home's records, and a waiting condition is checked again before a queued message goes. Each producer names agent questions, server forms or human confirmations in a required request kind. → [Subagents](architecture/agent-subagents.md)
 
@@ -1542,7 +1542,7 @@ The `answer` and `asked` records keep when their card was shown (`askedAt`, opti
 
 A send Matter refused for sure goes back into the box at once, ahead of what was typed since, with its attachments and gluons, and its reason shows once over the box; the outbox holds only messages whose outcome is unknown, which keep Try again (`Outbox.refuse`, `src/ui/conversation/outbox.ts`).
 
-**Why:** a failed row shows the one failure twice (a "Not delivered" row with a pencil, and the reason with Try again and a second Edit), and keeps its words in two places, the outbox and the kept draft merged at a restart. T3 Code's rule is one line (`restoreComposerDraft`): the draft is what persists.
+**Why:** a failed row shows the one failure twice (a "Not delivered" row with a pencil, and the reason with Try again and a second Edit), and keeps its words in two places, the outbox and the kept draft merged at a restart. One rule is enough: the draft is what persists.
 
 **Turned down:** a failed row for a sure refusal, with its Edit and Try again, and merging the outbox and the draft at restart. **Cost:** no one-press Try again for a refusal; the person presses Send. → [How a conversation is drawn](architecture/agent-timeline.md)
 
@@ -1942,7 +1942,7 @@ The server's program (`src/server/server-process.ts`) takes its start values as 
 
 The first Quit hides Matter's windows at once, then stops the server (its pages' connections closed, then its quarks, with the quit marked for its agents, while the desk still answers, then the rest, Matter's agent's process among it), then disposes the shell, then hands over an Install's installer; each step settles before the next, and a Quit asked again after ten seconds of it ends Matter at once (`quitOwner`, `src/shell/end-matter.ts`; `QUIT_STALLED_MS`).
 
-**Why:** modelled on T3 Code's quit (`DesktopLifecycle.ts`), Matter looks gone the moment the person quits, and a quit that hangs has a way out short of killing it.
+**Why:** Matter looks gone the moment the person quits, and a quit that hangs has a way out short of killing it.
 
 **Turned down:** one runtime disposed at quit with the window on screen until the last owner settled, and a repeated Quit that does nothing. **Cost:** a Quit that ends Matter early leaves what it started to the next start, which ends it as after a crash. → [Lifecycle](architecture/lifecycle.md)
 
@@ -2650,7 +2650,7 @@ An unpack of Matter's own update stops where it is when Matter quits: it writes 
 
 Where other computers are added, Restart into a release ready here opens one sheet that says what happens before anything does: the release, this computer restarting last with the agents working on it, and each other computer ticked where a press would work there, with why where it can't. Update, once every line is read, sends the existing press to each ticked computer, once; this computer restarts by itself once every press says it restarts, else when the person presses Restart now, which works at any moment, so no answer holds them and none is missed. Nothing is pressed or restarted unasked, and nothing is kept to press later ([updates](architecture/updates.md)). Each row's own Update stays.
 
-**Why:** the person should always stay in control: as in T3 Code (`apps/web/src/components/sidebar/updateEverything.logic.ts`), nothing downloads or installs unasked, each connected machine updates with its state shown as it goes, skipped ones say why, and the local app restarts last.
+**Why:** the person should always stay in control: nothing downloads or installs unasked, each connected machine updates with its state shown as it goes, skipped ones say why, and the local app restarts last.
 
 **Turned down:** updating other computers without a press, an agent's tool for this, updating when idle. **Cost:** a computer away at Restart is updated later from its row.
 
@@ -2658,7 +2658,7 @@ Where other computers are added, Restart into a release ready here opens one she
 
 Settings → About on a phone, a paired browser or another computer's window offers a computer's **Restart** where the update ready there is a restart: a press asks first with Update's line, the agents working there joining it once read, and a yes asks that computer to restart into exactly the version shown (`matter.updates.restart`, acting on the server). It takes nothing else and never installs; an install, which opens an installer on that computer's screen, stays its own window's ([updates](architecture/updates.md)).
 
-**Why:** a person away from the computer with the update already downloaded should be able to take it, as T3 Code's phone app updates and restarts its server from Settings after a second tap (`apps/mobile-nitro/src/features/settings/EnvironmentSections.tsx`), and a paired device could already restart a computer into its update through `POST /computer/update`.
+**Why:** a person away from the computer with the update already downloaded should be able to take it, and a paired device could already restart a computer into its update through `POST /computer/update`.
 
 **Turned down:** moving `matter.updates.apply` to the server, which would let any page open an installer on the computer's screen; a native call of the phone apps. **Cost:** the mark's menu on such a page still says to update on the computer.
 
@@ -2674,7 +2674,7 @@ How the person reads and drives Matter (notify, time format, Send with, tool act
 
 The graph that opens a home holds an exclusive SQLite transaction on `<home>/home.lock` from just after the format check to its end (`holdHome`, `src/home/home-lock.ts`); a second graph on the home is refused `HOME_IN_USE` before any store opens. The system releases it when the process dies, so no PID, polling or clean-up.
 
-**Why:** the server needs one owner per home with no Electron; a second graph would write `processes.json` and the stores twice and end the first one's processes as a crash's leftovers. T3 Code holds its home the same way.
+**Why:** the server needs one owner per home with no Electron; a second graph would write `processes.json` and the stores twice and end the first one's processes as a crash's leftovers.
 
 **Turned down:** Electron's single-instance lock as the only guard (it stays, for a second launch). **Cost:** deleting `home.lock` while Matter runs lets another in, since nothing watches the file. → [The home](architecture/home.md)
 

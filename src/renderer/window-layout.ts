@@ -183,8 +183,7 @@ function threeColumns(area: WindowRect, ratios: WindowRatios): Panes {
 }
 
 /** Below this height a page under a finger is compact, however wide: a phone
- * on its side keeps one window (T3 Code's phone layout draws one pane under
- * 600 high too). A desktop window as short keeps its tiles. */
+ * on its side keeps one window. A desktop window as short keeps its tiles. */
 const COMPACT_HEIGHT = 600;
 
 /** Whether the page draws one window, edge to edge, under one row of chrome:

@@ -1,5 +1,5 @@
-// A helper starts helpers of its own, as T3 Code's children delegate: a flat
-// tree, today's rules carried one level down, no cap, and a wait.
+// A helper starts helpers of its own: a flat tree, today's rules carried one
+// level down, no cap, and a wait.
 import { existsSync } from "node:fs";
 import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";

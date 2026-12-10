@@ -315,7 +315,7 @@ test("an item open beside is not drawn twice while large and returns to the pane
   expect(mounted.get(gluonKey(beta))).toBe(1);
 });
 
-test("compact pages offer no BesideContext while keeping LargeContext", async () => {
+test("compact pages offer no BesideContext of their own while keeping LargeContext, and follow a window that gives one", async () => {
   const { host } = trackedHost({
     [alpha.id]: { state: "live", title: "Chat — Active", status: "Screens", needsYou: false },
   });
@@ -343,4 +343,23 @@ test("compact pages offer no BesideContext while keeping LargeContext", async ()
   );
   expect(sawBeside).toBeNull();
   expect(sawLarge).not.toBeNull();
+  // A window that gives its own place is followed there too.
+  const windowBeside = { shown: undefined, open: () => {} };
+  await act(async () =>
+    root.render(
+      <WindowFrameContext.Provider value={{ ...frame, compact: true }}>
+        <GluonHostContext.Provider value={host}>
+          <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
+            <AgentConversation
+              agent={{ key: "compact-test", name: "Guide" }}
+              onOpenLink={() => {}}
+              empty={<Probe />}
+              beside={windowBeside}
+            />
+          </QuarkScopeContext.Provider>
+        </GluonHostContext.Provider>
+      </WindowFrameContext.Provider>,
+    ),
+  );
+  expect(sawBeside).toBe(windowBeside);
 });

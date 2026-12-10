@@ -44,11 +44,10 @@ const toServer = (request: Request, origin: ServedOrigin, server: ServerRoutes) 
 
 /**
  * The shell's `app://` handler, which holds nothing of the server's: the
- * page's own files it reads from `uiRoot` itself, under the page's policy,
- * as T3 Code's released shell does; anything else (a package's file, an
- * attachment's copy, a file from the disk, an app's document) it forwards
- * to `server`. Who may load over `app://` is asked first, before anything
- * is read or forwarded.
+ * page's own files it reads from `uiRoot` itself, under the page's policy;
+ * anything else (a package's file, an attachment's copy, a file from the
+ * disk, an app's document) it forwards to `server`. Who may load over
+ * `app://` is asked first, before anything is read or forwarded.
  */
 export const appScheme = (uiRoot: string, server: ServerRoutes) =>
   Effect.map(FiberSet.makeRuntimePromise<never>(), (run) => (request: Request) => {

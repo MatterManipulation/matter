@@ -26,8 +26,7 @@ const busy = (error: unknown) => (error as { errcode?: unknown }).errcode === 5;
  * Holds the home for the scope's life: an exclusive transaction on
  * `<home>/home.lock`, which another Matter, in this process or another, can't
  * take while it is held. The system releases it when the process ends, even
- * killed, so there is no stale lock and nothing to clean. T3 Code holds its
- * home the same way (`apps/server/src/serverOwnership.ts`).
+ * killed, so there is no stale lock and nothing to clean.
  */
 export const holdHome = (home: string) =>
   Effect.acquireRelease(

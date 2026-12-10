@@ -20,10 +20,9 @@ const partsOf = (state: AgentState) =>
 
 /**
  * What of each conversation's state its news tells every page: a part as it
- * changes, and no other, as T3 Code leaves a provider's unchanged lists out
- * of its deltas. An agent's state holds its engine's whole list of commands
- * (45 KB), and a batch of its words goes ten times a second. A page has the
- * rest from the snapshot it read, so a snapshot is answered by way of
+ * changes, and no other. An agent's state holds its engine's whole list of
+ * commands (45 KB), and a batch of its words goes ten times a second. A page
+ * has the rest from the snapshot it read, so a snapshot is answered by way of
  * `read`: a part that already differs there from what was told is told with
  * the next news whatever it is by then, and a snapshot older than the news
  * told meanwhile is read again.

@@ -334,7 +334,8 @@ const greeted = (change: (item: Item) => Item | undefined) =>
 it.effect("signed out, agy says so, and the conversation offers Matter's own sign-in (scene)", () =>
   Effect.gen(function* () {
     const root = yield* folder;
-    // ACP's code for a sign-in needed, as T3 Code reads `agy`'s (antigravityAuthSupport.ts).
+    // ACP's code for a sign-in needed, built rather than recorded: a signed-out
+    // `agy` would mean signing the person out.
     const scene = through(
       greeted((item) =>
         "out" in item && item.out.id === 2

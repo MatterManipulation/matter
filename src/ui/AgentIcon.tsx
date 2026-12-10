@@ -1,8 +1,8 @@
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/web/src/components/Icons.tsx
 import type { AgentEngine } from "../sdk/agents.ts";
 
-/** Each engine's mark: Claude's, Codex's and Antigravity's as T3 Code draws
- * them, OpenCode's and Pi's as the public agent registry publishes them. Each
+/** Each engine's mark: Claude's, Codex's and Antigravity's as adapted above,
+ * OpenCode's and Pi's as the public agent registry publishes them. Each
  * mark is its owner's, used here to name its agent. Claude's colour is its
  * own, set in the shell's CSS by `data-agent`, and Antigravity's is its
  * picture's; the others take the text's. */

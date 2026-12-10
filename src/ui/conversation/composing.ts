@@ -87,7 +87,7 @@ export const NO_KEYS = { shift: false, alt: false, command: false } as const;
 
 /** Whether Enter, pressed with these keys held, sends `text` (rather than
  * starting a new line): under a finger never, where a thumb's Return makes a
- * line and the Send button sends, as T3 Code's phone box does; with keys,
+ * line and the Send button sends; with keys,
  * Shift or Alt never send, the command key always does, and plain Enter does
  * as `key` says. Every box that sends on Enter asks this. */
 export function enterSends(

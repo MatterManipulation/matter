@@ -106,7 +106,7 @@ const said: AgentEntry[] = [
     id: "m",
     at: 1,
     from: { kind: "person" },
-    text: "When you wait for subagents and I send a message it doesn’t steer you directly, like in T3 Code",
+    text: "When you wait for subagents and I send a message it doesn’t steer you directly, like elsewhere",
     delivery: { state: "accepted", turn: "t" },
   },
 ];
