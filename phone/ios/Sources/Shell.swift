@@ -224,7 +224,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
                 await self?.renamed(record, to: name)
             }, network: ComputerNetwork(refused: {
                 Self.log.warning("COMPUTER_NETWORK_REFUSED: \($0, privacy: .public)")
-            }), exchange: transport.exchange)
+            }), stream: transport.stream, exchange: transport.exchange)
         } catch {
             let failure = PhoneFailure(.debugReachUnreadable)
             startFailure = failure

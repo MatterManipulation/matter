@@ -195,12 +195,11 @@ const listPage = Effect.fn("PageFiles.listPage")(function* (uiRoot: string, read
     for (let start = 0; start < listed.length; start += batchSize) {
       const slice = listed.slice(start, start + batchSize);
       const readSlice = await Promise.all(
-        slice.map(({ path, file }) => (path === "/" ? Promise.resolve(html) : read(file))),
+        slice.map(
+          async (entry) => [entry, entry.path === "/" ? html : await read(entry.file)] as const,
+        ),
       );
-      for (let i = 0; i < slice.length; i++) {
-        const entry = slice[i];
-        const bytes = readSlice[i];
-        if (!entry || !bytes) continue;
+      for (const [entry, bytes] of readSlice) {
         page.update(`${entry.path}\0${bytes.byteLength}\0`).update(bytes);
         sizes.push(bytes.byteLength);
         hashes.push(createHash("sha256").update(bytes).digest("base64url"));
@@ -257,7 +256,6 @@ export const pageBundle = Effect.fn("PageFiles.bundle")(function* (
   const raw = Readable.from(
     (async function* () {
       for (const { path: reqPath, file } of resolved) {
-        if (signal?.aborted) return;
         let bytes: Buffer;
         let headers: Headers;
         if (reqPath === "/") {

@@ -190,7 +190,7 @@ actor PageCache {
     func prepare(
         _ list: PageList, from origin: Origin, fetch: @escaping (String, String) async throws -> HTTPAnswer,
         progress: (Int) async -> Void = { _ in },
-        bundle: ((String, [String]) async throws -> Data?)? = nil,
+        bundle: ((String, [String]) async throws -> AsyncThrowingStream<Data, Error>?)? = nil,
         validate: () async throws -> Void
     ) async throws -> KeptPage {
         guard validFingerprint(list.page) else { throw PhoneFailure(.pageUnreadable) }
@@ -237,9 +237,9 @@ actor PageCache {
 
         let missing = indexed.compactMap { reused[$0.offset] == nil ? $0.offset : nil }
         var inlineFingerprint: String?
-        if let bundle, !missing.isEmpty, let data = try await bundle(list.page, missing.map { list.files[$0] }) {
+        if let bundle, !missing.isEmpty, let chunks = try await bundle(list.page, missing.map { list.files[$0] }) {
             inlineFingerprint = try await unpackBundle(
-                data, into: stage, list: list, missing: missing, origin: origin, keys: keys,
+                chunks, into: stage, list: list, missing: missing, origin: origin, keys: keys,
                 resolved: &resolved
             ) { added in
                 done += added
@@ -306,50 +306,63 @@ actor PageCache {
     }
 
     private func unpackBundle(
-        _ data: Data, into stage: URL, list: PageList, missing: [Int], origin: Origin,
-        keys: [PageFileKey]?, resolved: inout [Entry?], onEntry: (Int) async -> Void
+        _ chunks: AsyncThrowingStream<Data, Error>, into stage: URL, list: PageList, missing: [Int],
+        origin: Origin, keys: [PageFileKey]?, resolved: inout [Entry?], onEntry: (Int) async -> Void
     ) async throws -> String? {
-        var cursor = data.startIndex
-        let end = data.endIndex
+        var reader = ChunkReader(chunks)
         let decoder = JSONDecoder()
         let fullOrder = missing.count == list.files.count
         var wholePageHash = fullOrder ? SHA256() : nil
         for position in missing {
             try Task.checkCancellation()
             let expectedPath = list.files[position]
-            guard end - cursor >= 4 else { throw PhoneFailure(.pageUnreadable) }
-            let headerLen = Int(data[cursor]) << 24 | Int(data[cursor + 1]) << 16
-                | Int(data[cursor + 2]) << 8 | Int(data[cursor + 3])
-            cursor += 4
-            guard headerLen > 0, headerLen <= Self.bundleHeaderMax, end - cursor >= headerLen else {
+            let prefix = try await reader.readExact(4)
+            let p0 = prefix.startIndex
+            let headerLen = Int(prefix[p0]) << 24 | Int(prefix[p0 + 1]) << 16
+                | Int(prefix[p0 + 2]) << 8 | Int(prefix[p0 + 3])
+            guard headerLen > 0, headerLen <= Self.bundleHeaderMax else {
                 throw PhoneFailure(.pageUnreadable)
             }
-            let headerData = data[cursor..<(cursor + headerLen)]
-            cursor += headerLen
+            let headerData = try await reader.readExact(headerLen)
             guard let frame = try? decoder.decode(BundleFrameHeader.self, from: headerData),
-                  frame.path == expectedPath, frame.length >= 0, end - cursor >= frame.length else {
+                  frame.path == expectedPath, frame.length >= 0 else {
                 throw PhoneFailure(.pageUnreadable)
             }
             let headers = renamedHeaders(frame.headers, from: origin)
             guard frame.path != "/" || headers["content-security-policy"]?.isEmpty == false else {
                 throw PhoneFailure(.pageUnreadable)
             }
-            let body = data[cursor..<(cursor + frame.length)]
-            cursor += frame.length
-            if let key = keys?[position] {
-                guard frame.length == key.bytes, fileHash(body) == key.hash else {
-                    throw PhoneFailure(.pageUnreadable)
-                }
+            let key = keys?[position]
+            if let key, frame.length != key.bytes {
+                throw PhoneFailure(.pageUnreadable)
             }
             if wholePageHash != nil {
                 wholePageHash?.update(data: Data("\(frame.path)\0\(frame.length)\0".utf8))
-                wholePageHash?.update(data: body)
             }
-            try body.write(to: stage.appendingPathComponent(String(position)))
+            var fileDigest = key != nil ? SHA256() : nil
+            let target = stage.appendingPathComponent(String(position))
+            guard fs.createFile(atPath: target.path, contents: nil) else {
+                throw PhoneFailure(.pageUnreadable)
+            }
+            let handle = try FileHandle(forWritingTo: target)
+            do {
+                try await reader.streamExact(frame.length) { chunk in
+                    try handle.write(contentsOf: chunk)
+                    fileDigest?.update(data: chunk)
+                    wholePageHash?.update(data: chunk)
+                }
+                try handle.close()
+            } catch {
+                try? handle.close()
+                throw error
+            }
+            if let key, let digest = fileDigest, base64url(digest.finalize()) != key.hash {
+                throw PhoneFailure(.pageUnreadable)
+            }
             resolved[position] = Entry(bytes: frame.length, headers: headers)
             await onEntry(keys == nil ? 1 : frame.length)
         }
-        guard cursor == end else { throw PhoneFailure(.pageUnreadable) }
+        try await reader.assertEOF()
         return wholePageHash.map { base64url($0.finalize()) }
     }
 
@@ -418,6 +431,54 @@ actor PageCache {
         })
         guard files["/"]?.headers["content-security-policy"]?.isEmpty == false else { throw PhoneFailure(.pageUnreadable) }
         return KeptPage(inventory: index.inventory, files: files)
+    }
+}
+
+private struct ChunkReader {
+    private var iterator: AsyncThrowingStream<Data, Error>.AsyncIterator
+    private var buffer = Data()
+    private var offset = 0
+    private var eof = false
+
+    init(_ chunks: AsyncThrowingStream<Data, Error>) {
+        self.iterator = chunks.makeAsyncIterator()
+    }
+
+    mutating func readExact(_ count: Int) async throws -> Data {
+        var out = Data()
+        out.reserveCapacity(count)
+        try await streamExact(count) { out.append($0) }
+        return out
+    }
+
+    mutating func streamExact(_ count: Int, to write: (Data) throws -> Void) async throws {
+        var left = count
+        while left > 0 {
+            try Task.checkCancellation()
+            if offset == buffer.count {
+                guard let next = try await iterator.next() else {
+                    eof = true
+                    throw PhoneFailure(.pageUnreadable)
+                }
+                if next.isEmpty { continue }
+                buffer = next
+                offset = 0
+            }
+            let take = min(left, buffer.count - offset)
+            let start = buffer.index(buffer.startIndex, offsetBy: offset)
+            let end = buffer.index(start, offsetBy: take)
+            try write(buffer[start..<end])
+            offset += take
+            left -= take
+        }
+    }
+
+    mutating func assertEOF() async throws {
+        if offset < buffer.count { throw PhoneFailure(.pageUnreadable) }
+        while !eof {
+            guard let next = try await iterator.next() else { eof = true; return }
+            if !next.isEmpty { throw PhoneFailure(.pageUnreadable) }
+        }
     }
 }
 

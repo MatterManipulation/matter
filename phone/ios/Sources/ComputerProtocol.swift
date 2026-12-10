@@ -546,8 +546,10 @@ let approvalTimeout: TimeInterval = 130
 
 struct ComputerProtocol {
     typealias Exchange = (URLRequest) async throws -> HTTPAnswer
+    typealias StreamExchange = (URLRequest) async throws -> HTTPStream
     let reach: (Origin) -> URL
     let exchange: Exchange
+    let stream: StreamExchange
     let network: ComputerNetwork
     let refused: (Paired) async throws -> Void
     let renamed: (Paired, String) async -> Void
@@ -555,9 +557,20 @@ struct ComputerProtocol {
     init(reach: @escaping (Origin) -> URL = { $0.url },
          refused: @escaping (Paired) async throws -> Void = { _ in },
          renamed: @escaping (Paired, String) async -> Void = { _, _ in },
-         network: ComputerNetwork = ComputerNetwork(), exchange: @escaping Exchange) {
+         network: ComputerNetwork = ComputerNetwork(),
+         stream: StreamExchange? = nil,
+         exchange: @escaping Exchange) {
         self.reach = reach
         self.exchange = exchange
+        self.stream = stream ?? { request in
+            let answer = try await exchange(request)
+            let body = answer.body
+            let chunks = AsyncThrowingStream<Data, Error> { continuation in
+                if !body.isEmpty { continuation.yield(body) }
+                continuation.finish()
+            }
+            return HTTPStream(status: answer.status, headers: answer.headers, chunks: chunks, cancel: {})
+        }
         self.refused = refused
         self.renamed = renamed
         self.network = network
@@ -565,7 +578,7 @@ struct ComputerProtocol {
 
     func connectionAttempt() -> ComputerProtocol {
         ComputerProtocol(reach: reach, refused: refused, renamed: renamed,
-                         network: network.connectionAttempt(), exchange: exchange)
+                         network: network.connectionAttempt(), stream: stream, exchange: exchange)
     }
 
     func networkChanged() { network.networkChanged() }
@@ -687,20 +700,30 @@ struct ComputerProtocol {
         return answer
     }
 
-    /// Downloads missing page files in one framed response; returns nil when an older desktop answers 404.
-    func pageBundle(_ record: Paired, page: String, files: [String]) async throws -> Data? {
+    /// Streams missing page files in one framed response; returns nil when an older desktop answers 404.
+    func pageBundle(_ record: Paired, page: String, files: [String]) async throws -> AsyncThrowingStream<Data, Error>? {
         var request = try ask(record.computer.origin, "/computer/page/bundle", session: record.credential(),
                               method: "POST", timeout: 30)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["page": page, "files": files])
-        let answer = try await contacting(record.computer.name, request)
-        if answer.saysNotPaired {
+        try await checkNetwork(request, computer: record.computer.name)
+        let response: HTTPStream
+        do { response = try await stream(request) }
+        catch { throw PhoneFailure(.unreachable, record.computer.name) }
+        if response.saysNotPaired {
+            response.cancel()
             try await refused(record)
             throw PhoneFailure(.unpaired, record.computer.name)
         }
-        if answer.status == 404 { return nil }
-        guard answer.status == 200 else { throw PhoneFailure(.pageUnreadable, record.computer.name) }
-        return answer.body
+        if response.status == 404 {
+            response.cancel()
+            return nil
+        }
+        guard response.status == 200 else {
+            response.cancel()
+            throw PhoneFailure(.pageUnreadable, record.computer.name)
+        }
+        return response.chunks
     }
 
     func forward(_ record: Paired, path: ComputerPath, method: String, query: String?,

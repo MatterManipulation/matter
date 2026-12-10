@@ -252,7 +252,8 @@ final class PageTests: XCTestCase {
             bundle: { page, wanted in
                 XCTAssertEqual(page, list.page)
                 for path in wanted { await transfer.fetch(path) }
-                return try self.framedBundle(wanted) { try self.fixture($0) }
+                // Split into tiny 7-byte chunks to verify streaming across arbitrary frame boundaries.
+                return self.chunkedStream(try self.framedBundle(wanted) { try self.fixture($0) }, size: 7)
             },
             validate: {})
         let requested = await transfer.paths
@@ -260,6 +261,7 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(requested, list.files)
         XCTAssertEqual(kept.inventory.page, fingerprint)
         XCTAssertEqual(try Data(contentsOf: XCTUnwrap(kept.file(paths[1])).url), Data([0, 127, 128, 255, 10]))
+        XCTAssertGreaterThan(percentages.count, 2)
         XCTAssertEqual(percentages.last, 100)
     }
 
@@ -278,7 +280,7 @@ final class PageTests: XCTestCase {
             },
             bundle: { _, wanted in
                 for path in wanted { await bundled.fetch(path) }
-                return try self.framedBundle(wanted) { try self.newerFile($0, "GET") }
+                return self.chunkedStream(try self.framedBundle(wanted) { try self.newerFile($0, "GET") }, size: 16)
             },
             validate: {})
         let bundledPaths = await bundled.paths
@@ -320,7 +322,7 @@ final class PageTests: XCTestCase {
                 _ = try await cache.prepare(
                     list, from: origin,
                     fetch: { _, _ in throw PhoneFailure(.pageUnreadable) },
-                    bundle: { _, _ in bad },
+                    bundle: { _, _ in self.chunkedStream(Data(bad), size: 11) },
                     validate: {})
                 XCTFail("Published a bad page bundle")
             } catch let failure as PhoneFailure {
@@ -329,6 +331,18 @@ final class PageTests: XCTestCase {
         }
         let kept = try await cache.kept(fingerprint)
         XCTAssertNil(kept)
+    }
+
+    private func chunkedStream(_ data: Data, size: Int) -> AsyncThrowingStream<Data, Error> {
+        AsyncThrowingStream { continuation in
+            var index = data.startIndex
+            while index < data.endIndex {
+                let next = data.index(index, offsetBy: size, limitedBy: data.endIndex) ?? data.endIndex
+                continuation.yield(Data(data[index..<next]))
+                index = next
+            }
+            continuation.finish()
+        }
     }
 
     private func framedBundle(_ wanted: [String], source: (String) throws -> HTTPAnswer) throws -> Data {
