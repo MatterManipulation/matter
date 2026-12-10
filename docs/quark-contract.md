@@ -1679,6 +1679,7 @@ The conversation follows its latest message when its pane is shown again, unless
 | `empty`, `notices` | What shows before anything is said; the quark's lines over the input |
 | `placeholder` | The box's text in place of its own: "Ask for anything", then each sign it completes there ("@ files, $ skills, / commands") |
 | `onCaughtUp(at)` | The person has read to the latest entry, at `at`, the time of the latest entry shown: heard once for each later one |
+| `beside: { shown, open(gluon) }` | Where a held item's Beside opens, for a window with a place of its own beside the conversation: every chip, card, peek and the large view open there, and the conversation opens no pane of its own. `shown` is the `gluonKey` of the item showing there now, whose chip is drawn pressed. Without it, the conversation opens its own pane beside it, and a compact page offers no Beside |
 
 - The person writes Markdown, sent as typed, and attaches files, pasted images and gluons as to Matter's own agent.
 - Stop never loses the person's words: a message that waited or went unread comes back whole into the box, ahead of what is typed there.

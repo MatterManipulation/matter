@@ -103,6 +103,11 @@ export type AgentConversationProps = {
    * to the latest, and `at` is the time of the latest entry shown. Heard once
    * for each later entry, as when the quark marks what was read. */
   onCaughtUp?(at: number): void;
+  /** Where Beside opens, for a window with a place of its own beside the
+   * conversation: every held item's Beside opens there, and the conversation
+   * opens no pane of its own. Without it, the conversation keeps its own tabs
+   * beside it, and a compact page has none. */
+  beside?: Beside;
 };
 
 /**
@@ -209,6 +214,7 @@ export function ConversationAt({
   onCaughtUp,
   quoteInChat,
   ended,
+  beside: windowBeside,
 }: ConversationAtProps) {
   const host = useContext(ConversationHostContext);
   const computer = useConversationComputer();
@@ -599,6 +605,8 @@ export function ConversationAt({
     readonly front: number;
     readonly from: Element | null;
   }>();
+  // The window's own place takes Beside: no pane of the conversation's stays.
+  if (windowBeside && heldBeside) setHeldBeside(undefined);
   const [sideAsked, setSideAsked] = useState(side?.side);
   if (side?.side !== sideAsked) {
     setSideAsked(side?.side);
@@ -664,11 +672,13 @@ export function ConversationAt({
       return { ...held, tabs, front: Math.min(held.front, tabs.length - 1) };
     });
   }, [heldBeside]);
-  // A side question is itself beside a conversation, and a compact page has
-  // no room for a pane beside: neither offers Beside.
+  // The window's place, where it gives one. Otherwise a side question is
+  // itself beside a conversation, and a compact page has no room for a pane
+  // beside: neither offers Beside.
   const beside = useMemo<Beside | null>(
     () =>
-      at.kind === "side" || compact
+      windowBeside ??
+      (at.kind === "side" || compact
         ? null
         : {
             shown: shownBeside,
@@ -691,8 +701,8 @@ export function ConversationAt({
                   front: held.tabs.length,
                 };
               }),
-          },
-    [at.kind, compact, shownBeside],
+          }),
+    [windowBeside, at.kind, compact, shownBeside],
   );
   // The held item open large over the conversation, as a picture opens.
   const [heldLarge, setHeldLarge] = useState<GluonRef>();

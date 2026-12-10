@@ -21,7 +21,7 @@ import type {
 import type { AgentEntry, AgentSnapshot } from "../src/sdk/agent-entries.ts";
 import type { AgentState } from "../src/sdk/agent-state.ts";
 import type { Problem } from "../src/sdk/errors.ts";
-import type { GluonRef } from "../src/sdk/gluons.ts";
+import { type GluonRef, gluonKey } from "../src/sdk/gluons.ts";
 import { useAttachments } from "../src/ui/conversation/attaching.ts";
 import { keptDraft } from "../src/ui/conversation/kept-drafts.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
@@ -643,6 +643,82 @@ test("newer updates a back tab in place, and opening a side question closes all 
   expect(pane()?.getAttribute("aria-label")).toBe("Side question");
   await act(async () => buttonNamed("Open Notes beside")?.click());
   expect(tabButtons().map((btn) => btn.textContent)).toEqual(["Notes"]);
+});
+
+test("a window's own Beside takes every item's: its open card, its chip's peek and its large view open there, the conversation opens no pane, and the item shown there is pressed", async () => {
+  const item = (id: string, title: string): GluonRef => ({
+    quark: { id: "screens", installation: "inst-s", title: "Screens" },
+    kind: "screen",
+    id,
+    title,
+  });
+  const older = item("s-old", "Old screen");
+  const newer = item("s-new", "New screen");
+  const host = {
+    ...gluonHost(),
+    watch(gluon: GluonRef, listener: (showing: GluonShowing) => void) {
+      listener({ state: "live", title: gluon.title, needsYou: false });
+      return () => {};
+    },
+    Box: ({ gluon }: { gluon: GluonRef }) => <p>{`The box of ${gluon.id}`}</p>,
+  };
+  const tool = (id: string, turn: string, at: number, gluon: GluonRef): AgentEntry[] => [
+    { kind: "tool", id, at, turn, title: "Show a screen", status: "completed", gluons: [gluon] },
+    { kind: "turn", id: turn, at: at + 1, outcome: "completed" },
+  ];
+  matter(() => ({
+    ok: true,
+    snapshot: {
+      seq: 0,
+      state: ready,
+      entries: [...tool("c1", "t1", 2, older), ...tool("c2", "t2", 4, newer)],
+    },
+  }));
+  const opened: string[] = [];
+  const drawWith = (shown: string | undefined) =>
+    act(async () =>
+      root.render(
+        <GluonHostContext.Provider value={host}>
+          <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
+            <AgentConversation
+              agent={{ key: "window-beside", name: "Guide" }}
+              onOpenLink={() => {}}
+              beside={{ shown, open: (gluon) => void opened.push(gluon.id) }}
+            />
+          </QuarkScopeContext.Provider>
+        </GluonHostContext.Provider>,
+      ),
+    );
+  const anywhere = (name: string) =>
+    [...document.querySelectorAll("button")].find(
+      (each) => each.getAttribute("aria-label") === name,
+    );
+  const chip = (title: string) =>
+    [...container.querySelectorAll("button")].find(
+      (each) => each.textContent?.startsWith(title) && each.closest("li"),
+    );
+  await drawWith(undefined);
+  // The latest answer's open card.
+  await act(async () => anywhere("Open New screen beside")?.click());
+  // An older answer's chip, through its peek.
+  await act(async () => chip("Old screen")?.click());
+  await act(async () => anywhere("Open Old screen beside")?.click());
+  // The large view.
+  await act(async () => anywhere("Open New screen large")?.click());
+  await act(async () =>
+    document
+      .querySelector('[role="dialog"][aria-label="New screen"]')
+      ?.querySelector<HTMLButtonElement>('button[aria-label="Open New screen beside"]')
+      ?.click(),
+  );
+  expect(opened).toEqual(["s-new", "s-old", "s-new"]);
+  expect(document.querySelector("aside")).toBeNull();
+  // What the window says it shows is pressed, and a press shows it there again.
+  await drawWith(gluonKey(older));
+  expect(chip("Old screen")?.getAttribute("aria-pressed")).toBe("true");
+  await act(async () => chip("Old screen")?.click());
+  expect(opened).toEqual(["s-new", "s-old", "s-new", "s-old"]);
+  expect(document.querySelector("aside")).toBeNull();
 });
 
 test("a refused start in a conversation shows the engine's words with both Sign in and Try again", async () => {
