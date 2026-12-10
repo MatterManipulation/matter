@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { request } from "node:http";
+import { Agent, request } from "node:http";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -63,6 +63,9 @@ const HOLDER_WITHIN_MS = 1_500;
 /** Who holds Matter's address, at the port `holder` asked. */
 type Holder = "matter" | "program" | "nobody" | "unknown";
 
+/** Dedicated non-proxied loopback agent so `holderAt` probes bypass `http.globalAgent`. */
+const loopbackAgent = new Agent({ keepAlive: false });
+
 /** Who answers at `port` of `host`, where Serve sends Matter's address:
  * `matter` where `HEAD /pair` answers Matter's header, `program` for any
  * other answer or one that took the connection and said nothing in time,
@@ -78,6 +81,7 @@ const holderAt = (host: string, port: number): Effect.Effect<Holder> =>
         port,
         method: "HEAD",
         path: PAIR_PATH,
+        agent: loopbackAgent,
         timeout: HOLDER_WITHIN_MS,
         signal,
       },
@@ -192,7 +196,7 @@ export type LinkEnd =
  * for the person's answer. */
 const PAIRING_ASK = Duration.minutes(2);
 /** How long Matter's quit waits for Tailscale to turn its forward off. */
-const QUIT_TURN = Duration.seconds(1);
+const QUIT_TURN = Duration.seconds(3);
 /** The gap between tries at the start's forward while Tailscale isn't ready,
  * twice as long after each, to an hour (`pollerOf`). */
 const FORWARD_AGAIN = Duration.seconds(10);
@@ -541,10 +545,15 @@ export class Devices extends Context.Service<
         /** How many pages each device has open now. */
         const pages = yield* Ref.make<ReadonlyMap<string, number>>(new Map());
         const address = yield* Ref.make<number | undefined>(undefined);
-        /** The person's switch, as kept, and whether Tailscale refused the
-         * forward it asked for as Matter started, until the next turn. */
+        /** The person's switch, as kept, whether Tailscale refused the forward
+         * it asked for as Matter started, whether Serve was observed off or a
+         * turn on was refused so a subsequent manual `sudo tailscale serve`
+         * reconciles the switch on, and a counter of presses so a stale read
+         * or failed turn never reverts a newer press. */
         const forwardOn = yield* Ref.make(false);
         const refusedAtStart = yield* Ref.make(false);
+        const awaitingManualOn = yield* Ref.make(false);
+        const serveGen = yield* Ref.make(0);
         /** The tries at the start's forward, while there are any, and what
          * has one made now: a turn of the switch ends them. */
         const forwarding = yield* Ref.make<Fiber.Fiber<void> | undefined>(undefined);
@@ -637,7 +646,9 @@ export class Devices extends Context.Service<
           );
 
         const reachNow: Effect.Effect<DevicesReach> = Effect.gen(function* () {
-          const { address, door } = yield* Deferred.await(ports);
+          const listened = yield* Deferred.await(ports);
+          const { address, door } = listened;
+          const gen = yield* Ref.get(serveGen);
           const [name, served, program] = yield* Effect.all(
             [
               Effect.result(tailnet.name),
@@ -666,12 +677,29 @@ export class Devices extends Context.Service<
           // Each written by the server, from the program it would run
           // itself, to turn the forward the other way.
           const at = `https://${name.success}:${address}`;
-          if (forwards)
+          if (forwards) {
+            // Serve forwards our door now after being off or refused (e.g. the
+            // person ran `sudo tailscale serve --bg` on Linux): persist the
+            // switch on so restarts keep the door open, while leaving `ours`
+            // false so quit leaves the manual forward alone. An explicit Off
+            // whose Serve teardown was refused never sets `awaitingManualOn`,
+            // so relaunch + reading status never silently reopens access.
+            if (
+              !Ref.getUnsafe(forwardOn) &&
+              (yield* Ref.get(awaitingManualOn)) &&
+              (yield* Ref.get(serveGen)) === gen
+            ) {
+              yield* Ref.set(awaitingManualOn, false);
+              yield* Ref.set(refusedAtStart, false);
+              yield* keep(listened, true);
+            }
             return {
               kind: "address",
               address: at,
               command: serveCommand(program, false, address, door),
             };
+          }
+          if ((yield* Ref.get(serveGen)) === gen) yield* Ref.set(awaitingManualOn, true);
           const refused = yield* Ref.get(refusedAtStart);
           return {
             kind: "command",
@@ -708,13 +736,21 @@ export class Devices extends Context.Service<
         const tryForward = (listened: DoorPorts) =>
           Effect.gen(function* () {
             const { address, door } = listened;
-            yield* tailnet.name;
-            const { taken } = yield* servingNow(listened);
+            const [, { forwards, taken }] = yield* Effect.all(
+              [tailnet.name, servingNow(listened)],
+              { concurrency: "unbounded" },
+            );
             if (taken !== false) {
               // Nothing is overwritten: the page says why.
               yield* Effect.logWarning(
                 "Serve sends Matter's address elsewhere on this computer, so Matter left it as it is",
               );
+              return yield* turnedTo.tell(yield* reachNow);
+            }
+            if (forwards) {
+              // Serve already forwards Matter's address to this door (e.g. a
+              // manual `sudo tailscale serve --bg` on Linux): leave it as is
+              // without re-running `serve`, and don't mark `ours` so quit leaves it.
               return yield* turnedTo.tell(yield* reachNow);
             }
             // Marked before the turn: a quit while Tailscale turns it turns it off.
@@ -726,6 +762,7 @@ export class Devices extends Context.Service<
               // refusal and turns it on again, and no later start opens
               // Matter behind a switch that shows off.
               yield* Ref.set(refusedAtStart, true);
+              yield* Ref.set(awaitingManualOn, true);
               yield* keep(listened, false);
               yield* Effect.logWarning("Tailscale refused Matter's forward as it started");
             }
@@ -881,21 +918,47 @@ export class Devices extends Context.Service<
                 // page says why.
                 const served = yield* Effect.result(servingNow(listened));
                 const taken = served._tag === "Failure" || served.success.taken !== false;
+                const alreadyForwarding = served._tag === "Success" && served.success.forwards;
                 /** The turn itself, after any under way, and what it came to. */
-                const turn = Effect.gen(function* () {
-                  if (!taken)
-                    yield* turning.withPermit(
-                      Effect.gen(function* () {
-                        if (on) yield* Ref.set(ours, true);
-                        yield* tailnet.serve(on, listened.address, listened.door);
-                        // Until it is off, a quit turns it off.
-                        if (!on) yield* Ref.set(ours, false);
-                      }),
-                    );
-                  const now = yield* reachNow;
-                  yield* turnedTo.tell(now);
-                  return now;
-                });
+                const turn = (gen: number) =>
+                  turning.withPermit(
+                    Effect.gen(function* () {
+                      if (!taken) {
+                        // Only re-check live Serve state inside `turning` when the
+                        // outer read saw an existing forward, so a rapid OFF→ON
+                        // never skips `serve(true)` while normal OFF→ON does one check.
+                        const current =
+                          on && alreadyForwarding
+                            ? yield* Effect.result(servingNow(listened))
+                            : undefined;
+                        const skip =
+                          current !== undefined &&
+                          current._tag === "Success" &&
+                          (current.success.forwards || current.success.taken !== false);
+                        if (!skip) {
+                          if (on) yield* Ref.set(ours, true);
+                          const result = yield* Effect.result(
+                            tailnet.serve(on, listened.address, listened.door),
+                          );
+                          if (result._tag === "Failure") {
+                            if (on) {
+                              yield* Ref.set(ours, false);
+                              if ((yield* Ref.get(serveGen)) === gen) {
+                                yield* Ref.set(awaitingManualOn, true);
+                                yield* keep(listened, false);
+                              }
+                            }
+                            return yield* Effect.fail(result.failure);
+                          }
+                          // Until it is off, a quit turns it off.
+                          if (!on) yield* Ref.set(ours, false);
+                        }
+                      }
+                      const now = yield* reachNow;
+                      yield* turnedTo.tell(now);
+                      return now;
+                    }),
+                  );
                 // One step: cut off before it, as its page goes, the start's tries
                 // go on; after it, the turn is finished whoever still waits for it.
                 return yield* Effect.gen(function* () {
@@ -903,14 +966,16 @@ export class Devices extends Context.Service<
                   // way ends first, so it turns nothing after this one.
                   const tries = yield* Ref.getAndSet(forwarding, undefined);
                   if (tries) yield* Fiber.interrupt(tries);
+                  const gen = yield* Ref.updateAndGet(serveGen, (n) => n + 1);
                   yield* Ref.set(refusedAtStart, false);
+                  yield* Ref.set(awaitingManualOn, false);
                   // Kept before the turn: Matter's next start does as the person said.
                   yield* keep(listened, on && !taken);
                   // Off, nobody stays in: what is in through the forward ends now,
                   // whatever Tailscale answers.
                   if (!on) yield* offTo.tell();
                   // Begun now, so turns keep the presses' order.
-                  return yield* Effect.forkIn(turn, turns, { startImmediately: true });
+                  return yield* Effect.forkIn(turn(gen), turns, { startImmediately: true });
                 }).pipe(Effect.uninterruptible);
               }),
             );
@@ -1136,8 +1201,11 @@ export class Devices extends Context.Service<
               const waits = <E>(failure: E) => Effect.andThen(wait, Effect.fail(failure));
               yield* Effect.gen(function* () {
                 // Read now: one of the person's own computers, online, by its address.
-                const peers = yield* tailnet.peers.pipe(Effect.orElseSucceed(() => []));
-                const peer = peers.find(({ addresses }) => addresses.includes(from));
+                // A transient local Tailscale read failure refuses this knock
+                // without locking out the peer's address for a minute.
+                const peers = yield* Effect.result(tailnet.peers);
+                if (peers._tag === "Failure") return yield* new KnockRefused();
+                const peer = peers.success.find(({ addresses }) => addresses.includes(from));
                 if (!peer) return yield* waits(new KnockRefused());
                 // As no link is made (`admits`).
                 if ((yield* Effect.result(admits))._tag === "Failure")

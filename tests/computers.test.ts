@@ -3,6 +3,7 @@ import { mkdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer, type Server } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { expect, it, test } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
 import {
   COMPUTER_ADD_BACK_PATH,
+  COMPUTER_PAGE_BUNDLE_PATH,
   COMPUTER_PAGE_PATH,
   COMPUTER_PATH,
   COMPUTER_TICKET_PATH,
@@ -106,6 +108,13 @@ test("a computer starts with the name its system shows people: a Mac's Computer 
   expect(nameFor({ platform: "win32", host: "TOWER" })).toBe("TOWER");
   // As long as a name may be, counted in characters.
   expect(nameFor({ platform: "darwin", host, macName: "é".repeat(80) })).toBe("é".repeat(64));
+  // Control characters are stripped and slicing never leaves trailing whitespace.
+  expect(nameFor({ platform: "darwin", host, macName: `${"a".repeat(63)} b` })).toBe(
+    "a".repeat(63),
+  );
+  expect(nameFor({ platform: "linux", host, machineInfo: 'PRETTY_HOSTNAME="Studio\tOne"\n' })).toBe(
+    "Studio One",
+  );
 });
 
 const thisComputer = (home: string) =>
@@ -682,6 +691,106 @@ it.effect(
       expect(changed.files).toEqual(page.files);
       expect(changed.sizes[1]).toBe(Buffer.byteLength("export const later = 2, again = 3;"));
       expect(changed.page).not.toBe(page.page);
+    }).pipe(Effect.scoped, Effect.provide(listenerServices)),
+);
+
+const unpackBundle = (raw: Buffer) => {
+  const entries: Array<{
+    path: string;
+    length: number;
+    headers: Record<string, string>;
+    body: Buffer;
+  }> = [];
+  let offset = 0;
+  while (offset < raw.byteLength) {
+    const headerLen = raw.readUInt32BE(offset);
+    offset += 4;
+    const meta = JSON.parse(raw.subarray(offset, offset + headerLen).toString("utf8")) as {
+      path: string;
+      length: number;
+      headers: Record<string, string>;
+    };
+    offset += headerLen;
+    const body = raw.subarray(offset, offset + meta.length);
+    offset += meta.length;
+    entries.push({ ...meta, body });
+  }
+  return entries;
+};
+
+it.effect(
+  "a paired device downloads missing page files in one compressed bundle; invalid requests get 400, stale fingerprints 409, and anyone else 404",
+  () =>
+    Effect.gen(function* () {
+      const { send, signed, device, origin, files } = yield* listening;
+      const { cookie } = yield* device;
+      const asDevice = { cookie, origin, "content-type": "application/json" };
+      const page = JSON.parse(
+        (yield* Effect.promise(() => send("GET", COMPUTER_PAGE_PATH, asDevice))).body.toString(),
+      ) as ComputerPage;
+      const payload = JSON.stringify({ page: page.page, files: page.files });
+
+      for (const headers of [{}, signed, { cookie, origin: "https://elsewhere.example" }] as Record<
+        string,
+        string
+      >[]) {
+        expect(
+          (yield* Effect.promise(() => send("POST", COMPUTER_PAGE_BUNDLE_PATH, headers, payload)))
+            .status,
+        ).toBe(404);
+      }
+
+      // Gzip and brotli streams both decode to the exact requested files and headers.
+      for (const [accept, decode] of [
+        ["gzip", gunzipSync],
+        ["br, gzip", brotliDecompressSync],
+      ] as const) {
+        const res = yield* Effect.promise(() =>
+          send(
+            "POST",
+            COMPUTER_PAGE_BUNDLE_PATH,
+            { ...asDevice, "accept-encoding": accept },
+            payload,
+          ),
+        );
+        expect(res.status).toBe(200);
+        expect(res.headers["content-encoding"]).toBe(accept.startsWith("br") ? "br" : "gzip");
+        expect(res.headers["content-type"]).toBe("application/octet-stream");
+        const unpacked = unpackBundle(decode(res.body));
+        expect(unpacked.map((entry) => entry.path)).toEqual(page.files);
+        expect(unpacked.map((entry) => entry.body.byteLength)).toEqual(page.sizes);
+        expect(
+          unpacked.map((entry) => createHash("sha256").update(entry.body).digest("base64url")),
+        ).toEqual(page.hashes);
+        const directRoot = yield* Effect.promise(() => send("GET", "/", { cookie, origin }));
+        expect(unpacked[0]?.headers["content-security-policy"]).toBe(
+          directRoot.headers["content-security-policy"],
+        );
+        expect(unpacked[0]?.headers["matter-insets"]).toBe("css");
+        expect(unpacked[1]?.headers["content-type"]).toBe("text/javascript");
+      }
+
+      // Bad payloads: empty list, duplicate path, unknown path.
+      for (const bad of [
+        JSON.stringify({ page: page.page, files: [] }),
+        JSON.stringify({ page: page.page, files: ["/", "/"] }),
+        JSON.stringify({ page: page.page, files: ["/quarks/stray.js"] }),
+        JSON.stringify({ page: page.page, files: ["/../index.html"] }),
+      ]) {
+        expect(
+          (yield* Effect.promise(() => send("POST", COMPUTER_PAGE_BUNDLE_PATH, asDevice, bad)))
+            .status,
+        ).toBe(400);
+      }
+
+      // A stale fingerprint after a file changes on disk answers 409.
+      yield* Effect.promise(() =>
+        writeFile(join(files.ui, "assets", "chunk-c1.js"), "export const changed = 9;"),
+      );
+      expect(
+        (yield* Effect.promise(() => send("POST", COMPUTER_PAGE_BUNDLE_PATH, asDevice, payload)))
+          .status,
+      ).toBe(409);
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 

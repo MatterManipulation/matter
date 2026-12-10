@@ -10,10 +10,11 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Socket from "effect/socket/Socket";
 import { NOT_PAIRED_HEADER } from "../contract/computer-paths.ts";
+import { PRESENCE_PACE_MS } from "../contract/start.ts";
 import { installationSchema } from "../sdk/quark-id.ts";
 import type { Device } from "./devices.ts";
 import { CLOSED } from "./session.ts";
-import type { Leaving } from "./socket.ts";
+import { keepWebSocketAlive, type Leaving, upgradedSocket } from "./socket.ts";
 
 /** The most connections one device holds open at once: a dev page's
  * requests and sockets, never a flood of dials into this computer. */
@@ -151,10 +152,19 @@ export const loopbackRoute = (reach: LoopbackReach, most = LOOPBACK_OPEN_MAX) =>
         const upstream = yield* Effect.option(dial(port));
         if (upstream._tag === "None") return answer(502);
         const client = yield* request.upgrade;
+        const writer = yield* client.writer;
+        // Acquire the reader first: `Socket.fromWebSocket` runs `wss.handleUpgrade`
+        // (and registers the `DoorSocket` for `raw`) lazily on reader acquisition.
+        const reader = yield* Socket.readerBytes(client);
         const raw = (request.source as IncomingMessage).socket;
+        const ws = upgradedSocket(raw);
+        if (ws) {
+          const stopHeartbeat = keepWebSocketAlive(ws, PRESENCE_PACE_MS);
+          yield* Effect.addFinalizer(() => Effect.sync(stopHeartbeat));
+        }
         yield* Effect.raceFirst(
-          pump(upstream.value.pull, yield* client.writer, drained(raw)),
-          pump(yield* Socket.readerBytes(client), upstream.value.writer),
+          pump(upstream.value.pull, writer, drained(raw)),
+          pump(reader, upstream.value.writer),
         ).pipe(Effect.ignoreCause);
         return HttpServerResponse.empty();
       }).pipe(Effect.scoped);

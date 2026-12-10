@@ -62,6 +62,12 @@ export function useComputerParts({
     device.kept?.subscribe ?? NO_CHANGES,
     () => device.kept?.unshown() ?? NONE_UNSHOWN,
   );
+  // Re-evaluate `awayComputerOf` whenever the kept store finishes loading or
+  // pruning, even if `unshown` itself did not change.
+  const [, setKeptRevision] = useState(0);
+  useEffect(() => {
+    return device.kept?.subscribe(() => setKeptRevision((n) => n + 1));
+  }, [device.kept]);
   /** The computer whose conversation Matter's conversation window shows. */
   const matterShown = matterShownOn(area, held);
   /** Whether `connection`'s computer is away and was cleared so: its windows

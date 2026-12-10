@@ -32,10 +32,17 @@ const computerSchema = Schema.Struct({
   icon: Schema.optionalKey(ComputerIconSchema),
 });
 
+/** Strips control characters, trims, and caps at `COMPUTER_NAME_MAX` code
+ * points without leaving trailing whitespace that pairing or schema refuses. */
+const cleanName = (raw: string | undefined): string => {
+  const oneLine = raw?.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim();
+  if (!oneLine) return "";
+  return [...oneLine].slice(0, COMPUTER_NAME_MAX).join("").trimEnd();
+};
+
 /** A host name's first label, or "Computer" for a host name with none:
  * the name of a computer whose system names it nothing else for people. */
-export const startingName = (host: string): string =>
-  host.split(".")[0]?.slice(0, COMPUTER_NAME_MAX) || "Computer";
+export const startingName = (host: string): string => cleanName(host.split(".")[0]) || "Computer";
 
 /** The pretty host name `/etc/machine-info` sets (`PRETTY_HOSTNAME=`, as
  * `hostnamectl --pretty` reads it), unquoted; none when it sets none. */
@@ -66,8 +73,7 @@ export function nameFor(said: {
       : said.platform === "linux"
         ? prettyOf(said.machineInfo)
         : undefined;
-  const clean = named?.trim();
-  return clean ? [...clean].slice(0, COMPUTER_NAME_MAX).join("") : startingName(said.host);
+  return cleanName(named) || startingName(said.host);
 }
 
 /** How long reading the system's name may take before the host name is used. */

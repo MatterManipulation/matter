@@ -11,6 +11,7 @@ import {
   type ViewPreferences,
   withPreference,
 } from "../../sdk/preferences.ts";
+import { useOnTheComputer } from "../shell/connection.tsx";
 import { useShortcutRegistry } from "../shortcuts/use-shortcuts.tsx";
 import { changedSettings, pageLabel, unknownSettings, withDefaults } from "./catalog.ts";
 import { ExtraDefaults } from "./QuarkSettings.tsx";
@@ -84,12 +85,13 @@ export function GeneralSettings({ onSound, children }: { onSound(): void; childr
 function RestoreDefaults() {
   const state = useContext(SettingsStateContext);
   const extra = useContext(ExtraDefaults);
+  const onTheComputer = useOnTheComputer();
   const shortcuts = useShortcutRegistry();
   const [problem, setProblem] = useState("");
   const [asking, setAsking] = useState(false);
   if (!state) return null;
-  const unknown = unknownSettings(state.values);
-  const restored = [...changedSettings(state.values), ...unknown];
+  const unknown = unknownSettings(state.values, onTheComputer);
+  const restored = [...changedSettings(state.values, onTheComputer), ...unknown];
   if (restored.length + extra.length === 0 && !problem) return null;
   return (
     <>

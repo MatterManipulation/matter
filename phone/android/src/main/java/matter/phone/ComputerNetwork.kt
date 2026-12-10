@@ -2,8 +2,36 @@ package matter.phone
 
 import java.net.InetAddress
 import java.net.UnknownHostException
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicLong
+
+private const val DNS_TIMEOUT_SECONDS = 5L
+private val dnsPool = Executors.newCachedThreadPool { task ->
+    Thread(task, "matter-dns").apply { isDaemon = true }
+}
+
+private fun resolveBounded(host: String): List<ByteArray> {
+    val lookup = dnsPool.submit(Callable { InetAddress.getAllByName("$host.").map { it.address } })
+    return try {
+        lookup.get(DNS_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    } catch (_: TimeoutException) {
+        lookup.cancel(true)
+        throw UnknownHostException("DNS lookup timed out")
+    } catch (_: InterruptedException) {
+        lookup.cancel(true)
+        Thread.currentThread().interrupt()
+        throw UnknownHostException("DNS lookup interrupted")
+    } catch (failure: ExecutionException) {
+        val cause = failure.cause
+        if (cause is UnknownHostException) throw cause
+        throw UnknownHostException(cause?.message ?: "DNS lookup failed")
+    }
+}
 
 internal fun literalAddress(host: String): ByteArray? {
     val value = host.removeSurrounding("[", "]")
@@ -43,9 +71,7 @@ internal class ComputerNetwork private constructor(
 ) {
     constructor(
         refused: (String) -> Unit = {},
-        resolve: (String) -> List<ByteArray> = { host ->
-            InetAddress.getAllByName("$host.").map { it.address }
-        },
+        resolve: (String) -> List<ByteArray> = ::resolveBounded,
     ) : this(refused, resolve, AtomicLong(), null)
 
     fun connectionAttempt() = ComputerNetwork(refused, resolve, generation, CheckedHosts())
@@ -60,7 +86,14 @@ internal class ComputerNetwork private constructor(
         while (true) {
             val epoch = generation.get()
             val hosts = checked.at(epoch) ?: continue
-            hosts.computeIfAbsent(host) { inspect(host, computer, pairing) }
+            if (hosts.containsKey(host)) {
+                if (generation.get() == epoch) return
+                continue
+            }
+            // Resolve outside the ConcurrentHashMap bin lock so a slow lookup
+            // never blocks unrelated host checks on the same map bucket.
+            inspect(host, computer, pairing)
+            hosts[host] = Unit
             if (generation.get() == epoch) return
         }
     }

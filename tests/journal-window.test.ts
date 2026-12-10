@@ -2,20 +2,24 @@ import { it as effectIt, expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { describe, test } from "vitest";
-import { keepEntry, makePlaces } from "../src/agent/view.ts";
-import type { Entry } from "../src/home/transcript.ts";
-import type { AgentEntry } from "../src/sdk/agent-entries.ts";
-import { AgentJournalKeeper } from "../src/sdk/agent-journal.ts";
-import type { AgentState } from "../src/sdk/agent-state.ts";
-import { MATTER_SERVER, MATTER_TOOLS } from "../src/sdk/matter-names.ts";
-import { quarkCallTool } from "../src/sdk/quark-call.ts";
+import type { MatterSnapshot } from "../src/agent/conversation-news.ts";
 import {
+  entriesById,
   journalWindow,
   missedSince,
   RESUME_BYTES,
   trimForWindow,
   WINDOW,
-} from "../src/server/journal-window.ts";
+  windowOrMissed,
+} from "../src/agent/journal-window.ts";
+import type { SessionView } from "../src/agent/view.ts";
+import { keepEntry, makePlaces } from "../src/agent/view.ts";
+import type { Entry, QueuedEntry } from "../src/home/transcript.ts";
+import type { AgentEntry } from "../src/sdk/agent-entries.ts";
+import { AgentJournalKeeper } from "../src/sdk/agent-journal.ts";
+import type { AgentState } from "../src/sdk/agent-state.ts";
+import { MATTER_SERVER, MATTER_TOOLS } from "../src/sdk/matter-names.ts";
+import { quarkCallTool } from "../src/sdk/quark-call.ts";
 
 /** What the agent is doing isn't what these read. */
 const state = {} as AgentState;
@@ -478,5 +482,101 @@ describe("lazy trimming of folded tool outputs and thoughts", () => {
     expect(trimmedStep?.kind === "tool" && trimmedStep.outputChars).toBe(
       "full output\n".repeat(80).length,
     );
+  });
+});
+
+describe("in-agent bounded conversation reads (windowOrMissed and entriesById)", () => {
+  const emptyView: SessionView = {
+    engine: "claude",
+    auth: { state: "signedIn" },
+    connection: { state: "ready" },
+    options: [],
+    running: false,
+    queued: [],
+    approvals: [],
+    questions: [],
+    commands: [],
+  };
+  const makeHeld = (entries: Entry[], overrides: Partial<MatterSnapshot> = {}): MatterSnapshot => {
+    const places = Object.fromEntries(entries.map((entry, index) => [entry.id, index]));
+    const told = Object.fromEntries(entries.map((entry, index) => [entry.id, index + 1]));
+    return {
+      seq: entries.length,
+      feed: "feed-1",
+      view: emptyView,
+      settled: true,
+      answered: true,
+      entries,
+      places,
+      told,
+      ...overrides,
+    };
+  };
+  const rawUser = (id: string, text = id): Entry => ({
+    kind: "user",
+    id,
+    at: 1,
+    text,
+    delivery: { state: "accepted", turn: "t1" },
+  });
+  const rawTool = (id: string, output: string): Entry => ({
+    kind: "tool",
+    id,
+    at: 1,
+    turn: "t1",
+    engine: "claude",
+    title: id,
+    toolKind: "execute",
+    status: "completed",
+    output,
+  });
+
+  test("warm switch returns empty delta without state; incremental returns only new + queued; cold or feed change trims", () => {
+    const big = "line\n".repeat(100);
+    const entries: Entry[] = [rawUser("u1"), rawTool("tool-1", big), rawUser("u2")];
+    const queued: QueuedEntry = {
+      kind: "user",
+      id: "q1",
+      at: 2,
+      text: "waiting",
+      delivery: { state: "queued", position: [1] },
+    };
+    const held = makeHeld(entries);
+
+    // Idle warm switch: same feed and seq -> empty entries, no state echo.
+    const idle = windowOrMissed(held, { feed: "feed-1", seq: 3 });
+    expect(idle.change).toEqual({ seq: 3, feed: "feed-1", entries: [], places: {} });
+    expect(idle.snapshot).toBeUndefined();
+
+    // Incremental switch: only entries told after seq 2 plus any unwritten queued message.
+    const heldQueued = makeHeld(entries, { view: { ...emptyView, queued: [queued] } });
+    const inc = windowOrMissed(heldQueued, { feed: "feed-1", seq: 2 });
+    expect(inc.change?.entries?.map((e) => e.id)).toEqual(["u2", "q1"]);
+    expect(inc.change?.places).toEqual({ u2: 2 });
+    expect(inc.change?.state).toBeDefined();
+
+    // Cold open or feed mismatch: returns trimmed snapshot.
+    const cold = windowOrMissed(held, { feed: "other-feed", seq: 1 });
+    expect(cold.change).toBeUndefined();
+    const tool = cold.snapshot?.entries.find((e) => e.id === "tool-1");
+    expect(tool?.kind === "tool" && tool.output).toBeUndefined();
+    expect(tool?.kind === "tool" && tool.outputChars).toBe(big.length);
+  });
+
+  test("entriesById returns full untrimmed entries and unwritten queued entries", () => {
+    const big = "line\n".repeat(100);
+    const entries: Entry[] = [rawUser("u1"), rawTool("tool-1", big)];
+    const queued: QueuedEntry = {
+      kind: "user",
+      id: "q1",
+      at: 2,
+      text: "waiting",
+      delivery: { state: "queued", position: [1] },
+    };
+    const held = makeHeld(entries, { view: { ...emptyView, queued: [queued] } });
+    const found = entriesById(held, ["tool-1", "q1", "missing"]);
+    expect(found.map((e) => e.id)).toEqual(["tool-1", "q1"]);
+    expect(found[0]?.kind === "tool" && found[0].output).toBe(big);
+    expect(entriesById(held, [])).toEqual([]);
   });
 });

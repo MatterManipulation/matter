@@ -158,7 +158,8 @@ export function present(record: ComputerRecord, asking: Asking, trying: ShownTry
     !offline &&
     triedAgain(record.reach) &&
     standing.kind !== "updating" &&
-    standing.kind !== "still";
+    standing.kind !== "still" &&
+    !(standing.kind === "outdated" && standing.getting === true);
   const tryNow = offered ? record.tryNow : undefined;
   return {
     standing,

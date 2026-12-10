@@ -231,6 +231,8 @@ export class ComputerAgents extends Context.Service<
           yield* access.revoke(treeTokens(device));
           const follower = current.get(device);
           if (follower) yield* Deferred.succeed(follower, undefined);
+          current.delete(device);
+          lanes.delete(device);
           yield* tasks.cancelOf(inTree(device, undefined));
           yield* callAgents.gone(inTree(device, undefined));
           yield* confirmations.closeComputer(device);
@@ -244,6 +246,9 @@ export class ComputerAgents extends Context.Service<
         });
       yield* devices.unpaired((device) => {
         run(unpaired(device));
+      });
+      yield* devices.off(() => {
+        for (const follower of current.values()) Deferred.doneUnsafe(follower, Effect.void);
       });
 
       // Where what a quark's call shows is sent from: the door's own scope,
@@ -341,22 +346,36 @@ export class ComputerAgents extends Context.Service<
         const earlier = current.get(device.id);
         current.set(device.id, mine);
         if (earlier) yield* Deferred.succeed(earlier, undefined);
-        const answer = yield* laneOf(device.id).withPermit(
-          Effect.gen(function* () {
-            if (yield* Deferred.isDone(mine))
-              return { helpers: [] } satisfies ComputerHelpersAnswer;
-            const closed = yield* agent.linked({
-              kind: "apply",
-              device: device.id,
-              helpers: asked.helpers,
-            });
-            yield* ended(device.id, closed);
-            return yield* changesOf(device.id, asked, mine);
-          }).pipe(Effect.scoped),
+        return yield* Effect.gen(function* () {
+          const answer = yield* laneOf(device.id).withPermit(
+            Effect.gen(function* () {
+              if (yield* Deferred.isDone(mine))
+                return { helpers: [] } satisfies ComputerHelpersAnswer;
+              // Applying closed trees and revoking their tokens/tasks is one unit:
+              // a client aborting the HTTP request must never leave closed helpers'
+              // tokens or tasks alive.
+              yield* Effect.uninterruptible(
+                Effect.gen(function* () {
+                  const closed = yield* agent.linked({
+                    kind: "apply",
+                    device: device.id,
+                    helpers: asked.helpers,
+                  });
+                  yield* ended(device.id, closed);
+                }),
+              );
+              return yield* changesOf(device.id, asked, mine);
+            }).pipe(Effect.scoped),
+          );
+          if (!(yield* still)) return "unpaired" as const;
+          return answer;
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (current.get(device.id) === mine) current.delete(device.id);
+            }),
+          ),
         );
-        if (current.get(device.id) === mine) current.delete(device.id);
-        if (!(yield* still)) return "unpaired" as const;
-        return answer;
       });
 
       /** What differs, at once when something does; else once something

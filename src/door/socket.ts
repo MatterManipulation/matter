@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage } from "node:http";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import { WebSocket as NodeWebSocket } from "@effect/platform-node/NodeWS";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -126,12 +127,69 @@ const KEEP_ALIVE_MS = 95_000;
  * closing. A page that gave a slow socket up opens the next one at once, and
  * at `ws`'s own 30 seconds the megabytes it no longer wants hold its link. */
 const CLOSE_MS = 2_000;
+/** The upgraded `ws` socket behind each accepted HTTP upgrade's TCP socket,
+ * so the door and loopback routes can send protocol-level pings. */
+const upgradedByRaw = new WeakMap<IncomingMessage["socket"], NodeWebSocket>();
+
+/** Returns the `ws` WebSocket upgraded from `raw`, if registered. */
+export const upgradedSocket = (raw: IncomingMessage["socket"]): NodeWebSocket | undefined =>
+  upgradedByRaw.get(raw);
+
+/** Subclass of `ws`'s WebSocket that records the upgraded instance by its
+ * underlying TCP socket when `ws` attaches it during `completeUpgrade`. */
+class DoorSocket extends NodeWebSocket {
+  setSocket(socket: IncomingMessage["socket"], head: Buffer, options: unknown) {
+    // `ws` attaches the TCP socket via this internal method on server upgrades.
+    (
+      NodeWebSocket.prototype as unknown as {
+        setSocket: (s: IncomingMessage["socket"], h: Buffer, o: unknown) => void;
+      }
+    ).setSocket.call(this, socket, head, options);
+    upgradedByRaw.set(socket, this);
+  }
+}
+
+/** Keeps an open `ws` WebSocket alive across proxies (Tailscale Serve) and
+ * terminates dead peers that stop answering WebSocket pings (slept devices,
+ * dropped networks, backgrounded tabs killed without TCP FIN). Any incoming
+ * pong or data frame counts as alive. Answers how to stop the heartbeat. */
+export const keepWebSocketAlive = (socket: NodeWebSocket, paceMs: number): (() => void) => {
+  let alive = true;
+  const heard = () => {
+    alive = true;
+  };
+  socket.on("pong", heard);
+  socket.on("message", heard);
+  const beat = setInterval(() => {
+    if (socket.readyState !== socket.OPEN) return;
+    if (!alive) {
+      socket.terminate();
+      return;
+    }
+    alive = false;
+    socket.ping();
+  }, paceMs);
+  beat.unref();
+  const stop = () => {
+    clearInterval(beat);
+    socket.off("pong", heard);
+    socket.off("message", heard);
+  };
+  socket.once("close", stop);
+  return stop;
+};
+
 /** How `ws` holds each socket, the close's time among it, which its types
  * don't list. Compressed: a conversation is megabytes of text that repeats
  * itself, and a frame too slow to arrive whole reads as a dead link
  * (`patienceAt`). */
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/server/src/server.ts
-const SOCKETS = { clientTracking: false, perMessageDeflate: true, closeTimeout: CLOSE_MS };
+const SOCKETS = {
+  clientTracking: false,
+  perMessageDeflate: true,
+  closeTimeout: CLOSE_MS,
+  WebSocket: DoorSocket,
+};
 
 /**
  * The door on a WebSocket at 127.0.0.1, on `port`, or one the system picks
@@ -294,6 +352,11 @@ const connected = <R>(
       if (admitted.kind === "device") {
         yield* Effect.log(`${admitted.name()} connected`);
         yield* Effect.addFinalizer(() => Effect.log(`${admitted.name()} disconnected: ${why}`));
+        const ws = upgradedSocket(raw);
+        if (ws) {
+          const stopHeartbeat = keepWebSocketAlive(ws, PRESENCE_PACE_MS);
+          yield* Effect.addFinalizer(() => Effect.sync(stopHeartbeat));
+        }
       }
       const out = () => left !== undefined && Deferred.isDoneUnsafe(left);
       const closeLeft = left

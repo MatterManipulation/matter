@@ -1,11 +1,19 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
-import { Button, ListState, SettingsCard, SidebarLayout, WindowDock } from "@matter/ui";
+import {
+  Button,
+  ListState,
+  ProblemNotice,
+  SettingsCard,
+  SidebarLayout,
+  WindowDock,
+} from "@matter/ui";
 import { WindowFrameContext } from "@matter/ui/host";
 import { type ReactNode, useContext, useState } from "react";
 import { toast } from "sonner";
 import { changesLook } from "../contract/look.ts";
 import type { Appearance } from "../sdk/appearance.ts";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
+import type { Problem } from "../sdk/errors.ts";
 import { standingWords } from "../sdk/quark-standing.ts";
 import { ROWS_TAB } from "../sdk/setup.ts";
 import { shortcutLabel } from "../sdk/shortcuts.ts";
@@ -47,7 +55,7 @@ import {
   restoreViewPreferencesAtom,
   viewPreferencesAtom,
 } from "./shell/preferences.ts";
-import { deviceAtom } from "./shell/registry.tsx";
+import { connectionsAtom, deviceAtom } from "./shell/registry.tsx";
 import { runtimesAtom } from "./shell/runtimes.ts";
 import { settingsTargetAtom } from "./shell/settings.ts";
 import { useRequest } from "./shell/use-request.ts";
@@ -99,6 +107,8 @@ export function SettingsView({
   shown,
   computer,
   connection,
+  statePending = false,
+  stateRefusal,
   away,
   panels,
   appearance,
@@ -113,6 +123,10 @@ export function SettingsView({
   /** Its connection: none while it is away or none is connected, when
    * only the device's pages show anything. */
   connection: Connection | null;
+  /** True while the connected computer's state snapshot has not arrived yet. */
+  statePending?: boolean;
+  /** Set when reading the connected computer's state snapshot was refused. */
+  stateRefusal?: Problem | undefined;
   /** In place of the computer's quark pages while it is away: where it stands. */
   away: ReactNode;
   /** Each of Settings' own pages, by its place. */
@@ -125,6 +139,7 @@ export function SettingsView({
   onAskToFix(problem: string): void;
 }) {
   const bridge = connection?.matter;
+  const here = useAtomValue(connectionsAtom).here;
   const device = useAtomValue(deviceAtom);
   const view = useAtomValue(viewPreferencesAtom);
   const keepView = useRequest(keepViewPreferencesAtom);
@@ -138,12 +153,14 @@ export function SettingsView({
   const target = useAtomValue(settingsTargetAtom);
   const onNavigate = useAtomSet(settingsTargetAtom);
   const quarks = matter?.quarks ?? [];
+  // Dictation is a computer's own window's: listed, found and offered only there.
+  const onTheComputer = useOnTheComputer();
   /** What every setting with a default reads, from the stores that keep them. */
   const values: SettingValues = {
     view,
     agents,
     appearance: useAtomValue(savedAppearanceAtom),
-    dictationKey: "choice" in dictation.key ? dictation.key.choice : undefined,
+    dictationKey: onTheComputer && "choice" in dictation.key ? dictation.key.choice : undefined,
     seeWindows: matter?.permissions.seeWindows,
     changeLook: matter ? changesLook(matter.permissions) : undefined,
   };
@@ -157,8 +174,8 @@ export function SettingsView({
     else if (next.agents && next.agents !== values.agents) void keepAgents(next.agents);
     // Against the look painted, not the saved one the rows read.
     if (next.appearance !== appearance) changeAppearance(next.appearance);
-    if (next.dictationKey && next.dictationKey !== values.dictationKey)
-      void bridge?.dictation.setKey(next.dictationKey).catch(toastError);
+    if (onTheComputer && next.dictationKey && next.dictationKey !== values.dictationKey)
+      void here?.matter.dictation.setKey(next.dictationKey).catch(toastError);
     if (next.seeWindows !== undefined && next.seeWindows !== values.seeWindows)
       void bridge?.windows.setSeeWindows(next.seeWindows).catch(toastError);
     if (next.changeLook !== undefined && next.changeLook !== values.changeLook)
@@ -166,8 +183,6 @@ export function SettingsView({
   };
 
   const mac = device?.platform === "darwin";
-  // Dictation is a computer's own window's: listed, found and offered only there.
-  const onTheComputer = useOnTheComputer();
   const listed = SETTINGS_PAGES.filter(({ page }) => pageShown(page, onTheComputer));
   const bindings = useShortcutRegistry();
   const quarkSettings = useQuarkSettings(quarks, runtimes);
@@ -323,6 +338,16 @@ export function SettingsView({
         ) : !connection ? (
           <SettingsPane heading="Quarks" computer={<SettingsComputer />}>
             {away}
+          </SettingsPane>
+        ) : stateRefusal ? (
+          <SettingsPane heading="Quarks" computer={<SettingsComputer />}>
+            <ListState>
+              <ProblemNotice problem={stateRefusal} />
+            </ListState>
+          </SettingsPane>
+        ) : statePending || matter === null ? (
+          <SettingsPane heading="Quarks" computer={<SettingsComputer />}>
+            <WaitingLine>Loading…</WaitingLine>
           </SettingsPane>
         ) : quark && !quark.enabled ? (
           <QuarkOff

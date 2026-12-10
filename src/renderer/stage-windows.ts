@@ -93,18 +93,25 @@ export function stageWindows({
       registry.get(addedAtom).find((each) => each.id === computer) ?? { name: "that computer" };
     return { name, ...(icon ? { icon } : {}) };
   };
-  /** The connected computers Matter's conversation is on and the one it
-   * shows, while there is another to choose. */
+  /** The computers Matter's conversation can show (connected and non-off
+   * roster peers, plus the currently shown computer if away), while there is
+   * another to choose. */
   const conversationComputers = () => {
     if (matterShown.kind === "nowhere") return undefined;
     const on =
       matterShown.kind === "on" ? matterShown.connection.computer.id : matterShown.computer;
     const running = held.all.map((connection) => connection.computer);
-    // How the person leaves it once its computer went away.
-    const away = running.some((computer) => computer.id === on)
-      ? []
-      : [{ id: on, name: asNamed(on).name }];
-    const choices = [...away, ...running];
+    const offline = registry
+      .get(addedAtom)
+      .filter((computer) => !computer.off && !running.some((each) => each.id === computer.id))
+      .map(({ id, name, icon }) => ({ id, name, ...(icon ? { icon } : {}) }));
+    // How the person leaves it once its computer went away or left the roster.
+    const away =
+      running.some((computer) => computer.id === on) ||
+      offline.some((computer) => computer.id === on)
+        ? []
+        : [{ id: on, name: asNamed(on).name }];
+    const choices = [...away, ...running, ...offline];
     return choices.some((computer) => computer.id !== on)
       ? { on, here: here?.computer.id, choices }
       : undefined;

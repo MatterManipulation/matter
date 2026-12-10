@@ -69,14 +69,16 @@ export const CLOSED = "closed";
 
 /** The device a request is, by the token in the cookie named for Matter's
  * address and from the origin that device paired at, `CLOSED` while the
- * person's switch keeps Remote access off (`Devices.open`); none for any
- * other, and none before the door listens. */
+ * person's switch keeps Remote access off (`Devices.open`) or before the
+ * door's ports are registered during startup (answered 503 so reconnecting
+ * peers retry instead of reading a startup race as unpaired); none for any
+ * other. */
 export const pairedBy = (
   headers: Headers,
   devices: Devices["Service"],
 ): { readonly device: Device; readonly token: string } | typeof CLOSED | undefined => {
   const address = devices.address();
-  if (address === undefined) return undefined;
+  if (address === undefined) return CLOSED;
   const token = tokenOf(headers.get("cookie"), sessionCookieName(address));
   const device = token === undefined ? undefined : devices.whose(token);
   if (!device || token === undefined || !fromOrigin(headers, device.origin)) return undefined;

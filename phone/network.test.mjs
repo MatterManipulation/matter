@@ -92,7 +92,7 @@ function bridge(platform, initiallyOnline, startup = false) {
       else refresh.resolve({ value: null });
     },
     publish(online, moved = false) {
-      if (android) port.onmessage({ data: JSON.stringify({ online }) });
+      if (android) port.onmessage({ data: JSON.stringify(moved ? { online, moved } : { online }) });
       else window.__matterPhoneNetwork(online, moved);
     },
     answerInitial(online) {
@@ -132,14 +132,16 @@ for (const platform of ["android", "ios"]) {
   });
 }
 
-test("ios tells the page it went to another link with no loss between", () => {
-  const { network, publish } = bridge("ios", true);
-  const changes = [];
-  network.onChange((online) => changes.push(online));
-  publish(true, true);
-  publish(true);
-  assert.deepEqual(changes, [true]);
-});
+for (const platform of ["android", "ios"]) {
+  test(`${platform} tells the page it went to another link with no loss between`, () => {
+    const { network, publish } = bridge(platform, true);
+    const changes = [];
+    network.onChange((online) => changes.push(online));
+    publish(true, true);
+    publish(true);
+    assert.deepEqual(changes, [true]);
+  });
+}
 
 for (const platform of ["android", "ios"]) {
   test(`${platform} sends a fieldless refreshPage and waits for native completion`, async () => {
@@ -217,6 +219,62 @@ test("the pairing screen uses the phone's roster failure wording", async () => {
   });
   await new Promise(setImmediate);
   assert.equal(node("said").textContent, "This phone can't read the computers it reaches.");
+});
+
+test("the pairing screen preserves failure state across paste -> Back and falls back on unknown codes", async () => {
+  const nodes = new Map();
+  const node = (key) => {
+    if (!nodes.has(key)) {
+      nodes.set(key, {
+        dataset: {},
+        querySelector: node,
+        addEventListener() {},
+        toggleAttribute() {},
+        setAttribute() {},
+        focus() {},
+        hasAttribute() {
+          return false;
+        },
+      });
+    }
+    return nodes.get(key);
+  };
+  const document = {
+    getElementById: node,
+    querySelector: node,
+    documentElement: node("root"),
+  };
+  let renderFn;
+  const window = {
+    matterPairingScreen: {
+      start: async (render) => {
+        renderFn = render;
+        return {
+          state: "pair",
+          failure: { code: "COMPUTER_UNREACHABLE", computer: "Studio" },
+          retry: true,
+          pasteBack: true,
+        };
+      },
+    },
+  };
+  runInNewContext(readFileSync(new URL("pairing/pairing.js", import.meta.url), "utf8"), {
+    document,
+    window,
+  });
+  await new Promise(setImmediate);
+  const initialSaid = node("said").textContent;
+  assert.match(initialSaid, /Studio/);
+  assert.equal(node("retry").hidden, false);
+  // Navigate to paste and Back: failure and retry button stay intact.
+  node("paste").onclick();
+  assert.equal(node("paste-form").hidden, false);
+  assert.equal(window.matterPairingBack(), true);
+  assert.equal(node("said").textContent, initialSaid);
+  assert.equal(node("retry").hidden, false);
+  // Unknown error code falls back instead of throwing.
+  renderFn({ state: "pair", failure: { code: "FUTURE_ERROR_CODE" } });
+  assert.equal(node("said").textContent, "Something went wrong. Try again.");
 });
 
 test("android sets --matter-inset-* for opted-in pages, omits them for older pages, and switches cleanly between computers", async () => {

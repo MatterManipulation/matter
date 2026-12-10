@@ -296,8 +296,8 @@ class KeptResponsesTest {
         }
         lateinit var computers: Computers
         var response: () -> Answer = { answer(404) }
-        val protocol = ComputerProtocol(onRefused = { computers.sessionRefused(it) }) { request ->
-            assertEquals("/computer", request.url.path)
+        val protocol = ComputerProtocol(onRefused = { record, code -> computers.sessionRefused(record, code) }) { request ->
+            assertEquals("/computer/ticket", request.url.path)
             response()
         }
         computers = Computers(sessions, protocol, store::drop)

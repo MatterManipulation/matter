@@ -558,3 +558,38 @@ test("a computer dropped after a Clear the phone refused leaves that Clear to be
   expect(after.kept.of(STUDIO).read(MATTER)).toBeUndefined();
   expect(store.held.size).toBe(0);
 });
+
+test("a conversation kept in the same millisecond as Clear stays readable and load racing with drop/clear never resurrects fenced records", async () => {
+  const store = heldStore();
+  const fence = heldFence();
+  const at = keeping(store, { now: 10_000 }, fence);
+  await at.kept.load();
+  keep(at, STUDIO, MATTER, entries(2));
+  await at.write();
+
+  // Clear and keep again within the same clock tick (`now === before`).
+  store.refuse();
+  await expect(at.kept.clear()).rejects.toBeDefined();
+  keep(at, STUDIO, MATTER, entries(3));
+  await at.write();
+  expect(at.kept.of(STUDIO).read(MATTER)?.entries).toHaveLength(3);
+
+  // Concurrent drop while load() is awaiting store.all(): dropped computer never returns.
+  const store2 = heldStore();
+  const fence2 = heldFence();
+  const seed = keeping(store2, { now: 20_000 }, fence2);
+  await seed.kept.load();
+  keep(seed, STUDIO, MATTER, entries(2));
+  keep(seed, MINI, MATTER, entries(2));
+  await seed.write();
+
+  const hold = store2.hold();
+  const next = keeping(store2, { now: 20_001 }, fence2);
+  const loading = next.kept.load();
+  const dropping = next.kept.drop(STUDIO);
+  hold();
+  await loading;
+  await dropping;
+  expect(next.kept.of(STUDIO).read(MATTER)).toBeUndefined();
+  expect(next.kept.of(MINI).read(MATTER)?.entries).toHaveLength(2);
+});

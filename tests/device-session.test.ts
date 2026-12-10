@@ -18,7 +18,7 @@ import { Connection } from "../src/door/connection.ts";
 import { Devices, type PairingAsked } from "../src/door/devices.ts";
 import { makeDoor } from "../src/door/dispatch.ts";
 import { pairPosted } from "../src/door/pair-page.ts";
-import { fromOf, pairedBy } from "../src/door/session.ts";
+import { CLOSED, fromOf, pairedBy } from "../src/door/session.ts";
 import { SILENT_MS } from "../src/door/socket.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
 import { Home } from "../src/home/home.ts";
@@ -713,6 +713,28 @@ it.effect(
         const admitted = (cookie: string) => pairedBy(new Headers({ cookie, origin }), devices);
         expect(admitted(pair)).toMatchObject({ device: { name: "iPhone, Safari", origin } });
         expect(admitted(`__Host-matter-5000=${token}`)).toBeUndefined();
+      }).pipe(
+        Effect.provide(
+          Devices.layerWith(fakeTailscale()).pipe(
+            Layer.provide(HomeFiles.layer),
+            Layer.provide(Home.layerTest(home)),
+          ),
+        ),
+      );
+    }),
+);
+
+it.effect(
+  "before the door registers its ports during startup, pairedBy answers CLOSED (503) rather than undefined (unpaired)",
+  () =>
+    Effect.gen(function* () {
+      const home = yield* Effect.promise(() => tempFolder("session-startup"));
+      yield* Effect.gen(function* () {
+        const devices = yield* Devices;
+        expect(devices.address()).toBeUndefined();
+        expect(pairedBy(new Headers({ cookie: `__Host-matter-${ADDRESS_PORT}=x` }), devices)).toBe(
+          CLOSED,
+        );
       }).pipe(
         Effect.provide(
           Devices.layerWith(fakeTailscale()).pipe(

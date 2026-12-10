@@ -44,9 +44,10 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
     private let kept: KeptAnswers?
     private let refused: (Paired) async throws -> Void
     private var lookups: [ObjectIdentifier: Lookup] = [:]
-    private var forwards: [Int: Transfer] = [:]
-    private var byWebTask: [ObjectIdentifier: Int] = [:]
+    private var forwards: [ObjectIdentifier: Transfer] = [:]
+    private var byWebTask: [ObjectIdentifier: ObjectIdentifier] = [:]
     private var session: URLSession?
+    private var retiredSessions: [ObjectIdentifier: URLSession] = [:]
     private var requests: [UUID: (computer: String, cancel: () -> Void)] = [:]
 
     init(_ source: Source, keeping kept: KeptAnswers? = nil, configuration: URLSessionConfiguration = privateSession(),
@@ -106,10 +107,19 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
 
     func discard(_ computer: String) { cancelRequests { $0 == computer } }
 
+    func networkChanged() {
+        guard let old = session else { return }
+        session = nil
+        retiredSessions[ObjectIdentifier(old)] = old
+        old.finishTasksAndInvalidate()
+    }
+
     func close() {
         cancelRequests { _ in true }
         session?.invalidateAndCancel()
         session = nil
+        for old in retiredSessions.values { old.invalidateAndCancel() }
+        retiredSessions.removeAll()
     }
 
     // Ticket and share requests have the same document and pairing lifetime as streamed files.
@@ -157,10 +167,14 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
         }
     }
 
-    private func takeTransfer(_ id: Int) -> Transfer? {
+    private func takeTransfer(_ id: ObjectIdentifier) -> Transfer? {
         guard let transfer = forwards.removeValue(forKey: id) else { return nil }
         byWebTask.removeValue(forKey: ObjectIdentifier(transfer.web))
         return transfer
+    }
+
+    private func owns(_ session: URLSession) -> Bool {
+        self.session === session || retiredSessions[ObjectIdentifier(session)] != nil
     }
 
     private func prepare(_ task: any WKURLSchemeTask, _ forward: Forward, key: KeptAnswerKey?) {
@@ -196,8 +210,9 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
         if session == nil { session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main) }
         guard let session else { send(task, status: 502); return }
         let request = session.dataTask(with: forward.request)
-        forwards[request.taskIdentifier] = Transfer(web: task, network: request, forward: forward, lease: lease)
-        byWebTask[ObjectIdentifier(task)] = request.taskIdentifier
+        let id = ObjectIdentifier(request)
+        forwards[id] = Transfer(web: task, network: request, forward: forward, lease: lease)
+        byWebTask[ObjectIdentifier(task)] = id
         request.resume()
     }
 
@@ -211,8 +226,8 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
     nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                                completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         MainActor.assumeIsolated {
-            let id = dataTask.taskIdentifier
-            guard self.session === session, var transfer = forwards[id], let upstream = response as? HTTPURLResponse,
+            let id = ObjectIdentifier(dataTask)
+            guard owns(session), var transfer = forwards[id], let upstream = response as? HTTPURLResponse,
                   let url = transfer.web.request.url else { completionHandler(.cancel); return }
             let record = transfer.forward.record
             if HTTPAnswer(upstream).saysNotPaired {
@@ -222,6 +237,11 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
                     do { try await refused(record) }
                     catch { Self.log.error("PHONE_SESSIONS_WRITE_FAILED") }
                 }
+                return
+            }
+            if (300...399).contains(upstream.statusCode) {
+                completionHandler(.cancel)
+                if let redirected = takeTransfer(id) { send(redirected.web, status: 502) }
                 return
             }
             let headers = renamedHeaders(upstream.fields, from: record.computer.origin, computer: record.computer.id)
@@ -239,8 +259,8 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
 
     nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         MainActor.assumeIsolated {
-            guard self.session === session else { return }
-            let id = dataTask.taskIdentifier
+            guard owns(session) else { return }
+            let id = ObjectIdentifier(dataTask)
             #if DEBUG
             if let transfer = forwards[id], transfer.awaitingFirstByte, !data.isEmpty {
                 forwards[id]?.awaitingFirstByte = false
@@ -254,8 +274,8 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
 
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         MainActor.assumeIsolated {
-            let id = task.taskIdentifier
-            guard self.session === session, let transfer = forwards[id] else { return }
+            let id = ObjectIdentifier(task)
+            guard owns(session), let transfer = forwards[id] else { return }
             #if DEBUG
             if transfer.awaitingFirstByte {
                 Self.logForwarded("fetched", since: transfer.forward.askedAt, hasBodyByte: false)
@@ -266,16 +286,24 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDataDelegate 
                 Task {
                     do { try await kept.keep(answer, with: lease) }
                     catch { Self.log.error("PHONE_FORWARDED_CACHE_WRITE_FAILED") }
-                    finish(id, in: session, error: nil)
+                    finish(id, error: nil)
                 }
             } else {
-                finish(id, in: session, error: error)
+                finish(id, error: error)
             }
         }
     }
 
-    private func finish(_ id: Int, in session: URLSession, error: Error?) {
-        guard self.session === session, let transfer = takeTransfer(id) else { return }
+    nonisolated func urlSession(_ session: URLSession, didBecomeInvalidWithError error: (any Error)?) {
+        MainActor.assumeIsolated {
+            retiredSessions.removeValue(forKey: ObjectIdentifier(session))
+        }
+    }
+
+    private func finish(_ id: ObjectIdentifier, error: Error?) {
+        // `close()`, `discard()`, and `webView(_:stop:)` remove from `forwards`;
+        // a retired session may already have finished invalidating before `kept.keep` settles.
+        guard let transfer = takeTransfer(id) else { return }
         if !transfer.started { send(transfer.web, status: 502) }
         else if error != nil { transfer.web.didFailWithError(URLError(.networkConnectionLost)) }
         else { transfer.web.didFinish() }

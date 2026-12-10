@@ -3,12 +3,14 @@ import { createServer } from "node:http";
 import type { Socket } from "node:net";
 import { expect, onTestFinished, test } from "vitest";
 import type { Standing } from "../src/contract/computers.ts";
+import { type Shape, written } from "../src/contract/frames.ts";
 import { BUILD_CLOSE } from "../src/contract/start.ts";
 import type { ReachingDevice } from "../src/renderer/bridges.ts";
 import { PROBE_LIMIT_MS, TAILNET_PROBE_LIMIT_MS } from "../src/renderer/come-back.ts";
 import {
   COMPUTER_RETRY_CAP_MS,
   NETWORK_TRY_GAP_MS,
+  RECONNECTING_FOR_MS,
   type ReachLife,
   reach,
 } from "../src/renderer/reach.ts";
@@ -134,6 +136,13 @@ function reaching(
         return ticket();
       },
     },
+    served: { files: "", apps: "" },
+    windowState: { fullScreen: false },
+    platform: "linux",
+    pathOf: () => null,
+    inApp: true,
+    openExternal: async () => {},
+    keepDrafts: async () => {},
   } as unknown as ReachingDevice;
   const reacher = reach(
     STUDIO,
@@ -323,4 +332,107 @@ test("a network that comes and goes ends a computer's wait once; a return inside
   step((ms) => ms === NETWORK_TRY_GAP_MS);
   await until(() => page.tickets.length === 3);
   expect(page.tickets).toHaveLength(3);
+});
+
+test("a network wake aborts a hung handshake and retries immediately; going offline pauses retries until the network returns", async () => {
+  const at = await door(() => {});
+  const { life, waiting, networkBack } = steppedLife();
+  const states: Standing["kind"][] = [];
+  let tickets = 0;
+  const own = {
+    computers: {
+      ticket: async () => {
+        tickets += 1;
+        return { door: at, ticket: `t${tickets}` };
+      },
+    },
+  } as unknown as ReachingDevice;
+  const reacher = reach(
+    STUDIO,
+    own,
+    "build",
+    {
+      state: (state) => {
+        states.push(state.kind);
+        change();
+      },
+      connection: () => {},
+      trying: () => {},
+    },
+    life,
+  );
+  onTestFinished(reacher.stop);
+  await until(() => waiting.some(({ ms }) => ms === PROBE_LIMIT_MS));
+  expect(tickets).toBe(1);
+  // Network changes while firstFrame is still hung: aborts stale handshake and starts a fresh try.
+  networkBack();
+  await until(() => tickets === 2);
+  expect(tickets).toBe(2);
+  // Going offline retires the in-flight attempt and pauses retries without arming timers.
+  reacher.networkOffline();
+  expect(states.at(-1)).toBe("unreachable");
+  expect(waiting).toEqual([]);
+  // Explicit Try now still attempts while offline (e.g. local LAN without public internet).
+  reacher.tryNow();
+  await until(() => tickets === 3);
+  expect(tickets).toBe(3);
+  // Going offline again and coming back online resumes immediately.
+  reacher.networkOffline();
+  reacher.networkWake();
+  await until(() => tickets === 4);
+  expect(tickets).toBe(4);
+});
+
+/** Wraps a binary payload as a single unmasked server WebSocket frame. */
+const binaryFrame = (payload: Uint8Array) => {
+  const len = payload.byteLength;
+  const header =
+    len < 126 ? Buffer.from([0x82, len]) : Buffer.from([0x82, 126, (len >> 8) & 0xff, len & 0xff]);
+  return Buffer.concat([header, payload]);
+};
+
+test("a live connection that drops caps retries at two seconds while reconnecting in front, then returns to five seconds", async () => {
+  const shape: Shape = [
+    { global: "matter", path: ["presence"], kind: "request" },
+    { global: "matter", path: ["onComputer"], kind: "push" },
+  ];
+  let drop: (() => void) | undefined;
+  const at = await door((socket) => {
+    socket.write(
+      binaryFrame(
+        written({
+          type: "snapshot",
+          shape,
+          reads: { "matter.computer": { id: STUDIO.id, name: STUDIO.name, icon: "desktop" } },
+        }),
+      ),
+    );
+    drop = () => socket.end(closeFrame(1001));
+  });
+  const { life, waiting, step, retries } = steppedLife(1);
+  let tries = 0;
+  const page = reaching(at, life, () => {
+    tries += 1;
+    if (tries === 1) return Promise.resolve({ door: at, ticket: "t1" });
+    return asleep();
+  });
+  await until(() => page.states.includes("connected"));
+  drop?.();
+  // Wait for each retry scheduled while reconnecting (capped at 2 s).
+  const reconnectingWaits: number[] = [];
+  for (let n = 0; n < 4; n++) {
+    await until(() => retries().some(({ ms }) => ms <= 5_000));
+    const wait = retries().find(({ ms }) => ms <= 5_000);
+    if (!wait) throw new Error("Expected a retry timer");
+    reconnectingWaits.push(wait.ms);
+    step((ms) => ms === wait.ms);
+  }
+  expect(reconnectingWaits).toEqual([1000, 2000, 2000, 2000]);
+  // Once the reconnecting window expires, backoff resumes the normal 5 s visible cap.
+  await until(() => waiting.some(({ ms }) => ms === RECONNECTING_FOR_MS));
+  step((ms) => ms === RECONNECTING_FOR_MS);
+  await until(() => retries().some(({ ms }) => ms <= 5_000));
+  step((ms) => ms <= 5_000);
+  await until(() => retries().some(({ ms }) => ms === 5_000));
+  expect(retries().some(({ ms }) => ms === 5_000)).toBe(true);
 });

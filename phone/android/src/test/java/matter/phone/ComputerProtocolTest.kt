@@ -219,7 +219,7 @@ class ComputerProtocolTest {
         var address = "100.64.0.1"
         var sent = 0
         val protocol = ComputerProtocol(
-            onRefused = { error("Revoked a computer that moved outside the network") },
+            onRefused = { _, _ -> error("Revoked a computer that moved outside the network") },
             network = ComputerNetwork { listOf(checkNotNull(literalAddress(address))) },
         ) {
             sent++
@@ -247,7 +247,7 @@ class ComputerProtocolTest {
         }
         lateinit var computers: Computers
         var exchanges = 0
-        val protocol = ComputerProtocol(onRefused = { computers.sessionRefused(it) }) {
+        val protocol = ComputerProtocol(onRefused = { record, code -> computers.sessionRefused(record, code) }) {
             exchanges++
             unpaired()
         }
@@ -273,34 +273,46 @@ class ComputerProtocolTest {
         assertEquals("page-a", available.list.page)
     }
 
-    @Test fun ticketBuysOnlyFromTheSameComputerAndGivesThePageTheDoor() {
-        var identified = false
-        val protocol = ComputerProtocol { request ->
-            if (request.method == "GET" && request.url.path == "/computer" && request.transfer.totalMs == 10_000) {
-                identified = true
-                said()
-            } else if (request.method == "POST" && identified && request.url.path == "/computer/ticket" &&
+    @Test fun ticketBuysInOneRoundTripWhenComputerIdentityIsReturnedAndFallsBackForOlderMatters() {
+        val oneRtt = ComputerProtocol { request ->
+            if (request.method == "POST" && request.url.path == "/computer/ticket" &&
                 request.transfer.totalMs == 10_000) {
-                answer(200, """{"ticket":"one-use"}""")
+                answer(200, """{"ticket":"one-use","computer":{"id":"$ID","name":"Desktop","build":"build-a"}}""")
+            } else throw AssertionError("Unexpected fallback request: ${request.method} ${request.url.path}")
+        }
+        val fast = oneRtt.ticket(paired) {}
+        assertEquals("wss://100.64.2.3:8443/", fast.getString("door"))
+        assertEquals("one-use", fast.getString("ticket"))
+        assertEquals(setOf("door", "ticket"), fast.keys().asSequence().toSet())
+
+        var legacyIdentified = false
+        val legacy = ComputerProtocol { request ->
+            if (request.method == "POST" && request.url.path == "/computer/ticket" &&
+                request.transfer.totalMs == 10_000) {
+                answer(200, """{"ticket":"legacy-use"}""")
+            } else if (request.method == "GET" && request.url.path == "/computer" &&
+                request.transfer.totalMs == 10_000) {
+                legacyIdentified = true
+                said()
             } else answer(404)
         }
-        val ticket = protocol.ticket(paired) {}
-        assertEquals("wss://100.64.2.3:8443/", ticket.getString("door"))
-        assertEquals("one-use", ticket.getString("ticket"))
-        assertEquals(setOf("door", "ticket"), ticket.keys().asSequence().toSet())
+        val slow = legacy.ticket(paired) {}
+        assertTrue(legacyIdentified)
+        assertEquals("legacy-use", slow.getString("ticket"))
 
         val changed = ComputerProtocol { request ->
-            if (request.method == "POST") throw AssertionError("Sent a ticket request to a different computer")
-            said(OTHER)
+            if (request.method == "POST" && request.url.path == "/computer/ticket") {
+                answer(200, """{"ticket":"bad","computer":{"id":"$OTHER","name":"Other","build":"build-a"}}""")
+            } else answer(404)
         }
         val failure = code(FailureCode.COMPUTER_NOT_THE_SAME) { changed.ticket(paired) {} }
         assertEquals("Desktop", failure.json().getString("computer"))
     }
 
-    @Test fun ticketReportsAnUnpairedComputerOnTheIdentityRequest() {
+    @Test fun ticketReportsAnUnpairedComputerOnTheTicketRequest() {
         val protocol = ComputerProtocol { request ->
-            if (request.method != "GET" || request.url.path != "/computer") {
-                throw AssertionError("Asked for a ticket without identifying the computer")
+            if (request.method != "POST" || request.url.path != "/computer/ticket") {
+                throw AssertionError("Unexpected request: ${request.method} ${request.url.path}")
             }
             unpaired()
         }
@@ -310,11 +322,10 @@ class ComputerProtocolTest {
 
     @Test fun ticketSeparatesAnEndedPairingFromABadAnswer() {
         code(FailureCode.COMPUTER_UNPAIRED) {
-            ComputerProtocol { if (it.method == "GET") said() else unpaired() }.ticket(paired) {}
+            ComputerProtocol { unpaired() }.ticket(paired) {}
         }
         code(FailureCode.COMPUTER_ANSWERED_WRONG) {
-            ComputerProtocol { if (it.method == "GET") said() else answer(200, """{"ticket":1}""") }
-                .ticket(paired) {}
+            ComputerProtocol { answer(200, """{"ticket":1}""") }.ticket(paired) {}
         }
     }
 
@@ -327,7 +338,7 @@ class ComputerProtocolTest {
         for ((route, ask) in routes) {
             for ((status, headers) in listOf(404 to emptyMap(), 404 to mapOf("matter-not-paired" to listOf("0")),
                 503 to emptyMap())) {
-                val protocol = ComputerProtocol(onRefused = { throw AssertionError("Revoked a session on $status") }) {
+                val protocol = ComputerProtocol(onRefused = { _, _ -> throw AssertionError("Revoked a session on $status") }) {
                     if (it.url.path == route) answer(status, headers = headers) else said()
                 }
                 assertEquals("Desktop", code(FailureCode.COMPUTER_UNREACHABLE) { ask(protocol) }.computer)
@@ -338,7 +349,7 @@ class ComputerProtocolTest {
     @Test fun aForwardedFileKeepsItsStatusUnlessMatterRefusesTheSession() {
         val path = ComputerPath(ID, "/asset")
         for (status in listOf(404, 503)) {
-            val protocol = ComputerProtocol(onRefused = { throw AssertionError("Revoked a session on $status") }) {
+            val protocol = ComputerProtocol(onRefused = { _, _ -> throw AssertionError("Revoked a session on $status") }) {
                 answer(status)
             }
             protocol.forward(paired, path, "GET", null, emptyMap()).use { assertEquals(status, it.status) }
@@ -449,7 +460,7 @@ class ComputerProtocolTest {
         val store = MemorySessions().apply { write(listOf(paired)) }
         val replacement = "y".repeat(43)
         lateinit var computers: Computers
-        val protocol = ComputerProtocol(onRefused = { computers.sessionRefused(it) }) { request ->
+        val protocol = ComputerProtocol(onRefused = { record, code -> computers.sessionRefused(record, code) }) { request ->
             when {
                 request.method == "HEAD" -> answer(200)
                 request.url.path == "/pair" -> answer(204, headers = mapOf("Set-Cookie" to

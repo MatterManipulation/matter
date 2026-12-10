@@ -185,7 +185,7 @@ function WindowPillView({
       : []),
   ];
   const groups: (readonly MenuRow[])[] = [
-    ...(activeAway && !activeAway.waits && activeAway.tryNow
+    ...(activeAway && !activeAway.waits && !activeAway.tryingNow && activeAway.tryNow
       ? [
           [
             {

@@ -826,7 +826,7 @@ it.effect(
 );
 
 it.effect(
-  "a Tailscale that doesn't answer holds neither the start nor, past a second, the quit",
+  "a Tailscale that doesn't answer holds neither the start nor, past three seconds, the quit",
   () =>
     Effect.gen(function* () {
       const home = yield* Effect.promise(() => tempFolder("devices"));
@@ -843,7 +843,7 @@ it.effect(
         ).pipe(Effect.provide(forwardOn(home, tailnet, true))),
       );
       yield* Deferred.await(offAsked);
-      yield* TestClock.adjust("1 second");
+      yield* TestClock.adjust("3 seconds");
       expect(yield* Fiber.join(quit)).toBe(PORT);
       expect(turns).toEqual([`on ${PORT} 5000`, `off ${PORT} 5000`]);
     }),
@@ -1411,5 +1411,73 @@ it.effect(
         yield* Effect.scoped(devices.opened(id, "100.64.0.8"));
         expect(yield* fromOnDisk).toBe("100.64.0.8");
       }).pipe(Effect.scoped, Effect.provide(devicesOn(home)));
+    }),
+);
+
+it.effect(
+  "a manual Serve forward to this door survives startup without re-running serve, and reach reconciles it open",
+  () =>
+    Effect.gen(function* () {
+      // Startup: Serve already forwards our door (e.g. Linux manual `sudo tailscale serve --bg`):
+      // tryForward does not call tailscale serve (which would be refused) and quit leaves it alone.
+      const startHomeDir = yield* Effect.promise(() => tempFolder("devices"));
+      const existing = recording(
+        () => Effect.fail(new TailscaleRefused()),
+        undefined,
+        servedTo({ [PORT]: 5000 }),
+      );
+      yield* Effect.gen(function* () {
+        const devices = yield* Devices;
+        yield* TestClock.adjust("1 second");
+        expect(devices.open()).toBe(true);
+        expect(yield* devices.reach).toMatchObject({ kind: "address" });
+      }).pipe(Effect.scoped, Effect.provide(forwardOn(startHomeDir, existing.tailnet, true)));
+      expect(existing.turns).toEqual([]);
+
+      // Runtime: serve(true) is refused -> rolls back open() & door.json; once the user enables
+      // Serve manually, reach opens the door to match.
+      const manualHome = yield* Effect.promise(() => tempFolder("devices"));
+      let manualOn = false;
+      const manual = recording(() => Effect.fail(new TailscaleRefused()));
+      const tailnet: Tailscale = {
+        ...manual.tailnet,
+        serving: (address, door, before) =>
+          manualOn
+            ? Effect.succeed({ forwards: true, taken: false, funnel: false })
+            : manual.tailnet.serving(address, door, before),
+      };
+      yield* Effect.gen(function* () {
+        const devices = yield* Devices;
+        expect(yield* Effect.flip(devices.serve(true))).toMatchObject({
+          code: "TAILSCALE_REFUSED",
+        });
+        expect(devices.open()).toBe(false);
+        expect(
+          JSON.parse(yield* Effect.promise(() => readFile(join(manualHome, "door.json"), "utf8"))),
+        ).toEqual({ door: 5000 });
+        manualOn = true;
+        expect(yield* devices.reach).toMatchObject({ kind: "address" });
+        expect(devices.open()).toBe(true);
+        // Persisted in door.json so restarts keep the door open for manual forwards.
+        expect(
+          JSON.parse(yield* Effect.promise(() => readFile(join(manualHome, "door.json"), "utf8"))),
+        ).toEqual({ door: 5000, forward: true });
+        // Turning Off when Serve refuses teardown closes access and stays closed across restart.
+        expect(yield* Effect.flip(devices.serve(false))).toMatchObject({
+          code: "TAILSCALE_REFUSED",
+        });
+        expect(devices.open()).toBe(false);
+        expect(
+          JSON.parse(yield* Effect.promise(() => readFile(join(manualHome, "door.json"), "utf8"))),
+        ).toEqual({ door: 5000 });
+      }).pipe(Effect.scoped, Effect.provide(forwardOn(manualHome, tailnet, false)));
+
+      // Relaunch after Off: Serve still forwards, but reading reach does not silently reopen access.
+      yield* Effect.gen(function* () {
+        const devices = yield* Devices;
+        expect(devices.open()).toBe(false);
+        expect(yield* devices.reach).toMatchObject({ kind: "address" });
+        expect(devices.open()).toBe(false);
+      }).pipe(Effect.scoped, Effect.provide(forwardOn(manualHome, tailnet, false)));
     }),
 );

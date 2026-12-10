@@ -338,3 +338,38 @@ test("Settings Connections on an away computer shows the away badge in its headi
     vi.useRealTimers();
   }
 });
+
+test("offline roster computers stay selectable in SettingsComputer and Settings stays visible while a computer's state loads", async () => {
+  const { mini } = await settingsAtStudio({ page: "you" });
+  await choose("studio", "mini");
+  await studioSleeps(mini);
+  // Switching to Mini while Studio is offline still keeps Studio in the switcher, marked Not connected.
+  await act(async () =>
+    container.querySelector<HTMLElement>('[aria-label="Computer: mini"]')?.click(),
+  );
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].map((el) =>
+    el.textContent?.trim(),
+  );
+  expect(items.some((text) => text?.includes("studio") && text?.includes("Not connected"))).toBe(
+    true,
+  );
+  // Pending remote state never blanks the Settings window or device pages.
+  const slowMatter = desktopBridge({
+    computer: { id: STUDIO.id, name: STUDIO.name, icon: "desktop" },
+    state: () => new Promise(() => {}),
+  });
+  const slowConn: Connection = {
+    computer: slowMatter.computer,
+    matter: slowMatter,
+    agent: undefined,
+    base: `/computers/${STUDIO.id}`,
+    state: { kind: "live" },
+  };
+  await act(async () => {
+    registry.set(connectionsAtom, connections(null, [slowConn, mini.connection]));
+    registry.set(settingsChosenAtom, STUDIO.id);
+    registry.set(settingsTargetAtom, { page: "appearance" });
+  });
+  expect(container.querySelector('[aria-label="Settings sections"]')).not.toBeNull();
+  expect(container.textContent).toContain("Appearance");
+});

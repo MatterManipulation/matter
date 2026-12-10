@@ -344,11 +344,17 @@ export function QuarkLoader({
   descriptor,
   bridge,
   loadQuark,
+  sharedUi,
   onRuntime,
 }: {
   descriptor: QuarkDescriptor;
   bridge: Pick<DesktopBridge, "call" | "watch" | "unwatch" | "subscribeServices" | "quarkLogs">;
   loadQuark: LoadQuark;
+  /** An already-loaded module from an earlier computer running the same source
+   * (`sameSource`), whose stylesheets are already in `document.head` under the
+   * same quark ID scope. Reused directly so remote peers bind without fetching
+   * or parsing a second copy. */
+  sharedUi?: QuarkUiModule | undefined;
   onRuntime: (installation: string, runtime: Runtime | null) => void;
 }) {
   const id = descriptor.manifest.id;
@@ -381,8 +387,38 @@ export function QuarkLoader({
   const asked = useRef<Asked | null>(null);
   /** The run's port while it is bound, and the bridge it reaches now. */
   const bound = useRef<{ port: RunPort; bridge: typeof bridge } | null>(null);
+  const urlKey = descriptor.rendererUrl ?? "";
+  /** A borrowed `sameSource` module, latched for `urlKey` so changes on the
+   * lending computer never blank or remount this computer's open windows.
+   * Ignored once this loader has already loaded its own module for `urlKey`. */
+  const [latched, setLatched] = useState<{ url: string; module: QuarkUiModule } | null>(() =>
+    sharedUi ? { url: urlKey, module: sharedUi } : null,
+  );
+  if (sharedUi !== undefined && ui?.url !== urlKey && latched?.url !== urlKey) {
+    setLatched({ url: urlKey, module: sharedUi });
+  }
+  const borrowed = latched?.url === urlKey ? latched.module : undefined;
 
   useEffect(() => {
+    const url = descriptor.rendererUrl;
+    if (borrowed !== undefined) {
+      try {
+        if (!borrowed.default || typeof borrowed.default !== "object")
+          throw new Error("Renderer module has no valid default QuarkUi export");
+        const mismatch = uiMismatch(borrowed.default, JSON.parse(partsKey));
+        if (mismatch) throw new Error(mismatch);
+        const loaded: LoadedUi = { url: url ?? "", module: borrowed };
+        live.current = loaded;
+        setUi(loaded);
+      } catch (cause) {
+        said({ phase: "error", error: messageOf(cause) });
+      }
+      return () => {
+        live.current = null;
+        setUi(null);
+        said(null);
+      };
+    }
     let cancelled = false;
     said({ phase: "loading" });
     const styles = stylesKey
@@ -393,7 +429,6 @@ export function QuarkLoader({
           !document.head.querySelector(`link[data-matter-quark-style="${CSS.escape(href)}"]`),
       )
       .map((href) => styling(href, () => whole()));
-    const url = descriptor.rendererUrl;
     const load = url === undefined ? undefined : importing(url, loadQuark);
     let module: QuarkUiModule | undefined;
     /** Why its code hasn't arrived. */
@@ -456,7 +491,45 @@ export function QuarkLoader({
       for (const style of styles) style.remove();
       said(null);
     };
-  }, [descriptor.rendererUrl, said, loadQuark, stylesKey, partsKey]);
+  }, [descriptor.rendererUrl, borrowed, said, loadQuark, stylesKey, partsKey]);
+
+  // If a lending peer goes away while we keep its already-loaded JS module,
+  // attach this computer's own stylesheets in the background so open windows
+  // keep their styling without blanking or remounting.
+  const needsFallbackStyles =
+    borrowed !== undefined && sharedUi === undefined && stylesKey.length > 0;
+  useEffect(() => {
+    if (!needsFallbackStyles) return;
+    let settle = () => {};
+    const settled = new Promise<void>((done) => {
+      settle = done;
+    });
+    const styles = stylesKey
+      .split("\n")
+      .filter(Boolean)
+      .filter(
+        (href) =>
+          !document.head.querySelector(`link[data-matter-quark-style="${CSS.escape(href)}"]`),
+      )
+      .map((href) =>
+        styling(href, () => {
+          if (styles.every((style) => style.arrived())) settle();
+        }),
+      );
+    if (styles.length === 0) return;
+    const round = askUntilArrived({
+      ask: () => Promise.all(styles.map((style) => style.ask())),
+      settled,
+      began: () => {},
+      ended: () => {},
+    });
+    asked.current = round;
+    return () => {
+      round.stop();
+      if (asked.current === round) asked.current = null;
+      for (const style of styles) style.remove();
+    };
+  }, [needsFallbackStyles, stylesKey]);
 
   useEffect(() => {
     if (!ui) return;

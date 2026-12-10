@@ -414,6 +414,9 @@ button.away-chrome-badge--warn:focus-visible {
   border: 1px solid color-mix(in srgb, var(--matter-warn) 28%, var(--matter-border-subtle));
   background: color-mix(in srgb, var(--matter-warn) 6%, var(--matter-raised));
 }
+.nucleus-away-card:empty {
+  display: none;
+}
 .nucleus-away-row {
   display: flex;
   align-items: center;

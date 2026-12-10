@@ -66,11 +66,17 @@ internal class PageRequest(
     }
 
     private inner class Body(stream: InputStream, private val finishOnClose: Boolean) : FilterInputStream(stream) {
+        private val lock = Any()
         private var detach: () -> Unit = {}
-        private var closed = false
+        @Volatile private var closed = false
 
-        @Synchronized fun attach() {
-            detach = cancellation.attach { runCatching { close() } }
+        fun attach() {
+            val detachAction = cancellation.attach { runCatching { close() } }
+            val alreadyClosed = synchronized(lock) {
+                detach = detachAction
+                closed
+            }
+            if (alreadyClosed) detachAction()
         }
 
         override fun read(): Int = reading { super.read() }
@@ -80,7 +86,7 @@ internal class PageRequest(
 
         override fun skip(count: Long): Long = reading { super.skip(count) }
 
-        @Synchronized private fun <T> reading(read: () -> T): T {
+        private fun <T> reading(read: () -> T): T {
             try {
                 cancellation.checkActive()
                 if (closed) throw IOException("Response closed")
@@ -91,15 +97,18 @@ internal class PageRequest(
         }
 
         override fun close() {
+            val detachAction = synchronized(lock) {
+                if (closed) return
+                closed = true
+                detach
+            }
+            // Close the underlying stream outside any read lock so cancelling
+            // a blocked stream unblocks the reading thread instead of deadlocking.
             try {
-                synchronized(this) {
-                    if (closed) return
-                    closed = true
-                    try {
-                        super.close()
-                    } finally {
-                        detach()
-                    }
+                try {
+                    super.close()
+                } finally {
+                    detachAction()
                 }
             } finally {
                 if (finishOnClose) finish()

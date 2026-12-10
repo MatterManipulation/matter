@@ -390,3 +390,21 @@ test("the unpaired close says so and asks nothing more; Matter's own 404 for the
   show("visible");
   expect(gone.asked).toHaveLength(1);
 });
+
+test("hidden when lost, reconnecting notices wait until the page shows, and blur never cancels retry backoff", async () => {
+  show("hidden");
+  const { asked, did, lost } = page();
+  lost();
+  await pass(STILL_AWAY_AFTER_MS * 2);
+  expect(asked).toHaveLength(0);
+  expect(did.reconnecting).toEqual([]);
+  // Showing starts asking and arms the notices from that point.
+  show("visible");
+  expect(asked).toHaveLength(1);
+  asked[0]?.fail();
+  await pass();
+  window.dispatchEvent(new Event("blur"));
+  expect(asked).toHaveLength(1);
+  await pass(RECONNECTING_AFTER_MS);
+  expect(did.reconnecting).toEqual([null]);
+});

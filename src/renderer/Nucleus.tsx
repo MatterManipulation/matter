@@ -139,10 +139,12 @@ function usePaintedMark(
   }, [inks, width, ratio, still, shape, ink, growth, hidden, voice]);
 }
 
-/** What the page's Back asks of the mark: whether home shows, and to show it. */
+/** What the page's Back and card actions ask of the mark: whether home shows,
+ * to show it, or to close it when explicitly opening a window from over it. */
 export interface NucleusControl {
   shown(): boolean;
   show(): void;
+  close(): void;
 }
 
 /** As the first open ends, the mark moves from the stage to its place in the
@@ -264,9 +266,17 @@ export function Nucleus({
     const keptShowing = starting.current;
     starting.current = false;
     if (keptShowing) return;
-    automatic.current = empty && menu;
-    setOpen(empty && menu);
-  }, [empty, menu]);
+    if (empty && menu) {
+      automatic.current = true;
+      setOpen(true);
+    } else if (!menu) {
+      automatic.current = false;
+      setOpen(false);
+    } else if (!fills) {
+      automatic.current = false;
+      setOpen(false);
+    }
+  }, [empty, menu, fills]);
   const keep = useEffectEvent((now: boolean) => kept?.keep(now));
   // Kept again as the page turns compact, which the menu may have come or gone before.
   useEffect(() => {
@@ -319,6 +329,10 @@ export function Nucleus({
       show: () => {
         automatic.current = false;
         setOpen(true);
+      },
+      close: () => {
+        automatic.current = false;
+        setOpen(false);
       },
     };
     return () => {

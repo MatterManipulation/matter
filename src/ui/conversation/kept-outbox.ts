@@ -173,6 +173,22 @@ export function placesWaitingOn(computer: string): ConversationTarget[] {
   }
 }
 
+/** Every conversation on `computer` holding any kept outgoing message. */
+export function placesOutgoingOn(computer: string): ConversationTarget[] {
+  const own = storage();
+  if (!own) return [];
+  try {
+    return store.keys(own).flatMap((key) => {
+      const kept = store.read(key, own);
+      return kept && key === placeKey(computer, kept.place) && kept.outgoing.length > 0
+        ? [kept.place]
+        : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
 /** No messages kept anywhere, as a test that starts Matter's window again needs. */
 export function forgetKeptOutboxes(own: WindowStorage | undefined = storage()): void {
   if (own) store.clear(own);

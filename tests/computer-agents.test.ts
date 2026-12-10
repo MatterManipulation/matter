@@ -89,6 +89,7 @@ const harness = Effect.gen(function* () {
             Effect.sync(() => {
               unpair = listener;
             }),
+          off: () => Effect.void,
         } as unknown as Devices["Service"]),
         Layer.succeed(EndpointAccess, {
           revoke: (prefix: string) => Effect.sync(() => void revoked.push(prefix)),

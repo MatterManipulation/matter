@@ -417,6 +417,14 @@ it.effect.skipIf(process.platform === "win32")(
             },
           });
           yield* dispatch("matter.computers.addClosed", null);
+          expect(yield* Queue.take(views)).toEqual({ kind: "looking" });
+          // Reopening after a Tailscale failure checks immediately instead of waiting out backoff.
+          yield* dispatch("matter.computers.addShown", null);
+          expect(yield* Queue.take(views)).toMatchObject({
+            kind: "failed",
+            problem: { code: "TAILSCALE_OFF" },
+          });
+          yield* dispatch("matter.computers.addClosed", null);
         }),
       ),
     ),

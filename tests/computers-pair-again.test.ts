@@ -327,6 +327,9 @@ test.skipIf(process.platform === "win32")(
     // The Studio's own session there opens: it is let in.
     const { ticket } = await studio.run(Computers.use((computers) => computers.ticket(MAC.id)));
     expect(ticket).toMatch(/\S/);
+    // Calling Allow access again while already paired succeeds without duplicating devices.
+    await mac.run(Computers.use((computers) => computers.letIn(STUDIO.id)));
+    expect(letIn(await macDevices())).toBe(1);
 
     await studio.stop();
     await mac.stop();

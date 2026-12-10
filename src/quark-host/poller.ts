@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -58,6 +59,8 @@ export const pollerOf = (
       let failures = 0;
       /** When the last check ended; none has yet. */
       let ended: number | undefined;
+      /** Wakes a long backoff sleep when an outside `checkNow` settles. */
+      const woke = yield* Queue.sliding<void>(1);
 
       const runCheck = (outside: boolean): Effect.Effect<A, E> =>
         Effect.uninterruptibleMask((restore) =>
@@ -84,6 +87,7 @@ export const pollerOf = (
                   before = exit;
                   ended = yield* Clock.currentTimeMillis;
                   running = undefined;
+                  if (outside) yield* Queue.offer(woke, undefined);
                   yield* Deferred.done(current.done, exit);
                   return yield* exit;
                 });
@@ -117,9 +121,15 @@ export const pollerOf = (
 
       yield* Effect.gen(function* () {
         if (!tell && !unseen) yield* onScreen;
+        yield* Queue.clear(woke);
         const left = yield* wait;
         // Waited out, it looks again: the quark may be off screen meanwhile.
-        if (left > 0) return yield* Effect.sleep(Duration.millis(left));
+        // An outside `checkNow` settling wakes a stale backoff sleep so normal pace resumes.
+        if (left > 0)
+          return yield* Effect.raceFirst(
+            Effect.sleep(Duration.millis(left)),
+            Effect.asVoid(Queue.take(woke)),
+          );
         // The pace is no outside waiter; a failure never ends it.
         yield* Effect.exit(runCheck(false));
       }).pipe(Effect.forever, Effect.forkScoped);
