@@ -2656,11 +2656,11 @@ Where other computers are added, Restart into a release ready here opens one she
 
 ### A page away from the computer restarts it into its ready update
 
-Settings → About on a phone, a paired browser or another computer's window offers a computer's **Restart** where the update ready there is a restart: a press asks first with Update's line, the agents working there joining it once read, and a yes asks that computer to restart into exactly the version shown (`matter.updates.restart`, acting on the server). It takes nothing else and never installs; an install, which opens an installer on that computer's screen, stays its own window's ([updates](architecture/updates.md)).
+Settings → About on a phone, a paired browser or another computer's window offers a computer's **Restart** where the update ready there is a restart: a press asks first with Update's line, the agents working there joining it once read, and a yes asks that computer to restart into exactly the version shown (`matter.updates.restart`, acting on the server). It takes nothing else and never installs; an install, which opens an installer on that computer's screen, stays its own window's. From the yes the row says Matter is restarting, and the computer going quiet, however the request ends unanswered, is that restart, not a failure: only a refusal that computer sent, or a request never sent, is said at once, and a computer still away after two minutes is said not reachable ([updates](architecture/updates.md)).
 
 **Why:** a person away from the computer with the update already downloaded should be able to take it, and a paired device could already restart a computer into its update through `POST /computer/update`.
 
-**Turned down:** moving `matter.updates.apply` to the server, which would let any page open an installer on the computer's screen; a native call of the phone apps. **Cost:** the mark's menu on such a page still says to update on the computer.
+**Turned down:** moving `matter.updates.apply` to the server, which would let any page open an installer on the computer's screen; a native call of the phone apps; saying a request that ended unanswered failed, which on a real phone read "studio didn't answer." over a restart that worked. **Cost:** the mark's menu on such a page still says to update on the computer; a restart that hangs on that computer reads as restarting for up to two minutes.
 
 ### The preferences are two records: the view's and the computer's agents'
 

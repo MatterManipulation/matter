@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   type AboutCommands,
@@ -25,8 +26,9 @@ import {
   SettingsStateContext,
 } from "../src/renderer/settings/Setting.tsx";
 import { SHOWN_NOW } from "../src/renderer/shell/settings.ts";
-import { useRestartThere } from "../src/renderer/Updates.tsx";
+import { RESTART_BACK_MS, useRestartThere } from "../src/renderer/Updates.tsx";
 import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
+import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
 import type { UpdatesView } from "../src/sdk/updates.ts";
 import { ComputerAwayContext } from "../src/ui/host.tsx";
 
@@ -45,6 +47,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  toast.dismiss();
 });
 
 const DEFAULT_COMMANDS: AboutCommands = {
@@ -140,11 +143,20 @@ async function renderAbout(overrides: Partial<Parameters<typeof AboutSettings>[0
 }
 
 /** Settings → About for studio on a page that isn't its own window, as
- * Settings wires it: its Restart asks first, then asks studio. */
-function AboutThere({ view, updates }: { view: PageUpdatesView; updates: UpdatesBridge }) {
-  const there = useRestartThere({ name: "studio", view, updates });
+ * Settings wires it: its Restart asks first, then asks studio. `away` is
+ * whether the page's connection to studio is away. */
+function AboutThere({
+  view,
+  updates,
+  away = false,
+}: {
+  view: PageUpdatesView;
+  updates: UpdatesBridge;
+  away?: boolean;
+}) {
+  const there = useRestartThere({ computer: STUDIO, away, view, updates });
   return (
-    <>
+    <ComputerAwayContext.Provider value={away}>
       <AboutSettings
         updates={view}
         applying={there.restarting}
@@ -158,8 +170,27 @@ function AboutThere({ view, updates }: { view: PageUpdatesView; updates: Updates
         openExternal={() => {}}
       />
       {there.modal}
-    </>
+    </ComputerAwayContext.Provider>
   );
+}
+
+const STUDIO = { id: "studio-id", name: "studio" };
+
+/** What the person reads in each toast now shown. */
+const toasts = () => toast.getToasts().map((each) => ("title" in each ? String(each.title) : ""));
+
+/** studio, version `version`, with `NEXT` ready to restart into. */
+const NEXT = "2026.12.10.15";
+const readyThere: PageUpdatesView = {
+  version: "2026.12.09.10",
+  status: { kind: "upToDate" },
+  ready: { version: NEXT, how: "restart" },
+};
+
+/** Restart, then yes in its question. */
+async function restartThere() {
+  await click(buttonByLabel("Restart"));
+  await click(inDialog("Restart"));
 }
 
 /** The question open over the page, if one is. */
@@ -530,25 +561,151 @@ describe("Settings → About", () => {
     expect((buttonByLabel("Restart") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  test("a refused restart from another page gives the button back", async () => {
-    const updates = {
-      working: async () => 0,
-      restart: async () => Promise.reject(new Error("No new Matter is ready yet")),
-    } as unknown as UpdatesBridge;
-    const view: PageUpdatesView = {
-      version: "2026.12.09.10",
-      status: { kind: "upToDate" },
-      ready: { version: "2026.12.10.15", how: "restart" },
-    };
-    await act(async () => root.render(<AboutThere view={view} updates={updates} />));
+  test("a restart studio refused says its words and gives the button back", async () => {
+    const restart = vi.fn(async () =>
+      Promise.reject({
+        [IPC_FAILURE]: true,
+        code: "UPDATE_NOT_READY",
+        message: "No new Matter is ready yet",
+      }),
+    );
+    const updates = { working: async () => 0, restart } as unknown as UpdatesBridge;
+    await act(async () => root.render(<AboutThere view={readyThere} updates={updates} />));
     await click(buttonByLabel("Restart"));
     expect(dialog()?.textContent).toContain(
       "studio restarts into Matter 2026.12.10.15, and what runs there stops.",
     );
     expect(dialog()?.textContent).not.toContain("working on it now");
     await click(inDialog("Restart"));
+    expect(restart).toHaveBeenCalledOnce();
+    expect(text()).toContain("Matter 2026.12.10.15 is ready");
+    expect(text()).not.toContain("restarting");
+    expect((buttonByLabel("Restart") as HTMLButtonElement).disabled).toBe(false);
+    expect(toasts()).toEqual(["No new Matter is ready yet"]);
+  });
+
+  test("a restart never sent, studio known away, says so and gives the button back", async () => {
+    const updates = {
+      working: async () => 0,
+      restart: async () =>
+        Promise.reject({
+          [IPC_FAILURE]: true,
+          code: "COMPUTER_AWAY",
+          message: "studio isn't reachable.",
+        }),
+    } as unknown as UpdatesBridge;
+    await act(async () => root.render(<AboutThere view={readyThere} updates={updates} />));
+    await restartThere();
+    expect(text()).toContain("Matter 2026.12.10.15 is ready");
+    expect(toasts()).toEqual(["studio isn't reachable."]);
+  });
+
+  for (const [ending, failure] of [
+    [
+      "studio's socket going with it",
+      {
+        code: "COMPUTER_DIDNT_ANSWER",
+        message: "studio didn't answer.",
+        detail: { mayHaveRun: true },
+      },
+    ],
+    ["the connection closing", { message: "Matter's connection closed" }],
+  ] as const)
+    test(`a restart sent whose answer ends with ${ending} reads as restarting, says nothing, and ends once studio is back`, async () => {
+      let fail: (cause: unknown) => void = () => {};
+      const updates = {
+        working: async () => 0,
+        restart: () => new Promise<void>((_, reject) => (fail = reject)),
+      } as unknown as UpdatesBridge;
+      const show = (view: PageUpdatesView, away: boolean) =>
+        act(async () => root.render(<AboutThere view={view} updates={updates} away={away} />));
+      await show(readyThere, false);
+      await restartThere();
+      expect(text()).toContain("Matter is restarting…");
+      // studio quits: its page goes away, and the request ends unanswered.
+      await show(readyThere, true);
+      await act(async () => fail({ [IPC_FAILURE]: true, ...failure }));
+      expect(text()).toContain("Matter is restarting…");
+      expect(text()).not.toContain("when last reached");
+      expect(toasts()).toEqual([]);
+      // Back on the new version.
+      await show({ version: NEXT, status: { kind: "upToDate" } }, false);
+      expect(text()).toContain(`Version ${NEXT}`);
+      expect(text()).toContain("Up to date");
+      expect(text()).not.toContain("restarting");
+      expect(toasts()).toEqual([]);
+    });
+
+  test("studio back with the same update still ready gives Restart back at once, with nothing said", async () => {
+    const updates = {
+      working: async () => 0,
+      restart: () => new Promise<void>(() => {}),
+    } as unknown as UpdatesBridge;
+    const show = (away: boolean) =>
+      act(async () => root.render(<AboutThere view={readyThere} updates={updates} away={away} />));
+    await show(false);
+    await restartThere();
+    await show(true);
+    expect(text()).toContain("Matter is restarting…");
+    await show(false);
     expect(text()).toContain("Matter 2026.12.10.15 is ready");
     expect((buttonByLabel("Restart") as HTMLButtonElement).disabled).toBe(false);
+    expect(toasts()).toEqual([]);
+  });
+
+  test("studio not back in time after a restart sent: the row is its last reached, and the page says it isn't reachable", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let fail: (cause: unknown) => void = () => {};
+      const updates = {
+        working: async () => 0,
+        restart: () => new Promise<void>((_, reject) => (fail = reject)),
+      } as unknown as UpdatesBridge;
+      const show = (away: boolean) =>
+        act(async () =>
+          root.render(<AboutThere view={readyThere} updates={updates} away={away} />),
+        );
+      await show(false);
+      await restartThere();
+      await show(true);
+      await act(async () =>
+        fail({
+          [IPC_FAILURE]: true,
+          code: "COMPUTER_DIDNT_ANSWER",
+          message: "studio didn't answer.",
+        }),
+      );
+      await act(async () => vi.advanceTimersByTime(RESTART_BACK_MS - 1));
+      expect(text()).toContain("Matter is restarting…");
+      expect(toasts()).toEqual([]);
+      await act(async () => vi.advanceTimersByTime(1));
+      expect(text()).toContain("Matter 2026.12.10.15 is ready · when last reached");
+      expect(text()).not.toContain("restarting");
+      expect(toasts()).toEqual(["studio isn't reachable."]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a restart that took, studio back on the new version, says nothing when its time is up", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const updates = {
+        working: async () => 0,
+        restart: async () => {},
+      } as unknown as UpdatesBridge;
+      const show = (view: PageUpdatesView, away: boolean) =>
+        act(async () => root.render(<AboutThere view={view} updates={updates} away={away} />));
+      await show(readyThere, false);
+      await restartThere();
+      await show({ version: NEXT, status: { kind: "upToDate" } }, false);
+      // Away later for another reason: no restart of the person's is waited for.
+      await show({ version: NEXT, status: { kind: "upToDate" } }, true);
+      await act(async () => vi.advanceTimersByTime(RESTART_BACK_MS));
+      expect(toasts()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("a press of Restart from another page asks at once, and the agents working there join its words once read", async () => {

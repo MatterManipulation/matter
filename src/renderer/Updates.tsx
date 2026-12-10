@@ -1,13 +1,16 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
 import { ConfirmModal } from "@matter/ui";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { PageUpdatesView } from "../contract/channels.ts";
-import { restartAsk } from "../contract/computers.ts";
+import { type Computer, restartAsk } from "../contract/computers.ts";
 import type { DesktopBridge } from "../sdk/desktop.ts";
 import { problemOf } from "../sdk/errors.ts";
+import { isIpcFailure } from "../sdk/ipc-failure.ts";
 import type { UpdateReady } from "../sdk/updates.ts";
+import { COMPUTER_DIDNT_ANSWER } from "../ui/conversation/unknown-outcome.ts";
 import { type Device, type UpdatesBridge, updatesOf } from "./bridges.ts";
+import { notSent, pageLife } from "./reach.ts";
 import { addedAtom } from "./shell/computers.ts";
 import { quarkChangesAtom, updatesAtom } from "./shell/facts.ts";
 import type { OpensOn } from "./shell/settings.ts";
@@ -136,34 +139,82 @@ export function UpdateAllWhenAsked({
   ) : null;
 }
 
+/** How long a restart asked of another computer reads as restarting while
+ * that computer is quiet: past it, still away, the page says it isn't
+ * reachable. A restart is back in seconds; one that opens the home's files
+ * afresh takes longer. */
+export const RESTART_BACK_MS = 120_000;
+
+/** Whether a restart asked of a computer failed with words that computer
+ * sent, or that say it was never sent (`COMPUTER_AWAY`): any other ending
+ * (its socket gone with the request, `COMPUTER_DIDNT_ANSWER`, or the
+ * page's connection closed) is the quiet the restart itself makes. */
+const heardOrUnsent = (cause: unknown): boolean =>
+  isIpcFailure(cause) && cause.code !== undefined && cause.code !== COMPUTER_DIDNT_ANSWER;
+
 /**
  * Restart into the update ready on a computer, from a page that isn't that
  * computer's own window: only while the update ready is a restart (an
  * install is done on the computer). A press asks at once (`restartAsk`),
  * Cancel first, and the agents working there join its words once read, so
  * a slow connection never leaves the press unanswered; only a yes asks that
- * computer to restart into exactly the version shown. It shows restarting
- * until that computer says that version isn't ready any more, as once it is
- * back on it; a refusal gives the button back and says why. Its state is
- * the computer's whose pages hold it.
+ * computer to restart into exactly the version shown, and from then it
+ * reads as restarting. That computer going quiet is what a restart looks
+ * like, however the request ends unanswered: it reads as restarting until
+ * that version isn't ready there any more, or it answers again after going
+ * away, or `RESTART_BACK_MS` passed, when, still away, the page says it
+ * isn't reachable. Words that computer sent (a refusal), or that the request
+ * never left (`COMPUTER_AWAY`), give the button back and say why. Its state
+ * is the computer's whose pages hold it.
  */
 export function useRestartThere({
-  name,
+  computer,
+  away,
   view,
   updates,
 }: {
-  name: string;
+  /** That computer: none while the page doesn't hold it. */
+  computer: Pick<Computer, "id" | "name"> | undefined;
+  /** Whether the page's connection to it is away. */
+  away: boolean;
   view: PageUpdatesView | undefined;
   /** That computer's bridge: none while the page doesn't hold it. */
   updates: UpdatesBridge | undefined;
 }): { restarting: boolean; restart?: () => void; modal: ReactNode } {
   const [asked, setAsked] = useState<{ readonly to: string; readonly working: number }>();
-  /** The version a yes asked to restart into. */
-  const [taken, setTaken] = useState<string>();
+  /** The restart a yes asked: into which version, of which computer, and
+   * whether that computer has gone away since. */
+  const [taken, setTaken] = useState<{
+    readonly version: string;
+    readonly of: Pick<Computer, "id" | "name">;
+    readonly quiet: boolean;
+  }>();
   const ready = view?.ready;
-  const restarting = taken !== undefined && ready?.how === "restart" && ready.version === taken;
+  const restarting =
+    taken !== undefined && ready?.how === "restart" && ready.version === taken.version;
   const toastError = (cause: unknown) => void toast.error(problemOf(cause).message);
-  if (!updates || ready?.how !== "restart") return { restarting, modal: null };
+  /** Away as it is now, for the deadline set at the press. */
+  const awayNow = useRef(away);
+  awayNow.current = away;
+  // Gone quiet, then back: it answers again, and its view says how it stands.
+  // Done (that version not ready there now), nothing is waited for.
+  useEffect(() => {
+    if (!taken) return;
+    if (!restarting) setTaken(undefined);
+    else if (away && !taken.quiet) setTaken({ ...taken, quiet: true });
+    else if (!away && taken.quiet) setTaken(undefined);
+  }, [taken, restarting, away]);
+  const version = taken?.version;
+  const of = taken?.of;
+  useEffect(() => {
+    if (version === undefined || !of) return;
+    return pageLife.after(RESTART_BACK_MS, () => {
+      setTaken((now) => (now?.version === version ? undefined : now));
+      if (awayNow.current) toast.error(notSent(of).message);
+    });
+    // Once per restart asked: its deadline runs from the yes.
+  }, [version, of]);
+  if (!updates || !computer || ready?.how !== "restart") return { restarting, modal: null };
   const to = ready.version;
   const ask = () => {
     if (asked || restarting) return;
@@ -178,9 +229,10 @@ export function useRestartThere({
   };
   const restart = (version: string) => {
     setAsked(undefined);
-    setTaken(version);
+    setTaken({ version, of: computer, quiet: false });
     updates.restart(version).catch((cause: unknown) => {
-      setTaken((now) => (now === version ? undefined : now));
+      if (!heardOrUnsent(cause)) return;
+      setTaken((now) => (now?.version === version ? undefined : now));
       toastError(cause);
     });
   };
@@ -189,8 +241,8 @@ export function useRestartThere({
     restart: ask,
     modal: asked && (
       <ConfirmModal
-        title={restartAsk(name, asked.to, asked.working).title}
-        body={<p>{restartAsk(name, asked.to, asked.working).line}</p>}
+        title={restartAsk(computer.name, asked.to, asked.working).title}
+        body={<p>{restartAsk(computer.name, asked.to, asked.working).line}</p>}
         confirmLabel="Restart"
         onConfirm={() => restart(asked.to)}
         onCancel={() => setAsked(undefined)}

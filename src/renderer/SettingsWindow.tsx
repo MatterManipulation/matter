@@ -156,7 +156,8 @@ function SettingsPages({
   const matterUpdates = useAtomValue(updatesAtom(computer));
   // Anywhere but that computer's own window, a ready restart is asked of it there.
   const restartThere = useRestartThere({
-    name: connection?.computer.name ?? "",
+    computer: connection?.computer,
+    away: connection?.state.kind === "away",
     view: matterUpdates,
     updates: connection ? updatesOf(connection.matter) : undefined,
   });
