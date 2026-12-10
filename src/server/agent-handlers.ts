@@ -162,7 +162,7 @@ export function registerAgentIpc(
   ): ConversationAddress =>
     conversation.kind === "quark" ? { ...conversation, record: record ?? "" } : conversation;
   // Reading a quark's agent names its key: whichever life it has, as the window then shows.
-  // Trimming and diffing run inside the agent process so full journals never cross IPC.
+  // Trimming and diffing run inside the agent process so window reads don't copy full journals across IPC.
   answer("matterAgent.conversation.snapshot", (conversation, since) =>
     Effect.gen(function* () {
       yield* checkQuark(conversation);

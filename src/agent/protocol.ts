@@ -213,7 +213,7 @@ export type ToAgent =
   | { type: "quark-agent"; id: string; owner: QuarkAgentOwner; request: QuarkAgentRequest }
   /** A bounded read of `conversation` (trimmed window, missed delta since
    * `since`, an earlier page, or specific entries by ID), sliced in the agent
-   * process so full journals never cross Node IPC. */
+   * process so window reads don't copy full journals across Node IPC. */
   | {
       type: "conversation-read";
       id: string;

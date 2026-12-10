@@ -625,7 +625,9 @@ class ConversationStore {
 }
 
 /** The conversations shown last that nothing shows now, whose journals stay held:
- * going back to one draws at once, and a long day of threads doesn't fill the page. */
+ * going back to one draws at once, and a long day of threads doesn't fill the page.
+ * Trimmed windows are ~14 KiB typical (~336 KiB for 24, vs ~1.5 MiB for 8 before
+ * trimming), bounded at 1 MiB per unexpanded window (`WINDOW.bytes`). */
 const HELD_UNSHOWN = 24;
 const unshown = new Set<ConversationStore>();
 function letGo(store: ConversationStore) {

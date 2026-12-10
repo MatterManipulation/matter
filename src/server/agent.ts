@@ -194,8 +194,8 @@ export class Agent extends Context.Service<
     /** A request from the window; the process starts if it hasn't. One that
      * can't go says why, so the window keeps what it asked. */
     readonly request: (request: AgentRequest) => Effect.Effect<AgentReply>;
-    /** Bounded conversation read computed inside the agent process so full
-     * journals never cross Node IPC. */
+    /** Bounded window read computed inside the agent process so window reads
+     * don't copy full journals across Node IPC. */
     readonly readConversation: {
       (
         conversation: ConversationTarget,

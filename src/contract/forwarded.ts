@@ -7,7 +7,8 @@ import {
 } from "node:http";
 import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
-import { Readable } from "node:stream";
+import { pipeline, Readable } from "node:stream";
+import { createBrotliDecompress, createGunzip } from "node:zlib";
 import { WebSocket } from "@effect/platform-node/NodeWS";
 import { hostKind, hostStanding } from "./own-network.ts";
 
@@ -80,10 +81,11 @@ const direct = {
 /** The same, keeping nothing: each request on a connection of its own. */
 const once = { http: new HttpAgent(), https: new HttpsAgent() };
 
-/** What a forwarded request carries of the page's: the span it asks, the
- * encodings it reads, and what it already holds. */
+/** What a forwarded request carries of the page's: the span it asks and what
+ * it already holds. `Accept-Encoding` is never forwarded from `app://` (Electron
+ * hands its scheme's bytes to the page without decoding them); cross-computer
+ * forwards negotiate compression over the wire and decode before answering. */
 const PASSED = [
-  "accept-encoding",
   "range",
   "if-range",
   "if-match",
@@ -194,18 +196,31 @@ const REUSED_CLOSED: ReadonlySet<string | undefined> = new Set([
  * hanging indefinitely after sleep or a network switch). */
 const FORWARD_HEADER_MS = 30_000;
 
+const decompressor = (encoding: string | null) =>
+  encoding === "br" ? createBrotliDecompress() : encoding === "gzip" ? createGunzip() : undefined;
+
 /** `request` asked of `target`, with the span it asks and what it already
  * holds, and the answer streamed back as it comes, its status and type as
- * they were. When a kept connection was closed unseen before any response
- * began (idempotent `GET`/`HEAD`), tries once more on a fresh connection.
- * When `target` can't be reached, or is outside the person's own network,
- * a plain 502: no queue. */
-export const forwarded = (request: Request, target: Target) =>
+ * they were. With `compress`, whole `GET` requests ask the peer for `br`/`gzip`
+ * over the wire and decode the body back to plain bytes before returning (so
+ * Electron's `app://` scheme receives uncompressed bytes while Tailscale carries
+ * compressed payloads). When a kept connection was closed unseen before any
+ * response began (idempotent `GET`/`HEAD`), tries once more on a fresh
+ * connection. When `target` can't be reached, or is outside the person's own
+ * network, a plain 502: no queue. */
+export const forwarded = (
+  request: Request,
+  target: Target,
+  { compress = false }: { readonly compress?: boolean } = {},
+) =>
   new Promise<Response>((answer) => {
     const headers: Record<string, string> = {};
     for (const name of PASSED) {
       const value = request.headers.get(name);
       if (value !== null) headers[name] = value;
+    }
+    if (compress && request.method === "GET" && !("range" in headers)) {
+      headers["accept-encoding"] = "br, gzip";
     }
     let settled = false;
     const done = (response: Response) => {
@@ -235,14 +250,26 @@ export const forwarded = (request: Request, target: Target) =>
             const status = response.statusCode ?? 502;
             const bodiless = status === 204 || status === 304 || request.method === "HEAD";
             if (bodiless) response.resume();
+            const decode =
+              compress && !bodiless
+                ? decompressor(back.get("content-encoding")?.toLowerCase() ?? null)
+                : undefined;
+            if (decode) {
+              back.delete("content-encoding");
+              back.delete("content-length");
+            }
+            const stream = bodiless
+              ? null
+              : decode
+                ? (Readable.toWeb(
+                    pipeline(response, decode, () => {}),
+                  ) as ReadableStream<Uint8Array>)
+                : (Readable.toWeb(response) as ReadableStream<Uint8Array>);
             done(
-              new Response(
-                bodiless ? null : (Readable.toWeb(response) as ReadableStream<Uint8Array>),
-                {
-                  status,
-                  headers: back,
-                },
-              ),
+              new Response(stream, {
+                status,
+                headers: back,
+              }),
             );
           },
           request.signal,

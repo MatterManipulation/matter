@@ -261,8 +261,8 @@ export function missedSince(
   return { seq: held.seq, feed: held.feed, entries, places };
 }
 
-/** A conversation's bounded read computed in the agent process so full
- * journals never cross the agent-to-server IPC boundary. */
+/** A conversation's bounded window read computed in the agent process so
+ * window reads never copy full journals across agent-to-server IPC. */
 export type WindowOrMissed = {
   readonly seq: number;
   readonly state: AgentState;
@@ -275,9 +275,9 @@ export type WindowOrMissed = {
     }
 );
 
-/** Computes either the minimal missed delta since `since` (filtering raw
- * entries before mapping so warm switches do zero work on old entries) or a
- * trimmed cold window (`windowOf`). */
+/** Computes either the minimal missed delta since `since` via `missedSince`
+ * (pre-filtering raw entries before mapping so warm switches do zero work on
+ * old entries) or a trimmed cold window (`windowOf`). */
 export function windowOrMissed(held: MatterSnapshot, since?: HeardTo): WindowOrMissed {
   const state = publicState(held.view, held.settled, held.engineChoice);
   const asks = asksOf(held.view);
@@ -294,24 +294,14 @@ export function windowOrMissed(held: MatterSnapshot, since?: HeardTo): WindowOrM
       );
       if (unwritten.length > 0) rawMissed = [...rawMissed, ...unwritten];
     }
-    const entries = publicEntries(rawMissed);
-    const bytes = entries.reduce((sum, entry) => sum + bytesOf(entry), 0);
-    if (bytes <= RESUME_BYTES) {
-      const places = Object.fromEntries(
-        entries.flatMap(({ id }) => {
-          const place = held.places[id];
-          return place === undefined ? [] : [[id, place]];
-        }),
-      );
+    const missed = missedSince(publicEntries(rawMissed), held, since);
+    if (missed) {
       return {
         seq: held.seq,
         state,
         asks,
         change: {
-          seq: held.seq,
-          feed: held.feed,
-          entries,
-          places,
+          ...missed,
           ...(held.seq === since.seq ? {} : { state }),
         },
       };

@@ -387,10 +387,17 @@ export function QuarkLoader({
   const asked = useRef<Asked | null>(null);
   /** The run's port while it is bound, and the bridge it reaches now. */
   const bound = useRef<{ port: RunPort; bridge: typeof bridge } | null>(null);
-  /** The `rendererUrl` this loader has already fetched itself: kept even if a
-   * peer with the same source finishes loading later, so its port stays bound. */
-  const ownLoaded = useRef<string | null>(null);
-  const borrowed = ownLoaded.current === (descriptor.rendererUrl ?? "") ? undefined : sharedUi;
+  const urlKey = descriptor.rendererUrl ?? "";
+  /** A borrowed `sameSource` module, latched for `urlKey` so changes on the
+   * lending computer never blank or remount this computer's open windows.
+   * Ignored once this loader has already loaded its own module for `urlKey`. */
+  const [latched, setLatched] = useState<{ url: string; module: QuarkUiModule } | null>(() =>
+    sharedUi ? { url: urlKey, module: sharedUi } : null,
+  );
+  if (sharedUi !== undefined && ui?.url !== urlKey && latched?.url !== urlKey) {
+    setLatched({ url: urlKey, module: sharedUi });
+  }
+  const borrowed = latched?.url === urlKey ? latched.module : undefined;
 
   useEffect(() => {
     const url = descriptor.rendererUrl;
@@ -436,7 +443,6 @@ export function QuarkLoader({
     const whole = () => {
       if (cancelled || failed || !module || !styles.every((style) => style.arrived())) return;
       const loaded: LoadedUi = { url: url ?? "", module };
-      ownLoaded.current = loaded.url;
       live.current = loaded;
       setUi(loaded);
       settle();
@@ -480,13 +486,48 @@ export function QuarkLoader({
       cancelled = true;
       round.stop();
       asked.current = null;
-      ownLoaded.current = null;
       live.current = null;
       setUi(null);
       for (const style of styles) style.remove();
       said(null);
     };
   }, [descriptor.rendererUrl, borrowed, said, loadQuark, stylesKey, partsKey]);
+
+  // If a lending peer goes away while we keep its already-loaded JS module,
+  // attach this computer's own stylesheets in the background so open windows
+  // keep their styling without blanking or remounting.
+  const needsFallbackStyles =
+    borrowed !== undefined && sharedUi === undefined && stylesKey.length > 0;
+  useEffect(() => {
+    if (!needsFallbackStyles) return;
+    let settle = () => {};
+    const settled = new Promise<void>((done) => {
+      settle = done;
+    });
+    const styles = stylesKey
+      .split("\n")
+      .filter(Boolean)
+      .filter(
+        (href) =>
+          !document.head.querySelector(`link[data-matter-quark-style="${CSS.escape(href)}"]`),
+      )
+      .map((href) =>
+        styling(href, () => {
+          if (styles.every((style) => style.arrived())) settle();
+        }),
+      );
+    if (styles.length === 0) return;
+    const round = askUntilArrived({
+      ask: () => Promise.all(styles.map((style) => style.ask())),
+      settled,
+      began: () => {},
+      ended: () => {},
+    });
+    return () => {
+      round.stop();
+      for (const style of styles) style.remove();
+    };
+  }, [needsFallbackStyles, stylesKey]);
 
   useEffect(() => {
     if (!ui) return;

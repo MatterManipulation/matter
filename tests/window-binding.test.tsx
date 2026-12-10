@@ -494,9 +494,9 @@ test("a ready quark with no backend draws its view, and never reads as starting 
   expect(container.textContent).toBe("Drawn with nothing running");
 });
 
-test("a loader with sharedUi skips fetching its own code, ignores late sharedUi after own load, and falls back if sharedUi clears", async () => {
+test("a loader with sharedUi skips fetching its own code, keeps its port alive if the donor goes away (attaching its own styles), and ignores late sharedUi after own load", async () => {
   const { bridge, subscriptions } = channel();
-  const descriptor: QuarkDescriptor & { rendererUrl: string } = {
+  const baseDescriptor: QuarkDescriptor & { rendererUrl: string } = {
     manifest: {
       id: "probe",
       title: "Probe",
@@ -516,6 +516,7 @@ test("a loader with sharedUi skips fetching its own code, ignores late sharedUi 
     run: 1,
     source: { kind: "matter" },
     rendererUrl: "https://remote/probe.js",
+    styleUrls: ["https://remote/probe.css"],
   };
   const shared = { default: oneScreen({ View: () => <p>Shared</p> }) };
   const own = { default: oneScreen({ View: () => <p>Own</p> }) };
@@ -536,7 +537,7 @@ test("a loader with sharedUi skips fetching its own code, ignores late sharedUi 
   const onRuntime = (_id: string, next: Runtime | null) => {
     runtime = next;
   };
-  const render = (sharedUi?: typeof shared) =>
+  const render = (sharedUi?: typeof shared, descriptor = baseDescriptor) =>
     act(async () =>
       root.render(
         <QuarkLoader
@@ -549,15 +550,37 @@ test("a loader with sharedUi skips fetching its own code, ignores late sharedUi 
       ),
     );
 
-  // 1) Starting with sharedUi skips loadQuark and binds immediately.
+  // 1) Starting with sharedUi skips loadQuark and stylesheets, binding immediately.
   await render(shared);
   expect(loads).toBe(0);
   const first = current();
   expect(first?.phase).toBe("ready");
   expect(first?.phase === "ready" && first.ui.module).toBe(shared);
+  const sharedPort = first?.phase === "ready" ? first.ui.port : undefined;
+  expect(sharedPort).toBeDefined();
+  expect(
+    document.head.querySelector('link[data-matter-quark-style="https://remote/probe.css"]'),
+  ).toBeNull();
 
-  // 2) If sharedUi disappears (donor unmounts), falls back to fetching its own rendererUrl.
+  // 2) If the donor goes away (sharedUi clears), the borrowed module and port stay live without blanking,
+  //    and the loader attaches its own stylesheet in the background.
   await render(undefined);
+  expect(loads).toBe(0);
+  const kept = current();
+  expect(kept?.phase === "ready" && kept.ui.module).toBe(shared);
+  expect(kept?.phase === "ready" && kept.ui.port).toBe(sharedPort);
+  expect(
+    document.head.querySelector('link[data-matter-quark-style="https://remote/probe.css"]'),
+  ).not.toBeNull();
+
+  // 3) Starting without sharedUi loads its own module; a later sharedUi does not replace it or churn its port.
+  const secondDescriptor = {
+    ...baseDescriptor,
+    installation: "remote-probe-2",
+    rendererUrl: "https://remote/probe-2.js",
+    styleUrls: [],
+  };
+  await render(undefined, secondDescriptor);
   await expect.poll(() => loads).toBe(1);
   await expect
     .poll(() => {
@@ -568,9 +591,7 @@ test("a loader with sharedUi skips fetching its own code, ignores late sharedUi 
   const loadedOwn = current();
   const ownPort = loadedOwn?.phase === "ready" ? loadedOwn.ui.port : undefined;
   expect(ownPort).toBeDefined();
-
-  // 3) Once it loaded its own module, a later sharedUi does not replace it or churn its port.
-  await render(shared);
+  await render(shared, secondDescriptor);
   expect(loads).toBe(1);
   const after = current();
   expect(after?.phase === "ready" && after.ui.module).toBe(own);
