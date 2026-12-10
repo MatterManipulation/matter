@@ -278,7 +278,7 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
         writeFile(
           join(heldDir, "index.html"),
           `<!doctype html><link rel="stylesheet" href="page.css">
-      <style>html,body,#root{height:100%;margin:0}body{--matter-text:#ccc;--matter-text-secondary:#999;--matter-text-faint:#777;--matter-font:sans-serif}</style>
+      <style>html,body,#root{min-height:100%;margin:0}body{${theme};background:var(--matter-window);--matter-font:sans-serif}</style>
       <div id="root"></div><script src="page.js"></script>`,
         ),
         writeFile(
@@ -516,33 +516,40 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       expect(full.toggle).toBe("Show hidden");
     });
 
-    test("a sent message's cards show their ways only when reached for, by pointer or keyboard, and a call's card's way out sits at its step row's end", () => {
-      const { rest, pointed, unavailable, focused, focus } = drawn.heldCards;
+    test("a sent message's chips sit side by side at its end, none over another, and wrap onto lines that each end at its end when narrow; a real press opens a chip's peek in the window and Escape closes it; Tab reaches a chip; a call's card's way out sits at its step row's end", () => {
+      const { rest, peeked, closed, focus } = drawn.heldCards;
       expect(rest.rows).toEqual({
         ltr: { inRow: true, clear: true, atEnd: true },
         rtl: { inRow: true, clear: true, atEnd: true },
       });
-      expect(rest.reply).toEqual([true]);
-      expect(unavailable.sent[2]).toMatchObject({ status: true });
-      expect(focus).toBe(true);
-      expect(focused.sent[1]).toMatchObject({ ways: true, clear: true, inside: true });
-      for (const scene of [pointed, focused])
-        for (const [index, card] of scene.sent.entries())
-          expect([card.box, card.title]).toEqual([rest.sent[index].box, rest.sent[index].title]);
-      expect(focused.pressed).toEqual({ beside: ["t1"], opened: [] });
-      if (!rest.hovers) {
-        for (const card of rest.sent) expect(card.ways).toBe(true);
-        return;
+      expect(rest.apart).toBe(true);
+      // Each chip as [left, top, width, height].
+      const sent: [number, number, number, number][] = rest.sent;
+      expect(new Set(sent.map(([, top]) => top)).size).toBe(1);
+      expect(
+        rest.sentEnd - Math.max(...sent.map(([left, , width]) => left + width)),
+      ).toBeLessThanOrEqual(1);
+      // At 260 px they wrap: more than one line, each chip inside the row and
+      // each line ending at the row's end.
+      const narrow: [number, number, number, number][] = rest.narrow;
+      const [boxLeft, , boxWidth] = rest.narrowBox;
+      const lines = Map.groupBy(narrow, ([, top]) => top);
+      expect(narrow).toHaveLength(3);
+      expect(lines.size).toBeGreaterThan(1);
+      for (const [left, , width] of narrow) {
+        expect(left).toBeGreaterThanOrEqual(boxLeft - 1);
+        expect(left + width).toBeLessThanOrEqual(boxLeft + boxWidth + 1);
       }
-      for (const card of rest.sent) expect([card.ways, card.status]).toEqual([false, true]);
-      expect(pointed.sent[0]).toMatchObject({
-        ways: true,
-        status: false,
-        clear: true,
-        inside: true,
-      });
-      expect(pointed.sent[1]).toMatchObject({ ways: false, status: true });
-      expect(focused.sent[1]).toMatchObject({ status: false });
+      for (const line of lines.values()) {
+        expect(
+          boxLeft + boxWidth - Math.max(...line.map(([left, , width]) => left + width)),
+        ).toBeLessThanOrEqual(1);
+      }
+      expect(rest.peek).toBeNull();
+      expect(peeked.peek).toEqual({ inWindow: true });
+      expect(peeked.pressed).toEqual({ beside: [], large: [], opened: [] });
+      expect(closed.peek).toBeNull();
+      expect(focus).toBe(true);
     });
 
     test("a card of several questions takes no more than the conversation's room and scrolls by wheel and keys; an approval keeps its room too", () => {

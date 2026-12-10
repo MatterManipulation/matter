@@ -14,6 +14,7 @@ export function quarkToolIndex(quarks: readonly QuarkDescriptor[]): ReadonlyMap<
             {
               title: operation.title,
               quark: quark.manifest.title,
+              installation: quark.installation,
               icon: quark.iconUrl,
               ...(operation.picturesFor ? { picturesFor: operation.picturesFor } : {}),
             },
@@ -34,6 +35,7 @@ export function sameIndex(
     if (
       other?.title !== tool.title ||
       other.quark !== tool.quark ||
+      other.installation !== tool.installation ||
       other.icon !== tool.icon ||
       other.picturesFor !== tool.picturesFor
     )

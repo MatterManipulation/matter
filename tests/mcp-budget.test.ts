@@ -78,8 +78,9 @@ it("the guide's agents topic stays within its budget", () => {
   const agents = quarkGuide({ home: "/home" }).read("agents");
   console.info("Agents guide bytes", bytes(agents));
   // 8,227 (2026-11-25) with the worktrees a quark gives its agents' subagents (481);
-  // 8,315 (2026-11-30) with what access "read" keeps out of its folder (88).
-  expect(bytes(agents)).toBeLessThanOrEqual(8_330);
+  // 8,315 (2026-11-30) with what access "read" keeps out of its folder (88);
+  // 8,442 (2026-12-10) with a window's own place for Beside (112).
+  expect(bytes(agents)).toBeLessThanOrEqual(8_445);
 });
 
 it("the guide's design topic stays within its budget", () => {

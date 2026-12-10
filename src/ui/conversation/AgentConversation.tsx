@@ -19,10 +19,13 @@ import { failureError, problemLine, problemOf } from "../../sdk/errors.ts";
 import { type GluonRef, gluonKey } from "../../sdk/gluons.ts";
 import { focusBack } from "../focus-back.ts";
 import { type Beside, BesideContext } from "../gluons/beside.ts";
+import { GluonLarge } from "../gluons/GluonLarge.tsx";
+import { type Large, LargeContext } from "../gluons/large.ts";
 import { useHand } from "../hand.ts";
 import { WindowRouteContext } from "../location.tsx";
 import { Button } from "../primitives.tsx";
 import { QuarkScopeContext } from "../scope.tsx";
+import { useCompact } from "../use-compact.ts";
 import { WaitingWords } from "../waiting.tsx";
 import { AgentConversationView } from "./AgentConversationView.tsx";
 import { AgentNotices } from "./AgentNotices.tsx";
@@ -100,6 +103,11 @@ export type AgentConversationProps = {
    * to the latest, and `at` is the time of the latest entry shown. Heard once
    * for each later entry, as when the quark marks what was read. */
   onCaughtUp?(at: number): void;
+  /** Where Beside opens, for a window with a place of its own beside the
+   * conversation: every held item's Beside opens there, and the conversation
+   * opens no pane of its own. Without it, the conversation keeps its own tabs
+   * beside it, and a compact page has none. */
+  beside?: Beside;
 };
 
 /**
@@ -206,6 +214,7 @@ export function ConversationAt({
   onCaughtUp,
   quoteInChat,
   ended,
+  beside: windowBeside,
 }: ConversationAtProps) {
   const host = useContext(ConversationHostContext);
   const computer = useConversationComputer();
@@ -587,43 +596,123 @@ export function ConversationAt({
     chooseModel,
     sendHeld,
   );
-  // The held item open beside it, in the side question's place while it
-  // shows; a side question asked after it takes the place back.
-  // `seen` holds each item it showed since it opened, so a `newer` that
-  // leads back to one (a to b to a) stops on the last new item.
+  // The held items open beside it as tabs, in the side question's place while
+  // open; a side question asked after it takes the place back, tabs and all.
+  // Each tab keeps `seen` for the item IDs it showed since it opened, so a
+  // `newer` loop (a to b to a) stops on the last new item.
   const [heldBeside, setHeldBeside] = useState<{
-    gluon: GluonRef;
-    from: Element | null;
-    seen: readonly string[];
+    readonly tabs: readonly { readonly gluon: GluonRef; readonly seen: readonly string[] }[];
+    readonly front: number;
+    readonly from: Element | null;
   }>();
+  // The window's own place takes Beside: no pane of the conversation's stays.
+  if (windowBeside && heldBeside) setHeldBeside(undefined);
   const [sideAsked, setSideAsked] = useState(side?.side);
   if (side?.side !== sideAsked) {
     setSideAsked(side?.side);
     if (side) setHeldBeside(undefined);
   }
-  const shownBeside = heldBeside && gluonKey(heldBeside.gluon);
-  // The newer item its owner says supersedes it takes its place, where the
-  // focus goes back to on Close kept; never one it showed already.
+  const compact = useCompact();
+  const [wasCompact, setWasCompact] = useState(compact);
+  if (compact !== wasCompact) {
+    setWasCompact(compact);
+    if (compact) setHeldBeside(undefined);
+  }
+  const frontTab = heldBeside?.tabs[heldBeside.front];
+  const shownBeside = frontTab && gluonKey(frontTab.gluon);
+  const besideGluons = useMemo(() => heldBeside?.tabs.map((tab) => tab.gluon), [heldBeside?.tabs]);
+  // Each tab follows the newer item its owner says supersedes it in place,
+  // never to one that tab showed already.
   const followNewer = useCallback(
-    (id: string) =>
+    (tabKey: string, id: string) =>
+      setHeldBeside((held) => {
+        if (!held) return held;
+        const at = held.tabs.findIndex((tab) => gluonKey(tab.gluon) === tabKey);
+        const tab = at >= 0 ? held.tabs[at] : undefined;
+        if (!tab || tab.seen.includes(id)) return held;
+        const nextGluon = { ...tab.gluon, id };
+        const nextKey = gluonKey(nextGluon);
+        const existing = held.tabs.findIndex(
+          (other, index) => index !== at && gluonKey(other.gluon) === nextKey,
+        );
+        if (existing >= 0) {
+          const tabs = held.tabs.filter((_, index) => index !== at);
+          const target = existing > at ? existing - 1 : existing;
+          const front = held.front === at ? target : held.front > at ? held.front - 1 : held.front;
+          return { ...held, tabs, front };
+        }
+        return {
+          ...held,
+          tabs: held.tabs.map((each, index) =>
+            index === at ? { gluon: nextGluon, seen: [...tab.seen, id] } : each,
+          ),
+        };
+      }),
+    [],
+  );
+  const selectBeside = useCallback(
+    (index: number) =>
       setHeldBeside((held) =>
-        !held || held.seen.includes(id)
+        !held || index < 0 || index >= held.tabs.length || index === held.front
           ? held
-          : { ...held, gluon: { ...held.gluon, id }, seen: [...held.seen, id] },
+          : { ...held, front: index },
       ),
     [],
   );
-  // A side question is itself beside a conversation: nothing opens beside it.
+  const closeBesideFront = useCallback(() => {
+    if (!heldBeside) return;
+    if (heldBeside.tabs.length <= 1) {
+      setHeldBeside(undefined);
+      focusBack(heldBeside.from);
+      return;
+    }
+    setHeldBeside((held) => {
+      if (!held || held.tabs.length <= 1) return undefined;
+      const tabs = held.tabs.filter((_, index) => index !== held.front);
+      return { ...held, tabs, front: Math.min(held.front, tabs.length - 1) };
+    });
+  }, [heldBeside]);
+  // The window's place, where it gives one. Otherwise a side question is
+  // itself beside a conversation, and a compact page has no room for a pane
+  // beside: neither offers Beside.
   const beside = useMemo<Beside | null>(
     () =>
-      at.kind === "side"
+      windowBeside ??
+      (at.kind === "side" || compact
         ? null
         : {
             shown: shownBeside,
             open: (gluon) =>
-              setHeldBeside({ gluon, from: document.activeElement, seen: [gluon.id] }),
-          },
-    [at.kind, shownBeside],
+              setHeldBeside((held) => {
+                const key = gluonKey(gluon);
+                if (!held) {
+                  return {
+                    tabs: [{ gluon, seen: [gluon.id] }],
+                    front: 0,
+                    from: document.activeElement,
+                  };
+                }
+                const atIndex = held.tabs.findIndex((tab) => gluonKey(tab.gluon) === key);
+                if (atIndex >= 0)
+                  return atIndex === held.front ? held : { ...held, front: atIndex };
+                return {
+                  ...held,
+                  tabs: [...held.tabs, { gluon, seen: [gluon.id] }],
+                  front: held.tabs.length,
+                };
+              }),
+          }),
+    [windowBeside, at.kind, compact, shownBeside],
+  );
+  // The held item open large over the conversation, as a picture opens.
+  const [heldLarge, setHeldLarge] = useState<GluonRef>();
+  const shownLarge = heldLarge && gluonKey(heldLarge);
+  const large = useMemo<Large>(
+    () => ({
+      shown: shownLarge,
+      open: (gluon) => setHeldLarge(gluon),
+    }),
+    [shownLarge],
   );
   const requests = useMemo(
     () => [
@@ -810,222 +899,229 @@ export function ConversationAt({
   return (
     <AgentMark.Provider value={mark}>
       <BesideContext.Provider value={beside}>
-        <ConversationStarted.Provider value={entries.length > 0}>
-          <EarlierContext.Provider value={earlier}>
-            <EntryDetailsContext.Provider value={entryDetails}>
-              <AgentConversationView
-                life={reading}
-                folder={state?.folder}
-                label={label}
-                // What of the person's couldn't come back: after Stop, or a restart.
-                {...(held.notBack || attaching.left
-                  ? { notBack: [attaching.left, held.notBack].filter(Boolean).join(" ") }
-                  : {})}
-                // Read once its journal is: what came before a slow read isn't the end.
-                {...(onCaughtUp && view.status !== "loading"
-                  ? { caughtUp: { at: latest, onCaughtUp } }
-                  : {})}
-                {...(live && state
-                  ? {
-                      // A side question has no schedules, and no tools of Matter's to
-                      // allow; a helper's schedules are its parent's to set.
-                      ...(live.owner.kind === "side"
-                        ? { allowedActions: false }
-                        : live.owner.kind === "helper"
-                          ? {}
-                          : { schedules: live.owner }),
-                      compact: {
-                        owner: live.owner,
-                        used: state.usage?.used,
-                        cacheExpiresAt: state.cacheExpiresAt,
-                        compacting: state.compacting,
-                      },
-                      backgroundCommands: state.backgroundCommands,
-                    }
-                  : {})}
-                transcript={{
-                  entries,
-                  // What the device kept, until it is read: nothing in it acts.
-                  ...(keptCopy ? { kept: true } : {}),
-                  ...(where ? { where } : {}),
-                  actions,
-                  ...(shownActive ? { active: shownActive } : {}),
-                  ...(queueWaits ? { queueWaits } : {}),
-                  ...(live && state
+        <LargeContext.Provider value={large}>
+          <ConversationStarted.Provider value={entries.length > 0}>
+            <EarlierContext.Provider value={earlier}>
+              <EntryDetailsContext.Provider value={entryDetails}>
+                <AgentConversationView
+                  life={reading}
+                  folder={state?.folder}
+                  label={label}
+                  // What of the person's couldn't come back: after Stop, or a restart.
+                  {...(held.notBack || attaching.left
+                    ? { notBack: [attaching.left, held.notBack].filter(Boolean).join(" ") }
+                    : {})}
+                  // Read once its journal is: what came before a slow read isn't the end.
+                  {...(onCaughtUp && view.status !== "loading"
+                    ? { caughtUp: { at: latest, onCaughtUp } }
+                    : {})}
+                  {...(live && state
                     ? {
-                        owner: live.owner,
-                        readOnly: state.readOnly === true,
-                        onPutBack: (message) =>
-                          outbox.putBack(
-                            () => copyBack(live.owner, message.id),
-                            attaching.giveBack,
-                          ),
+                        // A side question has no schedules, and no tools of Matter's to
+                        // allow; a helper's schedules are its parent's to set.
+                        ...(live.owner.kind === "side"
+                          ? { allowedActions: false }
+                          : live.owner.kind === "helper"
+                            ? {}
+                            : { schedules: live.owner }),
+                        compact: {
+                          owner: live.owner,
+                          used: state.usage?.used,
+                          cacheExpiresAt: state.cacheExpiresAt,
+                          compacting: state.compacting,
+                        },
+                        backgroundCommands: state.backgroundCommands,
                       }
-                    : {}),
-                  requests,
-                  name,
-                  ...(color ? { color } : {}),
-                  onOpenLink,
-                  onOpenAttachment: openAttachment,
-                  // Once its journal is read: what is being read may hold anything.
-                  ...(empty && live ? { empty } : {}),
-                  // None unless it says something: with none, what shows before anything is said does.
-                  ...(setup || choosing
-                    ? {
-                        children: (
-                          <>
-                            {setup}
-                            {choosing}
-                          </>
-                        ),
-                      }
-                    : {}),
-                }}
-                notices={
-                  <>
-                    {notices}
-                    {state?.stopping && (
-                      <div className="conversation-stop-notice" role="status">
-                        Stopping…
-                      </div>
-                    )}
-                    {/* While the conversation can't be written, its own alert says so
-                once; these, with each message's Send again, follow when that is fixed. */}
-                    {/* Why the message now back in the box was refused, once, over it;
-                while the conversation can't be written, its own alert says so. */}
-                    {held.refused && !state?.journalProblem && (
-                      <div className="conversation-problem" role="alert">
-                        <span>
-                          {held.refused.message}
-                          {held.refused.guidance && (
-                            <span className="matter-problem-guidance">
-                              {" "}
-                              {held.refused.guidance}
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                    )}
-                    {!state?.journalProblem &&
-                      held.outgoing.flatMap((outgoing) => {
-                        const { standing } = outgoing;
-                        return standing.state === "unknown" ? (
-                          <div
-                            key={outgoing.message.id}
-                            className="conversation-problem"
-                            role="alert"
-                          >
-                            <span>
-                              {standing.problem.message}
-                              {standing.problem.guidance && (
-                                <span className="matter-problem-guidance">
-                                  {" "}
-                                  {standing.problem.guidance}
-                                </span>
-                              )}
-                            </span>
-                            {/* Its computer away, or the conversation it went to gone:
-                            nothing can try it again. */}
-                            {standing.again && !away && !lifeGone(outgoing, shownOwner) && (
-                              <Button size="sm" onClick={() => deliver(outgoing.message.id)}>
-                                Send again
-                              </Button>
-                            )}
-                          </div>
-                        ) : (
-                          []
-                        );
-                      })}
-                    {view.status === "ready" && runsOn && (
-                      <WaitingMessages
-                        waiting={readyWaiting}
-                        name={runsOn}
-                        waitsFor={() => "computer"}
-                        unkept={undefined}
-                        now={Date.now()}
-                        send={() => {}}
-                        edit={(going) =>
-                          void outbox.putBack(
-                            () => takeBack(view.owner, going.message.id),
-                            attaching.giveBack,
-                          )
+                    : {})}
+                  transcript={{
+                    entries,
+                    // What the device kept, until it is read: nothing in it acts.
+                    ...(keptCopy ? { kept: true } : {}),
+                    ...(where ? { where } : {}),
+                    actions,
+                    ...(shownActive ? { active: shownActive } : {}),
+                    ...(queueWaits ? { queueWaits } : {}),
+                    ...(live && state
+                      ? {
+                          owner: live.owner,
+                          readOnly: state.readOnly === true,
+                          onPutBack: (message) =>
+                            outbox.putBack(
+                              () => copyBack(live.owner, message.id),
+                              attaching.giveBack,
+                            ),
                         }
-                        remove={(going) => void takeBack(view.owner, going.message.id)}
-                      />
-                    )}
-                    <WaitingMessages
-                      waiting={waiting}
-                      name={host?.connection.name ?? "its computer"}
-                      waitsFor={waitingOn}
-                      unkept={held.unkept}
-                      now={Date.now()}
-                      send={(going) => deliver(going.message.id)}
-                      edit={(going) => outbox.editBack(going.message.id, attaching.giveBack)}
-                      remove={(going) => outbox.remove(going.message.id, shownOwner)}
-                    />
-                    <AgentNotices
-                      name={name}
-                      view={view}
-                      {...(ended ? { gone: ended.gone } : {})}
-                      retry={() => turnRequest({ op: "retry" })}
-                      reconnect={() => turnRequest({ op: "reconnect" })}
-                      {...(engine && host?.tooOld?.(engine) ? { retryable: false } : {})}
-                      {...(host?.signInAction && engine
-                        ? (() => {
-                            const signIn = host.signInAction(engine);
-                            return signIn
-                              ? { signIn, ...(runsOn ? { engineName: runsOn } : {}) }
-                              : {};
-                          })()
-                        : {})}
-                    />
-                  </>
-                }
-                composer={composer}
-                {...(ended
-                  ? {
-                      boxless:
-                        view.status === "failed" && view.problem.code === "CONVERSATION_GONE"
-                          ? null
-                          : ended.line,
-                    }
-                  : {})}
-                // Files dropped anywhere on the conversation go with the next message.
-                {...(availability.kind === "blocked"
-                  ? {}
-                  : { dropFiles: (files: FileList) => attaching.composer.addFiles([...files]) })}
-                {...(heldBeside
-                  ? {
-                      aside: () => (
-                        <HeldBeside
-                          key={shownBeside}
-                          gluon={heldBeside.gluon}
-                          onNewer={followNewer}
-                          onClose={() => {
-                            setHeldBeside(undefined);
-                            focusBack(heldBeside.from);
-                          }}
+                      : {}),
+                    requests,
+                    name,
+                    ...(color ? { color } : {}),
+                    onOpenLink,
+                    onOpenAttachment: openAttachment,
+                    // Once its journal is read: what is being read may hold anything.
+                    ...(empty && live ? { empty } : {}),
+                    // None unless it says something: with none, what shows before anything is said does.
+                    ...(setup || choosing
+                      ? {
+                          children: (
+                            <>
+                              {setup}
+                              {choosing}
+                            </>
+                          ),
+                        }
+                      : {}),
+                  }}
+                  notices={
+                    <>
+                      {notices}
+                      {state?.stopping && (
+                        <div className="conversation-stop-notice" role="status">
+                          Stopping…
+                        </div>
+                      )}
+                      {/* While the conversation can't be written, its own alert says so
+                once; these, with each message's Send again, follow when that is fixed. */}
+                      {/* Why the message now back in the box was refused, once, over it;
+                while the conversation can't be written, its own alert says so. */}
+                      {held.refused && !state?.journalProblem && (
+                        <div className="conversation-problem" role="alert">
+                          <span>
+                            {held.refused.message}
+                            {held.refused.guidance && (
+                              <span className="matter-problem-guidance">
+                                {" "}
+                                {held.refused.guidance}
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      )}
+                      {!state?.journalProblem &&
+                        held.outgoing.flatMap((outgoing) => {
+                          const { standing } = outgoing;
+                          return standing.state === "unknown" ? (
+                            <div
+                              key={outgoing.message.id}
+                              className="conversation-problem"
+                              role="alert"
+                            >
+                              <span>
+                                {standing.problem.message}
+                                {standing.problem.guidance && (
+                                  <span className="matter-problem-guidance">
+                                    {" "}
+                                    {standing.problem.guidance}
+                                  </span>
+                                )}
+                              </span>
+                              {/* Its computer away, or the conversation it went to gone:
+                            nothing can try it again. */}
+                              {standing.again && !away && !lifeGone(outgoing, shownOwner) && (
+                                <Button size="sm" onClick={() => deliver(outgoing.message.id)}>
+                                  Send again
+                                </Button>
+                              )}
+                            </div>
+                          ) : (
+                            []
+                          );
+                        })}
+                      {view.status === "ready" && runsOn && (
+                        <WaitingMessages
+                          waiting={readyWaiting}
+                          name={runsOn}
+                          waitsFor={() => "computer"}
+                          unkept={undefined}
+                          now={Date.now()}
+                          send={() => {}}
+                          edit={(going) =>
+                            void outbox.putBack(
+                              () => takeBack(view.owner, going.message.id),
+                              attaching.giveBack,
+                            )
+                          }
+                          remove={(going) => void takeBack(view.owner, going.message.id)}
                         />
-                      ),
-                    }
-                  : side
+                      )}
+                      <WaitingMessages
+                        waiting={waiting}
+                        name={host?.connection.name ?? "its computer"}
+                        waitsFor={waitingOn}
+                        unkept={held.unkept}
+                        now={Date.now()}
+                        send={(going) => deliver(going.message.id)}
+                        edit={(going) => outbox.editBack(going.message.id, attaching.giveBack)}
+                        remove={(going) => outbox.remove(going.message.id, shownOwner)}
+                      />
+                      <AgentNotices
+                        name={name}
+                        view={view}
+                        {...(ended ? { gone: ended.gone } : {})}
+                        retry={() => turnRequest({ op: "retry" })}
+                        reconnect={() => turnRequest({ op: "reconnect" })}
+                        {...(engine && host?.tooOld?.(engine) ? { retryable: false } : {})}
+                        {...(host?.signInAction && engine
+                          ? (() => {
+                              const signIn = host.signInAction(engine);
+                              return signIn
+                                ? { signIn, ...(runsOn ? { engineName: runsOn } : {}) }
+                                : {};
+                            })()
+                          : {})}
+                      />
+                    </>
+                  }
+                  composer={composer}
+                  {...(ended
                     ? {
-                        aside: (back: (text: string) => void) => (
-                          <SideQuestion
-                            key={side.side}
-                            side={side}
-                            name={name}
-                            quoteInChat={back}
-                            onOpenLink={onOpenLink}
-                            onClosed={sideClosed}
+                        boxless:
+                          view.status === "failed" && view.problem.code === "CONVERSATION_GONE"
+                            ? null
+                            : ended.line,
+                      }
+                    : {})}
+                  // Files dropped anywhere on the conversation go with the next message.
+                  {...(availability.kind === "blocked"
+                    ? {}
+                    : { dropFiles: (files: FileList) => attaching.composer.addFiles([...files]) })}
+                  {...(heldBeside && besideGluons
+                    ? {
+                        aside: () => (
+                          <HeldBeside
+                            tabs={besideGluons}
+                            front={heldBeside.front}
+                            onSelect={selectBeside}
+                            onNewer={followNewer}
+                            onClose={closeBesideFront}
                           />
                         ),
                       }
-                    : {})}
-              />
-            </EntryDetailsContext.Provider>
-          </EarlierContext.Provider>
-        </ConversationStarted.Provider>
+                    : side
+                      ? {
+                          aside: (back: (text: string) => void) => (
+                            <SideQuestion
+                              key={side.side}
+                              side={side}
+                              name={name}
+                              quoteInChat={back}
+                              onOpenLink={onOpenLink}
+                              onClosed={sideClosed}
+                            />
+                          ),
+                        }
+                      : {})}
+                />
+                {heldLarge && (
+                  <GluonLarge
+                    key={shownLarge}
+                    gluon={heldLarge}
+                    onClose={() => setHeldLarge(undefined)}
+                  />
+                )}
+              </EntryDetailsContext.Provider>
+            </EarlierContext.Provider>
+          </ConversationStarted.Provider>
+        </LargeContext.Provider>
       </BesideContext.Provider>
     </AgentMark.Provider>
   );

@@ -2042,13 +2042,13 @@ A connection's frames are call, reply, failure, cancel and push (`src/contract/f
 
 **Turned down:** a push and a request built by hand for each question the server asks. **Cost:** a client's reply to a call the server gave up is dropped; one to a call never made closes the connection.
 
-### A held item in a conversation is one card, and nothing pins it at the top
+### A held item in a conversation is a chip, and nothing pins it at the top
 
-A held item in a conversation is one card: Matter's head with the quark's icon, the item's name and state as its owner says them now, and two quiet icons, Open beside and Open in the quark; a press on the head opens it beside. Under it, the owner's framed preview says only what the name and state don't: a Code thread at rest is one line. A reply draws each item once, under the last call that brought it. The pane beside is the item in use (a thread's conversation). No strip of items sits over a conversation.
+A held item in a conversation is a chip: the quark's icon, the item's name and state as its owner says them now, and an accent ring while it waits for the person. A press opens its peek, the owner's box small with Beside, Large and In the quark. The latest answer's items are open as one card each, the chip as its label over the owner's framed preview, which says only what the name and state don't: a Code thread at rest is its chip alone. A reply draws each item once, under the last call that brought it. The pane beside is the item in use (a thread's conversation). No strip of items sits over a conversation.
 
 **Why:** otherwise a thread's name shows three times under every call, with three ways to open it and an empty pane beside, and a pinned strip repeats each reply's card, takes a row, and comes back after every restart.
 
-**Turned down:** a row that folds open into the owner's box with Open beside and Open in under it, and a strip of pinned items. **Cost:** an item from an early reply is reached by scrolling to it. → [Quarks that use each other, and gluons](architecture/dependencies-and-gluons.md)
+**Turned down:** a bordered row per item, an older one's preview behind a chevron, which read heavy beside the words; a row that folds open into the owner's box with Open beside and Open in under it; and a strip of pinned items. **Cost:** an item from an early reply is reached by scrolling to it. → [Quarks that use each other, and gluons](architecture/dependencies-and-gluons.md)
 
 ### Main is one layer graph, and its order is the quit order
 

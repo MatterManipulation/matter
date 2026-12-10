@@ -162,6 +162,13 @@
   outline: 1px solid var(--matter-accent);
   outline-offset: 2px;
 }
+/* In its place while an item that waits for the person is out of view. */
+:where(.matter-conversation, .matter-conversation *).conversation-latest[data-waits] {
+  border-color: color-mix(in srgb, var(--matter-accent) 75%, transparent);
+}
+:where(.matter-conversation, .matter-conversation *).conversation-latest[data-waits]:hover {
+  border-color: var(--matter-accent);
+}
 
 /* ── Matter's mark: the logo in the theme's accent ── */
 :where(.matter-conversation, .matter-conversation *).conversation-mark {
@@ -1191,17 +1198,24 @@
   min-width: 0;
   animation: conversation-step 0.22s ease-out;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-tool > .conversation-tool-row {
+:where(.matter-conversation, .matter-conversation *).conversation-tool > .conversation-tool-row,
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head:not([data-inline])
+  > .conversation-tool-row {
   gap: 8px;
   padding: 2px 4px 2px 2px;
   border-radius: var(--matter-radius-small);
   font: 13.5px / 22px var(--matter-font);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-tool
+  > .conversation-tool-row:hover:not(:disabled),
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head:not([data-inline])
   > .conversation-tool-row:hover:not(:disabled) {
   background: color-mix(in srgb, var(--matter-text) 5%, transparent);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-tool
+  > .conversation-tool-row
+  :is(.conversation-step-icon, .conversation-matter-sign, .matter-quark-icon),
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head:not([data-inline])
   > .conversation-tool-row
   :is(.conversation-step-icon, .conversation-matter-sign, .matter-quark-icon) {
   width: 14px;
@@ -1210,8 +1224,109 @@
 }
 :where(.matter-conversation, .matter-conversation *).conversation-tool
   > .conversation-tool-row
+  > .conversation-tool-status:not([data-status="running"]),
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head:not([data-inline])
+  > .conversation-tool-row
   > .conversation-tool-status:not([data-status="running"]) {
   width: 20px;
+}
+/* A step carrying gluons keeps its row and list mounted in one wrapper across
+   latest -> older transitions so watches and keyboard focus never drop.
+   Without [data-inline] (latest answer), open cards sit under the plain row;
+   with [data-inline] (older answer), chips sit on the step's line after its
+   words before the chevron and drop under the words (30 px) when room runs
+   out, while the row's button covers the head via ::after and each chip sits
+   above it at z-index: 1. */
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head:not([data-inline])
+  > .conversation-held {
+  margin-left: 5px;
+  margin-top: 4px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline] {
+  position: relative;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding-block: 2px;
+  padding-inline: 30px 4px;
+  border-radius: var(--matter-radius-small);
+  font: 13.5px / 22px var(--matter-font);
+}
+:where(
+  .matter-conversation,
+  .matter-conversation *
+).conversation-tool-head[data-inline][data-opens] {
+  padding-inline-end: 24px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]:has(
+  > .conversation-tool-row:hover:not(:disabled)
+) {
+  background: color-mix(in srgb, var(--matter-text) 5%, transparent);
+  color: var(--matter-text);
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]:has(
+  > .conversation-tool-row:focus-visible
+) {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 1px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]
+  > .conversation-tool-row {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]
+  > .conversation-tool-row:focus-visible {
+  outline: none;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]
+  > .conversation-tool-row:not(:disabled)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]
+  > .conversation-tool-row
+  :is(.conversation-step-icon, .conversation-matter-sign, .matter-quark-icon) {
+  width: 14px;
+  height: 14px;
+  margin-inline: -25px 3px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]
+  > .conversation-tool-row
+  > .conversation-tool-status:not([data-status="running"]) {
+  width: 20px;
+  margin-inline: -28px 0;
+}
+:where(.matter-conversation .conversation-tool-head)[data-inline]
+  > .conversation-tool-row
+  > .conversation-chevron {
+  position: absolute;
+  inset-inline-end: 4px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]
+  > .conversation-held {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  pointer-events: none;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]
+  > .conversation-held
+  .matter-gluon-chip {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
 }
 /* Steps that follow one another stand close, as one log. */
 :where(.matter-conversation, .matter-conversation *).conversation-tool + .conversation-tool {
@@ -1240,7 +1355,7 @@
    how it was answered, what went in and out) starts under its icon: the
    row's 2px inset and the icon's 3px margin. */
 :where(.matter-conversation, .matter-conversation *).conversation-tool
-  > :not(.conversation-tool-row, .conversation-tool-open) {
+  > :not(.conversation-tool-row, .conversation-tool-head, .conversation-tool-open) {
   margin-left: 5px;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-tool
@@ -1254,7 +1369,7 @@
     [data-status="pending"],
     [data-status="in_progress"]
   )
-  > .conversation-tool-row
+  > :is(.conversation-tool-row, .conversation-tool-head)
   .conversation-tool-title,
 :where(.matter-conversation, .matter-conversation *).conversation-turn-words[data-working] {
   background:
@@ -2574,6 +2689,68 @@
   position: absolute;
   top: max(0px, calc(env(titlebar-area-height, 0px) + var(--safe-top) - 24px));
   right: var(--safe-right);
+}
+
+/* A held item, large, over the conversation, as a picture opens: no blur on
+   its scrim, its head with the chip and quiet ways, and the owner's live view
+   filling the rest. */
+.matter-modal-backdrop:has(> .conversation-gluon-large) {
+  backdrop-filter: none;
+  background: color-mix(in srgb, var(--matter-shadow-color) 62%, transparent);
+}
+:where(.matter-conversation, .matter-conversation *).conversation-gluon-large {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 1;
+  width: min(calc(100% - 24px), 92%);
+  height: min(calc(100% - 24px), 90%);
+  overflow: hidden;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-large);
+  background: var(--matter-raised);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-over);
+  color: var(--matter-text);
+  outline: none;
+  animation: conversation-arrive var(--matter-motion-arrive) var(--matter-ease-out);
+}
+:where(.matter-conversation, .matter-conversation *).conversation-gluon-large-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 6px 8px 6px 10px;
+  border-bottom: 1px solid var(--matter-border-subtle);
+}
+:where(.matter-conversation, .matter-conversation *).conversation-gluon-large-chip {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-gluon-large-ways {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-gluon-large-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-gluon-large-view > .quark-gluon {
+  flex: 1;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-gluon-large-view
+  > .quark-gluon
+  > .quark-slot-view {
+  border: 0;
+  border-radius: 0;
+  background: none;
 }
 
 /* A page the agent showed: the page alone, standing in the reply on the
@@ -4383,118 +4560,37 @@
   border-top: 0;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-user-carried
-  .conversation-attachment,
-:where(.matter-conversation, .matter-conversation *).conversation-user-held .matter-gluon {
+  .conversation-attachment {
   min-width: 0;
   max-width: 280px;
+  padding: 5px 10px 5px 7px;
   border: 1px solid color-mix(in srgb, var(--matter-accent) 26%, transparent);
   border-radius: var(--matter-radius-small);
   background: color-mix(in srgb, var(--matter-window) 35%, transparent);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-user-carried
-  .conversation-attachment,
-:where(.matter-conversation, .matter-conversation *).conversation-user-held .matter-gluon-main {
-  padding: 5px 10px 5px 7px;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-user-carried
-  .conversation-attachment:hover,
-:where(.matter-conversation, .matter-conversation *).conversation-user-held
-  .matter-gluon-row:is(:hover, :focus-within) {
+  .conversation-attachment:hover {
   background: color-mix(in srgb, var(--matter-accent) 10%, transparent);
 }
-/* The live items a sent message carried: one-line cards under its bubble,
-   at its end, in their owners' words. */
+/* The live items a sent message carried: the same chips, right-aligned under
+   its bubble. */
 :where(.matter-conversation, .matter-conversation *).conversation-user-held {
   align-self: stretch;
   min-width: 0;
-  font: 12px / 1.4 var(--matter-font);
 }
-/* At rest a sent message's card is its mark, name and status. Under the
-   pointer, or with the keyboard's focus in it, its two ways show at its end
-   over the status, as a thread row's quick buttons do; the status keeps
-   their room (two 20px icons past the head's own end inset), so nothing
-   moves. A card with no way in keeps its status: it says why. Where
-   nothing hovers, they stay shown. */
-@media (hover: hover) {
-  :where(.matter-conversation, .matter-conversation *).conversation-user-held
-    .matter-gluon-card
-    > .matter-gluon-row {
-    position: relative;
-  }
-  :where(.matter-conversation, .matter-conversation *).conversation-user-held
-    .matter-gluon-card
-    .matter-gluon-main
-    > .matter-gluon-status {
-    display: block;
-    min-width: 30px;
-  }
-  :where(.matter-conversation, .matter-conversation *).conversation-user-held .matter-gluon-ways {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: 4px;
-    opacity: 0;
-    pointer-events: none;
-  }
-  :where(.matter-conversation, .matter-conversation *).conversation-user-held
-    .matter-gluon-card:is(:hover, :has(:focus-visible))
-    .matter-gluon-ways {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  :where(.matter-conversation, .matter-conversation *).conversation-user-held
-    .matter-gluon-card:is(:hover, :has(:focus-visible)):has(.matter-gluon-ways button)
-    .matter-gluon-status {
-    visibility: hidden;
-  }
-}
-:where(.matter-conversation, .matter-conversation *).conversation-user-held > .matter-gluon-cards {
-  display: flex;
-  flex-wrap: wrap;
-  /* A one-line tile beside a two-line one sits on its middle. */
-  align-items: center;
+:where(.matter-conversation, .matter-conversation *).conversation-user-held > .matter-gluon-chips {
   justify-content: flex-end;
-  gap: 6px;
 }
-/* A gluon going with the message: its title peeks its owner's box above it. */
+/* A gluon going with the message: Matter's chip, with drag and Remove. */
 :where(.matter-conversation, .matter-conversation *).conversation-gluon-chip {
-  padding-left: 6px;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-gluon-chip-title {
+  display: flex;
   min-width: 0;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
+  max-width: 100%;
 }
-/* Drawn beside the message's form, not in it, and placed over its chip, which
-   it names as its position-anchor. It is as tall as its row and a held box
-   elsewhere (`.quark-slot-view`); keepPlaced (src/ui/menu.tsx) caps it to the
-   room in its window, turns it below its chip where there is more room
-   there, and moves it inside. */
-:where(.matter-conversation, .matter-conversation *).conversation-gluon-peek {
-  position: absolute;
-  bottom: calc(anchor(top) + 6px);
-  left: anchor(left);
-  z-index: 10;
-  width: 360px;
-  overflow: auto;
-  border: 1px solid var(--matter-border);
-  border-radius: 6px;
-  background: var(--matter-window);
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--matter-shadow-color) 45%, transparent);
-  padding: 4px 6px 6px;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-gluon-peek[data-side="below"] {
-  top: calc(anchor(bottom) + 6px);
-  bottom: auto;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-gluon-peek .matter-gluon-card {
-  border: 0;
+:where(.matter-conversation, .matter-conversation *).conversation-gluon-chip
+  .conversation-attachment-remove {
+  margin: 0 4px 0 0;
+  border-radius: max(0px, calc(var(--matter-radius) - 2px));
 }
 :where(.matter-conversation, .matter-conversation *).conversation-gluons-over {
   margin: 0 0 4px;
@@ -6093,39 +6189,41 @@
   color: var(--matter-text-secondary);
   text-align: center;
 }
-/* A held item beside the conversation: its row in its owner's words, then
-   its owner's view, which fills the rest of the panel. */
+/* Held items beside the conversation: one scrolling line of chip tabs in
+   the head, one set of ways at the right for the front item, then the front
+   item's view filling the rest of the panel. */
 :where(.matter-conversation, .matter-conversation *).conversation-held-header {
   gap: 6px;
   justify-content: flex-start;
-  padding-left: 12px;
+  min-height: 42px;
+  padding: 0 8px 0 4px;
 }
-header:where(.matter-conversation, .matter-conversation *).conversation-held-header
-  > .matter-quark-icon {
-  flex: none;
-  width: 14px;
-  height: 14px;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-held-title,
-:where(.matter-conversation, .matter-conversation *).conversation-held-status {
+:where(.matter-conversation, .matter-conversation *).conversation-held-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: 6px 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  /* A tab passing under either end fades out, which says there are more that way. */
+  mask-image: linear-gradient(to right, transparent, #000 8px, #000 calc(100% - 8px), transparent);
 }
-:where(.matter-conversation, .matter-conversation *).conversation-held-title {
+:where(.matter-conversation, .matter-conversation *).conversation-held-tabs::-webkit-scrollbar {
+  display: none;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-held-tab {
+  display: inline-flex;
   flex: none;
-  max-width: 60%;
-  color: var(--matter-text);
+  max-width: min(240px, 100%);
 }
-:where(.matter-conversation, .matter-conversation *).conversation-held-status {
-  /* It gives way; the title keeps its width up to its cap. */
-  flex: 0 1 auto;
-  color: var(--matter-text-faint);
-  font-weight: 400;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-held-open {
+:where(.matter-conversation, .matter-conversation *).conversation-held-ways {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 2px;
   margin-left: auto;
 }
 /* The item itself fills the panel under Matter's head, edge to edge: the

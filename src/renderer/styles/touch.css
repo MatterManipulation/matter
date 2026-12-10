@@ -44,11 +44,16 @@
   .conversation-now-foot :is(.conversation-now-ended, .conversation-now-stop) {
     min-height: 40px;
   }
-  /* The composer's chips and a turn's fold: as wide as their words, 40 high. */
+  /* The composer's chips, held gluon chips, peek ways and a turn's fold: as
+     wide as their words, 40 high. */
   .conversation-switch,
   .conversation-usage-pill,
   .conversation-compact-bypass,
-  .conversation-turn-head {
+  .conversation-turn-head,
+  .matter-gluon-chip:has(> button.matter-gluon-chip-main),
+  button.matter-gluon-chip-main,
+  .matter-gluon-peek-way,
+  .matter-gluon-action {
     min-height: 40px;
   }
   .conversation-switch {
