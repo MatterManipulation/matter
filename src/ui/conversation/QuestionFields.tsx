@@ -22,7 +22,7 @@ const KEYED = 9;
 export const ROW = "[data-question-row]";
 
 /**
- * A question's options as rows, as T3 Code draws them: a radio, or a check
+ * A question's options as rows: a radio, or a check
  * box where several may be picked, at the start; the name over what it means;
  * the key that picks it at the end. The picked are at full strength, the rest
  * a step quieter. A row takes no press while `held`; `sent` is the one on its

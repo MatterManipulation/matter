@@ -1,7 +1,7 @@
 /** Matter's glyphs, one family: a 24-unit grid, a 2-unit stroke with round
  * caps and joins, outlined in the colour of the words about them, drawn at
  * 12, 14 or 16 px. Shapes with a well-known meaning are Lucide's (ISC, see
- * THIRD-PARTY-NOTICES.md), as T3 Code draws them; Matter's sign, the quarks
+ * THIRD-PARTY-NOTICES.md); Matter's sign, the quarks
  * and the gluon are Matter's own, on the same grid. A part filled in is the
  * glyph's own (a stop's square, a star once starred), never a state's colour. */
 
@@ -87,7 +87,7 @@ const GLYPHS = {
   arrowUp: <path d="m5 12 7-7 7 7M12 19V5" />,
   arrowRight: <path d="M5 12h14m-7-7 7 7-7 7" />,
   arrowLeft: <path d="M12 19l-7-7 7-7M19 12H5" />,
-  // Lucide's, as T3 Code draws the way back to a subagent's starter.
+  // Lucide's, the way back to a subagent's starter.
   cornerLeftUp: <path d="m14 9-5-5-5 5M20 20h-7a4 4 0 0 1-4-4V4" />,
   arrowDown: <path d="M12 5v14M19 12l-7 7-7-7" />,
   pencil: (

@@ -49,7 +49,7 @@ Quarks are written in Effect 4. Effect's guide for agents is `LLMS.md` in its re
 - Schemas at every boundary: wire, stored files, settings, tool inputs. Decode strictly (`onExcessProperty: "error"`); wire types stay JSON-representable and bounded.
 - Concurrency is explicit (`concurrency: n`) and bounded; queues are bounded and overflow fails visibly. A call's deadline is its method's `timeout`, which doesn't count the person's time on a card; `Effect.timeout` would.
 - Traps: `vi.useFakeTimers` freezes every Effect timer running at the time, so test Effect code on `TestClock`. `runPromise` rejects with the failure value itself. Prefer `Stream.fromAsyncIterable` over a manual iterator, whose `return()` can wait on a pending `next()`. Stored bytes follow the schema: field order is the schema's; `Schema.optional` where writers may pass `undefined`, `optionalKey` where they never do; `Schema.Trim` refuses untrimmed values on write; arrays a consumer changes need `Schema.mutable`. `Schema.Struct({})` accepts any value: a method with no input declares none. String limits use `Schema.isMaxCodePoints`.
-- Code taken from T3 Code (MIT) starts with `// Adapted from T3 Code (MIT, © T3 Tools Inc.): <path>` and T3 is named in `THIRD-PARTY-NOTICES.md`. Its relaxations (fallbacks the person didn't choose, scripts run in web pages for agents) stay out.
+- Code adapted from another project starts with the line naming that project, its licence, its holder and the path it came from (`// Adapted from <project> (<licence>, © <holder>): <path>`). That line is never removed, and the project's notice stays in `THIRD-PARTY-NOTICES.md`.
 
 ## Tests
 
@@ -67,7 +67,7 @@ Quarks are written in Effect 4. Effect's guide for agents is `LLMS.md` in its re
 ## The window
 
 - The bar is the best product people know for the task. Done means you'd put your name on it after using it in a dev Matter, dark and light, narrow and wide, at a phone's width, in every state: empty, waiting, failed, long content.
-- For what a person does with agents, T3 Code is the reference for feel: calm, tight, one thing at a time, every agent's state at a glance. Take its parts and density where they fit, drawn in Matter's look.
+- For what a person does with agents, the feel is calm, tight, one thing at a time, every agent's state at a glance.
 - Build from `@matter/ui`, so a quark's sidebar, form or conversation reads as Matter's. Colours, fonts and motion come from the theme's roles and tokens.
 - The ten-second test: someone new, shown a view with no menu opened, can say what it is for, where their things are, what to do first and how to get back. No intro, tour or coach marks; first open shows something real, and an empty space says in one line what goes there and offers the act.
 - One layout for every quark that keeps items: the items in a `SidebarLayout`'s sidebar at every width, parts of the open item under it, the work in the middle and largest, panels about the selection in its end panel. The open item's row lies on the accent's tint, never an accent strip or border.

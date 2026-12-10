@@ -878,9 +878,9 @@
   margin: 8px 0;
   overflow-x: auto;
 }
-/* A table as T3 Code draws one: as wide as the words around it, rows parted
-   by a rule only, the outer columns flush with the prose, wrapped rows
-   sharing a first line. Only content wider than its lane scrolls. */
+/* A table: as wide as the words around it, rows parted by a rule only, the
+   outer columns flush with the prose, wrapped rows sharing a first line.
+   Only content wider than its lane scrolls. */
 :where(.matter-conversation, .matter-conversation *).conversation-table table {
   width: 100%;
   border-collapse: collapse;
@@ -2863,9 +2863,8 @@
   .conversation-chevron {
   transform: rotate(90deg);
 }
-/* A question an agent asks, as T3 Code's panel draws it: a quiet head (its
-   short name, a fold, × to decline), the question
-   at the conversation's size, and its options as rows, each a radio or a
+/* A question an agent asks: a quiet head (its short name, a fold, × to
+   decline), the question at the conversation's size, and its options as rows, each a radio or a
    check box, its name over what it means, and its key at the row's end; the
    picked at full strength, the rest a step quieter. Several questions stack,
    each under its own quiet name. The card in a conversation, the waiting card
@@ -5175,9 +5174,9 @@
   .conversation-subagent-icon[data-state="done"] {
   --conversation-ring: var(--matter-ok);
 }
-/* Open, the head and its rows are one quiet surface, as T3 Code's list of
-   a thread's agents: the rows scroll inside it past seven, every one 28 px,
-   so its height ends on a whole row or on Show more, never half of one. */
+/* Open, the head and its rows are one quiet surface: the rows scroll inside
+   it past seven, every one 28 px, so its height ends on a whole row or on
+   Show more, never half of one. */
 :where(.matter-conversation, .matter-conversation *).conversation-now-subagents[data-open] {
   padding: 2px 4px 4px;
   border: 1px solid var(--matter-border-subtle);

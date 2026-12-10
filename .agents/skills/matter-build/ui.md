@@ -3,7 +3,6 @@
 Any window, control or text a person sees, in Matter or a quark.
 
 - **The bar.** Match and aim past the best product people know for the task: polish, small details, quality of life. Done means putting your name on it after looking at it in a development Matter: dark and light, narrow and wide, phone width, every state, and what an agent's tool call leaves in a conversation. Matter's phone app is held to the same bar.
-- **Beside T3 Code.** For what a person does with agents (a conversation, thread list, what waits for them, picker, settings row), T3 Code is the benchmark Matter measures itself against. Read its source for that surface first and adapt its parts, places and density in Matter's look. Never name it on screens or the site.
 - **Maintainer feedback is a philosophy, not literal directions:** apply it broadly, never literally. Calm, tight, one thing at a time, every agent's state at a glance. Carry it to screens that have not been named.
 
 ## Words
