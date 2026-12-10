@@ -46,6 +46,7 @@ import {
   settingsTargetAtom,
 } from "./shell/settings.ts";
 import { playSound } from "./sounds.ts";
+import { useRestartThere } from "./Updates.tsx";
 import { YouSettings } from "./YouSettings.tsx";
 
 /** What a computer's act refuses while Settings has no computer. */
@@ -68,8 +69,8 @@ interface SettingsProps {
   askToFix(problem: string, on: OpensOn): void;
   /** Opens Matter's conversation on the computer asked, `draft` in its box. */
   askMatter(on: OpensOn, draft?: string): void;
-  /** Matter's update: whether it is being taken, and how to take it. */
-  /** With no `apply` in a page on another device. */
+  /** Matter's update on the page's own computer: whether it is being taken,
+   * and how to take it. With no `apply` but in its own window. */
   updating: {
     applying: boolean;
     apply?: () => void;
@@ -137,7 +138,7 @@ function SettingsPages({
   const computer = on ?? NOWHERE;
   const person = useAtomValue(personAtom(computer));
   const here = useAtomValue(connectionsAtom).here;
-  /** Whether these are the page's own computer's pages, which alone take its update. */
+  /** Whether these are the page's own computer's pages, whose update its own window takes. */
   const own = here === connection;
   // Appearance is the device's: on a computer, its own quarks bring its themes.
   const hereState = AsyncResult.getOrElse(
@@ -153,11 +154,20 @@ function SettingsPages({
   const dictation = useAtomValue(dictationAtom);
   const view = useAtomValue(viewPreferencesAtom);
   const matterUpdates = useAtomValue(updatesAtom(computer));
+  // Anywhere but that computer's own window, a ready restart is asked of it there.
+  const restartThere = useRestartThere({
+    computer: connection?.computer,
+    away: connection?.state.kind === "away",
+    view: matterUpdates,
+    updates: connection ? updatesOf(connection.matter) : undefined,
+  });
   const settingsTarget = useAtomValue(settingsTargetAtom);
   useSeenQuark("quark" in settingsTarget ? settingsTarget.quark : undefined);
   const navigateSettings = useAtomSet(settingsTargetAtom);
   const showSettings = useAtomSet(openSettingsAtom);
   if (!device) return null;
+  /** Whether this is the computer's own window, which takes its update itself. */
+  const atIt = updating.apply !== undefined && own;
   // Never blank the Settings window while a computer's state loads or fails:
   // keep the sidebar, switcher, and device pages live, and show loading/error
   // inside computer-scoped pages that need state.
@@ -304,28 +314,35 @@ function SettingsPages({
           />
         )),
         about: ofComputer((matter) => (
-          <AboutSettings
-            updates={matterUpdates}
-            applying={updating.applying}
-            onCheck={() =>
-              updatesOf(matter)
-                .check()
-                .catch((cause) => void toastError(cause))
-            }
-            // Taking an update restarts Matter: only its own window does.
-            {...(updating.apply && own ? { onApply: updating.apply } : {})}
-            {...(updating.leaveTestBuilds && own
-              ? { onLeaveTestBuilds: updating.leaveTestBuilds }
-              : {})}
-            // Another computer's download page opens here, as any link does.
-            onDownload={own ? updating.download : () => openExternal(downloadPage(MATTER_SITE))}
-            about={aboutOf(matter)}
-            inApp={device.inApp}
-            own={own}
-            computerName={connection?.computer.name}
-            openExternal={openExternal}
-            onAsk={askOn}
-          />
+          <>
+            <AboutSettings
+              updates={matterUpdates}
+              applying={atIt ? updating.applying : restartThere.restarting}
+              onCheck={() =>
+                updatesOf(matter)
+                  .check()
+                  .catch((cause) => void toastError(cause))
+              }
+              // Its own window takes any update; another page, only a restart.
+              {...(atIt && updating.apply
+                ? { onApply: updating.apply }
+                : restartThere.restart
+                  ? { onApply: restartThere.restart }
+                  : {})}
+              {...(updating.leaveTestBuilds && own
+                ? { onLeaveTestBuilds: updating.leaveTestBuilds }
+                : {})}
+              // Another computer's download page opens here, as any link does.
+              onDownload={own ? updating.download : () => openExternal(downloadPage(MATTER_SITE))}
+              about={aboutOf(matter)}
+              inApp={device.inApp}
+              own={own}
+              computerName={connection?.computer.name}
+              openExternal={openExternal}
+              onAsk={askOn}
+            />
+            {restartThere.modal}
+          </>
         )),
       }}
     />

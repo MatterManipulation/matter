@@ -26,7 +26,7 @@ export type UpdateOffer = { line: string; label?: string; run?: () => void; onTh
 export function updateOffers(
   view: PageUpdatesView | undefined,
   applying: boolean,
-  /** No `apply` in a page on another device: it says to update from Matter on the computer. */
+  /** No `apply` but in the computer's own window: it says to update from Matter on the computer. */
   act: { apply?: () => void; download(): void },
 ): UpdateOffer[] {
   if (!view) return [];
@@ -163,7 +163,9 @@ export function MatterPanel({
   applying: boolean;
   /** True while viewing an away computer's last-known update state. */
   away?: boolean;
-  /** None in a page on another device: it says "Update from Matter on computer.". */
+  /** None where the update can't be taken from this page (an install, on
+   * a page that isn't that computer's window): it says "Update from Matter
+   * on computer.". */
   onApply?: () => void;
   /** Stops following test builds and restarts into Stable: none in a page
    * on another device. */
