@@ -227,75 +227,476 @@
 .matter-gluon-box:has(.quark-slot-content:empty) {
   display: none;
 }
-/* A held item in a conversation: one card, Matter's head over what its
-   owner adds under it (GluonCard). */
-.matter-gluon-cards {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+/* Held items in a conversation: chips side by side, open cards taking the
+   row, and the peek popover where the person is (GluonChip, GluonCard,
+   GluonRows, GluonPeek). */
+.matter-gluon-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.matter-gluon-card {
+.matter-gluon-item {
+  display: flex;
+  flex: 0 1 auto;
   min-width: 0;
-  border: 1px solid var(--matter-border-subtle);
-  border-radius: var(--matter-radius-small);
+  max-width: 100%;
 }
-.matter-gluon-card > .matter-gluon-row {
+/* An open card takes the whole row; chips before and after it wrap round it. */
+.matter-gluon-item[data-open] {
+  flex: 1 0 100%;
+}
+/* An open card's item holds the focus while it shows beside or large, and
+   takes it back when they close: its card or chip draws the ring. */
+.matter-gluon-item:focus {
+  outline: none;
+}
+.matter-gluon-item:focus-visible > :is(.matter-gluon-card, .matter-gluon-chip) {
+  box-shadow: var(--matter-focus-ring);
+}
+
+/* The chip itself: 30 px tall, soft corners following --matter-radius, a
+   22 px icon tile inset by 4 px, title medium, status secondary. */
+.matter-gluon-chip {
+  display: inline-flex;
   align-items: center;
-  padding-right: 4px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 30px;
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-text) 6.5%, transparent);
+  color: var(--matter-text);
+  font: 12.5px / 1.2 var(--matter-font);
+  white-space: nowrap;
+  transition:
+    background-color var(--matter-motion-quick) var(--matter-ease-out),
+    box-shadow var(--matter-motion-quick) var(--matter-ease-out),
+    opacity var(--matter-motion-quick) var(--matter-ease-out);
+}
+.matter-gluon-chip-main {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-template-columns: 22px minmax(0, 1fr);
+  grid-auto-columns: minmax(0, max-content);
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 0 11px 0 4px;
+  border: 0;
   border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
 }
-/* Its name and its state on one line. Short of room, each gets an equal
-   share before it is cut, so a short state stays whole by a long name. */
-.matter-gluon-card .matter-gluon-main {
-  grid-template-columns: 16px minmax(0, max-content) minmax(0, max-content);
-  justify-content: start;
-  align-items: center;
-  column-gap: 8px;
+/* When Remove follows inside the chip (the message box), keep air balanced. */
+.matter-gluon-chip-main:not(:last-child) {
+  padding-inline-end: 4px;
 }
-.matter-gluon-card .matter-gluon-main > .matter-quark-icon,
-.matter-gluon-card .matter-gluon-mark {
-  align-self: center;
-  margin-top: 0;
+button.matter-gluon-chip-main {
+  cursor: pointer;
 }
-.matter-gluon-card .matter-gluon-main > .matter-gluon-title {
-  display: block;
+.matter-gluon-chip:has(> button.matter-gluon-chip-main:hover) {
+  background: color-mix(in srgb, var(--matter-text) 10%, transparent);
+}
+button.matter-gluon-chip-main:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.matter-gluon-chip-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: max(0px, calc(var(--matter-radius) - 2px));
+  background: color-mix(in srgb, var(--matter-text) 10%, transparent);
+  color: var(--matter-text);
+}
+.matter-gluon-chip .matter-gluon-chip-mark > .matter-quark-icon {
+  width: 14px;
+  height: 14px;
+}
+/* A long title truncates with an ellipsis before the status gives way. */
+.matter-gluon-chip-title {
+  min-width: 0;
   overflow: hidden;
+  color: var(--matter-text-strong);
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.matter-gluon-card .matter-gluon-main > .matter-gluon-status {
-  grid-row: 1;
-  grid-column: 3;
+.matter-gluon-chip-status {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--matter-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-/* Its ways in, and an older card's way to its preview, quiet until reached for. */
+/* Pressed: peek open, or shown beside or large. */
+.matter-gluon-chip[data-pressed] {
+  background: color-mix(in srgb, var(--matter-text) 13%, transparent);
+  box-shadow: inset 0 0 0 1px var(--matter-border);
+}
+/* Waiting for the person: accent tint, 1 px accent ring, tinted tile, semibold status. */
+.matter-gluon-chip[data-needs-you] {
+  background: color-mix(in srgb, var(--matter-accent) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--matter-accent) 75%, transparent);
+}
+.matter-gluon-chip[data-needs-you]:has(> button.matter-gluon-chip-main:hover) {
+  background: color-mix(in srgb, var(--matter-accent) 15%, transparent);
+}
+.matter-gluon-chip[data-needs-you][data-pressed] {
+  background: color-mix(in srgb, var(--matter-accent) 18%, transparent);
+  box-shadow: inset 0 0 0 1px var(--matter-accent);
+}
+.matter-gluon-chip[data-needs-you] .matter-gluon-chip-mark {
+  background: color-mix(in srgb, var(--matter-accent) 22%, transparent);
+  color: var(--matter-accent);
+}
+.matter-gluon-chip[data-needs-you] .matter-gluon-chip-status {
+  color: var(--matter-accent);
+  font-weight: 600;
+}
+/* Failed, unwatched, down: danger ink on status and tile. */
+.matter-gluon-chip:is([data-state="failed"], [data-state="unwatched"], [data-state="down"])
+  .matter-gluon-chip-mark {
+  background: color-mix(in srgb, var(--matter-danger) 18%, transparent);
+  color: var(--matter-danger);
+}
+.matter-gluon-chip:is([data-state="failed"], [data-state="unwatched"], [data-state="down"])
+  .matter-gluon-chip-status {
+  color: var(--matter-danger);
+}
+/* Gone, removed, off, opening: quieter ground and secondary/faint inks rather
+   than fading the whole chip, so contrast holds in light themes too. */
+.matter-gluon-chip:is(
+  [data-state="gone"],
+  [data-state="removed"],
+  [data-state="off"],
+  [data-state="opening"]
+) {
+  background: color-mix(in srgb, var(--matter-text) 4%, transparent);
+}
+.matter-gluon-chip:is(
+  [data-state="gone"],
+  [data-state="removed"],
+  [data-state="off"],
+  [data-state="opening"]
+):has(> button.matter-gluon-chip-main:hover) {
+  background: color-mix(in srgb, var(--matter-text) 8%, transparent);
+}
+.matter-gluon-chip:is(
+    [data-state="gone"],
+    [data-state="removed"],
+    [data-state="off"],
+    [data-state="opening"]
+  )
+  .matter-gluon-chip-mark {
+  background: color-mix(in srgb, var(--matter-text) 6%, transparent);
+  color: var(--matter-text-faint);
+}
+.matter-gluon-chip:is(
+    [data-state="gone"],
+    [data-state="removed"],
+    [data-state="off"],
+    [data-state="opening"]
+  )
+  .matter-gluon-chip-title {
+  color: var(--matter-text-secondary);
+}
+.matter-gluon-chip:is(
+    [data-state="gone"],
+    [data-state="removed"],
+    [data-state="off"],
+    [data-state="opening"]
+  ):has(> button.matter-gluon-chip-main:hover)
+  .matter-gluon-chip-title {
+  color: var(--matter-text);
+}
+.matter-gluon-chip:is(
+    [data-state="gone"],
+    [data-state="removed"],
+    [data-state="off"],
+    [data-state="opening"]
+  )
+  .matter-gluon-chip-status {
+  color: var(--matter-text-faint);
+}
+
+/* Open card: one surface carrying the chip as its label, quiet ways at top
+   right, and the owner's box frameless beneath. */
+.matter-gluon-card {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-large);
+  background: var(--matter-raised);
+}
+.matter-gluon-item[data-open][data-needs-you] > .matter-gluon-card {
+  border-color: color-mix(in srgb, var(--matter-accent) 75%, transparent);
+}
+/* While it holds the keyboard's focus the ring is its edge: one stroke, not two. */
+.matter-gluon-item[data-open][data-needs-you]:focus-visible > .matter-gluon-card {
+  border-color: var(--matter-border-subtle);
+}
+.matter-gluon-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 8px 8px 10px;
+}
+/* Inside a surface's head (an uncollapsed open card, or the large view), the
+   chip is a label with no fill or ring of its own (no ring round a ring): its
+   tile, title and status carry the state while the surface's edge says the rest. */
+.conversation-gluon-large-chip > .matter-gluon-chip,
+.matter-gluon-item[data-open]:not(
+    :has(
+      > .matter-gluon-card > .matter-gluon-card-head:only-child,
+      .matter-gluon-card-body .quark-slot-content:empty
+    )
+  )
+  > .matter-gluon-card
+  > .matter-gluon-card-head
+  > .matter-gluon-chip {
+  background: none;
+  box-shadow: none;
+}
+.conversation-gluon-large-chip > .matter-gluon-chip > .matter-gluon-chip-main,
+.matter-gluon-item[data-open]:not(
+    :has(
+      > .matter-gluon-card > .matter-gluon-card-head:only-child,
+      .matter-gluon-card-body .quark-slot-content:empty
+    )
+  )
+  > .matter-gluon-card
+  > .matter-gluon-card-head
+  > .matter-gluon-chip
+  > .matter-gluon-chip-main {
+  padding-inline: 0 4px;
+}
 .matter-gluon-ways {
   display: flex;
   flex: none;
   align-items: center;
+  gap: 2px;
 }
 .matter-gluon-way {
   flex: none;
   color: var(--matter-text-faint);
 }
-.matter-gluon-way:is(:hover, :focus-visible),
-.matter-gluon-way:is([aria-pressed="true"], [aria-expanded="true"]) {
+.matter-gluon-way:is(:hover, :focus-visible) {
   color: var(--matter-text);
 }
-/* What the owner adds starts under the name and draws no frame of its own;
-   an owner with nothing to add leaves the card its one line. */
-.matter-gluon-card-body {
-  padding: 0 10px 8px 30px;
+.matter-gluon-card > .matter-gluon-guidance {
+  margin: 0;
+  padding: 0 10px 6px;
 }
-.matter-gluon-card-body .quark-slot-view {
+.matter-gluon-card > .matter-gluon-action {
+  margin: 0 0 8px 6px;
+  padding: 2px 8px;
+}
+.matter-gluon-card-body {
+  padding: 0 10px 10px;
+}
+.matter-gluon-card-body .quark-slot-view,
+.matter-gluon-peek-body .quark-slot-view {
   padding: 0;
   border: 0;
+  border-radius: 0;
   background: none;
+}
+.matter-gluon-peek-body .quark-slot-view {
+  max-height: 260px;
+}
+/* A waiting open card lifts the 420 px cap to about three quarters of its
+   window's height, CSS only, on that card alone. */
+.matter-gluon-item[data-open][data-needs-you] .matter-gluon-card-body .quark-slot-view {
+  max-height: min(75dvh, 75cqh);
 }
 .matter-gluon-card-body:has(.quark-slot-content:empty) {
   display: none;
+}
+/* An open card with nothing under its head (gone, removed, or an owner with
+   nothing to add) collapses its frame to just the chip. */
+.matter-gluon-item[data-open]:has(
+  > .matter-gluon-card > .matter-gluon-card-head:only-child,
+  .matter-gluon-card-body .quark-slot-content:empty
+) {
+  flex: 0 1 auto;
+}
+.matter-gluon-item[data-open]:has(
+    > .matter-gluon-card > .matter-gluon-card-head:only-child,
+    .matter-gluon-card-body .quark-slot-content:empty
+  )
+  > .matter-gluon-card {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+.matter-gluon-item[data-open]:has(
+    > .matter-gluon-card > .matter-gluon-card-head:only-child,
+    .matter-gluon-card-body .quark-slot-content:empty
+  )
+  > .matter-gluon-card
+  > .matter-gluon-card-head {
+  padding: 0;
+  gap: 4px;
+}
+/* In a collapsed open card (owner added nothing), hide the loose icon ways at
+   rest and reveal them on pointer or keyboard focus; touch keeps them shown. */
+@media (hover: hover) {
+  .matter-gluon-item[data-open]:has(.matter-gluon-card-body .quark-slot-content:empty)
+    .matter-gluon-ways {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--matter-motion-quick) var(--matter-ease-out);
+  }
+  .matter-gluon-item[data-open]:has(.matter-gluon-card-body .quark-slot-content:empty):is(
+      :hover,
+      :focus-within
+    )
+    .matter-gluon-ways {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* The peek: 360 px wide (capped inside the window with 8 px clear each side
+   by keepPlaced), solid raised surface with no backdrop-filter, owner's box
+   frameless over one row of quiet ways. */
+.matter-gluon-peek {
+  position: absolute;
+  top: calc(var(--peek-below, 0px) + 6px);
+  left: var(--peek-left, 0px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  overflow: hidden;
+  border: 1px solid var(--matter-glass-edge);
+  border-radius: var(--matter-radius-large);
+  background: color-mix(in srgb, var(--matter-text) 4%, var(--matter-raised));
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
+  color: var(--matter-text);
+  font: 12.5px / 1.4 var(--matter-font);
+  animation: matter-gluon-peek-in var(--matter-motion-arrive) var(--matter-ease-out);
+}
+.matter-gluon-peek:focus {
+  outline: none;
+}
+.matter-gluon-peek[data-fixed] {
+  position: fixed;
+}
+.matter-gluon-peek[data-side="above"] {
+  top: auto;
+  bottom: calc(var(--peek-above, 0px) + 6px);
+}
+@keyframes matter-gluon-peek-in {
+  from {
+    opacity: 0;
+  }
+}
+.matter-gluon-peek-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+}
+.matter-gluon-peek-body:not(:last-child) {
+  border-bottom: 1px solid var(--matter-border-subtle);
+}
+.matter-gluon-peek-body:has(.quark-slot-content:empty) {
+  display: none;
+}
+.matter-gluon-peek-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+}
+.matter-gluon-peek-status {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font-size: 12.5px;
+}
+.matter-gluon-peek-status:is([data-state="failed"], [data-state="unwatched"], [data-state="down"]) {
+  color: var(--matter-danger);
+}
+.matter-gluon-peek-note > .matter-gluon-guidance {
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+}
+.matter-gluon-peek-note > .matter-gluon-action {
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-text) 7%, transparent);
+  font-size: 12px;
+  font-weight: 500;
+}
+.matter-gluon-peek-note > .matter-gluon-action:hover,
+.matter-gluon-peek-note > .matter-gluon-action:focus-visible {
+  background: var(--matter-press);
+}
+.matter-gluon-peek-ways {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding: 4px;
+}
+.matter-gluon-peek-way {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--matter-radius);
+  background: transparent;
+  color: var(--matter-text);
+  font: 500 12.5px var(--matter-font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--matter-motion-quick) var(--matter-ease-out),
+    color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.matter-gluon-peek-way > .matter-icon {
+  color: var(--matter-text-secondary);
+}
+.matter-gluon-peek-way:hover {
+  background: var(--matter-hover);
+  color: var(--matter-text-strong);
+}
+.matter-gluon-peek-way:active {
+  background: var(--matter-press);
+}
+.matter-gluon-peek-way:hover > .matter-icon {
+  color: var(--matter-text-strong);
+}
+.matter-gluon-peek-way:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.matter-gluon-peek-way-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .matter-gluon-undo {
   display: flex;

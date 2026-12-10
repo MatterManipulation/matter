@@ -89,7 +89,6 @@ export function ComposerField({
                   }),
               }
             : {})}
-          peekInto={chips.box?.parentElement ?? null}
         />
       )}
 

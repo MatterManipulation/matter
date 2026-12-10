@@ -223,6 +223,24 @@ test("a gluon dropped on the box joins the message, once", async () => {
   expect(box.sent).toEqual([{ text: "", quoted: [], gluons: [notes] }]);
 });
 
+test("a gluon's chip over the box drags as the gluon", async () => {
+  const box = show({ gluons: [notes] });
+  await box.render();
+  const chip = [...container.querySelectorAll("button")]
+    .find((each) => each.textContent === "Notes")
+    ?.closest('[draggable="true"]');
+  if (!chip) throw new Error("No draggable chip");
+  const carried = new Map<string, string>();
+  await act(async () => {
+    const event = new Event("dragstart", { bubbles: true });
+    Object.defineProperty(event, "dataTransfer", {
+      value: { setData: (type: string, data: string) => carried.set(type, data) },
+    });
+    chip.dispatchEvent(event);
+  });
+  expect(JSON.parse(carried.get(GLUON_DRAG) ?? "null")).toEqual(notes);
+});
+
 test("past the gluons one message carries, the box says so and sends nothing until some go", async () => {
   const many = Array.from({ length: GLUON_LIMITS.carried + 1 }, (_, at) =>
     gluon(`n-${at}`, `Note ${at}`),

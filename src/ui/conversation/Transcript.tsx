@@ -16,6 +16,7 @@ import type { AgentAttachment as Attachment } from "../../sdk/attachments.ts";
 import type { ConversationAddress } from "../../sdk/conversations.ts";
 import { failureError, type Problem, problemLine, problemOf } from "../../sdk/errors.ts";
 import { repeatText, type ScheduleView } from "../../sdk/schedules.ts";
+import { WaitsContext } from "../gluons/waits.ts";
 import { Button } from "../primitives.tsx";
 import { useClockStyle } from "../relative-time.ts";
 import { AgentOutput, CompactionLine } from "./AgentOutput.tsx";
@@ -73,6 +74,7 @@ import { useRail } from "./use-rail.ts";
 import { useTranscriptFind } from "./use-transcript-find.ts";
 import { useTurnAnnouncements } from "./use-turn-announcements.ts";
 import { useVisibleRows } from "./use-visible-rows.ts";
+import { useWaitsOutOfView, type WaitsOutOfView } from "./use-waits-out-of-view.ts";
 import { agentThinking } from "./work-status.ts";
 
 export { SubagentRow };
@@ -204,44 +206,48 @@ export function ConversationTranscript({
     (attachment: Attachment) => void open(() => onOpenAttachment(attachment)),
     [open, onOpenAttachment],
   );
+  const { tell, waits: outOfView } = useWaitsOutOfView();
   return (
     <ConversationHostContext.Provider value={host}>
-      <OpensFile.Provider value={opensFile}>
-        <KeptCopy.Provider value={kept}>
-          <SubagentJournal.Provider value={entries}>
-            <TranscriptActionsContext.Provider value={actions ?? NO_ACTIONS}>
-              <OpenPath.Provider value={openPath}>
-                <OpenExternal.Provider value={openLink}>
-                  <OpenAttachment.Provider value={openAttachment}>
-                    <TranscriptBody
-                      key={lacked && !kept ? "live" : "opened"}
-                      entries={entries}
-                      active={active}
-                      requests={requests}
-                      name={name}
-                      color={color}
-                      empty={empty}
-                      problem={problem}
-                      {...(onFollowing ? { onFollowing } : {})}
-                      {...(sent !== undefined ? { sent } : {})}
-                      {...(boxRests !== undefined ? { boxRests } : {})}
-                      {...(owner ? { owner } : {})}
-                      {...(readOnly ? { readOnly } : {})}
-                      {...(onQuote && !kept ? { onQuote } : {})}
-                      {...(onPutBack ? { onPutBack } : {})}
-                      {...(schedules ? { schedules } : {})}
-                      {...(where ? { where } : {})}
-                      {...(queueWaits ? { queueWaits } : {})}
-                    >
-                      {children}
-                    </TranscriptBody>
-                  </OpenAttachment.Provider>
-                </OpenExternal.Provider>
-              </OpenPath.Provider>
-            </TranscriptActionsContext.Provider>
-          </SubagentJournal.Provider>
-        </KeptCopy.Provider>
-      </OpensFile.Provider>
+      <WaitsContext.Provider value={tell}>
+        <OpensFile.Provider value={opensFile}>
+          <KeptCopy.Provider value={kept}>
+            <SubagentJournal.Provider value={entries}>
+              <TranscriptActionsContext.Provider value={actions ?? NO_ACTIONS}>
+                <OpenPath.Provider value={openPath}>
+                  <OpenExternal.Provider value={openLink}>
+                    <OpenAttachment.Provider value={openAttachment}>
+                      <TranscriptBody
+                        key={lacked && !kept ? "live" : "opened"}
+                        entries={entries}
+                        active={active}
+                        requests={requests}
+                        name={name}
+                        color={color}
+                        empty={empty}
+                        problem={problem}
+                        {...(onFollowing ? { onFollowing } : {})}
+                        {...(sent !== undefined ? { sent } : {})}
+                        {...(boxRests !== undefined ? { boxRests } : {})}
+                        {...(owner ? { owner } : {})}
+                        {...(readOnly ? { readOnly } : {})}
+                        {...(onQuote && !kept ? { onQuote } : {})}
+                        {...(onPutBack ? { onPutBack } : {})}
+                        {...(schedules ? { schedules } : {})}
+                        {...(where ? { where } : {})}
+                        {...(queueWaits ? { queueWaits } : {})}
+                        outOfView={outOfView}
+                      >
+                        {children}
+                      </TranscriptBody>
+                    </OpenAttachment.Provider>
+                  </OpenExternal.Provider>
+                </OpenPath.Provider>
+              </TranscriptActionsContext.Provider>
+            </SubagentJournal.Provider>
+          </KeptCopy.Provider>
+        </OpensFile.Provider>
+      </WaitsContext.Provider>
     </ConversationHostContext.Provider>
   );
 }
@@ -271,8 +277,11 @@ function TranscriptBody({
   schedules = NO_SCHEDULES,
   where,
   queueWaits,
+  outOfView,
 }: Omit<ConversationTranscriptProps, "onOpenLink" | "onOpenAttachment"> & {
   problem?: import("../../sdk/errors.ts").Problem;
+  /** What waits for the person out of view, which the pill over the end says. */
+  outOfView: WaitsOutOfView | undefined;
 }) {
   /** Where the person left it, with what they opened and closed, kept with
    * the conversation where it keeps it, and here alone otherwise. */
@@ -885,18 +894,30 @@ function TranscriptBody({
           </button>
         )}
       </div>
-      {away && (
+      {outOfView ? (
         <button
           type="button"
           className="conversation-latest"
-          onClick={() => {
-            setFollowing(true);
-            setFirst(undefined);
-          }}
+          data-waits=""
+          onClick={() => scroller.current && bringIntoView(scroller.current, outOfView.list)}
         >
-          <Chevron direction="down" />
-          Scroll to end
+          <Chevron direction={outOfView.up ? "up" : "down"} />
+          {outOfView.count === 1 ? "1 waits for you" : `${outOfView.count} wait for you`}
         </button>
+      ) : (
+        away && (
+          <button
+            type="button"
+            className="conversation-latest"
+            onClick={() => {
+              setFollowing(true);
+              setFirst(undefined);
+            }}
+          >
+            <Chevron direction="down" />
+            Scroll to end
+          </button>
+        )
       )}
       {finding > 0 && (
         <FindBar

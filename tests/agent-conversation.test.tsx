@@ -337,8 +337,8 @@ test("the item open beside follows the newer one its owner names, and that one's
     say("r-2", { state: "live", title: "Logo, round 2", needsYou: false, newer: "r-3" });
   });
   expect(beside()).toEqual([["Logo, round 3", "The box of r-3"]]);
-  // The call's card in the transcript stays round 1's, no longer the one beside.
-  expect(buttonNamed("Open Logo, round 1 beside")?.getAttribute("aria-pressed")).toBe("false");
+  // The call's card in the transcript stays round 1's, open again as it is no longer the one beside.
+  expect(buttonNamed("Open Logo, round 1 beside")).not.toBeNull();
   await act(async () => buttonNamed("Close Logo, round 3")?.click());
   expect(beside()).toEqual([]);
 });
@@ -409,6 +409,240 @@ test("the item open beside stops on the last new one when `newer` leads back to 
   await act(async () => buttonNamed("Close Round B")?.click());
   await act(async () => buttonNamed("Open Round A beside")?.click());
   expect(beside()).toEqual([["Round B", "The box of r-b"]]);
+});
+
+test("items opened beside stay as tabs, mount only the front box, watch back tabs, and close to a neighbour", async () => {
+  const item = (id: string, title: string): GluonRef => ({
+    quark: { id: "screens", installation: "inst-s", title: "Screens" },
+    kind: "screen",
+    id,
+    title,
+  });
+  const first = item("s-1", "Chat — Active");
+  const second = item("s-2", "Matter for Desktop");
+  const third = item("s-3", "Settings");
+  const said = new Map<string, GluonShowing>([
+    ["s-1", { state: "live", title: "Chat — Active", status: "Screens", needsYou: false }],
+    ["s-2", { state: "live", title: "Matter for Desktop", needsYou: false }],
+    ["s-3", { state: "live", title: "Settings", needsYou: false }],
+  ]);
+  const tellers = new Map<string, Set<(showing: GluonShowing) => void>>();
+  const opened: string[] = [];
+  const host = {
+    ...gluonHost(),
+    watch(gluon: GluonRef, listener: (showing: GluonShowing) => void) {
+      const heard = tellers.get(gluon.id) ?? new Set();
+      tellers.set(gluon.id, heard.add(listener));
+      listener(said.get(gluon.id) ?? { state: "opening" });
+      return () => void heard.delete(listener);
+    },
+    Box: ({ gluon }: { gluon: GluonRef }) => <p>{`The box of ${gluon.id}`}</p>,
+    open: (gluon: GluonRef) => void opened.push(gluon.id),
+  };
+  const say = (id: string, showing: GluonShowing) => {
+    said.set(id, showing);
+    for (const tell of tellers.get(id) ?? []) tell(showing);
+  };
+  matter(() => ({
+    ok: true,
+    snapshot: {
+      seq: 0,
+      state: ready,
+      entries: [
+        {
+          kind: "tool",
+          id: "c1",
+          at: 2,
+          turn: "t1",
+          title: "Show screens",
+          status: "completed",
+          gluons: [first, second, third],
+        },
+        { kind: "turn", id: "t1", at: 3, outcome: "completed" },
+      ] as AgentEntry[],
+    },
+  }));
+  await act(async () =>
+    root.render(
+      <GluonHostContext.Provider value={host}>
+        <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
+          <AgentConversation agent={{ key: "tabs", name: "Guide" }} onOpenLink={() => {}} />
+        </QuarkScopeContext.Provider>
+      </GluonHostContext.Provider>,
+    ),
+  );
+  const pane = () => container.querySelector<HTMLElement>("aside");
+  const tabButtons = () =>
+    [...(pane()?.querySelectorAll<HTMLButtonElement>("header button") ?? [])].filter(
+      (btn) => !btn.getAttribute("aria-label"),
+    );
+  const opener = container.querySelector<HTMLTextAreaElement>(
+    'textarea[aria-label="Message Guide"]',
+  );
+  opener?.focus();
+  await act(async () => buttonNamed("Open Chat — Active beside")?.click());
+  await act(async () => buttonNamed("Open Matter for Desktop beside")?.click());
+  await act(async () => buttonNamed("Open Settings beside")?.click());
+  expect(tabButtons().map((btn) => btn.textContent)).toEqual([
+    "Chat — ActiveScreens",
+    "Matter for Desktop",
+    "Settings",
+  ]);
+  // Only the front item's box is mounted in the pane.
+  expect(pane()?.textContent).toContain("The box of s-3");
+  expect(pane()?.textContent).not.toContain("The box of s-1");
+  expect(pane()?.textContent).not.toContain("The box of s-2");
+
+  // A back tab stays watched and shows its waiting state in the strip.
+  await act(async () => say("s-2", { state: "live", title: "Matter for Desktop", needsYou: true }));
+  expect(tabButtons()[1]?.textContent).toContain("Waits for you");
+
+  // Pressing a back tab switches to it without duplicating tabs; ways act on the front tab.
+  await act(async () => tabButtons()[1]?.click());
+  expect(pane()?.getAttribute("aria-label")).toBe("Matter for Desktop");
+  expect(pane()?.textContent).toContain("The box of s-2");
+  expect(pane()?.textContent).not.toContain("The box of s-3");
+  await act(async () => buttonNamed("Open Matter for Desktop in Screens")?.click());
+  expect(opened).toEqual(["s-2"]);
+
+  // Re-opening an already-open tab from chat fronts it instead of adding a duplicate.
+  await act(async () => buttonNamed("Open Chat — Active beside")?.click());
+  expect(tabButtons()).toHaveLength(3);
+  expect(pane()?.getAttribute("aria-label")).toBe("Chat — Active");
+
+  // Closing the front tab fronts its right neighbour; closing the last tab closes the pane and returns focus.
+  await act(async () => tabButtons()[1]?.click());
+  await act(async () => buttonNamed("Close Matter for Desktop")?.click());
+  expect(tabButtons().map((btn) => btn.textContent)).toEqual(["Chat — ActiveScreens", "Settings"]);
+  expect(pane()?.getAttribute("aria-label")).toBe("Settings");
+  await act(async () => buttonNamed("Close Settings")?.click());
+  expect(tabButtons().map((btn) => btn.textContent)).toEqual(["Chat — ActiveScreens"]);
+  expect(pane()?.getAttribute("aria-label")).toBe("Chat — Active");
+  await act(async () => buttonNamed("Close Chat — Active")?.click());
+  expect(pane()).toBeNull();
+  expect(document.activeElement).toBe(opener);
+});
+
+test("newer updates a back tab in place, and opening a side question closes all tabs without remembering them", async () => {
+  const item = (id: string, title: string): GluonRef => ({
+    quark: { id: "review", installation: "inst-r", title: "Review" },
+    kind: "round",
+    id,
+    title,
+  });
+  const round1 = item("r-1", "Logo, round 1");
+  const other = item("other", "Notes");
+  const said = new Map<string, GluonShowing>([
+    ["r-1", { state: "live", title: "Logo, round 1", needsYou: false }],
+    ["other", { state: "live", title: "Notes", needsYou: false }],
+  ]);
+  const tellers = new Map<string, Set<(showing: GluonShowing) => void>>();
+  const host = {
+    ...gluonHost(),
+    watch(gluon: GluonRef, listener: (showing: GluonShowing) => void) {
+      const heard = tellers.get(gluon.id) ?? new Set();
+      tellers.set(gluon.id, heard.add(listener));
+      listener(said.get(gluon.id) ?? { state: "opening" });
+      return () => void heard.delete(listener);
+    },
+    Box: ({ gluon }: { gluon: GluonRef }) => <p>{`The box of ${gluon.id}`}</p>,
+  };
+  const say = (id: string, showing: GluonShowing) => {
+    said.set(id, showing);
+    for (const tell of tellers.get(id) ?? []) tell(showing);
+  };
+  const { bridge } = matter(() => ({
+    ok: true,
+    snapshot: {
+      seq: 0,
+      state: ready,
+      entries: [
+        {
+          kind: "reply",
+          id: "rep-1",
+          at: 1,
+          turn: "t1",
+          text: "Here are both.",
+        },
+        {
+          kind: "tool",
+          id: "c1",
+          at: 2,
+          turn: "t1",
+          title: "Attach items",
+          status: "completed",
+          gluons: [round1, other],
+        },
+        { kind: "turn", id: "t1", at: 3, outcome: "completed" },
+      ] as AgentEntry[],
+    },
+  }));
+  Object.defineProperty(window, "matterAgent", {
+    configurable: true,
+    value: {
+      ...bridge,
+      conversation: {
+        ...bridge.conversation,
+        snapshot: async (conversation: { kind: string; side?: string }) =>
+          conversation.kind === "side"
+            ? {
+                ok: true as const,
+                address: { kind: "side" as const, side: conversation.side ?? "s1" },
+                snapshot: { seq: 0, state: ready, entries: [], feed: "f", last: 0, older: {} },
+                asks: { approvals: [], questions: [] },
+              }
+            : bridge.conversation.snapshot(conversation as never),
+      },
+      side: {
+        open: async () => ({
+          ok: true as const,
+          conversation: { kind: "side" as const, side: "s1" },
+        }),
+        close: async () => ({ ok: true as const }),
+      },
+    },
+  });
+  await act(async () =>
+    root.render(
+      <GluonHostContext.Provider value={host}>
+        <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
+          <AgentConversation agent={{ key: "back-newer", name: "Guide" }} onOpenLink={() => {}} />
+        </QuarkScopeContext.Provider>
+      </GluonHostContext.Provider>,
+    ),
+  );
+  const pane = () => container.querySelector<HTMLElement>("aside");
+  const tabButtons = () =>
+    [...(pane()?.querySelectorAll<HTMLButtonElement>("header button") ?? [])].filter(
+      (btn) => !btn.getAttribute("aria-label"),
+    );
+  await act(async () => buttonNamed("Open Logo, round 1 beside")?.click());
+  await act(async () => buttonNamed("Open Notes beside")?.click());
+  expect(pane()?.getAttribute("aria-label")).toBe("Notes");
+
+  // Back tab r-1 gets a newer item while Notes stays in front.
+  await act(async () => {
+    say("r-2", { state: "live", title: "Logo, round 2", needsYou: false });
+    say("r-1", { state: "live", title: "Logo, round 1", needsYou: false, newer: "r-2" });
+  });
+  expect(pane()?.getAttribute("aria-label")).toBe("Notes");
+  expect(tabButtons().map((btn) => btn.textContent)).toEqual(["Logo, round 2", "Notes"]);
+  await act(async () => tabButtons()[0]?.click());
+  expect(pane()?.getAttribute("aria-label")).toBe("Logo, round 2");
+  expect(pane()?.textContent).toContain("The box of r-2");
+
+  // Opening a side question closes the pane, tabs and all; reopening remembers no old tab.
+  const more = [...container.querySelectorAll("button")].find((btn) =>
+    btn.getAttribute("aria-label")?.startsWith("More for "),
+  );
+  await act(async () => more?.click());
+  const sideMenuItem = [...document.querySelectorAll('[role="menuitem"]')].find((item) =>
+    item.textContent?.includes("Side question"),
+  ) as HTMLElement | undefined;
+  await act(async () => sideMenuItem?.click());
+  expect(pane()?.getAttribute("aria-label")).toBe("Side question");
+  await act(async () => buttonNamed("Open Notes beside")?.click());
+  expect(tabButtons().map((btn) => btn.textContent)).toEqual(["Notes"]);
 });
 
 test("a refused start in a conversation shows the engine's words with both Sign in and Try again", async () => {

@@ -464,7 +464,8 @@ app.whenReady().then(async () => {
       }
     }
 
-    // 8) Held message cards hover, focus, and LTR/RTL alignment (formerly held-cards).
+    // 8) Held items' chips: side by side, wrapping when narrow; a real press opens a
+    // chip's peek, Tab reaches a chip; a call's card's way out at its row's end.
     let heldCards: unknown;
     {
       const w = new BrowserWindow({
@@ -474,22 +475,15 @@ app.whenReady().then(async () => {
         webPreferences: { contextIsolation: true, sandbox: true },
       });
       const READ_HELD = `{
-        const shown = (e) => !!e && getComputedStyle(e).opacity !== "0" && getComputedStyle(e).visibility !== "hidden";
         const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
-        const cards = (label) => [...document.querySelectorAll('[aria-label="' + label + '"] > li')];
+        const chips = (label) => [...document.querySelectorAll('[aria-label="' + label + '"] > li')].map(box);
+        const apart = (boxes) => boxes.every((a, i) => boxes.every((b, j) => i === j || a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1]));
         ({
-          sent: cards("Sent").map((card) => {
-            const ways = card.querySelector(".matter-gluon-ways");
-            const title = card.querySelector(".matter-gluon-title");
-            return {
-              box: box(card),
-              title: box(title),
-              ways: shown(ways) && [...ways.querySelectorAll("button")].every(shown),
-              status: shown(card.querySelector(".matter-gluon-status")),
-              clear: ways.getBoundingClientRect().left >= title.getBoundingClientRect().right,
-              inside: ways.getBoundingClientRect().right <= card.getBoundingClientRect().right,
-            };
-          }),
+          sent: chips("Sent"),
+          sentEnd: Math.round(document.querySelector('[aria-label="Sent"]').getBoundingClientRect().right),
+          narrow: chips("Sent, narrow"),
+          narrowBox: box(document.querySelector('[aria-label="Sent, narrow"]')),
+          apart: apart(chips("States")) && apart(chips("Sent")) && apart(chips("Sent, narrow")),
           rows: Object.fromEntries(["ltr", "rtl"].map((dir) => {
             const row = document.querySelector('[data-row="' + dir + '"] .conversation-tool');
             const step = row.querySelector(".conversation-tool-row").getBoundingClientRect();
@@ -501,8 +495,12 @@ app.whenReady().then(async () => {
               atEnd: dir === "ltr" ? step.right - open.right <= 4 : open.left - step.left <= 4,
             }];
           })),
-          reply: cards("Reply").map((card) => [...card.querySelectorAll(".matter-gluon-ways button")].every(shown)),
-          hovers: matchMedia("(hover: hover)").matches,
+          peek: (() => {
+            const peek = document.querySelector('[role="dialog"][aria-label="Particle masses"]');
+            if (!peek) return null;
+            const r = peek.getBoundingClientRect();
+            return { inWindow: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight };
+          })(),
           pressed: structuredClone(window.pressed),
         });
       }`;
@@ -513,7 +511,7 @@ app.whenReady().then(async () => {
         const frame = () => page.executeJavaScript("new Promise(requestAnimationFrame)");
         await page.executeJavaScript(`new Promise((done) => {
           const ready = () =>
-            document.querySelectorAll('[aria-label="Sent"] > li .matter-gluon-title').length === 3 &&
+            document.querySelectorAll('[aria-label="Sent"] > li').length === 3 &&
             document.querySelector('[data-row="rtl"] .conversation-tool-open')
               ? done()
               : requestAnimationFrame(ready);
@@ -524,47 +522,31 @@ app.whenReady().then(async () => {
           await frame();
           return page.executeJavaScript(READ_HELD);
         };
-        const centre = (selector: string, x = 0.5) =>
-          page.executeJavaScript(`{
-            const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
-            ({ x: Math.round(r.left + r.width * ${x}), y: Math.round(r.top + r.height / 2) });
-          }`);
-        const move = (point: { x: number; y: number }) => {
-          w.focus();
-          page.sendInputEvent({ type: "mouseMove", ...point });
-        };
         const key = (keyCode: string) => {
           w.focus();
           page.sendInputEvent({ type: "keyDown", keyCode });
           page.sendInputEvent({ type: "keyUp", keyCode });
         };
         await frame();
-        const away = { x: 880, y: 580 };
-        move(away);
         const rest = await readHeld();
-        const first = '[aria-label="Sent"] > li:first-child';
-        move(await centre(`${first} .matter-gluon-main`, 0.2));
-        const pointed = await readHeld();
-        move(await centre('[aria-label="Sent"] > li:nth-child(3) .matter-gluon-main', 0.2));
-        const unavailable = await readHeld();
-        const head = await centre(`${first} .matter-gluon-main`, 0.2);
+        const chip = await page.executeJavaScript(`{
+          const r = document.querySelector('[aria-label="Sent"] > li:first-child button').getBoundingClientRect();
+          ({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) });
+        }`);
         w.focus();
-        page.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...head });
-        page.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...head });
-        move(away);
-        await readHeld();
+        page.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...chip });
+        page.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...chip });
+        const peeked = await readHeld();
+        key("Escape");
+        const closed = await readHeld();
         await page.executeJavaScript(
           `[...document.querySelectorAll("button")].find((b) => b.textContent === "Before the items").focus()`,
         );
         key("Tab");
-        key("Tab");
-        key("Tab");
-        key("Tab");
-        const focused = await readHeld();
         const focus = await page.executeJavaScript(
-          `document.activeElement?.closest('[aria-label="Sent"] > li') === document.querySelector('[aria-label="Sent"] > li:nth-child(2)')`,
+          `document.activeElement?.closest('[aria-label="Sent"] > li') === document.querySelector('[aria-label="Sent"] > li:first-child')`,
         );
-        heldCards = { rest, pointed, unavailable, focused, focus };
+        heldCards = { rest, peeked, closed, focus };
       } finally {
         w.destroy();
       }
