@@ -1896,9 +1896,9 @@ export class Computers extends Context.Service<
             if (found.off) return Promise.resolve(new Response(null, { status: 502 }));
             if (request.method !== "GET" && request.method !== "HEAD")
               return Promise.resolve(new Response(null, { status: 405 }));
-            return forwarded(request, at(found.origin, asked, found.session)).then((answer) =>
-              asThisPage(answer, originsAt(found.origin), computerOrigins(id)),
-            );
+            return forwarded(request, at(found.origin, asked, found.session), {
+              compress: true,
+            }).then((answer) => asThisPage(answer, originsAt(found.origin), computerOrigins(id)));
           },
           wentAway: awayTo.heard,
           loopback: (id, port, installation) => {

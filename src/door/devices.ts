@@ -736,8 +736,10 @@ export class Devices extends Context.Service<
         const tryForward = (listened: DoorPorts) =>
           Effect.gen(function* () {
             const { address, door } = listened;
-            yield* tailnet.name;
-            const { forwards, taken } = yield* servingNow(listened);
+            const [, { forwards, taken }] = yield* Effect.all(
+              [tailnet.name, servingNow(listened)],
+              { concurrency: "unbounded" },
+            );
             if (taken !== false) {
               // Nothing is overwritten: the page says why.
               yield* Effect.logWarning(

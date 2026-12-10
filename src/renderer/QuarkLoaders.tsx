@@ -19,6 +19,7 @@ import {
   type Runtime,
   runs,
 } from "./quark-runtime.tsx";
+import { sameSource } from "./same-source.ts";
 import { clientAtom } from "./shell/clients.ts";
 import { everyQuarkAtom, framedQuarksAtom, saidQuarksAtom } from "./shell/matter-state.ts";
 import { connectionsAtom } from "./shell/registry.tsx";
@@ -118,28 +119,46 @@ export function QuarkLoaders({
   /** Whether `connection` is this window's own computer's (`isHere`). */
   isHere(connection: Connection): boolean;
 }) {
+  const loadable = everyQuark.filter(
+    (quark) =>
+      quark.enabled && (hasUi(quark) || quark.manifest.settingRows?.length) && !quark.rebuild,
+  );
   return (
     <>
       {/* A quark Matter is building again has no UI of this Matter's to load yet.
           One with no UI is bound where it declares settings rows, which
-          Settings reads through its run's port. */}
-      {everyQuark
-        .filter(
-          (quark) =>
-            quark.enabled && (hasUi(quark) || quark.manifest.settingRows?.length) && !quark.rebuild,
-        )
-        .map((quark) => {
-          const connection = connectionOf(held, quark.computer);
-          return connection ? (
-            <QuarkLoader
-              key={`${quark.installation}:${quark.rendererUrl}`}
-              descriptor={quark}
-              bridge={connection.matter}
-              loadQuark={loadQuark}
-              onRuntime={updateRuntime}
-            />
-          ) : null;
-        })}
+          Settings reads through its run's port. A peer computer running the same
+          source reuses the already-loaded module and stylesheets of an earlier
+          computer in this list (this computer first, so borrowing is acyclic),
+          binding its run's port at once without fetching or executing a second copy. */}
+      {loadable.map((quark, index) => {
+        const connection = connectionOf(held, quark.computer);
+        if (!connection) return null;
+        const donor = hasUi(quark)
+          ? loadable.slice(0, index).find((earlier) => {
+              if (
+                !hasUi(earlier) ||
+                earlier.installation === quark.installation ||
+                (earlier.styleUrls?.length ?? 0) !== (quark.styleUrls?.length ?? 0) ||
+                !sameSource(earlier, quark)
+              )
+                return false;
+              const loaded = runtimes[earlier.installation];
+              return loaded !== undefined && loaded.phase !== "error" && loaded.ui !== undefined;
+            })
+          : undefined;
+        const sharedUi = donor ? runtimes[donor.installation]?.ui?.module : undefined;
+        return (
+          <QuarkLoader
+            key={`${quark.installation}:${quark.rendererUrl}`}
+            descriptor={quark}
+            bridge={connection.matter}
+            loadQuark={loadQuark}
+            sharedUi={sharedUi}
+            onRuntime={updateRuntime}
+          />
+        );
+      })}
       {withUi.map((quark) => {
         const runtime = runtimes[quark.installation];
         const Controller = runtime?.ui?.module.default.Controller;

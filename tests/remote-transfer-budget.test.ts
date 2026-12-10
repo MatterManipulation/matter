@@ -12,6 +12,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { afterAll, expect, onTestFinished, test } from "vitest";
+import { journalWindow, missedSince } from "../src/agent/journal-window.ts";
 import { encodeValue } from "../src/contract/codec.ts";
 import { COMPUTER_PATH, COMPUTER_TICKET_PATH } from "../src/contract/computer-paths.ts";
 import { doorClient } from "../src/contract/door-client.ts";
@@ -30,7 +31,6 @@ import type { MatterState, QuarkDescriptor, QuarkManifest } from "../src/sdk/con
 import { KIT } from "../src/sdk/kit-version.ts";
 import { shellRoute, shellServing } from "../src/sdk/shell-hook.ts";
 import { Computers } from "../src/server/computers.ts";
-import { journalWindow, missedSince } from "../src/server/journal-window.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
 import { wireMatterState } from "../src/server/wire-state.ts";
 import { UpdateNotReady, Updates } from "../src/updates/updates.ts";

@@ -32,11 +32,17 @@ export const triedAgain = (standing: Standing | undefined): boolean =>
 export const COMPUTER_RETRY_CAP_MS = 60_000;
 
 /** The longest wait before a computer that doesn't answer is asked again
- * while the page is in front: the wait before the next try, not when its row
- * reads back, which also takes that try's identity request, ticket and first
- * frame. At the cap, one identity request every 2.5 to 5 s with jitter, one
- * try at a time, by the one page in front; an off computer runs nothing. */
+ * while the page is in front (after the 30 s reconnecting window, which caps
+ * at `RECONNECTING_RETRY_CAP_MS`): the wait before the next try, not when its
+ * row reads back, which also takes that try's identity request, ticket and
+ * first frame. At the cap, one identity request every 2.5 to 5 s with jitter
+ * (1 to 2 s during the first 30 s after a drop), one try at a time, by the one
+ * page in front; an off computer runs nothing. */
 const UNREACHABLE_RETRY_CAP_MS = 5_000;
+/** Shorter cap while a live connection was just lost (`reconnecting`) and the
+ * page is in front, so a peer restarting for an update reconnects within a
+ * second or two once it is back. */
+const RECONNECTING_RETRY_CAP_MS = 2_000;
 /** The same, set while the page is hidden, and how often a connected
  * computer is checked while it is hidden: a window out of sight keeps its
  * computers, so it is in step when it shows. Its cost, hidden for an hour:
@@ -273,14 +279,16 @@ export function reach(
   };
 
   /**
-   * Tries again after the backoff, doubling to `UNREACHABLE_RETRY_CAP_MS`
-   * while the page is in front (`HIDDEN_RETRY_CAP_MS` set hidden; another
-   * build at `COMPUTER_RETRY_CAP_MS`): another computer asleep for the
-   * night, or on another build until it is updated, is an upstream to ask
-   * rarely. A computer of another build starts at the cap. The page coming
-   * back to the front (shown after hidden, focused after blurred) ends the
-   * wait at once, once, so a person who looks never waits a minute for
-   * nothing; so does the network coming back or changing kind.
+   * Tries again after the backoff, doubling to `RECONNECTING_RETRY_CAP_MS`
+   * during the first 30 s after a live connection drops and to
+   * `UNREACHABLE_RETRY_CAP_MS` after that while the page is in front
+   * (`HIDDEN_RETRY_CAP_MS` set hidden; another build at
+   * `COMPUTER_RETRY_CAP_MS`): another computer asleep for the night, or on
+   * another build until it is updated, is an upstream to ask rarely. A
+   * computer of another build starts at the cap. The page coming back to the
+   * front (shown after hidden, focused after blurred) ends the wait at once,
+   * once, so a person who looks never waits a minute for nothing; so does the
+   * network coming back or changing kind.
    */
   const again = (atCap = false) => {
     if (stopped || offline) return;
@@ -289,7 +297,11 @@ export function reach(
       : retryDelay(
           failures,
           life.random(),
-          life.shows() ? UNREACHABLE_RETRY_CAP_MS : HIDDEN_RETRY_CAP_MS,
+          life.shows()
+            ? reconnecting
+              ? RECONNECTING_RETRY_CAP_MS
+              : UNREACHABLE_RETRY_CAP_MS
+            : HIDDEN_RETRY_CAP_MS,
         );
     if (!atCap) failures += 1;
     let shown = life.shows();

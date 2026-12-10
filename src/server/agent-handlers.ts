@@ -33,8 +33,6 @@ import * as FiberSet from "effect/FiberSet";
 import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { type AppCallAnswer, type AppDocument, PICK_OUTCOMES } from "../agent/protocol.ts";
-import { asksOf, publicSnapshot } from "../agent/public-agent.ts";
-import type { MatterSnapshot, QuarkAgentSnapshot } from "../agent/quark-sessions.ts";
 import type { Answers } from "../door/dispatch.ts";
 import { AppServers } from "../home/app-servers.ts";
 import { Home } from "../home/home.ts";
@@ -59,7 +57,6 @@ import type { Agent } from "./agent.ts";
 import { Attachments } from "./attachments.ts";
 import { OpenDesk, WindowDesk } from "./desks.ts";
 import type { ForksInProgress } from "./forks-in-progress.ts";
-import { journalWindow, missedSince, windowOf } from "./journal-window.ts";
 import { turnNow } from "./main-requests.ts";
 import { AppDocuments, appPage } from "./mcp-apps.ts";
 import type { Scheduler } from "./scheduler.ts";
@@ -152,67 +149,64 @@ export function registerAgentIpc(
   answer("matterAgent.view", () => SubscriptionRef.get(agent.view));
   answer("matterAgent.quarkAgents.snapshot", () => SubscriptionRef.get(agent.waiting));
   answer("matterAgent.quarkActivity.snapshot", () => SubscriptionRef.get(agent.activity));
-  type Held = MatterSnapshot | QuarkAgentSnapshot;
-  /** The whole conversation as its holder reads it now. */
-  const heldOf = (conversation: ConversationTarget) =>
-    Effect.gen(function* () {
-      if (conversation.kind === "matter") return (yield* agent.matterSnapshot) as Held;
-      if (conversation.kind !== "quark") return (yield* agent.ownSnapshot(conversation)) as Held;
-      const { installation, key } = conversation;
-      const quark = quarks().find((each) => each.installation === installation);
-      if (!quark) return yield* new QuarkNotInstalled({});
-      const owner = {
-        installation,
-        key,
-        quark: { id: quark.manifest.id, title: quark.manifest.title },
-      };
-      // The agent process answers a snapshot with the agent's.
-      return (yield* agent.quarkAgent(owner, { op: "snapshot" })) as QuarkAgentSnapshot as Held;
-    });
-  /** The life of `conversation` that `held` is of. */
-  const lifeOf = (conversation: ConversationTarget, held: Held): ConversationAddress =>
-    conversation.kind === "quark"
-      ? { ...conversation, record: (held as QuarkAgentSnapshot).record }
-      : conversation;
+  /** Verifies that a quark conversation's installation is currently installed. */
+  const checkQuark = (conversation: ConversationTarget) =>
+    conversation.kind === "quark" &&
+    !quarks().some((each) => each.installation === conversation.installation)
+      ? Effect.fail(new QuarkNotInstalled({}))
+      : Effect.void;
+  /** The life of `conversation` that a read with `record` is of. */
+  const addressOf = (
+    conversation: ConversationTarget,
+    record: string | undefined,
+  ): ConversationAddress =>
+    conversation.kind === "quark" ? { ...conversation, record: record ?? "" } : conversation;
   // Reading a quark's agent names its key: whichever life it has, as the window then shows.
+  // Trimming and diffing run inside the agent process so window reads don't copy full journals across IPC.
   answer("matterAgent.conversation.snapshot", (conversation, since) =>
     Effect.gen(function* () {
-      const first = yield* heldOf(conversation);
+      yield* checkQuark(conversation);
+      const readWindow = () =>
+        agent.readConversation(conversation, {
+          kind: "window",
+          ...(since ? { since } : {}),
+        });
+      const first = yield* readWindow();
+      const firstAddress = addressOf(conversation, first.record);
       // Once more when news after it was told while it was on its way.
-      const current = toldStates.read(
-        lifeOf(conversation, first),
-        first.seq,
-        publicSnapshot(first).state,
-      );
-      const held = current ? first : yield* heldOf(conversation);
-      const address = lifeOf(conversation, held);
-      const { state, entries } = publicSnapshot(held);
-      if (!current) toldStates.read(address, held.seq, state);
-      const missed = since && missedSince(entries, held, since);
-      // With nothing missed it has its state as told, too.
-      const read = missed
-        ? { change: { ...missed, ...(missed.seq === since.seq ? {} : { state }) } }
-        : { snapshot: windowOf(held) };
-      return { ok: true as const, address, asks: asksOf(held.view), ...read };
+      const current = toldStates.read(firstAddress, first.seq, first.state);
+      const read = current ? first : yield* readWindow();
+      const address = current ? firstAddress : addressOf(conversation, read.record);
+      if (!current) toldStates.read(address, read.seq, read.state);
+      return {
+        ok: true as const,
+        address,
+        asks: read.asks,
+        ...(read.change ? { change: read.change } : { snapshot: read.snapshot }),
+      };
     }).pipe(Effect.catch((error) => Effect.succeed(failed(error)))),
   );
   // An earlier part names the life the window shows: another's journal is none of it.
   answer("matterAgent.conversation.earlier", (of, before) =>
     Effect.gen(function* () {
-      const held = yield* heldOf(of);
-      if (!sameConversation(lifeOf(of, held), of)) return yield* new AgentGone({});
-      const { seq, entries } = publicSnapshot(held);
-      const part = journalWindow(entries, held.places, before);
-      return { ok: true as const, page: { seq, feed: held.feed, ...part } };
+      yield* checkQuark(of);
+      const { page } = yield* agent.readConversation(of, {
+        kind: "earlier",
+        before,
+        ...(of.kind === "quark" ? { record: of.record } : {}),
+      });
+      return { ok: true as const, page };
     }).pipe(Effect.catch((error) => Effect.succeed(failed(error)))),
   );
   // Full entries of that life's journal, fetched on demand when trimmed rows expand or Find runs.
   answer("matterAgent.conversation.entries", (of, ids) =>
     Effect.gen(function* () {
-      const held = yield* heldOf(of);
-      if (!sameConversation(lifeOf(of, held), of)) return yield* new AgentGone({});
-      const wanted = new Set(ids);
-      const entries = publicSnapshot(held).entries.filter((each) => wanted.has(each.id));
+      yield* checkQuark(of);
+      const { entries } = yield* agent.readConversation(of, {
+        kind: "entries",
+        ids,
+        ...(of.kind === "quark" ? { record: of.record } : {}),
+      });
       if (entries.length === 0) return yield* new EntryNotFound({});
       return { ok: true as const, entries };
     }).pipe(Effect.catch((error) => Effect.succeed(failed(error)))),

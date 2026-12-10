@@ -1,12 +1,20 @@
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/server/src/orchestration-v2/threadHistoryPaging.ts
-import type { MatterSnapshot } from "../agent/conversation-news.ts";
-import { publicSnapshot } from "../agent/public-agent.ts";
-import type { ConversationSnapshot, HeardTo, JournalWindow } from "../sdk/agent-controls.ts";
+import type { Entry } from "../home/transcript.ts";
+import type {
+  ConversationAsks,
+  ConversationRead,
+  ConversationSnapshot,
+  HeardTo,
+  JournalWindow,
+} from "../sdk/agent-controls.ts";
 import type { AgentEntry } from "../sdk/agent-entries.ts";
 import { keptWhateverAge } from "../sdk/agent-journal.ts";
+import type { AgentState } from "../sdk/agent-state.ts";
 import { MATTER_SERVER, MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { quarkCallTool } from "../sdk/quark-call.ts";
 import { firstLine } from "../sdk/turn-answer.ts";
+import type { MatterSnapshot } from "./conversation-news.ts";
+import { asksOf, publicEntries, publicSnapshot, publicState } from "./public-agent.ts";
 
 /** What a window of a journal holds at most: whole turns of the person's, or
  * the end of one that alone is longer. */
@@ -251,4 +259,74 @@ export function missedSince(
     }),
   );
   return { seq: held.seq, feed: held.feed, entries, places };
+}
+
+/** A conversation's bounded window read computed in the agent process so
+ * window reads never copy full journals across agent-to-server IPC. */
+export type WindowOrMissed = {
+  readonly seq: number;
+  readonly state: AgentState;
+  readonly asks: ConversationAsks;
+} & (
+  | { readonly snapshot: ConversationSnapshot; readonly change?: never }
+  | {
+      readonly snapshot?: never;
+      readonly change: Extract<ConversationRead, { ok: true; change: unknown }>["change"];
+    }
+);
+
+/** Computes either the minimal missed delta since `since` via `missedSince`
+ * (pre-filtering raw entries before mapping so warm switches do zero work on
+ * old entries) or a trimmed cold window (`windowOf`). */
+export function windowOrMissed(held: MatterSnapshot, since?: HeardTo): WindowOrMissed {
+  const state = publicState(held.view, held.settled, held.engineChoice);
+  const asks = asksOf(held.view);
+  if (since && since.feed === held.feed && since.seq <= held.seq) {
+    let rawMissed: Entry[] = held.entries.filter(
+      ({ id }) => held.places[id] === undefined || (held.told[id] ?? 0) > since.seq,
+    );
+    if (held.view.queued.length > 0) {
+      const written = new Set(held.entries.map((entry) => entry.id));
+      const unwritten = held.view.queued.filter(
+        (entry) =>
+          !written.has(entry.id) &&
+          (held.places[entry.id] === undefined || (held.told[entry.id] ?? 0) > since.seq),
+      );
+      if (unwritten.length > 0) rawMissed = [...rawMissed, ...unwritten];
+    }
+    const missed = missedSince(publicEntries(rawMissed), held, since);
+    if (missed) {
+      return {
+        seq: held.seq,
+        state,
+        asks,
+        change: {
+          ...missed,
+          ...(held.seq === since.seq ? {} : { state }),
+        },
+      };
+    }
+  }
+  return { seq: held.seq, state, asks, snapshot: windowOf(held) };
+}
+
+/** One earlier page of `held`'s journal before `before`. */
+export function earlierPage(held: MatterSnapshot, before: number): JournalWindow {
+  const { seq, entries } = publicSnapshot(held);
+  return { seq, feed: held.feed, ...journalWindow(entries, held.places, before) };
+}
+
+/** Full public entries matching `ids`, filtering raw entries before mapping. */
+export function entriesById(held: MatterSnapshot, ids: readonly string[]): AgentEntry[] {
+  const wanted = new Set(ids);
+  if (wanted.size === 0) return [];
+  let matched: Entry[] = held.entries.filter((entry) => wanted.has(entry.id));
+  if (held.view.queued.length > 0) {
+    const written = new Set(held.entries.map((entry) => entry.id));
+    const queued = held.view.queued.filter(
+      (entry) => !written.has(entry.id) && wanted.has(entry.id),
+    );
+    if (queued.length > 0) matched = [...matched, ...queued];
+  }
+  return publicEntries(matched);
 }

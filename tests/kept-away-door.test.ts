@@ -407,8 +407,8 @@ test("a computer whose connections end before they stayed up thirty seconds is t
     waits.push(wait);
     studio.runOut(wait ?? 0);
   }
-  // Each at half its ceiling, with no jitter.
-  expect(waits).toEqual([500, 1_000, 2_000, 2_500]);
+  // Each at half its ceiling (capped at 2 s while reconnecting), with no jitter.
+  expect(waits).toEqual([500, 1_000, 1_000, 1_000]);
   // The fifth stays up its time: the next loss is the first again.
   await studio.checked(5);
   studio.runOut(STEADY_MS);

@@ -3,10 +3,10 @@
 import { ComputerAwayContext, QuarkScopeContext } from "@matter/ui/host";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { journalWindow } from "../src/agent/journal-window.ts";
 import type { ConversationNews, ConversationRead, JournalPage } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import type { AgentState } from "../src/sdk/agent-state.ts";
-import { journalWindow } from "../src/server/journal-window.ts";
 import { AgentConversation } from "../src/ui/conversation/AgentConversation.tsx";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { conversationPlace, forgetKeptPlaces } from "../src/ui/conversation/place.ts";
@@ -308,14 +308,14 @@ test("news or a part numbered by another agent process has the conversation read
   expect(questions()).toEqual(numbers(5, 25));
 });
 
-test("a conversation not shown is held until eight others were shown since, then read as anew", async () => {
+test("a conversation not shown is held until twenty-four others were shown since, then read as anew", async () => {
   const page = await drawn(turns(25));
   await press("Show earlier");
   await page.come();
-  for (let n = 0; n < 7; n++) await page.switchAway(`other-${n}`);
+  for (let n = 0; n < 23; n++) await page.switchAway(`other-${n}`);
   await page.comesBack();
   expect(page.sinces.at(-1)).toEqual({ feed: "f", seq: 1 });
-  for (let n = 0; n < 10; n++) await page.switchAway(`another-${n}`);
+  for (let n = 0; n < 25; n++) await page.switchAway(`another-${n}`);
   await page.comesBack();
   expect(page.sinces.at(-1)).toBeUndefined();
   expect(questions()).toEqual(numbers(15, 25));

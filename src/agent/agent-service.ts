@@ -46,6 +46,7 @@ import { makeClaudeSdk, type SdkReadiness } from "./claude-sdk-fetch.ts";
 import { type Conversation, makeConversation } from "./conversation.ts";
 import type { ConversationError } from "./conversation-failures.ts";
 import {
+  AgentGone,
   AgentNotReady,
   ConversationNeedsEngine,
   OwnConversationGone,
@@ -76,6 +77,7 @@ import {
 import { type EngineUpdates, makeUpdates } from "./engine-update.ts";
 import { type AgentAccess, ENGINE_IDS, type EngineId, engineSpec, startMode } from "./engines.ts";
 import { type Helpers, makeHelpers } from "./helpers.ts";
+import { earlierPage, entriesById, windowOrMissed } from "./journal-window.ts";
 import { afterLimit, type LimitedTurn } from "./limits.ts";
 import { type LinkedTrees, makeLinkedTrees } from "./linked-trees.ts";
 import { makeMainAsk } from "./main-asks.ts";
@@ -956,8 +958,27 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         if (session) yield* session.fromMatter({ kind: "matter", ...report });
         return;
       }
-      case "matter-snapshot":
-        return yield* matterSnapshot();
+      case "conversation-read": {
+        const { conversation, read } = message;
+        const held =
+          conversation.kind === "matter"
+            ? yield* matterSnapshot()
+            : conversation.kind === "quark"
+              ? yield* quarks.snapshotOf(conversation)
+              : yield* own.snapshot(conversation);
+        const record = "record" in held ? held.record : undefined;
+        if (read.kind === "window") {
+          return {
+            ...windowOrMissed(held, read.since),
+            ...(record !== undefined ? { record } : {}),
+          };
+        }
+        if (conversation.kind === "quark" && read.record !== undefined && record !== read.record) {
+          return yield* new AgentGone({});
+        }
+        if (read.kind === "earlier") return { page: earlierPage(held, read.before) };
+        return { entries: entriesById(held, read.ids) };
+      }
       case "set-access":
         yield* setAccess(message.access);
         // As a pick's: the view that says it is kept goes before the answer.
@@ -1097,8 +1118,6 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         yield* quit(message.reason);
         send({ type: "quit-done" });
         return;
-      case "own-snapshot":
-        return yield* own.snapshot(message.conversation);
       case "fork":
         return yield* Effect.gen(function* () {
           const parent = yield* parentOf(message.from);
