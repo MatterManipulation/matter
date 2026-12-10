@@ -35,7 +35,7 @@ test("a frame goes to a page of its own or a file, and nowhere else", () => {
     expect(framePlace(refused)).toBe(false);
 });
 
-test("an editor's link to another computer's folder over SSH opens, in T3's exact shapes alone", () => {
+test("an editor's link to another computer's folder over SSH opens, in its editor's exact shapes alone", () => {
   for (const allowed of [
     "vscode://vscode-remote/ssh-remote+alex%40spark.tail1234.ts.net/home/alex/t?windowId=_blank",
     "cursor://vscode-remote/ssh-remote+spark/home/alex/t/a.ts:1:1",

@@ -179,7 +179,7 @@ export const machineName = ({ name }: Peer): string =>
 /** How long `tailscale status` may take: it has been measured at up to
  * 2.6 s on Windows. It bounds what the person waits for after Pair a phone. */
 const STATUS_MS = 5_000;
-/** How long a turn of Serve may take, as T3 Code allows it. */
+/** How long a turn of Serve may take. */
 const SERVE_MS = 10_000;
 /** Far above any status's size; it bounds what Matter holds of one. */
 const STATUS_MAX_BYTES = 4 * 1024 * 1024;

@@ -33,7 +33,7 @@ stateDiagram-v2
 - **A run goes at its time, once, or is skipped.** A plain rule, with its loss stated, replaced catch-up runs, retries, clock-change hooks and crash de-duplication. Cost: a run found more than two minutes late, as after sleep, doesn't go unless it was already waiting for its quark, and one cut off as the agent process ended may not have gone. ([decision](../decisions.md#a-scheduled-run-goes-at-its-time-once-or-is-skipped))
 - **A schedule stores its rule and the slot its runs come after,** and its next run is worked out from them by the computer's clock, with no zone stored (`src/server/schedule-times.ts`). A handled slot never comes back. Turned down: storing the next due time. Cost: travel moves a run. ([decision](../decisions.md#a-schedule-stores-its-rule-and-the-slot-its-runs-come-after))
 - **An agent asks, and the person says yes.** Cost: each add, change or removal by an agent waits on a card. ([decision](../decisions.md#an-agents-schedule-needs-the-persons-yes))
-- **An agent does what the person's row does, as T3 Code's agents do:** one tool adds a schedule or, given its ID, changes only the fields it names (off pauses, on resumes), and one runs it now. Run now has no card, since it sends a message the person already approved and changes no schedule. ([decision](../decisions.md#an-agent-changes-pauses-and-runs-its-schedules-as-t3-codes-do))
+- **An agent does what the person's row does:** one tool adds a schedule or, given its ID, changes only the fields it names (off pauses, on resumes), and one runs it now. Run now has no card, since it sends a message the person already approved and changes no schedule. ([decision](../decisions.md#an-agent-changes-pauses-and-runs-its-schedules-as-the-persons-row-does))
 
 ## How it fails
 

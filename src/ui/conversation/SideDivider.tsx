@@ -8,8 +8,7 @@ const KEY = "matter:ui:side-share:v1";
 
 const clampShare = (share: number) => Math.min(MAX_SHARE, Math.max(MIN_SHARE, share));
 
-/** The share the person last gave the side panel, one for every conversation,
- * as T3 Code keeps one width for its panel. */
+/** The share the person last gave the side panel, one for every conversation. */
 export function readSideShare(storage: Storage | undefined = globalThis.localStorage): number {
   try {
     const stored = Number(storage?.getItem(KEY));
