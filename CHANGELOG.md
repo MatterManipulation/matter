@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- From your phone, a paired browser or another computer's window, Settings → About now offers **Restart** for an update that computer has ready: it asks first, saying how many agents are working there, and restarts that computer into exactly the version shown. An update that needs a new app is still installed at the computer.
 - A held item in a conversation is a chip: its quark's icon, its name and state, side by side with the others, on your messages and the agent's alike. One that waits for you is ringed in the accent and says so; one that failed says why in red. A press opens a peek with its live view and Beside, Large and In its quark; an older answer's item no longer has a chevron. The latest answer's items open as one card each, and one that waits for you grows to show all it asks. When one that waits for you is out of view, the pill over the message box says "1 waits for you" in place of Scroll to end and takes you to it.
 - A held item in a conversation opens large in a sheet over the conversation, from its peek, its open card or the pane beside, with its chip as the head, ways to open beside or in its quark, and Escape or Back to return.
 - Items opened beside a conversation stay as chip tabs in one scrolling row across the pane's head, keeping back tabs' waiting and status marks live while mounting only the front item's view; Close closes the front tab, and compact pages omit Beside in favour of Large and Open in.

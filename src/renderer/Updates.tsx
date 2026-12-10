@@ -1,10 +1,13 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
-import { useCallback, useState } from "react";
+import { ConfirmModal } from "@matter/ui";
+import { type ReactNode, useCallback, useState } from "react";
 import { toast } from "sonner";
+import type { PageUpdatesView } from "../contract/channels.ts";
+import { restartAsk } from "../contract/computers.ts";
 import type { DesktopBridge } from "../sdk/desktop.ts";
 import { problemOf } from "../sdk/errors.ts";
 import type { UpdateReady } from "../sdk/updates.ts";
-import { type Device, updatesOf } from "./bridges.ts";
+import { type Device, type UpdatesBridge, updatesOf } from "./bridges.ts";
 import { addedAtom } from "./shell/computers.ts";
 import { quarkChangesAtom, updatesAtom } from "./shell/facts.ts";
 import type { OpensOn } from "./shell/settings.ts";
@@ -80,7 +83,8 @@ export function useUpdates({
         toastError(cause);
       });
   };
-  // Taking one restarts or installs Matter on the computer: its window's alone.
+  // Taken here, it restarts or installs Matter on this computer's own window;
+  // another page restarts a computer with `useRestartThere`.
   const updateActions = {
     ...(device.inApp && own ? { apply, leaveTestBuilds } : {}),
     download: () => void own?.updates.download().catch(toastError),
@@ -130,4 +134,67 @@ export function UpdateAllWhenAsked({
       onClose={() => setUpdatingAll(undefined)}
     />
   ) : null;
+}
+
+/**
+ * Restart into the update ready on a computer, from a page that isn't that
+ * computer's own window: only while the update ready is a restart (an
+ * install is done on the computer). A press asks at once (`restartAsk`),
+ * Cancel first, and the agents working there join its words once read, so
+ * a slow connection never leaves the press unanswered; only a yes asks that
+ * computer to restart into exactly the version shown. It shows restarting
+ * until that computer says that version isn't ready any more, as once it is
+ * back on it; a refusal gives the button back and says why. Its state is
+ * the computer's whose pages hold it.
+ */
+export function useRestartThere({
+  name,
+  view,
+  updates,
+}: {
+  name: string;
+  view: PageUpdatesView | undefined;
+  /** That computer's bridge: none while the page doesn't hold it. */
+  updates: UpdatesBridge | undefined;
+}): { restarting: boolean; restart?: () => void; modal: ReactNode } {
+  const [asked, setAsked] = useState<{ readonly to: string; readonly working: number }>();
+  /** The version a yes asked to restart into. */
+  const [taken, setTaken] = useState<string>();
+  const ready = view?.ready;
+  const restarting = taken !== undefined && ready?.how === "restart" && ready.version === taken;
+  const toastError = (cause: unknown) => void toast.error(problemOf(cause).message);
+  if (!updates || ready?.how !== "restart") return { restarting, modal: null };
+  const to = ready.version;
+  const ask = () => {
+    if (asked || restarting) return;
+    setAsked({ to, working: 0 });
+    // Unread, the question keeps to what always holds: what runs there
+    // stops. A connection that can't answer this fails the restart itself,
+    // which says why.
+    updates.working().then(
+      (working) => setAsked((now) => (now?.to === to ? { to, working } : now)),
+      () => {},
+    );
+  };
+  const restart = (version: string) => {
+    setAsked(undefined);
+    setTaken(version);
+    updates.restart(version).catch((cause: unknown) => {
+      setTaken((now) => (now === version ? undefined : now));
+      toastError(cause);
+    });
+  };
+  return {
+    restarting,
+    restart: ask,
+    modal: asked && (
+      <ConfirmModal
+        title={restartAsk(name, asked.to, asked.working).title}
+        body={<p>{restartAsk(name, asked.to, asked.working).line}</p>}
+        confirmLabel="Restart"
+        onConfirm={() => restart(asked.to)}
+        onCancel={() => setAsked(undefined)}
+      />
+    ),
+  };
 }

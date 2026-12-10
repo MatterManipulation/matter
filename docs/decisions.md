@@ -2654,6 +2654,14 @@ Where other computers are added, Restart into a release ready here opens one she
 
 **Turned down:** updating other computers without a press, an agent's tool for this, updating when idle. **Cost:** a computer away at Restart is updated later from its row.
 
+### A page away from the computer restarts it into its ready update
+
+Settings → About on a phone, a paired browser or another computer's window offers a computer's **Restart** where the update ready there is a restart: a press asks first with Update's line, the agents working there joining it once read, and a yes asks that computer to restart into exactly the version shown (`matter.updates.restart`, acting on the server). It takes nothing else and never installs; an install, which opens an installer on that computer's screen, stays its own window's ([updates](architecture/updates.md)).
+
+**Why:** a person away from the computer with the update already downloaded should be able to take it, as T3 Code's phone app updates and restarts its server from Settings after a second tap (`apps/mobile-nitro/src/features/settings/EnvironmentSections.tsx`), and a paired device could already restart a computer into its update through `POST /computer/update`.
+
+**Turned down:** moving `matter.updates.apply` to the server, which would let any page open an installer on the computer's screen; a native call of the phone apps. **Cost:** the mark's menu on such a page still says to update on the computer.
+
 ### The preferences are two records: the view's and the computer's agents'
 
 How the person reads and drives Matter (notify, time format, Send with, tool activity, wrap code, shortcuts) is the view's record, `view-preferences.json`, which the page reads as the device's; what a computer's agents start and carry on with (resume, fallback, quick answers, the picker's stars and last models) is that computer's, `agent-preferences.json`, which a conversation's picker and Settings → Agent read from its own computer's connection. Each has its own save and its own Restore defaults.
