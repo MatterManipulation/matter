@@ -299,6 +299,12 @@
 .matter-gluon-chip-main:not(:last-child) {
   padding-inline-end: 4px;
 }
+/* Without the icon tile (the step above already shows this quark's icon):
+   the title takes the first column, with even 11 px padding on both sides. */
+.matter-gluon-chip[data-no-icon] > .matter-gluon-chip-main {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: 11px;
+}
 button.matter-gluon-chip-main {
   cursor: pointer;
 }

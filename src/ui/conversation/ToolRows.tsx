@@ -205,6 +205,57 @@ function ToolCard({ call }: { call: ToolEntry }) {
       )}
     </FindFold>
   );
+  const showsStepIcon = status === "pending" || status === "in_progress" || status === "completed";
+  const shownQuark =
+    showsStepIcon && stepOwner.kind === "quark" && stepOwner.icon
+      ? stepOwner.installation
+      : undefined;
+  const headRow = (
+    <button
+      ref={row}
+      type="button"
+      className="conversation-tool-row"
+      aria-expanded={opens ? expanded : undefined}
+      disabled={!opens}
+      onClick={() => (pictures ? setShown(!shown) : setOpen(!open))}
+    >
+      {showsStepIcon ? (
+        <StepIcon owner={stepOwner} kind={call.toolKind} />
+      ) : (
+        <StatusMark status={status} />
+      )}
+      {running && <StatusMark status={status} />}
+      <span className="conversation-tool-title" title={shortened === words ? undefined : words}>
+        <Words text={shortened} paths={(call.locations ?? []).map((location) => location.path)} />
+      </span>
+      {/* What it waits on is answered over the box, whose card is the ask:
+        while its own card shows there, the row doesn't say it again; once
+        answered, how, in a word. */}
+      {waiting.length > 0 &&
+        !(askedNow?.kind === "approval" && askedNow.approval.call === call.id) && (
+          <span className="conversation-tool-waiting">{AGENT_STANDING_WORDS.approval}</span>
+        )}
+      {said && <span className="conversation-tool-answer">{said}</span>}
+      {opens && <Chevron direction="right" />}
+    </button>
+  );
+  const held = call.gluons?.length ? (
+    <div className="conversation-held">
+      <GluonRows
+        gluons={call.gluons}
+        label="Gluons"
+        previews={latestAnswer}
+        shownQuark={shownQuark}
+      />
+    </div>
+  ) : null;
+  const opener = (card || call.opened) && host?.cardOpener?.(card, call.opened);
+  const answerNote =
+    said && answer?.note ? <q className="conversation-tool-answer-note">{answer.note}</q> : null;
+  const shownCard =
+    card && host?.card ? <div className="conversation-card">{host.card(card)}</div> : null;
+  const endedLine = call.ended ? <p className="conversation-card-state">{call.ended}</p> : null;
+  const wrapHeld = Boolean(held && !(opener || answerNote || shownCard || endedLine));
   return (
     <>
       {/* Always this shape, so the call is the same row as it starts and ends. */}
@@ -214,44 +265,24 @@ function ToolCard({ call }: { call: ToolEntry }) {
         data-live={live ? "" : undefined}
         data-entry={call.id}
       >
-        <button
-          ref={row}
-          type="button"
-          className="conversation-tool-row"
-          aria-expanded={opens ? expanded : undefined}
-          disabled={!opens}
-          onClick={() => (pictures ? setShown(!shown) : setOpen(!open))}
-        >
-          {status === "pending" || status === "in_progress" || status === "completed" ? (
-            <StepIcon owner={stepOwner} kind={call.toolKind} />
-          ) : (
-            <StatusMark status={status} />
-          )}
-          {running && <StatusMark status={status} />}
-          <span className="conversation-tool-title" title={shortened === words ? undefined : words}>
-            <Words
-              text={shortened}
-              paths={(call.locations ?? []).map((location) => location.path)}
-            />
-          </span>
-          {/* What it waits on is answered over the box, whose card is the ask:
-            while its own card shows there, the row doesn't say it again; once
-            answered, how, in a word. */}
-          {waiting.length > 0 &&
-            !(askedNow?.kind === "approval" && askedNow.approval.call === call.id) && (
-              <span className="conversation-tool-waiting">{AGENT_STANDING_WORDS.approval}</span>
-            )}
-          {said && <span className="conversation-tool-answer">{said}</span>}
-          {opens && <Chevron direction="right" />}
-        </button>
-        {(card || call.opened) && host?.cardOpener?.(card, call.opened)}
-        {said && answer?.note && <q className="conversation-tool-answer-note">{answer.note}</q>}
-        {card && host?.card && <div className="conversation-card">{host.card(card)}</div>}
-        {call.ended && <p className="conversation-card-state">{call.ended}</p>}
-        {call.gluons && (
-          <div className="conversation-held">
-            <GluonRows gluons={call.gluons} label="Gluons" previews={latestAnswer} />
+        {wrapHeld ? (
+          <div
+            className="conversation-tool-head"
+            data-inline={!latestAnswer ? "" : undefined}
+            data-opens={opens ? "" : undefined}
+          >
+            {headRow}
+            {held}
           </div>
+        ) : (
+          <>
+            {headRow}
+            {opener}
+            {answerNote}
+            {shownCard}
+            {endedLine}
+            {held}
+          </>
         )}
         {/* A quark's card is drawn natively; any other server's app, framed,
           once its call runs. */}
@@ -299,19 +330,45 @@ export function CardRow({ row }: { row: CardRowEntry }) {
   const latestAnswer = useContext(LatestAnswer);
   if (!row.card && row.ended === undefined && !row.gluons && !row.opened) return null;
   const quarkTools = host?.quarks?.tool;
+  const stepOwner = stepOf(servedStep(row.tool), quarkTools).owner;
+  const shownQuark =
+    stepOwner.kind === "quark" && stepOwner.icon ? stepOwner.installation : undefined;
+  const headRow = (
+    <button type="button" className="conversation-tool-row" disabled>
+      <StepIcon owner={stepOwner} kind={undefined} />
+      <span className="conversation-tool-title">{servedLine(row, quarkTools)}</span>
+    </button>
+  );
+  const held = row.gluons?.length ? (
+    <div className="conversation-held">
+      <GluonRows
+        gluons={row.gluons}
+        label="Gluons"
+        previews={latestAnswer}
+        shownQuark={shownQuark}
+      />
+    </div>
+  ) : null;
+  const opener = (row.card || row.opened) && host?.cardOpener?.(row.card, row.opened);
+  const shownCard =
+    row.card && host?.card ? <div className="conversation-card">{host.card(row.card)}</div> : null;
+  const endedLine = row.ended ? <p className="conversation-card-state">{row.ended}</p> : null;
+  const wrapHeld = Boolean(held && !(opener || shownCard || endedLine));
   return (
     <div className="conversation-tool" data-entry={row.id}>
-      <button type="button" className="conversation-tool-row" disabled>
-        <StepIcon owner={stepOf(servedStep(row.tool), quarkTools).owner} kind={undefined} />
-        <span className="conversation-tool-title">{servedLine(row, quarkTools)}</span>
-      </button>
-      {(row.card || row.opened) && host?.cardOpener?.(row.card, row.opened)}
-      {row.card && host?.card && <div className="conversation-card">{host.card(row.card)}</div>}
-      {row.ended && <p className="conversation-card-state">{row.ended}</p>}
-      {row.gluons && (
-        <div className="conversation-held">
-          <GluonRows gluons={row.gluons} label="Gluons" previews={latestAnswer} />
+      {wrapHeld ? (
+        <div className="conversation-tool-head" data-inline={!latestAnswer ? "" : undefined}>
+          {headRow}
+          {held}
         </div>
+      ) : (
+        <>
+          {headRow}
+          {opener}
+          {shownCard}
+          {endedLine}
+          {held}
+        </>
       )}
     </div>
   );

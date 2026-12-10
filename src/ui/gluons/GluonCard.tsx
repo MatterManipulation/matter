@@ -26,10 +26,13 @@ export function GluonCard({
   gluon,
   showing: heard,
   open,
+  icon = true,
 }: {
   gluon: GluonRef;
   showing: GluonShowing;
   open: boolean;
+  /** Whether to draw the quark's icon tile before the item's name. */
+  icon?: boolean;
 }) {
   const host = useContext(GluonHostContext);
   const beside = useContext(BesideContext);
@@ -56,7 +59,7 @@ export function GluonCard({
       <li ref={place} tabIndex={holds} className="matter-gluon-item" data-open {...marks}>
         <div className="matter-gluon-card">
           <div className="matter-gluon-card-head">
-            <GluonChip gluon={gluon} item={item} />
+            <GluonChip gluon={gluon} item={item} icon={icon} />
             <CardWays
               gluon={gluon}
               item={item}
@@ -81,6 +84,7 @@ export function GluonCard({
         ref={chip}
         gluon={gluon}
         item={item}
+        icon={icon}
         pressed={peeking || elsewhere}
         expanded={elsewhere ? undefined : peeking}
         onPress={() => {

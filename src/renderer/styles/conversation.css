@@ -1198,17 +1198,24 @@
   min-width: 0;
   animation: conversation-step 0.22s ease-out;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-tool > .conversation-tool-row {
+:where(.matter-conversation, .matter-conversation *).conversation-tool > .conversation-tool-row,
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head:not([data-inline])
+  > .conversation-tool-row {
   gap: 8px;
   padding: 2px 4px 2px 2px;
   border-radius: var(--matter-radius-small);
   font: 13.5px / 22px var(--matter-font);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-tool
+  > .conversation-tool-row:hover:not(:disabled),
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head:not([data-inline])
   > .conversation-tool-row:hover:not(:disabled) {
   background: color-mix(in srgb, var(--matter-text) 5%, transparent);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-tool
+  > .conversation-tool-row
+  :is(.conversation-step-icon, .conversation-matter-sign, .matter-quark-icon),
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head:not([data-inline])
   > .conversation-tool-row
   :is(.conversation-step-icon, .conversation-matter-sign, .matter-quark-icon) {
   width: 14px;
@@ -1217,8 +1224,109 @@
 }
 :where(.matter-conversation, .matter-conversation *).conversation-tool
   > .conversation-tool-row
+  > .conversation-tool-status:not([data-status="running"]),
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head:not([data-inline])
+  > .conversation-tool-row
   > .conversation-tool-status:not([data-status="running"]) {
   width: 20px;
+}
+/* A step carrying gluons keeps its row and list mounted in one wrapper across
+   latest -> older transitions so watches and keyboard focus never drop.
+   Without [data-inline] (latest answer), open cards sit under the plain row;
+   with [data-inline] (older answer), chips sit on the step's line after its
+   words before the chevron and drop under the words (30 px) when room runs
+   out, while the row's button covers the head via ::after and each chip sits
+   above it at z-index: 1. */
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head:not([data-inline])
+  > .conversation-held {
+  margin-left: 5px;
+  margin-top: 4px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline] {
+  position: relative;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding-block: 2px;
+  padding-inline: 30px 4px;
+  border-radius: var(--matter-radius-small);
+  font: 13.5px / 22px var(--matter-font);
+}
+:where(
+  .matter-conversation,
+  .matter-conversation *
+).conversation-tool-head[data-inline][data-opens] {
+  padding-inline-end: 24px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]:has(
+  > .conversation-tool-row:hover:not(:disabled)
+) {
+  background: color-mix(in srgb, var(--matter-text) 5%, transparent);
+  color: var(--matter-text);
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]:has(
+  > .conversation-tool-row:focus-visible
+) {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 1px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]
+  > .conversation-tool-row {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]
+  > .conversation-tool-row:focus-visible {
+  outline: none;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]
+  > .conversation-tool-row:not(:disabled)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]
+  > .conversation-tool-row
+  :is(.conversation-step-icon, .conversation-matter-sign, .matter-quark-icon) {
+  width: 14px;
+  height: 14px;
+  margin-inline: -25px 3px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]
+  > .conversation-tool-row
+  > .conversation-tool-status:not([data-status="running"]) {
+  width: 20px;
+  margin-inline: -28px 0;
+}
+:where(.matter-conversation .conversation-tool-head)[data-inline]
+  > .conversation-tool-row
+  > .conversation-chevron {
+  position: absolute;
+  inset-inline-end: 4px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]
+  > .conversation-held {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  pointer-events: none;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-tool-head[data-inline]
+  > .conversation-held
+  .matter-gluon-chip {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
 }
 /* Steps that follow one another stand close, as one log. */
 :where(.matter-conversation, .matter-conversation *).conversation-tool + .conversation-tool {
@@ -1247,7 +1355,7 @@
    how it was answered, what went in and out) starts under its icon: the
    row's 2px inset and the icon's 3px margin. */
 :where(.matter-conversation, .matter-conversation *).conversation-tool
-  > :not(.conversation-tool-row, .conversation-tool-open) {
+  > :not(.conversation-tool-row, .conversation-tool-head, .conversation-tool-open) {
   margin-left: 5px;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-tool
@@ -1261,7 +1369,7 @@
     [data-status="pending"],
     [data-status="in_progress"]
   )
-  > .conversation-tool-row
+  > :is(.conversation-tool-row, .conversation-tool-head)
   .conversation-tool-title,
 :where(.matter-conversation, .matter-conversation *).conversation-turn-words[data-working] {
   background:
