@@ -344,11 +344,17 @@ export function QuarkLoader({
   descriptor,
   bridge,
   loadQuark,
+  sharedUi,
   onRuntime,
 }: {
   descriptor: QuarkDescriptor;
   bridge: Pick<DesktopBridge, "call" | "watch" | "unwatch" | "subscribeServices" | "quarkLogs">;
   loadQuark: LoadQuark;
+  /** An already-loaded module from an earlier computer running the same source
+   * (`sameSource`), whose stylesheets are already in `document.head` under the
+   * same quark ID scope. Reused directly so remote peers bind without fetching
+   * or parsing a second copy. */
+  sharedUi?: QuarkUiModule | undefined;
   onRuntime: (installation: string, runtime: Runtime | null) => void;
 }) {
   const id = descriptor.manifest.id;
@@ -381,8 +387,31 @@ export function QuarkLoader({
   const asked = useRef<Asked | null>(null);
   /** The run's port while it is bound, and the bridge it reaches now. */
   const bound = useRef<{ port: RunPort; bridge: typeof bridge } | null>(null);
+  /** The `rendererUrl` this loader has already fetched itself: kept even if a
+   * peer with the same source finishes loading later, so its port stays bound. */
+  const ownLoaded = useRef<string | null>(null);
+  const borrowed = ownLoaded.current === (descriptor.rendererUrl ?? "") ? undefined : sharedUi;
 
   useEffect(() => {
+    const url = descriptor.rendererUrl;
+    if (borrowed !== undefined) {
+      try {
+        if (!borrowed.default || typeof borrowed.default !== "object")
+          throw new Error("Renderer module has no valid default QuarkUi export");
+        const mismatch = uiMismatch(borrowed.default, JSON.parse(partsKey));
+        if (mismatch) throw new Error(mismatch);
+        const loaded: LoadedUi = { url: url ?? "", module: borrowed };
+        live.current = loaded;
+        setUi(loaded);
+      } catch (cause) {
+        said({ phase: "error", error: messageOf(cause) });
+      }
+      return () => {
+        live.current = null;
+        setUi(null);
+        said(null);
+      };
+    }
     let cancelled = false;
     said({ phase: "loading" });
     const styles = stylesKey
@@ -393,7 +422,6 @@ export function QuarkLoader({
           !document.head.querySelector(`link[data-matter-quark-style="${CSS.escape(href)}"]`),
       )
       .map((href) => styling(href, () => whole()));
-    const url = descriptor.rendererUrl;
     const load = url === undefined ? undefined : importing(url, loadQuark);
     let module: QuarkUiModule | undefined;
     /** Why its code hasn't arrived. */
@@ -408,6 +436,7 @@ export function QuarkLoader({
     const whole = () => {
       if (cancelled || failed || !module || !styles.every((style) => style.arrived())) return;
       const loaded: LoadedUi = { url: url ?? "", module };
+      ownLoaded.current = loaded.url;
       live.current = loaded;
       setUi(loaded);
       settle();
@@ -451,12 +480,13 @@ export function QuarkLoader({
       cancelled = true;
       round.stop();
       asked.current = null;
+      ownLoaded.current = null;
       live.current = null;
       setUi(null);
       for (const style of styles) style.remove();
       said(null);
     };
-  }, [descriptor.rendererUrl, said, loadQuark, stylesKey, partsKey]);
+  }, [descriptor.rendererUrl, borrowed, said, loadQuark, stylesKey, partsKey]);
 
   useEffect(() => {
     if (!ui) return;

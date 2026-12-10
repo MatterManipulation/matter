@@ -15,8 +15,11 @@ import {
   type AgentWindowRequest,
   DECLINE_NOTE_MAX,
   type ForkRequest,
+  type HeardTo,
+  type JournalWindow,
   SEND_NOW_MAX,
 } from "../sdk/agent-controls.ts";
+import type { AgentEntry } from "../sdk/agent-entries.ts";
 import type { QuestionAnswer } from "../sdk/agent-questions.ts";
 import { questionAnswerSchema } from "../sdk/agent-questions-schema.ts";
 import type { AgentStamp } from "../sdk/agent-stamp.ts";
@@ -34,6 +37,7 @@ import { CONTEXT_ITEMS_PER_MESSAGE } from "../sdk/context-items.ts";
 import { contextItemSchema } from "../sdk/context-items-schema.ts";
 import type {
   ConversationAddress,
+  ConversationTarget,
   HelperConversation,
   OwnConversation,
   ParentConversation,
@@ -52,6 +56,7 @@ import type { AgentPreferences } from "../sdk/preferences.ts";
 import type { ResetRule } from "../sdk/schedules.ts";
 import type { AppResource } from "./drivers/engine.ts";
 import { AGENT_ACCESS, type EngineId } from "./engines.ts";
+import type { WindowOrMissed } from "./journal-window.ts";
 import type { ProcessIdentity } from "./process-tree.ts";
 import type {
   MatterChange,
@@ -188,8 +193,6 @@ export type ToAgent =
    * a session whose engine keeps its tools lists them again before its next
    * prompt (`DriverSession.relist`). */
   | { type: "tools-moved" }
-  /** One of Matter's agent's other conversations as a window reads it (`MatterSnapshot`). */
-  | { type: "own-snapshot"; id: string; conversation: OwnConversation }
   /** New chat from here on a quark's agent: answered with the fork's address,
    * kept under the key and name its quark's hook gave (`into`). */
   | {
@@ -208,8 +211,15 @@ export type ToAgent =
   /** A quark's request for one of its agents, which main names by the
    * installation the request came from, never by what the quark says. */
   | { type: "quark-agent"; id: string; owner: QuarkAgentOwner; request: QuarkAgentRequest }
-  /** Matter's agent's conversation as a window reads it (`MatterSnapshot`). */
-  | { type: "matter-snapshot"; id: string }
+  /** A bounded read of `conversation` (trimmed window, missed delta since
+   * `since`, an earlier page, or specific entries by ID), sliced in the agent
+   * process so full journals never cross Node IPC. */
+  | {
+      type: "conversation-read";
+      id: string;
+      conversation: ConversationTarget;
+      read: ConversationReadAsk;
+    }
   /** An engine's choices; with `held`, only the catalogue Matter holds, or
    * none, which starts nothing; with `chosen`, the person uses the engine
    * for a conversation, a new box open on it, which readies what it needs
@@ -471,6 +481,17 @@ export type QuarkAgentRequest =
   | { op: "switch-engine"; engine: EngineId; model?: string }
   | { op: "delete" };
 
+/** What a window asks to read of one conversation without copying its whole
+ * journal across the agent-to-server IPC boundary. */
+export type ConversationReadAsk =
+  | { readonly kind: "window"; readonly since?: HeardTo }
+  | { readonly kind: "earlier"; readonly before: number; readonly record?: string }
+  | { readonly kind: "entries"; readonly ids: readonly string[]; readonly record?: string };
+
+export type ConversationWindowRead = WindowOrMissed & { readonly record?: string };
+export type ConversationEarlierRead = { readonly page: JournalWindow };
+export type ConversationEntriesRead = { readonly entries: AgentEntry[] };
+
 /** What a conversation's window asks of the conversation it shows, for the person (`AgentWindowRequest`). */
 export const windowAgentRequestSchema = Schema.Union([
   Schema.Struct({
@@ -717,7 +738,7 @@ export const isCancellable = (message: ToAgent): message is Extract<ToAgent, { i
 export function requestId(message: ToAgent): string | undefined {
   if (isAnswered(message)) return message.id;
   switch (message.type) {
-    case "matter-snapshot":
+    case "conversation-read":
     case "quark-agent":
     case "generate":
     case "engine-options":
@@ -727,7 +748,6 @@ export function requestId(message: ToAgent): string | undefined {
     case "quark-agents-close":
     case "quark-agents-cut-off":
     case "quarks-installed":
-    case "own-snapshot":
     case "fork":
     case "side-open":
     case "side-close":

@@ -80,9 +80,10 @@ const direct = {
 /** The same, keeping nothing: each request on a connection of its own. */
 const once = { http: new HttpAgent(), https: new HttpsAgent() };
 
-/** What a forwarded request carries of the page's: the span it asks and
- * what it already holds. */
+/** What a forwarded request carries of the page's: the span it asks, the
+ * encodings it reads, and what it already holds. */
 const PASSED = [
+  "accept-encoding",
   "range",
   "if-range",
   "if-match",

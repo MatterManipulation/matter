@@ -19,7 +19,11 @@ import { endRecorded } from "../agent/process-tree.ts";
 import {
   type AgentReply,
   type AgentRequest,
+  type ConversationEarlierRead,
+  type ConversationEntriesRead,
   type ConversationItem,
+  type ConversationReadAsk,
+  type ConversationWindowRead,
   isAnswered,
   LINKED_REPLIES,
   type LinkedReply,
@@ -30,12 +34,7 @@ import {
   type ResetLimit,
   type UnderCall,
 } from "../agent/protocol.ts";
-import type {
-  MatterChange,
-  MatterSnapshot,
-  QuarkAgentOwner,
-  QuarkAgentSnapshot,
-} from "../agent/quark-sessions.ts";
+import type { MatterChange, QuarkAgentOwner, QuarkAgentSnapshot } from "../agent/quark-sessions.ts";
 import type { HomeFileUnreadable, HomeFileWriteFailed, StoredFailure } from "../home/file.ts";
 import { RecordedProcesses } from "../home/processes.ts";
 import { deleteInstallation, recordedInstallations } from "../home/quark-agents.ts";
@@ -49,6 +48,7 @@ import type { Attachment } from "../sdk/attachments.ts";
 import { isCodedFailure } from "../sdk/coded-error.ts";
 import type {
   ConversationAddress,
+  ConversationTarget,
   HelperConversation,
   OwnConversation,
   ParentConversation,
@@ -194,10 +194,22 @@ export class Agent extends Context.Service<
     /** A request from the window; the process starts if it hasn't. One that
      * can't go says why, so the window keeps what it asked. */
     readonly request: (request: AgentRequest) => Effect.Effect<AgentReply>;
-    readonly matterSnapshot: Effect.Effect<MatterSnapshot, AskFailure>;
-    readonly ownSnapshot: (
-      conversation: OwnConversation,
-    ) => Effect.Effect<MatterSnapshot, AskFailure>;
+    /** Bounded conversation read computed inside the agent process so full
+     * journals never cross Node IPC. */
+    readonly readConversation: {
+      (
+        conversation: ConversationTarget,
+        read: Extract<ConversationReadAsk, { kind: "window" }>,
+      ): Effect.Effect<ConversationWindowRead, AskFailure | AgentsUnavailable>;
+      (
+        conversation: ConversationTarget,
+        read: Extract<ConversationReadAsk, { kind: "earlier" }>,
+      ): Effect.Effect<ConversationEarlierRead, AskFailure | AgentsUnavailable>;
+      (
+        conversation: ConversationTarget,
+        read: Extract<ConversationReadAsk, { kind: "entries" }>,
+      ): Effect.Effect<ConversationEntriesRead, AskFailure | AgentsUnavailable>;
+    };
     /** New chat from here on a quark's agent: the fork's address, where its
      * quark's hook said (`into`). */
     readonly fork: (
@@ -719,15 +731,14 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
             : Effect.succeed({ ok: false, problem: problemOf(error) } as const),
         ),
       ),
-    matterSnapshot: ask((id) => ({ type: "matter-snapshot", id })) as Effect.Effect<
-      MatterSnapshot,
-      AskFailure
-    >,
-    ownSnapshot: (conversation) =>
-      ask((id) => ({ type: "own-snapshot", id, conversation })) as Effect.Effect<
-        MatterSnapshot,
-        AskFailure
-      >,
+    readConversation: ((conversation: ConversationTarget, read: ConversationReadAsk) => {
+      const asked = ask((id) => ({ type: "conversation-read", id, conversation, read }));
+      if (conversation.kind !== "quark") return asked;
+      return admitted(
+        conversation.installation,
+        Effect.andThen(reopenLane.withPermit(Effect.void), asked),
+      );
+    }) as Agent["Service"]["readConversation"],
     fork: (from, turn, summary, into) =>
       ask((id) => ({ type: "fork", id, from, turn, summary, into })) as Effect.Effect<
         QuarkConversation,

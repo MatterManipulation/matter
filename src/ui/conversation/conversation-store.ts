@@ -626,7 +626,7 @@ class ConversationStore {
 
 /** The conversations shown last that nothing shows now, whose journals stay held:
  * going back to one draws at once, and a long day of threads doesn't fill the page. */
-const HELD_UNSHOWN = 8;
+const HELD_UNSHOWN = 24;
 const unshown = new Set<ConversationStore>();
 function letGo(store: ConversationStore) {
   unshown.delete(store);

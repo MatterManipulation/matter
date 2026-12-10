@@ -140,22 +140,38 @@ test("a quark hand-off to Matter's agent with no engine chosen fails AGENT_NO_EN
   // Choosing an engine afterwards delivers nothing from the refused hand-off.
   await handle({ type: "choose", id: "choose-1", engine: "claude" });
   const before = (await handle({
-    type: "matter-snapshot",
+    type: "conversation-read",
     id: "snap-1",
-  })) as { entries: readonly { kind: string; text?: string }[] };
-  expect(before.entries).toEqual([]);
+    conversation: { kind: "matter" },
+    read: { kind: "window" },
+  })) as { snapshot: { entries: readonly { kind: string; text?: string }[] } };
+  expect(before.snapshot.entries).toEqual([]);
 
   // Once an engine is chosen, a new hand-off succeeds and is written to Matter's journal.
   const accepted = await tell("Review slide 4");
   expect(Exit.isSuccess(accepted)).toBe(true);
   const after = (await handle({
-    type: "matter-snapshot",
+    type: "conversation-read",
     id: "snap-2",
+    conversation: { kind: "matter" },
+    read: { kind: "window" },
   })) as {
-    entries: readonly { kind: string; text?: string; quark?: { id: string; title: string } }[];
+    snapshot: {
+      entries: readonly {
+        kind: string;
+        from?: { kind: string };
+        text?: string;
+        quark?: { id: string; title: string };
+      }[];
+    };
   };
-  expect(after.entries).toMatchObject([
-    { kind: "matter", text: "Review slide 4", quark: { id: "slides", title: "Slides" } },
+  expect(after.snapshot.entries).toMatchObject([
+    {
+      kind: "message",
+      from: { kind: "quark" },
+      text: "Review slide 4",
+      quark: { id: "slides", title: "Slides" },
+    },
   ]);
 });
 

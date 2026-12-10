@@ -37,6 +37,10 @@ export const COMPUTER_RETRY_CAP_MS = 60_000;
  * frame. At the cap, one identity request every 2.5 to 5 s with jitter, one
  * try at a time, by the one page in front; an off computer runs nothing. */
 const UNREACHABLE_RETRY_CAP_MS = 5_000;
+/** Shorter cap while a live connection was just lost (`reconnecting`) and the
+ * page is in front, so a peer restarting for an update reconnects within a
+ * second or two once it is back. */
+const RECONNECTING_RETRY_CAP_MS = 2_000;
 /** The same, set while the page is hidden, and how often a connected
  * computer is checked while it is hidden: a window out of sight keeps its
  * computers, so it is in step when it shows. Its cost, hidden for an hour:
@@ -289,7 +293,11 @@ export function reach(
       : retryDelay(
           failures,
           life.random(),
-          life.shows() ? UNREACHABLE_RETRY_CAP_MS : HIDDEN_RETRY_CAP_MS,
+          life.shows()
+            ? reconnecting
+              ? RECONNECTING_RETRY_CAP_MS
+              : UNREACHABLE_RETRY_CAP_MS
+            : HIDDEN_RETRY_CAP_MS,
         );
     if (!atCap) failures += 1;
     let shown = life.shows();
