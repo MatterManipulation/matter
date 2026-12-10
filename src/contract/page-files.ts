@@ -1,12 +1,18 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import { Readable } from "node:stream";
+import { pipeline, Readable } from "node:stream";
 import * as Effect from "effect/Effect";
+import * as Mime from "effect/http/Mime";
+import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import { COMPUTERS_SEGMENT, type ComputerPage } from "./computer-paths.ts";
-import { type Asked, keptAnswer } from "./kept-file.ts";
+import {
+  COMPUTERS_SEGMENT,
+  type ComputerPage,
+  PAGE_BUNDLE_HEADER_MAX_BYTES,
+} from "./computer-paths.ts";
+import { type Asked, compressor, encodingOf, keptAnswer } from "./kept-file.ts";
 import { keptFile, servedFile, vendorPath } from "./served-file.ts";
 
 /** The three origins Matter serves, kept apart so a frame of one reads
@@ -178,38 +184,151 @@ const listPage = Effect.fn("PageFiles.listPage")(function* (uiRoot: string, read
         : [];
     })
     .sort((a, b) => (a.path < b.path ? -1 : 1));
-  // One file at a time: a real page is some 1,600 files, and opening them
-  // together runs a process out of open files.
+  // Bounded concurrency: a real page is over a thousand files, so opening all
+  // at once risks hitting the open-file limit, while batches of 32 keep cold
+  // disk reads fast without exhausting descriptors.
   const page = createHash("sha256");
   const { sizes, hashes } = yield* Effect.promise(async () => {
     const sizes: number[] = [];
     const hashes: string[] = [];
-    for (const { path, file } of listed) {
-      const bytes = path === "/" ? html : await read(file);
-      page.update(`${path}\0${bytes.byteLength}\0`).update(bytes);
-      sizes.push(bytes.byteLength);
-      hashes.push(createHash("sha256").update(bytes).digest("base64url"));
+    const batchSize = 32;
+    for (let start = 0; start < listed.length; start += batchSize) {
+      const slice = listed.slice(start, start + batchSize);
+      const readSlice = await Promise.all(
+        slice.map(
+          async (entry) => [entry, entry.path === "/" ? html : await read(entry.file)] as const,
+        ),
+      );
+      for (const [entry, bytes] of readSlice) {
+        page.update(`${entry.path}\0${bytes.byteLength}\0`).update(bytes);
+        sizes.push(bytes.byteLength);
+        hashes.push(createHash("sha256").update(bytes).digest("base64url"));
+      }
     }
     return { sizes, hashes };
   });
   return { page: page.digest("base64url"), files: listed.map(({ path }) => path), sizes, hashes };
 });
 
-/** Matter's page under its policy, written for the origins it is served
- * with: its two inline scripts, the import map and the first paint's, are
- * each allowed by its hash, from the bytes sent. Its `matter-insets: css`
- * header tells Android's shell that the page reads `--matter-inset-*` in
- * CSS. Its tag is made from the bytes sent and the policy they are sent
- * under. */
-const pageDocument = Effect.fn("PageFiles.document")(function* (
+/** What a paired device asks of `POST /computer/page/bundle`. */
+export interface PageBundleAsked {
+  readonly page: string;
+  readonly files: readonly string[];
+}
+
+/**
+ * Streams a requested subset of the page's files in one framed response,
+ * compressed as `encodings` asks (`br`, else `gzip`). Each frame is a
+ * big-endian uint32 JSON header length, UTF-8 JSON `{ path, length, headers }`,
+ * and `length` exact raw file bytes, in the requested order. Returns 409 when
+ * the page fingerprint has moved on and 400 for an invalid or duplicate path.
+ */
+export const pageBundle = Effect.fn("PageFiles.bundle")(function* (
+  uiRoot: string,
+  origins: Origins,
+  encodings: string | null,
+  wanted: PageBundleAsked,
+  listing: Effect.Effect<PageListed>,
+  signal?: AbortSignal,
+) {
+  const listed = yield* listing;
+  if (listed.page !== wanted.page) return new Response(null, { status: 409 });
+  if (wanted.files.length === 0) return new Response(null, { status: 400 });
+  const indexByPath = new Map<string, number>();
+  for (let i = 0; i < listed.files.length; i++) {
+    const path = listed.files[i];
+    if (path !== undefined) indexByPath.set(path, i);
+  }
+  const seen = new Set<string>();
+  const resolved: Array<{ readonly path: string; readonly file: string }> = [];
+  let sizeHint = 0;
+  for (const reqPath of wanted.files) {
+    const index = indexByPath.get(reqPath);
+    if (index === undefined || seen.has(reqPath)) return new Response(null, { status: 400 });
+    seen.add(reqPath);
+    const url = new URL("app://matter/");
+    url.pathname = reqPath;
+    const file = pageFileAt(uiRoot, url);
+    if (!file) return new Response(null, { status: 400 });
+    resolved.push({ path: reqPath, file });
+    sizeHint += listed.sizes[index] ?? 0;
+  }
+  const raw = Readable.from(
+    (async function* () {
+      for (const { path: reqPath, file } of resolved) {
+        let bytes: Buffer;
+        let headers: Headers;
+        if (reqPath === "/") {
+          const doc = await pageDocumentPrepared(file, origins);
+          if (!doc) throw new Error("Page document missing during bundle");
+          bytes = doc.html;
+          headers = doc.headers;
+        } else {
+          bytes = await readFile(file);
+          headers = new Headers({ "cache-control": "no-cache" });
+          const type = Option.getOrUndefined(Mime.getType(file));
+          if (type) headers.set("content-type", type);
+        }
+        const meta = Buffer.from(
+          JSON.stringify({
+            path: reqPath,
+            length: bytes.byteLength,
+            headers: Object.fromEntries(headers.entries()),
+          }),
+          "utf8",
+        );
+        if (meta.byteLength > PAGE_BUNDLE_HEADER_MAX_BYTES) {
+          throw new Error("Page bundle header exceeds limit");
+        }
+        const prefix = Buffer.allocUnsafe(4);
+        prefix.writeUInt32BE(meta.byteLength, 0);
+        yield prefix;
+        yield meta;
+        yield bytes;
+      }
+    })(),
+  );
+  if (signal) {
+    const onAbort = () => raw.destroy();
+    if (signal.aborted) {
+      raw.destroy();
+    } else {
+      signal.addEventListener("abort", onAbort, { once: true });
+      raw.once("close", () => signal.removeEventListener("abort", onAbort));
+    }
+  }
+  const responseHeaders = new Headers({
+    "content-type": "application/octet-stream",
+    "cache-control": "no-store",
+    vary: "accept-encoding",
+  });
+  const encoding = encodingOf(encodings);
+  if (!encoding) {
+    return new Response(Readable.toWeb(raw) as ReadableStream<Uint8Array>, {
+      headers: responseHeaders,
+    });
+  }
+  responseHeaders.set("content-encoding", encoding);
+  const encoded = pipeline(raw, compressor(encoding, sizeHint), () => {});
+  return new Response(Readable.toWeb(encoded) as ReadableStream<Uint8Array>, {
+    headers: responseHeaders,
+  });
+});
+
+/** Prepares `/` bytes, policy headers, and ETag tag once for both `pageDocument`
+ * and `pageBundle` so both serve the exact same document policy and headers. */
+const pageDocumentPrepared = async (
   path: string,
   origins: Origins,
-  asked: Asked,
-) {
-  const html = yield* Effect.tryPromise(() => readFile(path)).pipe(
-    Effect.orElseSucceed(() => undefined),
-  );
-  if (html === undefined) return undefined;
+): Promise<
+  { readonly html: Buffer; readonly headers: Headers; readonly tag: string } | undefined
+> => {
+  let html: Buffer;
+  try {
+    html = await readFile(path);
+  } catch {
+    return undefined;
+  }
   const text = html.toString("utf8");
   const firstLook = firstLookOf(text);
   const policy = pagePolicy(
@@ -225,7 +344,29 @@ const pageDocument = Effect.fn("PageFiles.document")(function* (
     "cache-control": "no-cache",
     "matter-insets": "css",
   });
-  return keptAnswer(asked, headers, html.byteLength, `W/"${digest}"`, Readable.from([html]));
+  return { html, headers, tag: `W/"${digest}"` };
+};
+
+/** Matter's page under its policy, written for the origins it is served
+ * with: its two inline scripts, the import map and the first paint's, are
+ * each allowed by its hash, from the bytes sent. Its `matter-insets: css`
+ * header tells Android's shell that the page reads `--matter-inset-*` in
+ * CSS. Its tag is made from the bytes sent and the policy they are sent
+ * under. */
+const pageDocument = Effect.fn("PageFiles.document")(function* (
+  path: string,
+  origins: Origins,
+  asked: Asked,
+) {
+  const prepared = yield* Effect.promise(() => pageDocumentPrepared(path, origins));
+  if (prepared === undefined) return undefined;
+  return keptAnswer(
+    asked,
+    prepared.headers,
+    prepared.html.byteLength,
+    prepared.tag,
+    Readable.from([prepared.html]),
+  );
 });
 
 /** The page's policy (`docs/architecture/trust.md`, The page's policy). */

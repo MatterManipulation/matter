@@ -48,6 +48,14 @@ export const COMPUTER_LOOPBACK_PATH = "/computer/loopback";
 /** Where a paired device asks for the whole of this computer's page
  * (`GET`): every one of its own files, which a phone keeps by build. */
 export const COMPUTER_PAGE_PATH = "/computer/page";
+/** Where a paired device asks for a set of missing files from this computer's
+ * page in one streamed, framed response (`POST`, `{ page, files }`). */
+export const COMPUTER_PAGE_BUNDLE_PATH = "/computer/page/bundle";
+/** The most a page-bundle request's JSON body may be: a full page's paths are
+ * roughly 60 KiB. */
+export const PAGE_BUNDLE_MAX_BYTES = 256 * 1024;
+/** The most one framed entry's JSON header in a page bundle may be. */
+export const PAGE_BUNDLE_HEADER_MAX_BYTES = 64 * 1024;
 
 /** The segment of a served address that names another computer, under each
  * of the page's three origins: `app://matter/computers/<id>/quarks/…`,

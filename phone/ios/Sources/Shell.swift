@@ -224,7 +224,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
                 await self?.renamed(record, to: name)
             }, network: ComputerNetwork(refused: {
                 Self.log.warning("COMPUTER_NETWORK_REFUSED: \($0, privacy: .public)")
-            }), exchange: transport.exchange)
+            }), stream: transport.stream, exchange: transport.exchange)
         } catch {
             let failure = PhoneFailure(.debugReachUnreadable)
             startFailure = failure
@@ -620,6 +620,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
                 list, from: record.computer.origin,
                 fetch: { path, method in try await client.pageFile(record, path, method: method) },
                 progress: { [weak self] percent in self?.getting(name, percent) },
+                bundle: { page, files in try await client.pageBundle(record, page: page, files: files) },
                 validate: {
                     let current = try await client.inventory(record, name: name)
                     guard current.build == list.build, current.page == list.page else {
