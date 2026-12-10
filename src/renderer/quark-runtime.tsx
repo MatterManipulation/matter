@@ -523,8 +523,10 @@ export function QuarkLoader({
       began: () => {},
       ended: () => {},
     });
+    asked.current = round;
     return () => {
       round.stop();
+      if (asked.current === round) asked.current = null;
       for (const style of styles) style.remove();
     };
   }, [needsFallbackStyles, stylesKey]);
