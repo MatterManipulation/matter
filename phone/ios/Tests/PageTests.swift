@@ -292,8 +292,9 @@ final class PageTests: XCTestCase {
     }
 
     func testBundleFallsBackWhenOlderDesktopReturns404() async throws {
-        let (root, cache, _, origin) = try setup()
+        let (root, cache, _, _) = try setup()
         defer { try? FileManager.default.removeItem(at: root) }
+        let origin = try PairLink("https://100.64.2.3/pair#example").origin
         let list = try hashedServerList()
         let paired = try Paired(
             computer: Computer(id: "3beaf358-9860-45aa-a5c1-31dee998eaa1", name: "Desktop", origin: origin),
