@@ -44,7 +44,7 @@ type Value = QuestionDraft[string];
 /** A single choice lists its options up to this many, and is a menu past it. */
 const LISTED_OPTIONS = 6;
 
-/** T3's beat between a press and its answer going, so the pick is seen. */
+/** The beat between a press and its answer going, so the pick is seen. */
 export const PRESS_BEAT_MS = 200;
 
 const YES_NO: readonly Row[] = [
@@ -103,7 +103,7 @@ function useReplies(reply: (reply: QuestionReply) => Promise<boolean>, armed: bo
 }
 
 /**
- * A question an agent asks, as T3 Code's panel draws it, wherever it shows:
+ * A question an agent asks, wherever it shows:
  * over a conversation's message box, in the waiting card, and settled, held
  * with what the person had. A head with the question's short name, a fold
  * and × to decline; each field's question; its options as rows with a key
@@ -380,7 +380,7 @@ export function QuestionForm({
   );
 }
 
-/** The card's head, as T3's banner row, one row: the question's short name
+/** The card's head, one row: the question's short name
  * (folded, its words beside it), or a lone question's own words where it has
  * no name (`lifted`); a fold; who asks and how many wait; what the host adds;
  * and × to decline. */

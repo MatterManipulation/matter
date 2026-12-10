@@ -74,7 +74,7 @@ export function agentBar(
   const side = owner.kind === "side";
   // A helper's model, effort and mode are the person's to change, as any
   // conversation's; its engine stays as it was started. The mode they pick
-  // is its mode, whatever its tree's ("Exactly as T3: your pick wins").
+  // is its mode, whatever its tree's.
   const helper = owner.kind === "helper";
   const fixed = side || helper;
   const mode = side ? undefined : state.mode;

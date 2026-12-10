@@ -323,7 +323,7 @@
   text-decoration: underline;
 }
 /* Small is a shorter button, not smaller words: one size and weight of text
-   for every button, as T3 Code's. */
+   for every button. */
 .matter-button[data-size="sm"],
 .matter-menu-button[data-size="sm"] {
   padding: 3px 10px;

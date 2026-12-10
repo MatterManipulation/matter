@@ -293,7 +293,7 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .install-notice {
 /* Inside the card, a request takes its steps: the question, what it says
    and its rows, the note, and the answers each stand apart, the answers a
    step and a half. A conversation draws the same forms closer; a question
-   keeps its own rhythm, its rows close under it as T3 Code's are. */
+   keeps its own rhythm, its rows close under it. */
 .waiting-detail .confirm-form {
   gap: var(--waiting-step);
 }

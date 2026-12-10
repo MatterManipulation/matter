@@ -496,7 +496,7 @@ function replyOf(entries: readonly Entry[], turn: string): string {
   return [...words, ...(plan?.kind === "proposal" ? [plan.text] : [])].join("\n\n");
 }
 
-/** The longest answer told whole, as T3 Code's (`DELEGATED_RESULT_INLINE_BYTES`). */
+/** The longest answer told whole. */
 const ANSWER_WHOLE_BYTES = 16_000;
 
 /** What its parent's agent reads under the line naming how its work ended
@@ -536,9 +536,9 @@ export function answerText(
 const SAID_ALONG = "It gave no final reply. What it said along the way, before its last step:";
 const SAID_NOTHING = "It gave no final reply, and said nothing along the way.";
 
-/** Words a helper said in a turn that failed, labelled as partial work, as
- * T3 Code passes a run's last words on with its failure: whole up to
- * `ANSWER_WHOLE_BYTES`, else their first line and where they read whole. */
+/** Words a helper said in a turn that failed, labelled as partial work and
+ * passed on with its failure: whole up to `ANSWER_WHOLE_BYTES`, else their
+ * first line and where they read whole. */
 export function partialWork(said: string): string | undefined {
   if (!said) return undefined;
   const words =

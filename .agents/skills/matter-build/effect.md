@@ -53,9 +53,9 @@ Effect 4 (`4.1.2`, pinned per `AGENTS.md`): `effect/rpc` and `effect/reactivity`
 - `Schema.Struct({})` matches any value even with `onExcessProperty: "error"`. Declare no input for zero-argument methods or tools; add a check when an empty object is required.
 - Count string limits in code points (`Schema.isMaxCodePoints`), not UTF-16 units (`Schema.isMaxLength`), or emoji breaks loading.
 
-## Taking code from T3 Code
+## Adapted code
 
-T3 Code is Effect 4 and MIT. Reshape adapted code to Matter's owners and rules, put `// Adapted from T3 Code (MIT, © T3 Tools Inc.): <path>` on line one, and credit T3 in `THIRD-PARTY-NOTICES.md`. Never take its relaxations (unasked fallbacks, policy in Electron main, scripts run in web pages for agents).
+Code adapted from another project keeps, on its file's first line, the line naming that project, its licence, its holder and the path it came from (`// Adapted from <project> (<licence>, © <holder>): <path>`). That line is never removed, and the project's notice stays in `THIRD-PARTY-NOTICES.md`.
 
 ## Diagnostics
 

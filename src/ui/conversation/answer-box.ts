@@ -8,7 +8,7 @@ export interface AnswerSlot {
 }
 
 /**
- * The message box, lent to the question over it as T3 Code does: while the
+ * The message box, lent to the question over it: while the
  * person's own message is empty (`answers`), what they type there answers the
  * question in view; a message they had begun stays theirs, and is never sent
  * as an answer. The card offers its slot while its question takes own words.

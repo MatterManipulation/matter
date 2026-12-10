@@ -32,7 +32,7 @@ const asText = new TextDecoder("utf-8", { fatal: true });
 /**
  * Each quark's secrets at `<home>/secrets/<installation>/`, each value's own
  * bytes in a file only the person's account can read (0600, in a 0700
- * directory), as T3 Code keeps its own: nothing encrypts them, so anything
+ * directory): nothing encrypts them, so anything
  * running as the person can read them. They
  * sit beside the quark's data directory and not in it: a quark clearing its
  * own data never touches them, and removing the quark deletes them alone.

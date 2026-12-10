@@ -1,6 +1,5 @@
 // Helpers: every agent of a tree reads and sends to any helper in it; a
-// helper steps down as T3 Code's does; and the person's pick of a helper's
-// mode wins.
+// helper steps down; and the person's pick of a helper's mode wins.
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
@@ -135,7 +134,7 @@ it.effect("answer and wait stay the starter's: another's helper is unknown to th
   }),
 );
 
-// 2. "As T3: step down" ---------------------------------------------------
+// 2. "Step down" ------------------------------------------------------------
 
 it.effect.each([
   { tree: "own", engine: "pi", ran: "own" },
@@ -154,7 +153,7 @@ it.effect.each([
     }),
 );
 
-// 3. "Exactly as T3: your pick wins" --------------------------------------
+// 3. "Your pick wins" -------------------------------------------------------
 
 it.effect(
   "the person's mode on a helper is its mode, broader than its tree's, kept across its turns until they change it",

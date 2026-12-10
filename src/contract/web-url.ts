@@ -28,8 +28,7 @@ const ZED_SSH_PATH = /^\/(?:[^/@:]+@)?[^/@:]+\/.*$/;
 
 /**
  * A link that opens a folder or file of another computer over SSH in an
- * editor on this one, in exactly the shape T3 Code's desktop lets through
- * (apps/desktop/src/electron/ElectronShell.ts, `isRemoteEditorUrl`):
+ * editor on this one, in exactly these shapes:
  * Remote-SSH's `vscode-remote/ssh-remote+…`, Zed's `ssh/…` and JetBrains
  * Gateway's `gateway/ssh/environment?h=…`, never a whole scheme, and no
  * credentials in it; undefined for anything else.

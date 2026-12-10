@@ -272,7 +272,7 @@
   color: var(--matter-text-faint);
   font-size: 11.5px;
 }
-/* A command's keys, quiet at the row's end, as T3 Code's palette writes them. */
+/* A command's keys, quiet at the row's end. */
 .palette-shortcut {
   flex: none;
   margin-left: auto;
