@@ -578,11 +578,17 @@ internal class MatterActivity : Activity() {
         val (record, list, name) = available
         try {
             cache.held(list.page)?.let { return it }
-            return cache.keep(list, record.computer.origin, { path, method -> attempt.pageFile(record, path, method) }, { percent ->
-                onScreen {
-                    if (preview == null && page == null) showWelcome(state = "getting", computer = name, progress = percent)
-                }
-            }) {
+            return cache.keep(
+                list,
+                record.computer.origin,
+                { path, method -> attempt.pageFile(record, path, method) },
+                { percent ->
+                    onScreen {
+                        if (preview == null && page == null) showWelcome(state = "getting", computer = name, progress = percent)
+                    }
+                },
+                { page, paths -> attempt.pageBundle(record, page, paths) },
+            ) {
                 computers.requireCurrent(record)
                 val current = attempt.pageList(record, name)
                 current.build == list.build && current.page == list.page

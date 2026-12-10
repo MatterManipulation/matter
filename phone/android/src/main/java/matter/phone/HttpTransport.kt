@@ -66,6 +66,13 @@ internal class HttpTransport : Exchange, Closeable {
                 connection.setFixedLengthStreamingMode(body.size)
                 connection.outputStream.use { it.write(body) }
             }
+            request.json?.let { json ->
+                val body = json.toByteArray(Charsets.UTF_8)
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setFixedLengthStreamingMode(body.size)
+                connection.outputStream.use { it.write(body) }
+            }
             current()
             val status = connection.responseCode
             current()

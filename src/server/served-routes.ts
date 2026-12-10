@@ -17,6 +17,7 @@ import {
 import {
   ADD_BACK_MAX_BYTES,
   COMPUTER_ADD_BACK_PATH,
+  COMPUTER_PAGE_BUNDLE_PATH,
   COMPUTER_PAGE_PATH,
   COMPUTER_PATH,
   COMPUTER_TICKET_PATH,
@@ -26,6 +27,7 @@ import {
   type ComputerSaid,
   computerAt,
   NOT_PAIRED_HEADER,
+  PAGE_BUNDLE_MAX_BYTES,
   PAIR_PATH,
 } from "../contract/computer-paths.ts";
 import { type Computer, shownDeviceName } from "../contract/computers.ts";
@@ -36,6 +38,7 @@ import {
   type Origins,
   originsAt,
   type PageListed,
+  pageBundle,
   pageFile,
   pageListings,
   type ServedOrigin,
@@ -352,6 +355,40 @@ const addBack = (
     return new Response(null, { status: ended === "added" ? 204 : 500 });
   }).pipe(Effect.scoped);
 
+const decodePageBundle = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      page: Schema.String,
+      files: Schema.Array(Schema.String),
+    }),
+  ),
+  { onExcessProperty: "error" },
+);
+
+const servePageBundle = (
+  request: Request,
+  paired: Ticketed,
+  uiRoot: string,
+  listing: Effect.Effect<PageListed>,
+  devices: Devices["Service"],
+) =>
+  Effect.gen(function* () {
+    const text = yield* bodyWithin(request, PAGE_BUNDLE_MAX_BYTES);
+    const asked = text === undefined ? Option.none() : decodePageBundle(text);
+    const at = pairedBy(request.headers, devices);
+    if (at === CLOSED) return closedAnswer();
+    if (at?.device.id !== paired.device.id) return notPaired();
+    if (Option.isNone(asked)) return new Response(null, { status: 400 });
+    return yield* pageBundle(
+      uiRoot,
+      originsAt(paired.device.origin),
+      request.headers.get("accept-encoding"),
+      asked.value,
+      listing,
+      request.signal,
+    );
+  });
+
 /** What a paired device asks as another computer's Matter or the phone's
  * app does, before its socket: who this computer is and what Matter it runs
  * (`GET COMPUTER_PATH`), answered 503 while a press restarts it; a one-use
@@ -359,12 +396,15 @@ const addBack = (
  * COMPUTER_TICKET_PATH`); its own unpairing (`POST COMPUTER_UNPAIR_PATH`);
  * what an update of it would meet, and a restart into the release it names
  * (`COMPUTER_UPDATE_PATH`, `RemoteUpdate`); a link of its own, to add it back
- * (`POST COMPUTER_ADD_BACK_PATH`, `addBack`); and the whole of its page (`GET
- * COMPUTER_PAGE_PATH`). None for any other request, which is the page's. */
+ * (`POST COMPUTER_ADD_BACK_PATH`, `addBack`); the whole of its page (`GET
+ * COMPUTER_PAGE_PATH`); and a streamed bundle of missing page files (`POST
+ * COMPUTER_PAGE_BUNDLE_PATH`). None for any other request, which is the
+ * page's. */
 const askedAsComputer = (
   request: Request,
   url: URL,
   paired: Ticketed,
+  uiRoot: string,
   self: Effect.Effect<Computer>,
   tickets: DeviceTickets,
   listing: Effect.Effect<PageListed>,
@@ -436,6 +476,8 @@ const askedAsComputer = (
     return Effect.map(listing, (listed) =>
       json({ build: __MATTER_BUILD__, ...listed } satisfies ComputerPage),
     );
+  if (url.pathname === COMPUTER_PAGE_BUNDLE_PATH && request.method === "POST")
+    return servePageBundle(request, paired, uiRoot, listing, devices);
   return undefined;
 };
 
@@ -500,6 +542,7 @@ export const listenedRoutes = (
             request,
             url,
             asker,
+            uiRoot,
             self,
             tickets,
             listing(),

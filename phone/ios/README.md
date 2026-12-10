@@ -70,7 +70,7 @@ Paste the link, check the digits, and approve in Matter. The override sends this
 
 ## Page downloads
 
-A new page starts with the verified bytes copied from kept pages. The pairing screen counts those bytes in its progress. For every new page, iPhone fetches `/` with its current policy and keeps the stored headers of other files reused at the same path. See the [shared page rules](../README.md).
+A new page starts with the verified bytes reused (hardlinked when possible) from kept pages and fetches missing files in one compressed bundle (`POST /computer/page/bundle`, falling back to per-file requests on older desktops). The pairing screen counts those bytes in its progress. For every new page, iPhone fetches `/` with its current policy and keeps the stored headers of other files reused at the same path. See the [shared page rules](../README.md).
 
 ## Files Matter can reuse
 

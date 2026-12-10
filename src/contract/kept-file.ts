@@ -38,7 +38,7 @@ const SMALLEST_COMPRESSED = 1024;
 
 /** The encoding to send: brotli, else gzip, whichever the request accepts
  * with a quality above zero, by name or by `*`. */
-const encodingOf = (header: string | null): "br" | "gzip" | undefined => {
+export const encodingOf = (header: string | null): "br" | "gzip" | undefined => {
   if (!header) return undefined;
   const offered = new Map(
     header.split(",").map((part) => {
@@ -52,12 +52,12 @@ const encodingOf = (header: string | null): "br" | "gzip" | undefined => {
 
 /** Brotli at 4 and gzip at 6, the levels Effect's compression runs at:
  * fast enough to compress as the file streams. */
-const compressor = (encoding: "br" | "gzip", size: number) =>
+export const compressor = (encoding: "br" | "gzip", size?: number) =>
   encoding === "br"
     ? Zlib.createBrotliCompress({
         params: {
           [Zlib.constants.BROTLI_PARAM_QUALITY]: 4,
-          [Zlib.constants.BROTLI_PARAM_SIZE_HINT]: size,
+          ...(size === undefined ? {} : { [Zlib.constants.BROTLI_PARAM_SIZE_HINT]: size }),
         },
       })
     : Zlib.createGzip({ level: 6 });

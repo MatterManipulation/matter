@@ -8,7 +8,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.concurrent.Executor
 
@@ -277,6 +279,116 @@ class PageCacheTest {
         }) { true }
         assertEquals(23, first)
         assertEquals(listOf(null, 23, 100), progress)
+    }
+
+    @Test fun bundleDownloadsWholePageInOneRequestAndVerifiesInline() {
+        val cache = PageCache(files.root, inline)
+        val list = hashedServerListing()
+        val bundled = mutableListOf<List<String>>()
+        val progress = mutableListOf<Int?>()
+        val kept = cache.keep(
+            list,
+            origin,
+            fetch = { _, _ -> throw AssertionError("Should not fall back to per-file fetch") },
+            progress = { progress += it },
+            bundle = { page, paths ->
+                assertEquals(list.page, page)
+                bundled += paths
+                framedBundle(paths) { fixture(it) }
+            },
+        ) { true }
+        assertEquals(listOf(list.paths), bundled)
+        assertEquals(list.page, kept.page)
+        assertArrayEquals(byteArrayOf(0, 127, -128, -1, 10), kept.file(sample)!!.file.readBytes())
+        assertEquals(null, progress.first())
+        assertEquals(100, progress.last())
+    }
+
+    @Test fun bundleRequestsOnlyMissingFilesOnAnUpdate() {
+        val cache = PageCache(files.root, inline)
+        cache.keep(hashedServerListing(), origin, { path, _ -> fixture(path) }) { true }
+        val bundled = mutableListOf<List<String>>()
+        val fetched = mutableListOf<String>()
+        val kept = cache.keep(
+            nextListing(),
+            origin,
+            fetch = { path, method ->
+                fetched += "$method $path"
+                newerFile(path, method)
+            },
+            bundle = { _, paths ->
+                bundled += paths
+                framedBundle(paths) { newerFile(it, "GET") }
+            },
+        ) { true }
+        assertEquals(listOf(listOf("/")), bundled)
+        assertEquals(listOf("HEAD $renamed"), fetched)
+        assertEquals("text/javascript", kept.file(renamed)!!.headers["content-type"])
+        assertArrayEquals(byteArrayOf(0, 127, -128, -1, 10), kept.file(sample)!!.file.readBytes())
+    }
+
+    @Test fun bundleFallsBackToPerFileFetchWhenOlderDesktopReturns404() {
+        val protocol = ComputerProtocol { request ->
+            if (request.headers["Cookie"] == null) answer(404)
+            else when (request.url.rawPath) {
+                "/computer/page/bundle" -> answer(404)
+                else -> fixture(request.url.rawPath)
+            }
+        }
+        val cache = PageCache(files.root, inline)
+        val kept = cache.keep(
+            hashedServerListing(),
+            origin,
+            fetch = { path, method -> protocol.pageFile(paired, path, method) },
+            bundle = { page, paths -> protocol.pageBundle(paired, page, paths) },
+        ) { true }
+        assertEquals(serverFingerprint, kept.page)
+    }
+
+    @Test fun bundleRejectsCorruptOrTruncatedStreamsWithoutPublishing() {
+        val cache = PageCache(files.root, inline)
+        val list = hashedServerListing()
+        assertThrows(IOException::class.java) {
+            cache.keep(list, origin, { _, _ -> throw AssertionError() },
+                bundle = { _, paths -> framedBundle(paths) { fixture(it, changed = true) } }) { true }
+        }
+        assertThrows(IOException::class.java) {
+            cache.keep(list, origin, { _, _ -> throw AssertionError() },
+                bundle = { _, paths ->
+                    val full = framedBundle(paths) { fixture(it) }.use { it.body.readBytes() }
+                    Answer(200, emptyMap(), ByteArrayInputStream(full.copyOf(full.size - 2)))
+                }) { true }
+        }
+        assertThrows(IOException::class.java) {
+            cache.keep(list, origin, { _, _ -> throw AssertionError() },
+                bundle = { _, paths ->
+                    val full = framedBundle(paths) { fixture(it) }.use { it.body.readBytes() }
+                    Answer(200, emptyMap(), ByteArrayInputStream(full + byteArrayOf(0)))
+                }) { true }
+        }
+        assertNull(cache.newest())
+    }
+
+    private fun framedBundle(paths: List<String>, source: (String) -> Answer): Answer {
+        val out = ByteArrayOutputStream()
+        for (path in paths) {
+            source(path).use { answer ->
+                val bytes = answer.body.readBytes()
+                val headers = JSONObject()
+                answer.headers.forEach { (name, values) -> headers.put(name.lowercase(), values.joinToString(", ")) }
+                val meta = JSONObject()
+                    .put("path", path)
+                    .put("length", bytes.size)
+                    .put("headers", headers)
+                    .toString()
+                    .toByteArray(Charsets.UTF_8)
+                out.write(ByteBuffer.allocate(4).putInt(meta.size).array())
+                out.write(meta)
+                out.write(bytes)
+            }
+        }
+        return Answer(200, mapOf("Content-Type" to listOf("application/octet-stream")),
+            ByteArrayInputStream(out.toByteArray()))
     }
 
     private val sample = "/assets/Studio%20sample.bin"

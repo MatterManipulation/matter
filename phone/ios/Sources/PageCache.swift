@@ -179,9 +179,20 @@ actor PageCache {
         return try opened(folder, index)
     }
 
+    private struct BundleFrameHeader: Decodable {
+        let path: String
+        let length: Int
+        let headers: [String: String]
+    }
+
+    private static let bundleHeaderMax = 64 * 1024
+
     func prepare(
         _ list: PageList, from origin: Origin, fetch: @escaping (String, String) async throws -> HTTPAnswer,
-                 progress: (Int) async -> Void = { _ in }, validate: () async throws -> Void) async throws -> KeptPage {
+        progress: (Int) async -> Void = { _ in },
+        bundle: ((String, [String]) async throws -> Data?)? = nil,
+        validate: () async throws -> Void
+    ) async throws -> KeptPage {
         guard validFingerprint(list.page) else { throw PhoneFailure(.pageUnreadable) }
         // Evicted corrupt cache is treated as a miss so this pass downloads fresh.
         let existing: KeptPage?
@@ -207,21 +218,43 @@ actor PageCache {
         }
         let total = keys?.reduce(0) { $0 + $1.bytes } ?? indexed.count
         var done = reused.compactMap { $0?.entry.bytes }.reduce(0, +)
-        func percent() -> Int { total == 0 ? 100 : Int(100 * Double(done) / Double(total)) }
-        await progress(percent())
+        var lastPercent = -1
+        func reportProgress() async {
+            let value = total == 0 ? 100 : Int(100 * Double(done) / Double(total))
+            if value != lastPercent {
+                lastPercent = value
+                await progress(value)
+            }
+        }
+        await reportProgress()
 
-        var entries: [Entry] = []
+        var resolved = Array<Entry?>(repeating: nil, count: indexed.count)
+        for (position, path) in indexed {
+            if let copy = reused[position], copy.path == path {
+                resolved[position] = copy.entry
+            }
+        }
+
+        let missing = indexed.compactMap { reused[$0.offset] == nil ? $0.offset : nil }
+        var inlineFingerprint: String?
+        if let bundle, !missing.isEmpty, let data = try await bundle(list.page, missing.map { list.files[$0] }) {
+            inlineFingerprint = try await unpackBundle(
+                data, into: stage, list: list, missing: missing, origin: origin, keys: keys,
+                resolved: &resolved
+            ) { added in
+                done += added
+                await reportProgress()
+            }
+        }
+
+        let remaining = indexed.filter { resolved[$0.offset] == nil }
         // Match Android's bounded fan-out. A failed batch drains before its stage is removed.
-        for start in stride(from: 0, to: indexed.count, by: 8) {
-            let batch = indexed[start..<min(indexed.count, start + 8)]
+        for start in stride(from: 0, to: remaining.count, by: 8) {
+            let batch = remaining[start..<min(remaining.count, start + 8)]
             let completed = try await withThrowingTaskGroup(of: (Int, Entry).self) { group in
                 var completed: [(Int, Entry)] = []
                 for (position, path) in batch {
                     let copy = reused[position]
-                    if let copy, copy.path == path {
-                        completed.append((position, copy.entry))
-                        continue
-                    }
                     group.addTask {
                         let answer = try await fetch(path, copy == nil ? "GET" : "HEAD")
                         let headers = renamedHeaders(answer.headers, from: origin)
@@ -244,12 +277,20 @@ actor PageCache {
             }
             let before = done
             for (position, entry) in completed {
-                entries.append(entry)
+                resolved[position] = entry
                 if reused[position] == nil { done += keys == nil ? 1 : entry.bytes }
             }
-            if done != before { await progress(percent()) }
+            if done != before { await reportProgress() }
         }
-        guard try stagedFingerprint(stage, list.files, entries.map(\.bytes)) == list.page else {
+
+        var entries: [Entry] = []
+        entries.reserveCapacity(indexed.count)
+        for entry in resolved {
+            guard let entry else { throw PhoneFailure(.pageUnreadable) }
+            entries.append(entry)
+        }
+        let fingerprint = try inlineFingerprint ?? stagedFingerprint(stage, list.files, entries.map(\.bytes))
+        guard fingerprint == list.page else {
             throw PhoneFailure(.pageUnreadable)
         }
         try await validate()
@@ -262,6 +303,54 @@ actor PageCache {
         // A directory move on the same volume publishes the whole verified page.
         try fs.moveItem(at: stage, to: ready)
         return page
+    }
+
+    private func unpackBundle(
+        _ data: Data, into stage: URL, list: PageList, missing: [Int], origin: Origin,
+        keys: [PageFileKey]?, resolved: inout [Entry?], onEntry: (Int) async -> Void
+    ) async throws -> String? {
+        var cursor = data.startIndex
+        let end = data.endIndex
+        let decoder = JSONDecoder()
+        let fullOrder = missing.count == list.files.count
+        var wholePageHash = fullOrder ? SHA256() : nil
+        for position in missing {
+            try Task.checkCancellation()
+            let expectedPath = list.files[position]
+            guard end - cursor >= 4 else { throw PhoneFailure(.pageUnreadable) }
+            let headerLen = Int(data[cursor]) << 24 | Int(data[cursor + 1]) << 16
+                | Int(data[cursor + 2]) << 8 | Int(data[cursor + 3])
+            cursor += 4
+            guard headerLen > 0, headerLen <= Self.bundleHeaderMax, end - cursor >= headerLen else {
+                throw PhoneFailure(.pageUnreadable)
+            }
+            let headerData = data[cursor..<(cursor + headerLen)]
+            cursor += headerLen
+            guard let frame = try? decoder.decode(BundleFrameHeader.self, from: headerData),
+                  frame.path == expectedPath, frame.length >= 0, end - cursor >= frame.length else {
+                throw PhoneFailure(.pageUnreadable)
+            }
+            let headers = renamedHeaders(frame.headers, from: origin)
+            guard frame.path != "/" || headers["content-security-policy"]?.isEmpty == false else {
+                throw PhoneFailure(.pageUnreadable)
+            }
+            let body = data[cursor..<(cursor + frame.length)]
+            cursor += frame.length
+            if let key = keys?[position] {
+                guard frame.length == key.bytes, fileHash(body) == key.hash else {
+                    throw PhoneFailure(.pageUnreadable)
+                }
+            }
+            if wholePageHash != nil {
+                wholePageHash?.update(data: Data("\(frame.path)\0\(frame.length)\0".utf8))
+                wholePageHash?.update(data: body)
+            }
+            try body.write(to: stage.appendingPathComponent(String(position)))
+            resolved[position] = Entry(bytes: frame.length, headers: headers)
+            await onEntry(keys == nil ? 1 : frame.length)
+        }
+        guard cursor == end else { throw PhoneFailure(.pageUnreadable) }
+        return wholePageHash.map { base64url($0.finalize()) }
     }
 
     private func reuseCandidates(_ wanted: Set<PageFileKey>) throws -> [PageFileKey: [Candidate]] {
@@ -299,7 +388,8 @@ actor PageCache {
             guard let bytes = try? Data(contentsOf: candidate.url), bytes.count == key.bytes,
                 fileHash(bytes) == key.hash
             else { continue }
-            try bytes.write(to: target)
+            do { try fs.linkItem(at: candidate.url, to: target) }
+            catch { try bytes.write(to: target) }
             return candidate
         }
         return nil

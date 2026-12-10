@@ -1,5 +1,6 @@
 package matter.phone
 
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.Closeable
@@ -140,6 +141,7 @@ internal data class Asked(
     val transfer: Transfer,
     val form: String? = null,
     val cancellation: RequestCancellation? = null,
+    val json: String? = null,
 )
 
 internal class Answer(
@@ -280,6 +282,30 @@ internal class ComputerProtocol(
         answer
     }
 
+    /** Streams missing page files in one framed response; returns null when an older desktop answers 404. */
+    fun pageBundle(
+        paired: Paired, page: String, paths: List<String>, cancellation: RequestCancellation? = null,
+    ): Answer? = checkingSession(paired) {
+        val payload = JSONObject().put("page", page).put("files", JSONArray(paths)).toString()
+        val answer = ask(paired.computer.origin, "/computer/page/bundle", paired.credential(),
+            method = "POST", transfer = Transfer.STREAM, json = payload, cancellation = cancellation,
+            computer = paired.computer.name)
+        if (answer.saysNotPaired()) {
+            answer.close()
+            throw PhoneFailure(FailureCode.COMPUTER_UNPAIRED, paired.computer.name)
+        }
+        if (answer.status == 404) {
+            answer.close()
+            return@checkingSession null
+        }
+        if (answer.status != 200) {
+            val status = answer.status
+            answer.close()
+            throw IOException("Page bundle returned $status")
+        }
+        answer
+    }
+
     fun forward(
         paired: Paired, address: ComputerPath, method: String, query: String?, headers: Map<String, String>,
         cancellation: RequestCancellation? = null,
@@ -321,13 +347,14 @@ internal class ComputerProtocol(
         form: String? = null,
         cancellation: RequestCancellation? = null,
         computer: String? = null,
+        json: String? = null,
     ): Answer {
         val target = reach(origin)
         cancellation?.checkActive()
         network.check(target.host, computer)
         val headers = passed + mapOf("Origin" to origin.address, "Host" to origin.uri.rawAuthority)
         val authenticated = if (session == null) headers else headers + ("Cookie" to "${origin.cookieName}=$session")
-        val request = Asked(at(target, path, query), method, authenticated, transfer, form, cancellation)
+        val request = Asked(at(target, path, query), method, authenticated, transfer, form, cancellation, json)
         cancellation?.checkActive()
         return exchange.ask(request)
     }

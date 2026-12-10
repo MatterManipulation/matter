@@ -687,6 +687,22 @@ struct ComputerProtocol {
         return answer
     }
 
+    /// Downloads missing page files in one framed response; returns nil when an older desktop answers 404.
+    func pageBundle(_ record: Paired, page: String, files: [String]) async throws -> Data? {
+        var request = try ask(record.computer.origin, "/computer/page/bundle", session: record.credential(),
+                              method: "POST", timeout: 30)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["page": page, "files": files])
+        let answer = try await contacting(record.computer.name, request)
+        if answer.saysNotPaired {
+            try await refused(record)
+            throw PhoneFailure(.unpaired, record.computer.name)
+        }
+        if answer.status == 404 { return nil }
+        guard answer.status == 200 else { throw PhoneFailure(.pageUnreadable, record.computer.name) }
+        return answer.body
+    }
+
     func forward(_ record: Paired, path: ComputerPath, method: String, query: String?,
                  headers: [String: String]) throws -> URLRequest {
         var request = try ask(record.computer.origin, path.path, query: query, session: record.credential(), method: method, timeout: 30)

@@ -240,6 +240,114 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(percentages, [23, 100])
     }
 
+    func testBundleDownloadsWholePageInOneRequestAndVerifiesInline() async throws {
+        let (root, cache, _, origin) = try setup()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let list = try hashedServerList()
+        let transfer = Transfer()
+        let kept = try await cache.prepare(
+            list, from: origin,
+            fetch: { _, _ in XCTFail("Should not fall back to per-file fetch"); throw PhoneFailure(.pageUnreadable) },
+            progress: { await transfer.progress($0) },
+            bundle: { page, wanted in
+                XCTAssertEqual(page, list.page)
+                for path in wanted { await transfer.fetch(path) }
+                return try self.framedBundle(wanted) { try self.fixture($0) }
+            },
+            validate: {})
+        let requested = await transfer.paths
+        let percentages = await transfer.percentages
+        XCTAssertEqual(requested, list.files)
+        XCTAssertEqual(kept.inventory.page, fingerprint)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(kept.file(paths[1])).url), Data([0, 127, 128, 255, 10]))
+        XCTAssertEqual(percentages.last, 100)
+    }
+
+    func testBundleRequestsOnlyMissingFilesOnAnUpdate() async throws {
+        let (root, cache, _, origin) = try setup()
+        defer { try? FileManager.default.removeItem(at: root) }
+        _ = try await cache.prepare(
+            try hashedServerList(), from: origin, fetch: { path, _ in try self.fixture(path) }, validate: {})
+        let bundled = Transfer()
+        let fetched = Transfer()
+        let kept = try await cache.prepare(
+            try nextList(), from: origin,
+            fetch: { path, method in
+                await fetched.fetch("\(method) \(path)")
+                return try self.newerFile(path, method)
+            },
+            bundle: { _, wanted in
+                for path in wanted { await bundled.fetch(path) }
+                return try self.framedBundle(wanted) { try self.newerFile($0, "GET") }
+            },
+            validate: {})
+        let bundledPaths = await bundled.paths
+        let fetchedPaths = await fetched.paths
+        XCTAssertEqual(bundledPaths, ["/"])
+        XCTAssertEqual(fetchedPaths, ["HEAD \(renamed)"])
+        XCTAssertEqual(kept.file(renamed)?.headers["content-type"], "text/javascript")
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(kept.file(paths[1])).url), Data([0, 127, 128, 255, 10]))
+    }
+
+    func testBundleFallsBackWhenOlderDesktopReturns404() async throws {
+        let (root, cache, _, origin) = try setup()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let list = try hashedServerList()
+        let paired = try Paired(
+            computer: Computer(id: "3beaf358-9860-45aa-a5c1-31dee998eaa1", name: "Desktop", origin: origin),
+            session: String(repeating: "x", count: 43))
+        let client = ComputerProtocol(exchange: { request in
+            guard let path = request.url?.path(percentEncoded: true) else { return HTTPAnswer(status: 404, text: "") }
+            if path == "/computer/page/bundle" { return HTTPAnswer(status: 404, text: "") }
+            return try self.fixture(path)
+        })
+        let kept = try await cache.prepare(
+            list, from: origin,
+            fetch: { path, method in try await client.pageFile(paired, path, method: method) },
+            bundle: { page, wanted in try await client.pageBundle(paired, page: page, files: wanted) },
+            validate: {})
+        XCTAssertEqual(kept.inventory.page, fingerprint)
+    }
+
+    func testBundleRejectsCorruptOrTruncatedStreamsWithoutPublishing() async throws {
+        let (root, cache, _, origin) = try setup()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let list = try hashedServerList()
+        let full = try framedBundle(list.files) { try fixture($0) }
+        let corrupt = try framedBundle(list.files) { try fixture($0, changed: true) }
+        for bad in [corrupt, full.dropLast(2), full + Data([0])] {
+            do {
+                _ = try await cache.prepare(
+                    list, from: origin,
+                    fetch: { _, _ in throw PhoneFailure(.pageUnreadable) },
+                    bundle: { _, _ in bad },
+                    validate: {})
+                XCTFail("Published a bad page bundle")
+            } catch let failure as PhoneFailure {
+                XCTAssertEqual(failure.code, .pageUnreadable)
+            }
+        }
+        let kept = try await cache.kept(fingerprint)
+        XCTAssertNil(kept)
+    }
+
+    private func framedBundle(_ wanted: [String], source: (String) throws -> HTTPAnswer) throws -> Data {
+        var out = Data()
+        for path in wanted {
+            let answer = try source(path)
+            var lowerHeaders: [String: String] = [:]
+            for (name, value) in answer.headers { lowerHeaders[name.lowercased()] = value }
+            let meta = try JSONSerialization.data(withJSONObject: [
+                "path": path, "length": answer.body.count, "headers": lowerHeaders,
+            ])
+            var len = UInt32(meta.count).bigEndian
+            withUnsafeBytes(of: &len) { out.append(contentsOf: $0) }
+            out.append(meta)
+            out.append(answer.body)
+        }
+        return out
+    }
+
     private actor Transfer {
         private(set) var paths: [String] = []
         private(set) var percentages: [Int] = []
