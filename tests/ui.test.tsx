@@ -558,9 +558,17 @@ describe("generic Matter shell", () => {
     expect(save).toHaveBeenLastCalledWith(lighter);
     await click(undos().at(-1) ?? null);
     expect(save).toHaveBeenLastCalledWith(start);
+    // Sonner takes a pressed or dismissed toast away on a timer of its own,
+    // which nothing cancels when the page goes: let it end here, or it fires
+    // after this file's window is gone and fails the whole run.
     await act(async () => {
       toast.dismiss();
     });
+    for (let tries = 0; tries < 100 && document.querySelector("[data-sonner-toast]"); tries++)
+      await act(async () => {
+        await new Promise((turn) => setTimeout(turn, 20));
+      });
+    expect(document.querySelector("[data-sonner-toast]")).toBeNull();
   });
 
   it("takes a background that throws down to the plain stage, and says so", async () => {
