@@ -336,11 +336,11 @@
 }
 
 /* Its sheet: over the body and its web pages, the page dimmed behind it, and
-   over the notices under the row, not drawn while it is open. A card that waits
-   for the person's answer stays over it, whatever it is ("data-asks" of a
-   notification's): never hidden, it is never answered unseen. */
-:root:has(.window-sheet:not([hidden] *))
-  :is(.notification-card:not([data-asks]), [data-sonner-toaster]) {
+   over the mark's non-asking notifications under the row, not drawn while it is
+   open. A card that waits for the person's answer ("data-asks" of a
+   notification's) and toasts stay over it: never hidden, an ask is never
+   answered unseen and a toast never runs out unseen. */
+:root:has(.window-sheet:not([hidden] *)) .notification-card:not([data-asks]) {
   visibility: hidden;
 }
 .window-sheet-scrim {

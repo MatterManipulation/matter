@@ -21,9 +21,9 @@ export const DIALOG = ".matter-modal-backdrop";
  * as it closes, and a press on the page beside it only closes it. A press on
  * the row over it, the mark or anything else closes it and does what it says,
  * as does the focus leaving the window, or going into a dialog of its own.
- * Notices under the row aren't drawn while it is open. A page that scrolls or
- * changes size under it leaves it open: opening it puts a phone's keyboard
- * away, and an answer goes on being written.
+ * Non-asking notifications under the row aren't drawn while it is open; toasts
+ * stay over it. A page that scrolls or changes size under it leaves it open:
+ * opening it puts a phone's keyboard away, and an answer goes on being written.
  */
 export function WindowSheet({
   label,
@@ -61,7 +61,10 @@ export function WindowSheet({
     return () => body?.removeAttribute("aria-hidden");
   }, [body]);
   const own = (target: Node) =>
-    [document.getElementById(id), scrim.current, pill].some((each) => each?.contains(target));
+    [document.getElementById(id), scrim.current, pill].some((each) => each?.contains(target)) ||
+    Boolean(
+      (target instanceof Element ? target : target.parentElement)?.closest("[data-sonner-toaster]"),
+    );
   const pressed = useEffectEvent(({ target }: Event) => {
     if (target instanceof Node && !own(target)) onClose();
   });
