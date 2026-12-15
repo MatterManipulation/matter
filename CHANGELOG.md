@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- On a phone, a toast stays in view above the title pill's sheet instead of running out behind it, and several at once can each be read. Replaying the welcome screens from Appearance no longer holds toasts back or shows them twice. When removing a computer fails, its message stays as long as its warning does.
 - The agent's answer in a conversation is set larger, so it stands apart from the steps of its work. Once a turn ends with every step of its plan done, the plan's line ("Plan: 4 steps done") sits with the work, above the answer, where it used to trail after it.
 - The agent's answer in a conversation is set larger, its code and tables a little larger with it, so it stands apart from the steps of its work. Once a turn ends with every step of its plan done, the plan's line ("Plan: 4 steps done") sits with the work, above the answer, where it used to trail after it.
 - Removing a computer in Matter's phone app now gives that computer up to 5 seconds to confirm it ended the phone's pairing, and tells you to check its Settings → Connections only when it didn't confirm. It used to say so every time, and the request could be lost.

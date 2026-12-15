@@ -3,6 +3,7 @@
 // changes computer under the person. Each write reaches the computer it was
 // made for, or nobody: never the other.
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
+import * as Effect from "effect/Effect";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act, type ReactNode, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -11,12 +12,14 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import type { AgentBridge } from "../src/agent/bridge.ts";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
 import { backgroundCatalogue } from "../src/renderer/backgrounds.tsx";
-import { type Connection, connections } from "../src/renderer/connections.ts";
+import { deviceOf } from "../src/renderer/bridges.ts";
+import { type Connection, connections, ownConnection } from "../src/renderer/connections.ts";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
 import type { SettingsTarget } from "../src/renderer/SettingsView.tsx";
 import { SettingsWindow } from "../src/renderer/SettingsWindow.tsx";
 import { ConnectionContext } from "../src/renderer/shell/connection.tsx";
 import { everyQuarkAtom } from "../src/renderer/shell/matter-state.ts";
+import { changeOnboardingAtom } from "../src/renderer/shell/onboarding.ts";
 import { connectionsAtom, ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import {
   openSettingsAtom,
@@ -27,6 +30,7 @@ import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { started } from "../src/renderer/window-area.ts";
 import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
+import { FIRST_OPEN, ONBOARDED } from "../src/sdk/onboarding.ts";
 import type { Person } from "../src/sdk/person.ts";
 import type { AgentPreferences } from "../src/sdk/preferences.ts";
 import type { ScheduleDraft } from "../src/sdk/schedules.ts";
@@ -672,7 +676,7 @@ test("two Removes under way that each answer unconfirmed raise two toasts, each 
   expect(container.textContent).not.toContain(UNCONFIRMED_MINI);
 });
 
-test("a Remove that fails raises one error toast with its line and shows nothing inline", async () => {
+test("a Remove that fails raises one error toast with its line for 12 s and shows nothing inline", async () => {
   const { remove, fail } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
   await remove("studio");
 
@@ -682,7 +686,7 @@ test("a Remove that fails raises one error toast with its line and shows nothing
       title:
         "This phone couldn't keep its computers. Check that the phone has free space, then try again.",
       type: "error",
-      duration: undefined,
+      duration: REMOVED_WARNING_MS,
     },
   ]);
   expect(container.textContent).not.toContain("This phone couldn't keep its computers.");
@@ -706,4 +710,174 @@ test("phone Remove answering unpaired or already raises no toast and shows nothi
     await act(async () => registry.set(settingsTargetAtom, { page: "connections" }));
     expect(container.textContent).not.toContain("didn't confirm");
   }
+});
+
+/** Waits until `predicate` holds or times out after a short poll window. */
+async function waitUntil(predicate: () => boolean, label: string) {
+  for (let tries = 0; tries < 100 && !predicate(); tries++)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  expect(predicate(), label).toBe(true);
+}
+
+/** Dismisses every Sonner toast and waits for its exit timer to clear the DOM. */
+async function clearToasts() {
+  await act(async () => {
+    toast.dismiss();
+  });
+  await waitUntil(() => document.querySelector("[data-sonner-toast]") === null, "toasts cleared");
+}
+
+test("compact pages expand stacked toasts so both read, while desktop keeps them collapsed", async () => {
+  const previousWidth = window.innerWidth;
+  onTestFinished(() => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
+  });
+  const renderAt = async (width: number) => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+    const matter = desktopBridge();
+    const device = deviceOf(matter, agentBridge());
+    await act(async () =>
+      root.render(
+        <ShellAtoms
+          key={++run}
+          device={device}
+          held={connections(ownConnection(matter, agentBridge()))}
+        >
+          <Registry />
+          <MatterWorkspace device={device} />
+        </ShellAtoms>,
+      ),
+    );
+    await waitUntil(
+      () => document.querySelector('section[aria-label^="Notifications"]') !== null,
+      `toaster mounted at ${width}`,
+    );
+  };
+
+  await renderAt(390);
+  await act(async () => {
+    toast("First compact notice");
+    toast("Second compact notice");
+  });
+  await waitUntil(
+    () => document.querySelectorAll("[data-sonner-toast]").length === 2,
+    "two compact toasts",
+  );
+  const compactToasts = [...document.querySelectorAll<HTMLElement>("[data-sonner-toast]")];
+  expect(compactToasts.map((each) => each.dataset.expanded)).toEqual(["true", "true"]);
+  await clearToasts();
+
+  await renderAt(1280);
+  await act(async () => {
+    toast("First desktop notice");
+    toast("Second desktop notice");
+  });
+  await waitUntil(
+    () => document.querySelectorAll("[data-sonner-toast]").length === 2,
+    "two desktop toasts",
+  );
+  const desktopToasts = [...document.querySelectorAll<HTMLElement>("[data-sonner-toast]")];
+  expect(desktopToasts.every((each) => each.dataset.expanded === "false")).toBe(true);
+  await clearToasts();
+});
+
+test("Appearance → Replay keeps the toast host mounted so nothing waits or replays, while cold first run stays quiet", async () => {
+  // Cold first run: no toast host mounts until onboarding finishes.
+  const coldMatter = desktopBridge({ onboarding: { snapshot: FIRST_OPEN } });
+  const coldDevice = deviceOf(coldMatter, agentBridge());
+  await act(async () =>
+    root.render(
+      <ShellAtoms
+        key={++run}
+        device={coldDevice}
+        held={connections(ownConnection(coldMatter, agentBridge()))}
+      >
+        <Registry />
+        <MatterWorkspace device={coldDevice} />
+      </ShellAtoms>,
+    ),
+  );
+  await waitUntil(() => container.querySelector(".app-root") !== null, "cold workspace mounted");
+  expect(document.querySelector('section[aria-label^="Notifications"]')).toBeNull();
+
+  // Normal run followed by Appearance → Replay: the same toast host stays mounted.
+  const matter = desktopBridge({ onboarding: { snapshot: ONBOARDED } });
+  const device = deviceOf(matter, agentBridge());
+  await act(async () =>
+    root.render(
+      <ShellAtoms
+        key={++run}
+        device={device}
+        held={connections(ownConnection(matter, agentBridge()))}
+        starting={[[windowAreaAtom, started(["settings"])]]}
+      >
+        <Registry />
+        <MatterWorkspace device={device} />
+      </ShellAtoms>,
+    ),
+  );
+  await waitUntil(
+    () => document.querySelector('section[aria-label^="Notifications"]') !== null,
+    "toaster mounted",
+  );
+  const hostBefore = document.querySelector('section[aria-label^="Notifications"]');
+  await act(async () => {
+    toast("Before replay", { duration: 12_000 });
+  });
+  await waitUntil(
+    () =>
+      document.querySelector("[data-sonner-toast]")?.textContent?.includes("Before replay") ===
+      true,
+    "pre-replay toast drawn",
+  );
+  const preReplayNode = document.querySelector("[data-sonner-toast]");
+
+  // Open Appearance and press Replay (or trigger the same replay change).
+  await act(async () => {
+    registry.set(settingsTargetAtom, { page: "appearance" });
+  });
+  await waitUntil(
+    () =>
+      [...container.querySelectorAll<HTMLButtonElement>("button")].some(
+        (each) => each.textContent?.trim() === "Replay",
+      ),
+    "Replay button drawn",
+  );
+  const replayButton = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+    (each) => each.textContent?.trim() === "Replay",
+  );
+  if (!replayButton) throw new Error("No Replay button");
+  await act(async () => replayButton.click());
+
+  // During Replay, the workspace hides while the exact same toaster and pre-replay toast stay
+  // mounted (no unmount/remount), and a new toast raised during Replay shows at once.
+  expect(container.querySelector(".title-row-beside")?.hasAttribute("hidden")).toBe(true);
+  expect(document.querySelector('section[aria-label^="Notifications"]')).toBe(hostBefore);
+  expect(document.querySelector("[data-sonner-toast]")).toBe(preReplayNode);
+  await act(async () => {
+    toast("During replay", { duration: 12_000 });
+  });
+  await waitUntil(
+    () =>
+      [...document.querySelectorAll("[data-sonner-toast]")].some((each) =>
+        each.textContent?.includes("During replay"),
+      ),
+    "during-replay toast drawn immediately",
+  );
+
+  // Finish Replay: workspace returns, the same toaster stays mounted, and nothing is drawn twice.
+  const advance = registry.get(changeOnboardingAtom(matter.computer.id));
+  await act(async () => {
+    await Effect.runPromise(advance({ advance: true }));
+    await Effect.runPromise(advance({ advance: true }));
+  });
+  expect(container.querySelector(".title-row-beside")?.hasAttribute("hidden")).toBe(false);
+  expect(document.querySelector('section[aria-label^="Notifications"]')).toBe(hostBefore);
+  const texts = [...document.querySelectorAll("[data-sonner-toast]")].map((each) =>
+    each.textContent?.trim(),
+  );
+  expect(texts).toEqual(["During replay", "Before replay"]);
+  await clearToasts();
 });
