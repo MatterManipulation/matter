@@ -248,10 +248,13 @@
 }
 .quark-log-line {
   display: grid;
-  grid-template-columns: auto 3.6em 1fr;
+  grid-template-columns: auto 7.5ch 1fr;
   gap: 10px;
   padding: 1px 10px;
   color: var(--matter-text-secondary);
+}
+.quark-log-line:not(:has(> .quark-log-level)) {
+  grid-template-columns: auto 1fr;
 }
 .quark-log-line time {
   color: var(--matter-text-faint);
