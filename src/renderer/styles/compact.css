@@ -27,7 +27,8 @@
     transparent
   );
   /* Notices hang under the row, over nothing the person is reading or typing. */
-  --notice-top: calc(var(--compact-row) + 8px);
+  --notice-gap: 8px;
+  --notice-top: calc(var(--compact-row) + var(--notice-gap));
 }
 
 :root:not([data-glass]) .app-root[data-compact] {
@@ -338,8 +339,8 @@
 /* Its sheet: over the body and its web pages, the page dimmed behind it, and
    over the mark's non-asking notifications under the row, not drawn while it is
    open. A card that waits for the person's answer ("data-asks" of a
-   notification's) and toasts stay over it: never hidden, an ask is never
-   answered unseen and a toast never runs out unseen. */
+   notification's) stays over it, and toasts hang below whichever is open
+   (--toast-top, toast-clearance.ts): never hidden, never covering their controls. */
 :root:has(.window-sheet:not([hidden] *)) .notification-card:not([data-asks]) {
   visibility: hidden;
 }
@@ -767,6 +768,16 @@
   --normal-bg: var(--matter-solid-window);
   --success-bg: color-mix(in srgb, var(--matter-ok) 10%, var(--matter-solid-window));
   --error-bg: color-mix(in srgb, var(--matter-danger) 10%, var(--matter-solid-window));
+}
+/* As a sheet or asking card opens, closes or resizes above the stack, the stack
+   glides to clear it without re-entering as a new toast. */
+.app-root[data-compact] [data-sonner-toaster][data-y-position="top"] {
+  transition: top var(--matter-motion-move) var(--matter-ease-move);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-root[data-compact] [data-sonner-toaster][data-y-position="top"] {
+    transition: none;
+  }
 }
 
 /* A drawer lying over the window dims what it lies over, as a sheet's scrim

@@ -8,6 +8,7 @@ import {
 import { type ReactNode, useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { focusBack } from "../ui/focus-back.ts";
+import { useToastClearance } from "./toast-clearance.ts";
 
 /** A window's own dialog, drawn in its layer as the sheet is. */
 export const DIALOG = ".matter-modal-backdrop";
@@ -22,7 +23,7 @@ export const DIALOG = ".matter-modal-backdrop";
  * the row over it, the mark or anything else closes it and does what it says,
  * as does the focus leaving the window, or going into a dialog of its own.
  * Non-asking notifications under the row aren't drawn while it is open; toasts
- * stay over it. A page that scrolls or changes size under it leaves it open:
+ * hang below the sheet. A page that scrolls or changes size under it leaves it open:
  * opening it puts a phone's keyboard away, and an answer goes on being written.
  */
 export function WindowSheet({
@@ -54,6 +55,7 @@ export function WindowSheet({
   const body = frame.dialogs?.body ?? null;
   const within = () => body?.closest("[data-window-id]") ?? null;
   useEscapeLayer(close, true, within);
+  useToastClearance(id, Boolean(frame.dialogs));
   // The page behind is out of a screen reader's reach, as behind a modal menu;
   // never inert, or a card it shows would no longer count as seen there.
   useLayoutEffect(() => {
