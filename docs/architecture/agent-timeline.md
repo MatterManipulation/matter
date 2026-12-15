@@ -236,6 +236,8 @@ How much shows is Settings → Chat → Tool activity (`toolCalls` in `<home>/vi
 - Output uses terminal colours. Codex and Pi stream command output live. Claude's comes with the result.
 - Paths in an answer open in the default app, from the conversation's folder.
 - Turn lines, times and a code block's buttons are in the UI's own font. A time says when, as "12 min ago".
+- The agent's prose in a turn is set at 16 px on a 26 px line, with inline code and headings scaling from it; code blocks, tables, tool rows, held-item cards, plans and the person's own messages keep their sizes (`.conversation-prose`, `AgentFlow.tsx`).
+- Once a turn finishes with every step of its checklist done, the done plan's folded line sits with the work above the turn's closing text and opens in place; while the turn runs or any step stays open, the plan stays last (`AgentOutput.tsx`, `PlanCard.tsx`).
 
 </details>
 

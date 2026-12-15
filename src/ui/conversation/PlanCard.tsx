@@ -19,11 +19,15 @@ export type ProposalEntry = Extract<AgentEntry, { kind: "proposal" }>;
 
 const STEP_MARK = { completed: "check", in_progress: "current", pending: "pending" } as const;
 
+/** Whether the plan has steps and every one of them is completed. */
+export const planDone = (plan: PlanEntry): boolean =>
+  plan.steps.length > 0 && plan.steps.every((step) => step.status === "completed");
+
 /** The engine's checklist for the turn. Once every step is done it folds to
  * one line, which opens again. A step still in progress blinks only while its
  * turn runs: one a stopped turn left behind holds still. */
 export function Plan({ plan, live }: { plan: PlanEntry; live: boolean }) {
-  const done = plan.steps.every((step) => step.status === "completed");
+  const done = planDone(plan);
   const key = `plan:${plan.id}`;
   const [open, setOpen] = useOpen(key, () => false);
   return (
