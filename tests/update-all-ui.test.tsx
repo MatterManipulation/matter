@@ -6,7 +6,7 @@
 // computer of its own, says on home each connected computer's ready update.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test } from "vitest";
 import type { PressFor, ReachedComputer, UpdateOutcome } from "../src/contract/computers.ts";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
 import { type Device, deviceOf } from "../src/renderer/bridges.ts";
@@ -383,12 +383,23 @@ const heldOf = (matter: DesktopBridge, away = false): Connection => ({
   base: `/computers/${matter.computer.id}`,
   state: { kind: away ? "away" : "live" },
 });
-/** The mark's menu's rows of Matter's own update: each line, and its button's name. */
-const updateRows = () =>
-  [...document.querySelectorAll<HTMLElement>(".nucleus-menu .nucleus-updates")].map((row) => [
-    row.querySelector(".nucleus-status-line")?.textContent,
-    row.querySelector("button")?.getAttribute("aria-label") ?? null,
-  ]);
+/** The menu's lines of Matter's own update, by their words. */
+const readyLines = () =>
+  [...document.querySelectorAll('[role="menu"] [role="status"]')]
+    .map((line) => line.textContent ?? "")
+    .filter((words) => /^Matter \S+ is ready/.test(words));
+/** The menu's item of this name. */
+const menuItem = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')].find(
+    (item) => item.getAttribute("aria-label") === name,
+  );
+/** Lets the page settle under `act` until `done` holds: Settings loads its pages lazily. */
+async function settleUntil(done: () => boolean) {
+  for (let tries = 0; tries < 100 && !done(); tries++)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+}
 async function page(device: Device, held: Connections) {
   await act(async () =>
     root.render(
@@ -408,31 +419,35 @@ function phoneWidth() {
   });
 }
 
-test("a phone's home says each connected computer's ready update by its name, none of one with nothing ready or away, and its Open shows it in Settings → About at that computer", async () => {
+const IMAC = computer(4, "imac");
+
+test("a phone's home says each connected computer's ready update by its name, none of one with nothing ready or away, and each Open shows Settings → About at its own computer", async () => {
   phoneWidth();
   layoutStubs();
+  const later = "2026.11.24.12";
   const studio = matterOn(STUDIO.id, "studio", HERE, NEWER);
   const mini = matterOn(MINI.id, "mini", "2026.11.20.08");
   const laptop = matterOn(LAPTOP.id, "laptop", HERE, "2026.11.23.11");
+  const imac = matterOn(IMAC.id, "imac", "2026.11.19.07", later);
   const device = phoneDevice(scriptedPhone().bridge, pageStorage());
-  await page(device, connections(null, [heldOf(mini), heldOf(studio), heldOf(laptop, true)]));
+  await page(
+    device,
+    connections(null, [heldOf(mini), heldOf(studio), heldOf(laptop, true), heldOf(imac)]),
+  );
   // Home, the menu filling the page.
   expect(document.querySelector('[role="menu"][data-home]')).not.toBeNull();
-  expect(updateRows()).toEqual([
-    [`Matter ${NEWER} is ready on studio`, `Open: Matter ${NEWER} is ready on studio`],
-  ]);
-  await act(async () =>
-    document
-      .querySelector<HTMLButtonElement>(`[aria-label="Open: Matter ${NEWER} is ready on studio"]`)
-      ?.click(),
-  );
-  // Settings → About of the Studio, where its update is taken: its version, and what is ready.
-  await vi.waitFor(() => expect(document.body.textContent).toContain(`Version ${HERE}`), {
-    timeout: 5_000,
-  });
+  const lines = [`Matter ${NEWER} is ready on studio`, `Matter ${later} is ready on imac`];
+  expect(readyLines()).toEqual(lines);
+  for (const line of lines) expect(menuItem(`Open: ${line}`)?.textContent).toBe("Open");
+
+  await act(async () => menuItem(`Open: Matter ${later} is ready on imac`)?.click());
+  // Settings → About of the iMac: its version, what is ready there, and where it is taken.
+  await settleUntil(() => document.body.textContent?.includes("Version 2026.11.19.07") ?? false);
   const shown = document.body.textContent ?? "";
-  expect(shown).toContain(`Matter ${NEWER} is ready`);
-  expect(shown).toContain("Update from Matter on studio.");
+  expect(shown).toContain("Version 2026.11.19.07");
+  expect(shown).toContain(`Matter ${later} is ready`);
+  expect(shown).toContain("Update from Matter on imac.");
+  expect(shown).not.toContain(`Version ${HERE}`);
 });
 
 test("Matter's window says its own ready update as before, with Restart, and no other computer's", async () => {
@@ -445,5 +460,6 @@ test("Matter's window says its own ready update as before, with Restart, and no 
   expect(
     document.querySelector('button[aria-haspopup="menu"]')?.getAttribute("aria-expanded"),
   ).toBe("true");
-  expect(updateRows()).toEqual([[`Matter ${NEWER} is ready`, `Restart: Matter ${NEWER} is ready`]]);
+  expect(readyLines()).toEqual([`Matter ${NEWER} is ready`]);
+  expect(menuItem(`Restart: Matter ${NEWER} is ready`)?.textContent).toBe("Restart");
 });
