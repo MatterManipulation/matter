@@ -250,6 +250,16 @@
   color: var(--matter-accent);
   font-weight: 600;
 }
+/* On the selected row's accent-tinted ground, shift the accent's lightness
+   away from the ground (lighter in dark, darker in light) while keeping its
+   hue and chroma, so lit letters stay >= 4.5:1 in every theme and still read
+   as lit. */
+.palette-row[aria-selected="true"] mark {
+  color: oklch(from var(--matter-accent) clamp(0, l + 0.1, 1) c h);
+}
+:root[data-mode="light"] .palette-row[aria-selected="true"] mark {
+  color: oklch(from var(--matter-accent) clamp(0, l - 0.1, 1) c h);
+}
 .palette-detail {
   flex: 0 1 auto;
   max-width: 30%;

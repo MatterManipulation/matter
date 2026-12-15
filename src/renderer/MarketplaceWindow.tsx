@@ -19,6 +19,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -780,9 +781,99 @@ function QuarkText({
           {problem.message}
         </span>
       ) : said ? (
-        <span className="marketplace-tile-summary">{said}</span>
+        <TileSummary text={said} />
       ) : null}
     </>
+  );
+}
+
+/** Clamps `text` to the longest whole-word prefix followed by an ellipsis that
+ * satisfies `fits`, trimming trailing pause punctuation before the ellipsis.
+ * Leaves `text` unchanged when it already fits, or when breaking on a word
+ * would leave an unbroken string (such as an address) off the second line. */
+export function clampWords(
+  text: string,
+  fits: (candidate: string) => boolean,
+  fitsOneLine?: (candidate: string) => boolean,
+): string {
+  if (fits(text)) return text;
+  const ends: number[] = [];
+  for (const match of text.matchAll(/\S+(?=\s)/g)) {
+    ends.push(match.index + match[0].length);
+  }
+  if (ends.length === 0) return text;
+  const candidateAt = (index: number) => `${text.slice(0, ends[index]).replace(/[,;:\s]+$/, "")}…`;
+  let low = 0;
+  let high = ends.length - 1;
+  let best = -1;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    if (fits(candidateAt(mid))) {
+      best = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  if (best < 0) return text;
+  const chosen = candidateAt(best);
+  // If the clamped prefix fits on one line, the next token alone exceeds one
+  // line (an unbroken string such as an address): let CSS break it onto line 2.
+  if (fitsOneLine?.(chosen)) {
+    const rest = text.slice(ends[best]).trimStart();
+    const nextWord = rest.split(/\s/, 1)[0] ?? "";
+    if (nextWord && !fitsOneLine(nextWord)) return text;
+  }
+  return chosen;
+}
+
+/** A tile's two-line description: clamped on a whole word with an ellipsis when
+ * prose overflows, falling back to CSS for long unbroken strings. */
+function TileSummary({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(text);
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.clientWidth === 0 || el.clientHeight === 0) {
+        setShown(text);
+        return;
+      }
+      const node = el.firstChild;
+      if (!(node instanceof Text)) return;
+      const lineHeight = Number.parseFloat(getComputedStyle(el).lineHeight) || 18;
+      const probe = (candidate: string) => {
+        node.data = candidate;
+        return el.scrollHeight <= el.clientHeight + 1;
+      };
+      const oneLine = (candidate: string) => {
+        node.data = candidate;
+        return el.scrollHeight <= lineHeight * 1.5;
+      };
+      const next = clampWords(text, probe, oneLine);
+      node.data = shownRef.current;
+      setShown(next);
+    };
+    measure();
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    observer?.observe(el);
+    let alive = true;
+    void document.fonts?.ready.then(() => {
+      if (alive) measure();
+    });
+    return () => {
+      alive = false;
+      observer?.disconnect();
+    };
+  }, [text]);
+  return (
+    <span ref={ref} className="marketplace-tile-summary">
+      {shown}
+    </span>
   );
 }
 

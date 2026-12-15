@@ -2,7 +2,7 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { MarketplaceWindow } from "../src/renderer/MarketplaceWindow.tsx";
+import { clampWords, MarketplaceWindow } from "../src/renderer/MarketplaceWindow.tsx";
 import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import type { DesktopBridge, QuarksSnapshot } from "../src/sdk/desktop.ts";
 import type { MarketplacesSnapshot, MarketplaceView } from "../src/sdk/marketplace.ts";
@@ -417,4 +417,35 @@ test("an installed quark whose listed version needs a newer kit keeps Open and s
   expect(document.body.textContent).toContain("Update needs a newer Matter");
   expect(button("Open PDF")).toBeDefined();
   expect(button("Update PDF")).toBeUndefined();
+});
+
+test("clampWords ends overflowing prose on a whole word with an ellipsis and leaves unbroken strings to CSS", () => {
+  const code =
+    "Give a coding task its own thread and review changes beside the conversation. Code keeps your repositories cloned and current for agents to read in place.";
+  // Fits whole: unchanged, no ellipsis.
+  expect(clampWords(code, () => true)).toBe(code);
+  // Cuts inside "your" (character limit 91 holds "Code keeps yo…", not "Code keeps your…"): drops to "keeps…".
+  const at91 = (candidate: string) => candidate.length <= 91;
+  expect(clampWords(code, at91)).toBe(
+    "Give a coding task its own thread and review changes beside the conversation. Code keeps…",
+  );
+  // Trailing comma before the cut is dropped before the ellipsis.
+  const jira =
+    "Your Jira issues as an inbox: what needs you first, what you work on next, and each issue to read, comment on and move.";
+  expect(clampWords(jira, (candidate) => candidate.length <= 100)).toBe(
+    "Your Jira issues as an inbox: what needs you first, what you work on next, and each issue to read…",
+  );
+  // A single long unbroken address stays intact so CSS overflow-wrap: anywhere breaks it at two lines.
+  const urlOnly =
+    "https://example.com/quarks/veryLongUnbrokenRepositoryAddressWithNoSpacesAnywhere";
+  expect(clampWords(urlOnly, (candidate) => candidate.length <= 40)).toBe(urlOnly);
+  // Short words followed by an unbroken address wider than one line also stay intact so line two is not left empty.
+  const withUrl = `Install from ${urlOnly}`;
+  expect(
+    clampWords(
+      withUrl,
+      (candidate) => candidate.length <= 60,
+      (candidate) => candidate.length <= 30,
+    ),
+  ).toBe(withUrl);
 });
