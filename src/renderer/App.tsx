@@ -40,7 +40,6 @@ import { useRequest } from "./shell/use-request.ts";
 import { CommandRegisterContext, ShortcutsContext } from "./shortcuts/use-shortcuts.tsx";
 import { stageWindows } from "./stage-windows.ts";
 import { TITLE_ROW_HEIGHT, WINDOW_HEADER_HEIGHT } from "./title-row.ts";
-import { NOTICE_TOP } from "./toast-clearance.ts";
 import { UpdateAllWhenAsked, useUpdates } from "./Updates.tsx";
 import { useBack } from "./use-back.ts";
 import { useComputerParts } from "./use-computer-parts.tsx";
@@ -63,6 +62,8 @@ import { windowContents } from "./window-contents.tsx";
 import { withoutFailing } from "./window-failures.ts";
 import { WINDOW_STATUS_HEIGHT } from "./window-layout.ts";
 
+/** Where notices hang in compact: under the title row (`--notice-top`, compact.css). */
+const NOTICE_TOP = { top: "var(--notice-top)" };
 /** Dictation's card as a page on another device takes it: no take of the computer's to record. */
 const NO_TAKE = { kind: "none" } as const;
 

@@ -6,7 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
-- On a phone, a toast stays in view above the title pill's sheet instead of running out behind it, and several at once can each be read. Replaying the welcome screens from Appearance no longer holds toasts back or shows them twice. When removing a computer fails, its message stays as long as its warning does.
+- After you remove a computer, Matter's warning, or its message when the removal failed, stays until you dismiss it with OK instead of timing out. On a phone, several toasts at once can each be read. Replaying the welcome screens from Appearance no longer holds toasts back or shows them twice.
 - A Marketplace tile ends a long description on a whole word with an ellipsis instead of cutting a word in half.
 - In Search Matter, the matched letters on the selected row read clearly in every theme.
 - The mark's orange updates dot sits closer to the mark, clear of Close and of the window's title.

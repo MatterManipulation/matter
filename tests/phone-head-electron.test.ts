@@ -17,55 +17,29 @@ test.skipIf(noScreen)(
     expect(scene.chevron.left).toBeGreaterThanOrEqual(scene.words.right);
     expect(scene.chevron.right).toBeLessThanOrEqual(scene.title.right);
 
-    // (a) Sheet open with the three-line Remove warning toast: toast hangs
-    // wholly below the sheet, stays visible, non-asking notice stays hidden,
-    // touching the toast leaves the sheet open, and every sheet action takes a press.
-    const a = scene.warningWithSheet;
-    expect(a.noticeHidden).toBe(true);
-    expect(a.sheetStaysOpenAfterToastPress).toBe(true);
-    expect(a.toasts).toHaveLength(1);
-    expect(a.toasts[0].visible).toBe(true);
-    expect(a.toasts[0].onTop).toBe(true);
-    expect(a.toasts[0].box.top).toBeGreaterThanOrEqual(a.sheetBox.bottom + 7);
-    expect(a.toasts[0].box.bottom).toBeLessThanOrEqual(scene.viewportHeight);
-    expect(a.rows.length).toBeGreaterThanOrEqual(2);
-    for (const row of a.rows) {
+    // With the sheet open, the toaster and non-asking notification card are
+    // not drawn, and every sheet action takes a real centre press.
+    expect(scene.sheet.toasterHiddenUnderSheet).toBe(true);
+    expect(scene.sheet.noticeHiddenUnderSheet).toBe(true);
+    expect(scene.sheet.hiddenWhileOpen).toEqual([false, false]);
+    expect(scene.sheet.rows.length).toBeGreaterThanOrEqual(2);
+    for (const row of scene.sheet.rows) {
       expect(row.hitRow, row.label).toBe(true);
       expect(row.acted, row.label).toBe(true);
     }
 
-    // (b) Sheet open with two toasts: both stack expanded wholly below the sheet,
-    // wholly visible and non-overlapping, and every sheet action takes a press.
-    const b = scene.twoWithSheet;
-    expect(b.toasts).toHaveLength(2);
-    expect(b.toasts[0].expanded).toBe("true");
-    expect(b.toasts[1].expanded).toBe("true");
-    expect(b.toasts[0].titleOpacity).toBe("1");
-    expect(b.toasts[1].titleOpacity).toBe("1");
-    expect(b.toasts[0].visible).toBe(true);
-    expect(b.toasts[1].visible).toBe(true);
-    expect(b.toasts[0].onTop).toBe(true);
-    expect(b.toasts[1].onTop).toBe(true);
-    expect(b.toasts[0].box.top).toBeGreaterThanOrEqual(b.sheetBox.bottom + 7);
-    expect(b.toasts[1].box.top).toBeGreaterThanOrEqual(b.toasts[0].box.bottom);
-    expect(b.toasts[1].box.bottom).toBeLessThanOrEqual(scene.viewportHeight);
-    expect(b.rows.length).toBeGreaterThanOrEqual(2);
-    for (const row of b.rows) {
-      expect(row.hitRow, row.label).toBe(true);
-      expect(row.acted, row.label).toBe(true);
-    }
-
-    // (c) Asking notification card with a toast: toast clears the card and
-    // a real press at Allow's centre reaches Allow.
-    expect(scene.consent.toasts).toHaveLength(1);
-    expect(scene.consent.toasts[0].visible).toBe(true);
-    expect(scene.consent.toasts[0].box.top).toBeGreaterThanOrEqual(
-      scene.consent.cardBox.bottom + 7,
-    );
-    expect(scene.consent.allowHit).toBe(true);
-    expect(scene.consent.allowActed).toBe(true);
-
-    // (d) Closing the asking card returns the toast to NOTICE_TOP (56 px).
-    expect(scene.returnedTop).toBeCloseTo(56, 0);
+    // When the sheet closes, Remove toasts raised before and while it was open
+    // are drawn again, visible, expanded without overlap, and dismissed by OK.
+    expect(scene.afterClose).toHaveLength(2);
+    expect(scene.afterClose[0].visible).toBe(true);
+    expect(scene.afterClose[1].visible).toBe(true);
+    expect(scene.afterClose[0].expanded).toBe("true");
+    expect(scene.afterClose[1].expanded).toBe("true");
+    expect(scene.afterClose[0].titleOpacity).toBe("1");
+    expect(scene.afterClose[1].titleOpacity).toBe("1");
+    expect(scene.afterClose[0].hasOk).toBe(true);
+    expect(scene.afterClose[1].hasOk).toBe(true);
+    expect(scene.afterClose[1].box.top).toBeGreaterThanOrEqual(scene.afterClose[0].box.bottom);
+    expect(scene.remainingAfterOk, JSON.stringify(scene.okPresses)).toBe(0);
   },
 );

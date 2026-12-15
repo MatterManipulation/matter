@@ -48,16 +48,17 @@ export const addAskedAtom = Atom.keepAlive(Atom.make<AddAsked | undefined>(undef
  * the page left and come back to included. */
 export const removingAtom = Atom.keepAlive(Atom.make<Readonly<Record<string, true>>>({}));
 
-/** How long Remove's result toast stays on screen: warning and failure alike have about 25 words to read. */
-const REMOVED_TOAST_MS = 12_000;
-
 /** Raises what Remove ended with once as a toast, kept nowhere: warning and
- * failure alike stay long enough to read. */
+ * failure alike stay until the person dismisses them (by OK or swipe). */
 export function sayRemoved(notice: Problem, kind: "notice" | "error" = "notice"): void {
+  const options = {
+    duration: Number.POSITIVE_INFINITY,
+    action: { label: "OK", onClick: () => {} },
+  };
   if (kind === "error") {
-    toast.error(problemLine(notice), { duration: REMOVED_TOAST_MS });
+    toast.error(problemLine(notice), options);
   } else {
-    toast(problemLine(notice), { duration: REMOVED_TOAST_MS });
+    toast(problemLine(notice), options);
   }
 }
 
