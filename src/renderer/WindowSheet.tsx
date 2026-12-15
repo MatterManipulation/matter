@@ -8,7 +8,6 @@ import {
 import { type ReactNode, useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { focusBack } from "../ui/focus-back.ts";
-import { useToastClearance } from "./toast-clearance.ts";
 
 /** A window's own dialog, drawn in its layer as the sheet is. */
 export const DIALOG = ".matter-modal-backdrop";
@@ -22,9 +21,9 @@ export const DIALOG = ".matter-modal-backdrop";
  * as it closes, and a press on the page beside it only closes it. A press on
  * the row over it, the mark or anything else closes it and does what it says,
  * as does the focus leaving the window, or going into a dialog of its own.
- * Non-asking notifications under the row aren't drawn while it is open; toasts
- * hang below the sheet. A page that scrolls or changes size under it leaves it open:
- * opening it puts a phone's keyboard away, and an answer goes on being written.
+ * Notices under the row aren't drawn while it is open. A page that scrolls or
+ * changes size under it leaves it open: opening it puts a phone's keyboard
+ * away, and an answer goes on being written.
  */
 export function WindowSheet({
   label,
@@ -55,7 +54,6 @@ export function WindowSheet({
   const body = frame.dialogs?.body ?? null;
   const within = () => body?.closest("[data-window-id]") ?? null;
   useEscapeLayer(close, true, within);
-  useToastClearance(id, Boolean(frame.dialogs));
   // The page behind is out of a screen reader's reach, as behind a modal menu;
   // never inert, or a card it shows would no longer count as seen there.
   useLayoutEffect(() => {
@@ -63,10 +61,7 @@ export function WindowSheet({
     return () => body?.removeAttribute("aria-hidden");
   }, [body]);
   const own = (target: Node) =>
-    [document.getElementById(id), scrim.current, pill].some((each) => each?.contains(target)) ||
-    Boolean(
-      (target instanceof Element ? target : target.parentElement)?.closest("[data-sonner-toaster]"),
-    );
+    [document.getElementById(id), scrim.current, pill].some((each) => each?.contains(target));
   const pressed = useEffectEvent(({ target }: Event) => {
     if (target instanceof Node && !own(target)) onClose();
   });

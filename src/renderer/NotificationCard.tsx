@@ -14,7 +14,6 @@ import { Icon } from "../ui/icons.tsx";
 import { QuarkIcon } from "../ui/QuarkIcon.tsx";
 import { MarkCardRow } from "./MarkCardRow.tsx";
 import { leaveToMark } from "./motion.ts";
-import { useToastClearance } from "./toast-clearance.ts";
 
 /** How long a notification's card stays while nothing holds it. */
 const CARD_MS = 6_000;
@@ -69,7 +68,6 @@ export function NotificationCard({
   const [held, setHeld] = useState({ pointer: false, focus: false });
   const own = useRef<HTMLElement>(null);
   const card = ref ?? own;
-  useToastClearance(card, Boolean(actions), top);
   // Going by itself or dismissed, it goes back into the mark it hung from.
   const gone = useEffectEvent(() => leaveToMark(card.current, () => onGone?.()));
   const holding = held.pointer || held.focus;

@@ -394,7 +394,6 @@ const UNCONFIRMED_STUDIO =
   "studio didn't confirm, so whether it still lists this device in its Settings → Connections isn't known: look there.";
 const UNCONFIRMED_MINI =
   "mini didn't confirm, so whether it still lists this device in its Settings → Connections isn't known: look there.";
-const REMOVED_WARNING_MS = 12_000;
 
 let run = 0;
 
@@ -519,6 +518,13 @@ const shownToasts = () =>
     title: "title" in shown ? shown.title : "",
     type: "type" in shown ? shown.type : undefined,
     duration: "duration" in shown ? shown.duration : undefined,
+    action:
+      "action" in shown &&
+      shown.action &&
+      typeof shown.action === "object" &&
+      "label" in shown.action
+        ? shown.action.label
+        : undefined,
   }));
 
 test("a phone Remove whose roster change remounts Connections raises one warning toast and shows nothing inline", async () => {
@@ -531,7 +537,12 @@ test("a phone Remove whose roster change remounts Connections raises one warning
 
   await answer({ there: "unconfirmed" });
   expect(shownToasts()).toEqual([
-    { title: UNCONFIRMED_STUDIO, type: undefined, duration: REMOVED_WARNING_MS },
+    {
+      title: UNCONFIRMED_STUDIO,
+      type: undefined,
+      duration: Number.POSITIVE_INFINITY,
+      action: "OK",
+    },
   ]);
   expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
 });
@@ -543,7 +554,12 @@ test("removing a phone's last computer keeps Connections open, raises one warnin
 
   await answer({ there: "unconfirmed" });
   expect(shownToasts()).toEqual([
-    { title: UNCONFIRMED_STUDIO, type: undefined, duration: REMOVED_WARNING_MS },
+    {
+      title: UNCONFIRMED_STUDIO,
+      type: undefined,
+      duration: Number.POSITIVE_INFINITY,
+      action: "OK",
+    },
   ]);
   expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
 });
@@ -556,7 +572,12 @@ test("leaving Connections before a phone Remove answers unconfirmed raises one w
 
   await answer({ there: "unconfirmed" });
   expect(shownToasts()).toEqual([
-    { title: UNCONFIRMED_STUDIO, type: undefined, duration: REMOVED_WARNING_MS },
+    {
+      title: UNCONFIRMED_STUDIO,
+      type: undefined,
+      duration: Number.POSITIVE_INFINITY,
+      action: "OK",
+    },
   ]);
 
   // Coming back to Connections shows nothing inline.
@@ -571,7 +592,12 @@ test("hiding Settings before a phone Remove answers unconfirmed raises one warni
 
   await answer({ there: "unconfirmed" });
   expect(shownToasts()).toEqual([
-    { title: UNCONFIRMED_STUDIO, type: undefined, duration: REMOVED_WARNING_MS },
+    {
+      title: UNCONFIRMED_STUDIO,
+      type: undefined,
+      duration: Number.POSITIVE_INFINITY,
+      action: "OK",
+    },
   ]);
 
   await draw(true);
@@ -642,17 +668,24 @@ test("opening Home over Settings on a phone before Remove answers unconfirmed st
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
   expect(shownToasts()).toEqual([
-    { title: UNCONFIRMED_STUDIO, type: undefined, duration: REMOVED_WARNING_MS },
+    {
+      title: UNCONFIRMED_STUDIO,
+      type: undefined,
+      duration: Number.POSITIVE_INFINITY,
+      action: "OK",
+    },
   ]);
   expect(document.querySelector("[data-sonner-toast]")?.textContent).toContain(UNCONFIRMED_STUDIO);
   expect(container.querySelector(".settings-body")?.textContent ?? "").not.toContain(
     UNCONFIRMED_STUDIO,
   );
 
-  // Let Sonner's dismiss timer finish inside the test while window is still alive.
-  await act(async () => {
-    toast.dismiss();
-  });
+  // Pressing the toast's OK button dismisses it cleanly.
+  const okButton = [
+    ...document.querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button"),
+  ].find((each) => each.textContent?.trim() === "OK");
+  expect(okButton).toBeDefined();
+  await act(async () => okButton?.click());
   for (let tries = 0; tries < 100 && document.querySelector("[data-sonner-toast]"); tries++)
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -669,14 +702,24 @@ test("two Removes under way that each answer unconfirmed raise two toasts, each 
   await answer({ there: "unconfirmed" });
   await answer({ there: "unconfirmed" });
   expect(shownToasts()).toEqual([
-    { title: UNCONFIRMED_STUDIO, type: undefined, duration: REMOVED_WARNING_MS },
-    { title: UNCONFIRMED_MINI, type: undefined, duration: REMOVED_WARNING_MS },
+    {
+      title: UNCONFIRMED_STUDIO,
+      type: undefined,
+      duration: Number.POSITIVE_INFINITY,
+      action: "OK",
+    },
+    {
+      title: UNCONFIRMED_MINI,
+      type: undefined,
+      duration: Number.POSITIVE_INFINITY,
+      action: "OK",
+    },
   ]);
   expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
   expect(container.textContent).not.toContain(UNCONFIRMED_MINI);
 });
 
-test("a Remove that fails raises one error toast with its line for 12 s and shows nothing inline", async () => {
+test("a Remove that fails raises one persistent error toast with OK and shows nothing inline", async () => {
   const { remove, fail } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
   await remove("studio");
 
@@ -686,7 +729,8 @@ test("a Remove that fails raises one error toast with its line for 12 s and show
       title:
         "This phone couldn't keep its computers. Check that the phone has free space, then try again.",
       type: "error",
-      duration: REMOVED_WARNING_MS,
+      duration: Number.POSITIVE_INFINITY,
+      action: "OK",
     },
   ]);
   expect(container.textContent).not.toContain("This phone couldn't keep its computers.");
