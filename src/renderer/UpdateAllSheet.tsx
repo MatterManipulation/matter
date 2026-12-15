@@ -211,6 +211,7 @@ export function UpdateAllSheet({
                 <li key={id} className="updates-card-row update-all-computer">
                   <label className="updates-card-pick">
                     <input
+                      className="matter-checkbox"
                       type="checkbox"
                       checked={choosing ? can && !unticked.has(id) : pressed.has(id)}
                       disabled={!can}

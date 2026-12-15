@@ -1460,7 +1460,7 @@
 }
 
 /* ━━ Checkbox: Matter's own tick box for native <input type="checkbox"> ━━ */
-input[type="checkbox"] {
+.matter-checkbox {
   appearance: none;
   position: relative;
   display: inline-grid;
@@ -1478,11 +1478,11 @@ input[type="checkbox"] {
     background-color var(--matter-motion-quick) var(--matter-ease-out),
     border-color var(--matter-motion-quick) var(--matter-ease-out);
 }
-input[type="checkbox"]:checked {
+.matter-checkbox:checked {
   border-color: var(--matter-accent);
   background: var(--matter-accent);
 }
-input[type="checkbox"]:checked::after {
+.matter-checkbox:checked::after {
   content: "";
   box-sizing: border-box;
   width: 5px;
@@ -1494,15 +1494,16 @@ input[type="checkbox"]:checked::after {
   transform: rotate(45deg);
 }
 @media (hover: hover) {
-  input[type="checkbox"]:hover:not(:disabled, :checked) {
+  .matter-checkbox:hover:not(:disabled, :checked) {
     border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
   }
 }
-input[type="checkbox"]:focus-visible {
-  outline: none;
+.matter-checkbox:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 1px;
   box-shadow: var(--matter-focus-ring);
 }
-input[type="checkbox"]:disabled {
+.matter-checkbox:disabled {
   opacity: 0.45;
   cursor: default;
 }

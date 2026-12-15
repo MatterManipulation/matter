@@ -244,6 +244,7 @@ export function UpdatesCard({
                   <>
                     <label className="updates-card-pick">
                       <input
+                        className="matter-checkbox"
                         type="checkbox"
                         checked={row.ticked}
                         disabled={closing !== undefined}
@@ -279,7 +280,13 @@ export function UpdatesCard({
                   </>
                 ) : (
                   <>
-                    <input type="checkbox" disabled checked={false} aria-label={quark.title} />
+                    <input
+                      className="matter-checkbox"
+                      type="checkbox"
+                      disabled
+                      checked={false}
+                      aria-label={quark.title}
+                    />
                     <span className="updates-card-name">{quark.title}</span>
                     {row.state === "preparing" && (
                       <span className="updates-card-version" role="status">
