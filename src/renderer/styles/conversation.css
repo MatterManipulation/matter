@@ -1441,6 +1441,16 @@
   .conversation-turn-words {
   color: var(--matter-text-strong);
 }
+/* Underlined too, as Matter's other quiet text buttons are: its words are
+   already the text's ink, which is the strong ink in many themes. Only where
+   a pointer hovers, so a tap leaves no line. */
+@media (hover: hover) {
+  :where(.matter-conversation, .matter-conversation *).conversation-turn-head:is(button):hover
+    .conversation-turn-words {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
 :where(.matter-conversation, .matter-conversation *).conversation-turn-head:focus-visible {
   outline: 1px solid var(--matter-accent);
   outline-offset: 2px;
@@ -2091,7 +2101,9 @@
   animation: conversation-blink 1.2s steps(1, end) infinite;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-send:focus-visible,
-:where(.matter-conversation, .matter-conversation *).conversation-stop:focus-visible {
+:where(.matter-conversation, .matter-conversation *).conversation-stop:focus-visible,
+:where(.matter-conversation, .matter-conversation *).conversation-attach:focus-visible,
+:where(.matter-conversation, .matter-conversation *).conversation-dictate:focus-visible {
   outline: 2px solid var(--matter-accent);
   outline-offset: 2px;
 }
@@ -2589,6 +2601,15 @@
   color: var(--matter-text-secondary);
   font: 13.5px / 22px var(--matter-font);
   cursor: pointer;
+}
+/* A done plan's line, lit and underlined as the turn's own line above it,
+   where a pointer hovers. */
+@media (hover: hover) {
+  :where(.matter-conversation, .matter-conversation *).conversation-plan-done:hover {
+    color: var(--matter-text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 }
 :where(.matter-conversation, .matter-conversation *).conversation-plan-summary
   > .matter-icon:first-child {
@@ -5056,9 +5077,12 @@
 /* A line with counts, the head or the open list's foot: its fold's
    button reaches over the whole line, as the line was one button; each count
    lies over it, a button of its own that reads as the words it is, lit and
-   underlined when pointed at, as Matter's other quiet text buttons are. */
+   underlined when pointed at, as Matter's other quiet text buttons are.
+   The line keeps each count's lift its own, so the box's menus, picker and
+   suggestions open over the counts. */
 :where(.matter-conversation, .matter-conversation *)[data-filters] {
   position: relative;
+  isolation: isolate;
 }
 :where(.matter-conversation, .matter-conversation *)[data-filters]:has(
   .conversation-now-toggle:focus-visible

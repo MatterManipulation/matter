@@ -93,6 +93,14 @@
   text-align: left;
   cursor: pointer;
 }
+/* The ring, with a clear inset outline that forced colours paint, as they
+   draw no shadow. */
+.matter-gluon-main:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  border-radius: var(--matter-radius-small);
+  box-shadow: var(--matter-focus-ring);
+}
 .matter-gluon-main[aria-disabled="true"] {
   cursor: default;
 }

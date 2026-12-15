@@ -31,7 +31,7 @@ export function Plan({ plan, live }: { plan: PlanEntry; live: boolean }) {
       {done && !open && (
         <button
           type="button"
-          className="conversation-plan-summary"
+          className="conversation-plan-summary conversation-plan-done"
           aria-expanded={false}
           onClick={() => setOpen(true)}
         >
