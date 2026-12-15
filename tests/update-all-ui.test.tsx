@@ -2,17 +2,34 @@
 // Restart into a release ready here, with other computers added: one sheet
 // says what will happen before anything does, lists each other computer
 // ticked where a press would work there, sends the existing press to each
-// ticked one alone, and restarts this computer last.
+// ticked one alone, and restarts this computer last. A phone, which has no
+// computer of its own, says on home each connected computer's ready update.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { PressFor, ReachedComputer, UpdateOutcome } from "../src/contract/computers.ts";
+import { MatterWorkspace } from "../src/renderer/App.tsx";
+import { type Device, deviceOf } from "../src/renderer/bridges.ts";
+import {
+  type Connection,
+  type Connections,
+  connections,
+  ownConnection,
+} from "../src/renderer/connections.ts";
+import { phoneDevice } from "../src/renderer/phone-device.ts";
+import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import { asksFirst, UpdateAllSheet } from "../src/renderer/UpdateAllSheet.tsx";
 import { UpdatesCard } from "../src/renderer/UpdatesCard.tsx";
-import type { InstalledQuarkSummary, QuarkReview } from "../src/sdk/desktop.ts";
+import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
+import { started } from "../src/renderer/window-area.ts";
+import type { DesktopBridge, InstalledQuarkSummary, QuarkReview } from "../src/sdk/desktop.ts";
 import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
+import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
+import { layoutStubs } from "./message-box-fixture.ts";
+import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const HERE = "2026.11.21.09";
 const NEWER = "2026.11.22.10";
@@ -344,4 +361,89 @@ test("bulk quark updates submit only the ticked review IDs and discard unticked 
   expect(accepted).toEqual([["review-notes"]]);
   expect(discarded).toEqual(["review-code"]);
   expect(closed).toBe(1);
+});
+
+/** A computer's Matter on `version`, with `ready` ready to restart into, or nothing. */
+const matterOn = (id: string, name: string, version: string, ready?: string) =>
+  desktopBridge({
+    computer: { id, name, icon: "desktop" },
+    updates: {
+      ...desktopBridge().updates,
+      snapshot: async () => ({
+        version,
+        status: { kind: "upToDate" },
+        ...(ready ? { ready: { version: ready, how: "restart" as const } } : {}),
+      }),
+    },
+  });
+const heldOf = (matter: DesktopBridge, away = false): Connection => ({
+  computer: matter.computer,
+  matter,
+  agent: agentBridge(),
+  base: `/computers/${matter.computer.id}`,
+  state: { kind: away ? "away" : "live" },
+});
+/** The mark's menu's rows of Matter's own update: each line, and its button's name. */
+const updateRows = () =>
+  [...document.querySelectorAll<HTMLElement>(".nucleus-menu .nucleus-updates")].map((row) => [
+    row.querySelector(".nucleus-status-line")?.textContent,
+    row.querySelector("button")?.getAttribute("aria-label") ?? null,
+  ]);
+async function page(device: Device, held: Connections) {
+  await act(async () =>
+    root.render(
+      <ShellAtoms device={device} held={held} starting={[[windowAreaAtom, started([])]]}>
+        <MatterWorkspace device={device} />
+      </ShellAtoms>,
+    ),
+  );
+  for (let i = 0; i < 10; i++) await act(async () => {});
+}
+/** The page at a phone's width, as long as the test. */
+function phoneWidth() {
+  const width = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+  onTestFinished(() => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  });
+}
+
+test("a phone's home says each connected computer's ready update by its name, none of one with nothing ready or away, and its Open shows it in Settings → About at that computer", async () => {
+  phoneWidth();
+  layoutStubs();
+  const studio = matterOn(STUDIO.id, "studio", HERE, NEWER);
+  const mini = matterOn(MINI.id, "mini", "2026.11.20.08");
+  const laptop = matterOn(LAPTOP.id, "laptop", HERE, "2026.11.23.11");
+  const device = phoneDevice(scriptedPhone().bridge, pageStorage());
+  await page(device, connections(null, [heldOf(mini), heldOf(studio), heldOf(laptop, true)]));
+  // Home, the menu filling the page.
+  expect(document.querySelector('[role="menu"][data-home]')).not.toBeNull();
+  expect(updateRows()).toEqual([
+    [`Matter ${NEWER} is ready on studio`, `Open: Matter ${NEWER} is ready on studio`],
+  ]);
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(`[aria-label="Open: Matter ${NEWER} is ready on studio"]`)
+      ?.click(),
+  );
+  // Settings → About of the Studio, where its update is taken: its version, and what is ready.
+  await vi.waitFor(() => expect(document.body.textContent).toContain(`Version ${HERE}`), {
+    timeout: 5_000,
+  });
+  const shown = document.body.textContent ?? "";
+  expect(shown).toContain(`Matter ${NEWER} is ready`);
+  expect(shown).toContain("Update from Matter on studio.");
+});
+
+test("Matter's window says its own ready update as before, with Restart, and no other computer's", async () => {
+  layoutStubs();
+  const mac = matterOn("00000000-0000-4000-8000-000000000009", "mac", HERE, NEWER);
+  const studio = matterOn(STUDIO.id, "studio", HERE, "2026.11.23.11");
+  const agent = agentBridge();
+  await page(deviceOf(mac, agent), connections(ownConnection(mac, agent), [heldOf(studio)]));
+  // With nothing open the menu shows by itself.
+  expect(
+    document.querySelector('button[aria-haspopup="menu"]')?.getAttribute("aria-expanded"),
+  ).toBe("true");
+  expect(updateRows()).toEqual([[`Matter ${NEWER} is ready`, `Restart: Matter ${NEWER} is ready`]]);
 });

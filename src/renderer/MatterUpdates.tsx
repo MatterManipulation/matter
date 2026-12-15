@@ -61,6 +61,26 @@ export function updateOffers(
   ];
 }
 
+/** A connected computer's Matter update, ready to restart into there. */
+export interface ReadyOn {
+  readonly computer: string;
+  readonly name: string;
+  readonly version: string;
+}
+
+/** On a page with no computer of its own (a phone's), each connected
+ * computer's ready update, a line each, whose Open shows it in Settings →
+ * About at that computer, where it is taken. */
+export const readyOnOffers = (
+  ready: readonly ReadyOn[],
+  open: (computer: string) => void,
+): UpdateOffer[] =>
+  ready.map(({ computer, name, version }) => ({
+    line: `Matter ${version} is ready on ${name}`,
+    label: "Open",
+    run: () => open(computer),
+  }));
+
 /** What the mark's menu and Settings say of an update a full disk stopped. */
 const noSpaceLine = (version: string) =>
   checkWords({ kind: "noSpace", version }) ?? `Matter ${version}`;

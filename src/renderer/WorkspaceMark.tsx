@@ -53,6 +53,7 @@ export function WorkspaceMark({
     updates,
     updatesWaiting,
     matterUpdates,
+    elsewhere,
     applying,
     updateActions,
     reviewUpdates,
@@ -246,7 +247,7 @@ export function WorkspaceMark({
             : {})}
           updates={updates}
           onUpdates={() => reviewUpdates(updatesWaiting.map((quark) => quark.id))}
-          matterUpdates={updateOffers(matterUpdates, applying, updateActions)}
+          matterUpdates={[...updateOffers(matterUpdates, applying, updateActions), ...elsewhere]}
           close={close}
           home={
             compact
