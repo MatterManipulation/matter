@@ -8,7 +8,7 @@ Matter's first public Alpha. Changes are recorded here from this release on.
 
 - Marketplace tiles now end overflowing descriptions on a whole word followed by an ellipsis instead of cutting a word in half, while still wrapping long unbroken addresses inside the tile.
 - Matched letters on the selected row of the search box now keep readable contrast against the row's highlight in light and dark themes alike.
-- Off a Mac, the mark's orange updates dot now keeps clear space from the window's Close button beside it at every mark size.
+- The mark's orange updates dot now sits tucked against the mark instead of out at the canvas edge, keeping clear space from Close or the window title on every computer and at every mark size.
 - The agent's answer in a conversation is set larger, so it stands apart from the steps of its work. Once a turn ends with every step of its plan done, the plan's line ("Plan: 4 steps done") sits with the work, above the answer, where it used to trail after it.
 - The agent's answer in a conversation is set larger, its code and tables a little larger with it, so it stands apart from the steps of its work. Once a turn ends with every step of its plan done, the plan's line ("Plan: 4 steps done") sits with the work, above the answer, where it used to trail after it.
 - Removing a computer in Matter's phone app now gives that computer up to 5 seconds to confirm it ended the phone's pairing, and tells you to check its Settings → Connections only when it didn't confirm. It used to say so every time, and the request could be lost.

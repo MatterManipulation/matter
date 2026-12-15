@@ -6,7 +6,6 @@ import {
   ROW_CHIP_SIGN,
   rowEnds,
   rowMarkLeft,
-  rowMarkTaken,
   rowMiddle,
   rowWithChip,
   type TitleRowFit,
@@ -129,7 +128,7 @@ export function useTitleRow({
     room,
     mark,
     middle,
-    bare: rowEnds(room, rowMarkTaken(inTheRow, bridge.platform !== "darwin"), width),
+    bare: rowEnds(room, inTheRow.end, width),
     withFit: (fit: TitleRowFit) => ({
       room,
       mark,
