@@ -926,6 +926,7 @@ function TranscriptBody({
           shown={shownTools}
           quarkTools={quarkTools}
           waiting={waitingSteps}
+          live={liveRow?.key}
           rest={earlier && (earlier.problem || computerAway ? "unread" : "loading")}
           onSelect={selectMatch}
           within={content}

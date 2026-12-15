@@ -938,6 +938,15 @@
   color: var(--matter-text-secondary);
   font-weight: 600;
 }
+/* In the agent's larger prose, a code block's lines are 13 px and a table's
+   words 14 px, a step under it; the block's header and buttons keep theirs.
+   As specific as the rules above, they win by coming after them. */
+:where(.matter-conversation .conversation-prose > .conversation-md) .conversation-code pre {
+  font-size: 13px;
+}
+:where(.matter-conversation .conversation-prose > .conversation-md) .conversation-table table {
+  font-size: 14px;
+}
 
 /* A small chevron: menus and rows that open. */
 :where(.matter-conversation, .matter-conversation *).conversation-chevron {
@@ -2636,6 +2645,13 @@
 :where(.matter-conversation, .matter-conversation *).conversation-plan-summary
   > .matter-icon:first-child {
   color: var(--matter-ok);
+}
+/* Above the answer, 12 px of air under the line (the flow's 8 and these 4),
+   whether the answer starts with a paragraph or a heading. */
+:where(.matter-conversation, .matter-conversation *).conversation-plan-done:has(
+  ~ .conversation-prose
+) {
+  margin-bottom: 4px;
 }
 
 /* ── An edit's changed lines ── */

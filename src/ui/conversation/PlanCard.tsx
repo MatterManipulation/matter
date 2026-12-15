@@ -9,6 +9,7 @@ import { Tooltip } from "../Tooltip.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { usePersonAct } from "./controls.ts";
 import { keyed } from "./Diff.tsx";
+import { planDone } from "./folding.ts";
 import { type Access, AnswerOwner, ConversationHostContext } from "./host.ts";
 import { MarkdownText } from "./markdown/MarkdownText.tsx";
 import { Chevron } from "./marks.tsx";
@@ -18,10 +19,6 @@ import type { ConversationPlan as PlanEntry } from "./types.ts";
 export type ProposalEntry = Extract<AgentEntry, { kind: "proposal" }>;
 
 const STEP_MARK = { completed: "check", in_progress: "current", pending: "pending" } as const;
-
-/** Whether the plan has steps and every one of them is completed. */
-export const planDone = (plan: PlanEntry): boolean =>
-  plan.steps.length > 0 && plan.steps.every((step) => step.status === "completed");
 
 /** The engine's checklist for the turn. Once every step is done it folds to
  * one line, which opens again. A step still in progress blinks only while its
