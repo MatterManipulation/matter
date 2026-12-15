@@ -9,7 +9,8 @@ import "../../../src/renderer/index.css";
 // A long conversation at its end with an approval over its box: Answer takes
 // the card away, as the person's Allow does; Flicker draws a tall row at the
 // end and takes it away the next frame, as a message on its way can before it
-// is drawn as taken; More adds the agent's next words.
+// is drawn as taken; More adds the agent's next words, and Word one more on
+// their last line, drawn before the click returns.
 const talk: AgentEntry[] = Array.from({ length: 30 }, (_, index) => [
   {
     kind: "message" as const,
@@ -85,6 +86,23 @@ function Page() {
         onClick={() => setEntries([...talk, more])}
       >
         More
+      </button>
+      <button
+        type="button"
+        style={{ position: "fixed", top: 0, left: 240 }}
+        onClick={() =>
+          flushSync(() =>
+            setEntries((now) =>
+              now.map((entry) =>
+                entry.kind === "reply" && entry.id === more.id
+                  ? { ...entry, text: `${entry.text} More.` }
+                  : entry,
+              ),
+            ),
+          )
+        }
+      >
+        Word
       </button>
       <AgentConversationView
         label="Conversation"
