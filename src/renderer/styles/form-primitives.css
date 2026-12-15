@@ -160,6 +160,9 @@
   font-family: var(--matter-font);
   font-size: 12px;
 }
+.matter-field::placeholder {
+  color: var(--matter-text-faint);
+}
 .matter-field[data-size="sm"] {
   padding: 5px 8px;
   border-radius: var(--matter-radius-small);
@@ -204,8 +207,10 @@
   border-color: transparent;
   background: none;
 }
-.matter-search[data-variant="quiet"]:hover:not(:focus-within, [data-filled]) {
-  background: var(--matter-hover);
+@media (hover: hover) {
+  .matter-search[data-variant="quiet"]:hover:not(:focus-within, [data-filled]) {
+    background: var(--matter-hover);
+  }
 }
 .matter-search > svg {
   flex: none;
@@ -250,9 +255,11 @@
   width: 12px;
   height: 12px;
 }
-.matter-search-clear:hover {
-  background: var(--matter-hover);
-  color: var(--matter-text);
+@media (hover: hover) {
+  .matter-search-clear:hover {
+    background: var(--matter-hover);
+    color: var(--matter-text);
+  }
 }
 .matter-search-clear:focus-visible {
   outline: none;
@@ -364,13 +371,15 @@
   background: transparent;
   color: var(--matter-text-secondary);
 }
-.matter-button[data-icon-only]:not(
-  [data-variant="primary"],
-  [data-variant="danger"],
-  [data-active]
-):hover:not(:disabled, [aria-disabled="true"]) {
-  background: var(--matter-hover);
-  color: var(--matter-text);
+@media (hover: hover) {
+  .matter-button[data-icon-only]:not(
+    [data-variant="primary"],
+    [data-variant="danger"],
+    [data-active]
+  ):hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--matter-hover);
+    color: var(--matter-text);
+  }
 }
 .matter-button[data-icon-only][data-size="sm"] {
   width: 24px;
@@ -393,35 +402,45 @@
   height: 12px;
 }
 /* Under the pointer each look takes a step toward the text: the quiet one
-   lifts its words and edge, a filled one deepens, ghost and danger tint. */
-.matter-button:not([data-variant], [data-active], [data-icon-only]):hover:not(
-  :disabled,
-  [aria-disabled="true"]
-) {
-  border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
-  background: color-mix(in srgb, var(--matter-text) 5%, var(--matter-raised));
-  color: var(--matter-text);
-}
-.matter-button:is([data-variant="primary"], [data-active]):not([data-variant="ghost"]):hover:not(
-  :disabled,
-  [aria-disabled="true"]
-) {
-  border-color: color-mix(in srgb, var(--matter-accent) 86%, var(--matter-text-strong));
-  background: color-mix(in srgb, var(--matter-accent) 86%, var(--matter-text-strong));
-}
-.matter-button[data-variant="ghost"]:not([data-active], [data-icon-only]):hover:not(
-  :disabled,
-  [aria-disabled="true"]
-) {
-  background: var(--matter-hover);
-  color: var(--matter-text);
-}
-.matter-button[data-variant="danger"]:hover:not(:disabled, [aria-disabled="true"]) {
-  border-color: color-mix(in srgb, var(--matter-danger) 55%, transparent);
-  background: color-mix(in srgb, var(--matter-danger) 10%, transparent);
-}
-.matter-button[data-variant="link"]:hover:not(:disabled, [aria-disabled="true"]) {
-  color: var(--matter-text);
+   lifts its words and edge, a filled one deepens, ghost and danger tint.
+   Only where a pointer actually hovers, so a tap on touch never leaves a tint. */
+@media (hover: hover) {
+  .matter-button:not([data-variant], [data-active], [data-icon-only]):hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+    background: color-mix(in srgb, var(--matter-text) 5%, var(--matter-raised));
+    color: var(--matter-text);
+  }
+  .matter-button:is([data-variant="primary"], [data-active]):not([data-variant="ghost"]):hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    border-color: color-mix(in srgb, var(--matter-accent) 86%, var(--matter-text-strong));
+    background: color-mix(in srgb, var(--matter-accent) 86%, var(--matter-text-strong));
+  }
+  .matter-button[data-variant="ghost"]:not([data-active], [data-icon-only]):hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    background: var(--matter-hover);
+    color: var(--matter-text);
+  }
+  .matter-button[data-variant="danger"]:hover:not(:disabled, [aria-disabled="true"]) {
+    border-color: color-mix(in srgb, var(--matter-danger) 55%, transparent);
+    background: color-mix(in srgb, var(--matter-danger) 10%, transparent);
+  }
+  .matter-button.matter-confirm-action[data-destructive]:hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    border-color: color-mix(in srgb, var(--matter-danger) 86%, var(--matter-text-strong));
+    background: color-mix(in srgb, var(--matter-danger) 86%, var(--matter-text-strong));
+  }
+  .matter-button[data-variant="link"]:hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--matter-text);
+  }
 }
 /* Pressed, it gives a little under the finger. */
 .matter-button:active:not(:disabled, [aria-disabled="true"]) {
@@ -594,9 +613,11 @@
   position: absolute;
   opacity: 0;
 }
-.matter-segmented label:hover {
-  border-color: var(--matter-text-faint);
-  color: var(--matter-text);
+@media (hover: hover) {
+  .matter-segmented label:hover {
+    border-color: var(--matter-text-faint);
+    color: var(--matter-text);
+  }
 }
 .matter-segmented label:has(:checked) {
   border-color: var(--matter-accent);
@@ -663,11 +684,17 @@
   text-align: left;
   cursor: pointer;
 }
-.matter-menu-item:hover,
 .matter-menu-item:focus-visible {
   outline: none;
   background: var(--matter-hover);
   color: var(--matter-text);
+}
+@media (hover: hover) {
+  .matter-menu-item:hover {
+    outline: none;
+    background: var(--matter-hover);
+    color: var(--matter-text);
+  }
 }
 .matter-menu-item:is([aria-selected="true"], [aria-checked="true"]) {
   color: var(--matter-text);
@@ -744,8 +771,10 @@
   outline: none;
   box-shadow: var(--matter-focus-ring);
 }
-.matter-menu-button:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+@media (hover: hover) {
+  .matter-menu-button:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+  }
 }
 .matter-menu-button:disabled {
   cursor: not-allowed;
@@ -762,8 +791,10 @@
   height: 12px;
   color: var(--matter-text-faint);
 }
-.matter-menu-button:hover:not(:disabled) .matter-menu-chevron {
-  color: var(--matter-text-secondary);
+@media (hover: hover) {
+  .matter-menu-button:hover:not(:disabled) .matter-menu-chevron {
+    color: var(--matter-text-secondary);
+  }
 }
 /* Fixed, it is placed in the window (whose glass contains it) rather than
    clipped by the page that scrolls; the anchor keeps it by its button. Where
@@ -837,8 +868,10 @@
   text-align: start;
   cursor: pointer;
 }
-.matter-settings-heading-link:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .matter-settings-heading-link:hover {
+    text-decoration: underline;
+  }
 }
 .matter-settings-heading-link:focus-visible {
   border-radius: var(--matter-radius-small);
@@ -1022,8 +1055,10 @@
   text-align: left;
   cursor: pointer;
 }
-.matter-settings-advanced-toggle:hover {
-  color: var(--matter-text);
+@media (hover: hover) {
+  .matter-settings-advanced-toggle:hover {
+    color: var(--matter-text);
+  }
 }
 .matter-settings-advanced-toggle:focus-visible {
   outline: 1px solid var(--matter-accent);
@@ -1070,8 +1105,10 @@
     scale 100ms var(--matter-ease-out),
     background-color var(--matter-motion-quick) var(--matter-ease-out);
 }
-.matter-switch:hover:not(:disabled, [aria-disabled="true"], [aria-checked="true"]) {
-  background: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+@media (hover: hover) {
+  .matter-switch:hover:not(:disabled, [aria-disabled="true"], [aria-checked="true"]) {
+    background: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+  }
 }
 .matter-switch[aria-checked="true"] {
   background: var(--matter-accent);
@@ -1277,8 +1314,10 @@
   font-size: 12px;
   cursor: pointer;
 }
-.confirm-details-toggle:hover {
-  color: var(--matter-text);
+@media (hover: hover) {
+  .confirm-details-toggle:hover {
+    color: var(--matter-text);
+  }
 }
 .confirm-asks-first {
   margin: 0;
@@ -1402,6 +1441,9 @@
   font-family: inherit;
   font-size: 12px;
 }
+.confirm-note-input::placeholder {
+  color: var(--matter-text-faint);
+}
 .confirm-note-input:focus {
   border-color: var(--matter-accent);
   outline: none;
@@ -1417,14 +1459,91 @@
   color: var(--matter-warn);
 }
 
+/* ━━ Checkbox: Matter's own tick box for native <input type="checkbox"> ━━ */
+input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-sunken);
+  vertical-align: -2px;
+  cursor: pointer;
+  transition:
+    background-color var(--matter-motion-quick) var(--matter-ease-out),
+    border-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+input[type="checkbox"]:checked {
+  border-color: var(--matter-accent);
+  background: var(--matter-accent);
+}
+input[type="checkbox"]:checked::after {
+  content: "";
+  box-sizing: border-box;
+  width: 5px;
+  height: 8px;
+  margin-bottom: 1.5px;
+  border: 0 solid var(--matter-on-accent);
+  border-right-width: 1.75px;
+  border-bottom-width: 1.75px;
+  transform: rotate(45deg);
+}
+@media (hover: hover) {
+  input[type="checkbox"]:hover:not(:disabled, :checked) {
+    border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+  }
+}
+input[type="checkbox"]:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+input[type="checkbox"]:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* ━━ Range ━━ */
 .matter-range {
+  appearance: none;
   width: 100%;
   height: 18px;
   margin: 0;
-  accent-color: var(--matter-accent);
   background: transparent;
   cursor: pointer;
+}
+.matter-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--matter-radius-pill);
+  background: var(--matter-border);
+}
+.matter-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -4px;
+  border: none;
+  border-radius: var(--matter-radius-pill);
+  background: var(--matter-accent);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--matter-shadow-color) 30%, transparent);
+}
+.matter-range::-moz-range-track {
+  height: 6px;
+  border: none;
+  border-radius: var(--matter-radius-pill);
+  background: var(--matter-border);
+}
+.matter-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: var(--matter-radius-pill);
+  background: var(--matter-accent);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--matter-shadow-color) 30%, transparent);
 }
 .matter-range:focus-visible {
   outline: none;
