@@ -334,6 +334,11 @@
   gap: 2px;
   margin: 0 10px 0 -6px;
 }
+/* Beside the mark in the title row, Close stays clear of the mark's updates
+   dot instead of pulling 6 px back into the row's gap. */
+.floating-window-header[data-row-start] .floating-window-own {
+  margin-left: 4px;
+}
 .floating-window-own + :is(.floating-window-sidebar, .floating-window-back) {
   margin-left: 0;
 }

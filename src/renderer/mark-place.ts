@@ -61,6 +61,8 @@ export function rowMark(
   middle: { x: number; y: number };
   /** Where its shapes end across at rest, which what stands beside it starts after. */
   end: number;
+  /** Where its canvas ends across, which its updates dot sits against. */
+  canvasEnd: number;
 } {
   const band = rowBand(compact);
   const middle = band.top + band.height / 2;
@@ -83,5 +85,6 @@ export function rowMark(
     drop: Math.max(TITLE_ROW_HEIGHT + 6, Math.round(top + markFoot(width) + 6)),
     hang: Math.max(STAGE_PADDING, left - 8),
     end: left + extent.width,
+    canvasEnd: canvasLeft + canvas.width,
   };
 }

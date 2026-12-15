@@ -855,6 +855,7 @@ export function WindowFrame({
         className="floating-window-header"
         // In the title row, its empty part moves and zooms Matter's own window.
         data-title-row={inRow ? "" : undefined}
+        data-row-start={inRow && inRow.start > 0 ? "" : undefined}
         style={
           inRow
             ? ({

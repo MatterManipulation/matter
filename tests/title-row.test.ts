@@ -12,6 +12,7 @@ import {
   ROW_SYSTEM_GAP,
   rowEnds,
   rowMarkLeft,
+  rowMarkTaken,
   rowWithChip,
   systemButtonsHeight,
   TITLE_ROW_HEIGHT,
@@ -326,4 +327,29 @@ test("the row offers all spare room to a chip, without a display cap", () => {
   });
   expect(fit.chip.maxWidth).toBe(1034);
   expect(rowWithChip(fit.bare, 0)).toEqual(fit.bare);
+});
+
+test("off a Mac, Close keeps at least 4 px past the mark's updates dot at every mark size, and on a Mac nothing moves", () => {
+  // `.floating-window-header[data-row-start] .floating-window-own` adds +4 px
+  // instead of -6 px (10 px more than the standalone group's margin).
+  expect(LEADING_BUTTONS_EXTRA).toBe(20);
+  const windowRect = { x: STAGE_PADDING, y: STAGE_PADDING, width: 1416, height: 876 };
+  for (const size of [MARK_SIZE.min, MARK_SIZE.max]) {
+    for (const room of [PLATFORMS.linux, PLATFORMS.windows, PLATFORMS.buttonsFirst]) {
+      if (!room) throw new Error("Missing platform fixture");
+      const mark = rowMark(rowMarkLeft(room, false), size, false);
+      const dotRight = (mark.canvas.left ?? 0) + markLayout(size, 1).canvas.width;
+      expect(mark.canvasEnd).toBe(dotRight);
+      const bare = rowEnds(room, rowMarkTaken(mark, true), 1440);
+      const header = headerInsets(windowRect, bare);
+      if (!header) throw new Error("Expected in-row header");
+      // Header content starts at rect.x + 1px border + header.start; Close sits 4 px past that.
+      const closeLeft = windowRect.x + 1 + header.start + 4;
+      expect(closeLeft - dotRight, `size ${size}`).toBeGreaterThanOrEqual(4);
+    }
+    const macRoom = PLATFORMS.mac;
+    if (!macRoom) throw new Error("Missing mac fixture");
+    const macMark = rowMark(rowMarkLeft(macRoom, false), size, false);
+    expect(rowMarkTaken(macMark, false)).toBe(macMark.end);
+  }
 });

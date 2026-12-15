@@ -82,6 +82,13 @@ export const rowMarkLeft = (room: TitleRowRoom, compact: boolean) =>
 /** How far the compact row keeps what it holds from the page's sides. */
 const COMPACT_ROW_INSET = 12;
 
+/** How far across the row the mark reaches before a header starts: on a Mac
+ * its shapes at rest (`mark.end`), unchanged; off a Mac, where Close leads
+ * the header right after it, at least its canvas's end less `ROW_GAP` so
+ * larger mark sizes still keep the updates dot clear of Close. */
+export const rowMarkTaken = (mark: { end: number; canvasEnd: number }, buttonsFirst: boolean) =>
+  buttonsFirst ? Math.max(mark.end, mark.canvasEnd - ROW_GAP) : mark.end;
+
 /** The part of the row a window's header may use, in CSS pixels from the
  * window's left edge: from past what sits at the row's start (the lights, the
  * mark and what stands beside it, ending at `taken`) to short of the system's
@@ -118,9 +125,10 @@ export function headerInsets(
 export const HEADER_ROOM_MIN = 284;
 /** What a header led by its own Close, Minimize and Focus (`buttonsFirst`,
  * `.floating-window-own`) needs beyond `HEADER_ROOM_MIN`, which counts those
- * buttons already: the group's 10 px after it and -6 px before it, and the
- * 6 px a sidebar toggle or back arrow after it no longer pulls in. */
-export const LEADING_BUTTONS_EXTRA = 10;
+ * buttons already: beside the mark its 10 px after it and 4 px before it
+ * (keeping Close clear of the mark's updates dot), and the 6 px a sidebar
+ * toggle or back arrow after it no longer pulls in. */
+export const LEADING_BUTTONS_EXTRA = 20;
 /** A 14 px sign, two 8 px insets and its two 1 px borders. */
 export const ROW_CHIP_SIGN = 32;
 /** Room for words beside the request counter, Previous/Next and Later.
