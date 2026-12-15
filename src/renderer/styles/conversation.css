@@ -662,6 +662,27 @@
   background: var(--matter-raised);
   font: 0.88em var(--matter-font-mono);
 }
+/* The agent's prose in a turn: 16 px on a 26 px line (26/16 = 1.625) so its
+   answer reads above the work, with inline code scaling by em and headings
+   keeping their ratios to the body (18/14, 16/14, 14/14). Code blocks,
+   tables, the person's bubble, plans and everything else keep today's sizes. */
+:where(.matter-conversation .conversation-prose) > .conversation-md {
+  font-size: 16px;
+  line-height: 1.625;
+}
+:where(.matter-conversation .conversation-prose) > .conversation-md p {
+  line-height: 1.625;
+}
+:where(.matter-conversation .conversation-prose) > .conversation-md h1 {
+  font-size: calc(16px * 18 / 14);
+}
+:where(.matter-conversation .conversation-prose) > .conversation-md h2 {
+  font-size: calc(16px * 16 / 14);
+}
+:where(.matter-conversation .conversation-prose) > .conversation-md h3,
+:where(.matter-conversation .conversation-prose) > .conversation-md h4 {
+  font-size: 16px;
+}
 :where(.matter-conversation, .matter-conversation *).conversation-code {
   margin: 8px 0;
   /* In a quark's flex or grid row, a long line scrolls in the block, never widens it. */
@@ -892,6 +913,7 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 12.5px;
+  line-height: 1.65;
   overflow-wrap: normal;
   word-break: normal;
 }
@@ -2527,7 +2549,7 @@
     opacity: 0;
   }
 }
-/* ── The engine's checklist, last in its answer ── */
+/* ── The engine's checklist: last while live or open, above the final answer once done ── */
 :where(.matter-conversation, .matter-conversation *).conversation-plan {
   padding: 8px 10px;
   border: 1px solid var(--matter-border-subtle);

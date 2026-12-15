@@ -63,7 +63,7 @@ function PartView({
   switch (part.kind) {
     case "text":
       return (
-        <div data-entry={part.key}>
+        <div className="conversation-prose" data-entry={part.key}>
           <MarkdownText text={part.text} record={part.key} streaming={streaming} />
           {streaming && <span className="conversation-cursor" />}
         </div>

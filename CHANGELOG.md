@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- The agent's prose in a conversation is set larger (16 px on a 26 px line, with inline code and headings scaling with it, while code blocks, tables, tool rows, cards, plans and your own messages keep their sizes), and a finished turn's done plan line sits with the work above its closing answer instead of after it.
 - The Subagents bar's counts ("1 finished") no longer show through the message box's menus, model picker and suggestions; the box's + and mic and a row in a held-item list take Matter's focus ring instead of the browser's outline; and a finished turn's "Worked for …" line and a done plan's summary light and underline under the pointer.
 - Checkboxes in Matter's update and removal sheets and field placeholders now follow your theme instead of browser defaults. Destructive confirm buttons stay filled red under the pointer. Matter's own log lines now span the full width, and a quark's log leaves room after Warning. Action menus whose second line wraps under a narrow window no longer clip the bottom row. Toast action buttons now use Matter's font. Buttons and form controls on a touch-only phone, such as Restart in Settings → About, no longer keep a hover tint after a tap.
 - A phone's home says when one of your computers has a Matter update ready ("Matter 2026.12.01.1 is ready on studio"), and its Open shows Settings → About at that computer. A phone said it only in Settings → About.

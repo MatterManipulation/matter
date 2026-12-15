@@ -12,7 +12,7 @@ import { shownParts } from "./folding.ts";
 import { ConversationHostContext } from "./host.ts";
 import { authorStyle, opening, Time } from "./MessageRows.tsx";
 import { ActionIcon, Sign, Working } from "./marks.tsx";
-import { Plan } from "./PlanCard.tsx";
+import { Plan, planDone } from "./PlanCard.tsx";
 import { liveStep, sameParts } from "./parts.ts";
 import type { LiveWait } from "./requests.ts";
 import { endsOnSubagentAtWork } from "./subagent-reading.ts";
@@ -143,6 +143,12 @@ export const AgentOutput = memo(function AgentOutput({
   );
   // In Zen, a turn at work shows one line of what it does, and its words once it ends.
   const drawn = zen && live ? visible.filter((part) => part.kind !== "text") : visible;
+  // Where the turn's closing text starts: a finished turn's done plan sits
+  // with the work above those words instead of after them, and opens there.
+  let answerAt = drawn.length;
+  while (answerAt > 0 && drawn[answerAt - 1]?.kind === "text") answerAt -= 1;
+  const hasPlan = plan !== undefined && plan.steps.length > 0;
+  const planBeforeAnswer = !live && hasPlan && planDone(plan) && answerAt < drawn.length;
   return (
     <section
       className="conversation-agent"
@@ -164,14 +170,22 @@ export const AgentOutput = memo(function AgentOutput({
           />
         )}
         <LiveStep.Provider value={onStep}>
-          <AgentFlow
-            parts={drawn}
-            opened
-            live={live && !waiting}
-            streaming={streaming}
-            thinking={live && !waiting && lastPart?.kind === "thought" ? lastPart.key : undefined}
-            readOnly={readOnly}
-          />
+          {planBeforeAnswer ? (
+            <>
+              <AgentFlow parts={drawn.slice(0, answerAt)} opened readOnly={readOnly} />
+              <Plan plan={plan} live={false} />
+              <AgentFlow parts={drawn.slice(answerAt)} opened readOnly={readOnly} />
+            </>
+          ) : (
+            <AgentFlow
+              parts={drawn}
+              opened
+              live={live && !waiting}
+              streaming={streaming}
+              thinking={live && !waiting && lastPart?.kind === "thought" ? lastPart.key : undefined}
+              readOnly={readOnly}
+            />
+          )}
         </LiveStep.Provider>
         {live &&
           !step &&
@@ -195,7 +209,7 @@ export const AgentOutput = memo(function AgentOutput({
               />
             )
           ))}
-        {plan && plan.steps.length > 0 && <Plan plan={plan} live={live} />}
+        {hasPlan && !planBeforeAnswer && <Plan plan={plan} live={live} />}
       </div>
       {!live && (text || end) && (
         <footer className="conversation-answer-meta">

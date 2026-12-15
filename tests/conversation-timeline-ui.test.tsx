@@ -443,3 +443,108 @@ test("saved folds and a scroll anchor reopen after Matter starts again", async (
   expect(container.querySelector<HTMLElement>('[role="log"]')?.scrollTop).toBe(66);
   expect(button(/Worked for/).getAttribute("aria-expanded")).toBe("true");
 });
+
+const textNode = (words: string) => {
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode())
+    if (
+      node.textContent?.includes(words) &&
+      !node.parentElement?.closest('[hidden], [aria-live="polite"]')
+    )
+      return node;
+  throw new Error(`No visible text ${words}`);
+};
+const precedes = (first: Node, second: Node) =>
+  Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+test("a finished turn with a done plan draws the plan's line before its final answer, opens it in place, and leaves live or unfinished plans last", async () => {
+  const doneSteps = [
+    { content: "Import the certificate", status: "completed" as const },
+    { content: "Run the release build", status: "completed" as const },
+  ];
+  const openSteps = [
+    { content: "Import the certificate", status: "completed" as const },
+    { content: "Run the release build", status: "in_progress" as const },
+  ];
+  const turnWith = (
+    id: string,
+    steps: typeof doneSteps | typeof openSteps,
+    ended: boolean,
+  ): AgentEntry[] => [
+    entries[0] as AgentEntry,
+    { kind: "start", id: "start", at: 1100, turn: "t" },
+    { kind: "plan", id, at: 1150, turn: "t", agent: alice, steps },
+    entries[3] as AgentEntry,
+    {
+      kind: "reply",
+      id: "answer",
+      at: 2000,
+      turn: "t",
+      agent: alice,
+      text: "The release build passed.",
+    },
+    ...(ended ? [{ kind: "turn" as const, id: "t", at: 2100, outcome: "completed" as const }] : []),
+  ];
+
+  // Finished turn with a done plan: folded line sits before the final answer, and opens in place.
+  await render(transcript({ entries: turnWith("plan-done", doneSteps, true) }));
+  const line = button(/Plan: 2 steps done/);
+  expect(precedes(line, textNode("The release build passed."))).toBe(true);
+  await click(line);
+  const openedPlan = container.querySelector('section[aria-label="Plan"]');
+  if (!openedPlan) throw new Error("No open plan");
+  expect(precedes(openedPlan, textNode("The release build passed."))).toBe(true);
+
+  // Live turn with a done plan: stays last, after the answer.
+  await render(transcript({ entries: turnWith("plan-live-done", doneSteps, false), live: true }));
+  expect(precedes(textNode("The release build passed."), button(/Plan: 2 steps done/))).toBe(true);
+
+  // Live turn with an unfinished (open) plan: stays last, after the answer.
+  await render(transcript({ entries: turnWith("plan-live-open", openSteps, false), live: true }));
+  const livePlan = container.querySelector('section[aria-label="Plan"]');
+  if (!livePlan) throw new Error("No live plan");
+  expect(precedes(textNode("The release build passed."), livePlan)).toBe(true);
+
+  // Finished turn whose plan is still open (not done): stays last, after the answer.
+  await render(transcript({ entries: turnWith("plan-open", openSteps, true) }));
+  const unfinishedPlan = container.querySelector('section[aria-label="Plan"]');
+  if (!unfinishedPlan) throw new Error("No unfinished plan");
+  expect(precedes(textNode("The release build passed."), unfinishedPlan)).toBe(true);
+});
+
+test("the agent's prose carries its own prose class while live and after, apart from the person's message, thoughts and proposed plans", async () => {
+  const withProposal: AgentEntry[] = [
+    entries[0] as AgentEntry,
+    { kind: "start", id: "start", at: 1100, turn: "t" },
+    entries[2] as AgentEntry,
+    {
+      kind: "proposal",
+      id: "prop-1",
+      at: 1500,
+      turn: "t",
+      agent: alice,
+      text: "Proposed plan steps.",
+      state: "open",
+    },
+    entries[4] as AgentEntry,
+  ];
+  const proseOf = (words: string) => textNode(words).parentElement?.closest(".conversation-prose");
+
+  // Live turn: the agent's reply is prose; the person's bubble, thought and proposal are not.
+  await render(transcript({ entries: withProposal, live: true }));
+  expect(proseOf("The change is ready.")).not.toBeNull();
+  expect(proseOf("Please check the change")).toBeNull();
+  expect(proseOf("Proposed plan steps.")).toBeNull();
+  await click(button("Thinking"));
+  expect(proseOf("Consider the hidden evidence")).toBeNull();
+
+  // Finished turn: the agent's reply keeps the same prose class.
+  await render(
+    transcript({
+      entries: [...withProposal, { kind: "turn", id: "t", at: 2100, outcome: "completed" }],
+    }),
+  );
+  expect(proseOf("The change is ready.")).not.toBeNull();
+  expect(proseOf("Please check the change")).toBeNull();
+  expect(proseOf("Proposed plan steps.")).toBeNull();
+});
