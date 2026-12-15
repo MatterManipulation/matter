@@ -522,10 +522,25 @@ app.whenReady().then(async () => {
           await frame();
           return page.executeJavaScript(READ_HELD);
         };
-        const key = (keyCode: string) => {
+        // A key sent reaches the page on its own way, after a script sent
+        // after it can already have run: a read straight after the key saw
+        // the focus where the key found it. So a key goes once the window
+        // has the focus it needs, and is done once the page has its keyup.
+        const key = async (keyCode: string) => {
           w.focus();
+          await page.executeJavaScript(`new Promise((done) => {
+            const focused = () => (document.hasFocus() ? done() : requestAnimationFrame(focused));
+            focused();
+          })`);
+          await page.executeJavaScript(`void (window.keyLanded = new Promise((done) =>
+            addEventListener("keyup", function landed(e) {
+              if (e.key !== ${JSON.stringify(keyCode)}) return;
+              removeEventListener("keyup", landed, true);
+              done();
+            }, true)))`);
           page.sendInputEvent({ type: "keyDown", keyCode });
           page.sendInputEvent({ type: "keyUp", keyCode });
+          await page.executeJavaScript("window.keyLanded");
         };
         await frame();
         const rest = await readHeld();
@@ -537,15 +552,30 @@ app.whenReady().then(async () => {
         page.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...chip });
         page.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...chip });
         const peeked = await readHeld();
-        key("Escape");
+        await key("Escape");
         const closed = await readHeld();
-        await page.executeJavaScript(
-          `[...document.querySelectorAll("button")].find((b) => b.textContent === "Before the items").focus()`,
-        );
-        key("Tab");
-        const focus = await page.executeJavaScript(
-          `document.activeElement?.closest('[aria-label="Sent"] > li') === document.querySelector('[aria-label="Sent"] > li:first-child')`,
-        );
+        // What the page saw from here on, in order, so a failure says where focus went and why.
+        await page.executeJavaScript(`{
+          const said = (e) => e ? { tag: e.tagName.toLowerCase(), className: String(e.className), text: (e.getAttribute("aria-label") ?? e.textContent ?? "").trim().slice(0, 60) } : null;
+          window.focusSeen = [];
+          for (const type of ["keydown", "keyup", "focusin", "focusout"])
+            window.addEventListener(type, (e) => window.focusSeen.push({ type, key: e.key, target: said(e.target) }), true);
+          window.focusSaid = said;
+          [...document.querySelectorAll("button")].find((b) => b.textContent === "Before the items").focus();
+        }`);
+        await key("Tab");
+        const focus = await page.executeJavaScript(`{
+          const first = document.querySelector('[aria-label="Sent"] > li:first-child');
+          const chip = first?.querySelector("button");
+          const r = chip?.getBoundingClientRect();
+          ({
+            onChip: document.activeElement?.closest('[aria-label="Sent"] > li') === first,
+            active: window.focusSaid(document.activeElement),
+            chip: chip ? { visible: r.width > 0 && r.height > 0 && chip.checkVisibility(), tabIndex: chip.tabIndex, disabled: chip.disabled } : null,
+            pageFocused: document.hasFocus(),
+            seen: window.focusSeen,
+          });
+        }`);
         heldCards = { rest, peeked, closed, focus };
       } finally {
         w.destroy();

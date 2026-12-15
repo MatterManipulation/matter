@@ -549,7 +549,10 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       expect(peeked.peek).toEqual({ inWindow: true });
       expect(peeked.pressed).toEqual({ beside: [], large: [], opened: [] });
       expect(closed.peek).toBeNull();
-      expect(focus).toBe(true);
+      expect(
+        focus.onChip,
+        `Tab from "Before the items" should reach the first sent chip: ${JSON.stringify(focus)}`,
+      ).toBe(true);
     });
 
     test("a card of several questions takes no more than the conversation's room and scrolls by wheel and keys; an approval keeps its room too", () => {
