@@ -449,3 +449,78 @@ test("clampWords ends overflowing prose on a whole word with an ellipsis and lea
     ),
   ).toBe(withUrl);
 });
+
+test("a tile exposes its full description once to assistive tech and re-clamps when a font loads later", async () => {
+  const fullSummary =
+    "Give a coding task its own thread and review changes beside the conversation. Code keeps your repositories cloned and current for agents to read in place.";
+  const codeEntry = {
+    ...entry,
+    folder: "code",
+    quark: { ...entry.quark, id: "code", title: "Code", summary: fullSummary },
+  };
+  const f = fixture([
+    { ...marketplace, read: { state: "read", commit: "c".repeat(40), quarks: [codeEntry] } },
+  ]);
+  const fontTarget = new EventTarget();
+  const originalFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+  Object.defineProperty(document, "fonts", {
+    configurable: true,
+    value: Object.assign(fontTarget, { ready: Promise.resolve() }),
+  });
+  let maxChars = 200;
+  const origClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+  const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
+  const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get() {
+      return this.classList?.contains("marketplace-tile-summary") ? 278 : 0;
+    },
+  });
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    get() {
+      return this.classList?.contains("marketplace-tile-summary") ? 35 : 0;
+    },
+  });
+  Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+    configurable: true,
+    get() {
+      if (!this.classList?.contains("marketplace-tile-summary")) return 0;
+      return (this.textContent?.length ?? 0) <= maxChars ? 35 : 70;
+    },
+  });
+  try {
+    await render(f.bridge);
+    const about = button("About Code");
+    expect(about).toBeDefined();
+    const describedBy = about?.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    const fullEl = describedBy ? document.getElementById(describedBy) : null;
+    expect(fullEl?.textContent).toBe(fullSummary);
+    const preview = container.querySelector<HTMLElement>(".marketplace-tile-summary");
+    expect(preview?.getAttribute("aria-hidden")).toBe("true");
+    expect(preview?.textContent).toBe(fullSummary);
+
+    // A wider font finishes loading after the initial document.fonts.ready cycle.
+    maxChars = 91;
+    await act(async () => {
+      fontTarget.dispatchEvent(new Event("loadingdone"));
+    });
+    expect(preview?.textContent).toBe(
+      "Give a coding task its own thread and review changes beside the conversation. Code keeps…",
+    );
+    // Assistive tech still reads the full untruncated description once.
+    expect(fullEl?.textContent).toBe(fullSummary);
+    expect(fullEl?.hidden).toBe(true);
+  } finally {
+    if (originalFonts) Object.defineProperty(document, "fonts", originalFonts);
+    else delete (document as { fonts?: unknown }).fonts;
+    if (origClientWidth)
+      Object.defineProperty(HTMLElement.prototype, "clientWidth", origClientWidth);
+    if (origClientHeight)
+      Object.defineProperty(HTMLElement.prototype, "clientHeight", origClientHeight);
+    if (origScrollHeight)
+      Object.defineProperty(HTMLElement.prototype, "scrollHeight", origScrollHeight);
+  }
+});

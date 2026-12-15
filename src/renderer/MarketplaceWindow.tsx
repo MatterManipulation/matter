@@ -23,6 +23,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import type {
   DesktopBridge,
   GitSourceView,
@@ -132,6 +133,7 @@ export function MarketplaceWindow({
   const [adding, setAdding] = useState(false);
   const [formProblem, setFormProblem] = useState<Problem>();
   const reviews = useReview(quarks);
+  const summaryPrefix = useId();
   const alive = useRef(false);
   const busy = useRef(false);
   useEffect(() => {
@@ -408,7 +410,7 @@ export function MarketplaceWindow({
     </>
   );
 
-  const list = (market: MarketplaceView) => {
+  const list = (market: MarketplaceView, marketIndex: number) => {
     const waiting = readState(market);
     if (waiting || market.read.state !== "read") return waiting;
     const entries = market.read.quarks;
@@ -435,24 +437,33 @@ export function MarketplaceWindow({
       );
     return (
       <ul className="marketplace-shelf">
-        {rows.map((entry, row) =>
-          "quark" in entry ? (
-            <li
-              className="marketplace-tile"
-              aria-label={entry.quark.title}
-              key={entryKey(listedSource(market, entry))}
-            >
-              <button
-                type="button"
-                className="marketplace-tile-open"
-                aria-label={`About ${entry.quark.title}`}
-                onClick={() => setPage({ market: market.url, ...listedSource(market, entry) })}
+        {rows.map((entry, row) => {
+          if ("quark" in entry) {
+            const failure = tileFailure(market, entry);
+            const summaryId =
+              !failure && entry.quark.summary
+                ? `${summaryPrefix}-${marketIndex}-${row}`
+                : undefined;
+            return (
+              <li
+                className="marketplace-tile"
+                aria-label={entry.quark.title}
+                key={entryKey(listedSource(market, entry))}
               >
-                <QuarkText quark={entry.quark} problem={tileFailure(market, entry)} />
-              </button>
-              {actions(market, entry)}
-            </li>
-          ) : (
+                <button
+                  type="button"
+                  className="marketplace-tile-open"
+                  aria-label={`About ${entry.quark.title}`}
+                  aria-describedby={summaryId}
+                  onClick={() => setPage({ market: market.url, ...listedSource(market, entry) })}
+                >
+                  <QuarkText quark={entry.quark} problem={failure} summaryId={summaryId} />
+                </button>
+                {actions(market, entry)}
+              </li>
+            );
+          }
+          return (
             <li
               className="marketplace-tile"
               // biome-ignore lint/suspicious/noArrayIndexKey: an entry this Matter can't read may name no place, so its place in the list's order is all that tells it apart
@@ -463,8 +474,8 @@ export function MarketplaceWindow({
                 <ProblemNotice problem={entry.code ? { message: entry.problem } : PUBLISHER_FIX} />
               </span>
             </li>
-          ),
-        )}
+          );
+        })}
         {gone.map((quark) => (
           <li className="marketplace-tile" key={`gone:${quark.id}`}>
             <span className="marketplace-tile-open">
@@ -649,14 +660,14 @@ export function MarketplaceWindow({
           <>
             {snapshot?.marketplaces
               .filter((market) => selected === undefined || market.url === selected)
-              .map((market) => (
+              .map((market, marketIndex) => (
                 <section
                   className="marketplace-section"
                   key={market.url}
                   aria-label={nameOf(market)}
                 >
                   {marketHead(market)}
-                  {list(market)}
+                  {list(market, marketIndex)}
                 </section>
               ))}
             {snapshot &&
@@ -765,10 +776,13 @@ function QuarkText({
   quark,
   summary,
   problem,
+  summaryId,
 }: {
   quark: Shown;
   summary?: string;
   problem?: Problem;
+  /** Links the full description as the tile button's accessible description. */
+  summaryId?: string | undefined;
 }) {
   const said = summary ?? quark.summary;
   return (
@@ -781,7 +795,7 @@ function QuarkText({
           {problem.message}
         </span>
       ) : said ? (
-        <TileSummary text={said} />
+        <TileSummary text={said} describedById={summaryId} />
       ) : null}
     </>
   );
@@ -828,8 +842,15 @@ export function clampWords(
 }
 
 /** A tile's two-line description: clamped on a whole word with an ellipsis when
- * prose overflows, falling back to CSS for long unbroken strings. */
-function TileSummary({ text }: { text: string }) {
+ * prose overflows, falling back to CSS for long unbroken strings. The visual
+ * preview is hidden from assistive tech, which reads the full text once. */
+function TileSummary({
+  text,
+  describedById,
+}: {
+  text: string;
+  describedById?: string | undefined;
+}) {
   const ref = useRef<HTMLSpanElement>(null);
   const [shown, setShown] = useState(text);
   const shownRef = useRef(shown);
@@ -857,23 +878,36 @@ function TileSummary({ text }: { text: string }) {
       node.data = shownRef.current;
       setShown(next);
     };
+    const remeasure = () => flushSync(measure);
     measure();
     const observer =
-      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(remeasure);
     observer?.observe(el);
     let alive = true;
-    void document.fonts?.ready.then(() => {
-      if (alive) measure();
+    const fonts = document.fonts;
+    void fonts?.ready.then(() => {
+      if (alive) remeasure();
     });
+    fonts?.addEventListener?.("loadingdone", remeasure);
     return () => {
       alive = false;
       observer?.disconnect();
+      fonts?.removeEventListener?.("loadingdone", remeasure);
     };
   }, [text]);
   return (
-    <span ref={ref} className="marketplace-tile-summary">
-      {shown}
-    </span>
+    <>
+      <span ref={ref} className="marketplace-tile-summary" aria-hidden="true">
+        {shown}
+      </span>
+      {describedById ? (
+        <span id={describedById} hidden>
+          {text}
+        </span>
+      ) : (
+        <span className="matter-sr-only">{text}</span>
+      )}
+    </>
   );
 }
 

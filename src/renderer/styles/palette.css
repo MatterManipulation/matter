@@ -250,15 +250,17 @@
   color: var(--matter-accent);
   font-weight: 600;
 }
-/* On the selected row's accent-tinted ground, shift the accent's lightness
-   away from the ground (lighter in dark, darker in light) while keeping its
-   hue and chroma, so lit letters stay >= 4.5:1 in every theme and still read
-   as lit. */
+/* On the selected row's accent-tinted ground, mix the accent toward white in
+   dark themes and black in light themes (color-mix in oklab: Chrome 111+,
+   Safari 16.2+, well below Matter's Chrome 118 / Safari 17.4 floor). Mixing
+   toward --matter-text cannot reach 4.5:1 on Everforest's dock ground for any
+   non-zero accent share; 64% is the largest share keeping all 22 themes >= 4.5:1. */
 .palette-row[aria-selected="true"] mark {
-  color: oklch(from var(--matter-accent) clamp(0, l + 0.1, 1) c h);
+  --palette-mark-lift: #fff;
+  color: color-mix(in oklab, var(--matter-accent) 64%, var(--palette-mark-lift));
 }
 :root[data-mode="light"] .palette-row[aria-selected="true"] mark {
-  color: oklch(from var(--matter-accent) clamp(0, l - 0.1, 1) c h);
+  --palette-mark-lift: #000;
 }
 .palette-detail {
   flex: 0 1 auto;
