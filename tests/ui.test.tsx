@@ -553,22 +553,32 @@ describe("generic Matter shell", () => {
       );
     expect(document.body.textContent).toContain("Look changed");
     expect(undos()).toHaveLength(2);
+    // Sonner takes a pressed or dismissed toast away on timeouts and frames
+    // of its own, which nothing cancels when the page goes: they run here on
+    // fake time, or they fire after this file's window is gone and fail the
+    // whole run.
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     // The newest goes back one; the oldest, to the look before both.
     await click(undos()[0] ?? null);
     expect(save).toHaveBeenLastCalledWith(lighter);
     await click(undos().at(-1) ?? null);
     expect(save).toHaveBeenLastCalledWith(start);
-    // Sonner takes a pressed or dismissed toast away on a timer of its own,
-    // which nothing cancels when the page goes: let it end here, or it fires
-    // after this file's window is gone and fails the whole run.
     await act(async () => {
       toast.dismiss();
     });
-    for (let tries = 0; tries < 100 && document.querySelector("[data-sonner-toast]"); tries++)
-      await act(async () => {
-        await new Promise((turn) => setTimeout(turn, 20));
-      });
+    // Past Sonner's 200 ms before it takes a toast away.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
     expect(document.querySelector("[data-sonner-toast]")).toBeNull();
+    // Once the page goes, nothing it scheduled is left to run.
+    await act(async () => root.unmount());
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("takes a background that throws down to the plain stage, and says so", async () => {
