@@ -422,10 +422,11 @@ export const restartAsk = (name: string, to: string, working: number) => ({
  * the yes), and may keep working there where it doesn't (Remove still asks);
  * where that isn't known (an agent's card), both. */
 /** What Remove did there: this computer's pairing there ended now, or had
- * ended already (its not-paired answer); no answer in time, so whether it
- * still lists this one isn't known; or nothing was asked there (the
- * computer is off here, as off means, or this is a device that ends no
- * pairing of its own there). */
+ * ended already (its not-paired answer); `unconfirmed` (any answer but the two
+ * that confirm, no answer in time, or a phone that held no session to ask
+ * with), so whether it still lists this one isn't known; or nothing was asked
+ * there (the computer is off here, as off means, or this is a device that ends
+ * no pairing of its own there). */
 export type Removed = {
   readonly there: "unpaired" | "already" | "unconfirmed" | "notAsked";
 };
@@ -442,7 +443,7 @@ export function removedWords(
     case "already":
       return undefined;
     case "unconfirmed":
-      return `${name} didn't answer, so whether it still lists this ${what} in its Settings → Connections isn't known: look there.`;
+      return `${name} didn't confirm, so whether it still lists this ${what} in its Settings → Connections isn't known: look there.`;
     case "notAsked":
       return `${name} wasn't asked, so it still lists this ${what} in its Settings → Connections: unpair it there.`;
   }

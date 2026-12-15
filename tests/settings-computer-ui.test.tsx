@@ -6,6 +6,7 @@ import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act, type ReactNode, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { toast } from "sonner";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
 import { backgroundCatalogue } from "../src/renderer/backgrounds.tsx";
@@ -127,6 +128,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  toast.dismiss();
   container.remove();
 });
 
@@ -372,4 +374,169 @@ test("offline roster computers stay selectable in SettingsComputer and Settings 
   });
   expect(container.querySelector('[aria-label="Settings sections"]')).not.toBeNull();
   expect(container.textContent).toContain("Appearance");
+});
+
+const UNCONFIRMED_STUDIO =
+  "studio didn't confirm, so whether it still lists this device in its Settings → Connections isn't known: look there.";
+
+let run = 0;
+
+/** Settings → Connections on a phone where Remove drops the computer from the
+ * roster and connections at once, then waits for the test to deliver its answer. */
+async function phoneConnectionsWithDelayedRemove(computers: readonly (typeof STUDIO)[]) {
+  const mountKey = ++run;
+  const held = computers.map((each) => computer(each, each.name));
+  const phone = scriptedPhone(computers.map(answering));
+  const pending: ((said: unknown) => void)[] = [];
+  let remaining = computers.map(answering);
+  let activeConnections = held.map((each) => each.connection);
+  const device = phoneDevice(
+    {
+      ...phone.bridge,
+      computers: {
+        ...phone.bridge.computers,
+        remove: (id) => {
+          remaining = remaining.filter((each) => each.computer.id !== id);
+          activeConnections = activeConnections.filter((each) => each.computer.id !== id);
+          phone.change(remaining);
+          registry.set(connectionsAtom, connections(null, activeConnections));
+          return new Promise((resolve) => void pending.push(resolve));
+        },
+      },
+    },
+    pageStorage(),
+  );
+  const draw = (shown: boolean) =>
+    act(async () =>
+      root.render(
+        <ShellAtoms key={mountKey} device={device} held={connections(null, activeConnections)}>
+          <Registry />
+          <SettingsWindow
+            scope={scope}
+            shown={shown}
+            appearance={DEFAULT_APPEARANCE}
+            changeAppearance={() => {}}
+            previewAppearance={() => {}}
+            backgrounds={backgroundCatalogue([], {}, new Map(), () => {})}
+            askToFix={() => {}}
+            askMatter={() => {}}
+            updating={{ applying: false, download: () => {} }}
+            showConversation={() => {}}
+          />
+        </ShellAtoms>,
+      ),
+    );
+  await draw(true);
+  await act(async () => {
+    registry.mount(everyQuarkAtom);
+    registry.set(settingsChosenAtom, computers[0]?.id ?? null);
+    registry.set(settingsTargetAtom, { page: "connections" });
+  });
+  await act(async () => {});
+  const removeStudio = async () => {
+    await act(async () => {
+      const more = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="More for studio"]',
+      );
+      if (!more) throw new Error(`No More for studio: ${container.textContent}`);
+      more.click();
+    });
+    await act(async () => {
+      const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (each) => each.textContent?.trim() === "Remove",
+      );
+      if (!item) throw new Error("No Remove menu item");
+      item.click();
+    });
+    await act(async () => {
+      const confirm = document.querySelector<HTMLElement>('[role="dialog"] .matter-confirm-action');
+      if (!confirm) throw new Error("No Remove confirmation button");
+      confirm.click();
+    });
+    await act(async () => {});
+  };
+  const answer = async (said: unknown) => {
+    const resolve = pending.shift();
+    if (!resolve) throw new Error("No pending Remove");
+    await act(async () => {
+      resolve(said);
+      await Promise.resolve();
+    });
+  };
+  return { draw, removeStudio, answer };
+}
+
+const shownToasts = () => toast.getToasts().map((shown) => ("title" in shown ? shown.title : ""));
+
+test("a phone Remove whose roster change remounts Connections still shows unconfirmed words, and clears on the next act", async () => {
+  const { removeStudio, answer } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
+  await removeStudio();
+  // Roster already dropped Studio and Settings switched to Mini before Remove answered.
+  expect(container.textContent).toContain("Use Matter on mini");
+  expect(container.textContent).not.toContain("Use Matter on studio");
+  expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
+
+  await answer({ there: "unconfirmed" });
+  expect(container.textContent).toContain(UNCONFIRMED_STUDIO);
+  expect(shownToasts()).toEqual([]);
+
+  // A new act on Connections clears Remove's notice.
+  await press("Add a computer");
+  expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
+});
+
+test("removing a phone's last computer keeps Connections open and shows delayed unconfirmed words there", async () => {
+  const { removeStudio, answer } = await phoneConnectionsWithDelayedRemove([STUDIO]);
+  await removeStudio();
+  expect(container.textContent).toContain("No computers yet.");
+
+  await answer({ there: "unconfirmed" });
+  expect(container.textContent).toContain(UNCONFIRMED_STUDIO);
+  expect(shownToasts()).toEqual([]);
+});
+
+test("leaving Connections before a phone Remove answers unconfirmed raises one toast and shows nothing on return", async () => {
+  const { removeStudio, answer } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
+  await removeStudio();
+  // Leave Connections for another Settings page before the answer arrives.
+  await act(async () => registry.set(settingsTargetAtom, { page: "you" }));
+
+  await answer({ there: "unconfirmed" });
+  expect(shownToasts()).toEqual([UNCONFIRMED_STUDIO]);
+
+  // Coming back to Connections does not show the words a second time.
+  await act(async () => registry.set(settingsTargetAtom, { page: "connections" }));
+  expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
+});
+
+test("leaving Settings before a phone Remove answers unconfirmed raises one toast and shows nothing on return", async () => {
+  const { draw, removeStudio, answer } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
+  await removeStudio();
+  await draw(false);
+
+  await answer({ there: "unconfirmed" });
+  expect(shownToasts()).toEqual([UNCONFIRMED_STUDIO]);
+
+  await draw(true);
+  expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
+});
+
+test("phone Remove answering unpaired or already shows nothing on Connections or as a toast", async () => {
+  for (const there of ["unpaired", "already"] as const) {
+    // Staying on Connections across the remount.
+    const stayed = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
+    await stayed.removeStudio();
+    await stayed.answer({ there });
+    expect(container.textContent).not.toContain("didn't confirm");
+    expect(shownToasts()).toEqual([]);
+
+    // Leaving Connections before the answer arrives.
+    const left = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
+    await left.removeStudio();
+    await act(async () => registry.set(settingsTargetAtom, { page: "you" }));
+    await left.answer({ there });
+    expect(shownToasts()).toEqual([]);
+    await act(async () => registry.set(settingsTargetAtom, { page: "connections" }));
+    expect(container.textContent).not.toContain("didn't confirm");
+  }
 });

@@ -11,6 +11,9 @@ import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLEncoder
 import java.util.Locale
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 private val computerId = Regex("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 private val sessionValue = Regex("[A-Za-z0-9_-]{43}")
@@ -123,6 +126,12 @@ internal class Paired private constructor(val computer: Computer, val pairing: P
         require(computer.origin.address.length <= 2048 && (session?.let(sessionValue::matches) != false))
     }
 }
+
+/** What a computer removed here said of this phone's pairing there (`Removed` in src/contract/computers.ts). */
+internal enum class UnpairedThere(val wire: String) { UNPAIRED("unpaired"), ALREADY("already"), UNCONFIRMED("unconfirmed") }
+
+/** UNPAIR_THERE_MS in src/contract/computers.ts. */
+internal const val UNPAIR_WITHIN_MS = 5_000L
 
 internal data class Identity(val id: String, val name: String, val build: String)
 
@@ -245,12 +254,37 @@ internal class ComputerProtocol(
         return JSONObject().put("door", "$scheme://${reached.rawAuthority}/").put("ticket", ticket)
     }
 
-    /** Best-effort unpair notification to the desktop when removing a computer
-     * from this phone; never blocks or fails local removal if unreachable. */
-    fun unpair(computer: Computer, session: String) {
-        runCatching {
-            ask(computer.origin, "/computer/unpair", session, method = "POST",
-                transfer = Transfer.CONTROL, computer = computer.name).use {}
+    /** Asks a computer just removed here to end this phone's pairing there, with the session it held,
+     * and says what it answered by [withinMs], read as a computer reads it (`unpairThere`,
+     * src/server/computers.ts): Matter's own word first, then 204; anything else is unconfirmed. A record
+     * holding no session asks nothing and is unconfirmed: its computer may have refused it, or its address
+     * answered as another computer, which may still list this phone. Its request ends at the limit. */
+    fun unpair(computer: Computer, session: String?, withinMs: Long = UNPAIR_WITHIN_MS): UnpairedThere {
+        if (session == null) return UnpairedThere.UNCONFIRMED
+        val cancellation = RequestCancellation()
+        val asking = FutureTask {
+            try {
+                ask(computer.origin, "/computer/unpair", session, method = "POST", transfer = Transfer.CONTROL,
+                    cancellation = cancellation, computer = computer.name).use {
+                    when {
+                        it.saysNotPaired() -> UnpairedThere.ALREADY
+                        it.status == 204 -> UnpairedThere.UNPAIRED
+                        else -> UnpairedThere.UNCONFIRMED
+                    }
+                }
+            } catch (_: Exception) {
+                UnpairedThere.UNCONFIRMED
+            }
+        }
+        // Its own thread, so a lookup or connection that hangs past the limit can't hold the answer.
+        Thread(asking, "unpair").apply { isDaemon = true }.start()
+        return try {
+            asking.get(withinMs, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            cancellation.cancel { it() }
+            UnpairedThere.UNCONFIRMED
+        } catch (_: Exception) {
+            UnpairedThere.UNCONFIRMED
         }
     }
 

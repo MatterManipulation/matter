@@ -1,6 +1,7 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { toast } from "sonner";
 import {
   type Adds,
   type Behind,
@@ -12,7 +13,7 @@ import {
   UPDATING_MS,
   type UpdateOutcome,
 } from "../../contract/computers.ts";
-import type { Problem } from "../../sdk/errors.ts";
+import { type Problem, problemLine } from "../../sdk/errors.ts";
 import { isIpcFailure } from "../../sdk/ipc-failure.ts";
 import type { Reaches } from "../bridges.ts";
 import { type Connection, connectionOf, connections } from "../connections.ts";
@@ -46,6 +47,32 @@ export const addAskedAtom = Atom.keepAlive(Atom.make<AddAsked | undefined>(undef
  * for the page's life: their rows say so and offer nothing, whoever looks,
  * the page left and come back to included. */
 export const removingAtom = Atom.keepAlive(Atom.make<Readonly<Record<string, true>>>({}));
+
+/** Remove's last words (or failure), kept for the device so Settings drawing
+ * its pages anew when the removed computer was the one it was at doesn't lose
+ * them; cleared by the next act on Settings → Connections. */
+export const removedNoticeAtom = Atom.keepAlive(Atom.make<Problem | undefined>(undefined));
+
+/** How many Settings → Connections views are on screen right now (`shown`
+ * true): survives `SettingsPages` remounting when the computer Settings is at
+ * changes, and drops to 0 when Connections is left or Settings closes. */
+export const connectionsOnScreenAtom = Atom.keepAlive(Atom.make(0));
+
+/** Delivers what Remove ended with: on Settings → Connections while it is on
+ * screen, else once as a toast without keeping it for the next visit. */
+export function sayRemoved(
+  registry: AtomRegistry.AtomRegistry,
+  notice: Problem,
+  kind: "notice" | "error" = "notice",
+): void {
+  if (registry.get(connectionsOnScreenAtom) > 0) {
+    registry.set(removedNoticeAtom, notice);
+  } else if (kind === "error") {
+    toast.error(problemLine(notice));
+  } else {
+    toast(problemLine(notice));
+  }
+}
 
 /** Whether the device has a network now: a computer's window always has. */
 export const onlineAtom = started((get) => {
