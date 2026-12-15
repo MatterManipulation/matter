@@ -6,7 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
-- A long conversation opened at its latest message gets all the way there. It could stop short, with the last answer under the message box, then move as a card over the box was answered.
+- A long conversation opened at its latest message no longer stops short of it as earlier messages scroll into view and take their size. It could rest with the last answer under the message box, then move as a card over the box was answered.
 - After you remove a computer, Matter's warning, or its message when the removal failed, stays until you dismiss it with OK instead of timing out. On a phone, several toasts at once can each be read. Replaying the welcome screens from Appearance no longer holds toasts back or shows them twice.
 - A Marketplace tile ends a long description on a whole word with an ellipsis instead of cutting a word in half.
 - In Search Matter, the matched letters on the selected row read clearly in every theme.
