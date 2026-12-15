@@ -10,6 +10,7 @@ import { About } from "./about.ts";
 import { Agent } from "./agent.ts";
 import { OpenDesk, openedOrDie, UpdateDesk } from "./desks.ts";
 import { QuarkNotices } from "./quark-notifications.ts";
+import { RemoteUpdate } from "./remote-update.ts";
 import { Looks } from "./themes.ts";
 
 /** What a settings read reaches: synchronous, so the first frame is already right. */
@@ -25,7 +26,7 @@ type Settings = Looks | Onboarding | ViewPreferences | AgentPreferences | Person
  */
 export function registerSettingsIpc(
   answer: Answers<
-    Settings | About | Agent | QuarkNotices | Updates | OpenDesk | UpdateDesk
+    Settings | About | Agent | QuarkNotices | Updates | OpenDesk | UpdateDesk | RemoteUpdate
   >["answer"],
   read: Read,
 ) {
@@ -114,6 +115,24 @@ export function registerSettingsIpc(
             desk.install({ file: taken.file, size: taken.size, sha256: taken.sha256 })
       ).pipe(Effect.onError(() => agent.clearUpdating));
     }),
+  );
+  // A restart asked from a page that isn't this computer's window: only
+  // into exactly the version shown, while it is the update ready, one that
+  // restarts, and one the loader would run here. It takes nothing else from
+  // the asker and never installs, so it acts on no screen.
+  answer("matter.updates.restart", (version) =>
+    Effect.gen(function* () {
+      const updates = yield* Updates;
+      const desk = yield* UpdateDesk;
+      const agent = yield* Agent;
+      yield* updates.restartsInto(version);
+      yield* agent.updating;
+      return yield* desk.restart.pipe(Effect.onError(() => agent.clearUpdating));
+    }),
+  );
+  // The agents that restart stops, as another computer's window reads them too.
+  answer("matter.updates.working", () =>
+    RemoteUpdate.use((remote) => Effect.map(remote.said, ({ working }) => working)),
   );
   // Leave test builds: following off and every test build on disk marked,
   // then the same restart as apply's, into the newest Stable version there

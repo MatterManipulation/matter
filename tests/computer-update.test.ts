@@ -25,6 +25,7 @@ import {
   PAIR_PATH,
 } from "../src/contract/computer-paths.ts";
 import { UPDATING_MS } from "../src/contract/computers.ts";
+import { DeskUnavailable } from "../src/door/desk.ts";
 import { Devices } from "../src/door/devices.ts";
 import { sessionCookieName } from "../src/door/session.ts";
 import { ThisComputer } from "../src/home/computer.ts";
@@ -33,12 +34,15 @@ import { HomeFiles } from "../src/home/home-files.ts";
 import type { ConfirmationInput } from "../src/sdk/confirmations.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import type { UpdateStatus, UpdatesView } from "../src/sdk/updates.ts";
+import { Agent } from "../src/server/agent.ts";
 import { agentComputers } from "../src/server/agent-computers.ts";
 import { Computers } from "../src/server/computers.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { UpdateDesk } from "../src/server/desks.ts";
 import { RemoteUpdate, workingOf } from "../src/server/remote-update.ts";
-import { UpdateNotReady, UpdateOtherHome, Updates } from "../src/updates/updates.ts";
+import { registerSettingsIpc } from "../src/server/settings-handlers.ts";
+import { UpdateChanged, UpdateNotReady, UpdateOtherHome, Updates } from "../src/updates/updates.ts";
+import { doorCalls } from "./door-calls.ts";
 import { listenerServices, listeningWith } from "./listener-fixture.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -650,7 +654,7 @@ it.live(
       expect(cards).toMatchObject([
         {
           title: "Update Matter on studio?",
-          summary: `studio restarts into Matter ${HERE}, and what runs there stops. 3 agents are working on it now.`,
+          summary: `studio restarts into Matter ${HERE}, and what runs there stops. 3\u00a0agents are working on it now.`,
           confirmLabel: "Update",
         },
       ]);
@@ -1006,3 +1010,72 @@ it("the agents an update says it stops count each helper working here for anothe
   expect(workingOf(view([]), [])).toBe(0);
   expect(workingOf(null, [])).toBe(0);
 });
+
+it.effect(
+  "a page's Restart restarts this computer only into exactly the restart ready, and a refusal stops nothing and restarts nothing",
+  () =>
+    Effect.gen(function* () {
+      /** What happened here, in order: agents told Matter is updating, and the desk's restarts. */
+      const happened: string[] = [];
+      let ready: { version: string; how: "restart" | "install" } | undefined;
+      /** Whether the desk refuses the restart, as with no desktop to take it. */
+      let deskGone = false;
+      const layer = RemoteUpdate.layerWith(Effect.succeed(3)).pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(
+            Layer.succeed(
+              Updates,
+              Updates.of({
+                view: Effect.succeed({ version: HERE, status: { kind: "upToDate" } }),
+                views: Stream.empty,
+                startedWell: Effect.void,
+                checkNow: Effect.void,
+                take: () => Effect.fail(new UpdateNotReady()),
+                release: HERE,
+                // As the service decides: that exact version, ready, and a restart.
+                restartsInto: (version) =>
+                  !ready
+                    ? Effect.fail(new UpdateNotReady())
+                    : ready.how !== "restart" || ready.version !== version
+                      ? Effect.fail(new UpdateChanged({ ready: ready.version, shown: version }))
+                      : Effect.void,
+                leaveTestBuilds: Effect.void,
+              }),
+            ),
+            Layer.succeed(UpdateDesk, {
+              restart: Effect.suspend(() =>
+                deskGone
+                  ? Effect.fail(new DeskUnavailable())
+                  : Effect.sync(() => void happened.push("restart")),
+              ),
+            } as unknown as UpdateDesk["Service"]),
+            Layer.succeed(Agent, {
+              updating: Effect.sync(() => void happened.push("updating")),
+              clearUpdating: Effect.sync(() => void happened.push("cleared")),
+            } as unknown as Agent["Service"]),
+          ),
+        ),
+      );
+      yield* Effect.gen(function* () {
+        const door = yield* doorCalls<Updates | UpdateDesk | Agent | RemoteUpdate>(() => {});
+        // Only these two are asked here: the rest of Settings' handlers never run.
+        registerSettingsIpc(door.answer as never, door.read as never);
+        const restart = (version: string) =>
+          Effect.promise(() => door.call("matter.updates.restart", version));
+        expect(yield* Effect.promise(() => door.call("matter.updates.working"))).toBe(3);
+        expect(problemOf(yield* restart(NEWER)).code).toBe("UPDATE_NOT_READY");
+        ready = { version: NEWER, how: "install" };
+        expect(problemOf(yield* restart(NEWER)).code).toBe("UPDATE_CHANGED");
+        ready = { version: NEWER, how: "restart" };
+        expect(problemOf(yield* restart(OLDER)).code).toBe("UPDATE_CHANGED");
+        expect(happened).toEqual([]);
+        expect(yield* restart(NEWER)).toBeUndefined();
+        expect(happened).toEqual(["updating", "restart"]);
+        // A restart the desk can't take leaves this Matter as it was.
+        happened.length = 0;
+        deskGone = true;
+        expect(problemOf(yield* restart(NEWER)).code).toBe("DESK_UNAVAILABLE");
+        expect(happened).toEqual(["updating", "cleared"]);
+      }).pipe(Effect.scoped, Effect.provide(layer));
+    }),
+);

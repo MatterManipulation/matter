@@ -89,7 +89,9 @@ export type PageUpdatesView = UpdatesView & {
 /** Matter's window's bridge as the wire carries it: the kit's
  * `DesktopBridge`, and what only Matter's own page asks, which no quark
  * reads: Check for updates, which settles once the check has ended, Leave
- * test builds, which restarts Matter into Stable, and
+ * test builds, which restarts Matter into Stable, a restart into the ready
+ * update asked from a page that isn't that computer's window, with how many
+ * agents work there, for its question, and
  * Settings → About's reads (commands on PATH, shipped open-source licences).
  * The kit is stamped, so its declarations stay as they are. */
 export type PageBridge = DesktopBridge & {
@@ -98,6 +100,8 @@ export type PageBridge = DesktopBridge & {
     subscribe(listener: (view: PageUpdatesView) => void): () => void;
     check(): Promise<void>;
     leaveTestBuilds(): Promise<void>;
+    restart(version: string): Promise<void>;
+    working(): Promise<number>;
   };
   appearance: DesktopBridge["appearance"] & {
     /** The look from before each change an agent made, after the change is told. */
@@ -582,11 +586,17 @@ export const IPC = {
     updates: {
       snapshot: request("server"),
       subscribe: push("everyone"),
+      // Install opens an installer on that computer's screen: the desktop's alone.
       apply: request("desktop", updateReadySchema),
       download: request("device"),
       check: request("server"),
-      // Restarts Matter, as apply does: the desktop's alone.
+      // Restarts Matter into Stable: only Matter's window leaves test builds.
       leaveTestBuilds: request("desktop"),
+      // A restart into exactly the version shown, from any page of the
+      // person's: it acts on no screen, and takes nothing else, never an install.
+      restart: request("server", Schema.String.check(Schema.isPattern(DATE_VERSION))),
+      // How many of this computer's agents are working, for that restart's question.
+      working: request("server"),
     },
     // Settings → About: this computer's terminal commands and shipped licences.
     about: {

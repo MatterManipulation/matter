@@ -441,12 +441,14 @@ test("a phone's home says each connected computer's ready update by its name, no
   for (const line of lines) expect(menuItem(`Open: ${line}`)?.textContent).toBe("Open");
 
   await act(async () => menuItem(`Open: Matter ${later} is ready on imac`)?.click());
-  // Settings → About of the iMac: its version, what is ready there, and where it is taken.
+  // Settings → About of the iMac: its version, what is ready there, and Restart, which takes it from the phone.
   await settleUntil(() => document.body.textContent?.includes("Version 2026.11.19.07") ?? false);
   const shown = document.body.textContent ?? "";
   expect(shown).toContain("Version 2026.11.19.07");
   expect(shown).toContain(`Matter ${later} is ready`);
-  expect(shown).toContain("Update from Matter on imac.");
+  expect([...document.querySelectorAll("button")].map((button) => button.textContent)).toContain(
+    "Restart",
+  );
   expect(shown).not.toContain(`Version ${HERE}`);
 });
 

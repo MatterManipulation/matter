@@ -395,17 +395,25 @@ export const standingLine = (standing: Standing, name: string, adds: Adds) =>
 export const whatStops = (working: number) => `what runs there stops.${workingNow(working)}`;
 
 /** The agents working on a computer now, as one sentence after another:
- * nothing when none are. */
+ * nothing when none are. The count keeps to its noun (a no-break space), so
+ * a narrow question never ends a line on the number. */
 export const workingNow = (working: number) =>
   working === 0
     ? ""
-    : ` ${working === 1 ? "1 agent is" : `${working} agents are`} working on it now.`;
+    : ` ${working === 1 ? "1\u00a0agent is" : `${working}\u00a0agents are`} working on it now.`;
 
 /** What a press of Update asks first, on the page and on an agent's card:
  * what it restarts into and what stops there (`whatStops`). */
 export const updateAsk = (name: string, to: string, working: number) => ({
   title: `Update Matter on ${name}?`,
   line: `${name} restarts into Matter ${to}, and ${whatStops(working)}`,
+});
+
+/** What Restart in Settings → About asks first on a page that isn't that
+ * computer's own window: Update's line (`updateAsk`). */
+export const restartAsk = (name: string, to: string, working: number) => ({
+  title: `Restart Matter on ${name}?`,
+  line: updateAsk(name, to, working).line,
 });
 
 /** What Remove asks first, on the page and on an agent's card: with the

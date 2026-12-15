@@ -129,6 +129,36 @@ test("a page on another device is refused every entry the server would act on th
   expect(logged).toEqual([]);
 });
 
+test("a page on another device may ask a restart into the update ready, and how many agents it stops, but never take an update or leave test builds", async () => {
+  const { door, fromDevice } = dispatching();
+  const ran: string[] = [];
+  for (const path of [
+    "matter.updates.restart",
+    "matter.updates.working",
+    "matter.updates.apply",
+    "matter.updates.leaveTestBuilds",
+  ] as const)
+    door.answer(path, () => Effect.sync(() => void ran.push(path)) as never);
+  expect(await fromDevice("matter.updates.restart", "2026.12.10.15")).toEqual({
+    ok: true,
+    value: undefined,
+  });
+  expect(await fromDevice("matter.updates.working")).toEqual({ ok: true, value: undefined });
+  // The one version shown, and nothing else.
+  expect(failure(await fromDevice("matter.updates.restart", "latest"))).toEqual(REFUSED);
+  expect(
+    failure(await fromDevice("matter.updates.restart", "2026.12.10.15", { how: "install" })),
+  ).toEqual(REFUSED);
+  for (const [path, args] of [
+    ["matter.updates.apply", [{ version: "2026.12.10.15", how: "restart" }]],
+    ["matter.updates.leaveTestBuilds", []],
+  ] as const)
+    expect(failure(await fromDevice(path, ...args))).toEqual(
+      expect.objectContaining(ON_THE_COMPUTER),
+    );
+  expect(ran).toEqual(["matter.updates.restart", "matter.updates.working"]);
+});
+
 test("a dropped file's bytes are received from Matter's window and a page on another device, never the desk, and bytes over 32 MB never reach the handler", async () => {
   const { door, call, fromDevice } = dispatching();
   const desk = dispatching("desk");
