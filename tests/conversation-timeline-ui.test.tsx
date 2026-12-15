@@ -548,3 +548,41 @@ test("the agent's prose carries its own prose class while live and after, apart 
   expect(proseOf("Please check the change")).toBeNull();
   expect(proseOf("Proposed plan steps.")).toBeNull();
 });
+
+test("a turn's work keeps its place when the turn ends with a done plan: only the closing words move under the plan's line", async () => {
+  const steps = [{ content: "Run the release build", status: "completed" as const }];
+  const turn = (ended: boolean): AgentEntry[] => [
+    entries[0] as AgentEntry,
+    { kind: "start", id: "start", at: 1100, turn: "t" },
+    { kind: "reply", id: "first", at: 1120, turn: "t", agent: alice, text: "I'll run the build." },
+    { kind: "plan", id: "plan", at: 1150, turn: "t", agent: alice, steps },
+    // A picture it made keeps its call in view, out of the fold, after the turn ends.
+    {
+      ...(entries[3] as Extract<AgentEntry, { kind: "tool" }>),
+      images: [{ id: "chart", type: "image/png", made: true }],
+    },
+    { kind: "reply", id: "answer", at: 2000, turn: "t", agent: alice, text: "The build passed." },
+    ...(ended ? [{ kind: "turn" as const, id: "t", at: 2100, outcome: "completed" as const }] : []),
+  ];
+  const drawnEntries = () =>
+    new Map(
+      [...container.querySelectorAll<HTMLElement>(".conversation-agent [data-entry]")].map(
+        (element) => [element.dataset.entry, element] as const,
+      ),
+    );
+
+  await render(transcript({ entries: turn(false), live: true }));
+  const before = drawnEntries();
+  await render(transcript({ entries: turn(true) }));
+  const after = drawnEntries();
+
+  const line = button(/Plan: 1 step done/);
+  const answer = textNode("The build passed.");
+  expect(precedes(line, answer)).toBe(true);
+  // What was drawn above the closing words is the same element after the end.
+  const kept = [...after].filter(
+    ([entry, element]) => before.has(entry) && precedes(element, line),
+  );
+  expect(kept.length).toBeGreaterThan(0);
+  for (const [entry, element] of kept) expect(element).toBe(before.get(entry));
+});

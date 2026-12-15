@@ -170,21 +170,20 @@ export const AgentOutput = memo(function AgentOutput({
           />
         )}
         <LiveStep.Provider value={onStep}>
-          {planBeforeAnswer ? (
-            <>
-              <AgentFlow parts={drawn.slice(0, answerAt)} opened readOnly={readOnly} />
-              <Plan plan={plan} live={false} />
-              <AgentFlow parts={drawn.slice(answerAt)} opened readOnly={readOnly} />
-            </>
-          ) : (
-            <AgentFlow
-              parts={drawn}
-              opened
-              live={live && !waiting}
-              streaming={streaming}
-              thinking={live && !waiting && lastPart?.kind === "thought" ? lastPart.key : undefined}
-              readOnly={readOnly}
-            />
+          {/* The work keeps its place in the tree when the turn ends, so its
+              rows and held items are never drawn anew: only the closing
+              words move under the plan's line. */}
+          <AgentFlow
+            parts={planBeforeAnswer ? drawn.slice(0, answerAt) : drawn}
+            opened
+            live={live && !waiting}
+            streaming={streaming}
+            thinking={live && !waiting && lastPart?.kind === "thought" ? lastPart.key : undefined}
+            readOnly={readOnly}
+          />
+          {planBeforeAnswer && <Plan plan={plan} live={false} />}
+          {planBeforeAnswer && (
+            <AgentFlow parts={drawn.slice(answerAt)} opened readOnly={readOnly} />
           )}
         </LiveStep.Provider>
         {live &&

@@ -662,10 +662,10 @@
   background: var(--matter-raised);
   font: 0.88em var(--matter-font-mono);
 }
-/* The agent's prose in a turn: 16 px on a 26 px line (26/16 = 1.625) so its
-   answer reads above the work, with inline code scaling by em and headings
-   keeping their ratios to the body (18/14, 16/14, 14/14). Code blocks,
-   tables, the person's bubble, plans and everything else keep today's sizes. */
+/* The agent's prose in a turn: 16 px on a 26 px line (26/16 = 1.625), a size
+   over its work's rows, so the answer is what the eye lands on. Inline code
+   scales by em; headings step up in whole pixels (20, 18, 16). Code blocks,
+   tables, the person's bubble, plans and thinking keep their sizes. */
 :where(.matter-conversation .conversation-prose) > .conversation-md {
   font-size: 16px;
   line-height: 1.625;
@@ -674,10 +674,10 @@
   line-height: 1.625;
 }
 :where(.matter-conversation .conversation-prose) > .conversation-md h1 {
-  font-size: calc(16px * 18 / 14);
+  font-size: 20px;
 }
 :where(.matter-conversation .conversation-prose) > .conversation-md h2 {
-  font-size: calc(16px * 16 / 14);
+  font-size: 18px;
 }
 :where(.matter-conversation .conversation-prose) > .conversation-md h3,
 :where(.matter-conversation .conversation-prose) > .conversation-md h4 {
