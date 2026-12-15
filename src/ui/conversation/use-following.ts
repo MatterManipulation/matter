@@ -248,6 +248,14 @@ export function useFollowing({
         place(element, top ?? element.scrollHeight);
         return;
       }
+      // Moved under the glide by what was laid out anew, rows above coming
+      // into view at their own size (`content-visibility`) as the browser
+      // keeps what shows in place: the person's own moves have stopped the
+      // glide (`take`), so it goes on from there rather than stopping short.
+      if (glide.current && element.scrollTop !== glide.current.wrote) {
+        glide.current.at += element.scrollTop - glide.current.wrote;
+        glide.current.wrote = element.scrollTop;
+      }
       glide.current ??= { at: element.scrollTop, speed: 0, most, wrote: element.scrollTop };
       glide.current.most = Math.max(glide.current.most, most);
       glide.current.frame ??= requestAnimationFrame(step);
