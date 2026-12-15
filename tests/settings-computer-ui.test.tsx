@@ -7,8 +7,9 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act, type ReactNode, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { toast } from "sonner";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
+import { MatterWorkspace } from "../src/renderer/App.tsx";
 import { backgroundCatalogue } from "../src/renderer/backgrounds.tsx";
 import { type Connection, connections } from "../src/renderer/connections.ts";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
@@ -22,6 +23,8 @@ import {
   settingsChosenAtom,
   settingsTargetAtom,
 } from "../src/renderer/shell/settings.ts";
+import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
+import { started } from "../src/renderer/window-area.ts";
 import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import type { Person } from "../src/sdk/person.ts";
@@ -30,10 +33,17 @@ import type { ScheduleDraft } from "../src/sdk/schedules.ts";
 import { ComputerAwayContext } from "../src/ui/conversation/away.ts";
 import { type ConversationHost, ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { WAIT_HELD_MS } from "../src/ui/shown-wait.ts";
-import { desktopBridge, noBranching, noCopyBack, noTakeBack } from "./bridge-fixture.ts";
+import {
+  agentBridge,
+  desktopBridge,
+  noBranching,
+  noCopyBack,
+  noTakeBack,
+} from "./bridge-fixture.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const STUDIO = computerNamed("studio", 1);
 const MINI = computerNamed("mini", 2);
@@ -378,18 +388,52 @@ test("offline roster computers stay selectable in SettingsComputer and Settings 
 
 const UNCONFIRMED_STUDIO =
   "studio didn't confirm, so whether it still lists this device in its Settings → Connections isn't known: look there.";
+const UNCONFIRMED_MINI =
+  "mini didn't confirm, so whether it still lists this device in its Settings → Connections isn't known: look there.";
+const REMOVED_WARNING_MS = 12_000;
 
 let run = 0;
 
-/** Settings → Connections on a phone where Remove drops the computer from the
- * roster and connections at once, then waits for the test to deliver its answer. */
-async function phoneConnectionsWithDelayedRemove(computers: readonly (typeof STUDIO)[]) {
-  const mountKey = ++run;
-  const held = computers.map((each) => computer(each, each.name));
+interface PendingRemove {
+  readonly id: string;
+  readonly resolve: (said: unknown) => void;
+  readonly reject: (cause: unknown) => void;
+}
+
+/** Triggers Remove on computer `name` from its card menu and confirms the dialog. */
+async function confirmRemove(name: string) {
+  await act(async () => {
+    const more = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="More for ${name}"]`,
+    );
+    if (!more) throw new Error(`No More for ${name}: ${container.textContent}`);
+    more.click();
+  });
+  await act(async () => {
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (each) => each.textContent?.trim() === "Remove",
+    );
+    if (!item) throw new Error("No Remove menu item");
+    item.click();
+  });
+  await act(async () => {
+    const confirm = document.querySelector<HTMLElement>('[role="dialog"] .matter-confirm-action');
+    if (!confirm) throw new Error("No Remove confirmation button");
+    confirm.click();
+  });
+  await act(async () => {});
+}
+
+/** A phone whose Remove drops the computer from the roster and connections at
+ * once, then waits for the test to deliver its answer or failure. */
+function delayedPhoneRemove(
+  computers: readonly (typeof STUDIO)[],
+  heldConnections: readonly Connection[],
+) {
   const phone = scriptedPhone(computers.map(answering));
-  const pending: ((said: unknown) => void)[] = [];
+  const pending: PendingRemove[] = [];
   let remaining = computers.map(answering);
-  let activeConnections = held.map((each) => each.connection);
+  let activeConnections = [...heldConnections];
   const device = phoneDevice(
     {
       ...phone.bridge,
@@ -400,16 +444,46 @@ async function phoneConnectionsWithDelayedRemove(computers: readonly (typeof STU
           activeConnections = activeConnections.filter((each) => each.computer.id !== id);
           phone.change(remaining);
           registry.set(connectionsAtom, connections(null, activeConnections));
-          return new Promise((resolve) => void pending.push(resolve));
+          return new Promise((resolve, reject) => void pending.push({ id, resolve, reject }));
         },
       },
     },
     pageStorage(),
   );
+  const take = () => {
+    const next = pending.shift();
+    if (!next) throw new Error("No pending Remove");
+    return next;
+  };
+  const answer = async (said: unknown) => {
+    const { resolve } = take();
+    await act(async () => {
+      resolve(said);
+      await Promise.resolve();
+    });
+  };
+  const fail = async (cause: unknown) => {
+    const { reject } = take();
+    await act(async () => {
+      reject(cause);
+      await Promise.resolve();
+    });
+  };
+  return { device, currentConnections: () => activeConnections, answer, fail };
+}
+
+/** Settings → Connections on a phone with delayed Remove answers. */
+async function phoneConnectionsWithDelayedRemove(computers: readonly (typeof STUDIO)[]) {
+  const mountKey = ++run;
+  const held = computers.map((each) => computer(each, each.name));
+  const { device, currentConnections, answer, fail } = delayedPhoneRemove(
+    computers,
+    held.map((each) => each.connection),
+  );
   const draw = (shown: boolean) =>
     act(async () =>
       root.render(
-        <ShellAtoms key={mountKey} device={device} held={connections(null, activeConnections)}>
+        <ShellAtoms key={mountKey} device={device} held={connections(null, currentConnections())}>
           <Registry />
           <SettingsWindow
             scope={scope}
@@ -433,106 +507,199 @@ async function phoneConnectionsWithDelayedRemove(computers: readonly (typeof STU
     registry.set(settingsTargetAtom, { page: "connections" });
   });
   await act(async () => {});
-  const removeStudio = async () => {
-    await act(async () => {
-      const more = container.querySelector<HTMLButtonElement>(
-        'button[aria-label="More for studio"]',
-      );
-      if (!more) throw new Error(`No More for studio: ${container.textContent}`);
-      more.click();
-    });
-    await act(async () => {
-      const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-        (each) => each.textContent?.trim() === "Remove",
-      );
-      if (!item) throw new Error("No Remove menu item");
-      item.click();
-    });
-    await act(async () => {
-      const confirm = document.querySelector<HTMLElement>('[role="dialog"] .matter-confirm-action');
-      if (!confirm) throw new Error("No Remove confirmation button");
-      confirm.click();
-    });
-    await act(async () => {});
-  };
-  const answer = async (said: unknown) => {
-    const resolve = pending.shift();
-    if (!resolve) throw new Error("No pending Remove");
-    await act(async () => {
-      resolve(said);
-      await Promise.resolve();
-    });
-  };
-  return { draw, removeStudio, answer };
+  return { draw, remove: confirmRemove, answer, fail };
 }
 
-const shownToasts = () => toast.getToasts().map((shown) => ("title" in shown ? shown.title : ""));
+const shownToasts = () =>
+  toast.getToasts().map((shown) => ({
+    title: "title" in shown ? shown.title : "",
+    type: "type" in shown ? shown.type : undefined,
+    duration: "duration" in shown ? shown.duration : undefined,
+  }));
 
-test("a phone Remove whose roster change remounts Connections still shows unconfirmed words, and clears on the next act", async () => {
-  const { removeStudio, answer } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
-  await removeStudio();
+test("a phone Remove whose roster change remounts Connections raises one warning toast and shows nothing inline", async () => {
+  const { remove, answer } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
+  await remove("studio");
   // Roster already dropped Studio and Settings switched to Mini before Remove answered.
   expect(container.textContent).toContain("Use Matter on mini");
   expect(container.textContent).not.toContain("Use Matter on studio");
   expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
 
   await answer({ there: "unconfirmed" });
-  expect(container.textContent).toContain(UNCONFIRMED_STUDIO);
-  expect(shownToasts()).toEqual([]);
-
-  // A new act on Connections clears Remove's notice.
-  await press("Add a computer");
+  expect(shownToasts()).toEqual([
+    { title: UNCONFIRMED_STUDIO, type: undefined, duration: REMOVED_WARNING_MS },
+  ]);
   expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
 });
 
-test("removing a phone's last computer keeps Connections open and shows delayed unconfirmed words there", async () => {
-  const { removeStudio, answer } = await phoneConnectionsWithDelayedRemove([STUDIO]);
-  await removeStudio();
+test("removing a phone's last computer keeps Connections open, raises one warning toast, and shows nothing inline", async () => {
+  const { remove, answer } = await phoneConnectionsWithDelayedRemove([STUDIO]);
+  await remove("studio");
   expect(container.textContent).toContain("No computers yet.");
 
   await answer({ there: "unconfirmed" });
-  expect(container.textContent).toContain(UNCONFIRMED_STUDIO);
-  expect(shownToasts()).toEqual([]);
+  expect(shownToasts()).toEqual([
+    { title: UNCONFIRMED_STUDIO, type: undefined, duration: REMOVED_WARNING_MS },
+  ]);
+  expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
 });
 
-test("leaving Connections before a phone Remove answers unconfirmed raises one toast and shows nothing on return", async () => {
-  const { removeStudio, answer } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
-  await removeStudio();
+test("leaving Connections before a phone Remove answers unconfirmed raises one warning toast and shows nothing on return", async () => {
+  const { remove, answer } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
+  await remove("studio");
   // Leave Connections for another Settings page before the answer arrives.
   await act(async () => registry.set(settingsTargetAtom, { page: "you" }));
 
   await answer({ there: "unconfirmed" });
-  expect(shownToasts()).toEqual([UNCONFIRMED_STUDIO]);
+  expect(shownToasts()).toEqual([
+    { title: UNCONFIRMED_STUDIO, type: undefined, duration: REMOVED_WARNING_MS },
+  ]);
 
-  // Coming back to Connections does not show the words a second time.
+  // Coming back to Connections shows nothing inline.
   await act(async () => registry.set(settingsTargetAtom, { page: "connections" }));
   expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
 });
 
-test("leaving Settings before a phone Remove answers unconfirmed raises one toast and shows nothing on return", async () => {
-  const { draw, removeStudio, answer } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
-  await removeStudio();
+test("hiding Settings before a phone Remove answers unconfirmed raises one warning toast and shows nothing on return", async () => {
+  const { draw, remove, answer } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
+  await remove("studio");
   await draw(false);
 
   await answer({ there: "unconfirmed" });
-  expect(shownToasts()).toEqual([UNCONFIRMED_STUDIO]);
+  expect(shownToasts()).toEqual([
+    { title: UNCONFIRMED_STUDIO, type: undefined, duration: REMOVED_WARNING_MS },
+  ]);
 
   await draw(true);
   expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
 });
 
-test("phone Remove answering unpaired or already shows nothing on Connections or as a toast", async () => {
+test("opening Home over Settings on a phone before Remove answers unconfirmed still raises one warning toast above Home", async () => {
+  const previousWidth = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+  onTestFinished(() => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
+  });
+  const heldConnections = [STUDIO, MINI].map((each): Connection => {
+    const matter = desktopBridge({
+      computer: { id: each.id, name: each.name, icon: "desktop" },
+    });
+    return {
+      computer: matter.computer,
+      matter,
+      agent: agentBridge(),
+      base: `/computers/${each.id}`,
+      state: { kind: "live" },
+    };
+  });
+  const { device, currentConnections, answer } = delayedPhoneRemove(
+    [STUDIO, MINI],
+    heldConnections,
+  );
+  await act(async () =>
+    root.render(
+      <ShellAtoms
+        key={++run}
+        device={device}
+        held={connections(null, currentConnections())}
+        starting={[[windowAreaAtom, started(["settings"])]]}
+      >
+        <Registry />
+        <MatterWorkspace device={device} />
+      </ShellAtoms>,
+    ),
+  );
+  await act(async () => {
+    registry.set(settingsChosenAtom, STUDIO.id);
+    registry.set(settingsTargetAtom, { page: "connections" });
+  });
+  // Settings loads its pages lazily inside MatterWorkspace: wait until Studio's card is on screen.
+  for (
+    let tries = 0;
+    tries < 100 && !container.querySelector('button[aria-label="More for studio"]');
+    tries++
+  )
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+  await confirmRemove("studio");
+  // Tap the mark to open Home over Settings before Remove answers.
+  const mark = container.querySelector<HTMLButtonElement>(
+    'button[aria-label="Matter"][aria-haspopup="menu"]',
+  );
+  if (!mark) throw new Error("No mark button to open Home");
+  await act(async () => mark.click());
+  expect(document.querySelector('[role="menu"][data-home]')).not.toBeNull();
+  expect(container.querySelector(".matter-workspace")?.hasAttribute("data-home")).toBe(true);
+
+  await answer({ there: "unconfirmed" });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(shownToasts()).toEqual([
+    { title: UNCONFIRMED_STUDIO, type: undefined, duration: REMOVED_WARNING_MS },
+  ]);
+  expect(document.querySelector("[data-sonner-toast]")?.textContent).toContain(UNCONFIRMED_STUDIO);
+  expect(container.querySelector(".settings-body")?.textContent ?? "").not.toContain(
+    UNCONFIRMED_STUDIO,
+  );
+
+  // Let Sonner's dismiss timer finish inside the test while window is still alive.
+  await act(async () => {
+    toast.dismiss();
+  });
+  for (let tries = 0; tries < 100 && document.querySelector("[data-sonner-toast]"); tries++)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  expect(document.querySelector("[data-sonner-toast]")).toBeNull();
+});
+
+test("two Removes under way that each answer unconfirmed raise two toasts, each naming its own computer", async () => {
+  const { remove, answer } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
+  await remove("studio");
+  await remove("mini");
+  expect(container.textContent).toContain("No computers yet.");
+
+  await answer({ there: "unconfirmed" });
+  await answer({ there: "unconfirmed" });
+  expect(shownToasts()).toEqual([
+    { title: UNCONFIRMED_STUDIO, type: undefined, duration: REMOVED_WARNING_MS },
+    { title: UNCONFIRMED_MINI, type: undefined, duration: REMOVED_WARNING_MS },
+  ]);
+  expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
+  expect(container.textContent).not.toContain(UNCONFIRMED_MINI);
+});
+
+test("a Remove that fails raises one error toast with its line and shows nothing inline", async () => {
+  const { remove, fail } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
+  await remove("studio");
+
+  await fail({ code: "HOME_FILE_WRITE_FAILED" });
+  expect(shownToasts()).toEqual([
+    {
+      title:
+        "This phone couldn't keep its computers. Check that the phone has free space, then try again.",
+      type: "error",
+      duration: undefined,
+    },
+  ]);
+  expect(container.textContent).not.toContain("This phone couldn't keep its computers.");
+});
+
+test("phone Remove answering unpaired or already raises no toast and shows nothing inline", async () => {
   for (const there of ["unpaired", "already"] as const) {
     // Staying on Connections across the remount.
     const stayed = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
-    await stayed.removeStudio();
+    await stayed.remove("studio");
     await stayed.answer({ there });
     expect(container.textContent).not.toContain("didn't confirm");
     expect(shownToasts()).toEqual([]);
 
     // Leaving Connections before the answer arrives.
     const left = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
-    await left.removeStudio();
+    await left.remove("studio");
     await act(async () => registry.set(settingsTargetAtom, { page: "you" }));
     await left.answer({ there });
     expect(shownToasts()).toEqual([]);

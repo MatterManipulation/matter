@@ -279,7 +279,6 @@ function SettingsPages({
           <ConnectionsPage
             roster={device.computers}
             at={{ computer: on, devices: bridge?.devices, away }}
-            shown={shown}
             openExternal={openExternal}
             onAsk={askOn}
           />
