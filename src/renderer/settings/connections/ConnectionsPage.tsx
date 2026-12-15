@@ -1,9 +1,8 @@
 import { useAtom, useAtomValue } from "@effect/atom-react/Hooks";
-import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import { Button, ConfirmModal, ListState, ProblemNotice, SettingsCard, useNow } from "@matter/ui";
 import { waitingBack, waitingOn } from "@matter/ui/host";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type ReactNode, useContext, useEffect, useLayoutEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   type ReachedComputer,
   removeAsk,
@@ -21,10 +20,8 @@ import {
   addAskedAtom,
   type ComputerRecord,
   computersAtom,
-  connectionsOnScreenAtom,
   onlineAtom,
   recordsAtom,
-  removedNoticeAtom,
   removingAtom,
   sayRemoved,
 } from "../../shell/computers.ts";
@@ -67,38 +64,20 @@ interface At {
  * them can be removed from here.
  * A phone, which is no computer, lists its own roster there.
  */
-export function ConnectionsPage({
-  roster,
-  at,
-  shown = true,
-  ...setUp
-}: { roster: Roster; at: At; shown?: boolean } & SetUp) {
-  const registry = useContext(RegistryContext);
+export function ConnectionsPage({ roster, at, ...setUp }: { roster: Roster; at: At } & SetUp) {
   const [problem, setProblem] = useState<Problem>();
-  const [removedNotice, setRemovedNotice] = useAtom(removedNoticeAtom);
-  useLayoutEffect(() => {
-    if (!shown) return;
-    registry.update(connectionsOnScreenAtom, (n) => n + 1);
-    return () => {
-      registry.update(connectionsOnScreenAtom, (n) => Math.max(0, n - 1));
-    };
-  }, [registry, shown]);
-  const onProblem = (next: Problem | undefined) => {
-    setProblem(next);
-    setRemovedNotice(undefined);
-  };
   const page = (side: Side | undefined) => (
     <Connections
       roster={roster}
       at={at}
       side={side}
-      problem={removedNotice ?? problem}
-      onProblem={onProblem}
+      problem={problem}
+      onProblem={setProblem}
       {...setUp}
     />
   );
   return at.devices && at.computer !== null ? (
-    <WithComputer computer={at.computer} devices={at.devices} onProblem={onProblem}>
+    <WithComputer computer={at.computer} devices={at.devices} onProblem={setProblem}>
       {page}
     </WithComputer>
   ) : (
@@ -185,7 +164,6 @@ function Connections({
   problem: Problem | undefined;
   onProblem(problem: Problem | undefined): void;
 } & SetUp) {
-  const registry = useContext(RegistryContext);
   const now = useNow();
   const held = useAtomValue(connectionsAtom);
   const here = held.here;
@@ -308,9 +286,9 @@ function Connections({
           // What the person may still have to do there, in Remove's last words.
           const words =
             removed && removedWords(removed, name, added?.kind === "link" ? "computer" : "device");
-          if (words) sayRemoved(registry, { message: words });
+          if (words) sayRemoved({ message: words });
         },
-        (cause: unknown) => sayRemoved(registry, problemOf(cause), "error"),
+        (cause: unknown) => sayRemoved(problemOf(cause), "error"),
       );
   };
   const unpair = (entry: ComputerEntry) => {

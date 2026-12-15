@@ -48,29 +48,16 @@ export const addAskedAtom = Atom.keepAlive(Atom.make<AddAsked | undefined>(undef
  * the page left and come back to included. */
 export const removingAtom = Atom.keepAlive(Atom.make<Readonly<Record<string, true>>>({}));
 
-/** Remove's last words (or failure), kept for the device so Settings drawing
- * its pages anew when the removed computer was the one it was at doesn't lose
- * them; cleared by the next act on Settings → Connections. */
-export const removedNoticeAtom = Atom.keepAlive(Atom.make<Problem | undefined>(undefined));
+/** How long Remove's warning toast stays on screen: about 25 words to read. */
+const REMOVED_TOAST_MS = 12_000;
 
-/** How many Settings → Connections views are on screen right now (`shown`
- * true): survives `SettingsPages` remounting when the computer Settings is at
- * changes, and drops to 0 when Connections is left or Settings closes. */
-export const connectionsOnScreenAtom = Atom.keepAlive(Atom.make(0));
-
-/** Delivers what Remove ended with: on Settings → Connections while it is on
- * screen, else once as a toast without keeping it for the next visit. */
-export function sayRemoved(
-  registry: AtomRegistry.AtomRegistry,
-  notice: Problem,
-  kind: "notice" | "error" = "notice",
-): void {
-  if (registry.get(connectionsOnScreenAtom) > 0) {
-    registry.set(removedNoticeAtom, notice);
-  } else if (kind === "error") {
+/** Raises what Remove ended with once as a toast, kept nowhere: its warning
+ * stays long enough to read; a failure keeps Matter's usual error life. */
+export function sayRemoved(notice: Problem, kind: "notice" | "error" = "notice"): void {
+  if (kind === "error") {
     toast.error(problemLine(notice));
   } else {
-    toast(problemLine(notice));
+    toast(problemLine(notice), { duration: REMOVED_TOAST_MS });
   }
 }
 
