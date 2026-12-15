@@ -2,17 +2,34 @@
 // Restart into a release ready here, with other computers added: one sheet
 // says what will happen before anything does, lists each other computer
 // ticked where a press would work there, sends the existing press to each
-// ticked one alone, and restarts this computer last.
+// ticked one alone, and restarts this computer last. A phone, which has no
+// computer of its own, says on home each connected computer's ready update.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test } from "vitest";
 import type { PressFor, ReachedComputer, UpdateOutcome } from "../src/contract/computers.ts";
+import { MatterWorkspace } from "../src/renderer/App.tsx";
+import { type Device, deviceOf } from "../src/renderer/bridges.ts";
+import {
+  type Connection,
+  type Connections,
+  connections,
+  ownConnection,
+} from "../src/renderer/connections.ts";
+import { phoneDevice } from "../src/renderer/phone-device.ts";
+import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import { asksFirst, UpdateAllSheet } from "../src/renderer/UpdateAllSheet.tsx";
 import { UpdatesCard } from "../src/renderer/UpdatesCard.tsx";
-import type { InstalledQuarkSummary, QuarkReview } from "../src/sdk/desktop.ts";
+import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
+import { started } from "../src/renderer/window-area.ts";
+import type { DesktopBridge, InstalledQuarkSummary, QuarkReview } from "../src/sdk/desktop.ts";
 import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
+import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
+import { layoutStubs } from "./message-box-fixture.ts";
+import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const HERE = "2026.11.21.09";
 const NEWER = "2026.11.22.10";
@@ -344,4 +361,107 @@ test("bulk quark updates submit only the ticked review IDs and discard unticked 
   expect(accepted).toEqual([["review-notes"]]);
   expect(discarded).toEqual(["review-code"]);
   expect(closed).toBe(1);
+});
+
+/** A computer's Matter on `version`, with `ready` ready to restart into, or nothing. */
+const matterOn = (id: string, name: string, version: string, ready?: string) =>
+  desktopBridge({
+    computer: { id, name, icon: "desktop" },
+    updates: {
+      ...desktopBridge().updates,
+      snapshot: async () => ({
+        version,
+        status: { kind: "upToDate" },
+        ...(ready ? { ready: { version: ready, how: "restart" as const } } : {}),
+      }),
+    },
+  });
+const heldOf = (matter: DesktopBridge, away = false): Connection => ({
+  computer: matter.computer,
+  matter,
+  agent: agentBridge(),
+  base: `/computers/${matter.computer.id}`,
+  state: { kind: away ? "away" : "live" },
+});
+/** The menu's lines of Matter's own update, by their words. */
+const readyLines = () =>
+  [...document.querySelectorAll('[role="menu"] [role="status"]')]
+    .map((line) => line.textContent ?? "")
+    .filter((words) => /^Matter \S+ is ready/.test(words));
+/** The menu's item of this name. */
+const menuItem = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')].find(
+    (item) => item.getAttribute("aria-label") === name,
+  );
+/** Lets the page settle under `act` until `done` holds: Settings loads its pages lazily. */
+async function settleUntil(done: () => boolean) {
+  for (let tries = 0; tries < 100 && !done(); tries++)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+}
+async function page(device: Device, held: Connections) {
+  await act(async () =>
+    root.render(
+      <ShellAtoms device={device} held={held} starting={[[windowAreaAtom, started([])]]}>
+        <MatterWorkspace device={device} />
+      </ShellAtoms>,
+    ),
+  );
+  for (let i = 0; i < 10; i++) await act(async () => {});
+}
+/** The page at a phone's width, as long as the test. */
+function phoneWidth() {
+  const width = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+  onTestFinished(() => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  });
+}
+
+const IMAC = computer(4, "imac");
+
+test("a phone's home says each connected computer's ready update by its name, none of one with nothing ready or away, and each Open shows Settings → About at its own computer", async () => {
+  phoneWidth();
+  layoutStubs();
+  const later = "2026.11.24.12";
+  const studio = matterOn(STUDIO.id, "studio", HERE, NEWER);
+  const mini = matterOn(MINI.id, "mini", "2026.11.20.08");
+  const laptop = matterOn(LAPTOP.id, "laptop", HERE, "2026.11.23.11");
+  const imac = matterOn(IMAC.id, "imac", "2026.11.19.07", later);
+  const device = phoneDevice(scriptedPhone().bridge, pageStorage());
+  await page(
+    device,
+    connections(null, [heldOf(mini), heldOf(studio), heldOf(laptop, true), heldOf(imac)]),
+  );
+  // Home, the menu filling the page.
+  expect(document.querySelector('[role="menu"][data-home]')).not.toBeNull();
+  const lines = [`Matter ${NEWER} is ready on studio`, `Matter ${later} is ready on imac`];
+  expect(readyLines()).toEqual(lines);
+  for (const line of lines) expect(menuItem(`Open: ${line}`)?.textContent).toBe("Open");
+
+  await act(async () => menuItem(`Open: Matter ${later} is ready on imac`)?.click());
+  // Settings → About of the iMac: its version, what is ready there, and Restart, which takes it from the phone.
+  await settleUntil(() => document.body.textContent?.includes("Version 2026.11.19.07") ?? false);
+  const shown = document.body.textContent ?? "";
+  expect(shown).toContain("Version 2026.11.19.07");
+  expect(shown).toContain(`Matter ${later} is ready`);
+  expect([...document.querySelectorAll("button")].map((button) => button.textContent)).toContain(
+    "Restart",
+  );
+  expect(shown).not.toContain(`Version ${HERE}`);
+});
+
+test("Matter's window says its own ready update as before, with Restart, and no other computer's", async () => {
+  layoutStubs();
+  const mac = matterOn("00000000-0000-4000-8000-000000000009", "mac", HERE, NEWER);
+  const studio = matterOn(STUDIO.id, "studio", HERE, "2026.11.23.11");
+  const agent = agentBridge();
+  await page(deviceOf(mac, agent), connections(ownConnection(mac, agent), [heldOf(studio)]));
+  // With nothing open the menu shows by itself.
+  expect(
+    document.querySelector('button[aria-haspopup="menu"]')?.getAttribute("aria-expanded"),
+  ).toBe("true");
+  expect(readyLines()).toEqual([`Matter ${NEWER} is ready`]);
+  expect(menuItem(`Restart: Matter ${NEWER} is ready`)?.textContent).toBe("Restart");
 });

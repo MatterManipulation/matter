@@ -350,6 +350,8 @@ export function desktopBridge({
       download: async () => {},
       check: async () => {},
       leaveTestBuilds: async () => {},
+      restart: async () => {},
+      working: async () => 0,
     } satisfies UpdatesBridge as UpdatesBridge,
     about: {
       commands: async () => ({

@@ -6,9 +6,14 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 
 ## Unreleased
 
-## Kit 2026.12.09.12
+## Kit 2026.12.10.21
 
-The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.08.23:
+The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.09.12:
+
+- `AgentConversation` takes `beside` (`Beside`, now exported): a window with a place of its own beside the conversation gives it, and every held item's Beside opens there in place of the conversation's own pane.
+- A step and an item of the same quark show its icon once in a conversation: under its own quark's step a held item's chip and its open card's head draw without their icon tile, matched by the quark's installation. Nothing for a quark to change.
+
+Since 2026.12.08.23:
 
 - Interrupted `AgentEntry` turn records carry optional `cutOffKind: "clean" | "crash"`, and `AgentState` carries optional `cutOffHeld` (the cut-off turn ID currently held waiting for Continue).
 

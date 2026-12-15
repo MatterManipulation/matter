@@ -15,7 +15,7 @@ import { ConversationActivity, RowComputer } from "./ConversationActivity.tsx";
 import { OFFLINE, present } from "./computer-presentation.ts";
 import { connectionOf, type FramedQuark, oncePerQuark } from "./connections.ts";
 import type { OpensConversation } from "./conversation-activity.ts";
-import type { UpdateOffer } from "./MatterUpdates.tsx";
+import { type UpdateOffer, useReadyElsewhere } from "./MatterUpdates.tsx";
 import {
   type headline,
   type matterStatus,
@@ -352,6 +352,8 @@ export function MatterMenu({
     if (!label || !chords) return undefined;
     return { label, keys: chords.map((chord) => shortcutAria(chord, shortcuts.mac)).join(" ") };
   };
+  // On a page with no computer of its own, read only while the menu shows.
+  const readyElsewhere = useReadyElsewhere();
   const [details, setDetails] = useState(false);
   const { line, tone } = heading;
   const act = (run: () => void) => () => {
@@ -609,9 +611,9 @@ export function MatterMenu({
               ))}
             </div>
           )}
-          {matterUpdates.map((offer) => (
+          {[...matterUpdates, ...readyElsewhere].map((offer) => (
             <div
-              key={offer.line}
+              key={offer.computer ?? offer.line}
               className="nucleus-status-row nucleus-updates"
               role="none"
               data-menu-row=""

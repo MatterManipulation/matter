@@ -737,38 +737,21 @@ internal class MatterActivity : Activity() {
         }
         work.execute {
             try {
-                var changed = false
                 val value = when (operation) {
                     "remove" -> {
                         val targetId = message.string("computer")
                         val target = computers.find(targetId)
+                        // Read before the remove, which ends the record's pairing here.
                         val session = target?.session
                         computers.remove(targetId)
-                        if (target != null && session != null) {
-                            work.execute { protocol.unpair(target.computer, session) }
-                        }
-                        changed = true
-                        null
+                        // The roster changes at once; the answer waits for what the computer says.
+                        onScreen { removed() }
+                        val there = target?.let { protocol.unpair(it.computer, session) } ?: UnpairedThere.UNCONFIRMED
+                        JSONObject().put("there", there.wire)
                     }
                     else -> throw PhoneFailure(FailureCode.COMPUTER_ANSWERED_WRONG)
                 }
-                onScreen {
-                    result(reply, id, value)
-                    if (changed) {
-                        publishComputers()
-                        pages.execute {
-                            try {
-                                cache.prune(computers.all().mapNotNull { it.page }, page?.page)
-                            } catch (_: IOException) {
-                                onScreen {
-                                    if (!pairingOpenForPage) {
-                                        showWelcome(failure = PhoneFailure(FailureCode.PHONE_PAGE_UNREADABLE))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                onScreen { result(reply, id, value) }
             } catch (failure: PhoneFailure) {
                 onScreen { result(reply, id, null, failure) }
             } catch (_: Exception) {
@@ -799,6 +782,21 @@ internal class MatterActivity : Activity() {
                 onScreen {
                     if (request.finish()) result(reply, id, null,
                         failure as? PhoneFailure ?: PhoneFailure(FailureCode.COMPUTER_ANSWERED_WRONG))
+                }
+            }
+        }
+    }
+
+    private fun removed() {
+        publishComputers()
+        pages.execute {
+            try {
+                cache.prune(computers.all().mapNotNull { it.page }, page?.page)
+            } catch (_: IOException) {
+                onScreen {
+                    if (!pairingOpenForPage) {
+                        showWelcome(failure = PhoneFailure(FailureCode.PHONE_PAGE_UNREADABLE))
+                    }
                 }
             }
         }
@@ -1042,9 +1040,8 @@ internal class MatterActivity : Activity() {
                 val target = computers.find(id)
                 val session = target?.session
                 computers.remove(id)
-                if (target != null && session != null) {
-                    work.execute { protocol.unpair(target.computer, session) }
-                }
+                // Not waited for: the welcome screen says nothing of what the computer answers.
+                if (target != null) work.execute { protocol.unpair(target.computer, session) }
                 cache.prune(computers.all().mapNotNull { it.page }, page?.page)
                 onScreen {
                     refreshing = false

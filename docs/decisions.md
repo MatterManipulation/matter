@@ -2042,13 +2042,13 @@ A connection's frames are call, reply, failure, cancel and push (`src/contract/f
 
 **Turned down:** a push and a request built by hand for each question the server asks. **Cost:** a client's reply to a call the server gave up is dropped; one to a call never made closes the connection.
 
-### A held item in a conversation is one card, and nothing pins it at the top
+### A held item in a conversation is a chip, and nothing pins it at the top
 
-A held item in a conversation is one card: Matter's head with the quark's icon, the item's name and state as its owner says them now, and two quiet icons, Open beside and Open in the quark; a press on the head opens it beside. Under it, the owner's framed preview says only what the name and state don't: a Code thread at rest is one line. A reply draws each item once, under the last call that brought it. The pane beside is the item in use (a thread's conversation). No strip of items sits over a conversation.
+A held item in a conversation is a chip: the quark's icon, the item's name and state as its owner says them now, and an accent ring while it waits for the person. A press opens its peek, the owner's box small with Beside, Large and In the quark. The latest answer's items are open as one card each, the chip as its label over the owner's framed preview, which says only what the name and state don't: a Code thread at rest is its chip alone. A reply draws each item once, under the last call that brought it. The pane beside is the item in use (a thread's conversation). No strip of items sits over a conversation.
 
 **Why:** otherwise a thread's name shows three times under every call, with three ways to open it and an empty pane beside, and a pinned strip repeats each reply's card, takes a row, and comes back after every restart.
 
-**Turned down:** a row that folds open into the owner's box with Open beside and Open in under it, and a strip of pinned items. **Cost:** an item from an early reply is reached by scrolling to it. → [Quarks that use each other, and gluons](architecture/dependencies-and-gluons.md)
+**Turned down:** a bordered row per item, an older one's preview behind a chevron, which read heavy beside the words; a row that folds open into the owner's box with Open beside and Open in under it; and a strip of pinned items. **Cost:** an item from an early reply is reached by scrolling to it. → [Quarks that use each other, and gluons](architecture/dependencies-and-gluons.md)
 
 ### Main is one layer graph, and its order is the quit order
 
@@ -2653,6 +2653,14 @@ Where other computers are added, Restart into a release ready here opens one she
 **Why:** the person should always stay in control: nothing downloads or installs unasked, each connected machine updates with its state shown as it goes, skipped ones say why, and the local app restarts last.
 
 **Turned down:** updating other computers without a press, an agent's tool for this, updating when idle. **Cost:** a computer away at Restart is updated later from its row.
+
+### A page away from the computer restarts it into its ready update
+
+Settings → About on a phone, a paired browser or another computer's window offers a computer's **Restart** where the update ready there is a restart: a press asks first with Update's line, the agents working there joining it once read, and a yes asks that computer to restart into exactly the version shown (`matter.updates.restart`, acting on the server). It takes nothing else and never installs; an install, which opens an installer on that computer's screen, stays its own window's. From the yes the row says Matter is restarting, and the computer going quiet, however the request ends unanswered, is that restart, not a failure: only a refusal that computer sent, or a request never sent, is said at once, and a computer still away after two minutes is said not reachable ([updates](architecture/updates.md)).
+
+**Why:** a person away from the computer with the update already downloaded should be able to take it, and a paired device could already restart a computer into its update through `POST /computer/update`.
+
+**Turned down:** moving `matter.updates.apply` to the server, which would let any page open an installer on the computer's screen; a native call of the phone apps; saying a request that ended unanswered failed, which on a real phone read "studio didn't answer." over a restart that worked. **Cost:** in a paired browser the mark's menu still says to update on the computer (a phone's home says the update is ready there, and its Open shows Settings → About at that computer); a restart that hangs on that computer reads as restarting for up to two minutes.
 
 ### The preferences are two records: the view's and the computer's agents'
 

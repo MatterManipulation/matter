@@ -18,6 +18,9 @@ export interface MarkPlace {
   canvas: { left: number | null; top: number };
   /** The pointer's room on the canvas, for a growth, centred across it. */
   hit(growth: number): { top: number; width: number; height: number };
+  /** How far inside the canvas's right edge the updates dot sits, so its right
+   * edge aligns with the mark's own end (`end`) at every mark size. */
+  dotInset: number;
   /** Where what hangs from it starts. */
   drop: number;
   /** The left edge of what hangs from it; none on the stage, where it hangs centred. */
@@ -37,14 +40,16 @@ export function shownMarkWidth(size: number, room: TitleRowRoom, compact: boolea
 
 /** The mark on the stage, hanging from the top centre of the page. */
 export function stageMark(): MarkPlace & { middle: number } {
+  const { canvas, extent, centre } = markLayout(STAGE_MARK_WIDTH, 1);
   return {
     width: STAGE_MARK_WIDTH,
     canvas: { left: null, top: 0 },
     hit: (growth) => markHit(STAGE_MARK_WIDTH, growth, TITLE_ROW_HEIGHT),
+    dotInset: Math.round((canvas.width - extent.width) / 2),
     drop: STAGE_MARK_DROP,
     hang: null,
     /** How far down the page its shapes' middle is. */
-    middle: markLayout(STAGE_MARK_WIDTH, 1).centre.y,
+    middle: centre.y,
   };
 }
 
@@ -61,6 +66,8 @@ export function rowMark(
   middle: { x: number; y: number };
   /** Where its shapes end across at rest, which what stands beside it starts after. */
   end: number;
+  /** Where its canvas ends across, wider than `end` by the hover-growth margin. */
+  canvasEnd: number;
 } {
   const band = rowBand(compact);
   const middle = band.top + band.height / 2;
@@ -69,6 +76,8 @@ export function rowMark(
   // which centres them on the row.
   const top = Math.round(middle - (centre.y + unit * 0.04));
   const canvasLeft = Math.round(left - (canvas.width - extent.width) / 2);
+  const end = left + extent.width;
+  const canvasEnd = canvasLeft + canvas.width;
   return {
     width,
     canvas: { left: canvasLeft, top },
@@ -78,10 +87,12 @@ export function rowMark(
       width: markLayout(width, growth).extent.width,
       height: band.height,
     }),
+    dotInset: canvasEnd - end,
     middle: { x: left + extent.width / 2, y: middle },
     // Under the row, and under its shapes grown at their largest.
     drop: Math.max(TITLE_ROW_HEIGHT + 6, Math.round(top + markFoot(width) + 6)),
     hang: Math.max(STAGE_PADDING, left - 8),
-    end: left + extent.width,
+    end,
+    canvasEnd,
   };
 }

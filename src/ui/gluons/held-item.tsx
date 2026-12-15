@@ -52,6 +52,9 @@ export function useHeldItem(gluon: GluonRef, heard: GluonShowing, open: boolean)
   };
 }
 
+/** One held item as `useHeldItem` reads it. */
+export type HeldItem = ReturnType<typeof useHeldItem>;
+
 /** What the person can do about an item that isn't live: the failure's way
  * out under its words, Try again, or Turn on its quark. */
 export function HeldItemWays({

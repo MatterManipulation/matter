@@ -553,6 +553,16 @@ describe("generic Matter shell", () => {
       );
     expect(document.body.textContent).toContain("Look changed");
     expect(undos()).toHaveLength(2);
+    // Sonner takes a pressed or dismissed toast away on timeouts and frames
+    // of its own, which nothing cancels when the page goes: they run here on
+    // fake time, or they fire after this file's window is gone and fail the
+    // whole run.
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     // The newest goes back one; the oldest, to the look before both.
     await click(undos()[0] ?? null);
     expect(save).toHaveBeenLastCalledWith(lighter);
@@ -561,6 +571,14 @@ describe("generic Matter shell", () => {
     await act(async () => {
       toast.dismiss();
     });
+    // Past Sonner's 200 ms before it takes a toast away.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(document.querySelector("[data-sonner-toast]")).toBeNull();
+    // Once the page goes, nothing it scheduled is left to run.
+    await act(async () => root.unmount());
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("takes a background that throws down to the plain stage, and says so", async () => {

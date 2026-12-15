@@ -1,4 +1,6 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
 import { Button } from "@matter/ui";
+import * as Atom from "effect/reactivity/Atom";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { PageUpdatesView } from "../contract/channels.ts";
 import { CHECK_FOR_UPDATES, checkWords, FEED_STALE } from "../contract/update-words.ts";
@@ -6,6 +8,10 @@ import type { UpdateReady } from "../sdk/updates.ts";
 import { useShownWait } from "../ui/shown-wait.ts";
 import { OnTheComputer } from "./on-the-computer.tsx";
 import { Setting } from "./settings/Setting.tsx";
+import { factsAtom } from "./shell/computers.ts";
+import { updatesAtom } from "./shell/facts.ts";
+import { connectionsAtom } from "./shell/registry.tsx";
+import { openSettingsAtom } from "./shell/settings.ts";
 
 /** What the button for a ready update says, and what shows once it's pressed:
  * Restart starts Matter again; Install closes it and opens the installer,
@@ -16,8 +22,15 @@ const TAKES = {
 } as const satisfies Record<UpdateReady["how"], { label: string; taking: string }>;
 
 /** One line of Matter's own update in the mark's menu, with what its button
- * does, or that it is done on the computer. */
-export type UpdateOffer = { line: string; label?: string; run?: () => void; onTheComputer?: true };
+ * does, or that it is done on the computer; `computer`, whose it is on a
+ * page with none of its own. */
+export type UpdateOffer = {
+  line: string;
+  label?: string;
+  run?: () => void;
+  onTheComputer?: true;
+  computer?: string;
+};
 
 /** Matter's own update as the mark's menu offers it, beside the quarks':
  * only while the person has something to do about it, or Matter is taking
@@ -26,7 +39,7 @@ export type UpdateOffer = { line: string; label?: string; run?: () => void; onTh
 export function updateOffers(
   view: PageUpdatesView | undefined,
   applying: boolean,
-  /** No `apply` in a page on another device: it says to update from Matter on the computer. */
+  /** No `apply` but in the computer's own window: it says to update from Matter on the computer. */
   act: { apply?: () => void; download(): void },
 ): UpdateOffer[] {
   if (!view) return [];
@@ -59,6 +72,52 @@ export function updateOffers(
       ? [{ line: FEED_STALE, label: "Open download page", run: act.download }]
       : []),
   ];
+}
+
+/** A connected computer's Matter update, ready there. */
+interface ReadyOn {
+  readonly computer: string;
+  readonly name: string;
+  readonly version: string;
+}
+
+const NONE_READY: readonly ReadyOn[] = [];
+const sameReady = (a: readonly ReadyOn[], b: readonly ReadyOn[]) =>
+  a.length === b.length &&
+  a.every(
+    (each, at) =>
+      each.computer === b[at]?.computer &&
+      each.name === b[at]?.name &&
+      each.version === b[at]?.version,
+  );
+
+/** On a page with no computer of its own (a phone's), what each computer it
+ * holds says is ready, in the page's order: none of one away or under its
+ * Update's press, whose own line says where it stands. A page with a
+ * computer of its own says that one's alone (`updateOffers`). Unchanged
+ * rows keep their value, so a download's progress there or a roster change
+ * draws nothing. */
+const readyElsewhereAtom = Atom.make((get): readonly ReadyOn[] => {
+  const held = get(connectionsAtom);
+  if (held.here) return NONE_READY;
+  const facts = get(factsAtom);
+  return held.all.flatMap(({ computer, state }) => {
+    if (state.kind !== "live" || facts[computer.id]?.pressed) return [];
+    const ready = get(updatesAtom(computer.id))?.ready;
+    return ready ? [{ computer: computer.id, name: computer.name, version: ready.version }] : [];
+  });
+}).pipe(Atom.withEquality(sameReady));
+
+/** Each connected computer's ready update on a page with none, a line each,
+ * whose Open shows Settings → About at that computer. */
+export function useReadyElsewhere(): UpdateOffer[] {
+  const openSettings = useAtomSet(openSettingsAtom);
+  return useAtomValue(readyElsewhereAtom).map(({ computer, name, version }) => ({
+    line: `Matter ${version} is ready on ${name}`,
+    label: "Open",
+    run: () => openSettings({ target: { page: "about", setting: "version" }, on: { computer } }),
+    computer,
+  }));
 }
 
 /** What the mark's menu and Settings say of an update a full disk stopped. */
@@ -163,7 +222,9 @@ export function MatterPanel({
   applying: boolean;
   /** True while viewing an away computer's last-known update state. */
   away?: boolean;
-  /** None in a page on another device: it says "Update from Matter on computer.". */
+  /** None where the update can't be taken from this page (an install, on
+   * a page that isn't that computer's window): it says "Update from Matter
+   * on computer.". */
   onApply?: () => void;
   /** Stops following test builds and restarts into Stable: none in a page
    * on another device. */

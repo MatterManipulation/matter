@@ -89,6 +89,9 @@
   font-family: var(--matter-font);
   font-size: 11px;
 }
+:root [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] button {
+  font-family: inherit;
+}
 
 /* ━━ Command palette: the library's bare elements, marked by attributes ━━ */
 [cmdk-root] {

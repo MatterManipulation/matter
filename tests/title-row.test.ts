@@ -23,7 +23,7 @@ import {
 import { focusToggled, started, type WindowId } from "../src/renderer/window-area.ts";
 import { STAGE_PADDING, type WindowLayout } from "../src/renderer/window-layout.ts";
 import { windowView } from "../src/renderer/window-view.ts";
-import { MARK_SIZE } from "../src/sdk/appearance.ts";
+import { DEFAULT_APPEARANCE, MARK_SIZE } from "../src/sdk/appearance.ts";
 import { quarkWindow } from "./window-fixture.ts";
 
 test("the title row's room is the overlay's title bar area, or the whole row without one", () => {
@@ -326,4 +326,34 @@ test("the row offers all spare room to a chip, without a display cap", () => {
   });
   expect(fit.chip.maxWidth).toBe(1034);
   expect(rowWithChip(fit.bare, 0)).toEqual(fit.bare);
+});
+
+test("the mark's updates dot keeps at least 4 px before Close or the title at every mark size without moving the header", () => {
+  expect(LEADING_BUTTONS_EXTRA).toBe(10);
+  const windowRect = { x: STAGE_PADDING, y: STAGE_PADDING, width: 1416, height: 876 };
+  for (const size of [MARK_SIZE.min, DEFAULT_APPEARANCE.mark.size, MARK_SIZE.max]) {
+    for (const [name, room] of [
+      ["linux", PLATFORMS.linux],
+      ["windows", PLATFORMS.windows],
+      ["buttonsFirst", PLATFORMS.buttonsFirst],
+      ["mac", PLATFORMS.mac],
+    ] as const) {
+      if (!room) throw new Error(`Missing platform fixture ${name}`);
+      const mark = rowMark(rowMarkLeft(room, false), size, false);
+      const canvasEnd = (mark.canvas.left ?? 0) + markLayout(size, 1).canvas.width;
+      expect(mark.canvasEnd).toBe(canvasEnd);
+      const bare = rowEnds(room, mark.end, 1440);
+      const header = headerInsets(windowRect, bare);
+      if (!header) throw new Error("Expected in-row header");
+      // The dot sits `dotInset` inside the canvas's right edge: 10 px inside bare.start (= mark.end).
+      const dotRight = mark.canvasEnd - mark.dotInset;
+      expect(dotRight, `${name} size ${size}`).toBe(mark.end);
+      // Header content starts at rect.x + 1px border + header.start (unchanged from 511772f54).
+      const titleStart = windowRect.x + 1 + header.start;
+      expect(titleStart, `${name} size ${size} title`).toBe(bare.start + 1);
+      // Off a Mac Close leads the header with margin-left: -6px; on a Mac the title (or sidebar at -6px) follows.
+      const nextLeft = name === "mac" ? titleStart : titleStart - 6;
+      expect(nextLeft - dotRight, `${name} size ${size} gap`).toBeGreaterThanOrEqual(4);
+    }
+  }
 });

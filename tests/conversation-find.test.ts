@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
-import { findAcross, findRows } from "../src/ui/conversation/find.ts";
+import { type ConversationMatch, findAcross, findRows } from "../src/ui/conversation/find.ts";
 import { rowsOf } from "../src/ui/conversation/flow.ts";
 import type { Row } from "../src/ui/conversation/flow-types.ts";
 
@@ -296,4 +296,45 @@ test("Find searches what was said and done, never Matter's own status lines", ()
     "Limit reached",
   ])
     expect(found(status), status).toBe(0);
+});
+
+test("data Find walks a finished turn's done plan where it is drawn, above the answer, and a running or unfinished one last", () => {
+  const row = (status: "completed" | "in_progress"): Row => ({
+    kind: "agent",
+    key: "turn",
+    at: 1,
+    author: undefined,
+    turn: "t",
+    ordinal: 1,
+    parts: [
+      {
+        kind: "tool",
+        key: "call",
+        work: [],
+        call: {
+          kind: "tool",
+          id: "call",
+          at: 1,
+          turn: "t",
+          title: "Run the release build",
+          status: "completed",
+          toolKind: "execute",
+        },
+      },
+      { kind: "text", key: "reply", turn: "t", text: "The release build passed." },
+    ],
+    plan: {
+      kind: "plan",
+      id: "plan",
+      at: 2,
+      turn: "t",
+      steps: [{ content: "Start the release build", status }],
+    },
+  });
+  const order = (found: ConversationMatch[]) => found.map((match) => match.record);
+  expect(order(findRows([row("completed")], "release build"))).toEqual(["call", "plan", "reply"]);
+  expect(
+    order(findRows([row("completed")], "release build", "showAll", undefined, new Set(), "turn")),
+  ).toEqual(["call", "reply", "plan"]);
+  expect(order(findRows([row("in_progress")], "release build"))).toEqual(["call", "reply", "plan"]);
 });

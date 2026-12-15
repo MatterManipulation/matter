@@ -2,7 +2,7 @@
   "id": "example-palette",
   "title": "Documents",
   "version": "0.1.0",
-  "kit": "2026.12.09.12",
+  "kit": "2026.12.10.21",
   "description": "Publishes documents in Matter's palette, with places and actions.",
   "window": {
     "width": 420,
