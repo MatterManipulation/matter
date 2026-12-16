@@ -25,6 +25,7 @@ Code paths that run only on macOS or Windows and still need real-machine verific
 | --- | --- |
 | Idle quark process stopping | [quark-contract.md](quark-contract.md#quark-contract) allows stopping idle backends, but every enabled quark currently stays running (~108 MiB warm each) until multi-quark memory is measured |
 | Home format migration writer & bridging download | Alpha ships the reader, restorer, and refusal boxes (`src/home/migrating.ts`, `restore.ts`); the migration writer and a download page offering the previous release's bridging installer (`#get?home=<format>&opens=<min>-<max>`) ship before `MIN_HOME_FORMAT` rises ([updates](architecture/updates.md#frozen-from-the-first-public-release)) |
+| Update feed rollback & expiry | No persisted highest-version floor (after fallback and pruning, an older signed release can look new again) and no signed expiry on `latest.json` (a frozen valid feed goes unnoticed; the 7-day notice only catches unreachable or invalid feeds) |
 | Windows code signing | Windows installer is unsigned; SmartScreen prompts **More info → Run anyway** |
 | macOS camera & location entitlements in Browser | `NSCameraUsageDescription` / `NSLocationUsageDescription` are not declared yet, so macOS refuses both in web views |
 | Multi-computer updates & quark installs | Cross-computer release updates and `UpdateAllSheet` have not been exercised end-to-end between two packaged Matters on a tailnet |

@@ -134,7 +134,7 @@ export const QuarkRpcs = RpcGroup.make(
    * with why. Its frames cross
    * as `frame` events (`FrameEvent`), written as each commit happens, so a
    * call that changed the state answers after the change's frame reaches
-   * main. Nothing bounds them on their way (docs/architecture/live-state.md). */
+   * main. Nothing bounds them on their way (docs/not-done.md). */
   Rpc.make("Watch", {
     // `input` for a state with an input, as main checked it.
     payload: { watch: Named, service: Named, member: Named, input: Schema.optionalKey(Passed) },
