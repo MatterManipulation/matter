@@ -1,6 +1,5 @@
-/** What a tester can leave out of the first open, to measure it with and without on a real GPU
- * (docs/architecture/first-open.md, "Measuring it"). Before the page's own scripts run, a
- * debugger sets `window.matterFirstOpenTrial` to an object with any of these keys `false`.
+/** What a tester can leave out of the first open, to measure it with and without on a real GPU.
+ * Before the page's own scripts run, a debugger sets `window.matterFirstOpenTrial` to an object with any of these keys `false`.
  * Nothing in Matter sets it, so a person's first open always has them all. */
 export interface FirstOpenTrial {
   /** The page multiplying the sky by the blank canvas before the word shows, as it does under a

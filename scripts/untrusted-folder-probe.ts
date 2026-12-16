@@ -7,10 +7,16 @@
 // starts it for such an agent, initialises and ends; then as it starts for
 // any other session, or as a person who trusts the folder would, so the
 // probe is known to see a marker when one is made. It exits 1 unless the
-// first leaves no marker of the folder's and the second leaves one. Claude
-// and Antigravity aren't here: Claude needs a signed-in account to
-// initialise (its steps by hand are in `docs/architecture/trust.md`), and no
-// such agent's session starts on Antigravity.
+// first leaves no marker of the folder's and the second leaves one.
+// Claude and Antigravity aren't automated here: no such agent's session starts
+// on Antigravity, and Claude needs a signed-in account to initialise. To check
+// Claude by hand: make a temp folder with a SessionStart and UserPromptSubmit
+// hook + `enableAllProjectMcpServers` in `.claude/settings.json`, a hook in
+// `.claude/settings.local.json`, and an MCP server in `.mcp.json`, each creating
+// a marker file. Run `claudeDriver` (`src/agent/drivers/claude.ts`, via
+// `node --experimental-transform-types`) in plan mode on `haiku` with
+// `untrustedFolder: true`, send "hi", and wait for the turn's end: no marker
+// appears. Without `untrustedFolder`, all four appear.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

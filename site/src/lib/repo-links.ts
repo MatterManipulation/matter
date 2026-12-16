@@ -32,14 +32,7 @@ const REPO_ROOT = findRepoRoot();
 const REPO_URL = `https://github.com/${OFFICIAL_MARKETPLACE.owner}/matter`;
 
 /** The repository docs the site renders, as paths under `docs/`. */
-export const REPO_DOCS = [
-  "architecture.md",
-  "architecture/*.md",
-  "quark-contract.md",
-  "glossary.md",
-  "decisions.md",
-  "not-done.md",
-];
+export const REPO_DOCS = ["architecture.md", "quark-contract.md", "glossary.md"];
 
 /** `REPO_DOCS` as one test. A `*` stands for one file's name, and never a
  * hidden one, as the loader's glob reads it; a pattern in any other glob

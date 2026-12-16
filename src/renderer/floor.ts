@@ -1,7 +1,6 @@
 // The oldest web view Matter's page runs in, and what the page says below it.
 // Read by the page's first chunk before anything else of it loads, so this
-// file imports nothing. Its one owner in the docs: `docs/architecture/shell.md`,
-// "The web views Matter's page runs in".
+// file imports nothing (`docs/architecture/shell.md`).
 
 /** The lowest versions that have all the page needs: Chrome 118 and Safari
  * 17.4, where CSS `@scope` arrived, which every quark's stylesheet is wrapped

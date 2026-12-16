@@ -5,7 +5,7 @@ An Astro static build (`site/astro.config.ts`) with React islands, custom remark
 ## One source for every fact
 
 - Reference pages generate from Matter's code (`site/src/lib/reference.ts`: tools, themes, fonts, colour roles, platforms). Change the code, not the page.
-- `REPO_DOCS` (`site/src/lib/repo-links.ts`) renders `architecture.md`, `architecture/*.md`, `quark-contract.md`, `glossary.md`, `decisions.md` and `not-done.md` directly, turning source links into code text. `CHANGELOG.md` stays off the site.
+- `REPO_DOCS` (`site/src/lib/repo-links.ts`) renders `architecture.md`, `quark-contract.md` and `glossary.md` directly, turning source and `architecture/*.md` links into code text or GitHub links. `CHANGELOG.md`, `not-done.md` and `architecture/*.md` stay off the site.
 - Landing windows use Matter's real stylesheets and components; engines come from `src/agent/engines.ts`.
 - Themes and fonts emit CSS per `[data-theme]` and `[data-font]` at build time (`site/src/lib/appearance.ts`), restored before first paint.
 

@@ -111,8 +111,6 @@
         ]
       },
       "artifacts/kit/**",
-      "docs/architecture.md",
-      "docs/architecture/**",
       "docs/building-quarks.md",
       "docs/quark-contract.md",
       "package.json",

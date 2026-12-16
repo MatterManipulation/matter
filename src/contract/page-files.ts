@@ -369,7 +369,7 @@ const pageDocument = Effect.fn("PageFiles.document")(function* (
   );
 });
 
-/** The page's policy (`docs/architecture/trust.md`, The page's policy). */
+/** The page's CSP (`docs/architecture/trust.md`). */
 const pagePolicy = ({ files, "mcp-apps": apps }: Origins, scriptHashes: readonly string[]) =>
   [
     "default-src 'self'",

@@ -46,8 +46,7 @@ import { failedWith, type SubagentResult, type subagentInput } from "./subagents
 import type { HelperRow } from "./turns.ts";
 
 // The helpers this computer's agents start on other computers: X's half of
-// agent links (`docs/architecture/agent-subagents.md`, Helpers on another
-// computer). Each is a row here, in its starter's journal, and a tree on
+// agent links (`docs/architecture/agent-subagents.md`). Each is a row here, in its starter's journal, and a tree on
 // the other computer under this computer's own ID for it. This is the one
 // place that moves facts between the two: the start, the follow that brings
 // back how each goes, and the tools that reach one by its row's address.

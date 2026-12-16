@@ -35,7 +35,7 @@ Read these eight pages in order.
 
 Trust comes before calls because a call's checks are trust's words: an [allowed action](glossary.md#allowed-action) and a [request](glossary.md#request). [How a quark is built and tested](architecture/kit.md) is under Every part.
 
-Beside them: [Matter's words](glossary.md) for any term, [the decisions](decisions.md) that shaped all of it, and [what is not done](not-done.md).
+Beside them: [Matter's words](glossary.md) for any term. Code is the reference—each page below holds the mental model, true invariants, failure modes, and pointers to the owning source files.
 
 ## Every part
 
@@ -78,10 +78,10 @@ A fact about a part lives on its page and nowhere else. A change to the code cha
 | [The home](architecture/home.md) | The home's files and current format |
 | [Matter's updates](architecture/updates.md) | The loader and its one eligibility rule, the release keys, versions on disk, checking and downloading, falling back, installers for a new Electron or loader, and what is frozen |
 | [Quark updates and marketplaces](architecture/quark-updates.md) | Quark update checks, the site and Git, the files kept for each Git quark, a quark the person changed |
-| [The page's state](architecture/shell.md) | The facts main pushes to the page, its requests and saves, what a push draws again; Settings' rows, catalog, controls and search |
+| [The page's state](architecture/shell.md) | The facts main pushes to the page, its requests and saves, compact/multi-computer windows, and what a push draws again |
 | [The first open](architecture/first-open.md) | The first open's steps, preferences, what the person said about themselves |
 | [The search box](architecture/palette.md) | What a quark lists in the search box, and what main checks |
 | [Dictation](architecture/dictation.md) | Writing by voice |
-| [Resource lifecycle](architecture/lifecycle.md) | Main as one layer graph: how Matter starts and quits in its order; the window's requests and page; processes Matter's own code starts, quark settings, engine sign-in, quick answers |
+| [Resource lifecycle](architecture/lifecycle.md) | Main as one layer graph: how Matter starts and quits in its order, connections, and owned processes |
 
 The rules a quark is written to are the [quark contract](quark-contract.md).
