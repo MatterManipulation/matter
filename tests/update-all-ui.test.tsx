@@ -301,18 +301,62 @@ test("a quark-only review counts just the agents in selected quarks", async () =
   expect(dialog()?.textContent).not.toContain("interrupted");
 });
 
-test("stopping during a build skips the restart without reporting a failure", async () => {
-  const { bridge, actions } = restart();
-  offerQuarks(bridge);
-  const builds = Promise.withResolvers<(string | null)[]>();
-  bridge.quarks.applyUpdates = async () => builds.promise;
-  await sheet({ bridge });
+test("updates run in parallel across computers and independent managers while serializing same-manager CLIs", async () => {
+  const local = desktopBridge() as PageBridge;
+  const peer = desktopBridge({ computer: { ...STUDIO, icon: "desktop" } }) as PageBridge;
+  for (const computer of [local, peer]) {
+    computer.updates.snapshot = async () => ({ version: HERE, status: { kind: "upToDate" } });
+  }
+  const started: string[] = [];
+  const gates = new Map<string, ReturnType<typeof Promise.withResolvers<{ ok: true }>>>();
+  const makeAgent = (prefix: string, engines: ReturnType<typeof viewOf>["engines"]) =>
+    agentBridge({
+      view: async () => viewOf({ engines }),
+      request: async (request) => {
+        if (request.type !== "update-engine") return { ok: true };
+        const key = `${prefix}:${request.engine}`;
+        started.push(key);
+        const gate = Promise.withResolvers<{ ok: true }>();
+        gates.set(key, gate);
+        return gate.promise;
+      },
+    });
+  const localAgent = makeAgent("mac", {
+    ...viewOf().engines,
+    claude: { ...INSTALLED, release: { latest: "2.0.0", by: "native" } },
+    codex: { ...INSTALLED, release: { latest: "2.0.0", by: "brew" } },
+  });
+  const peerAgent = makeAgent("spark", {
+    ...viewOf().engines,
+    claude: { ...INSTALLED, release: { latest: "2.0.0", by: "native" } },
+    codex: { ...INSTALLED, release: { latest: "2.0.0", by: "npm" } },
+    pi: { ...INSTALLED, release: { latest: "2.0.0", by: "npm" } },
+  });
+
+  await sheet({
+    bridge: local,
+    agent: localAgent,
+    others: [ownConnection(peer, peerAgent)],
+  });
   await press("Update everything");
-  await press("Stop after current update");
-  await act(async () => builds.resolve([null, null]));
-  expect(actions).toEqual([]);
-  expect(dialog()?.textContent).toContain("Skipped");
-  expect(dialog()?.textContent).not.toContain("Review again");
+
+  // Mac native + Mac brew + Spark native + Spark first npm all start immediately;
+  // Spark's second npm CLI waits behind its first npm CLI.
+  expect(new Set(started)).toEqual(
+    new Set(["mac:claude", "mac:codex", "spark:claude", "spark:codex"]),
+  );
+  expect(dialog()?.textContent).not.toContain("Stop after current update");
+  expect(dialog()?.textContent).toContain("Hide");
+
+  await act(async () => gates.get("spark:codex")?.resolve({ ok: true }));
+  expect(started).toContain("spark:pi");
+
+  await act(async () => {
+    for (const [key, gate] of gates) {
+      if (key !== "spark:codex") gate.resolve({ ok: true });
+    }
+  });
+  expect(dialog()?.textContent).toContain("Close");
 });
 test("checking live computers on the same release needs one call each and no restart probes", async () => {
   const { bridge } = restart();
@@ -344,10 +388,11 @@ test("checking live computers on the same release needs one call each and no res
   expect(dialog()?.textContent).toContain("Up to date");
 });
 test.each([null, "Build failed"])(
-  "programs finish before quarks and only successful builds allow a restart (%s)",
+  "programs and quarks run in parallel and only successful updates allow a restart (%s)",
   async (error) => {
     const { bridge, actions } = restart();
     offerQuarks(bridge);
+    const engineGate = Promise.withResolvers<{ ok: true }>();
     const agent = agentBridge({
       view: async () =>
         viewOf({
@@ -358,7 +403,7 @@ test.each([null, "Build failed"])(
         }),
       request: async (request) => {
         actions.push(request.type);
-        return { ok: true };
+        return engineGate.promise;
       },
     });
     const builds = Promise.withResolvers<(string | null)[]>();
@@ -368,8 +413,11 @@ test.each([null, "Build failed"])(
     };
     await sheet({ bridge, agent });
     await press("Update everything");
-    expect(actions).toEqual(["update-engine", "review-notes", "review-code"]);
-    await act(async () => builds.resolve([null, error]));
+    expect(new Set(actions)).toEqual(new Set(["update-engine", "review-notes", "review-code"]));
+    await act(async () => {
+      engineGate.resolve({ ok: true });
+      builds.resolve([null, error]);
+    });
     if (error) {
       expect(dialog()?.textContent).toContain(error);
       expect(actions).toHaveLength(3);

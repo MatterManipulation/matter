@@ -400,31 +400,31 @@ export async function applyPlan(
     if (typeof status === "object") failed = true;
     report(item, status);
   };
-  for (const group of groups) {
-    for (const item of group.items) {
-      if (item.action.kind !== "engine") continue;
-      if (signal.aborted) {
-        say(item, "Skipped");
-        continue;
-      }
-      say(item, "Updating");
-      try {
-        const reply = await group.connection?.agent?.request(item.action.request);
-        say(item, reply?.ok ? "Updated" : { error: reply?.problem.message ?? "Not connected." });
-      } catch (cause) {
-        say(item, { error: problemOf(cause).message });
-      }
+
+  const runEngine = async (group: Group, item: Item) => {
+    if (item.action.kind !== "engine") return;
+    if (signal.aborted) {
+      say(item, "Skipped");
+      return;
     }
-  }
-  for (const group of groups) {
+    say(item, "Updating");
+    try {
+      const reply = await group.connection?.agent?.request(item.action.request);
+      say(item, reply?.ok ? "Updated" : { error: reply?.problem.message ?? "Not connected." });
+    } catch (cause) {
+      say(item, { error: problemOf(cause).message });
+    }
+  };
+
+  const runQuarks = async (group: Group) => {
     const items = group.items.filter((item) => item.action.kind === "quark");
-    if (!items.length || !group.connection) continue;
+    if (!items.length || !group.connection) return;
     if (signal.aborted) {
       for (const item of items) say(item, "Skipped");
       discardReviews([{ ...group, items }], (why) => {
         group.problems.push(why);
       });
-      continue;
+      return;
     }
     for (const item of items) say(item, "Updating");
     const ids = items.flatMap(({ action }) => (action.kind === "quark" ? [action.review.id] : []));
@@ -441,10 +441,31 @@ export async function applyPlan(
       discardReviews([{ ...group, items }], (why) => group.problems.push(why));
       for (const item of items) say(item, { error: problemOf(cause).message });
     }
-  }
-  // No restart may cut an installation short. Keep this window until every
-  // other selected computer has acknowledged its own restart.
-  for (const group of groups.slice().reverse()) {
+  };
+
+  // Run computers in parallel; on each computer run quarks alongside CLI lanes
+  // (native updaters run concurrently; shared package managers serialize per machine).
+  await Promise.all(
+    groups.map((group) => {
+      const lanes = new Map<string, Item[]>();
+      for (const item of group.items) {
+        if (item.action.kind !== "engine") continue;
+        const { by } = item.action.request.program;
+        const lane = by === "native" ? `native:${item.key}` : by;
+        const list = lanes.get(lane);
+        if (list) list.push(item);
+        else lanes.set(lane, [item]);
+      }
+      const engineWork = [...lanes.values()].map(async (laneItems) => {
+        for (const item of laneItems) await runEngine(group, item);
+      });
+      return Promise.all([...engineWork, runQuarks(group)]);
+    }),
+  );
+
+  // No restart may cut an installation short. Restart other computers in
+  // parallel first, then restart this computer last only once every reply succeeds.
+  const runMatter = async (group: Group) => {
     for (const item of group.items) {
       if (item.action.kind !== "matter") continue;
       if (failed || signal.aborted || !own) {
@@ -483,5 +504,8 @@ export async function applyPlan(
         say(item, { error: problemOf(cause).message });
       }
     }
-  }
+  };
+
+  await Promise.all(groups.filter((g) => !g.here).map(runMatter));
+  for (const group of groups.filter((g) => g.here)) await runMatter(group);
 }

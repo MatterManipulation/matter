@@ -207,7 +207,6 @@ export function UpdateAllSheet({
   const [left, setLeft] = useState(new Set<Item>());
   const [progress, setProgress] = useState<Map<Item, Progress>>();
   const [running, setRunning] = useState(false);
-  const [stopping, setStopping] = useState(false);
   const run = useRef<AbortController | undefined>(undefined);
   const held = useRef<Group[]>([]);
   useEffect(() => {
@@ -259,7 +258,6 @@ export function UpdateAllSheet({
   const check = () => {
     setGroups(undefined);
     setProgress(undefined);
-    setStopping(false);
     onStatus(undefined);
     const skip = new Set<string>();
     for (const g of groups ?? [])
@@ -361,18 +359,6 @@ export function UpdateAllSheet({
           </p>
         )}
         <div className="matter-confirm-actions">
-          {running && (
-            <Button
-              variant="ghost"
-              disabled={stopping}
-              onClick={() => {
-                setStopping(true);
-                run.current?.abort();
-              }}
-            >
-              {stopping ? "Stopping…" : "Stop after current update"}
-            </Button>
-          )}
           <Button onClick={close} data-modal-initial-focus="">
             {running ? "Hide" : progress || !selected.length ? "Close" : "Later"}
           </Button>
