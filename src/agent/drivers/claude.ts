@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -16,6 +17,7 @@ import { isThere, managedMcpFile } from "./claude-managed.ts";
 import { type RunCallback, sdkProcess } from "./claude-process.ts";
 import { MODES, type Sdk, type SdkSource, type SignedIn } from "./claude-sdk.ts";
 import { openClaudeSession } from "./claude-session.ts";
+import { claudeSkillsDir } from "./claude-skills.ts";
 import {
   type AppTool,
   type DriverHost,
@@ -52,6 +54,9 @@ export interface ClaudeDriverDeps {
   /** Where an organisation's MCP policy would be: Claude Code's own path
    * for this platform unless given. */
   managedMcp?: string;
+  /** The person's home folder, where `~/.agents/skills` and the default
+   * `~/.claude/skills` live. Omitted in tests that don't touch the disk. */
+  userHome?: string;
 }
 
 const authStatus = Schema.Struct({
@@ -302,6 +307,14 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
         env: config.env,
         sdk,
         identity,
+        ...(config.userHome
+          ? {
+              userSkills: {
+                source: join(config.userHome, ".agents", "skills"),
+                target: claudeSkillsDir(config.env, config.userHome),
+              },
+            }
+          : {}),
         spawn: (options) =>
           sdkProcess(
             launcher,

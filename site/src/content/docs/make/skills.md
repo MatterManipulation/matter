@@ -43,6 +43,8 @@ The build refuses a skill that breaks these:
 
 Matter's instructions tell every agent to read a quark's skill before it first uses the quark's tools.
 
+Your own skills live in `~/.agents/skills/<name>/SKILL.md`. Codex, OpenCode, Pi and Antigravity read that folder directly. When a Claude session starts, Matter links each skill folder there into Claude's skills folder (`$CLAUDE_CONFIG_DIR/skills` or `~/.claude/skills`), removes dead links pointing into `~/.agents/skills`, and leaves existing folders and other links alone.
+
 ## Where else to say it
 
 | Text | Read by |

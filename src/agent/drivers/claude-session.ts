@@ -37,6 +37,7 @@ import {
   REFUSAL_DIALOG,
   refusalOf,
 } from "./claude-requests.ts";
+import { syncClaudeSkills } from "./claude-skills.ts";
 import { ClaudeStream, type Owner } from "./claude-stream.ts";
 import { claudeServerIdentity, claudeToolName, mcpToolOf } from "./claude-tools.ts";
 import { MATTER_TOOL_TIMEOUT_S } from "./codex-config.ts";
@@ -896,6 +897,12 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       ))
     )
       return yield* new EngineSessionGone({ message: "Claude no longer has this conversation" });
+    if (deps.userSkills)
+      yield* syncClaudeSkills(deps.userSkills.source, deps.userSkills.target).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning(`linking skills for Claude: ${failureAccount(error)}`),
+        ),
+      );
     engine = yield* Effect.try({
       try: () => sdk.query({ prompt: sdkInput, options: options(start.mode as Mode) }),
       catch: (cause) => new SdkStartFailed({ cause }),

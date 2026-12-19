@@ -254,6 +254,7 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
             env,
             identifying,
             sdk: options.claudeSdk,
+            userHome: options.userHome,
           })
         : engine === "codex"
           ? yield* codexDriver({ binary, version, env })

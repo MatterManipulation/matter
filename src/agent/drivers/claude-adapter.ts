@@ -39,4 +39,8 @@ export interface SdkDependencies {
   sdk: Sdk;
   spawn(options: SpawnOptions): SpawnedProcess & { look(): Promise<void>; end(): Promise<void> };
   readonly identity: Effect.Effect<{ signedIn: boolean; label?: string }, StartFailure>;
+  /** The person's skills folder (`~/.agents/skills`) and Claude's skills folder
+   * to link them into before starting a session. Omitted when a test doesn't
+   * touch disk. */
+  readonly userSkills?: { readonly source: string; readonly target: string };
 }
