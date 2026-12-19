@@ -12,7 +12,7 @@ import {
   stat,
   unlink,
 } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, join } from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -81,11 +81,11 @@ export class SkillExists extends matterFailure<SkillExists>()("SKILL_EXISTS", {
   guidance: "Remove that one first, or rename the one you import.",
 }) {}
 
-export class SkillLinksOutside extends matterFailure<SkillLinksOutside>()("SKILL_LINKS_OUTSIDE", {
+export class SkillHoldsLinks extends matterFailure<SkillHoldsLinks>()("SKILL_HOLDS_LINKS", {
   fields: { link: Schema.String },
   unsent: ["link"],
-  message: "That folder links to files outside it",
-  guidance: "Matter copies only a skill's own files. Copy what it links to into the folder first.",
+  message: "That folder holds a link, which Matter doesn't import",
+  guidance: "Copy the linked files into the folder as real files, then import again.",
 }) {}
 
 export class SkillNotImported extends matterFailure<SkillNotImported>()("SKILL_NOT_IMPORTED", {
@@ -190,21 +190,14 @@ const removeIn = (root: string, name: string, revision: string) =>
     );
   });
 
-/** Whether `path` is `folder` or inside it. */
-const inside = (folder: string, path: string) => {
-  const from = relative(folder, path);
-  return from !== ".." && !from.startsWith(`..${sep}`) && !isAbsolute(from);
-};
-
-/** A chosen skill's folders and regular files, relative to it: a link that
- * leads inside it is left out, as what it leads to is copied anyway, and one
- * that leads outside it, or nowhere, refuses the whole folder. Nothing else
- * (sockets, devices) is copied. */
+/** A chosen skill's folders and regular files, relative to it. Any link in
+ * it refuses the whole folder: a copy without the link would break whatever
+ * names its path. Nothing else (sockets, devices) is copied. */
 const filesOf = (source: string) =>
   Effect.gen(function* () {
     const folders: string[] = [];
     const files: string[] = [];
-    const walk = (at: string): Effect.Effect<void, SkillLinksOutside | SkillNotImported> =>
+    const walk = (at: string): Effect.Effect<void, SkillHoldsLinks | SkillNotImported> =>
       Effect.gen(function* () {
         const entries = yield* Effect.tryPromise({
           try: () => readdir(join(source, at), { withFileTypes: true }),
@@ -212,13 +205,9 @@ const filesOf = (source: string) =>
         });
         for (const entry of entries) {
           const path = join(at, entry.name);
-          if (entry.isSymbolicLink()) {
-            const target = yield* attempt(() => realpath(join(source, path))).pipe(
-              Effect.orElseSucceed(() => undefined),
-            );
-            if (target === undefined || !inside(source, target))
-              return yield* new SkillLinksOutside({ link: join(source, path) });
-          } else if (entry.isDirectory()) {
+          if (entry.isSymbolicLink())
+            return yield* new SkillHoldsLinks({ link: join(source, path) });
+          if (entry.isDirectory()) {
             folders.push(path);
             yield* walk(path);
           } else if (entry.isFile()) files.push(path);
@@ -298,7 +287,7 @@ export class PersonSkills extends Context.Service<
       chosen: string,
     ) => Effect.Effect<
       { name: string },
-      NoSkillInFolder | SkillNameUnusable | SkillExists | SkillLinksOutside | SkillNotImported
+      NoSkillInFolder | SkillNameUnusable | SkillExists | SkillHoldsLinks | SkillNotImported
     >;
   }
 >()("@matter/PersonSkills") {

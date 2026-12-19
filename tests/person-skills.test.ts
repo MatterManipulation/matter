@@ -9,7 +9,7 @@ import {
   SkillChanged,
   SkillExists,
   SkillGone,
-  SkillLinksOutside,
+  SkillHoldsLinks,
   SkillNameUnusable,
   skillFolder,
 } from "../src/server/person-skills.ts";
@@ -114,14 +114,11 @@ test("an import copies the skill's own files under its name, and leaves nothing 
   await writeSkill(chosen, "name: tidy-commits\ndescription: Tidy");
   await mkdir(join(chosen, "scripts"));
   await writeFile(join(chosen, "scripts", "run.sh"), "echo tidy");
-  // A link inside the skill leads to its own files, which are copied anyway.
-  await symlink(join(chosen, "scripts", "run.sh"), join(chosen, "run.sh"));
 
   expect(await skills(root, (service) => service.importFolder(chosen))).toEqual({
     name: "tidy-commits",
   });
   expect(await readFile(join(root, "tidy-commits", "scripts", "run.sh"), "utf8")).toBe("echo tidy");
-  expect(await exists(join(root, "tidy-commits", "run.sh"))).toBe(false);
   expect(await readdir(root)).toEqual(["tidy-commits"]);
 
   // Never over one already there.
@@ -131,7 +128,7 @@ test("an import copies the skill's own files under its name, and leaves nothing 
   expect(await readdir(root)).toEqual(["tidy-commits"]);
 });
 
-test("an import refuses a folder with no skill, an unusable name, or a link leading outside it", async () => {
+test("an import refuses a folder with no skill, an unusable name, or any link, inside it or out", async () => {
   const home = await tempFolder("skills-refused");
   const root = join(home, "skills");
   const empty = join(home, "empty");
@@ -152,7 +149,18 @@ test("an import refuses a folder with no skill, an unusable name, or a link lead
   await writeSkill(leaky, "name: leaky");
   await symlink(secret, join(leaky, "notes.txt"));
   expect(await failureOf(root, (service) => service.importFolder(leaky))).toBeInstanceOf(
-    SkillLinksOutside,
+    SkillHoldsLinks,
+  );
+
+  // A link to the skill's own file: its SKILL.md may name the link's path,
+  // which a copy without it would break.
+  const linked = join(home, "linked");
+  await writeSkill(linked, "name: linked");
+  await mkdir(join(linked, "scripts"));
+  await writeFile(join(linked, "scripts", "run.sh"), "echo run");
+  await symlink(join(linked, "scripts", "run.sh"), join(linked, "scripts", "start.sh"));
+  expect(await failureOf(root, (service) => service.importFolder(linked))).toBeInstanceOf(
+    SkillHoldsLinks,
   );
   // Nothing of a refused import is left in the skills folder.
   expect((await exists(root)) ? await readdir(root) : []).toEqual([]);
