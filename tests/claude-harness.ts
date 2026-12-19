@@ -545,6 +545,7 @@ export function driverWith(
       sdk: sdkSource(engine.sdk),
       // No organisation's MCP policy, whatever the machine running the tests has.
       managedMcp: "/no-managed-mcp/managed-mcp.json",
+      linkSkills: Effect.void,
       ...more,
     }).pipe(Effect.provideService(EngineLauncher, launchService)),
   );
