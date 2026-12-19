@@ -59,7 +59,6 @@ export const noQuarkChanges: DesktopBridge["quarks"] = {
   startAgain: async () => none,
   prepareUpdate: async () => none,
   accept: async () => none,
-  acceptUpdates: async () => none,
   discard: async () => {},
   remove: async () => none,
 };

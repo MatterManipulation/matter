@@ -250,6 +250,10 @@ function QuarkRow({
   };
   const state = settings.live[`${quark.installation}:${row.key}`];
   const saved = quark.savedSecretRows?.includes(row.key);
+  const secretDetail =
+    row.kind === "secret"
+      ? quark.setup?.find((need) => need.setting === row.key)?.detail
+      : undefined;
   const ready = quark.status === "ready" && quark.enabled;
   const value = state && "value" in state ? state.value : undefined;
   const set = (value: unknown) => act(() => settings.call(quark, row, "set", value));
@@ -263,8 +267,10 @@ function QuarkRow({
       note={
         unread !== undefined ? (
           <span role="alert">{unread}</span>
+        ) : problem ? (
+          <ProblemNotice problem={{ message: problem }} />
         ) : (
-          problem && <ProblemNotice problem={{ message: problem }} />
+          secretDetail && <span role="alert">{secretDetail}</span>
         )
       }
     >

@@ -137,8 +137,8 @@ export const makeReleases = Effect.fn("EngineReleases.make")(function* (deps: {
   );
   return {
     start: SubscriptionRef.set(ready, true),
-    // Each failure is already on its row. The failure on the shared check
-    // also tells the poller to back off.
+    // Each failure is already on its row; failing the shared check logs
+    // background failures while the poller retries hourly (its backoff cap is 1 hour).
     check: checkNow.pipe(Effect.catch(() => Effect.void)),
     view(engine: EngineId): EngineRelease | undefined {
       const program = deps.program(engine);

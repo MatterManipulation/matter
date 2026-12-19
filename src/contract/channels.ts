@@ -492,7 +492,6 @@ export const IPC = {
       startAgain: request("server", id),
       prepareUpdate: request("server", id),
       accept: request("server", id),
-      acceptUpdates: request("server", reviewIds),
       applyUpdates: request("server", reviewIds),
       discard: request("server", id),
       remove: request(

@@ -312,7 +312,14 @@ test.runIf(posix)(
     expect(await read()).toEqual({
       by: "npm",
       path: npm,
-      args: ["install", "--global", "--prefix", prefix, "@openai/codex"],
+      args: [
+        "install",
+        "--global",
+        "--prefix",
+        prefix,
+        "--registry=https://registry.npmjs.org/",
+        "@openai/codex",
+      ],
     });
     const alias = join(home, "other/bin/codex");
     await symlink(target, alias);

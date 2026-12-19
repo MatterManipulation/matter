@@ -963,11 +963,11 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         return yield* engineOf(message.engine).cancelSignIn();
       case "check-updates":
         // Check again also sees programs upgraded outside Matter.
-        // Unchanged files use their cached version. A setup step already
-        // in progress owns its installation until it ends.
+        // Unchanged files use their cached version. Skip any engine whose
+        // setup step is already running, without blocking a new update press.
         yield* Effect.forEach(
-          ENGINE_IDS.filter((id) => engineOf(id).installed),
-          (engine) => updates.admitted(engine, ensureEngine(engine)),
+          ENGINE_IDS.filter((id) => engineOf(id).installed && !updates.busy(id)),
+          (engine) => ensureEngine(engine),
           { concurrency: 3, discard: true },
         );
         yield* releases.check;
@@ -1339,12 +1339,12 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
           );
         }),
       ),
-    run: (path, args, heard) =>
+    run: (path, args, heard, extraEnv) =>
       commandToEnd(
         {
           binary: path,
           args,
-          env,
+          env: extraEnv ? { ...env, ...extraEnv } : env,
           input: "",
           owned: (identity) => send({ type: "owned", identity, group: true }),
           released: (identities) => send({ type: "released", identities }),

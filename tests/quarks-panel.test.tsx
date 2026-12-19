@@ -100,7 +100,6 @@ function bridge(offered: QuarkReview, shown = before) {
       snapshot = { ...snapshot, installed: [greeter] };
       return { ok: true, quarks: snapshot };
     },
-    acceptUpdates: refused,
     discard: async () => {},
     remove: refused,
   };

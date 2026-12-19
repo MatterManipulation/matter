@@ -59,8 +59,20 @@ export const managedUpdate = Effect.fn("EngineProgram.managedUpdate")(function* 
       ),
     );
     if (!writable) return undefined;
-    // The npm on PATH can belong to a different Node installation.
-    return { by: "npm" as const, path, args: ["install", "--global", "--prefix", prefix, npm] };
+    // The npm on PATH can belong to a different Node installation. Pin the
+    // reviewed registry so a scoped .npmrc cannot substitute another artifact.
+    return {
+      by: "npm" as const,
+      path,
+      args: [
+        "install",
+        "--global",
+        "--prefix",
+        prefix,
+        "--registry=https://registry.npmjs.org/",
+        npm,
+      ],
+    };
   }
 
   const cask = brewCasks[engine];

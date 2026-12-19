@@ -14,7 +14,7 @@ import { Agent } from "./agent.ts";
 import { OpenDesk, openedOrDie, UpdateDesk } from "./desks.ts";
 import { QuarkChanges } from "./quark-changes.ts";
 import { QuarkNotices } from "./quark-notifications.ts";
-import { programBusy } from "./remote-update.ts";
+import { installBusy } from "./remote-update.ts";
 import { Looks } from "./themes.ts";
 
 /** What a settings read reaches: synchronous, so the first frame is already right. */
@@ -117,8 +117,9 @@ export function registerSettingsIpc(
       const updates = yield* Updates;
       const desk = yield* UpdateDesk;
       const agent = yield* Agent;
+      const quarkChanges = yield* QuarkChanges;
       if (reviewed && shown.how === "restart") yield* updates.restartsInto(shown.version);
-      if (reviewed && (yield* programBusy(agent))) return false;
+      if (reviewed && (yield* installBusy(agent, quarkChanges))) return false;
       const taken = yield* updates.take(shown);
       yield* agent.updating;
       yield* (

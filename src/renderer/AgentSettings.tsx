@@ -573,6 +573,8 @@ function AgentRow({
                       latest: release.latest,
                       by: release.by,
                     },
+                  }).then((problem) => {
+                    if (problem) toast.error(problemLine(problem));
                   });
               }}
             >

@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import type { Answers } from "../door/dispatch.ts";
 import { Home } from "../home/home.ts";
 import { deleteData } from "../home/quark-data.ts";
@@ -118,26 +119,18 @@ export function registerQuarkIpc(
       changes((changes) => changes.install(installer.accept(id))),
     ),
   );
-  // Answers as they start; each failure is its quark's, on the card under
-  // Matter's mark, and logged as a change's is.
-  answer("matter.quarks.acceptUpdates", (ids) =>
-    Effect.gen(function* () {
-      const installer = yield* Installer;
-      const quarkChanges = yield* QuarkChanges;
-      const installs = yield* Effect.result(installer.acceptUpdates(ids));
-      if (installs._tag === "Failure") return yield* failed(installs.failure);
-      for (const install of installs.success) yield* quarkChanges.beside(install);
-      return { ok: true as const, quarks: yield* quarkChanges.read };
-    }),
-  );
-  // A restart in the same press waits for every install. The installs
-  // themselves run in the installer's scope even if the caller goes away.
+  // A restart in the same press waits for every install. Each install is
+  // forked in QuarkChanges' lifetime so a disconnecting caller still leaves
+  // every outcome reported on this computer.
   answer("matter.quarks.applyUpdates", (ids) =>
     Effect.gen(function* () {
       const quarkChanges = yield* QuarkChanges;
       const installs = yield* (yield* Installer).acceptUpdates(ids);
-      return yield* Effect.forEach(installs, (install) =>
-        Effect.map(quarkChanges.install(install), (result) =>
+      const fibers = yield* Effect.forEach(installs, (install) =>
+        quarkChanges.installBeside(install),
+      );
+      return yield* Effect.forEach(fibers, (fiber) =>
+        Effect.map(Fiber.join(fiber), (result) =>
           result.ok ? null : reasonFor("update", result.problem),
         ),
       );

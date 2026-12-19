@@ -7,6 +7,7 @@ import * as FiberHandle from "effect/FiberHandle";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import { failureAccount } from "../sdk/errors.ts";
 import type { SetupFailure } from "./engine.ts";
@@ -27,6 +28,7 @@ interface UpdateDeps {
     path: string,
     args: readonly string[],
     heard: (line: string) => Effect.Effect<void>,
+    extraEnv?: Readonly<Record<string, string>>,
   ): Effect.Effect<{ code: number | null; last?: string }, CodedFailure, Scope.Scope>;
   /** The view changed. */
   changed(): void;
@@ -58,6 +60,11 @@ export const makeUpdates = Effect.fn("EngineUpdates.make")(function* (deps: Upda
   const handles = new Map<EngineId, FiberHandle.FiberHandle<void, UpdateRefused>>();
   for (const engine of ENGINE_IDS)
     handles.set(engine, yield* FiberHandle.make<void, UpdateRefused>());
+  // Serialize shared package managers on this computer even across multiple callers.
+  const managerLanes = {
+    npm: yield* Semaphore.make(1),
+    brew: yield* Semaphore.make(1),
+  };
   const handleOf = (engine: EngineId) => {
     const handle = handles.get(engine);
     if (!handle) throw new Error(`No update for ${engine}`);
@@ -114,9 +121,15 @@ export const makeUpdates = Effect.fn("EngineUpdates.make")(function* (deps: Upda
         command.by === "npm"
           ? [...command.args.slice(0, -1), `${command.args.at(-1)}@${release.latest}`]
           : command.args;
-      const ended = yield* Effect.scoped(
-        deps.run(command.path, args, (line) => show(engine, { state: "running", line })),
+      // Prevent Homebrew from upgrading unrelated dependents outside the review.
+      const extraEnv =
+        command.by === "brew" ? { HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1" } : undefined;
+      const runUpdate = Effect.scoped(
+        deps.run(command.path, args, (line) => show(engine, { state: "running", line }), extraEnv),
       );
+      const ended = yield* command.by === "npm" || command.by === "brew"
+        ? managerLanes[command.by].withPermit(runUpdate)
+        : runUpdate;
       const after = yield* lookAgain(engine);
       if (
         ended.code === 0 &&
@@ -154,6 +167,9 @@ export const makeUpdates = Effect.fn("EngineUpdates.make")(function* (deps: Upda
   return {
     /** What `engine`'s row says of its update, while it runs or since it failed. */
     view: (engine: EngineId): UpdateView | undefined => Ref.getUnsafe(views).get(engine),
+
+    /** True while an update, sign-in, or install holds `engine`. */
+    busy: (engine: EngineId): boolean => held.has(engine),
 
     /** A batch may restart this computer only after the actual command
      * has ended and Matter has checked which version it now runs. */

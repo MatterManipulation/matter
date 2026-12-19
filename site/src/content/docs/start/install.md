@@ -60,7 +60,7 @@ To update the app, open a newer APK from the same page and choose **Update**. Ke
 
 Open Matter's mark and choose **Review** to see updates grouped by computer. You can also check from **Settings → About**. Choose **Update everything**, or untick anything to leave for later. **Hide** lets you keep working. Open the mark again to see progress.
 
-Matter updates agent programs first and refreshes their models. A program Matter can't update tells you how to update it yourself. Before restarting Matter or [updating quarks](/docs/use/quarks#update-a-quark), the sheet tells you how many agents will be interrupted. Choose **Later** to let them finish first.
+Matter updates agent programs and quarks in parallel across your computers, then refreshes agent models. A program Matter can't update tells you how to update it yourself. Before restarting Matter or [updating quarks](/docs/use/quarks#update-a-quark), the sheet tells you how many agents will be interrupted. Choose **Later** to let them finish first.
 
 Running commands stop at restart. By default, interrupted chats continue automatically. If you chose **Ask first** under **Settings → Agent → Continue interrupted work**, choose **Continue** in each chat you want to resume.
 

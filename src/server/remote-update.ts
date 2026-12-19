@@ -14,6 +14,7 @@ import { failureAccount } from "../sdk/errors.ts";
 import { Updates } from "../updates/updates.ts";
 import { Agent } from "./agent.ts";
 import { UpdateDesk } from "./desks.ts";
+import { QuarkChanges } from "./quark-changes.ts";
 
 const agentsWorking = (agent: Agent["Service"]): Effect.Effect<number> =>
   Effect.map(
@@ -21,8 +22,11 @@ const agentsWorking = (agent: Agent["Service"]): Effect.Effect<number> =>
     ([matter, quarks]) => workingOf(matter, quarks),
   );
 
-export const programBusy = (agent: Agent["Service"]) =>
-  Effect.map(SubscriptionRef.get(agent.view), installingProgram);
+export const installBusy = (agent: Agent["Service"], quarks: QuarkChanges["Service"]) =>
+  Effect.map(
+    Effect.all([SubscriptionRef.get(agent.view), SubscriptionRef.get(quarks.snapshot)]),
+    ([view, snapshot]) => installingProgram(view) || snapshot.building.length > 0,
+  );
 
 /** Where the session that asked for an update stands: still paired and
  * let in, unpaired, or paired while Remote access is off. */
@@ -71,7 +75,6 @@ export class RemoteUpdate extends Context.Service<
       Effect.gen(function* () {
         const updates = yield* Updates;
         const desk = yield* UpdateDesk;
-        const scope = yield* Effect.scope;
         const restarting = yield* Ref.make(false);
         const said = Effect.map(
           Effect.all([updates.view, working]),
@@ -108,12 +111,11 @@ export class RemoteUpdate extends Context.Service<
             if (now !== "paired") return now;
             if (yield* installing) return yield* told(refused("busy"));
             if (yield* Ref.getAndSet(restarting, true)) return { restarts: true } as const;
-            // In the service's scope, so the asker going doesn't stop it. Its
-            // answer is written long before the listener closes: the quit
-            // that follows stops every quark first. A restart the desk
-            // can't take leaves this Matter as it was, answering as before.
-            yield* updating.pipe(
+            // Only acknowledge once the desktop accepts the restart; the quit
+            // that follows stops quarks first, long after this reply is written.
+            const accepted = yield* updating.pipe(
               Effect.andThen(desk.restart),
+              Effect.as(true),
               Effect.catch((failure) =>
                 clearUpdating.pipe(
                   Effect.andThen(Ref.set(restarting, false)),
@@ -122,24 +124,26 @@ export class RemoteUpdate extends Context.Service<
                       `Another computer's update couldn't restart Matter: ${failureAccount(failure)}`,
                     ),
                   ),
+                  Effect.as(false),
                 ),
               ),
-              Effect.forkIn(scope),
             );
-            return { restarts: true } as const;
+            return accepted ? ({ restarts: true } as const) : yield* told(refused("notReady"));
           }),
         });
       }),
     );
 
   static readonly layer = Layer.unwrap(
-    Effect.map(Agent, (agent) =>
-      RemoteUpdate.layerWith(
+    Effect.gen(function* () {
+      const agent = yield* Agent;
+      const quarks = yield* QuarkChanges;
+      return RemoteUpdate.layerWith(
         agentsWorking(agent),
         agent.updating,
         agent.clearUpdating,
-        programBusy(agent),
-      ),
-    ),
+        installBusy(agent, quarks),
+      );
+    }),
   );
 }

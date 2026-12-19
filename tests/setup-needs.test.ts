@@ -4,6 +4,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import { secretFailure } from "../src/contract/secrets.ts";
 import type { InstalledQuark } from "../src/home/registry.ts";
 import { identityOf } from "../src/quark-host/identity.ts";
 import { SecretRequests } from "../src/quark-host/ports.ts";
@@ -86,4 +87,45 @@ it.effect("a read of a quark's needs that ends after a later one never publishes
     expect((yield* states.raw).quarks[0]?.savedSecretRows).toBeUndefined();
     expect(yield* setup).toEqual([{ setting: "apiKey", label: "Set up API key" }]);
   }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "an unreadable optional secret still reports a setup need instead of appearing empty",
+  () =>
+    Effect.gen(function* () {
+      const optionalQuark = {
+        ...quark,
+        manifest: {
+          ...quark.manifest,
+          id: "opt",
+          title: "Opt",
+          settingRows: [{ kind: "secret", key: "token", title: "Token", secret: "token" }],
+        },
+        installation: "opt",
+      } as unknown as InstalledQuark;
+      const secrets = SecretRequests.of({
+        request: () => Effect.fail(secretFailure("SECRET_STORE_FAILED")),
+        hear: () => Effect.void,
+      });
+      const logs = { write: () => Effect.void } as unknown as QuarkLogs["Service"];
+      const context = yield* Layer.build(
+        SetupNeeds.layer.pipe(
+          Layer.provideMerge(QuarkStates.layer({ installed: [optionalQuark] })),
+          Layer.provide(
+            Layer.mergeAll(Layer.succeed(SecretRequests, secrets), Layer.succeed(QuarkLogs, logs)),
+          ),
+        ),
+      );
+      const needs = Context.get(context, SetupNeeds);
+      const states = Context.get(context, QuarkStates);
+      yield* needs.refresh(identityOf(optionalQuark));
+      expect((yield* states.raw).quarks[0]?.savedSecretRows).toBeUndefined();
+      expect((yield* states.raw).quarks[0]?.setup).toEqual([
+        {
+          setting: "token",
+          label: "Set up Token",
+          detail: "Matter couldn't read this secret. Set it again in Settings.",
+        },
+      ]);
+    }).pipe(Effect.scoped),
 );

@@ -446,6 +446,7 @@ const answering = (options: {
   /** Its check, which a test may hold: one that ends at once by default. */
   readonly check?: Effect.Effect<void>;
   readonly installing?: Effect.Effect<boolean>;
+  readonly restart?: Effect.Effect<void, unknown>;
 }) =>
   RemoteUpdate.layerWith(Effect.succeed(2), Effect.void, Effect.void, options.installing).pipe(
     Layer.provideMerge(
@@ -468,10 +469,12 @@ const answering = (options: {
     ),
     Layer.provide(
       Layer.succeed(UpdateDesk, {
-        restart: Effect.sync(() => {
-          options.restarts.push("restart");
-          Deferred.doneUnsafe(options.restarted, Effect.void);
-        }),
+        restart:
+          options.restart ??
+          Effect.sync(() => {
+            options.restarts.push("restart");
+            Deferred.doneUnsafe(options.restarted, Effect.void);
+          }),
       } as unknown as UpdateDesk["Service"]),
     ),
   );
@@ -582,6 +585,32 @@ it.live(
       expect(yield* asked(OLDER, HERE)).toEqual({ restarts: true });
       expect(restarts).toEqual(["restart"]);
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
+);
+
+it.live("a failed desktop restart answers notReady and clears restarting state", () =>
+  Effect.gen(function* () {
+    const { send, device, origin } = yield* listeningWith(
+      undefined,
+      answering({
+        restartsInto: () => Effect.void,
+        checked: [],
+        restarted: yield* Deferred.make<void>(),
+        restarts: [],
+        restart: Effect.fail(new UpdateNotReady()),
+      }),
+    );
+    const { cookie } = yield* device;
+    const asDevice = { cookie, origin, "content-type": "application/json" };
+    const answered = yield* Effect.promise(() =>
+      send("POST", COMPUTER_UPDATE_PATH, asDevice, JSON.stringify({ from: OLDER, to: HERE })),
+    );
+    expect(answered.status).toBe(200);
+    expect(JSON.parse(answered.body.toString())).toMatchObject({
+      restarts: false,
+      refusal: "notReady",
+    });
+    expect((yield* Effect.promise(() => send("GET", COMPUTER_PATH, asDevice))).status).toBe(200);
+  }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 
 it.live("a press's body past its bound is refused as it arrives, never read to its end", () =>

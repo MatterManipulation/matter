@@ -348,3 +348,107 @@ it.effect(
       expect(updates.view("codex")).toBeUndefined();
     }),
 );
+
+it.effect(
+  "concurrent npm updates serialize in the agent service and brew updates disable automatic dependent upgrades",
+  () =>
+    Effect.gen(function* () {
+      const firstStarted = yield* Deferred.make<void>();
+      const releaseFirst = yield* Deferred.make<void>();
+      let activeNpm = 0;
+      let peakNpm = 0;
+      const brewEnvs: (Readonly<Record<string, string>> | undefined)[] = [];
+      const versions: Record<string, string> = { codex: "0.301.0", pi: "1.8.0", opencode: "2.4.0" };
+      const updates = yield* makeUpdates({
+        release: (id) =>
+          id === "codex"
+            ? { by: "npm", latest: "0.302.0" }
+            : id === "pi"
+              ? { by: "npm", latest: "1.10.0" }
+              : id === "opencode"
+                ? { by: "brew", latest: "2.6.0" }
+                : undefined,
+        program: (id) =>
+          Effect.succeed({
+            by: "person" as const,
+            version: versions[id] ?? "1.0.0",
+            path: `/bin/${id}`,
+            update:
+              id === "opencode"
+                ? {
+                    by: "brew" as const,
+                    path: "/opt/homebrew/bin/brew",
+                    args: ["upgrade", "opencode"],
+                  }
+                : {
+                    by: "npm" as const,
+                    path: "/bin/npm",
+                    args: [
+                      "install",
+                      "-g",
+                      "--registry=https://registry.npmjs.org/",
+                      id === "codex" ? "@openai/codex" : "@earendil-works/pi-coding-agent",
+                    ],
+                  },
+          }),
+        lookAgain: (id) =>
+          Effect.succeed({
+            by: "person" as const,
+            version: id === "codex" ? "0.302.0" : id === "pi" ? "1.10.0" : "2.6.0",
+            path: `/bin/${id}`,
+          }),
+        run: (path, args, _heard, extraEnv) => {
+          if (path === "/opt/homebrew/bin/brew") {
+            brewEnvs.push(extraEnv);
+            return Effect.succeed({ code: 0 });
+          }
+          return Effect.gen(function* () {
+            activeNpm++;
+            peakNpm = Math.max(peakNpm, activeNpm);
+            if (args.some((arg) => arg.includes("@openai/codex"))) {
+              yield* Deferred.succeed(firstStarted, undefined);
+              yield* Deferred.await(releaseFirst);
+            }
+            activeNpm--;
+            return { code: 0 };
+          });
+        },
+        changed: () => {},
+        log: () => {},
+      });
+
+      const first = yield* Effect.forkChild(
+        updates.update("codex", {
+          path: "/bin/codex",
+          version: "0.301.0",
+          by: "npm",
+          latest: "0.302.0",
+        }),
+      );
+      yield* Deferred.await(firstStarted);
+      const second = yield* Effect.forkChild(
+        updates.update("pi", {
+          path: "/bin/pi",
+          version: "1.8.0",
+          by: "npm",
+          latest: "1.10.0",
+        }),
+      );
+      const brew = yield* Effect.forkChild(
+        updates.update("opencode", {
+          path: "/bin/opencode",
+          version: "2.4.0",
+          by: "brew",
+          latest: "2.6.0",
+        }),
+      );
+      // Brew runs in its own lane while npm is busy.
+      yield* Fiber.join(brew);
+      expect(brewEnvs).toEqual([{ HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1" }]);
+      expect(peakNpm).toBe(1);
+      yield* Deferred.succeed(releaseFirst, undefined);
+      yield* Fiber.join(first);
+      yield* Fiber.join(second);
+      expect(peakNpm).toBe(1);
+    }),
+);

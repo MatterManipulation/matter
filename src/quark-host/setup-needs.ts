@@ -91,12 +91,12 @@ export class SetupNeeds extends Context.Service<
                   ),
                 );
               if (present.present) savedSecretRows.push(row.key);
-              else if (row.required)
+              else if (row.required || "detail" in present)
                 needs.push({
                   setting: row.key,
                   label: `Set up ${row.title}`,
                   ...("detail" in present ? { detail: present.detail } : {}),
-                  ...(row.required === true ? {} : { holds: [...row.required] }),
+                  ...(row.required === true || !row.required ? {} : { holds: [...row.required] }),
                 });
             }
             // The quark changed while it was read: what it read is no one's.
