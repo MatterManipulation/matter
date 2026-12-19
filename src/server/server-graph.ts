@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { join } from "node:path";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -58,6 +59,7 @@ import { mainRequestsLayer } from "./main-requests.ts";
 import { AppDocuments } from "./mcp-apps.ts";
 import { OwnPorts } from "./own-ports.ts";
 import { Palettes } from "./palette.ts";
+import { PersonSkills, personSkillsFolder } from "./person-skills.ts";
 import { QuarkChanges } from "./quark-changes.ts";
 import { QuarkNotices } from "./quark-notifications.ts";
 import { QuarkSet } from "./quarks.ts";
@@ -277,7 +279,13 @@ const ownedLayer = (config: OwnersConfig) =>
       config.reach ? FoundComputers.layerWith(tailscale, config.reach) : FoundComputers.layer,
     ),
     Layer.provideMerge(config.reach ? Computers.layerWith(config.reach) : Computers.layer),
-    Layer.provideMerge(Layer.mergeAll(RemoteUpdate.layer, About.layer(config.root))),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        RemoteUpdate.layer,
+        About.layer(config.root),
+        PersonSkills.layer(personSkillsFolder(homedir())),
+      ),
+    ),
     Layer.provideMerge(updatesLayer(config.loader)),
     Layer.provideMerge(installerLayer(config.node)),
     Layer.provideMerge(QuarkChanges.layer),

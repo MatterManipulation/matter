@@ -42,6 +42,7 @@ import type { MatterSite } from "./installer-layers.ts";
 import { registerMarketplaceIpc } from "./marketplace-handlers.ts";
 import type { AppDocuments } from "./mcp-apps.ts";
 import type { Palettes } from "./palette.ts";
+import type { PersonSkills } from "./person-skills.ts";
 import type { QuarkChanges } from "./quark-changes.ts";
 import { registerQuarkIpc } from "./quark-handlers.ts";
 import type { QuarkNotices } from "./quark-notifications.ts";
@@ -52,6 +53,7 @@ import { RemoteUpdate } from "./remote-update.ts";
 import { Scheduler } from "./scheduler.ts";
 import { registerSettingsIpc } from "./settings-handlers.ts";
 import { registerShellIpc } from "./shell-handlers.ts";
+import { registerSkillsIpc } from "./skills-handlers.ts";
 import type { Looks } from "./themes.ts";
 import { ToldStates } from "./told-states.ts";
 
@@ -84,6 +86,7 @@ export type Handled =
   | Palettes
   | Permissions
   | Person
+  | PersonSkills
   | ViewPreferences
   | AgentPreferences
   | ProcessLedger
@@ -126,6 +129,7 @@ export const registerDoorHandlers = (door: Answers<Handled>) =>
       tasks: yield* Tasks,
     });
     registerSettingsIpc(answer, door.read);
+    registerSkillsIpc(answer);
     registerDevicesIpc(door);
     registerComputersIpc(door);
     // How many of this computer's agents are working, as another computer reads it.

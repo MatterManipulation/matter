@@ -57,6 +57,7 @@ import type { AboutCommands, AboutLicences } from "./about.ts";
 // Adds Matter's own members to `window.matter`'s type, outside the kit.
 import type {} from "./computers.ts";
 import type { Shape } from "./frames.ts";
+import { type SkillsBridge, shownSkillSchema, yourSkillNameSchema } from "./skills.ts";
 
 /** What the page asks to keep, parsed where it arrives: a file's bytes. */
 const attachSourceSchema = Schema.Struct({
@@ -110,6 +111,7 @@ export type PageBridge = DesktopBridge & {
     licences(): Promise<AboutLicences>;
     licenceText(id: string): Promise<string>;
   };
+  skills: SkillsBridge;
 };
 
 /** The bridges Matter's window gets, each under its global's name. */
@@ -593,6 +595,13 @@ export const IPC = {
       commands: request("server"),
       licences: request("server"),
       licenceText: request("server", id),
+    },
+    // Settings → Skills. Importing opens the desktop's folder chooser.
+    skills: {
+      yours: request("server"),
+      read: request("server", shownSkillSchema),
+      remove: request("server", yourSkillNameSchema, id),
+      importFolder: request("desktop"),
     },
     // The palette's index; a run names an entry, never what it does.
     palette: {

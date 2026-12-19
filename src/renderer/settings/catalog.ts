@@ -71,6 +71,22 @@ export const SETTINGS_PAGES = [
     words: ["permissions", "let agents", "see windows", "screenshots", "mcp servers"],
   },
   {
+    page: "skills",
+    label: "Skills",
+    group: "agents",
+    words: [
+      "skill",
+      "instructions",
+      "teach",
+      "how to",
+      "agent skills",
+      "skill.md",
+      "import",
+      "guide",
+      "building quarks",
+    ],
+  },
+  {
     page: "quarks",
     label: "Quarks",
     group: "quarks",

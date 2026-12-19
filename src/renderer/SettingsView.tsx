@@ -42,6 +42,7 @@ import { RemoveQuark } from "./settings/RemoveQuark.tsx";
 import { PageOwnerContext, SettingsPane, SettingsStateContext } from "./settings/Setting.tsx";
 import { SettingsComputer } from "./settings/SettingsComputer.tsx";
 import { SettingsSearch } from "./settings/SettingsSearch.tsx";
+import { type OpenedSkill, SkillHeading } from "./settings/skill-parts.tsx";
 import { useWhenShown } from "./settings/when-shown.ts";
 import { savedAppearanceAtom } from "./shell/appearance.ts";
 import { useOnTheComputer } from "./shell/connection.tsx";
@@ -74,6 +75,8 @@ export type SettingsTarget =
       updates?: readonly string[];
       /** Settings → Connections opens this computer's Pair again, as its card's does. */
       pairAgain?: string;
+      /** Settings → Skills opens this skill in its page. */
+      skill?: OpenedSkill;
     }
   | { quark: string; tab?: string; row?: string; at?: number };
 
@@ -199,6 +202,8 @@ export function SettingsView({
       })),
   ];
   const page = "page" in target ? target.page : undefined;
+  /** A skill Skills opened, named in the head, Skills a press back. */
+  const skill = "page" in target && page === "skills" ? target.skill : undefined;
   /** Back to the list a quark's page is part of. */
   const toQuarks = () => onNavigate({ page: "quarks" });
   const quark =
@@ -325,7 +330,10 @@ export function SettingsView({
             {/* Keyed by its page, so a page picked comes in as itself. */}
             <SettingsPane
               key={page}
-              heading={pageLabel(page)}
+              heading={skill ? <SkillHeading skill={skill} quarks={quarks} /> : pageLabel(page)}
+              {...(skill
+                ? { parent: { label: pageLabel(page), onOpen: () => onNavigate({ page }) } }
+                : {})}
               // Connections is the device's, with the computer Settings is at
               // in its parts: it names that computer, and changes it, too.
               computer={

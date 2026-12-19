@@ -26,6 +26,10 @@ export const updatesOf = (matter: DesktopBridge): UpdatesBridge => matter.update
 export type AboutBridge = PageBridge["about"];
 export const aboutOf = (matter: DesktopBridge): AboutBridge => (matter as PageBridge).about;
 
+/** Settings → Skills' requests on a computer's bridge (`PageBridge`). */
+export const skillsOf = (matter: DesktopBridge): PageBridge["skills"] =>
+  (matter as PageBridge).skills;
+
 /** The look on a computer's bridge as the page has it (`PageBridge`): an
  * agent's changes heard, and the person's switch for them. */
 export type LookBridge = PageBridge["appearance"];

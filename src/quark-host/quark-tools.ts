@@ -19,6 +19,7 @@ import { ASKS_THE_PERSON } from "../sdk/matter-names.ts";
 import { cardResource } from "../sdk/mcp-apps.ts";
 import { failureContent } from "../sdk/mcp-results.ts";
 import type { QuarkPlace } from "../sdk/places.ts";
+import { sessionQuarks, skillQuarks } from "../sdk/session-quarks.ts";
 import { PERMISSION_META, TIMEOUT_META, TOOL_NAME_META } from "../sdk/tool-names.ts";
 import { type AgentTool, AgentTools } from "./agent-tools.ts";
 import { type Caller, HOST_VIEWER, type ToolViewer } from "./callers.ts";
@@ -322,18 +323,10 @@ export const callQuarkTool = <E, R>(
     Effect.catch((failure) => Effect.succeed(failureContent(failure))),
   );
 
-/** The quarks whose tools an agent's session lists: running, or starting or
- * stopping on the way to running again. */
-const ON_THEIR_WAY = new Set<QuarkDescriptor["status"]>(["starting", "ready", "stopping"]);
-export const sessionQuarks = (quarks: readonly QuarkDescriptor[]) =>
-  quarks.filter((quark) => ON_THEIR_WAY.has(quark.status));
-
-/** The skills folders of the quarks whose tools a session lists, which
- * Matter's own agents have as native skills from their session's start: of a
- * quark turned on whose package Matter checked and built, and which hasn't
- * failed. Main reads them from `quarks`, the host's state, as each starts. */
+/** The skills folders of the quarks whose skills a session has (`skillQuarks`).
+ * Main reads them from `quarks`, the host's state, as each starts. */
 export const sessionSkills = (quarks: readonly QuarkDescriptor[]): string[] =>
-  sessionQuarks(quarks).flatMap((quark) => (quark.skillsFolder ? [quark.skillsFolder] : []));
+  skillQuarks(quarks).map((quark) => quark.skillsFolder);
 
 /** Whether `operation` of `quark` is visible to `viewer`: host-internal views
  * see every operation; callers see an `ownAgents` operation only when they

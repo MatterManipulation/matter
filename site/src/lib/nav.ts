@@ -30,6 +30,7 @@ export const NAV: readonly NavSection[] = [
     pages: [
       "use/desktop",
       "use/agent",
+      "use/skills",
       "use/quarks",
       "use/terminal",
       "use/browser",

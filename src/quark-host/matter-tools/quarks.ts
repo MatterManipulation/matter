@@ -166,6 +166,23 @@ class UnknownSkill extends matterFailure<UnknownSkill>()("UNKNOWN_SKILL", {
   guidance: ({ names }) => (names.length ? `Its skills: ${names.join(", ")}.` : "It has none."),
 }) {}
 
+/** What a quark's skill tells agents, its body, as `matter_skill` reads it
+ * and Settings → Skills shows it, and the folder it is in: only a skill the
+ * quark's manifest names, by its exact name, never a path the asker names. */
+export const quarkSkill = (quarks: readonly QuarkDescriptor[], quark: string, skill: string) =>
+  Effect.gen(function* () {
+    const installed = quarks.find((entry) => entry.manifest.id === quark);
+    if (!installed) return yield* Effect.fail(new UnknownQuark({ quark }));
+    const names = (installed.manifest.skills ?? []).map((entry) => entry.name);
+    if (!installed.skillsFolder || !names.includes(skill))
+      return yield* Effect.fail(
+        new UnknownSkill({ title: installed.manifest.title, skill, names }),
+      );
+    const folder = join(installed.skillsFolder, skill);
+    const body = skillFile(yield* readText(join(folder, "SKILL.md"))).body.trim();
+    return { body, folder };
+  });
+
 /** One quark's share of a search of gluons, or why it couldn't answer. */
 const searchOne = (
   { quark: { manifest, installation }, down }: { quark: QuarkDescriptor; down?: string },
@@ -410,16 +427,7 @@ export const quarkTools = {
               : "No running quark has a skill.",
           );
         }
-        const installed = quarks.find((entry) => entry.manifest.id === quark);
-        if (!installed) return yield* Effect.fail(new UnknownQuark({ quark }));
-        const names = (installed.manifest.skills ?? []).map((entry) => entry.name);
-        // Only a skill the quark's manifest names, by its exact name: never a path an agent names.
-        if (!installed.skillsFolder || !names.includes(skill))
-          return yield* Effect.fail(
-            new UnknownSkill({ title: installed.manifest.title, skill, names }),
-          );
-        const folder = join(installed.skillsFolder, skill);
-        const body = skillFile(yield* readText(join(folder, "SKILL.md"))).body.trim();
+        const { body, folder } = yield* quarkSkill(quarks, quark, skill);
         // Files beside SKILL.md are the skill's too; say where, once there are any.
         const files = (yield* listFolder(folder)).filter((name) => name !== "SKILL.md");
         return textContent(files.length ? `${body}\n\nIts files are in ${folder}.` : body);

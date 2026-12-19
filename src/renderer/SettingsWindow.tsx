@@ -15,7 +15,7 @@ import { AllowedActionsPage, quarkActions } from "./AllowedActions.tsx";
 import { AppearancePanel } from "./AppearancePanel.tsx";
 import { AwayWindow, NoComputerWindow } from "./AwayWindow.tsx";
 import type { BackgroundCatalogue } from "./backgrounds.tsx";
-import { aboutOf, lookOf, updatesOf } from "./bridges.ts";
+import { aboutOf, lookOf, skillsOf, updatesOf } from "./bridges.ts";
 import { commandKey } from "./command-key.ts";
 import { type Connection, connectionOf, NO_PLACED_STATE } from "./connections.ts";
 import { DictationSettings } from "./dictation/DictationSettings.tsx";
@@ -30,6 +30,7 @@ import { GeneralSettings } from "./settings/GeneralSettings.tsx";
 import { SchedulesSettings } from "./settings/SchedulesSettings.tsx";
 import { SettingsPart } from "./settings/Setting.tsx";
 import { ShortcutsSettings } from "./settings/ShortcutsSettings.tsx";
+import { SkillsSettings } from "./settings/SkillsSettings.tsx";
 import { NOWHERE } from "./shell/connection.tsx";
 import { dictationAtom, updatesAtom } from "./shell/facts.ts";
 import { refusal } from "./shell/main.ts";
@@ -284,6 +285,21 @@ function SettingsPages({
             onPermission={setPermission}
             onOpenQuark={showQuark}
             onQuarks={() => navigateSettings({ page: "quarks" })}
+          />
+        )),
+        skills: ofComputer((matter) => (
+          <SkillsSettings
+            skills={skillsOf(matter)}
+            quarks={state.quarks}
+            shown={shown}
+            opened={"page" in settingsTarget ? settingsTarget.skill : undefined}
+            onOpen={(skill) =>
+              navigateSettings(skill ? { page: "skills", skill } : { page: "skills" })
+            }
+            onAsk={askOn}
+            onShowFiles={(path) => matter.showInFolder(path)}
+            onOpenQuark={(id) => showQuark(id, OVERVIEW_TAB)}
+            openExternal={openExternal}
           />
         )),
         quarks: ofComputer((bridge) => (
