@@ -22,7 +22,7 @@ Open any skill to read **When agents use it** and **What it tells them**. Agents
    Teach a skill: my weekly report. Start with what got done, then what is stuck, then next week's three priorities.
    ```
 
-3. Once the agent saves it in `~/.agents/skills`, it shows under **Your skills**.
+3. The agent asks what it still needs, then saves the skill in `~/.agents/skills`. It shows under **Your skills**.
 
 ## Import a skill
 
@@ -33,7 +33,9 @@ Matter refuses a folder when:
 - it holds no `SKILL.md`;
 - its name isn't lowercase letters, numbers and hyphens, 64 at most;
 - you already have a skill with that name;
-- it holds a link to files outside it.
+- it holds a link, even one to its own files.
+
+To import a folder with links, copy the linked files into it as real files, then import again.
 
 ## Change or remove one of yours
 
