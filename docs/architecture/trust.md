@@ -42,6 +42,7 @@ A quark's window code runs inside Matter's page, so installed quarks are trusted
 Matter has no account and no analytics. `MATTER_OUTBOUND_HOSTS` and `PRIVACY_CONNECTIONS` (`src/contract/privacy.ts`) back **Settings → About** and are audited against literal `https://` URLs in `src/` by `tests/about-privacy-hosts.test.ts` (static literal scan, not a runtime proxy):
 
 - **`mattermanipulation.com`**: hourly update checks/downloads, signed official marketplace catalog, and pinned official quark archives (no account, cookie, or installation ID).
+- **Agent release checks (`registry.npmjs.org`, `formulae.brew.sh`, `antigravity-cli-auto-updater-974169037036.us-central1.run.app`)**: startup, hourly, and on-demand release lookups for installed agent programs (no sign-in, installation ID, or installed version sent; non-Homebrew Antigravity checks name OS and CPU architecture). Updaters run under the person's own account only on press.
 - **`claude.ai`, `chatgpt.com`, `opencode.ai`, `antigravity.google`**: on-demand engine installers when the person presses **Install** (each vendor installer then fetches from its own servers).
 - **`registry.npmjs.org`**: on-demand download of the pinned Claude Agent SDK on first Claude use (plus npm during quark installs/builds per each quark's lockfile and registry).
 - **`huggingface.co`**: on-demand download of the local speech model when the person presses **Download** for dictation (transcription runs locally).

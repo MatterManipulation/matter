@@ -179,7 +179,7 @@ async function settingsAtStudio(target: SettingsTarget, agents: AgentPreferences
           backgrounds={backgroundCatalogue([], {}, new Map(), () => {})}
           askToFix={() => {}}
           askMatter={() => {}}
-          updating={{ applying: false, download: () => {} }}
+          updating={{ applying: false, check: () => {}, review: () => {}, download: () => {} }}
           showConversation={() => {}}
         />
       </ShellAtoms>,

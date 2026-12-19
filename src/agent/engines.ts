@@ -84,7 +84,7 @@ interface OwnProgram {
    * where the engine has no installer of its own. */
   readonly installed?: string;
   /** The arguments of its own update command, which Matter runs only for the
-   * program at `installed`: one anywhere else updates the way it was installed. */
+   * program at `installed` when no package manager owns it. */
   readonly update?: readonly string[];
   /** The version its driver was built and recorded with: an older supported
    * one runs, with a warning. */
@@ -276,6 +276,27 @@ export const ENGINES = {
 } as const satisfies Record<AgentEngine, EngineSpec>;
 
 export type EngineId = AgentEngine;
+
+export const UPDATE_MANAGERS = ["native", "npm", "brew"] as const;
+export type UpdateManager = (typeof UPDATE_MANAGERS)[number];
+
+/** The official package names used both to check for releases and to
+ * identify the installed program before an update. */
+export const npmPackages: Partial<Record<EngineId, string>> = {
+  claude: "@anthropic-ai/claude-code",
+  codex: "@openai/codex",
+  opencode: "@opencode/cli",
+  pi: "@earendil-works/pi-coding-agent",
+};
+export const brewCasks: Partial<Record<EngineId, string>> = {
+  claude: "claude-code",
+  codex: "codex",
+  antigravity: "antigravity-cli",
+};
+export const brewFormulae: Partial<Record<EngineId, string>> = {
+  opencode: "opencode",
+  pi: "pi-coding-agent",
+};
 
 /** `a` against `b`, by their first three numbers: below zero when older. */
 export function compareVersions(a: string, b: string): number {

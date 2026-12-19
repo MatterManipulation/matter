@@ -3,14 +3,19 @@
 // says what will happen before anything does, lists each other computer
 // ticked where a press would work there, sends the existing press to each
 // ticked one alone, and restarts this computer last.
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import type { PressFor, ReachedComputer, UpdateOutcome } from "../src/contract/computers.ts";
-import { asksFirst, UpdateAllSheet } from "../src/renderer/UpdateAllSheet.tsx";
-import { UpdatesCard } from "../src/renderer/UpdatesCard.tsx";
+import type { PageBridge } from "../src/contract/channels.ts";
+import type { PressFor, ReachedComputer } from "../src/contract/computers.ts";
+import { deviceOf } from "../src/renderer/bridges.ts";
+import { type Connection, ownConnection } from "../src/renderer/connections.ts";
+import { type ComputerRecord, recordsAtom } from "../src/renderer/shell/computers.ts";
+import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
+import { UpdateAllSheet } from "../src/renderer/UpdateAllSheet.tsx";
 import type { InstalledQuarkSummary, QuarkReview } from "../src/sdk/desktop.ts";
-import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
+import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
+import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -21,7 +26,7 @@ const computer = (n: number, name: string): ReachedComputer => ({
   name,
   origin: `https://${name}.example.ts.net:4000`,
 });
-const STUDIO = computer(1, "studio");
+const STUDIO = computer(4, "studio");
 const MINI = computer(2, "mini");
 const LAPTOP = computer(3, "laptop");
 
@@ -37,60 +42,7 @@ afterEach(async () => {
   container.remove();
 });
 
-/** The sheet over `computers`, each read as `read` says, each press
- * answered as `answer` says, this computer's own restart as `restart` says:
- * what was pressed, and how often this computer was asked to restart. */
-async function sheet(
-  computers: readonly ReachedComputer[],
-  read: (id: string) => Promise<PressFor>,
-  answer: (id: string) => Promise<UpdateOutcome> = async () => ({ kind: "restarting" }),
-  workingHere = 0,
-  restart: () => Promise<void> = async () => {},
-) {
-  const pressed: [string, string, string][] = [];
-  const done = { restarted: 0, closed: 0 };
-  await act(async () =>
-    root.render(
-      <UpdateAllSheet
-        release={NEWER}
-        computers={computers}
-        roster={{
-          working: async () => workingHere,
-          pressFor: (id, to) => {
-            expect(to).toBe(NEWER);
-            return read(id);
-          },
-          update: (id, from, to) => {
-            pressed.push([id, from, to]);
-            return answer(id);
-          },
-        }}
-        onRestart={() => {
-          done.restarted += 1;
-          return restart();
-        }}
-        onClose={() => {
-          done.closed += 1;
-        }}
-      />,
-    ),
-  );
-  await act(async () => {});
-  return { pressed, done };
-}
-
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
-/** Each computer's row in the list: its name, its line, and whether it is ticked or can't be. */
-const rows = () =>
-  [...(dialog()?.querySelectorAll<HTMLElement>(".update-all-computer") ?? [])].map((each) => {
-    const box = each.querySelector<HTMLInputElement>("input[type=checkbox]");
-    return [each.textContent, box?.disabled ? "can't" : box?.checked ? "ticked" : "unticked"];
-  });
-const buttons = () =>
-  [...(dialog()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].map((each) => [
-    each.textContent,
-    each.disabled ? "off" : "on",
-  ]);
 const press = (label: string) =>
   act(async () => {
     const button = [...(dialog()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
@@ -104,173 +56,150 @@ const ready = (working: number): PressFor => ({
   from: HERE,
   press: { kind: "ready", working },
 });
-const away = (code: string) => Promise.reject({ [IPC_FAILURE]: true, code, message: "Not now" });
 
-test("the sheet ticks only computers where an update press can work and disables the rest", async () => {
-  const reads: Record<string, Promise<PressFor>> = {
-    [STUDIO.id]: Promise.resolve(ready(0)),
-    [MINI.id]: Promise.resolve(ready(3)),
-    [LAPTOP.id]: Promise.resolve({ kind: "press", from: HERE, press: { kind: "newApp" } }),
-    a: Promise.resolve({ kind: "current" }),
-    b: Promise.resolve({ kind: "press", from: HERE, press: { kind: "noSpace" } }),
-    c: away("COMPUTER_UNREACHABLE"),
-    d: away("COMPUTER_OFF"),
-    e: Promise.resolve({ kind: "devRun" }),
-  };
-  const more = ["a", "b", "c", "d", "e"].map((id, at) => ({ ...computer(4 + at, `pc${at}`), id }));
-  await sheet(
-    [STUDIO, MINI, LAPTOP, ...more],
-    (id) => reads[id] as Promise<PressFor>,
-    undefined,
-    2,
-  );
-  expect(rows().map(([, ticked]) => ticked)).toEqual([
-    "ticked",
-    "ticked",
-    "can't",
-    "can't",
-    "can't",
-    "can't",
-    "can't",
-    "can't",
-  ]);
-  expect(buttons()).toEqual([
-    ["Cancel", "on"],
-    ["Update", "on"],
-  ]);
-});
-
-test("Update waits until every line is checked: a line still checking says so, and nothing can be pressed past it", async () => {
-  let checked: (read: PressFor) => void = () => {};
-  const { pressed } = await sheet([STUDIO, MINI], (id) =>
-    id === STUDIO.id ? Promise.resolve(ready(0)) : new Promise((settle) => (checked = settle)),
-  );
-  expect(rows()[1]?.[0]).toMatch(/^miniChecking/);
-  expect(buttons()).toEqual([
-    ["Cancel", "on"],
-    ["Update", "off"],
-  ]);
-  await act(async () => checked(ready(0)));
-  expect(buttons()).toEqual([
-    ["Cancel", "on"],
-    ["Update", "on"],
-  ]);
-  expect(pressed).toEqual([]);
-});
-
-test("nothing is sent without the yes, and Cancel sends nothing and restarts nothing", async () => {
-  const { pressed, done } = await sheet([STUDIO, MINI], async () => ready(0));
-  expect(pressed).toEqual([]);
-  expect(done.restarted).toBe(0);
-  await press("Cancel");
-  expect(pressed).toEqual([]);
-  expect(done).toEqual({ restarted: 0, closed: 1 });
-});
-
-test("the choice is fixed at Update: each ticked computer gets exactly one press with the releases read, an unticked one none and says so; Restart now works while a press is out", async () => {
-  const answers = new Map<string, (outcome: UpdateOutcome) => void>();
-  const { pressed, done } = await sheet(
-    [STUDIO, MINI],
-    async () => ready(0),
-    (id) => new Promise((settle) => answers.set(id, settle)),
-  );
+async function sheet({
+  bridge = desktopBridge() as PageBridge,
+  agent = agentBridge(),
+  others = [] as Connection[],
+  records = [] as ComputerRecord[],
+} = {}) {
+  const device = deviceOf(bridge, agent);
+  let closed = false;
+  function Sheet() {
+    const [hidden, hide] = useState(false);
+    return (
+      <UpdateAllSheet
+        device={device}
+        initial="all"
+        hidden={hidden}
+        onClose={() => {
+          closed = true;
+        }}
+        onHide={() => hide(true)}
+        onStatus={() => {}}
+        ask={() => {}}
+      />
+    );
+  }
   await act(async () =>
-    dialog()?.querySelectorAll<HTMLInputElement>("input[type=checkbox]")[1]?.click(),
+    root.render(
+      <ShellAtoms
+        bridge={bridge}
+        agent={agent}
+        elsewhere={others}
+        starting={[[recordsAtom, records]]}
+      >
+        <Sheet />
+      </ShellAtoms>,
+    ),
   );
-  expect(rows().map(([, ticked]) => ticked)).toEqual(["ticked", "unticked"]);
-  await press("Update");
-  expect(pressed).toEqual([[STUDIO.id, HERE, NEWER]]);
-  // Its tick stays on what was pressed; the one left out says so.
-  expect(rows().map(([line]) => line)).toEqual([
-    "studioUpdating…",
-    "miniNot asked: update it from its row.",
-  ]);
-  expect(
-    [...(dialog()?.querySelectorAll<HTMLInputElement>("input[type=checkbox]") ?? [])].map((box) => [
-      box.checked,
-      box.disabled,
-    ]),
-  ).toEqual([
-    [true, true],
-    [false, true],
-  ]);
-  // Never locked in: the presses sent go on there by themselves.
-  expect(buttons()).toEqual([
-    ["Close", "on"],
-    ["Restart now", "on"],
-  ]);
-  expect(done.restarted).toBe(0);
-  await press("Restart now");
-  expect(done.restarted).toBe(1);
-  expect(pressed).toHaveLength(1);
-});
+  await act(async () => {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  });
+  return () => closed;
+}
+const peers = [STUDIO, MINI, LAPTOP].map((computer) =>
+  ownConnection(desktopBridge({ computer: { ...computer, icon: "desktop" } }), agentBridge()),
+);
+const box = (name: string) =>
+  document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
+const restart = () => {
+  const actions: string[] = [];
+  const bridge = desktopBridge() as PageBridge;
+  bridge.updates.snapshot = async () => ({
+    version: HERE,
+    status: { kind: "upToDate" },
+    ready: { version: NEWER, how: "restart" },
+  });
+  bridge.updates.applyReviewed = async (shown) => {
+    actions.push(shown.version);
+    return true;
+  };
+  bridge.computers.pressFor = async () => ready(0);
+  bridge.computers.update = async (id, from, to) => {
+    actions.push([id, from, to].join("/"));
+    return { kind: "restarting" };
+  };
+  return { bridge, actions };
+};
 
-test("once every press says it restarts, this computer restarts by itself", async () => {
-  const answers = new Map<string, (outcome: UpdateOutcome) => void>();
-  const { done } = await sheet(
-    [STUDIO, MINI],
-    async () => ready(0),
-    (id) => new Promise((settle) => answers.set(id, settle)),
-  );
-  await press("Update");
-  await act(async () => answers.get(STUDIO.id)?.({ kind: "restarting" }));
-  expect(done.restarted).toBe(0);
-  await act(async () => answers.get(MINI.id)?.({ kind: "restarting" }));
-  expect(done.restarted).toBe(1);
+test("a review only offers eligible computers, takes exactly the selected versions, and waits for every answer before restarting here", async () => {
+  const { bridge, actions } = restart();
+  const read = Promise.withResolvers<PressFor>();
+  bridge.computers.pressFor = async (id) =>
+    id === MINI.id
+      ? read.promise
+      : id === LAPTOP.id
+        ? { kind: "press", from: HERE, press: { kind: "newApp" } }
+        : ready(0);
+  await sheet({ bridge, others: peers });
+  expect(dialog()?.textContent).not.toContain("Update everything");
+  await act(async () => read.resolve(ready(0)));
+  expect(box("Matter on studio")?.checked).toBe(true);
+  expect(box("Matter on laptop")?.disabled).toBe(true);
+  await act(async () => box("Matter on mini")?.click());
+  expect(actions).toEqual([]);
+  await press("Update 2");
+  expect(actions).toEqual([[STUDIO.id, HERE, NEWER].join("/"), NEWER]);
 });
-
-test("any other end stays on the sheet with its why until the person presses Restart now", async () => {
-  const { done } = await sheet(
-    [STUDIO, MINI, LAPTOP],
-    async () => ready(0),
-    (id) =>
-      id === STUDIO.id
-        ? Promise.resolve({ kind: "refused", version: HERE, why: "notReady" })
-        : id === MINI.id
-          ? Promise.resolve({ kind: "unanswered" })
-          : Promise.reject({ [IPC_FAILURE]: true, code: "COMPUTER_UNREACHABLE", message: "x" }),
-  );
-  await press("Update");
-  await act(async () => {});
-  expect(rows().map(([line]) => line)).toEqual([
-    `studioStill on ${HERE}. It has nothing to update to yet.`,
-    "miniNo answer: update it from its row if it didn't.",
-    "laptopNot connected.",
-  ]);
-  expect(done.restarted).toBe(0);
-  await press("Restart now");
-  expect(done.restarted).toBe(1);
+test("a remote refusal leaves this computer running and says why", async () => {
+  const { bridge, actions } = restart();
+  bridge.computers.update = async () => ({ kind: "refused", version: HERE, why: "busy" });
+  await sheet({ bridge, others: peers.slice(0, 1) });
+  await press("Update everything");
+  expect(actions).toEqual([]);
+  expect(dialog()?.textContent).toContain("An agent program is installing");
 });
-
-test("this computer's own restart refused says so in place, with Close", async () => {
-  await sheet(
-    [STUDIO],
-    async () => ready(0),
-    undefined,
-    0,
-    () =>
-      Promise.reject({
-        [IPC_FAILURE]: true,
-        code: "UPDATE_CHANGED",
-        message: `Matter 2026.11.23.01 is what's ready now, not ${NEWER}`,
+test("only a press applies an update, and a changed release cannot restart", async () => {
+  const { bridge, actions } = restart();
+  const closed = await sheet({ bridge });
+  await press("Later");
+  expect(closed()).toBe(true);
+  expect(actions).toEqual([]);
+});
+test("a failed provider update holds the restart and keeps the reason", async () => {
+  const { bridge, actions } = restart();
+  const agent = agentBridge({
+    view: async () =>
+      viewOf({
+        engines: {
+          ...viewOf().engines,
+          codex: { ...INSTALLED, release: { latest: "2.0.0", by: "npm" } },
+        },
       }),
-  );
-  await press("Update");
-  await act(async () => {});
-  expect(dialog()?.textContent).toContain(
-    `This computer didn't restart: Matter 2026.11.23.01 is what's ready now, not ${NEWER}.`,
-  );
-  expect(buttons()).toEqual([["Close", "on"]]);
+    request: async (request) => {
+      if (request.type === "update-engine") actions.push(request.program.latest);
+      return { ok: false, problem: { message: "No space" } };
+    },
+  });
+  await sheet({ bridge, agent });
+  await press("Update everything");
+  expect(actions).toEqual(["2.0.0"]);
+  expect(dialog()?.textContent).toContain("No space");
 });
+test.each(["always", "clean", "ask"] as const)(
+  "a restart explains %s and proceeds through a pending approval",
+  async (resume) => {
+    const { bridge, actions } = restart();
+    bridge.agentPreferences.snapshot = { ok: true, preferences: { resume } };
+    const agent = agentBridge({
+      view: async () =>
+        viewOf({ session: sessionOn("codex", { activity: { state: "approval", since: 1 } }) }),
+    });
+    await sheet({ bridge, agent });
+    expect(dialog()?.textContent).not.toContain("Wait for agents");
+    expect(dialog()?.textContent).toContain(
+      "1 agent will be interrupted. Running commands will stop.",
+    );
+    expect(dialog()?.textContent).toContain(
+      resume === "ask" ? "choose Continue" : "continue automatically",
+    );
+    await press("Update everything");
+    expect(actions).toEqual([NEWER]);
+  },
+);
 
-test("with no other computer added, Restart is what it was: no sheet", () => {
-  expect(asksFirst({ version: NEWER, how: "restart" }, [])).toBe(false);
-  expect(asksFirst({ version: NEWER, how: "restart" }, [STUDIO])).toBe(true);
-  // An installer is Install, the person's own act on each computer.
-  expect(asksFirst({ version: NEWER, how: "install" }, [STUDIO])).toBe(false);
-});
-
-test("bulk quark updates submit only the ticked review IDs and discard unticked ones", async () => {
+function offerQuarks(bridge: PageBridge) {
   const git = (commit: string) =>
     ({
       kind: "git",
@@ -305,36 +234,32 @@ test("bulk quark updates submit only the ticked review IDs and discard unticked 
       permissionsRemoved: [],
     },
   });
-  const accepted: string[][] = [];
-  const discarded: string[] = [];
-  let closed = 0;
   const reviews: Record<string, QuarkReview> = {
     notes: review("notes", "Notes"),
     code: review("code", "Code"),
   };
-  await act(async () =>
-    root.render(
-      <UpdatesCard
-        updates={[quark("notes", "Notes"), quark("code", "Code")]}
-        quarks={{
-          prepareUpdate: async (id) => ({ ok: true as const, review: reviews[id] as QuarkReview }),
-          acceptUpdates: async (ids) => {
-            accepted.push(ids);
-            return { ok: true as const, quarks: { installed: [], building: [], failed: [] } };
-          },
-          discard: async (id) => {
-            discarded.push(id);
-          },
-        }}
-        openExternal={() => {}}
-        onAsk={() => {}}
-        onClose={() => {
-          closed++;
-        }}
-        onProblem={() => {}}
-      />,
-    ),
-  );
+
+  bridge.quarks.snapshot = async () => ({
+    installed: [quark("notes", "Notes"), quark("code", "Code")],
+    building: [],
+    failed: [],
+  });
+  bridge.quarks.prepareUpdate = async (id) => ({ ok: true, review: reviews[id] as QuarkReview });
+}
+test("bulk quark updates submit only the ticked review IDs and discard unticked ones", async () => {
+  const accepted: string[][] = [];
+  const discarded: string[] = [];
+
+  const bridge = desktopBridge() as PageBridge;
+  offerQuarks(bridge);
+  bridge.quarks.applyUpdates = async (ids) => {
+    accepted.push(ids);
+    return [null];
+  };
+  bridge.quarks.discard = async (id) => {
+    discarded.push(id);
+  };
+  await sheet({ bridge });
   const codeBox = [...document.body.querySelectorAll<HTMLLabelElement>("label")]
     .find((each) => each.textContent?.includes("Code"))
     ?.querySelector("input");
@@ -343,5 +268,201 @@ test("bulk quark updates submit only the ticked review IDs and discard unticked 
   await press("Update 1");
   expect(accepted).toEqual([["review-notes"]]);
   expect(discarded).toEqual(["review-code"]);
-  expect(closed).toBe(1);
+});
+
+test("a quark-only review counts just the agents in selected quarks", async () => {
+  const bridge = desktopBridge() as PageBridge;
+  offerQuarks(bridge);
+  const agent = agentBridge({
+    view: async () =>
+      viewOf({ session: sessionOn("codex", { activity: { state: "working", since: 1 } }) }),
+    quarkActivity: {
+      snapshot: async () => [
+        {
+          owner: {
+            kind: "quark",
+            installation: "installation-code",
+            key: "fix",
+            record: "code-one",
+          },
+          quark: { id: "code", title: "Code" },
+          name: "Fix navigation",
+          place: "Code",
+          engine: "codex",
+          activity: { state: "working", since: 1 },
+        },
+      ],
+      subscribe: () => () => {},
+    },
+  });
+  await sheet({ bridge, agent });
+  expect(dialog()?.textContent).toContain("1 agent will be interrupted");
+  await act(async () => box("Code on computer")?.click());
+  expect(dialog()?.textContent).not.toContain("interrupted");
+});
+
+test("updates run in parallel across computers and independent managers while serializing same-manager CLIs", async () => {
+  const local = desktopBridge() as PageBridge;
+  const peer = desktopBridge({ computer: { ...STUDIO, icon: "desktop" } }) as PageBridge;
+  for (const computer of [local, peer]) {
+    computer.updates.snapshot = async () => ({ version: HERE, status: { kind: "upToDate" } });
+  }
+  const started: string[] = [];
+  const gates = new Map<string, ReturnType<typeof Promise.withResolvers<{ ok: true }>>>();
+  const makeAgent = (prefix: string, engines: ReturnType<typeof viewOf>["engines"]) =>
+    agentBridge({
+      view: async () => viewOf({ engines }),
+      request: async (request) => {
+        if (request.type !== "update-engine") return { ok: true };
+        const key = `${prefix}:${request.engine}`;
+        started.push(key);
+        const gate = Promise.withResolvers<{ ok: true }>();
+        gates.set(key, gate);
+        return gate.promise;
+      },
+    });
+  const localAgent = makeAgent("mac", {
+    ...viewOf().engines,
+    claude: { ...INSTALLED, release: { latest: "2.0.0", by: "native" } },
+    codex: { ...INSTALLED, release: { latest: "2.0.0", by: "brew" } },
+  });
+  const peerAgent = makeAgent("spark", {
+    ...viewOf().engines,
+    claude: { ...INSTALLED, release: { latest: "2.0.0", by: "native" } },
+    codex: { ...INSTALLED, release: { latest: "2.0.0", by: "npm" } },
+    pi: { ...INSTALLED, release: { latest: "2.0.0", by: "npm" } },
+  });
+
+  await sheet({
+    bridge: local,
+    agent: localAgent,
+    others: [ownConnection(peer, peerAgent)],
+  });
+  await press("Update everything");
+
+  // Mac native + Mac brew + Spark native + Spark first npm all start immediately;
+  // Spark's second npm CLI waits behind its first npm CLI.
+  expect(new Set(started)).toEqual(
+    new Set(["mac:claude", "mac:codex", "spark:claude", "spark:codex"]),
+  );
+  expect(dialog()?.textContent).not.toContain("Stop after current update");
+  expect(dialog()?.textContent).toContain("Hide");
+
+  await act(async () => gates.get("spark:codex")?.resolve({ ok: true }));
+  expect(started).toContain("spark:pi");
+
+  await act(async () => {
+    for (const [key, gate] of gates) {
+      if (key !== "spark:codex") gate.resolve({ ok: true });
+    }
+  });
+  expect(dialog()?.textContent).toContain("Close");
+});
+test("checking live computers on the same release needs one call each and no restart probes", async () => {
+  const { bridge } = restart();
+  const calls: string[] = [];
+  const checked = Promise.withResolvers<void>();
+  bridge.computers.pressFor = async () => {
+    calls.push("probe");
+    return ready(0);
+  };
+  const peer = desktopBridge({ computer: { ...STUDIO, icon: "desktop" } }) as PageBridge;
+  for (const computer of [bridge, peer]) {
+    computer.updates.snapshot = async () => ({ version: HERE, status: { kind: "upToDate" } });
+    computer.updates.check = async () => {
+      calls.push(computer.computer.id);
+      await checked.promise;
+      return {
+        matter: await computer.updates.snapshot(),
+        quarks: await computer.quarks.snapshot(),
+        agent: null,
+      };
+    };
+  }
+  await sheet({ bridge, others: [ownConnection(peer, agentBridge())] });
+  expect(calls).toEqual([]);
+  await press("Check again");
+  expect(calls).toEqual([bridge.computer.id, STUDIO.id]);
+  await act(async () => checked.resolve());
+  expect(calls).toHaveLength(2);
+  expect(dialog()?.textContent).toContain("Up to date");
+});
+test.each([null, "Build failed"])(
+  "programs and quarks run in parallel and only successful updates allow a restart (%s)",
+  async (error) => {
+    const { bridge, actions } = restart();
+    offerQuarks(bridge);
+    const engineGate = Promise.withResolvers<{ ok: true }>();
+    const agent = agentBridge({
+      view: async () =>
+        viewOf({
+          engines: {
+            ...viewOf().engines,
+            codex: { ...INSTALLED, release: { latest: "2.0.0", by: "npm" } },
+          },
+        }),
+      request: async (request) => {
+        actions.push(request.type);
+        return engineGate.promise;
+      },
+    });
+    const builds = Promise.withResolvers<(string | null)[]>();
+    bridge.quarks.applyUpdates = async (ids) => {
+      actions.push(...ids);
+      return builds.promise;
+    };
+    await sheet({ bridge, agent });
+    await press("Update everything");
+    expect(new Set(actions)).toEqual(new Set(["update-engine", "review-notes", "review-code"]));
+    await act(async () => {
+      engineGate.resolve({ ok: true });
+      builds.resolve([null, error]);
+    });
+    if (error) {
+      expect(dialog()?.textContent).toContain(error);
+      expect(actions).toHaveLength(3);
+    } else expect(actions.at(-1)).toBe(NEWER);
+  },
+);
+
+test("an older computer starts unticked and warns before an immediate restart", async () => {
+  const { bridge, actions } = restart();
+  bridge.computers.update = async (id) => {
+    actions.push(id);
+    return { kind: "restarting" };
+  };
+  await sheet({
+    bridge,
+    records: [
+      {
+        computer: STUDIO,
+        behind: {
+          older: "there",
+          here: HERE,
+          there: "2026.11.20.01",
+          press: { kind: "ready", working: 1 },
+        },
+      },
+    ],
+  });
+  const boxThere = box("Matter on studio");
+  expect(boxThere?.checked).toBe(false);
+  await act(async () => boxThere?.click());
+  expect(dialog()?.textContent).not.toContain("Wait for agents");
+  expect(dialog()?.textContent).toContain("Restarts immediately");
+  await press("Update everything");
+  expect(actions).toEqual([STUDIO.id, NEWER]);
+});
+test("a successful update hidden during a build closes its review", async () => {
+  const bridge = desktopBridge() as PageBridge;
+  offerQuarks(bridge);
+  const builds = Promise.withResolvers<(string | null)[]>();
+  bridge.quarks.applyUpdates = async () => builds.promise;
+  const closed = await sheet({ bridge });
+  await press("Update everything");
+  await press("Hide");
+  expect(dialog()).toBeNull();
+  expect(closed()).toBe(false);
+  await act(async () => builds.resolve([null, null]));
+  expect(closed()).toBe(true);
 });

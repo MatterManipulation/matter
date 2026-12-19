@@ -1,133 +1,119 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
-import { useCallback, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { DesktopBridge } from "../sdk/desktop.ts";
 import { problemOf } from "../sdk/errors.ts";
-import type { UpdateReady } from "../sdk/updates.ts";
 import { type Device, updatesOf } from "./bridges.ts";
-import { addedAtom } from "./shell/computers.ts";
 import { quarkChangesAtom, updatesAtom } from "./shell/facts.ts";
 import type { OpensOn } from "./shell/settings.ts";
-import { asksFirst, UpdateAllSheet } from "./UpdateAllSheet.tsx";
-import { waitingUpdates } from "./UpdatesCard.tsx";
-import type { usePersonOpens } from "./use-person-opens.ts";
+import { UpdateAllSheet, updateStatus } from "./UpdateAllSheet.tsx";
+import {
+  type PickUpdates,
+  REVIEW_AFTER_RESTART,
+  updateCountAtom,
+  updatesLabel,
+  waitingUpdates,
+} from "./update-plan.ts";
 
-/**
- * Updates as the page offers them: the quarks' waiting on this computer and
- * the review the person takes them through, and Matter's own, which
- * restarts or installs it here, asking first which other computers update
- * too (`UpdateAllWhenAsked`).
- */
+/** All entry points share one review and the same in-flight work. Closing
+ * a running sheet hides it, so the person can answer a waiting agent. */
 export function useUpdates({
   device,
   own,
   ownId,
-  opens: { showSettings },
-  atHere,
 }: {
   device: Device;
-  /** The page's own computer's bridge, if it has one. */
   own: DesktopBridge | undefined;
   ownId: string;
-  opens: ReturnType<typeof usePersonOpens>;
-  atHere: OpensOn;
 }) {
-  const quarkChanges = useAtomValue(quarkChangesAtom(ownId));
-  const matterUpdates = useAtomValue(updatesAtom(ownId));
-  // With other computers added, Restart asks first which of them update too.
-  const others = useAtomValue(addedAtom);
-  const [updatingAll, setUpdatingAll] = useState<string>();
-  const [applying, setApplying] = useState(false);
-  const updatesWaiting = quarkChanges ? waitingUpdates(quarkChanges) : [];
-  const updates = updatesWaiting.length;
-  /** Settings → Quarks with the updates' card for `quarkIds`, the review the person takes them through. */
-  const reviewUpdates = useCallback(
-    (quarkIds: readonly string[]) =>
-      showSettings({ target: { page: "quarks", updates: quarkIds }, on: atHere }),
-    [showSettings, atHere],
-  );
-  const reviewUpdate = useCallback((quarkId: string) => reviewUpdates([quarkId]), [reviewUpdates]);
-  /** The quarks whose marketplace offers an update not on its way, which a window that can't run offers. */
-  const updatable = new Set(
-    updatesWaiting.filter((quark) => quark.update).map((quark) => quark.id),
-  );
-  const toastError = (cause: unknown) => toast.error(problemOf(cause).message);
-  // Taking an update shows at once, in the mark's menu and Settings, and a
-  // second press does nothing; a refusal gives the button back. It carries
-  // the update shown, which main refuses once it isn't what's ready.
-  const restartInto = (shown: UpdateReady) => {
-    setApplying(true);
-    own?.updates.apply(shown).catch((cause: unknown) => {
-      setApplying(false);
-      toastError(cause);
-    });
+  const snapshot = useAtomValue(quarkChangesAtom(ownId));
+  const version = useAtomValue(updatesAtom(ownId))?.version;
+  const count = useAtomValue(updateCountAtom);
+  const [pick, setPick] = useState<PickUpdates>();
+  const [hidden, hide] = useState(false);
+  const [status, setStatus] = useState<keyof typeof updateStatus>();
+  const [leaving, setLeaving] = useState(false);
+  const show = (choice: PickUpdates) => {
+    setPick((now) => now ?? choice);
+    hide(false);
   };
-  const apply = () => {
-    const shown = matterUpdates?.ready;
-    if (applying || !shown) return;
-    if (device.computers.kind === "link" && asksFirst(shown, others))
-      return setUpdatingAll(shown.version);
-    restartInto(shown);
-  };
-  // Leaving test builds restarts Matter too, shown and refused as Restart is.
-  const leaveTestBuilds = () => {
-    if (applying || !own) return;
-    setApplying(true);
-    updatesOf(own)
-      .leaveTestBuilds()
-      .catch((cause: unknown) => {
-        setApplying(false);
-        toastError(cause);
-      });
-  };
-  // Taking one restarts or installs Matter on the computer: its window's alone.
-  const updateActions = {
-    ...(device.inApp && own ? { apply, leaveTestBuilds } : {}),
-    download: () => void own?.updates.download().catch(toastError),
-  };
+  useEffect(() => {
+    if (!version || !device.inApp) return;
+    try {
+      const expected = localStorage.getItem(REVIEW_AFTER_RESTART);
+      localStorage.removeItem(REVIEW_AFTER_RESTART);
+      if (expected === version) setPick("check");
+    } catch {
+      /* The mark still offers updates without window storage. */
+    }
+  }, [version, device.inApp]);
+  const review = (computer: string, ids: readonly string[]) => show({ computer, ids });
+  const reviewUpdates = (ids: readonly string[]) => review(ownId, ids);
+  const showUpdates = () => show("all");
+  const error = (cause: unknown) => toast.error(problemOf(cause).message);
   return {
-    matterUpdates,
-    others,
-    updatingAll,
-    setUpdatingAll,
-    applying,
-    setApplying,
-    updatesWaiting,
-    updates,
+    pick,
+    hidden,
+    hide,
+    setStatus,
+    close: () => {
+      setPick(undefined);
+      setStatus(undefined);
+      hide(false);
+    },
+    label: status ? updateStatus[status] : count ? updatesLabel(count) : undefined,
+    showUpdates,
     reviewUpdates,
-    reviewUpdate,
-    updatable,
-    updateActions,
+    reviewUpdate: (id: string) => reviewUpdates([id]),
+    updatable: new Set(
+      snapshot
+        ? waitingUpdates(snapshot)
+            .filter((q) => q.update)
+            .map((q) => q.id)
+        : [],
+    ),
+    applying: leaving,
+    updateActions: {
+      review,
+      check: () => show("check"),
+      ...(device.inApp && own
+        ? {
+            apply: showUpdates,
+            leaveTestBuilds: () => {
+              setLeaving(true);
+              updatesOf(own)
+                .leaveTestBuilds()
+                .catch((cause: unknown) => {
+                  setLeaving(false);
+                  error(cause);
+                });
+            },
+          }
+        : {}),
+      download: () => void own?.updates.download().catch(error),
+    },
   };
 }
 
-/** Asks which other computers update too, once Restart was pressed with some added. */
 export function UpdateAllWhenAsked({
   device,
-  own,
-  updates: { updatingAll, setUpdatingAll, others, setApplying },
+  ask,
+  updates,
 }: {
   device: Device;
-  own: DesktopBridge | undefined;
+  ask(on: OpensOn, draft?: string): void;
   updates: ReturnType<typeof useUpdates>;
 }) {
-  return updatingAll !== undefined && device.computers.kind === "link" ? (
+  const { pick, hidden, hide, setStatus, close } = updates;
+  return pick ? (
     <UpdateAllSheet
-      release={updatingAll}
-      computers={others}
-      roster={device.computers}
-      // Refused, the sheet says why in place: no notice over it.
-      onRestart={async () => {
-        if (!own) throw new Error("No computer of this page's own to restart");
-        setApplying(true);
-        try {
-          await own.updates.apply({ version: updatingAll, how: "restart" });
-        } catch (cause) {
-          setApplying(false);
-          throw cause;
-        }
-      }}
-      onClose={() => setUpdatingAll(undefined)}
+      device={device}
+      initial={pick}
+      hidden={hidden}
+      onHide={() => hide(true)}
+      onClose={close}
+      onStatus={setStatus}
+      ask={ask}
     />
   ) : null;
 }

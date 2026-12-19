@@ -116,13 +116,13 @@ const setupOf = (view: AgentView | null) =>
   new Map(
     Object.entries(view?.engines ?? {}).map(([engine, each]) => [
       engine,
-      `${each?.install.state} ${each?.identity?.signedIn} ${each?.firstUse?.state ?? "ready"}`,
+      `${each?.install.state === "installed" ? each.install.version : ""} ${each?.install.state} ${each?.identity?.signedIn} ${each?.firstUse?.state ?? "ready"}`,
     ]),
   );
 
 /** Matter's agents answer an engine's choices from the catalogue they hold
  * and check its sign-in after (`heldFirst`): when what they say of an
- * engine's install or sign-in changes, each engine this page holds a read of
+ * engine's version, install or sign-in changes, each engine this page holds a read of
  * is read again, so its picker says Set up … or lists it again. */
 function useReadsFollowSetup(registry: AtomRegistry.AtomRegistry, connection: Connection) {
   useEffect(() => {

@@ -21,9 +21,19 @@ export const MATTER_OUTBOUND_HOSTS: readonly OutboundHost[] = [
   },
   {
     host: "registry.npmjs.org",
-    when: "onAction",
+    when: "automatic",
     sentence:
-      "Downloads what Claude needs to run the first time you use Claude, and installs a quark's packages when its lockfile points to npm.",
+      "Checks installed agents for updates. On request, downloads what Claude needs to run and installs packages from npm.",
+  },
+  {
+    host: "formulae.brew.sh",
+    when: "automatic",
+    sentence: "Checks for releases of agents installed through Homebrew.",
+  },
+  {
+    host: "antigravity-cli-auto-updater-974169037036.us-central1.run.app",
+    when: "automatic",
+    sentence: "Checks the Antigravity release for this computer.",
   },
   {
     host: "huggingface.co",
@@ -77,6 +87,14 @@ export const PRIVACY_CONNECTIONS: readonly {
         hosts: ["mattermanipulation.com"],
       },
       {
+        text: "Checks installed agents for updates about once an hour. The check names the agent, and for Antigravity, your operating system and processor type.",
+        hosts: [
+          "registry.npmjs.org",
+          "formulae.brew.sh",
+          "antigravity-cli-auto-updater-974169037036.us-central1.run.app",
+        ],
+      },
+      {
         text: "Checks installed quarks that came from a Git address at start and about hourly, using your Git sign-in where needed.",
       },
     ],
@@ -87,6 +105,9 @@ export const PRIVACY_CONNECTIONS: readonly {
       {
         text: "Downloads and runs an agent's installer, which then downloads the agent from its maker's own servers.",
         hosts: ["claude.ai", "chatgpt.com", "opencode.ai", "antigravity.google"],
+      },
+      {
+        text: "Updates an agent using its own updater, npm or Homebrew, which contact their download servers.",
       },
       {
         text: "Downloads what Claude needs to run, once, the first time you use Claude.",

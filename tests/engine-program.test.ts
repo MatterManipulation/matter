@@ -213,7 +213,6 @@ test("Pi's too-old and untried-older messages agree without contradicting each o
     path,
     older: {
       line: "Pi 1.0.4 is older than 1.1.0, the oldest Matter runs",
-      update: false,
       tooOld: true,
     },
   });
@@ -228,7 +227,6 @@ test("Pi's too-old and untried-older messages agree without contradicting each o
     path,
     older: {
       line: "Pi 1.2.0 is older than this Matter was tried with (1.5.0)",
-      update: false,
     },
   });
 
@@ -242,7 +240,6 @@ test("Pi's too-old and untried-older messages agree without contradicting each o
     path: agyPath,
     older: {
       line: "Antigravity 1.4.9 is older than 1.5.0, the oldest Matter runs",
-      update: false,
       tooOld: true,
     },
   });
@@ -256,13 +253,12 @@ test("Pi's too-old and untried-older messages agree without contradicting each o
     path: agyPath,
     older: {
       line: "Antigravity 1.5.0 is older than this Matter was tried with (1.5.24)",
-      update: false,
     },
   });
 });
 
 test.runIf(posix)(
-  "the file at an engine's installer's place is updated by its own command, by its real path; a copy anywhere else, and Pi, are not",
+  "the native update command follows a link to the installer's file and ignores a copy elsewhere",
   async () => {
     const home = await tempFolder("engine-program");
     // Claude's installer puts a link in ~/.local/bin to the version it installed.
@@ -276,13 +272,92 @@ test.runIf(posix)(
     const codex = await script(join(home, ".local/bin/codex"), "echo 0.150.0");
     const pi = await script(join(home, ".local/bin/pi"), "echo 1.0.0");
     const update = (engine: "claude" | "codex" | "pi", found: string) =>
-      Effect.runPromise(ownUpdate(engine, found, home, false));
-    expect(await update("claude", join(home, ".local/bin/claude"))).toEqual(["update"]);
-    expect(await update("claude", join(home, "bin/claude"))).toEqual(["update"]);
+      Effect.runPromise(ownUpdate(engine, found, home, false, () => undefined));
+    for (const path of [join(home, ".local/bin/claude"), join(home, "bin/claude")])
+      expect(await update("claude", path)).toEqual({ by: "native", path, args: ["update"] });
     expect(await update("claude", elsewhere)).toBeUndefined();
     // Codex's file at Claude's place is not Codex's.
-    expect(await update("codex", codex)).toEqual(["update"]);
+    expect(await update("codex", codex)).toEqual({ by: "native", path: codex, args: ["update"] });
     expect(await update("claude", codex)).toBeUndefined();
     expect(await update("pi", pi)).toBeUndefined();
+  },
+);
+
+test.runIf(posix)(
+  "npm updates the global prefix owning the link, even where a native install would sit",
+  async () => {
+    const home = await tempFolder("engine-program");
+    const prefix = join(home, ".local");
+    const npm = await script(join(home, "other/bin/npm"), "");
+    const pkg = join(prefix, "lib/node_modules/@openai/codex");
+    const target = await script(join(pkg, "bin/codex.js"), "");
+    const executable = join(prefix, "bin/codex");
+    await mkdir(join(prefix, "bin"));
+    await symlink(target, executable);
+    const read = (path = executable) =>
+      Effect.runPromise(
+        ownUpdate("codex", path, home, false, (name) => (name === "npm" ? npm : undefined)),
+      );
+    expect(await read()).toBeUndefined();
+    const declare = (name: string, codex: string) =>
+      writeFile(
+        join(pkg, "package.json"),
+        JSON.stringify({ name, bin: { codex }, version: "0.171.0" }),
+      );
+    await declare("@openai/codex", "bin/other.js");
+    expect(await read()).toBeUndefined();
+    await declare("local-copy", "bin/codex.js");
+    expect(await read()).toBeUndefined();
+    await declare("@openai/codex", "bin/codex.js");
+    expect(await read()).toEqual({
+      by: "npm",
+      path: npm,
+      args: [
+        "install",
+        "--global",
+        "--prefix",
+        prefix,
+        "--registry=https://registry.npmjs.org/",
+        "--@openai:registry=https://registry.npmjs.org/",
+        "@openai/codex",
+      ],
+    });
+    const alias = join(home, "other/bin/codex");
+    await symlink(target, alias);
+    expect(await read(alias)).toBeUndefined();
+  },
+);
+
+test.runIf(posix)(
+  "Homebrew requires the official receipt and the brew from the executable's prefix",
+  async () => {
+    const home = await tempFolder("engine-program");
+    const brew = await script(join(home, "bin/brew"), "");
+    const other = await script(join(home, "other/bin/brew"), "");
+    for (const [engine, name, command, folder, tap, kind] of [
+      ["codex", "codex", "codex", "Caskroom", "homebrew/cask", "--cask"],
+      ["pi", "pi-coding-agent", "pi", "Cellar", "homebrew/core", "--formula"],
+    ] as const) {
+      const root = join(home, folder, name);
+      const file = await script(join(root, "1.2.3/bin", command), "");
+      const link = join(home, "bin", command);
+      await symlink(file, link);
+      const read = (manager: string) =>
+        Effect.runPromise(
+          ownUpdate(engine, link, home, false, (name) => (name === "brew" ? manager : undefined)),
+        );
+      const metadata = join(root, folder === "Cellar" ? "1.2.3" : ".metadata");
+      await mkdir(metadata, { recursive: true });
+      const receipt = (source: string) =>
+        writeFile(
+          join(metadata, "INSTALL_RECEIPT.json"),
+          JSON.stringify({ source: { tap: source } }),
+        );
+      await receipt("elsewhere/tap");
+      expect(await read(brew)).toBeUndefined();
+      await receipt(tap);
+      expect(await read(other)).toBeUndefined();
+      expect(await read(brew)).toEqual({ by: "brew", path: brew, args: ["upgrade", kind, name] });
+    }
   },
 );

@@ -461,9 +461,6 @@ export interface DesktopBridge {
     prepareUpdate(quarkId: string): Promise<QuarkReviewResult>;
     /** Builds the reviewed commit and installs it. */
     accept(review: string): Promise<QuarkChange>;
-    /** Takes these reviews together, and answers as they start: Matter's mark
-     * shows them building, and any that failed. */
-    acceptUpdates(reviews: string[]): Promise<QuarkChange>;
     discard(review: string): Promise<void>;
     /** Removes exactly the installation shown, and its data folder with `delete`. */
     remove(

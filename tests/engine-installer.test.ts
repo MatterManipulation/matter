@@ -63,7 +63,7 @@ it.effect.runIf(posix)(
         by: "person",
         path: join(userHome, ".local", "bin", "claude"),
         version: "2.1.400",
-        update: ["update"],
+        update: { by: "native", path: join(userHome, ".local", "bin", "claude"), args: ["update"] },
       });
       expect(owned).toHaveLength(1);
       expect(released).toEqual(owned);
