@@ -459,7 +459,9 @@ it.effect(
     Effect.gen(function* () {
       const firstStarted = yield* Deferred.make<void>();
       const releaseFirst = yield* Deferred.make<void>();
+      const secondQueued = yield* Deferred.make<void>();
       const ran: string[] = [];
+      let piProgramReads = 0;
       const versions: Record<string, string> = { codex: "0.301.0", pi: "1.8.0" };
       const updates = yield* makeUpdates({
         release: (id) =>
@@ -469,19 +471,22 @@ it.effect(
               ? { by: "npm", latest: "1.10.0" }
               : undefined,
         program: (id) =>
-          Effect.succeed({
-            by: "person" as const,
-            version: versions[id] ?? "1.0.0",
-            path: `/bin/${id}`,
-            update: {
-              by: "npm" as const,
-              path: "/bin/npm",
-              args: [
-                "install",
-                "-g",
-                id === "codex" ? "@openai/codex" : "@earendil-works/pi-coding-agent",
-              ],
-            },
+          Effect.sync(() => {
+            if (id === "pi") piProgramReads++;
+            return {
+              by: "person" as const,
+              version: versions[id] ?? "1.0.0",
+              path: `/bin/${id}`,
+              update: {
+                by: "npm" as const,
+                path: "/bin/npm",
+                args: [
+                  "install",
+                  "-g",
+                  id === "codex" ? "@openai/codex" : "@earendil-works/pi-coding-agent",
+                ],
+              },
+            };
           }),
         lookAgain: (id) =>
           Effect.succeed({
@@ -499,7 +504,10 @@ it.effect(
             }
             return { code: 0 };
           }),
-        changed: () => {},
+        changed: () => {
+          if (updates.view("pi")?.state === "running")
+            Deferred.doneUnsafe(secondQueued, Effect.void);
+        },
         log: () => {},
       });
 
@@ -522,11 +530,16 @@ it.effect(
           }),
         ),
       );
+      yield* Deferred.await(secondQueued);
+      yield* Effect.yieldNow;
+      // Pi is parked on the npm lane and has not validated its binary yet.
+      expect(piProgramReads).toBe(0);
       // Person upgrades Pi externally past the reviewed version while it waits on the npm lane.
       versions.pi = "1.12.0";
       yield* Deferred.succeed(releaseFirst, undefined);
       yield* Fiber.join(first);
       expect((yield* Fiber.join(second))._tag).toBe("ENGINE_UPDATE_FAILED");
+      expect(piProgramReads).toBe(1);
       expect(ran).toEqual(["@openai/codex@0.302.0"]);
     }),
 );

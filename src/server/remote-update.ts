@@ -122,7 +122,9 @@ export class RemoteUpdate extends Context.Service<
             );
             if (current) {
               const ok = current.accepted ? true : yield* Deferred.await(current.done);
-              return ok ? ({ restarts: true } as const) : yield* told(refused("notReady"));
+              return yield* told(
+                ok ? Effect.succeed({ restarts: true } as const) : refused("notReady"),
+              );
             }
             // Only acknowledge once the desktop accepts the restart; the quit
             // that follows stops quarks first, long after this reply is written.
@@ -148,7 +150,9 @@ export class RemoteUpdate extends Context.Service<
                 ),
               ),
             );
-            return accepted ? ({ restarts: true } as const) : yield* told(refused("notReady"));
+            return yield* told(
+              accepted ? Effect.succeed({ restarts: true } as const) : refused("notReady"),
+            );
           }),
         });
       }),

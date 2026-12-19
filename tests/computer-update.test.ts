@@ -593,17 +593,25 @@ it.live(
     Effect.gen(function* () {
       const started = yield* Deferred.make<void>();
       const finish = yield* Deferred.make<void>();
+      const secondChecked = yield* Deferred.make<void>();
+      const checked: string[] = [];
+      let restartCalls = 0;
       const { send, device, origin } = yield* listeningWith(
         undefined,
         answering({
           restartsInto: () => Effect.void,
-          checked: [],
+          checked,
+          check: Effect.sync(() => {
+            if (checked.length === 2) Deferred.doneUnsafe(secondChecked, Effect.void);
+          }),
           restarted: yield* Deferred.make<void>(),
           restarts: [],
-          restart: Effect.andThen(
-            Deferred.succeed(started, undefined),
-            Effect.andThen(Deferred.await(finish), Effect.fail(new UpdateNotReady())),
-          ),
+          restart: Effect.gen(function* () {
+            restartCalls++;
+            yield* Deferred.succeed(started, undefined);
+            yield* Deferred.await(finish);
+            return yield* Effect.fail(new UpdateNotReady());
+          }),
         }),
       );
       const { cookie } = yield* device;
@@ -612,10 +620,12 @@ it.live(
       const first = send("POST", COMPUTER_UPDATE_PATH, asDevice, body);
       yield* Deferred.await(started);
       const second = send("POST", COMPUTER_UPDATE_PATH, asDevice, body);
-      // Let the second request reach RemoteUpdate.press before the first fails.
-      yield* Effect.sleep("50 millis");
+      yield* Deferred.await(secondChecked);
+      // Let the second request advance from checkNow onto the in-flight attempt before it fails.
+      yield* Effect.sleep("20 millis");
       yield* Deferred.succeed(finish, undefined);
       const [a, b] = yield* Effect.promise(() => Promise.all([first, second]));
+      expect(restartCalls).toBe(1);
       expect(a.status).toBe(200);
       expect(b.status).toBe(200);
       expect(JSON.parse(a.body.toString())).toMatchObject({
@@ -627,6 +637,56 @@ it.live(
         refusal: "notReady",
       });
       expect((yield* Effect.promise(() => send("GET", COMPUTER_PATH, asDevice))).status).toBe(200);
+    }).pipe(Effect.scoped, Effect.provide(listenerServices)),
+);
+
+it.live(
+  "a caller unpaired while waiting on an in-flight restart never receives restart success",
+  () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>();
+      const finish = yield* Deferred.make<void>();
+      const secondChecked = yield* Deferred.make<void>();
+      const checked: string[] = [];
+      const { send, device, origin, devices } = yield* listeningWith(
+        undefined,
+        answering({
+          restartsInto: () => Effect.void,
+          checked,
+          check: Effect.sync(() => {
+            if (checked.length === 2) Deferred.doneUnsafe(secondChecked, Effect.void);
+          }),
+          restarted: yield* Deferred.make<void>(),
+          restarts: [],
+          restart: Effect.andThen(Deferred.succeed(started, undefined), Deferred.await(finish)),
+        }),
+      );
+      const firstDevice = yield* device;
+      const secondDevice = yield* device;
+      const body = JSON.stringify({ from: OLDER, to: HERE });
+      const first = send(
+        "POST",
+        COMPUTER_UPDATE_PATH,
+        { cookie: firstDevice.cookie, origin, "content-type": "application/json" },
+        body,
+      );
+      yield* Deferred.await(started);
+      const second = send(
+        "POST",
+        COMPUTER_UPDATE_PATH,
+        { cookie: secondDevice.cookie, origin, "content-type": "application/json" },
+        body,
+      );
+      yield* Deferred.await(secondChecked);
+      yield* Effect.sleep("20 millis");
+      yield* devices.unpair(secondDevice.device.id);
+      yield* Deferred.succeed(finish, undefined);
+      const [a, b] = yield* Effect.promise(() => Promise.all([first, second]));
+      expect(a.status).toBe(200);
+      expect(JSON.parse(a.body.toString())).toEqual({ restarts: true });
+      expect(b.status).toBe(404);
+      expect(b.headers[NOT_PAIRED_HEADER]).toBe("1");
+      expect(b.body.toString()).toBe("");
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 
