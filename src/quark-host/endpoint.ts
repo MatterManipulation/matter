@@ -11,6 +11,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { failureContent } from "../sdk/mcp-results.ts";
+import { sessionQuarks } from "../sdk/session-quarks.ts";
 import { AgentTools } from "./agent-tools.ts";
 import { CallAgents } from "./call-agents.ts";
 import { MATTER_AGENT, outsideCaller } from "./callers.ts";
@@ -27,7 +28,7 @@ import { MatterTools } from "./matter-tools.ts";
 import { MainRequests, OwnAgents } from "./ports.ts";
 import type { QuarkLogs } from "./quark-log.ts";
 import { QuarkStates } from "./quark-states.ts";
-import { sessionQuarks } from "./quark-tools.ts";
+
 import { quarksRunning } from "./quark-tools-of.ts";
 import { Tasks } from "./tasks.ts";
 

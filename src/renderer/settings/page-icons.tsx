@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { NavIcon } from "../nav-icon.tsx";
 import type { SettingsPage } from "./catalog.ts";
+import { SkillsGlyph } from "./skill-parts.tsx";
 
 /** Each of Settings' own pages as its side list draws it, beside its name. */
 export const PAGE_ICONS: Record<SettingsPage, ReactNode> = {
@@ -13,6 +14,7 @@ export const PAGE_ICONS: Record<SettingsPage, ReactNode> = {
   dictation: <NavIcon name="dictate" />,
   connections: <NavIcon name="devices" />,
   allowed: <NavIcon name="allowed" />,
+  skills: <SkillsGlyph />,
   quarks: <NavIcon name="quarks" />,
   about: <NavIcon name="note" />,
 };

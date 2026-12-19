@@ -1,0 +1,288 @@
+/* ━━ Settings → Skills: the person's own as tiles, the quarks' in columns,
+   and an opened skill in two columns that stack when narrow ━━ */
+
+/* Wider than a page of rows: tiles and columns fill the room up to 980px. */
+.settings-content:has(> :is(.skills-page, .skill-page)) {
+  grid-template-columns: minmax(0, 980px);
+}
+
+.skills-page {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  min-width: 0;
+}
+.skills-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.skills-section:first-child {
+  gap: 12px;
+}
+.skills-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 2px;
+}
+.skills-section-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--matter-text);
+  font: 600 15px var(--matter-font);
+}
+.skills-section-count {
+  color: var(--matter-text-faint);
+  font: 500 12px var(--matter-font);
+}
+.skills-section-intro {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+  text-wrap: pretty;
+}
+
+/* ── The person's own: tiles, Teach a skill first ── */
+.skills-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+}
+.skills-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  min-height: 100px;
+  padding: 14px 14px 16px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-sunken) 35%, transparent);
+  color: var(--matter-text);
+  font-family: var(--matter-font);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--matter-motion-quick) var(--matter-ease-out),
+    border-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.skills-tile:hover {
+  border-color: var(--matter-border);
+  background: var(--matter-hover);
+}
+.skills-tile:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.skills-tile:active {
+  background: var(--matter-press);
+}
+.skills-tile-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  overflow: hidden;
+  font: 600 15px / 1.3 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.skills-tile-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.skills-tile-text[data-tone="danger"] {
+  color: var(--matter-danger);
+}
+.skills-teach {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--matter-accent) 70%, transparent);
+  background: transparent;
+}
+.skills-teach:hover {
+  border-color: var(--matter-accent);
+}
+.skills-teach .skills-tile-title {
+  color: var(--matter-text-strong);
+}
+.skills-teach .matter-nav-icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--matter-accent);
+}
+
+/* ── The quarks' skills: in columns, each its icon, name and when ── */
+.skills-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+  gap: 4px 10px;
+}
+.skills-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text);
+  font-family: var(--matter-font);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--matter-motion-quick) var(--matter-ease-out);
+}
+.skills-row:hover {
+  background: var(--matter-hover);
+}
+.skills-row:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.skills-row:active {
+  background: var(--matter-press);
+}
+.skills-row > :is(.matter-nav-icon, .matter-quark-icon) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--matter-text-secondary);
+}
+.skills-row-words {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.skills-row-name {
+  overflow: hidden;
+  font: 13px / 1.4 var(--matter-font);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.skills-row-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+}
+.skills-row > .matter-pill {
+  flex: none;
+}
+
+/* ── An opened skill: what it tells them beside when, and its acts;
+   stacked when narrow, when first ── */
+.skill-page {
+  container: skill-page / inline-size;
+  min-width: 0;
+}
+.skill-page-grid {
+  display: grid;
+  grid-template-areas: "when" "body" "acts";
+  gap: 18px;
+  align-items: start;
+}
+@container skill-page (min-width: 660px) {
+  .skill-page-grid {
+    grid-template-columns: minmax(380px, 2fr) minmax(260px, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "body when" "body acts";
+    column-gap: 18px;
+    row-gap: 14px;
+  }
+}
+.skill-page-when {
+  grid-area: when;
+  min-width: 0;
+}
+.skill-page-body {
+  grid-area: body;
+  min-width: 0;
+}
+.skill-page-acts {
+  display: flex;
+  grid-area: acts;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.skill-when {
+  margin: 0;
+  padding: 12px 14px 14px;
+  color: var(--matter-text);
+  font: 13px / 1.5 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.skill-body {
+  padding: 14px 16px 18px;
+  color: var(--matter-text);
+  font: 14px / 1.6 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.skill-body .conversation-md {
+  font: inherit;
+}
+.skill-body .conversation-md p {
+  margin: 0 0 12px;
+  line-height: inherit;
+}
+.skill-body .conversation-md :is(h1, h2, h3, h4) {
+  margin: 20px 0 8px;
+  color: var(--matter-text-strong);
+  font: 600 15px / 1.4 var(--matter-font);
+}
+.skill-body .conversation-md > :first-child {
+  margin-top: 0;
+}
+.skill-body .conversation-md > :last-child {
+  margin-bottom: 0;
+}
+.skill-body .conversation-md :is(ul, ol) {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}
+.skill-body .conversation-md li {
+  margin: 4px 0;
+}
+.skill-body > .matter-list-state {
+  padding: 0;
+}
+.skill-quiet {
+  margin: 0;
+  color: var(--matter-text-secondary);
+}
+.skill-acts-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.skill-acts-foot > .matter-button[data-variant="danger"] {
+  margin-left: auto;
+}
+.skill-note {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+}
+
+@media (pointer: coarse) {
+  .skills-row {
+    min-height: 44px;
+  }
+}

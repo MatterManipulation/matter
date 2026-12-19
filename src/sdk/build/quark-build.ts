@@ -28,7 +28,7 @@ import { HOST_PACKAGES } from "../host-packages.ts";
 import { newerKitRefusal } from "../kit-version.ts";
 import { platformRefusal } from "../quark-platforms.ts";
 import { isShared, sharedFilter } from "../react-modules.ts";
-import { skillFile } from "../skill-file.ts";
+import { frontField, skillFile } from "../skill-file.ts";
 import { jsonText, parseJson } from "./build-json.ts";
 import { buildCardApps } from "./card-apps.ts";
 import { CONTRACT_OWNER } from "./contract-identity.ts";
@@ -464,11 +464,7 @@ export const checkSkills = Effect.fn("checkSkills")(function* (directory: string
     if (!(yield* exists(file))) throw new Error(`${id}: skills/${entry.name} has no SKILL.md`);
     const text = yield* Effect.promise(() => readFile(file, "utf8"));
     const { front } = skillFile(text);
-    const field = (key: string) =>
-      new RegExp(`^${key}:[ \\t]*(.+)$`, "m")
-        .exec(front)?.[1]
-        ?.trim()
-        .replace(/^(["'])(.*)\1$/, "$2");
+    const field = (key: string) => frontField(front, key);
     if (field("name") !== entry.name)
       throw new Error(`${id}: skills/${entry.name}/SKILL.md must name itself "${entry.name}"`);
     const qualified = `${pluginName(id)}:${entry.name}`;
