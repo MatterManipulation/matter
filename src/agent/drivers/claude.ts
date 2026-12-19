@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -11,6 +10,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import { personSkillsFolder } from "../../sdk/person-skills-folder.ts";
 import type { SdkCallbacks, SdkStart } from "./claude-adapter.ts";
 import { claudeGenerate } from "./claude-generate.ts";
 import { isThere, managedMcpFile } from "./claude-managed.ts";
@@ -310,7 +310,7 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
         ...(config.userHome
           ? {
               userSkills: {
-                source: join(config.userHome, ".agents", "skills"),
+                source: personSkillsFolder(config.userHome),
                 target: claudeSkillsDir(config.env, config.userHome),
               },
             }

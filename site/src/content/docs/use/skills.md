@@ -19,7 +19,7 @@ Open any skill to read **When agents use it** and **What it tells them**. Agents
 2. Matter's conversation opens with **Teach a skill:** in the message box. Finish the sentence and send it:
 
    ```text
-   Teach a skill: when I ask for release notes, group them by feature and leave out internal refactors.
+   Teach a skill: my weekly report. Start with what got done, then what is stuck, then next week's three priorities.
    ```
 
 3. Once the agent saves it in `~/.agents/skills`, it shows under **Your skills**.

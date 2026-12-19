@@ -22,9 +22,6 @@ import { matterFailure } from "../sdk/coded-error.ts";
 import { FileError, missingFile, removeTree } from "../sdk/files.ts";
 import { frontField, skillFile, skillTitle } from "../sdk/skill-file.ts";
 
-/** The person's own skills folder, as the Agent Skills standard places it. */
-export const personSkillsFolder = (userHome: string) => join(userHome, ".agents", "skills");
-
 const SKILL_FILE = "SKILL.md";
 /** How many skills are read at once as the list is read. */
 const READ_AT_ONCE = 8;
