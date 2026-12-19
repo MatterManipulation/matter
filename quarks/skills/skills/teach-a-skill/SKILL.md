@@ -1,0 +1,30 @@
+---
+name: teach-a-skill
+description: 'For "do it this way every time" or requests to teach or edit a skill. Skip one-offs.'
+---
+
+Use the person’s words. Keep file names, paths and technical terms out of replies.
+
+For a one-off, do the work without saving a skill. When taught by example, save the method. Carry out the example only if asked.
+
+List `~/.agents/skills/` and read likely matches. Check the conversation for answers, especially corrections. Ask only for missing details that change what you save. Given just a topic, ask “How do you like it done?”
+
+Get their yes before changing a skill. A direct edit request counts. Preserve everything outside the requested change, including the name and unfamiliar front matter fields.
+
+If a new skill matches one of theirs by name or purpose, ask whether to update it or save another under a more specific name. Wait for their choice.
+
+Name the task directly so the title makes sense without the description. Use lowercase letters and digits with single hyphens between words (64 characters max).
+
+Check the short names of quark skills listed by `matter_skill`. Add the subject to resolve a clash.
+
+Write only inside `~/.agents/skills/<name>/`. Start `SKILL.md` with YAML between `---` lines. Match `name` to the folder.
+
+The person reads the description and body in Matter. Write both in plain language. Quote `description` on one short YAML line. Say when to use the skill in their words and which similar request to skip.
+
+Keep the body short. Save only preferences, required steps and traps another agent couldn’t infer. Cut one-off details. Describe actions without naming engine tools.
+
+Matter may copy the skill to other computers. Leave out passwords and other secrets. Copy the needed text from a local file instead of saving its path. If a file or program is essential, say the skill won’t work on computers without it.
+
+Add a reference beside `SKILL.md` only for material most uses can skip. Say when to read it. Keep file links relative and inside the skill.
+
+Check the saved file. Use the skill’s readable name when you say what you saved or changed. Explain when agents will use it, starting with their next conversation.

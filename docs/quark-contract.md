@@ -127,7 +127,7 @@ The build derives the rest from the files present (`QUARK_SOURCE`):
 | Files | `files` | `matter/files/<name>`, reached at `new URL("./files/<name>", import.meta.url)` |
 | Contract | `public/`, a package named `@matter/<id>` | `contract` |
 
-- A package has a backend, a UI or themes. A package of only themes runs nothing.
+- A package has a backend, a UI, themes or skills. A package of only themes or skills runs nothing.
 - A window, backgrounds, settings pages, styles and cards need a UI, and views need a window.
 - Secrets, agent tools, gluons and contracts need a backend.
 

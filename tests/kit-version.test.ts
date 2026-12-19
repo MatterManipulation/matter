@@ -35,8 +35,8 @@ afterEach(async () => {
 const OLDER = "2026.01.01.00";
 /** The kit's public declarations (`kitDeclarations`) as `KIT` was last set for them. */
 const DECLARED = {
-  kit: "2026.12.09.12",
-  declarations: "36a4731d7d5aa47b2d131933f7001181bbbed347c39c67b28da17ff957953a19",
+  kit: "2026.12.19.19",
+  declarations: "b4f464c9f331a2e6d80ed43f886fe2b5f48c7077a8ef75d26ccbee3ec8b253e5",
 };
 const NEWER = "2999.01.01.00";
 
@@ -125,8 +125,8 @@ test("each template names a kit it was made for, no later than this one, as any 
   const sources = EXAMPLES.map((name) =>
     name === "starter"
       ? "templates/quark"
-      : name === "appearance"
-        ? "quarks/appearance"
+      : name === "appearance" || name === "skills"
+        ? `quarks/${name}`
         : `templates/examples/${name}`,
   );
   for (const source of sources) {

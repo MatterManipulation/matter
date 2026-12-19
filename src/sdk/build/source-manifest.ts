@@ -21,7 +21,7 @@ export const QUARK_FILE = "quark.json";
 
 /** Where the build finds a quark's parts in its folder, by convention, so no
  * manifest states them. Each part is optional; a quark has a backend, a UI,
- * or both. */
+ * themes or skills. */
 export const QUARK_SOURCE = {
   backend: "src/index.ts",
   renderer: "ui/index.tsx",
@@ -147,18 +147,18 @@ export function parseSourceManifest(raw: unknown): SourceManifest {
   return parsed.success;
 }
 
-/** What a quark's parts need of each other: a backend, a UI or themes, a
- * UI for a window to open, backgrounds to draw or settings pages to show, and
- * a backend for secrets to keep. A UI with no window still draws its
+/** What a quark's parts need of each other: a backend, a UI, themes or skills,
+ * a UI for a window to open, backgrounds to draw or settings pages to show,
+ * and a backend for secrets to keep. A UI with no window still draws its
  * settings pages, backgrounds, cards, gluons and Controller. */
 export function partsProblems(
-  parts: { backend: boolean; renderer: boolean; themes: boolean },
+  parts: { backend: boolean; renderer: boolean; themes: boolean; skills: boolean },
   declares: { window: boolean; backgrounds: boolean; settingsPages: boolean; secrets: boolean },
 ): string[] {
   return [
-    ...(!parts.backend && !parts.renderer && !parts.themes
+    ...(!parts.backend && !parts.renderer && !parts.themes && !parts.skills
       ? [
-          `a quark has a backend (${QUARK_SOURCE.backend}), a UI (${QUARK_SOURCE.renderer}) or themes (${QUARK_SOURCE.themes}/)`,
+          `a quark has a backend (${QUARK_SOURCE.backend}), a UI (${QUARK_SOURCE.renderer}), themes (${QUARK_SOURCE.themes}/) or skills (${QUARK_SOURCE.skills}/)`,
         ]
       : []),
     ...(!parts.renderer && declares.window

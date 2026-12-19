@@ -21,7 +21,9 @@ test("every example installs and runs in Matter, the provider before its consume
     ...buildEnvironment,
     installed: () => loadInstalledQuarks(home),
   });
-  const examples = EXAMPLES.filter((name) => name !== "provider" && name !== "appearance");
+  const examples = EXAMPLES.filter(
+    (name) => name !== "provider" && name !== "appearance" && name !== "skills",
+  );
   for (const name of ["provider", ...examples])
     await installer.installFolder(join(workshopOf(home), "examples", name), { by: "person" });
   // No key is kept yet, as in a new home.
