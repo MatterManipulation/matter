@@ -11,6 +11,7 @@ import { SecretRequests } from "../src/quark-host/ports.ts";
 import { QuarkLogs } from "../src/quark-host/quark-log.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { SetupNeeds } from "../src/quark-host/setup-needs.ts";
+import { holdOf, quarkNeeds } from "../src/sdk/setup.ts";
 
 // A quark whose settings page asks for one required key.
 const quark = {
@@ -119,13 +120,18 @@ it.effect(
       const needs = Context.get(context, SetupNeeds);
       const states = Context.get(context, QuarkStates);
       yield* needs.refresh(identityOf(optionalQuark));
+      const setup = (yield* states.raw).quarks[0]?.setup;
       expect((yield* states.raw).quarks[0]?.savedSecretRows).toBeUndefined();
-      expect((yield* states.raw).quarks[0]?.setup).toEqual([
+      expect(setup).toEqual([
         {
           setting: "token",
           label: "Set up Token",
           detail: "Matter couldn't read this secret. Set it again in Settings.",
+          holds: [],
         },
       ]);
+      // Optional secret recovery must not block unrelated permissions or show as a whole-quark blocker.
+      expect(holdOf(setup, "unrelatedAction")).toBeUndefined();
+      expect(quarkNeeds(setup)).toEqual([]);
     }).pipe(Effect.scoped),
 );

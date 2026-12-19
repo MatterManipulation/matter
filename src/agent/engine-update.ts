@@ -97,44 +97,56 @@ export const makeUpdates = Effect.fn("EngineUpdates.make")(function* (deps: Upda
     );
   const work = (engine: EngineId, seen: Seen) =>
     Effect.gen(function* () {
-      const title = ENGINES[engine].title;
-      const program = yield* deps.program(engine);
-      const shown = programView(engine, program, { unread: false });
-      const release = deps.release(engine);
-      if (
-        program.by !== "person" ||
-        shown.by !== "person" ||
-        shown.path !== seen.path ||
-        shown.version !== seen.version ||
-        program.update?.by !== seen.by ||
-        release?.by !== seen.by ||
-        release.latest !== seen.latest ||
-        compareVersions(program.version, release.latest) >= 0
-      ) {
-        yield* lookAgain(engine);
-        return yield* new UpdateRefused({ words: `${title} or its update changed. Check again.` });
-      }
-      const command = program.update;
-      // npm takes a version. Native updaters and brew choose their current
-      // release, so verify what will actually run before reporting success.
-      const args =
-        command.by === "npm"
-          ? [...command.args.slice(0, -1), `${command.args.at(-1)}@${release.latest}`]
-          : command.args;
-      // Prevent Homebrew from upgrading unrelated dependents outside the review.
-      const extraEnv =
-        command.by === "brew" ? { HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1" } : undefined;
-      const runUpdate = Effect.scoped(
-        deps.run(command.path, args, (line) => show(engine, { state: "running", line }), extraEnv),
-      );
-      const ended = yield* command.by === "npm" || command.by === "brew"
-        ? managerLanes[command.by].withPermit(runUpdate)
-        : runUpdate;
+      const runInLane = Effect.gen(function* () {
+        const title = ENGINES[engine].title;
+        const program = yield* deps.program(engine);
+        const shown = programView(engine, program, { unread: false });
+        const release = deps.release(engine);
+        if (
+          program.by !== "person" ||
+          shown.by !== "person" ||
+          shown.path !== seen.path ||
+          shown.version !== seen.version ||
+          program.update?.by !== seen.by ||
+          release?.by !== seen.by ||
+          release.latest !== seen.latest ||
+          compareVersions(program.version, release.latest) >= 0
+        ) {
+          yield* lookAgain(engine);
+          return yield* new UpdateRefused({
+            words: `${title} or its update changed. Check again.`,
+          });
+        }
+        const command = program.update;
+        // npm takes a version. Native updaters and brew choose their current
+        // release, so verify what will actually run before reporting success.
+        const args =
+          command.by === "npm"
+            ? [...command.args.slice(0, -1), `${command.args.at(-1)}@${release.latest}`]
+            : command.args;
+        // Prevent Homebrew from upgrading unrelated dependents outside the review.
+        const extraEnv =
+          command.by === "brew" ? { HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1" } : undefined;
+        const ended = yield* Effect.scoped(
+          deps.run(
+            command.path,
+            args,
+            (line) => show(engine, { state: "running", line }),
+            extraEnv,
+          ),
+        );
+        return { title, path: program.path, ended };
+      });
+      // Revalidate after acquiring the shared manager lane so an installation
+      // upgraded while queued is never downgraded.
+      const { title, path, ended } = yield* seen.by === "npm" || seen.by === "brew"
+        ? managerLanes[seen.by].withPermit(runInLane)
+        : runInLane;
       const after = yield* lookAgain(engine);
       if (
         ended.code === 0 &&
         after?.by === "person" &&
-        after.path === program.path &&
+        after.path === path &&
         compareVersions(after.version, seen.latest) >= 0
       )
         return;

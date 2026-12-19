@@ -452,3 +452,81 @@ it.effect(
       expect(peakNpm).toBe(1);
     }),
 );
+
+it.effect(
+  "a queued npm update revalidates after acquiring its lane and refuses to downgrade a newer install",
+  () =>
+    Effect.gen(function* () {
+      const firstStarted = yield* Deferred.make<void>();
+      const releaseFirst = yield* Deferred.make<void>();
+      const ran: string[] = [];
+      const versions: Record<string, string> = { codex: "0.301.0", pi: "1.8.0" };
+      const updates = yield* makeUpdates({
+        release: (id) =>
+          id === "codex"
+            ? { by: "npm", latest: "0.302.0" }
+            : id === "pi"
+              ? { by: "npm", latest: "1.10.0" }
+              : undefined,
+        program: (id) =>
+          Effect.succeed({
+            by: "person" as const,
+            version: versions[id] ?? "1.0.0",
+            path: `/bin/${id}`,
+            update: {
+              by: "npm" as const,
+              path: "/bin/npm",
+              args: [
+                "install",
+                "-g",
+                id === "codex" ? "@openai/codex" : "@earendil-works/pi-coding-agent",
+              ],
+            },
+          }),
+        lookAgain: (id) =>
+          Effect.succeed({
+            by: "person" as const,
+            version: id === "codex" ? "0.302.0" : (versions[id] ?? "1.0.0"),
+            path: `/bin/${id}`,
+          }),
+        run: (_path, args) =>
+          Effect.gen(function* () {
+            const spec = args.at(-1) ?? "";
+            ran.push(spec);
+            if (spec.startsWith("@openai/codex")) {
+              yield* Deferred.succeed(firstStarted, undefined);
+              yield* Deferred.await(releaseFirst);
+            }
+            return { code: 0 };
+          }),
+        changed: () => {},
+        log: () => {},
+      });
+
+      const first = yield* Effect.forkChild(
+        updates.update("codex", {
+          path: "/bin/codex",
+          version: "0.301.0",
+          by: "npm",
+          latest: "0.302.0",
+        }),
+      );
+      yield* Deferred.await(firstStarted);
+      const second = yield* Effect.forkChild(
+        Effect.flip(
+          updates.update("pi", {
+            path: "/bin/pi",
+            version: "1.8.0",
+            by: "npm",
+            latest: "1.10.0",
+          }),
+        ),
+      );
+      // Person upgrades Pi externally past the reviewed version while it waits on the npm lane.
+      versions.pi = "1.12.0";
+      yield* Deferred.succeed(releaseFirst, undefined);
+      yield* Fiber.join(first);
+      expect((yield* Fiber.join(second))._tag).toBe("ENGINE_UPDATE_FAILED");
+      expect(ran).toEqual(["@openai/codex@0.302.0"]);
+    }),
+);

@@ -318,6 +318,7 @@ test.runIf(posix)(
         "--prefix",
         prefix,
         "--registry=https://registry.npmjs.org/",
+        "--@openai:registry=https://registry.npmjs.org/",
         "@openai/codex",
       ],
     });

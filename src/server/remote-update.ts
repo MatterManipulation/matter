@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
@@ -10,11 +11,11 @@ import type {
   ComputerUpdateRefusal,
   ComputerUpdateSaid,
 } from "../contract/computer-paths.ts";
+import { InstallProgress } from "../installer/status.ts";
 import { failureAccount } from "../sdk/errors.ts";
 import { Updates } from "../updates/updates.ts";
 import { Agent } from "./agent.ts";
 import { UpdateDesk } from "./desks.ts";
-import { QuarkChanges } from "./quark-changes.ts";
 
 const agentsWorking = (agent: Agent["Service"]): Effect.Effect<number> =>
   Effect.map(
@@ -22,10 +23,11 @@ const agentsWorking = (agent: Agent["Service"]): Effect.Effect<number> =>
     ([matter, quarks]) => workingOf(matter, quarks),
   );
 
-export const installBusy = (agent: Agent["Service"], quarks: QuarkChanges["Service"]) =>
+export const installBusy = (agent: Agent["Service"], progress: InstallProgress["Service"]) =>
   Effect.map(
-    Effect.all([SubscriptionRef.get(agent.view), SubscriptionRef.get(quarks.snapshot)]),
-    ([view, snapshot]) => installingProgram(view) || snapshot.building.length > 0,
+    Effect.all([SubscriptionRef.get(agent.view), SubscriptionRef.get(progress.status)]),
+    ([view, status]) =>
+      installingProgram(view) || status.building.size > 0 || status.taking.size > 0,
   );
 
 /** Where the session that asked for an update stands: still paired and
@@ -75,7 +77,11 @@ export class RemoteUpdate extends Context.Service<
       Effect.gen(function* () {
         const updates = yield* Updates;
         const desk = yield* UpdateDesk;
-        const restarting = yield* Ref.make(false);
+        const restarting = yield* Ref.make<
+          | { readonly accepted: true }
+          | { readonly accepted: false; readonly done: Deferred.Deferred<boolean> }
+          | undefined
+        >(undefined);
         const said = Effect.map(
           Effect.all([updates.view, working]),
           ([view, count]): ComputerUpdateSaid => ({ updates: view, working: count }),
@@ -84,7 +90,7 @@ export class RemoteUpdate extends Context.Service<
           Effect.map(said, (now): ComputerUpdateAnswer => ({ restarts: false, refusal, ...now }));
         return RemoteUpdate.of({
           said,
-          restarting: () => Ref.getUnsafe(restarting),
+          restarting: () => Ref.getUnsafe(restarting)?.accepted === true,
           press: Effect.fn("RemoteUpdate.press")(function* (
             { from, to }: ComputerUpdateAsked,
             asking: Effect.Effect<Asking>,
@@ -110,21 +116,35 @@ export class RemoteUpdate extends Context.Service<
             const now = yield* asking;
             if (now !== "paired") return now;
             if (yield* installing) return yield* told(refused("busy"));
-            if (yield* Ref.getAndSet(restarting, true)) return { restarts: true } as const;
+            const attempt = yield* Deferred.make<boolean>();
+            const current = yield* Ref.modify(restarting, (state) =>
+              state ? [state, state] : [undefined, { accepted: false as const, done: attempt }],
+            );
+            if (current) {
+              const ok = current.accepted ? true : yield* Deferred.await(current.done);
+              return ok ? ({ restarts: true } as const) : yield* told(refused("notReady"));
+            }
             // Only acknowledge once the desktop accepts the restart; the quit
             // that follows stops quarks first, long after this reply is written.
-            const accepted = yield* updating.pipe(
-              Effect.andThen(desk.restart),
-              Effect.as(true),
-              Effect.catch((failure) =>
-                clearUpdating.pipe(
-                  Effect.andThen(Ref.set(restarting, false)),
-                  Effect.andThen(
-                    Effect.logError(
-                      `Another computer's update couldn't restart Matter: ${failureAccount(failure)}`,
+            const accepted = yield* Effect.uninterruptible(
+              updating.pipe(
+                Effect.andThen(desk.restart),
+                Effect.as(true),
+                Effect.catch((failure) =>
+                  clearUpdating.pipe(
+                    Effect.andThen(
+                      Effect.logError(
+                        `Another computer's update couldn't restart Matter: ${failureAccount(failure)}`,
+                      ),
                     ),
+                    Effect.as(false),
                   ),
-                  Effect.as(false),
+                ),
+                Effect.tap((ok) =>
+                  Effect.andThen(
+                    Ref.set(restarting, ok ? { accepted: true } : undefined),
+                    Deferred.succeed(attempt, ok),
+                  ),
                 ),
               ),
             );
@@ -137,12 +157,12 @@ export class RemoteUpdate extends Context.Service<
   static readonly layer = Layer.unwrap(
     Effect.gen(function* () {
       const agent = yield* Agent;
-      const quarks = yield* QuarkChanges;
+      const progress = yield* InstallProgress;
       return RemoteUpdate.layerWith(
         agentsWorking(agent),
         agent.updating,
         agent.clearUpdating,
-        installBusy(agent, quarks),
+        installBusy(agent, progress),
       );
     }),
   );

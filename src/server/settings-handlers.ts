@@ -6,6 +6,7 @@ import { Permissions } from "../home/permissions.ts";
 import { Person } from "../home/person.ts";
 import { AgentPreferences, ViewPreferences } from "../home/preferences.ts";
 import { Installer } from "../installer/installer.ts";
+import { InstallProgress } from "../installer/status.ts";
 import type { UpdateReady } from "../sdk/updates.ts";
 import { downloadPage, MATTER_SITE } from "../updates/site.ts";
 import { Updates } from "../updates/updates.ts";
@@ -34,6 +35,7 @@ export function registerSettingsIpc(
     | About
     | Agent
     | Installer
+    | InstallProgress
     | QuarkChanges
     | QuarkNotices
     | Updates
@@ -117,9 +119,9 @@ export function registerSettingsIpc(
       const updates = yield* Updates;
       const desk = yield* UpdateDesk;
       const agent = yield* Agent;
-      const quarkChanges = yield* QuarkChanges;
+      const progress = yield* InstallProgress;
       if (reviewed && shown.how === "restart") yield* updates.restartsInto(shown.version);
-      if (reviewed && (yield* installBusy(agent, quarkChanges))) return false;
+      if (reviewed && (yield* installBusy(agent, progress))) return false;
       const taken = yield* updates.take(shown);
       yield* agent.updating;
       yield* (

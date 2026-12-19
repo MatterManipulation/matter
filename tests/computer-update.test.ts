@@ -587,30 +587,47 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 
-it.live("a failed desktop restart answers notReady and clears restarting state", () =>
-  Effect.gen(function* () {
-    const { send, device, origin } = yield* listeningWith(
-      undefined,
-      answering({
-        restartsInto: () => Effect.void,
-        checked: [],
-        restarted: yield* Deferred.make<void>(),
-        restarts: [],
-        restart: Effect.fail(new UpdateNotReady()),
-      }),
-    );
-    const { cookie } = yield* device;
-    const asDevice = { cookie, origin, "content-type": "application/json" };
-    const answered = yield* Effect.promise(() =>
-      send("POST", COMPUTER_UPDATE_PATH, asDevice, JSON.stringify({ from: OLDER, to: HERE })),
-    );
-    expect(answered.status).toBe(200);
-    expect(JSON.parse(answered.body.toString())).toMatchObject({
-      restarts: false,
-      refusal: "notReady",
-    });
-    expect((yield* Effect.promise(() => send("GET", COMPUTER_PATH, asDevice))).status).toBe(200);
-  }).pipe(Effect.scoped, Effect.provide(listenerServices)),
+it.live(
+  "a failed desktop restart answers notReady to concurrent callers and clears restarting state",
+  () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>();
+      const finish = yield* Deferred.make<void>();
+      const { send, device, origin } = yield* listeningWith(
+        undefined,
+        answering({
+          restartsInto: () => Effect.void,
+          checked: [],
+          restarted: yield* Deferred.make<void>(),
+          restarts: [],
+          restart: Effect.andThen(
+            Deferred.succeed(started, undefined),
+            Effect.andThen(Deferred.await(finish), Effect.fail(new UpdateNotReady())),
+          ),
+        }),
+      );
+      const { cookie } = yield* device;
+      const asDevice = { cookie, origin, "content-type": "application/json" };
+      const body = JSON.stringify({ from: OLDER, to: HERE });
+      const first = send("POST", COMPUTER_UPDATE_PATH, asDevice, body);
+      yield* Deferred.await(started);
+      const second = send("POST", COMPUTER_UPDATE_PATH, asDevice, body);
+      // Let the second request reach RemoteUpdate.press before the first fails.
+      yield* Effect.sleep("50 millis");
+      yield* Deferred.succeed(finish, undefined);
+      const [a, b] = yield* Effect.promise(() => Promise.all([first, second]));
+      expect(a.status).toBe(200);
+      expect(b.status).toBe(200);
+      expect(JSON.parse(a.body.toString())).toMatchObject({
+        restarts: false,
+        refusal: "notReady",
+      });
+      expect(JSON.parse(b.body.toString())).toMatchObject({
+        restarts: false,
+        refusal: "notReady",
+      });
+      expect((yield* Effect.promise(() => send("GET", COMPUTER_PATH, asDevice))).status).toBe(200);
+    }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 
 it.live("a press's body past its bound is refused as it arrives, never read to its end", () =>

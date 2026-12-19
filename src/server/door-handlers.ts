@@ -14,6 +14,7 @@ import type { AgentPreferences, ViewPreferences } from "../home/preferences.ts";
 import type { InstalledQuarks } from "../home/registry.ts";
 import type { Installer } from "../installer/installer.ts";
 import type { Marketplaces } from "../installer/marketplaces.ts";
+import type { InstallProgress } from "../installer/status.ts";
 import type { ProcessLedger } from "../owned-process.ts";
 import type { AgentTools } from "../quark-host/agent-tools.ts";
 import type { Gluons } from "../quark-host/gluon-hub.ts";
@@ -75,6 +76,7 @@ export type Handled =
   | HomeFiles
   | InstalledQuarks
   | Installer
+  | InstallProgress
   | Looks
   | Marketplaces
   | MatterSite

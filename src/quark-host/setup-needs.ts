@@ -96,7 +96,9 @@ export class SetupNeeds extends Context.Service<
                   setting: row.key,
                   label: `Set up ${row.title}`,
                   ...("detail" in present ? { detail: present.detail } : {}),
-                  ...(row.required === true || !row.required ? {} : { holds: [...row.required] }),
+                  ...(row.required === true
+                    ? {}
+                    : { holds: row.required ? [...row.required] : [] }),
                 });
             }
             // The quark changed while it was read: what it read is no one's.

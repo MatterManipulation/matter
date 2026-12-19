@@ -59,8 +59,9 @@ export const managedUpdate = Effect.fn("EngineProgram.managedUpdate")(function* 
       ),
     );
     if (!writable) return undefined;
-    // The npm on PATH can belong to a different Node installation. Pin the
-    // reviewed registry so a scoped .npmrc cannot substitute another artifact.
+    // The npm on PATH can belong to a different Node installation. Pin both the
+    // default and scoped registry so .npmrc/@scope:registry cannot substitute another artifact.
+    const scope = npm.startsWith("@") ? npm.slice(0, npm.indexOf("/")) : undefined;
     return {
       by: "npm" as const,
       path,
@@ -70,6 +71,7 @@ export const managedUpdate = Effect.fn("EngineProgram.managedUpdate")(function* 
         "--prefix",
         prefix,
         "--registry=https://registry.npmjs.org/",
+        ...(scope ? [`--${scope}:registry=https://registry.npmjs.org/`] : []),
         npm,
       ],
     };
