@@ -3,12 +3,14 @@ import * as Semaphore from "effect/Semaphore";
 import { ProcessLedger } from "../owned-process.ts";
 import type { Platform } from "../platforms.ts";
 import { removeTree } from "../sdk/files.ts";
+import { personSkillsFolder } from "../sdk/person-skills-folder.ts";
 import { antigravityDriver } from "./drivers/antigravity.ts";
 import { agyLoginEnv, agyTemps, readAgyVersion } from "./drivers/antigravity-launch.ts";
 import { makeAgyLimits } from "./drivers/antigravity-limits.ts";
 import { agyBrain } from "./drivers/antigravity-subagents.ts";
 import { claudeDriver } from "./drivers/claude.ts";
 import type { SdkSource } from "./drivers/claude-sdk.ts";
+import { claudeSkillsDir, syncClaudeSkills } from "./drivers/claude-skills.ts";
 import { codexDriver } from "./drivers/codex.ts";
 import {
   type EngineDriver,
@@ -254,7 +256,10 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
             env,
             identifying,
             sdk: options.claudeSdk,
-            userHome: options.userHome,
+            linkSkills: syncClaudeSkills(
+              personSkillsFolder(options.userHome),
+              claudeSkillsDir(env, options.userHome),
+            ),
           })
         : engine === "codex"
           ? yield* codexDriver({ binary, version, env })

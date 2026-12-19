@@ -46,7 +46,7 @@ Every token costs every session: say each fact once, where the agent decides.
 
 - **Tools.** One act per tool; an input flag that switches acts belongs in a second tool. State *when* to use the tool in its description, field meanings in its schema, and recovery in failure `guidance` (`agentGuidance` when an agent's next step differs from a person's).
 - **Approvals and results.** `describe` writes one approval line: verb and target name first ("Move Launch to Done"). Return lean, list-then-read results without echoing inputs or repeating shared fields. Never promise replies or wake-ups the code does not deliver.
-- **Skills.** A skill's one-line description must match a plain user request that never names the quark. Verify agent behaviour in a dev Matter home by reading `<home>/agent/transcript.jsonl` on a capable model. Update docs, tool descriptions, guidance, skill and README with behaviour changes.
+- **Skills.** A skill's one-line description must match a plain user request that never names the quark. A quark may ship only `skills/` (`quark.json`, `icon.svg` and `skills/`, as in `examples/skills`), with no backend or UI. Verify agent behaviour in a dev Matter home by reading `<home>/agent/transcript.jsonl` on a capable model. Update docs, tool descriptions, guidance, skill and README with behaviour changes.
 
 ## Tests
 
