@@ -10,6 +10,7 @@ import { matterFailure } from "../sdk/coded-error.ts";
 import { ChooserDesk } from "./choosers.ts";
 import { PersonSkills } from "./person-skills.ts";
 import { quarkSkillListings } from "./quark-skill-listings.ts";
+import { SkillsSync } from "./skills-sync.ts";
 
 /** A topic the guide doesn't have: the page only asks for ones it listed. */
 class GuideTopicUnknown extends matterFailure<GuideTopicUnknown>()("GUIDE_TOPIC_UNKNOWN", {
@@ -32,9 +33,14 @@ const guideTopic = (home: string, topic: string) => {
 /** Settings → Skills: the person's own skills, a quark's skill read as
  * `matter_skill` reads it, and the guide to building quarks, read-only. */
 export function registerSkillsIpc(
-  answer: Answers<PersonSkills | ChooserDesk | QuarkStates | Home>["answer"],
+  answer: Answers<PersonSkills | SkillsSync | ChooserDesk | QuarkStates | Home>["answer"],
 ) {
-  answer("matter.skills.yours", () => PersonSkills.use((skills) => skills.yours));
+  answer("matter.skills.yours", () =>
+    Effect.gen(function* () {
+      yield* SkillsSync.use((sync) => sync.onActivity);
+      return yield* PersonSkills.use((skills) => skills.yours);
+    }),
+  );
   answer("matter.skills.quarks", () =>
     Effect.map(publishedState, ({ quarks }) => quarkSkillListings(quarks)),
   );
@@ -47,7 +53,10 @@ export function registerSkillsIpc(
         ),
   );
   answer("matter.skills.remove", (name, revision) =>
-    PersonSkills.use((skills) => skills.remove(name, revision)),
+    Effect.gen(function* () {
+      yield* PersonSkills.use((skills) => skills.remove(name, revision));
+      yield* SkillsSync.use((sync) => sync.onActivity);
+    }),
   );
   answer("matter.skills.importFolder", () =>
     Effect.gen(function* () {
@@ -55,7 +64,11 @@ export function registerSkillsIpc(
         desk.folder({ title: "Import a skill", button: "Import" }),
       );
       if (!chosen) return null;
-      return yield* PersonSkills.use((skills) => skills.importFolder(chosen));
+      const imported = yield* PersonSkills.use((skills) => skills.importFolder(chosen));
+      yield* SkillsSync.use((sync) => sync.onActivity);
+      return imported;
     }),
   );
+  answer("matter.skills.sync", () => SkillsSync.use((sync) => sync.view));
+  answer("matter.skills.setSync", (enabled) => SkillsSync.use((sync) => sync.setEnabled(enabled)));
 }

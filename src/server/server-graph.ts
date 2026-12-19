@@ -69,6 +69,7 @@ import { Rebuilds } from "./rebuilds.ts";
 import { RemoteUpdate } from "./remote-update.ts";
 import { Scheduler } from "./scheduler.ts";
 import { ServedPackages } from "./served-packages.ts";
+import { SkillsSync } from "./skills-sync.ts";
 import { Looks } from "./themes.ts";
 import { ToldStates } from "./told-states.ts";
 import { WebRoutes } from "./web-routes.ts";
@@ -132,6 +133,10 @@ export interface OwnersConfig extends ServerStart {
   readonly files?: Layer.Layer<HomeFiles, never, Home>;
   /** Where another computer's origin is asked; the origin itself by default. */
   readonly reach?: Reach;
+  /** Where the person's skills live (tests pass temporary folders so they never
+   * touch `~/.agents` or `~/.claude`). */
+  readonly skillsRoot?: string;
+  readonly claudeSkillsRoot?: string;
   /** Called once under `home.lock`, just before a restore begins, so the shell
    * can show its notice before the server listens. */
   readonly onRestoring?: () => Effect.Effect<void>;
@@ -278,7 +283,10 @@ const ownedLayer = (config: OwnersConfig) =>
     ),
     Layer.provideMerge(mainRequestsLayer(config.locale, config.loader.version)),
     Layer.provideMerge(
-      config.reach ? FoundComputers.layerWith(tailscale, config.reach) : FoundComputers.layer,
+      Layer.mergeAll(
+        config.reach ? FoundComputers.layerWith(tailscale, config.reach) : FoundComputers.layer,
+        SkillsSync.layer(config.skillsRoot ?? personSkillsFolder(homedir())),
+      ),
     ),
     Layer.provideMerge(config.reach ? Computers.layerWith(config.reach) : Computers.layer),
     Layer.provideMerge(
@@ -286,9 +294,9 @@ const ownedLayer = (config: OwnersConfig) =>
         RemoteUpdate.layer,
         About.layer(config.root),
         PersonSkills.layer(
-          personSkillsFolder(homedir()),
+          config.skillsRoot ?? personSkillsFolder(homedir()),
           // The agent process, and so Claude, gets main's environment.
-          claudeSkillsDir(process.env, homedir()),
+          config.claudeSkillsRoot ?? claudeSkillsDir(process.env, homedir()),
         ),
       ),
     ),

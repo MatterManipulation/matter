@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import type { Problem } from "../sdk/problems.ts";
 
 /** Settings → Skills: the person's own skills, in `~/.agents/skills` (the
  * Agent Skills standard's folder, `<name>/SKILL.md`), and what the page reads
@@ -68,6 +69,38 @@ export const yourSkillNameSchema = Schema.String.check(
   }),
 );
 
+/** Why a skill on this computer isn't shared with the person's other computers. */
+export type HeldBackReason = "link" | "tooLarge" | "tooManyFiles" | "name" | "unreadable";
+
+/** A skill on this computer that sharing leaves alone, by its folder name. */
+export interface HeldBackSkill {
+  readonly name: string;
+  readonly reason: HeldBackReason;
+}
+
+/** A paired computer this one can't share skills with now, for a reason the
+ * person can act on (a computer that is merely away isn't listed). */
+export interface UnsharedComputer {
+  readonly id: string;
+  readonly name: string;
+  readonly reason: "needsUpdate";
+}
+
+/** What Settings → Skills shows of sharing the person's skills across
+ * computers. While `<home>/skills-sync.json` can't be read, sharing pauses
+ * untouched (`ok: false`, with `problem`). */
+export type SkillsSyncView =
+  | {
+      readonly ok: true;
+      readonly enabled: boolean;
+      readonly unshared: readonly UnsharedComputer[];
+      readonly heldBack: readonly HeldBackSkill[];
+    }
+  | {
+      readonly ok: false;
+      readonly problem: Problem;
+    };
+
 /** What the page asks of Matter about skills (`PageBridge`). */
 export interface SkillsBridge {
   /** The person's own skills, by name; none while their folder doesn't exist. */
@@ -83,4 +116,11 @@ export interface SkillsBridge {
   /** Copies a folder the person chooses into their skills: its name there,
    * or null when they chose none. */
   importFolder(): Promise<{ readonly name: string } | null>;
+  /** Whether sharing is on, which computers can't share now, and which
+   * skills on this computer are held back. */
+  sync(): Promise<SkillsSyncView>;
+  /** Turns sharing on or off across the person's connected computers. */
+  setSync(enabled: boolean): Promise<SkillsSyncView>;
+  /** Hears each change in sharing state. */
+  onSync(listener: (view: SkillsSyncView) => void): () => void;
 }

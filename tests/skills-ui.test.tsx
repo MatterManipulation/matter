@@ -62,6 +62,14 @@ const bridgeOf = (found: readonly YourSkill[], listed: readonly QuarkSkillListin
     ),
     remove: vi.fn(async () => {}),
     importFolder: vi.fn(async () => null),
+    sync: vi.fn(async () => ({ ok: true as const, enabled: false, unshared: [], heldBack: [] })),
+    setSync: vi.fn(async (enabled: boolean) => ({
+      ok: true as const,
+      enabled,
+      unshared: [],
+      heldBack: [],
+    })),
+    onSync: vi.fn(() => () => {}),
   }) satisfies SkillsBridge;
 
 const render = async (

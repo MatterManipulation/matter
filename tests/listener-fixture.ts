@@ -28,6 +28,7 @@ import { AppDocuments, appPage } from "../src/server/mcp-apps.ts";
 import { RemoteUpdate } from "../src/server/remote-update.ts";
 import { ServedPackages } from "../src/server/served-packages.ts";
 import { listenedRoutes } from "../src/server/served-routes.ts";
+import { SkillsSync } from "../src/server/skills-sync.ts";
 import { Updates } from "../src/updates/updates.ts";
 import { CODE, yes } from "./pairing-fixture.ts";
 import { served } from "./served-door.ts";
@@ -178,6 +179,7 @@ export const listeningWith = (
   tailscale: Tailscale = fakeTailscale(),
   agents: ComputerAgents["Service"] = noAgents,
   knocks: ApprovesKnock = () => Effect.succeed(false),
+  skillsSync?: SkillsSync["Service"],
 ) =>
   Effect.gen(function* () {
     const files = yield* fixture;
@@ -202,7 +204,7 @@ export const listeningWith = (
     const devices = Context.get(owned, Devices);
     const self = yield* Context.get(owned, ThisComputer).now;
     const tickets = deviceTickets(Date.now);
-    const routes = yield* listenedRoutes(files.ui, secret, tickets, knocks).pipe(
+    const routed = listenedRoutes(files.ui, secret, tickets, knocks).pipe(
       Effect.provide(owned),
       Effect.provideService(ComputerAgents, agents),
       Effect.provideService(QuarkStates, {
@@ -213,6 +215,9 @@ export const listeningWith = (
           Effect.succeed(id === "a1" && name === "attached.html" ? files.attachment : undefined),
       } as unknown as Attachments["Service"]),
     );
+    const routes = yield* skillsSync
+      ? Effect.provideService(routed, SkillsSync, skillsSync)
+      : routed;
     const listener = yield* Effect.promise(() =>
       served(
         makeDoor(() => {}),

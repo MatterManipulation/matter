@@ -54,6 +54,7 @@ import { Scheduler } from "./scheduler.ts";
 import { registerSettingsIpc } from "./settings-handlers.ts";
 import { registerShellIpc } from "./shell-handlers.ts";
 import { registerSkillsIpc } from "./skills-handlers.ts";
+import type { SkillsSync } from "./skills-sync.ts";
 import type { Looks } from "./themes.ts";
 import { ToldStates } from "./told-states.ts";
 
@@ -87,6 +88,7 @@ export type Handled =
   | Permissions
   | Person
   | PersonSkills
+  | SkillsSync
   | ViewPreferences
   | AgentPreferences
   | ProcessLedger

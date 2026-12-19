@@ -604,6 +604,9 @@ export const IPC = {
       read: request("server", shownSkillSchema),
       remove: request("server", yourSkillNameSchema, id),
       importFolder: request("desktop"),
+      sync: request("server"),
+      setSync: request("server", Schema.Boolean),
+      onSync: push("everyone"),
     },
     // The palette's index; a run names an entry, never what it does.
     palette: {

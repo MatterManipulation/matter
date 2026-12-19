@@ -84,7 +84,14 @@ export const testStart = (home: string, root: string): ServerStart => ({
  * (`testRoot`); no desk is connected unless a test connects one, so what only a desktop
  * does fails `DESK_UNAVAILABLE`; what the home writes is `watched`.
  */
-export async function owners(home: string, options: TestRootOptions & { reach?: Reach } = {}) {
+export async function owners(
+  home: string,
+  options: TestRootOptions & {
+    reach?: Reach;
+    skillsRoot?: string;
+    claudeSkillsRoot?: string;
+  } = {},
+) {
   const root = await testRoot(options);
   const watched = {
     built: false,
@@ -95,6 +102,8 @@ export async function owners(home: string, options: TestRootOptions & { reach?: 
   const config = {
     ...testStart(home, root),
     files: watchedFiles(watched),
+    skillsRoot: options.skillsRoot ?? join(root, "person-skills"),
+    claudeSkillsRoot: options.claudeSkillsRoot ?? join(root, "claude-skills"),
     ...(options.reach ? { reach: options.reach } : {}),
   };
   return {
