@@ -37,6 +37,6 @@ Code paths that run only on macOS or Windows and still need real-machine verific
 | `App.tsx` per-part atom reads | `MatterWorkspace` still subscribes to shell atoms at the top level rather than per sub-component |
 | Skills kept the same across a person's computers | Settings → Skills manages one computer's skills; nothing copies them between computers yet |
 | A skill that can't be linked for Claude | The Claude session starts and the failure goes to `_agent.log` alone; Settings → Skills says nothing. A same-named skill of Claude's own is said on the skill's page |
-| Teach a skill with Matter's skills turned off | The tile still puts its words in the message box; the agent then writes the skill without `teach-a-skill` |
+| Teach a skill with Matter's skills turned off | The tile still puts its words in the message box; the agent then writes the skill without `skill-writing` |
 | Removing a skill checks its `SKILL.md` alone | The removal's revision covers the skill's link and `SKILL.md` (`src/server/person-skills.ts`); a file beside it that changes while the confirmation is open goes with the skill |
 | An engine's commands sent to every window | `AgentView.session.commands` travels to each window and paired phone on a session change, about 15 KB compressed at the bound of 1,000 (`src/agent/commands.ts`); only `scripts/agent-live-checks.ts` and a test fixture read that copy |

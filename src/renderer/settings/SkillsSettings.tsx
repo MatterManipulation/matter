@@ -15,7 +15,7 @@ import { GUIDE, ImportGlyph, type OpenedSkill, QuarkMark } from "./skill-parts.t
 
 /** What Teach a skill puts in Matter's message box, the caret after it, for
  * the person to finish: their first message then says what the skill is for.
- * The `teach-a-skill` skill of Matter's skills (`quarks/skills`) takes it from there. */
+ * The `skill-writing` skill of Matter's skills (`quarks/skills`) takes it from there. */
 const TEACH = "Teach a skill: ";
 
 /** What the page last read of main: being read, read, or why not. */

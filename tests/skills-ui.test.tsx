@@ -168,7 +168,7 @@ const skilled = (
 test("quarks' skills come from main's answer, the window's quarks carrying none of them", async () => {
   const held = [
     skilled("skills", "Matter's skills", { kind: "matter" }, [
-      { name: "teach-a-skill", description: "For do it this way every time." },
+      { name: "skill-writing", description: "For do it this way every time." },
     ]),
     skilled("notes", "Notes", { kind: "folder", path: "/notes" }, [
       { name: "notes", description: "Use for the person's notes." },
@@ -183,7 +183,7 @@ test("quarks' skills come from main's answer, the window's quarks carrying none 
       {
         installation: "i-skills",
         quark: "skills",
-        name: "teach-a-skill",
+        name: "skill-writing",
         description: "For do it this way every time.",
         fromMatter: true,
       },

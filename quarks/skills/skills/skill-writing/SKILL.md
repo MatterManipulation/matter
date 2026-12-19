@@ -1,5 +1,5 @@
 ---
-name: teach-a-skill
+name: skill-writing
 description: 'For "do it this way every time" or requests to teach or edit a skill. Skip one-offs.'
 ---
 
