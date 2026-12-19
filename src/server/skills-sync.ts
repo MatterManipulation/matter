@@ -65,7 +65,7 @@ import {
 
 /** Settle window for coalescing filesystem watch bursts before scanning. */
 const WATCH_DEBOUNCE_MS = 1_500;
-/** Gentle fallback pace for catching edits on one-way-paired peers while on. */
+/** Fallback pace for discovering switch changes and edits on one-way pairings. */
 const FALLBACK_SYNC_PACE = Duration.minutes(5);
 /** Per-request timeout for manifest exchange. */
 const MANIFEST_TIMEOUT_MS = 15_000;
@@ -81,15 +81,6 @@ const decodeManifestResponse = Schema.decodeUnknownOption(
 const decodePushResponse = Schema.decodeUnknownOption(
   Schema.fromJsonString(syncItemPushResponseSchema),
 );
-
-const sameStringArray = (
-  left: readonly string[] | undefined,
-  right: readonly string[] | undefined,
-): boolean => {
-  const a = left ?? [];
-  const b = right ?? [];
-  return a.length === b.length && a.every((value, index) => value === b[index]);
-};
 
 const sameView = (left: SkillsSyncView, right: SkillsSyncView): boolean => {
   if (left.ok !== right.ok) return false;
@@ -137,7 +128,8 @@ const manifestOf = (
 ): Record<string, SyncedItemHead> => {
   const out: Record<string, SyncedItemHead> = {};
   for (const [name, entry] of Object.entries(items)) {
-    if (heldBack.has(name) || !isPortableSkillName(name)) continue;
+    if (heldBack.has(name) || (entry.hash !== null && entry.held) || !isPortableSkillName(name))
+      continue;
     out[name] = { hash: entry.hash, version: entry.version };
   }
   return out;
@@ -242,13 +234,14 @@ export class SkillsSync extends Context.Service<
         });
 
         const lastPublished = yield* Ref.make<SkillsSyncView>(yield* buildView);
-        const publishView = Effect.gen(function* () {
-          const next = yield* buildView;
-          const prev = yield* Ref.get(lastPublished);
-          if (sameView(prev, next)) return;
-          yield* Ref.set(lastPublished, next);
-          yield* changed.tell(next);
-        });
+        const publishView = (filesChanged = false) =>
+          Effect.gen(function* () {
+            const next = yield* buildView;
+            const prev = yield* Ref.get(lastPublished);
+            if (!filesChanged && sameView(prev, next)) return;
+            yield* Ref.set(lastPublished, next);
+            yield* changed.tell(next);
+          });
 
         const stopWatcher = Effect.gen(function* () {
           const stop = yield* Ref.getAndSet(watcherRef, undefined);
@@ -258,16 +251,17 @@ export class SkillsSync extends Context.Service<
         const ensureWatcher = Effect.gen(function* () {
           if (!watchEnabled) return;
           if ((yield* Ref.get(watcherRef)) !== undefined) return;
-          const stop = startSkillsWatcher(
-            skillsRoot,
-            () => {
-              Queue.offerUnsafe(watchSignals, undefined);
-            },
-            (message) => {
-              // Logged on startup/setup path synchronously through console fallback is avoided;
-              // watcher errors are non-fatal because scans also run on activity and pace.
-              void message;
-            },
+          const stop = yield* startSkillsWatcher(skillsRoot, () => {
+            Queue.offerUnsafe(watchSignals, undefined);
+          }).pipe(
+            Effect.catch((error) =>
+              Effect.as(
+                Effect.logWarning(
+                  `Skills sync couldn't watch the skills folder: ${failureAccount(error)}`,
+                ),
+                undefined,
+              ),
+            ),
           );
           yield* Ref.set(watcherRef, stop);
         });
@@ -276,12 +270,14 @@ export class SkillsSync extends Context.Service<
 
         /** Scans `~/.agents/skills` inside `stateLane`, updating `heldBackRef`
          * and (when sharing is enabled) minting versions for new, changed or
-         * removed skills. Returns whether tracked state changed. */
-        const scanLocalUnlocked = (scanOptions: { readonly seedInitial?: boolean } = {}) =>
+         * removed skills. */
+        const scanLocalUnlocked = (
+          scanOptions: { readonly seedInitial?: boolean; readonly watched?: boolean } = {},
+        ) =>
           Effect.gen(function* () {
-            if (Option.isSome(refused)) return false;
+            if (Option.isSome(refused)) return;
             const record = yield* Ref.get(recordRef);
-            if (record.setting?.enabled !== true) return false;
+            if (record.setting?.enabled !== true) return;
             yield* ensureWatcher;
 
             const scanned = yield* scanSkillsFolder(skillsRoot, record.items).pipe(
@@ -294,32 +290,22 @@ export class SkillsSync extends Context.Service<
                 ),
               ),
             );
-            if (!scanned) return false;
+            if (!scanned) return;
 
             yield* Ref.set(heldBackRef, scanned.heldBack);
             const now = yield* Clock.currentTimeMillis;
             const computerId = (yield* self.now).id;
             const nextItems: Record<string, StoredSkill> = { ...record.items };
             let dirty = false;
-            let versionChanged = false;
 
             for (const [name, current] of scanned.present) {
               const prev = Object.hasOwn(record.items, name) ? record.items[name] : undefined;
               if (prev && prev.hash === current.hash) {
-                const execChanged =
-                  process.platform !== "win32" && !sameStringArray(prev.exec, current.exec);
-                if (execChanged) {
+                if (prev.held || prev.stat !== current.stat) {
                   nextItems[name] = {
-                    hash: current.hash,
-                    version: nextVersion(now, computerId, prev.version),
-                    ...(current.exec.length ? { exec: [...current.exec] } : {}),
-                    stat: current.stat,
-                  };
-                  dirty = true;
-                  versionChanged = true;
-                } else if (prev.stat !== current.stat) {
-                  nextItems[name] = {
-                    ...prev,
+                    hash: prev.hash,
+                    version: prev.version,
+                    ...(current.exec.length ? { exec: current.exec } : {}),
                     stat: current.stat,
                   };
                   dirty = true;
@@ -336,7 +322,6 @@ export class SkillsSync extends Context.Service<
                   stat: current.stat,
                 };
                 dirty = true;
-                versionChanged = true;
               }
             }
 
@@ -344,13 +329,26 @@ export class SkillsSync extends Context.Service<
             // are not merely held back.
             for (const [name, prev] of Object.entries(record.items)) {
               if (prev.hash === null) continue;
-              if (scanned.present.has(name) || scanned.heldBack.has(name)) continue;
+              if (scanned.present.has(name)) continue;
+              // Preserve the last shared version across temporary read failures.
+              // If this local-only copy is removed, a peer can send its copy back.
+              if (scanned.heldBack.has(name)) {
+                if (!prev.held) {
+                  nextItems[name] = { ...prev, held: true };
+                  dirty = true;
+                }
+                continue;
+              }
+              if (prev.held) {
+                delete nextItems[name];
+                dirty = true;
+                continue;
+              }
               nextItems[name] = {
                 hash: null,
                 version: nextVersion(now, computerId, prev.version),
               };
               dirty = true;
-              versionChanged = true;
             }
 
             if (dirty) {
@@ -370,8 +368,9 @@ export class SkillsSync extends Context.Service<
               if (saved) yield* Ref.set(recordRef, nextRecord);
             }
 
-            yield* publishView;
-            return versionChanged;
+            // A peer may already have updated the record by the time the
+            // debounced watch fires. Open pages still need to read the files.
+            yield* publishView(scanOptions.watched);
           });
 
         /** Adopts a newer remote setting inside `stateLane`. Returns whether
@@ -403,7 +402,7 @@ export class SkillsSync extends Context.Service<
               yield* stopWatcher;
               yield* Ref.set(heldBackRef, new Map());
             }
-            yield* publishView;
+            yield* publishView();
             return remoteSetting.enabled;
           });
 
@@ -423,7 +422,7 @@ export class SkillsSync extends Context.Service<
               else next.delete(id);
               return [true, next] as const;
             });
-            if (changedEntry) yield* publishView;
+            if (changedEntry) yield* publishView();
           });
 
         /** Syncs with one paired computer, single-flight per peer. */
@@ -433,10 +432,9 @@ export class SkillsSync extends Context.Service<
             Effect.gen(function* () {
               if (Option.isSome(refused)) return;
 
-              // Snapshot local state (scanning first if enabled).
+              // Use the local scan shared by this pass across all peers.
               const snapshot = yield* stateLane.withPermit(
                 Effect.gen(function* () {
-                  yield* scanLocalUnlocked();
                   const record = yield* Ref.get(recordRef);
                   const held = yield* Ref.get(heldBackRef);
                   return {
@@ -540,10 +538,7 @@ export class SkillsSync extends Context.Service<
                     } else if (action.kind === "removeLocal") {
                       const prev = nextItems[action.name];
                       if (prev && prev.hash !== null) {
-                        const removed = yield* removeSkillSafely(skillsRoot, action.name, {
-                          hash: prev.hash,
-                          ...(prev.stat !== undefined ? { stat: prev.stat } : {}),
-                        });
+                        const removed = yield* removeSkillSafely(skillsRoot, action.name, prev);
                         if (removed === "removed") {
                           nextItems[action.name] = { hash: null, version: action.version };
                           dirty = true;
@@ -588,7 +583,7 @@ export class SkillsSync extends Context.Service<
                     if (saved) yield* Ref.set(recordRef, nextRecord);
                   }
 
-                  yield* publishView;
+                  yield* publishView();
                   return { enabled: true as const, propagated, pulls, pushes };
                 }),
               );
@@ -627,18 +622,7 @@ export class SkillsSync extends Context.Service<
                     if (prev && compareVersion(prev.version, bundle.header.version) >= 0) {
                       return false;
                     }
-                    const outcome = yield* applySkillBundle(
-                      skillsRoot,
-                      bundle,
-                      prev
-                        ? {
-                            hash: prev.hash,
-                            ...(prev.hash !== null && prev.stat !== undefined
-                              ? { stat: prev.stat }
-                              : {}),
-                          }
-                        : undefined,
-                    );
+                    const outcome = yield* applySkillBundle(skillsRoot, bundle, prev);
                     if (outcome.kind !== "applied") return false;
                     const exec = bundle.files.filter((f) => f.exec).map((f) => f.path);
                     const nextRecord: SkillsSyncRecord = {
@@ -746,13 +730,9 @@ export class SkillsSync extends Context.Service<
             }
             return [removedAny, next] as const;
           });
-          if (pruned) yield* publishView;
+          if (pruned) yield* publishView();
 
-          if (peers.length === 0) {
-            // Still scan locally when enabled so held-back skills stay current.
-            yield* stateLane.withPermit(scanLocalUnlocked());
-            return;
-          }
+          if (peers.length > 0) yield* stateLane.withPermit(scanLocalUnlocked());
           yield* Effect.forEach(peers, (peer) => syncOnePeer(peer.id, peer.name), {
             concurrency: PEER_CONCURRENCY,
             discard: true,
@@ -783,7 +763,7 @@ export class SkillsSync extends Context.Service<
               }),
             )
             .pipe(Effect.uninterruptible);
-          yield* publishView;
+          yield* publishView();
           if (backgroundEnabled) yield* triggerSync;
           return yield* buildView;
         });
@@ -843,10 +823,7 @@ export class SkillsSync extends Context.Service<
                 } else if (action.kind === "removeLocal") {
                   const prev = nextItems[action.name];
                   if (prev && prev.hash !== null) {
-                    const removed = yield* removeSkillSafely(skillsRoot, action.name, {
-                      hash: prev.hash,
-                      ...(prev.stat !== undefined ? { stat: prev.stat } : {}),
-                    });
+                    const removed = yield* removeSkillSafely(skillsRoot, action.name, prev);
                     if (removed === "removed") {
                       nextItems[action.name] = { hash: null, version: action.version };
                       dirty = true;
@@ -978,16 +955,7 @@ export class SkillsSync extends Context.Service<
                 return { kind: "ok" as const, applied: "applied" as const, propagate: true };
               }
 
-              const applied = yield* applySkillBundle(
-                skillsRoot,
-                bundle,
-                prev
-                  ? {
-                      hash: prev.hash,
-                      ...(prev.hash !== null && prev.stat !== undefined ? { stat: prev.stat } : {}),
-                    }
-                  : undefined,
-              );
+              const applied = yield* applySkillBundle(skillsRoot, bundle, prev);
               if (applied.kind === "heldBack") {
                 return { kind: "ok" as const, applied: "heldBack" as const, propagate: false };
               }
@@ -1027,9 +995,15 @@ export class SkillsSync extends Context.Service<
           );
 
           if (outcome.kind === "failed") return { kind: "failed" as const };
-          if (backgroundEnabled && outcome.propagate) yield* triggerSync;
+          // A catch-up sends many individual skills. Coalesce them with
+          // filesystem events before forwarding to the other computers.
+          if (backgroundEnabled && outcome.propagate) yield* Queue.offer(watchSignals, undefined);
           return { kind: "ok" as const, response: { applied: outcome.applied } };
         });
+
+        // Finish cleanup before any transfer can start using staging.
+        if (initial.setting && Option.isNone(refused)) yield* cleanupSkillsSyncStaging(skillsRoot);
+        if (initial.setting?.enabled) yield* stateLane.withPermit(scanLocalUnlocked());
 
         // Clean shutdown: stop folder watcher and finish any in-flight state update.
         yield* Effect.addFinalizer(() =>
@@ -1037,13 +1011,14 @@ export class SkillsSync extends Context.Service<
         );
 
         // Debounced folder watch consumer.
-        if (watchEnabled) {
+        if (watchEnabled || backgroundEnabled) {
           yield* Effect.gen(function* () {
             yield* Queue.take(watchSignals);
             yield* Effect.sleep(Duration.millis(WATCH_DEBOUNCE_MS));
             yield* Queue.clear(watchSignals);
-            const changedLocally = yield* stateLane.withPermit(scanLocalUnlocked());
-            if (backgroundEnabled && changedLocally) yield* triggerSync;
+            yield* stateLane.withPermit(scanLocalUnlocked({ watched: true }));
+            if (backgroundEnabled && (yield* Ref.get(recordRef)).setting?.enabled)
+              yield* triggerSync;
           }).pipe(Effect.forever, Effect.forkScoped);
         }
 
@@ -1054,41 +1029,25 @@ export class SkillsSync extends Context.Service<
             yield* syncAllPeers;
           }).pipe(Effect.forever, Effect.forkScoped);
 
-          // Startup: remove crash leftovers, scan if enabled, check peers.
-          yield* Effect.gen(function* () {
-            yield* cleanupSkillsSyncStaging(skillsRoot);
-            if (initial.setting?.enabled === true) {
-              yield* stateLane.withPermit(scanLocalUnlocked());
-            }
-            yield* triggerSync;
-          }).pipe(Effect.forkScoped);
+          // A fresh home has no choice to broadcast on startup, pairing
+          // or reconnect. Discover a peer's choice when Skills opens or
+          // at the next paced check, leaving unrelated connections alone.
+          const peersChanged = () => {
+            if (Ref.getUnsafe(recordRef).setting) Queue.offerUnsafe(syncTriggers, undefined);
+          };
+          yield* computers.heard(peersChanged);
+          yield* computers.cameBack(peersChanged);
 
-          // React when computers are added, removed, turned on/off or reconnect.
-          yield* computers.heard(() => {
-            Queue.offerUnsafe(syncTriggers, undefined);
-          });
-          yield* computers.cameBack(() => {
-            Queue.offerUnsafe(syncTriggers, undefined);
-          });
-
-          // Gentle fallback pace via Poller (AGENTS.md, Upstream load) for
-          // catching edits made on one-way-paired peers while sharing is on.
+          // On a one-way pairing only this computer can initiate. While
+          // off, check the switch with an empty manifest and no file scan.
           yield* Effect.asVoid(
             poller.every(
               FALLBACK_SYNC_PACE,
-              Effect.gen(function* () {
-                const record = yield* Ref.get(recordRef);
-                if (record.setting?.enabled !== true) return;
-                yield* syncAllPeers;
-              }),
-              undefined,
+              Effect.void,
+              (_, before) => (before || initial.setting ? triggerSync : Effect.void),
               true,
             ),
           );
-        } else {
-          // Even with background loops disabled (unit tests), clean staging and
-          // start watching if already enabled on disk.
-          yield* cleanupSkillsSyncStaging(skillsRoot);
         }
 
         return SkillsSync.of({

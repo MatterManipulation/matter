@@ -1,12 +1,19 @@
 import { Button, ConfirmModal, Icon, ProblemNotice, SettingRow, SettingsCard } from "@matter/ui";
 import { ConversationMarkdown } from "@matter/ui/host";
 import { type ReactNode, useEffect, useState } from "react";
-import type { GuideTopic, ShownSkill, SkillsBridge, YourSkill } from "../../contract/skills.ts";
+import type {
+  GuideTopic,
+  ShownSkill,
+  SkillsBridge,
+  SkillsSyncView,
+  YourSkill,
+} from "../../contract/skills.ts";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
 import { type Problem, problemOf } from "../../sdk/errors.ts";
 import { skillTitle } from "../../sdk/skill-file.ts";
 import { WaitingLine } from "../../ui/waiting.tsx";
 import { GuideRow } from "./GuideRow.tsx";
+import { sharingNote } from "./SkillSharing.tsx";
 import { GUIDE } from "./skill-parts.tsx";
 
 /** What an opened skill's page says it is in place of its text while that
@@ -209,6 +216,7 @@ export function GuidePage({
  * the person saw it. */
 export function YourSkillPage({
   skill,
+  sharing,
   onTheComputer,
   removing,
   problem,
@@ -218,6 +226,7 @@ export function YourSkillPage({
   onRemove,
 }: {
   skill: YourSkill;
+  sharing: SkillsSyncView | undefined;
   /** Show files acts on the computer's own desktop: only there. */
   onTheComputer: boolean;
   removing: boolean;
@@ -231,6 +240,7 @@ export function YourSkillPage({
 }) {
   const [asking, setAsking] = useState<YourSkill>();
   const title = skillTitle(skill.name);
+  const note = sharingNote(sharing, skill.name);
   const ready = skill.state === "ready";
   return (
     <SkillLayout
@@ -267,6 +277,7 @@ export function YourSkillPage({
           </div>
           <ProblemNotice problem={problem} />
           <p className="skill-note">Agents get a change in their next conversation.</p>
+          {note && <p className="skill-note">{note}</p>}
           {skill.claudeHasOwn && (
             <p className="skill-note">
               Claude reads its own skill of this name, in its own skills folder, not this one.
@@ -286,7 +297,11 @@ export function YourSkillPage({
                 <p className="confirm-rows-summary">
                   {asking.linked
                     ? "Agents no longer get it. Its folder is a link: the link goes, and what it leads to stays."
-                    : "Agents no longer get it, and its folder is deleted."}
+                    : note
+                      ? "Matter deletes this local folder. A shared copy on another computer may come back."
+                      : sharing?.ok && sharing.enabled
+                        ? "Matter deletes this folder here and removes the shared skill from your other computers when they connect."
+                        : "Agents no longer get it, and its folder is deleted."}
                 </p>
               }
             />

@@ -236,6 +236,9 @@ test("scanSkillsFolder holds back symlinks, oversized skills, >500 files, and no
   // Valid skill.
   await writeSkill(root, "good-skill", "Works everywhere.");
 
+  await mkdir(join(root, "unfinished"));
+  await writeFile(join(root, "unfinished", "notes.txt"), "Not a skill");
+
   // Top-level symlink.
   const external = join(dir, "external");
   await writeSkill(dir, "external", "Linked from outside.");
@@ -265,6 +268,7 @@ test("scanSkillsFolder holds back symlinks, oversized skills, >500 files, and no
 
   const scanned = await Effect.runPromise(scanSkillsFolder(root, {}));
   expect([...scanned.present.keys()]).toEqual(["good-skill"]);
+  expect(scanned.heldBack.get("unfinished")).toBe("unreadable");
   expect(scanned.heldBack.get("linked-top")).toBe("link");
   expect(scanned.heldBack.get("nested-link")).toBe("link");
   expect(scanned.heldBack.get("huge-skill")).toBe("tooLarge");
@@ -648,6 +652,9 @@ it.live(
         await writeSkill(mac.skillsRoot, "shared", "Mac older copy.", {
           mtimeMs: now - 90_000,
         });
+        // A newly copied folder can still contain the oldest files.
+        const copied = new Date();
+        await utimes(join(mac.skillsRoot, "shared"), copied, copied);
         // Held-back symlinked skill on Mac.
         const outside = join(mac.home, "..", "outside-skill");
         await writeSkill(join(mac.home, ".."), "outside-skill", "Do not sync.");
@@ -697,6 +704,15 @@ it.live(
           stat(join(studio.skillsRoot, "mac-only", "scripts/run.sh")),
         )).mode;
         expect(mode & 0o100).toBe(0o100);
+        // A permission change alone changes whether agents can run the script.
+        yield* Effect.promise(() =>
+          chmod(join(studio.skillsRoot, "mac-only", "scripts/run.sh"), 0o644),
+        );
+        yield* mac.sync.syncNow;
+        const changed = yield* Effect.promise(() =>
+          stat(join(mac.skillsRoot, "mac-only", "scripts/run.sh")),
+        );
+        expect(changed.mode & 0o100).toBe(0);
       }
       // Held-back symlink stayed on Mac and never copied to Studio.
       expect(yield* Effect.promise(() => exists(join(mac.skillsRoot, "linked-local")))).toBe(true);
@@ -738,6 +754,31 @@ it.live(
           readFile(join(studio.skillsRoot, "shared", "SKILL.md"), "utf8"),
         ),
       ).toContain("Zip-extracted edit with old mtime.");
+
+      // A formerly shared skill that has become local-only must not
+      // delete the peer's copy when removed here.
+      yield* Effect.promise(() =>
+        writeFile(
+          join(mac.skillsRoot, "shared", "large"),
+          Buffer.alloc(SKILLS_SYNC_LIMITS.maxSkillBytes + 1),
+        ),
+      );
+      yield* mac.sync.onActivity;
+      expect(yield* mac.sync.view).toMatchObject({
+        heldBack: expect.arrayContaining([{ name: "shared", reason: "tooLarge" }]),
+      });
+      const held = (yield* Effect.orDie(mac.personSkills.yours)).find(
+        (skill) => skill.name === "shared",
+      );
+      if (!held) throw new Error("Missing local skill");
+      yield* Effect.orDie(mac.personSkills.remove(held.name, held.revision));
+      yield* mac.sync.onActivity;
+      yield* mac.sync.syncNow;
+      expect(
+        yield* Effect.promise(() =>
+          readFile(join(studio.skillsRoot, "shared", "SKILL.md"), "utf8"),
+        ),
+      ).toContain("Zip-extracted edit");
 
       // Turning sharing OFF on Studio propagates to Mac on next connect and leaves all files intact.
       yield* Effect.orDie(studio.sync.setEnabled(false));

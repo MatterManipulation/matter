@@ -121,6 +121,6 @@ export interface SkillsBridge {
   sync(): Promise<SkillsSyncView>;
   /** Turns sharing on or off across the person's connected computers. */
   setSync(enabled: boolean): Promise<SkillsSyncView>;
-  /** Hears each change in sharing state. */
+  /** Hears changes to sharing and watched skill files. */
   onSync(listener: (view: SkillsSyncView) => void): () => void;
 }

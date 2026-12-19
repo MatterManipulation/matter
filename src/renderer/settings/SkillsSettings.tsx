@@ -11,6 +11,7 @@ import { toastError } from "../QuarkPage.tsx";
 import { useOnTheComputer } from "../shell/connection.tsx";
 import { PageActions } from "./Setting.tsx";
 import { GuidePage, QuarkSkillPage, YourSkillPage } from "./SkillPage.tsx";
+import { SkillSharing, sharingNote, useSkillSharing } from "./SkillSharing.tsx";
 import { GUIDE, ImportGlyph, type OpenedSkill, QuarkMark } from "./skill-parts.tsx";
 
 /** What Teach a skill puts in Matter's message box, the caret after it, for
@@ -102,6 +103,7 @@ export function SkillsSettings({
 }) {
   const onTheComputer = useOnTheComputer();
   const [yours, readYours] = useReading(useCallback(() => skills.yours(), [skills]));
+  const sharing = useSkillSharing(skills, shown, readYours);
   const [quarkSkills, readQuarkSkills] = useReading(useCallback(() => skills.quarks(), [skills]));
   // Read again each time the list shows or a skill opens, and as Settings
   // comes into view: what agents wrote meanwhile shows then.
@@ -186,6 +188,7 @@ export function SkillsSettings({
     return (
       <YourSkillPage
         skill={skill}
+        sharing={sharing.view}
         onTheComputer={onTheComputer}
         removing={removing === skill.name}
         problem={refused?.name === skill.name ? refused.problem : undefined}
@@ -220,6 +223,7 @@ export function SkillsSettings({
             Instructions for one kind of work. Agents read one when that work comes up.
           </p>
         </header>
+        <SkillSharing {...sharing} />
         <div className="skills-tiles">
           <button type="button" className="skills-tile skills-teach" onClick={() => onAsk(TEACH)}>
             <span className="skills-tile-title">
@@ -231,27 +235,31 @@ export function SkillsSettings({
             </span>
           </button>
           {yours.state === "read" &&
-            yours.skills.map((skill) => (
-              <button
-                key={skill.name}
-                type="button"
-                className="skills-tile"
-                onClick={() => onOpen({ kind: "yours", name: skill.name })}
-              >
-                <span className="skills-tile-title">{skillTitle(skill.name)}</span>
-                {skill.state === "unreadable" ? (
-                  <span className="skills-tile-text" data-tone="danger">
-                    Matter can't read this skill.
-                  </span>
-                ) : (
-                  skill.description && (
-                    <span className="skills-tile-text" title={skill.description}>
-                      {skill.description}
+            yours.skills.map((skill) => {
+              const note = sharingNote(sharing.view, skill.name);
+              return (
+                <button
+                  key={skill.name}
+                  type="button"
+                  className="skills-tile"
+                  onClick={() => onOpen({ kind: "yours", name: skill.name })}
+                >
+                  <span className="skills-tile-title">{skillTitle(skill.name)}</span>
+                  {skill.state === "unreadable" ? (
+                    <span className="skills-tile-text" data-tone="danger">
+                      Matter can't read this skill.
                     </span>
-                  )
-                )}
-              </button>
-            ))}
+                  ) : (
+                    skill.description && (
+                      <span className="skills-tile-text" title={skill.description}>
+                        {skill.description}
+                      </span>
+                    )
+                  )}
+                  {note && <span className="skills-share-note">{note}</span>}
+                </button>
+              );
+            })}
         </div>
         {yours.state === "reading" && <WaitingLine>Reading your skills…</WaitingLine>}
         {yours.state === "failed" && (

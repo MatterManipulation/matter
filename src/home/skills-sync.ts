@@ -21,6 +21,8 @@ const storedSkillSchema = Schema.Union([
     version: itemVersionSchema,
     exec: Schema.optional(Schema.Array(Schema.String)),
     stat: Schema.optional(sha256HexSchema),
+    /** The last scan left this copy local. Its removal must stay local too. */
+    held: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({
     hash: Schema.Null,

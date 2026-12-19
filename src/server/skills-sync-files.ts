@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, type FSWatcher, watch } from "node:fs";
+import { createReadStream, watch } from "node:fs";
 import { chmod, lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -46,6 +46,7 @@ interface WalkedFile {
   readonly path: string;
   readonly size: number;
   readonly mtimeMs: number;
+  readonly ctimeMs: number;
   readonly exec: boolean;
 }
 
@@ -72,29 +73,30 @@ type InspectedSkill =
       readonly reason: HeldBackReason;
     };
 
-/** Digest of every file's path, size, mtime and (on POSIX) executable bit.
- * Matching this digest proves nothing in the skill folder changed without
- * reading any file bytes. */
+/** Digest of every file's path, size, mtime, ctime and (on POSIX) executable bit.
+ * Include ctime to notice same-size edits that preserve modification time. */
 const statDigest = (files: readonly WalkedFile[]): string => {
   const hash = createHash("sha256");
   const posix = process.platform !== "win32";
   for (const file of files) {
     hash.update(
-      `${file.path.length}:${file.path}:${file.size}:${file.mtimeMs}:${posix && file.exec ? "x" : "-"}\n`,
+      `${file.path.length}:${file.path}:${file.size}:${file.mtimeMs}:${file.ctimeMs}:${posix && file.exec ? "x" : "-"}\n`,
     );
   }
   return hash.digest("hex");
 };
 
-/** Canonical content hash of a skill's regular files: sorted relative POSIX
- * paths, sizes and raw bytes. Deliberately excludes POSIX mode bits so Windows
- * NTFS (which lacks `+x`) computes the same hash as macOS and Linux. */
+/** Include the executable bit so a chmod alone travels. Windows uses the
+ * last received metadata for this bit when reading its local copy. */
+const fileHeader = (path: string, size: number, exec: boolean) =>
+  `${path.length}:${path}:${size}:${exec ? "x" : "-"}:`;
+
 function hashSkillEntries(
-  files: readonly { readonly path: string; readonly bytes: Uint8Array }[],
+  files: readonly { readonly path: string; readonly bytes: Uint8Array; readonly exec: boolean }[],
 ): string {
   const hash = createHash("sha256");
   for (const file of [...files].sort(byCodePoint)) {
-    hash.update(`${file.path.length}:${file.path}:${file.bytes.byteLength}:`);
+    hash.update(fileHeader(file.path, file.bytes.byteLength, file.exec));
     hash.update(file.bytes);
   }
   return hash.digest("hex");
@@ -104,7 +106,7 @@ const hashDiskFiles = (folder: string, files: readonly WalkedFile[]) =>
   Effect.gen(function* () {
     const hash = createHash("sha256");
     for (const file of files) {
-      hash.update(`${file.path.length}:${file.path}:${file.size}:`);
+      hash.update(fileHeader(file.path, file.size, file.exec));
       yield* Stream.fromAsyncIterable(
         createReadStream(join(folder, file.path)),
         (cause) => new FileError({ cause }),
@@ -125,6 +127,7 @@ const MAX_WALK_DEPTH = 64;
  * count and byte-size limits before reading any file content. */
 const walkSkillFolder = (
   folder: string,
+  preservedExec?: readonly string[],
 ): Effect.Effect<
   | { readonly ok: true; readonly files: readonly WalkedFile[]; readonly maxMtimeMs: number }
   | { readonly ok: false; readonly reason: HeldBackReason }
@@ -137,10 +140,12 @@ const walkSkillFolder = (
     if (rootInfo.isSymbolicLink()) return { ok: false as const, reason: "link" as const };
     if (!rootInfo.isDirectory()) return { ok: false as const, reason: "unreadable" as const };
 
+    const execSet = process.platform === "win32" ? new Set(preservedExec) : undefined;
     const files: WalkedFile[] = [];
     const seenLower = new Set<string>();
     let totalBytes = 0;
-    let maxMtimeMs = rootInfo.mtimeMs;
+    // Copying a folder can give its directories newer timestamps than its files.
+    let maxMtimeMs = 0;
     let held: HeldBackReason | undefined;
 
     const visit = (relativeDir: string, depth: number): Effect.Effect<void> =>
@@ -190,7 +195,6 @@ const walkSkillFolder = (
             return;
           }
           if (info.isDirectory()) {
-            if (info.mtimeMs > maxMtimeMs) maxMtimeMs = info.mtimeMs;
             yield* visit(rel, depth + 1);
             continue;
           }
@@ -212,13 +216,17 @@ const walkSkillFolder = (
             path: portable(rel),
             size: info.size,
             mtimeMs: info.mtimeMs,
-            exec: process.platform !== "win32" && (info.mode & 0o100) !== 0,
+            ctimeMs: info.ctimeMs,
+            exec: execSet ? execSet.has(portable(rel)) : (info.mode & 0o100) !== 0,
           });
         }
       });
 
     yield* visit("", 0);
     if (held !== undefined) return { ok: false as const, reason: held };
+    if (!files.some((file) => file.path === "SKILL.md")) {
+      return { ok: false as const, reason: "unreadable" as const };
+    }
     files.sort(byCodePoint);
     return { ok: true as const, files, maxMtimeMs };
   });
@@ -236,7 +244,7 @@ const inspectSkill = (
     }
     const folder = skillFolder(skillsRoot, name);
     if (!folder) return { kind: "heldBack", name, reason: "name" };
-    const walked = yield* walkSkillFolder(folder);
+    const walked = yield* walkSkillFolder(folder, cached?.exec);
     if (!walked.ok) return { kind: "heldBack", name, reason: walked.reason };
     const stat = statDigest(walked.files);
     if (cached && cached.stat === stat) {
@@ -253,10 +261,7 @@ const inspectSkill = (
       Effect.catch(() => Effect.succeed(undefined)),
     );
     if (hashed === undefined) return { kind: "heldBack", name, reason: "unreadable" };
-    const exec =
-      process.platform === "win32"
-        ? (cached?.exec ?? [])
-        : walked.files.filter((file) => file.exec).map((file) => file.path);
+    const exec = walked.files.filter((file) => file.exec).map((file) => file.path);
     return {
       kind: "hashed",
       name,
@@ -404,10 +409,9 @@ export const packSkillBundle = (
     );
     if (!exists) return { ok: false as const, reason: "missing" as const };
 
-    const walked = yield* walkSkillFolder(folder);
+    const walked = yield* walkSkillFolder(folder, preservedExec);
     if (!walked.ok) return { ok: false as const, reason: walked.reason };
 
-    const execSet = process.platform === "win32" ? new Set(preservedExec ?? []) : undefined;
     const buffers: Buffer[] = [];
     const headerFiles: BundleFile[] = [];
     const hash = createHash("sha256");
@@ -422,13 +426,12 @@ export const packSkillBundle = (
       if (totalBytes > SKILLS_SYNC_LIMITS.maxSkillBytes) {
         return { ok: false as const, reason: "tooLarge" as const };
       }
-      hash.update(`${entry.path.length}:${entry.path}:${data.byteLength}:`);
+      hash.update(fileHeader(entry.path, data.byteLength, entry.exec));
       hash.update(data);
-      const isExec = execSet ? execSet.has(entry.path) : entry.exec;
       headerFiles.push({
         path: entry.path,
         size: data.byteLength,
-        ...(isExec ? { exec: true as const } : {}),
+        ...(entry.exec ? { exec: true as const } : {}),
       });
       buffers.push(data);
     }
@@ -545,6 +548,7 @@ export const unpackSkillBundle = (
       files.push({ path: entry.path, bytes: slice, exec: entry.exec === true });
     }
 
+    if (!files.some((file) => file.path === "SKILL.md")) return undefined;
     const computed = hashSkillEntries(files);
     if (computed !== header.hash) return undefined;
     return { header, files };
@@ -578,41 +582,14 @@ export type ApplySkillOutcome =
 export const applySkillBundle = (
   skillsRoot: string,
   bundle: UnpackedSkillBundle,
-  expectedLocal: { readonly hash: string | null; readonly stat?: string } | undefined,
+  expectedLocal:
+    | { readonly hash: string | null; readonly stat?: string; readonly exec?: readonly string[] }
+    | undefined,
 ): Effect.Effect<ApplySkillOutcome> =>
   Effect.gen(function* () {
     const { name } = bundle.header;
     const target = skillFolder(skillsRoot, name);
     if (!target || !isPortableSkillName(name)) return { kind: "heldBack" as const };
-
-    // Re-check local target right before staging/swapping so a local edit made
-    // after scan is never silently overwritten.
-    const localInfo = yield* fileStep(() => lstat(target)).pipe(
-      Effect.catchIf(
-        (failure) => missingFile(failure.cause),
-        () => Effect.succeed(undefined),
-      ),
-      Effect.catch((error) => Effect.succeed(error)),
-    );
-    if (localInfo instanceof FileError) {
-      return { kind: "failed" as const, cause: localInfo.cause };
-    }
-    const targetExisted = localInfo !== undefined;
-    if (targetExisted) {
-      if (localInfo.isSymbolicLink()) return { kind: "heldBack" as const };
-      if (!expectedLocal || expectedLocal.hash === null) {
-        return { kind: "changedLocally" as const };
-      }
-      const now = yield* inspectSkill(skillsRoot, name, {
-        hash: expectedLocal.hash,
-        ...(expectedLocal.stat !== undefined ? { stat: expectedLocal.stat } : {}),
-      });
-      if (now.kind === "heldBack") return { kind: "heldBack" as const };
-      if (now.hash !== expectedLocal.hash) return { kind: "changedLocally" as const };
-    } else if (expectedLocal && expectedLocal.hash !== null) {
-      // It existed when scanned and disappeared meanwhile: let the next scan record removal.
-      return { kind: "changedLocally" as const };
-    }
 
     const stagingRoot = skillsSyncStagingRoot(skillsRoot);
     const staged = join(stagingRoot, `in-${randomUUID()}`);
@@ -642,6 +619,36 @@ export const applySkillBundle = (
     // and never half-written inside `~/.agents/skills`.
     const swapped = yield* Effect.gen(function* () {
       yield* buildStaged;
+      // Staging may take hundreds of writes. Check the local copy only
+      // once the replacement is complete, immediately before the swap.
+      const localInfo = yield* fileStep(() => lstat(target)).pipe(
+        Effect.catchIf(
+          (failure) => missingFile(failure.cause),
+          () => Effect.succeed(undefined),
+        ),
+        Effect.catch((error) => Effect.succeed(error)),
+      );
+      if (localInfo instanceof FileError) {
+        return { kind: "failed" as const, cause: localInfo.cause };
+      }
+      const targetExisted = localInfo !== undefined;
+      if (targetExisted) {
+        if (localInfo.isSymbolicLink()) return { kind: "heldBack" as const };
+        if (!expectedLocal || expectedLocal.hash === null) {
+          return { kind: "changedLocally" as const };
+        }
+        const now = yield* inspectSkill(skillsRoot, name, {
+          hash: expectedLocal.hash,
+          ...(expectedLocal.stat !== undefined ? { stat: expectedLocal.stat } : {}),
+          ...(expectedLocal.exec ? { exec: expectedLocal.exec } : {}),
+        });
+        if (now.kind === "heldBack") return { kind: "heldBack" as const };
+        if (now.hash !== expectedLocal.hash) return { kind: "changedLocally" as const };
+      } else if (expectedLocal && expectedLocal.hash !== null) {
+        // It existed when scanned and disappeared meanwhile: let the next scan record removal.
+        return { kind: "changedLocally" as const };
+      }
+
       if (!targetExisted) {
         yield* replace(staged, target);
       } else {
@@ -656,17 +663,16 @@ export const applySkillBundle = (
     }).pipe(
       Effect.uninterruptible,
       Effect.ensuring(Effect.ignore(removeTree(staged))),
-      Effect.match({
-        onSuccess: () => undefined,
-        onFailure: (error) => error,
-      }),
+      Effect.catch((cause) => Effect.succeed({ kind: "failed" as const, cause })),
     );
 
-    if (swapped !== undefined) {
-      return { kind: "failed" as const, cause: swapped };
-    }
-    const post = yield* inspectSkill(skillsRoot, name);
-    const stat = post.kind === "heldBack" ? "" : post.stat;
+    if (swapped !== undefined) return swapped;
+    const post = yield* inspectSkill(skillsRoot, name, {
+      hash: bundle.header.hash,
+      exec: bundle.files.filter((file) => file.exec).map((file) => file.path),
+    });
+    // Never cache the stat of a subsequent local edit under the incoming hash.
+    const stat = post.kind !== "heldBack" && post.hash === bundle.header.hash ? post.stat : "";
     return { kind: "applied" as const, stat };
   });
 
@@ -678,7 +684,9 @@ export type RemoveSkillOutcome = "removed" | "heldBack" | "changedLocally" | "fa
 export const removeSkillSafely = (
   skillsRoot: string,
   name: string,
-  expectedLocal: { readonly hash: string | null; readonly stat?: string } | undefined,
+  expectedLocal:
+    | { readonly hash: string | null; readonly stat?: string; readonly exec?: readonly string[] }
+    | undefined,
 ): Effect.Effect<RemoveSkillOutcome> =>
   Effect.gen(function* () {
     const target = skillFolder(skillsRoot, name);
@@ -698,6 +706,7 @@ export const removeSkillSafely = (
     const now = yield* inspectSkill(skillsRoot, name, {
       hash: expectedLocal.hash,
       ...(expectedLocal.stat !== undefined ? { stat: expectedLocal.stat } : {}),
+      ...(expectedLocal.exec ? { exec: expectedLocal.exec } : {}),
     });
     if (now.kind === "heldBack") return "heldBack" as const;
     if (now.hash !== expectedLocal.hash) return "changedLocally" as const;
@@ -718,74 +727,23 @@ export const removeSkillSafely = (
 
 // ━━ Lightweight folder watcher ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-/** Watches `skillsRoot` for external changes while sync is enabled, skipping
- * hidden folders and symlinks. Falls back to watching `dirname(skillsRoot)`
- * when `~/.agents/skills` does not exist yet so creating it starts watching
- * automatically. Never throws on missing folders or OS watch limits. */
-export function startSkillsWatcher(
-  skillsRoot: string,
-  onChange: () => void,
-  onWarn: (message: string) => void,
-): () => void {
-  let closed = false;
-  let rootWatcher: FSWatcher | undefined;
-  let parentWatcher: FSWatcher | undefined;
-
-  const stopRoot = () => {
-    rootWatcher?.close();
-    rootWatcher = undefined;
-  };
-  const stopParent = () => {
-    parentWatcher?.close();
-    parentWatcher = undefined;
-  };
-
-  const tryWatchRoot = (): boolean => {
-    if (closed || rootWatcher) return Boolean(rootWatcher);
-    try {
-      rootWatcher = watch(skillsRoot, { recursive: true }, (_event, filename) => {
-        if (closed) return;
-        if (typeof filename === "string") {
-          const first = filename.split(/[/\\]/)[0] ?? "";
-          if (first.startsWith(".") || isOsJunk(first)) return;
-        }
-        onChange();
-      });
-      rootWatcher.on("error", () => {
-        stopRoot();
-        tryWatchParent();
-      });
-      stopParent();
-      return true;
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException | undefined)?.code;
-      if (code === "ENOENT") return false;
-      onWarn(`Matter couldn't watch ${skillsRoot} for changes (${code ?? String(error)}).`);
-      return false;
-    }
-  };
-
-  const tryWatchParent = () => {
-    if (closed || parentWatcher || rootWatcher) return;
-    const parent = dirname(skillsRoot);
-    const targetName = skillsRoot.slice(parent.length).replace(/^[/\\]+/, "");
-    try {
-      parentWatcher = watch(parent, (_event, filename) => {
-        if (closed) return;
-        if (filename && filename !== targetName) return;
-        if (tryWatchRoot()) onChange();
-      });
-      parentWatcher.on("error", () => stopParent());
-    } catch {
-      // Parent directory (~/.agents) may not exist yet; startup/list scans still notice it.
-    }
-  };
-
-  if (!tryWatchRoot()) tryWatchParent();
-
-  return () => {
-    closed = true;
-    stopRoot();
-    stopParent();
-  };
-}
+/** When the person enables sharing on a fresh machine, neither the
+ * skills folder nor its parent may exist yet. Start watching before
+ * the first incoming copy arrives. A failed start retries on the next scan. */
+export const startSkillsWatcher = (skillsRoot: string, onChange: () => void) =>
+  Effect.gen(function* () {
+    yield* fileStep(() => mkdir(skillsRoot, { recursive: true, mode: 0o700 }));
+    const watcher = yield* Effect.try({
+      try: () =>
+        watch(skillsRoot, { recursive: true }, (_event, filename) => {
+          if (typeof filename === "string") {
+            const first = filename.split(/[/\\]/)[0] ?? "";
+            if (first.startsWith(".") || isOsJunk(first)) return;
+          }
+          onChange();
+        }),
+      catch: (cause) => new FileError({ cause }),
+    });
+    watcher.on("error", () => watcher.close());
+    return () => watcher.close();
+  });

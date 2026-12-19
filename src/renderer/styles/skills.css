@@ -108,6 +108,12 @@
   font: 12px / 1.45 var(--matter-font);
   overflow-wrap: anywhere;
 }
+.skills-share-note {
+  margin-top: auto;
+  color: var(--matter-text);
+  font: 500 12px / 1.45 var(--matter-font);
+  overflow-wrap: anywhere;
+}
 .skills-tile-text[data-tone="danger"] {
   color: var(--matter-danger);
 }

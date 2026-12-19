@@ -172,6 +172,8 @@ async function mount() {
       />,
     ),
   );
+  // Settings loads lazily. Measure the settled shell, including its Settings view.
+  await act(() => vi.dynamicImportSettled());
   expect(container.textContent).toContain("Board content");
   expect(container.querySelector('[aria-label="Message Matter"]')).not.toBeNull();
   const mark = container.querySelector<HTMLButtonElement>(

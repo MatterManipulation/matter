@@ -6,6 +6,7 @@ import type {
   QuarkSkillListing,
   ShownSkill,
   SkillsBridge,
+  SkillsSyncView,
   YourSkill,
 } from "../src/contract/skills.ts";
 import { SkillsSettings } from "../src/renderer/settings/SkillsSettings.tsx";
@@ -246,4 +247,53 @@ test("Building quarks lists its topics, and a topic opens to its text, read as i
   expect(skills.read).toHaveBeenCalledWith({ kind: "guide", topic: "data" });
   expect(container.textContent).toContain("The data topic's text.");
   expect(container.textContent).not.toContain("The build topic's text.");
+});
+
+test("sharing follows newer pushes, including held-back skills and computers needing an update", async () => {
+  const skills = bridgeOf([READY]);
+  let push!: (view: SkillsSyncView) => void;
+  const stop = vi.fn();
+  const pending = Promise.withResolvers<SkillsSyncView>();
+  const setSync = vi.fn(() => pending.promise);
+  await render({
+    ...skills,
+    setSync,
+    onSync(listener) {
+      push = listener;
+      return stop;
+    },
+  });
+  const toggle = container.querySelector<HTMLButtonElement>('[role="switch"]');
+  expect(toggle?.getAttribute("aria-checked")).toBe("false");
+  await act(async () => toggle?.click());
+  expect(setSync).toHaveBeenCalledWith(true);
+  skills.yours.mockResolvedValue([READY, BROKEN]);
+  await act(async () =>
+    push({
+      ok: true,
+      enabled: true,
+      heldBack: [{ name: READY.name, reason: "link" }],
+      unshared: [{ name: "Laptop", id: "peer", reason: "needsUpdate" }],
+    }),
+  );
+  await act(async () => pending.resolve({ ok: true, enabled: true, heldBack: [], unshared: [] }));
+  expect(toggle?.getAttribute("aria-checked")).toBe("true");
+  expect(buttonNamed(container, "Release notes").textContent).toContain("Not shared");
+  expect(container.textContent).toContain("Update Matter on Laptop");
+  expect(container.textContent).toContain("Matter can't read this skill");
+  await act(async () => push({ ok: true, enabled: false, heldBack: [], unshared: [] }));
+  expect(toggle?.getAttribute("aria-checked")).toBe("false");
+  expect(container.textContent).not.toContain("Not shared");
+  await act(async () => root.render(null));
+  expect(stop).toHaveBeenCalledOnce();
+});
+
+test("sharing errors leave local skills available and a retry reads the current switch", async () => {
+  const skills = bridgeOf([READY]);
+  skills.sync.mockRejectedValueOnce(new Error("Sharing unavailable"));
+  await render(skills);
+  expect(container.textContent).toContain("Sharing unavailable");
+  expect(container.textContent).toContain("Release notes");
+  await act(async () => buttonNamed(container, "Try again").click());
+  expect(container.querySelector('[role="switch"]')).toBeTruthy();
 });
