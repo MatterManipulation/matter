@@ -134,18 +134,17 @@ export const engineOptions = Effect.fn("EngineOptions.make")(function* <E>(
     deps.log(`its options couldn't be read: ${loggedAccount(error)}`);
     const program = deps.program();
     const older = program.by === "person" ? program.older : undefined;
+    const advice = updateAdvice(program.by === "person" && program.manager !== undefined);
     set({
       kind: "failed",
       attempts: attempts + 1,
       retryAt,
       failure: new OptionsFailed({
         words: older
-          ? `${updateAdvice(older.update)} ${older.line}. Its choices couldn't be read.`
+          ? `${advice} ${older.line}. Its choices couldn't be read.`
           : `${engineSpec(engine).title}'s choices couldn't be read.`,
         report,
-        recovery: older
-          ? { kind: "update", advice: updateAdvice(older.update) }
-          : { kind: "retry", delay, retryAt },
+        recovery: older ? { kind: "update", advice } : { kind: "retry", delay, retryAt },
         cause: error,
       }),
     });

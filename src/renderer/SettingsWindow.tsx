@@ -15,7 +15,7 @@ import { AllowedActionsPage, quarkActions } from "./AllowedActions.tsx";
 import { AppearancePanel } from "./AppearancePanel.tsx";
 import { AwayWindow, NoComputerWindow } from "./AwayWindow.tsx";
 import type { BackgroundCatalogue } from "./backgrounds.tsx";
-import { aboutOf, lookOf, updatesOf } from "./bridges.ts";
+import { aboutOf, lookOf } from "./bridges.ts";
 import { commandKey } from "./command-key.ts";
 import { type Connection, connectionOf, NO_PLACED_STATE } from "./connections.ts";
 import { DictationSettings } from "./dictation/DictationSettings.tsx";
@@ -73,6 +73,8 @@ interface SettingsProps {
   updating: {
     applying: boolean;
     apply?: () => void;
+    review(computer: string, ids: readonly string[]): void;
+    check(): void;
     leaveTestBuilds?: () => void;
     download(): void;
   };
@@ -299,19 +301,14 @@ function SettingsPages({
             onOpen={showQuark}
             onAsk={askOn}
             openExternal={openExternal}
-            reviewUpdates={"page" in settingsTarget ? settingsTarget.updates : undefined}
-            onReviewingUpdates={() => navigateSettings({ page: "quarks" })}
+            reviewUpdates={(ids) => updating.review(computer, ids)}
           />
         )),
         about: ofComputer((matter) => (
           <AboutSettings
             updates={matterUpdates}
             applying={updating.applying}
-            onCheck={() =>
-              updatesOf(matter)
-                .check()
-                .catch((cause) => void toastError(cause))
-            }
+            onCheck={async () => updating.check()}
             // Taking an update restarts Matter: only its own window does.
             {...(updating.apply && own ? { onApply: updating.apply } : {})}
             {...(updating.leaveTestBuilds && own

@@ -3,36 +3,26 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import type { QuarkAgentActivity } from "../agent/bridge.ts";
-import type { AgentView } from "../agent/view.ts";
+import { installingProgram, workingOf } from "../agent/bridge.ts";
 import type {
   ComputerUpdateAnswer,
   ComputerUpdateAsked,
   ComputerUpdateRefusal,
   ComputerUpdateSaid,
 } from "../contract/computer-paths.ts";
-import { UNDER_WAY } from "../contract/computers.ts";
 import { failureAccount } from "../sdk/errors.ts";
 import { Updates } from "../updates/updates.ts";
 import { Agent } from "./agent.ts";
 import { UpdateDesk } from "./desks.ts";
 
-/** How many of this computer's agents are working now: Matter's agent, its
- * helpers counted as its work, each of the quarks' agents, and each helper
- * working or asking here for another computer's agent (`LinkedView`), which
- * a restart stops too. */
-export const workingOf = (
-  matter: AgentView | null,
-  quarks: readonly Pick<QuarkAgentActivity, "activity">[],
-): number =>
-  [matter?.session?.activity, ...quarks.map((each) => each.activity)].filter(
-    (activity) => activity !== undefined && UNDER_WAY.has(activity.state),
-  ).length + (matter?.linked?.length ?? 0);
 const agentsWorking = (agent: Agent["Service"]): Effect.Effect<number> =>
   Effect.map(
     Effect.all([SubscriptionRef.get(agent.view), SubscriptionRef.get(agent.activity)]),
     ([matter, quarks]) => workingOf(matter, quarks),
   );
+
+export const programBusy = (agent: Agent["Service"]) =>
+  Effect.map(SubscriptionRef.get(agent.view), installingProgram);
 
 /** Where the session that asked for an update stands: still paired and
  * let in, unpaired, or paired while Remote access is off. */
@@ -74,6 +64,7 @@ export class RemoteUpdate extends Context.Service<
     working: Effect.Effect<number>,
     updating: Effect.Effect<void> = Effect.void,
     clearUpdating: Effect.Effect<void> = Effect.void,
+    installing = Effect.succeed(false),
   ) =>
     Layer.effect(
       RemoteUpdate,
@@ -115,6 +106,7 @@ export class RemoteUpdate extends Context.Service<
             // The check may have taken minutes: the asker may be gone since.
             const now = yield* asking;
             if (now !== "paired") return now;
+            if (yield* installing) return yield* told(refused("busy"));
             if (yield* Ref.getAndSet(restarting, true)) return { restarts: true } as const;
             // In the service's scope, so the asker going doesn't stop it. Its
             // answer is written long before the listener closes: the quit
@@ -142,7 +134,12 @@ export class RemoteUpdate extends Context.Service<
 
   static readonly layer = Layer.unwrap(
     Effect.map(Agent, (agent) =>
-      RemoteUpdate.layerWith(agentsWorking(agent), agent.updating, agent.clearUpdating),
+      RemoteUpdate.layerWith(
+        agentsWorking(agent),
+        agent.updating,
+        agent.clearUpdating,
+        programBusy(agent),
+      ),
     ),
   );
 }

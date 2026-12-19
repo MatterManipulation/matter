@@ -76,8 +76,9 @@ export class SetupNeeds extends Context.Service<
             );
             if (!quark) return;
             const needs: SaidNeed[] = [];
+            const savedSecretRows: string[] = [];
             for (const row of quark.manifest.settingRows ?? []) {
-              if (row.kind !== "secret" || !row.required || !row.secret) continue;
+              if (row.kind !== "secret" || !row.secret) continue;
               const present = yield* secrets
                 .request(identity, { action: "get", key: row.secret })
                 .pipe(
@@ -89,7 +90,8 @@ export class SetupNeeds extends Context.Service<
                     ),
                   ),
                 );
-              if (!present.present)
+              if (present.present) savedSecretRows.push(row.key);
+              else if (row.required)
                 needs.push({
                   setting: row.key,
                   label: `Set up ${row.title}`,
@@ -101,6 +103,7 @@ export class SetupNeeds extends Context.Service<
             if (!(yield* Ref.get(states.installed)).includes(quark)) return;
             yield* Ref.update(derived, (all) => new Map(all).set(identity.installation, needs));
             yield* patch(identity.id, {
+              savedSecretRows: savedSecretRows.length ? savedSecretRows : undefined,
               setup: (yield* Ref.get(said)).get(identity.id) as SaidNeed[] | undefined,
             });
           });

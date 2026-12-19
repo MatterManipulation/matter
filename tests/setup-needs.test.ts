@@ -22,7 +22,9 @@ const quark = {
     description: "Keyed",
     operations: [],
     settingsPages: [{ id: "main", title: "Settings" }],
-    settingRows: [{ kind: "secret", title: "API key", secret: "key", required: true }],
+    settingRows: [
+      { kind: "secret", key: "apiKey", title: "API key", secret: "key", required: true },
+    ],
   },
   enabled: true,
   directory: "/keyed",
@@ -71,6 +73,17 @@ it.effect("a read of a quark's needs that ends after a later one never publishes
     // The earlier one ends without it: what it read is no one's.
     yield* Deferred.succeed(first, null);
     yield* Fiber.join(earlier);
+    expect((yield* states.raw).quarks[0]?.savedSecretRows).toEqual(["apiKey"]);
     expect(yield* setup).toBeUndefined();
+
+    // Removing it clears the saved mark and brings the setup request back.
+    const cleared = yield* Effect.forkChild(needs.refresh(identityOf(quark)));
+    while (reads.length < 3) yield* Effect.yieldNow;
+    const third = reads[2];
+    if (!third) throw new Error("Missing read after removal");
+    yield* Deferred.succeed(third, null);
+    yield* Fiber.join(cleared);
+    expect((yield* states.raw).quarks[0]?.savedSecretRows).toBeUndefined();
+    expect(yield* setup).toEqual([{ setting: "apiKey", label: "Set up API key" }]);
   }).pipe(Effect.scoped),
 );

@@ -22,7 +22,7 @@ The swirl of particles at the start of the top row. Click it, or tap ⌘ twice (
 | Warning | Something waits for your answer, a quark needs setting up or reports a problem, or a notification is unseen. |
 | Danger | Dictation is listening, or a quark has failed and nothing waits for your answer. |
 
-A dot beside it means quark updates are waiting. Its size is **Galaxy size** in **Settings → Appearance**.
+A dot beside the mark means updates are waiting for Matter, quarks or agent programs. Change the mark's size with **Galaxy size** in **Settings → Appearance**.
 
 ## Matter's menu
 
@@ -40,7 +40,7 @@ When something needs you, a line at the top says what, with one button:
 | **Start again** | Starts a failed quark again. |
 | **See why** | Opens the page of a quark that can't run or can't show its window. |
 | **Restart quarks** | Starts your quarks again after they failed together. |
-| **Review** | Shows the quark updates waiting ([Update a quark](/docs/use/quarks#update-a-quark)). |
+| **Review** | Shows [updates](/docs/start/install#updates) on your computers. |
 
 The bottom row holds how [windows](#windows) sit, then **Ask Matter** ([Matter's agent](/docs/use/agent)), **Settings**, **Marketplace** and **Search**.
 

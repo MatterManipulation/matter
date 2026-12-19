@@ -11,7 +11,7 @@ import type { QuestionField } from "../sdk/agent-questions.ts";
 import type { AgentChoice } from "../sdk/agent-state.ts";
 import type { Problem } from "../sdk/errors.ts";
 import type { Command } from "./commands.ts";
-import type { AgentAccess, EngineId } from "./engines.ts";
+import type { AgentAccess, EngineId, UpdateManager } from "./engines.ts";
 import type { QuotaReading } from "./quota.ts";
 
 export type { Entry };
@@ -141,13 +141,14 @@ interface UsageView {
  * it last said. */
 export type ProgramView =
   /** `older`: it is older than this Matter was tried with (or below the oldest
-   * version Matter runs when `tooOld` is set), in the words it says so, and
-   * whether Matter updates it by its own command (`ownUpdate`). */
+   * version Matter runs when `tooOld` is set). The manager is present
+   * only where this installation can be updated (`ownUpdate`). */
   | {
       by: "person";
       version: string;
       path: string;
-      older?: { line: string; update: boolean; tooOld?: true };
+      manager?: UpdateManager;
+      older?: { line: string; tooOld?: true };
     }
   /** `unread`: Matter couldn't read the terminal's PATH, so it may be where Matter didn't look. */
   | { by: "none"; passed?: PassedView; unread?: true };
@@ -162,7 +163,13 @@ export type GetView =
   | { by: "hand"; command: string }
   | { by: "none" };
 
-/** Matter running the program's own update command, with the last line it
+/** What the release check found for this installation. Only a newer
+ * release is offered. Without a verified manager the person updates it. */
+export type EngineRelease =
+  | { latest: string; by?: UpdateManager; problem?: never }
+  | { problem: string; latest?: never; by?: never };
+
+/** Matter running the program's update command, with the last line it
  * printed, or what it said as it failed or left the program older. */
 export type UpdateView = { state: "running"; line?: string } | { state: "failed"; line?: string };
 
@@ -179,6 +186,7 @@ export interface EngineView {
   firstUse?: FirstUseView;
   /** Its update, while it runs or since it failed (`engine-update.ts`). */
   update?: UpdateView;
+  release?: EngineRelease;
   /** Who the engine says is signed in, once it is installed and has said. */
   identity?: { signedIn: boolean; label?: string };
   install: InstallView;

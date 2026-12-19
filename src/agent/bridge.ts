@@ -1,3 +1,4 @@
+import { UNDER_WAY } from "../contract/computers.ts";
 import type { AppServer } from "../home/app-servers.ts";
 import type { AgentControlsBridge } from "../sdk/agent-controls.ts";
 import type { AgentEntry } from "../sdk/agent-entries.ts";
@@ -130,3 +131,21 @@ declare global {
     matterAgent?: AgentBridge;
   }
 }
+
+/** How many of this computer's agents are working now: Matter's agent, its
+ * helpers counted as its work, each of the quarks' agents, and each helper
+ * working or asking here for another computer's agent (`LinkedView`), which
+ * a restart stops too. */
+export const workingOf = (
+  matter: AgentView | null,
+  quarks: readonly Pick<QuarkAgentActivity, "activity">[],
+): number =>
+  [matter?.session?.activity, ...quarks.map((each) => each.activity)].filter(
+    (activity) => activity !== undefined && UNDER_WAY.has(activity.state),
+  ).length + (matter?.linked?.length ?? 0);
+
+export const installingProgram = (view: AgentView | null) =>
+  !!view &&
+  Object.values(view.engines).some(
+    (row) => row.update?.state === "running" || row.install.state === "installing",
+  );

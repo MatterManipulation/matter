@@ -1834,6 +1834,8 @@ export class Computers extends Context.Service<
             if (Option.isNone(answer)) return yield* new ComputerAnsweredWrong({ computer: name });
             const said = answer.value;
             if (said.restarts) return { kind: "restarting" } as const;
+            if (said.refusal === "busy")
+              return { kind: "refused", version: said.updates.version, why: "busy" } as const;
             if (said.refusal === "changed") return { kind: "changed" } as const;
             // What stops a press there says why first; else its own refusal.
             const press = pressOf(said, to);

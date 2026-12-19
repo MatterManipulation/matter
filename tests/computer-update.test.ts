@@ -15,6 +15,7 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import { workingOf } from "../src/agent/bridge.ts";
 import type { LinkedView } from "../src/agent/linked-trees.ts";
 import type { AgentView } from "../src/agent/view.ts";
 import {
@@ -37,7 +38,7 @@ import { agentComputers } from "../src/server/agent-computers.ts";
 import { Computers } from "../src/server/computers.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { UpdateDesk } from "../src/server/desks.ts";
-import { RemoteUpdate, workingOf } from "../src/server/remote-update.ts";
+import { RemoteUpdate } from "../src/server/remote-update.ts";
 import { UpdateNotReady, UpdateOtherHome, Updates } from "../src/updates/updates.ts";
 import { listenerServices, listeningWith } from "./listener-fixture.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
@@ -444,8 +445,9 @@ const answering = (options: {
   readonly restarts: string[];
   /** Its check, which a test may hold: one that ends at once by default. */
   readonly check?: Effect.Effect<void>;
+  readonly installing?: Effect.Effect<boolean>;
 }) =>
-  RemoteUpdate.layerWith(Effect.succeed(2)).pipe(
+  RemoteUpdate.layerWith(Effect.succeed(2), Effect.void, Effect.void, options.installing).pipe(
     Layer.provideMerge(
       Layer.succeed(
         Updates,
@@ -522,10 +524,17 @@ it.live(
       const checked: string[] = [];
       const restarts: string[] = [];
       const restarted = yield* Deferred.make<void>();
+      let installing = false;
       let into: Updates["Service"]["restartsInto"] = () => Effect.fail(new UpdateNotReady());
       const { send, device, origin } = yield* listeningWith(
         undefined,
-        answering({ restartsInto: (version) => into(version), checked, restarted, restarts }),
+        answering({
+          restartsInto: (version) => into(version),
+          checked,
+          restarted,
+          restarts,
+          installing: Effect.sync(() => installing),
+        }),
       );
       const { cookie } = yield* device;
       const asDevice = { cookie, origin, "content-type": "application/json" };
@@ -554,6 +563,12 @@ it.live(
       for (const body of ["", "{}", JSON.stringify({ from: OLDER, to: "next" }), "x".repeat(300)])
         expect(yield* press(body)).toBe(400);
       expect(restarts).toEqual([]);
+
+      into = () => Effect.void;
+      installing = true;
+      expect(yield* asked(OLDER, HERE)).toMatchObject({ restarts: false, refusal: "busy" });
+      expect(restarts).toEqual([]);
+      installing = false;
 
       const intoAsked: string[] = [];
       into = (version) => Effect.sync(() => void intoAsked.push(version));

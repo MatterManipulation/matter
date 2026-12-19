@@ -15,56 +15,6 @@ const TAKES = {
   install: { label: "Install", taking: "Matter is closing…" },
 } as const satisfies Record<UpdateReady["how"], { label: string; taking: string }>;
 
-/** One line of Matter's own update in the mark's menu, with what its button
- * does, or that it is done on the computer. */
-export type UpdateOffer = { line: string; label?: string; run?: () => void; onTheComputer?: true };
-
-/** Matter's own update as the mark's menu offers it, beside the quarks':
- * only while the person has something to do about it, or Matter is taking
- * it. A version ready to run, and beside it a newer one's download or a full
- * disk, each on its line, as Settings → About says them under Version. */
-export function updateOffers(
-  view: PageUpdatesView | undefined,
-  applying: boolean,
-  /** No `apply` in a page on another device: it says to update from Matter on the computer. */
-  act: { apply?: () => void; download(): void },
-): UpdateOffer[] {
-  if (!view) return [];
-  const { ready, status } = view;
-  return [
-    ...(ready
-      ? [
-          applying
-            ? { line: TAKES[ready.how].taking }
-            : {
-                line: `Matter ${ready.version} is ready`,
-                ...(act.apply
-                  ? { label: TAKES[ready.how].label, run: act.apply }
-                  : { onTheComputer: true as const }),
-              },
-        ]
-      : []),
-    ...(status.kind === "freshDownload" || status.kind === "outOfReach"
-      ? [
-          {
-            line: checkWords(status) ?? `Matter ${status.version}`,
-            label: "Open download page",
-            run: act.download,
-          },
-        ]
-      : status.kind === "noSpace"
-        ? [{ line: noSpaceLine(status.version) }]
-        : []),
-    ...(view.feedStale
-      ? [{ line: FEED_STALE, label: "Open download page", run: act.download }]
-      : []),
-  ];
-}
-
-/** What the mark's menu and Settings say of an update a full disk stopped. */
-const noSpaceLine = (version: string) =>
-  checkWords({ kind: "noSpace", version }) ?? `Matter ${version}`;
-
 /** Whether the last check has a line: beside a version ready to run, only a
  * newer one's download, or a full disk, which the person frees, as nothing
  * else a check finds changes what they can do. */

@@ -27,9 +27,9 @@ Every quark you have, with **Search**. Each row says what's wrong, if anything, 
 
 An official quark offers **Update** when Matter's signed marketplace listing moves its pin to a different commit whose files changed and whose kit this Matter supports. A quark from another marketplace or a Git branch offers **Update** when its listed commit or branch moves to a different commit whose files changed and whose kit this Matter supports. Matter checks when you open Settings, and Matter's menu offers **Review** for every update waiting.
 
-The card shows each quark's version, old to new, **See the changes** (or **See changes**) where the Git host shows them, and any allowed actions added or removed. **Ask Matter to check the code** has the agent read the new code first. Then choose **Update**.
+Review the versions, any allowed actions added or removed, and **See changes** where the Git host shows them. **Ask Matter to check the code** lets the agent read the changes first. Untick anything you want to leave for later. Matter builds the quarks other quarks depend on first.
 
-An update made for a newer Matter says **Update needs a newer Matter**. The quark keeps running as it is until Matter updates.
+A quark that needs a newer Matter keeps running as it is. After you restart from [Updates](/docs/start/install#updates), review the quark again to see what the new version can do.
 
 | Installed from | Updates |
 | --- | --- |
@@ -55,7 +55,7 @@ Its row says so, such as **Your version of Notes 1.2.0**. When the original has 
 
 ## When a quark needs setting up
 
-A quark that needs an account or a key first shows **Finish setting up** and its name in its windows, and **… needs setup** in Matter's menu. **Set up** opens the page that asks for it.
+A quark that needs an account or a key first shows **Finish setting up** and its name in its windows, and **… needs setup** in Matter's menu. **Set up** opens the page that asks for it. In the quark’s Settings, **Saved** means Matter has stored the key. Choose **Replace…** to enter a new one. Matter never shows the saved value.
 
 ## When a quark fails
 

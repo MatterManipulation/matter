@@ -4,6 +4,7 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import * as Record from "effect/Record";
 import * as Ref from "effect/Ref";
 import * as References from "effect/References";
 import * as Scope from "effect/Scope";
@@ -67,6 +68,7 @@ import {
 import { EngineOwner } from "./engine-owner.ts";
 import { EnginePorts } from "./engine-ports.ts";
 import { engineLauncherLayer, recordedLedger } from "./engine-process.ts";
+import { makeReleases } from "./engine-releases.ts";
 import { makeEngineRuntime } from "./engine-runtime.ts";
 import {
   type EngineSession,
@@ -75,7 +77,14 @@ import {
   type UnaskedTools,
 } from "./engine-session.ts";
 import { type EngineUpdates, makeUpdates } from "./engine-update.ts";
-import { type AgentAccess, ENGINE_IDS, type EngineId, engineSpec, startMode } from "./engines.ts";
+import {
+  type AgentAccess,
+  ENGINE_IDS,
+  ENGINES,
+  type EngineId,
+  engineSpec,
+  startMode,
+} from "./engines.ts";
 import { type Helpers, makeHelpers } from "./helpers.ts";
 import { earlierPage, entriesById, windowOrMissed } from "./journal-window.ts";
 import { afterLimit, type LimitedTurn } from "./limits.ts";
@@ -129,7 +138,9 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
 ) {
   const inHome = yield* inHomeFiles;
   const scope = yield* Effect.scope;
-  const buildingEngines = yield* Semaphore.make(1);
+  // Different programs can report their versions together. Rebuilding the
+  // same engine still closes its previous catalogue before opening another.
+  const building = Record.map(ENGINES, () => Semaphore.makeUnsafe(1));
   /** What each engine was last built from (`ensureEngine`). */
   const built = new Map<EngineId, string>();
   const notices = new Map<EngineId, string | undefined>();
@@ -793,11 +804,13 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
     const available = {} as AgentView["engines"];
     for (const engine of engines.ref.current.keys()) {
       const update = updates.view(engine);
+      const release = releases.view(engine);
       available[engine] = {
         ...engineOf(engine).view,
         optionsDiscovery: catalogueOf(engine).view,
         ...firstUseView(readiness.get(engine)),
         ...(update ? { update } : {}),
+        ...(release ? { release } : {}),
       };
     }
     const { access } = yield* Ref.get(settings);
@@ -926,6 +939,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
           yield* spawn(catalogueOf(message.engine).installed());
         return yield* open(message.engine);
       case "look-again":
+        yield* updates.forget(message.engine);
         yield* ensureEngine(message.engine, true);
         if (engineOf(message.engine).installed) {
           yield* engineOf(message.engine).identify;
@@ -947,8 +961,19 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         return yield* engineOf(message.engine).submitCode(message.code);
       case "cancel-sign-in":
         return yield* engineOf(message.engine).cancelSignIn();
+      case "check-updates":
+        // Check again also sees programs upgraded outside Matter.
+        // Unchanged files use their cached version. A setup step already
+        // in progress owns its installation until it ends.
+        yield* Effect.forEach(
+          ENGINE_IDS.filter((id) => engineOf(id).installed),
+          (engine) => updates.admitted(engine, ensureEngine(engine)),
+          { concurrency: 3, discard: true },
+        );
+        yield* releases.check;
+        return yield* emit();
       case "update-engine":
-        return yield* updates.update(message.engine, message.program);
+        return yield* updates.update(message.engine, message.program).pipe(Effect.ensuring(emit()));
       case "cancel-update":
         return yield* updates.cancel(message.engine);
       // A task of Matter's agent ended: main replays it across an agent process restart.
@@ -1185,7 +1210,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
   };
   // An install and a sign-in remain independently cancellable; neither holds the request lane.
   /** `fresh`: the person's Check again, which reads the program's version anew. */
-  const ensureEngine = Effect.fn("Agent.ensureEngine")(function* (engine: EngineId, fresh = false) {
+  const buildEngine = Effect.fn("Agent.ensureEngine")(function* (engine: EngineId, fresh = false) {
     const installation = yield* implementations.installation(engine, fresh);
     const { program, shown } = installation;
     // Built again when what runs it, or what its row says of it, changed:
@@ -1286,14 +1311,34 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       );
     built.set(engine, builtFrom);
     return program;
-  }, buildingEngines.withPermit);
+  });
+  const ensureEngine = (engine: EngineId, fresh = false) =>
+    building[engine].withPermit(buildEngine(engine, fresh));
+  const releases = yield* makeReleases({
+    platform,
+    program: (engine) => engineOf(engine).view.program,
+    get: fetch,
+    changed: due,
+  });
   const updates: EngineUpdates = yield* makeUpdates({
+    release: (engine) => releases.view(engine),
     program: (engine) =>
-      implementations.installation(engine).pipe(Effect.map(({ program }) => program)),
+      implementations.installation(engine, true).pipe(Effect.map(({ program }) => program)),
     // The row it was pressed in is in view: who is signed in is asked again,
     // as at the end of a sign-in.
     lookAgain: (engine) =>
-      ensureEngine(engine).pipe(Effect.tap(() => spawn(engineOf(engine).identify))),
+      ensureEngine(engine, true).pipe(
+        Effect.tap((program) => {
+          if (program.by !== "person") return Effect.void;
+          const catalogue = catalogueOf(engine);
+          return spawn(
+            engineOf(engine).identify.pipe(
+              Effect.andThen(catalogue.refresh()),
+              Effect.catch(() => Effect.void),
+            ),
+          );
+        }),
+      ),
     run: (path, args, heard) =>
       commandToEnd(
         {
@@ -1309,7 +1354,11 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
     changed: due,
     log: (text) => log.write(text),
   });
-  for (const engine of ENGINE_IDS) yield* ensureEngine(engine);
+  yield* Effect.forEach(ENGINE_IDS, (engine) => ensureEngine(engine), {
+    concurrency: 3,
+    discard: true,
+  });
+  yield* releases.start;
   const chosen = yield* inHome(loadEngine(matter.files));
   yield* own.start();
   yield* Ref.set(settings, yield* inHome(loadAgentSettings(start.home)));

@@ -29,7 +29,7 @@ These five phases are a quark's [slot](../glossary.md#slot); each pass through `
 - **Unverified stops hold the slot (or host).** Exit checks follow [the bounded deadline and last look](processes.md#rules). Unverified exits fail `PROCESS_STOP_FAILED`, holding the slot—or the whole host on `QuarkHost.restart`—and keeping the `processes.json` record until Matter restarts.
 - **Background work and defects.** `Quark.background` runs in the run's scope (never a caller's context) and logs unhandled failures. A `FiberRuntimeMetrics` listener (`deathsLogged`) logs any fiber defect once regardless of how it was forked.
 - **Main gates every command and PTY.** Commands (`Processes.command`, limit 32) start behind a gate so main records their group/Job in `processes.json` before execution. PTYs (`Processes.pty`, limit 32) run in isolated `pty-host.mjs` helpers (recording sessions on macOS/Linux, credit-bounded output). Main ends all commands and PTYs before closing the quark's scope.
-- **Window opens and setup needs.** `Windows.open` must name an in-flight call on that run (for focus/caller checks). `Setup.needs` reports run-owned needs; unset required secrets add main-owned needs even while stopped.
+- **Window opens and setup needs.** `Windows.open` must name an in-flight call on that run (for focus/caller checks). `Setup.needs` reports run-owned needs; the same store read lists saved secret setting keys in `savedSecretRows` for Settings (values stay out of the descriptor), while only unset required secrets add main-owned needs even while stopped.
 
 ## How it fails
 

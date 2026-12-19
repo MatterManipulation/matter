@@ -4,6 +4,7 @@ import { Home } from "../home/home.ts";
 import { deleteData } from "../home/quark-data.ts";
 import { InstalledQuarks } from "../home/registry.ts";
 import { Installer } from "../installer/installer.ts";
+import { reasonFor } from "../installer/status.ts";
 import { MATTER_REQUESTER } from "../sdk/confirmations.ts";
 import type { QuarkReview, QuarkReviewResult } from "../sdk/desktop.ts";
 import { failureAccount, problemOf } from "../sdk/errors.ts";
@@ -127,6 +128,19 @@ export function registerQuarkIpc(
       if (installs._tag === "Failure") return yield* failed(installs.failure);
       for (const install of installs.success) yield* quarkChanges.beside(install);
       return { ok: true as const, quarks: yield* quarkChanges.read };
+    }),
+  );
+  // A restart in the same press waits for every install. The installs
+  // themselves run in the installer's scope even if the caller goes away.
+  answer("matter.quarks.applyUpdates", (ids) =>
+    Effect.gen(function* () {
+      const quarkChanges = yield* QuarkChanges;
+      const installs = yield* (yield* Installer).acceptUpdates(ids);
+      return yield* Effect.forEach(installs, (install) =>
+        Effect.map(quarkChanges.install(install), (result) =>
+          result.ok ? null : reasonFor("update", result.problem),
+        ),
+      );
     }),
   );
   answer("matter.quarks.discard", (id) => Installer.use((installer) => installer.close(id)));

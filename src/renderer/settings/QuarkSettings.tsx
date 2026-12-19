@@ -1,5 +1,6 @@
 import {
   Button,
+  Icon,
   MenuField,
   ProblemNotice,
   SettingRow,
@@ -248,6 +249,7 @@ function QuarkRow({
       .finally(() => setBusy(false));
   };
   const state = settings.live[`${quark.installation}:${row.key}`];
+  const saved = quark.savedSecretRows?.includes(row.key);
   const ready = quark.status === "ready" && quark.enabled;
   const value = state && "value" in state ? state.value : undefined;
   const set = (value: unknown) => act(() => settings.call(quark, row, "set", value));
@@ -269,27 +271,35 @@ function QuarkRow({
       {!ready ? (
         <span>{quark.manifest.title} isn't running.</span>
       ) : row.kind === "secret" ? (
-        <Button
-          size="sm"
-          busy={busy}
-          aria-label={`Set ${row.title}`}
-          onClick={() =>
-            act(async () => {
-              if (!bridge) return;
-              const result = await bridge.requestSettingSecret(
-                {
-                  id: quark.manifest.id,
-                  installation: quark.installation,
-                  revision: quark.revision,
-                },
-                row.secret ?? row.key,
-              );
-              if (!result.ok) throw new Error(result.message);
-            })
-          }
-        >
-          Set {row.title}…
-        </Button>
+        <>
+          {saved && (
+            <span className="quark-secret-saved">
+              <Icon name="check" />
+              Saved
+            </span>
+          )}
+          <Button
+            size="sm"
+            busy={busy}
+            aria-label={`${saved ? "Replace" : "Set"} ${row.title}`}
+            onClick={() =>
+              act(async () => {
+                if (!bridge) return;
+                const result = await bridge.requestSettingSecret(
+                  {
+                    id: quark.manifest.id,
+                    installation: quark.installation,
+                    revision: quark.revision,
+                  },
+                  row.secret ?? row.key,
+                );
+                if (!result.ok) throw new Error(result.message);
+              })
+            }
+          >
+            {saved ? "Replace…" : "Set…"}
+          </Button>
+        </>
       ) : unread !== undefined ? null : value === undefined ? (
         <span role="status">Loading…</span>
       ) : row.kind === "toggle" ? (

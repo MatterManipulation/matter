@@ -7,6 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import { expect } from "vitest";
 import { commandToEnd } from "../src/agent/engine-command.ts";
+import { makeReleases } from "../src/agent/engine-releases.ts";
 import { makeEngineRuntime } from "../src/agent/engine-runtime.ts";
 import { makeUpdates } from "../src/agent/engine-update.ts";
 import type { EngineId } from "../src/agent/engines.ts";
@@ -69,6 +70,7 @@ const updating = Effect.fn("EngineUpdateTest.updating")(function* (onUpdate: str
   const lookFor = (id: EngineId) =>
     runtime.installation(id).pipe(Effect.map(({ program }) => program));
   const updates = yield* makeUpdates({
+    release: () => ({ by: "native", latest: "2.1.400" }),
     program: lookFor,
     lookAgain: lookFor,
     run: (binary, args, heard) =>
@@ -101,15 +103,18 @@ const updating = Effect.fn("EngineUpdateTest.updating")(function* (onUpdate: str
   );
   /** The person's press of Update in the row as it shows the program now. */
   const press = (id: EngineId = engine) =>
-    runtime
-      .installation(id)
-      .pipe(
-        Effect.flatMap(({ shown }) =>
-          shown.by === "person"
-            ? updates.update(id, { path: shown.path, version: shown.version })
-            : Effect.void,
-        ),
-      );
+    runtime.installation(id).pipe(
+      Effect.flatMap(({ shown }) =>
+        shown.by === "person"
+          ? updates.update(id, {
+              path: shown.path,
+              version: shown.version,
+              latest: "2.1.400",
+              by: "native",
+            })
+          : Effect.void,
+      ),
+    );
   return { engine, path, runtime, updates, until, asked, owned, released, press };
 });
 
@@ -132,13 +137,19 @@ it.live.runIf(posix)(
           `echo "Updating to 2.1.400"; mv "$0.next" "$0"`,
         );
         expect((yield* runtime.installation("claude")).shown).toMatchObject({
-          older: { update: true },
+          manager: "native",
+          older: { line: expect.any(String) },
         });
         yield* press();
         expect(yield* until(ended)).toBeUndefined();
         expect(yield* asked).toEqual(["1:update"]);
         const { shown } = yield* runtime.installation("claude");
-        expect(shown).toEqual({ by: "person", version: "2.1.400", path: expect.any(String) });
+        expect(shown).toEqual({
+          by: "person",
+          version: "2.1.400",
+          path: expect.any(String),
+          manager: "native",
+        });
       }),
     ),
 );
@@ -151,7 +162,7 @@ it.live.runIf(posix)(
         const { updates, until, runtime, owned, released, press } = yield* updating(
           `sleep 300 & echo "Downloading, helper $!"; wait`,
         );
-        yield* press();
+        const pending = yield* press().pipe(Effect.flip, Effect.forkScoped);
         const running = yield* until((view) => /helper \d+/.test(view?.line ?? ""));
         expect(running).toMatchObject({ state: "running" });
         const helper = Number(/helper (\d+)/.exec(running?.line ?? "")?.[1]);
@@ -160,6 +171,7 @@ it.live.runIf(posix)(
         const [leader] = owned;
         expect(alive(helper)).toBe(true);
         yield* updates.cancel("claude");
+        expect((yield* Fiber.join(pending))._tag).toBe("ENGINE_UPDATE_FAILED");
         expect(updates.view("claude")).toBeUndefined();
         expect(alive(helper)).toBe(false);
         expect(leader && alive(leader.pid)).toBe(false);
@@ -170,19 +182,19 @@ it.live.runIf(posix)(
 );
 
 it.live.runIf(posix)(
-  "a failed update shows its last line, with nothing like a token, and isn't run again by a press",
+  "a failed update shows its last line, with nothing like a token, and can be retried explicitly",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
         const { updates, until, asked, press } = yield* updating(
           `echo "Checking for updates" >&2; echo "Error: key sk-ant-api03-abcdefghijklmnopqrstuvwxyz rejected" >&2; exit 1`,
         );
-        yield* press();
+        yield* Effect.flip(press());
         const failed = yield* until(ended);
         expect(failed).toEqual({ state: "failed", line: "Error: key … rejected" });
-        yield* press();
+        yield* Effect.flip(press());
         expect(updates.view("claude")).toEqual(failed);
-        expect(yield* asked).toEqual(["1:update"]);
+        expect(yield* asked).toEqual(["1:update", "1:update"]);
       }),
     ),
 );
@@ -200,12 +212,13 @@ it.live.runIf(posix)(
         const signIn = yield* updates
           .admitted("claude", Deferred.await(signingIn))
           .pipe(Effect.forkScoped);
-        yield* press();
+        yield* Effect.flip(press());
         expect(updates.view("claude")).toBeUndefined();
         yield* Deferred.succeed(signingIn, undefined);
         yield* Fiber.join(signIn);
         // An update holds it: a sign-in or download starts nothing.
-        yield* press();
+        const pending = yield* press().pipe(Effect.forkScoped);
+        yield* until((view) => view?.state === "running");
         let ran = false;
         expect(
           yield* updates.admitted(
@@ -217,6 +230,7 @@ it.live.runIf(posix)(
         ).toBeUndefined();
         expect(ran).toBe(false);
         yield* Effect.promise(() => writeFile(`${path}.go`, ""));
+        yield* Fiber.join(pending);
         expect(yield* until(ended)).toBeUndefined();
         expect(yield* asked).toEqual(["1:update"]);
       }),
@@ -233,10 +247,104 @@ it.live.runIf(posix)(
         // Another older Claude in the same place, as the row still shows the first.
         yield* Effect.promise(() => program(path, "2.1.1", `mv "$0.next" "$0"`));
         if (shown.by !== "person") throw new Error("Claude is the person's");
-        yield* updates.update("claude", { path: shown.path, version: shown.version });
-        expect(yield* until(ended)).toBeUndefined();
+        yield* Effect.flip(
+          updates.update("claude", {
+            path: shown.path,
+            version: shown.version,
+            latest: "2.1.400",
+            by: "native",
+          }),
+        );
+        expect((yield* until(ended))?.state).toBe("failed");
         expect(yield* asked).toEqual([]);
         expect((yield* runtime.installation("claude")).shown).toMatchObject({ version: "2.1.1" });
       }),
     ),
+);
+
+it.effect(
+  "offers only a newer stable release for this installation, and drops it when the manager changes",
+  () =>
+    Effect.gen(function* () {
+      let codex: "npm" | "brew" = "npm";
+      const seen = new Set<string>();
+      let changes = 0;
+      const releases = yield* makeReleases({
+        platform: "darwin-arm64",
+        program: (id) => {
+          if (id === "codex")
+            return { by: "person", manager: codex, path: "/codex", version: "0.301.0" };
+          if (id === "pi") return { by: "person", manager: "brew", path: "/pi", version: "1.1.3" };
+          if (id === "claude")
+            return { by: "person", manager: "native", path: "/claude", version: "2.1.310" };
+          return { by: "none" };
+        },
+        get: async (url) => {
+          seen.add(String(url));
+          if (String(url).endsWith("/@openai/codex/latest"))
+            return Response.json({ name: "@openai/codex", version: "0.302.0" });
+          if (String(url).endsWith("/cask/codex.json"))
+            return Response.json({ token: "codex", version: "0.301.0" });
+          if (String(url).endsWith("/formula/pi-coding-agent.json"))
+            return Response.json({ name: "pi-coding-agent", versions: { stable: "1.3.0" } });
+          return Response.json({ name: "@anthropic-ai/claude-code", version: "2.3.0-rc.2" });
+        },
+        changed: () => {
+          changes++;
+        },
+      });
+      yield* releases.check;
+      expect(changes).toBe(3);
+      yield* releases.check;
+      expect(changes).toBe(3);
+      expect(seen.size).toBe(3);
+      expect(releases.view("codex")).toEqual({ by: "npm", latest: "0.302.0" });
+      expect(releases.view("claude")).toEqual({ problem: expect.any(String) });
+      expect(releases.view("pi")).toEqual({ by: "brew", latest: "1.3.0" });
+      codex = "brew";
+      expect(releases.view("codex")).toBeUndefined();
+      yield* releases.check;
+      expect(releases.view("codex")?.latest).toBeUndefined();
+      expect(releases.view("codex")?.problem).toBeUndefined();
+    }),
+);
+
+it.effect(
+  "npm updates only to the release reviewed by the person and verifies the new version before answering",
+  () =>
+    Effect.gen(function* () {
+      const commands: string[][] = [];
+      const seen = {
+        path: "/bin/codex",
+        version: "0.301.0",
+        by: "npm" as const,
+        latest: "0.302.0",
+      };
+      const installed = { by: "person" as const, version: seen.version, path: seen.path };
+      const updates = yield* makeUpdates({
+        release: () => ({ by: "npm", latest: seen.latest }),
+        program: () =>
+          Effect.succeed({
+            ...installed,
+            version: seen.version,
+            update: { by: "npm", path: "/bin/npm", args: ["install", "-g", "@openai/codex"] },
+          }),
+        lookAgain: () => Effect.succeed({ ...installed }),
+        run: (path, args) => {
+          commands.push([path, ...args]);
+          return Effect.succeed({ code: 0 });
+        },
+        changed: () => {},
+        log: () => {},
+      });
+      yield* Effect.flip(updates.update("codex", { ...seen, by: "native" }));
+      yield* Effect.flip(updates.update("codex", { ...seen, latest: "0.399.0" }));
+      expect(commands).toEqual([]);
+      yield* Effect.flip(updates.update("codex", seen));
+      expect(updates.view("codex")?.state).toBe("failed");
+      expect(commands).toEqual([["/bin/npm", "install", "-g", "@openai/codex@0.302.0"]]);
+      installed.version = seen.latest;
+      yield* updates.update("codex", seen);
+      expect(updates.view("codex")).toBeUndefined();
+    }),
 );

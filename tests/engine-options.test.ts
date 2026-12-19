@@ -736,7 +736,6 @@ it.effect(
           path: "~/bin/pi",
           older: {
             line: "Pi 0.65.0 is older than this Matter was tried with (1.5.0)",
-            update: false,
           },
         }),
         needsSignIn: () => false,

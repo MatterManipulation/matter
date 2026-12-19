@@ -48,7 +48,6 @@ import type { QuarkNotices } from "./quark-notifications.ts";
 import type { QuarkSet } from "./quarks.ts";
 import type { Rebuilds } from "./rebuilds.ts";
 import { receiveFile } from "./received.ts";
-import { RemoteUpdate } from "./remote-update.ts";
 import { Scheduler } from "./scheduler.ts";
 import { registerSettingsIpc } from "./settings-handlers.ts";
 import { registerShellIpc } from "./shell-handlers.ts";
@@ -97,7 +96,6 @@ export type Handled =
   | Tasks
   | ThisComputer
   | UpdateDesk
-  | RemoteUpdate
   | Updates
   | WindowDesk;
 
@@ -128,10 +126,6 @@ export const registerDoorHandlers = (door: Answers<Handled>) =>
     registerSettingsIpc(answer, door.read);
     registerDevicesIpc(door);
     registerComputersIpc(door);
-    // How many of this computer's agents are working, as another computer reads it.
-    answer("matter.computers.working", () =>
-      RemoteUpdate.use((remote) => Effect.map(remote.said, ({ working }) => working)),
-    );
     // Where quarks run and their folders are, whichever device the page is on.
     door.read("matter.machine", Effect.succeed(process.platform));
     answer("matter.folders.list", (ask) => listFolder(ask));
