@@ -1,6 +1,6 @@
 import { Button, ListState, Pill, ProblemNotice } from "@matter/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SkillsBridge, YourSkill } from "../../contract/skills.ts";
+import type { QuarkSkillListing, SkillsBridge, YourSkill } from "../../contract/skills.ts";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
 import { type Problem, problemOf } from "../../sdk/errors.ts";
 import { skillQuarks } from "../../sdk/session-quarks.ts";
@@ -18,11 +18,26 @@ import { GUIDE, ImportGlyph, type OpenedSkill, QuarkMark } from "./skill-parts.t
  * The `teach-a-skill` skill of Matter's skills (`quarks/skills`) takes it from there. */
 const TEACH = "Teach a skill: ";
 
-/** The person's own skills as the page last read them. */
-type Yours =
+/** What the page last read of main: being read, read, or why not. */
+type Reading<A> =
   | { readonly state: "reading" }
-  | { readonly state: "read"; readonly skills: readonly YourSkill[] }
+  | { readonly state: "read"; readonly skills: A }
   | { readonly state: "failed"; readonly problem: Problem };
+
+/** Reads `read` again on each call, showing only the latest answer. */
+function useReading<A>(read: () => Promise<A>) {
+  const [reading, setReading] = useState<Reading<A>>({ state: "reading" });
+  const reads = useRef(0);
+  const again = useCallback(() => {
+    reads.current += 1;
+    const at = reads.current;
+    read().then(
+      (skills) => at === reads.current && setReading({ state: "read", skills }),
+      (cause) => at === reads.current && setReading({ state: "failed", problem: problemOf(cause) }),
+    );
+  }, [read]);
+  return [reading, again] as const;
+}
 
 /** A skill of a quark, as the lists show it. */
 interface QuarkSkillRow {
@@ -31,30 +46,35 @@ interface QuarkSkillRow {
   readonly description: string;
 }
 
-/** The skills of the quarks whose skills agents get (`skillQuarks`), split
- * by who made the quark: Matter, or anyone else. */
-function quarkSkillRows(quarks: readonly QuarkDescriptor[]) {
-  const rows = skillQuarks(quarks)
-    .flatMap((quark) =>
-      (quark.manifest.skills ?? []).map((skill) => ({
-        quark,
-        name: skill.name,
-        description: skill.description,
-      })),
-    )
+/** The quarks' skills main listed, each beside the quark the page has of
+ * it, for its icon and name; one the page doesn't have yet waits for it.
+ * Split by who made the quark: Matter, or anyone else. */
+function quarkSkillRows(listed: readonly QuarkSkillListing[], quarks: readonly QuarkDescriptor[]) {
+  const rows = listed
+    .flatMap((skill) => {
+      const quark = quarks.find((each) => each.installation === skill.installation);
+      return quark ? [{ ...skill, quark }] : [];
+    })
     .sort((left, right) => skillTitle(left.name).localeCompare(skillTitle(right.name)));
   return {
-    matter: rows.filter((row) => row.quark.source.kind === "matter"),
-    others: rows.filter((row) => row.quark.source.kind !== "matter"),
+    matter: rows.filter((row) => row.fromMatter),
+    others: rows.filter((row) => !row.fromMatter),
   };
 }
+
+/** What changes which quarks' skills agents get: each such quark, as run. */
+const skillQuarksKey = (quarks: readonly QuarkDescriptor[]) =>
+  skillQuarks(quarks)
+    .map((quark) => `${quark.installation}@${quark.revision}`)
+    .sort()
+    .join(" ");
 
 /**
  * Settings → Skills: the person's own skills, as tiles after Teach a skill,
  * then the skills of the quarks agents get, Matter's and the person's
- * others', each opened in the same page. The person's own are read as the
- * list shows and as Settings comes into view; the quarks' come with the
- * computer's state.
+ * others', each opened in the same page. Both are read from main as the
+ * list shows and as Settings comes into view; the quarks' also as the quarks
+ * whose skills agents get change.
  */
 export function SkillsSettings({
   skills,
@@ -81,23 +101,19 @@ export function SkillsSettings({
   openExternal(url: string): void;
 }) {
   const onTheComputer = useOnTheComputer();
-  const [yours, setYours] = useState<Yours>({ state: "reading" });
-  /** Each read's number: only the latest one's answer is shown. */
-  const reads = useRef(0);
-  const readYours = useCallback(() => {
-    reads.current += 1;
-    const read = reads.current;
-    skills.yours().then(
-      (found) => read === reads.current && setYours({ state: "read", skills: found }),
-      (cause) => read === reads.current && setYours({ state: "failed", problem: problemOf(cause) }),
-    );
-  }, [skills]);
+  const [yours, readYours] = useReading(useCallback(() => skills.yours(), [skills]));
+  const [quarkSkills, readQuarkSkills] = useReading(useCallback(() => skills.quarks(), [skills]));
   // Read again each time the list shows or a skill opens, and as Settings
   // comes into view: what agents wrote meanwhile shows then.
   const listed = opened === undefined;
   useEffect(() => {
     if (shown) readYours();
   }, [shown, listed, readYours]);
+  // Read again as the quarks whose skills agents get change.
+  const quarksKey = skillQuarksKey(quarks);
+  useEffect(() => {
+    if (shown) readQuarkSkills();
+  }, [shown, quarksKey, readQuarkSkills]);
 
   const [importing, setImporting] = useState(false);
   const importFolder = () => {
@@ -132,9 +148,16 @@ export function SkillsSettings({
       .finally(() => setRemoving(undefined));
   };
 
-  const rows = quarkSkillRows(quarks);
+  const rows = quarkSkillRows(quarkSkills.state === "read" ? quarkSkills.skills : [], quarks);
   if (opened?.kind === "guide") return <GuidePage skills={skills} openExternal={openExternal} />;
   if (opened?.kind === "quark") {
+    if (quarkSkills.state === "reading") return <WaitingLine>Reading it…</WaitingLine>;
+    if (quarkSkills.state === "failed")
+      return (
+        <ListState>
+          <ProblemNotice problem={quarkSkills.problem} />
+        </ListState>
+      );
     const row = [...rows.matter, ...rows.others].find(
       (each) => each.quark.manifest.id === opened.quark && each.name === opened.skill,
     );
@@ -247,6 +270,14 @@ export function SkillsSettings({
         guide={() => onOpen({ kind: "guide" })}
         onOpen={onOpen}
       />
+      {quarkSkills.state === "failed" && (
+        <ListState>
+          <ProblemNotice problem={quarkSkills.problem} />{" "}
+          <Button size="sm" onClick={readQuarkSkills}>
+            Try again
+          </Button>
+        </ListState>
+      )}
       {rows.others.length > 0 && (
         <QuarkSkills
           id="skills-quarks"

@@ -1,8 +1,9 @@
 import { lstat, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import * as Effect from "effect/Effect";
 import { expect, test } from "vitest";
 import type { YourSkill } from "../src/contract/skills.ts";
+import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import {
   NoSkillInFolder,
   PersonSkills,
@@ -13,12 +14,18 @@ import {
   SkillNameUnusable,
   skillFolder,
 } from "../src/server/person-skills.ts";
+import { quarkSkillListings } from "../src/server/quark-skill-listings.ts";
 import { tempFolder } from "./temp-folder.ts";
 
+/** Claude's skills folder, beside the person's in each test's home. */
+const claudeOf = (root: string) => join(dirname(root), "claude-skills");
 const skills = <A, E>(
   root: string,
   use: (service: PersonSkills["Service"]) => Effect.Effect<A, E>,
-) => Effect.runPromise(PersonSkills.use(use).pipe(Effect.provide(PersonSkills.layer(root))));
+) =>
+  Effect.runPromise(
+    PersonSkills.use(use).pipe(Effect.provide(PersonSkills.layer(root, claudeOf(root)))),
+  );
 const failureOf = <A, E>(
   root: string,
   use: (service: PersonSkills["Service"]) => Effect.Effect<A, E>,
@@ -164,4 +171,78 @@ test("an import refuses a folder with no skill, an unusable name, or any link, i
   );
   // Nothing of a refused import is left in the skills folder.
   expect((await exists(root)) ? await readdir(root) : []).toEqual([]);
+});
+
+test("a skill Claude holds another of under its name says so; a link Claude has to it is the same skill", async () => {
+  const home = await tempFolder("skills-claude");
+  const root = join(home, "skills");
+  const claude = claudeOf(root);
+  for (const name of [
+    "linked-for-claude",
+    "claude-has-own",
+    "claude-links-elsewhere",
+    "not-in-claude",
+  ])
+    await writeSkill(join(root, name), `name: ${name}`);
+  await mkdir(claude, { recursive: true });
+  await symlink(join(root, "linked-for-claude"), join(claude, "linked-for-claude"), "dir");
+  await writeSkill(join(claude, "claude-has-own"), "name: claude-has-own");
+  await writeSkill(join(home, "elsewhere"), "name: claude-links-elsewhere");
+  await symlink(join(home, "elsewhere"), join(claude, "claude-links-elsewhere"), "dir");
+
+  const listed = await yours(root);
+  expect(Object.fromEntries(listed.map((skill) => [skill.name, skill.claudeHasOwn]))).toEqual({
+    "claude-has-own": true,
+    "claude-links-elsewhere": true,
+    "linked-for-claude": false,
+    "not-in-claude": false,
+  });
+});
+
+test("the quarks' skills listed are those agents get, from main's whole manifests", () => {
+  const skilled = (
+    id: string,
+    status: QuarkDescriptor["status"],
+    source: QuarkDescriptor["source"],
+  ): QuarkDescriptor => ({
+    manifest: {
+      id,
+      title: id,
+      version: "1.0.0",
+      kit: "2026.11.30.05",
+      description: id,
+      icon: "icon.svg",
+      operations: [],
+      skills: [{ name: `${id}-skill`, description: `About ${id}` }],
+    },
+    installation: `i-${id}`,
+    revision: "r1",
+    enabled: status !== "disabled",
+    status,
+    run: "none",
+    source,
+    skillsFolder: `/packages/${id}/skills`,
+  });
+  expect(
+    quarkSkillListings([
+      skilled("themes", "ready", { kind: "matter" }),
+      skilled("notes", "ready", { kind: "folder", path: "/notes" }),
+      skilled("off", "disabled", { kind: "folder", path: "/off" }),
+    ]),
+  ).toEqual([
+    {
+      installation: "i-themes",
+      quark: "themes",
+      name: "themes-skill",
+      description: "About themes",
+      fromMatter: true,
+    },
+    {
+      installation: "i-notes",
+      quark: "notes",
+      name: "notes-skill",
+      description: "About notes",
+      fromMatter: false,
+    },
+  ]);
 });

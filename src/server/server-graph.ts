@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { claudeSkillsDir } from "../agent/drivers/claude-skills.ts";
 import type { DeskService } from "../contract/desk.ts";
 import type { ServerStart } from "../contract/server.ts";
 import { Connections } from "../door/connections.ts";
@@ -284,7 +285,11 @@ const ownedLayer = (config: OwnersConfig) =>
       Layer.mergeAll(
         RemoteUpdate.layer,
         About.layer(config.root),
-        PersonSkills.layer(personSkillsFolder(homedir())),
+        PersonSkills.layer(
+          personSkillsFolder(homedir()),
+          // The agent process, and so Claude, gets main's environment.
+          claudeSkillsDir(process.env, homedir()),
+        ),
       ),
     ),
     Layer.provideMerge(updatesLayer(config.loader)),

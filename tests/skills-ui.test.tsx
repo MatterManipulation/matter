@@ -2,9 +2,16 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { SkillsBridge, YourSkill } from "../src/contract/skills.ts";
+import type {
+  QuarkSkillListing,
+  ShownSkill,
+  SkillsBridge,
+  YourSkill,
+} from "../src/contract/skills.ts";
 import { SkillsSettings } from "../src/renderer/settings/SkillsSettings.tsx";
 import type { OpenedSkill } from "../src/renderer/settings/skill-parts.tsx";
+import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
+import { wireMatterState } from "../src/server/wire-state.ts";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -28,6 +35,7 @@ const READY: YourSkill = {
   revision: "seen-1",
   files: "/home/someone/.agents/skills/release-notes/SKILL.md",
   linked: true,
+  claudeHasOwn: false,
   state: "ready",
   description: "Writes the release notes",
   body: "Group the changes by area.",
@@ -37,25 +45,37 @@ const BROKEN: YourSkill = {
   revision: "seen-2",
   files: "/home/someone/.agents/skills/broken",
   linked: false,
+  claudeHasOwn: false,
   state: "unreadable",
 };
 
-const bridgeOf = (found: readonly YourSkill[]) =>
+const bridgeOf = (found: readonly YourSkill[], listed: readonly QuarkSkillListing[] = []) =>
   ({
     yours: vi.fn(async () => found),
-    read: vi.fn(async () => ""),
+    quarks: vi.fn(async () => listed),
+    guide: vi.fn(async () => [
+      { name: "build", when: "making a quark from the starter" },
+      { name: "data", when: "the backend: keeping data" },
+    ]),
+    read: vi.fn(async (skill: ShownSkill) =>
+      skill.kind === "guide" ? `The ${skill.topic} topic's text.` : "",
+    ),
     remove: vi.fn(async () => {}),
     importFolder: vi.fn(async () => null),
   }) satisfies SkillsBridge;
 
-const render = async (skills: SkillsBridge, opened?: OpenedSkill) => {
+const render = async (
+  skills: SkillsBridge,
+  opened?: OpenedSkill,
+  quarks: readonly QuarkDescriptor[] = [],
+) => {
   const onOpen = vi.fn();
   const onAsk = vi.fn();
   await act(async () =>
     root.render(
       <SkillsSettings
         skills={skills}
-        quarks={[]}
+        quarks={quarks}
         shown
         opened={opened}
         onOpen={onOpen}
@@ -117,4 +137,105 @@ test("a refused removal shows why on the skill's page and reads the skills again
   await act(async () => buttonNamed(dialog, "Remove").click());
   expect(container.textContent).toContain("That skill changed since you opened it");
   expect(skills.yours.mock.calls.length).toBeGreaterThan(readsBefore);
+});
+
+/** A quark with skills, as main holds it: its manifest whole. */
+const skilled = (
+  id: string,
+  title: string,
+  source: QuarkDescriptor["source"],
+  skills: { name: string; description: string }[],
+): QuarkDescriptor => ({
+  manifest: {
+    id,
+    title,
+    version: "1.0.0",
+    kit: "2026.11.30.05",
+    description: title,
+    icon: "icon.svg",
+    operations: [],
+    skills,
+  },
+  installation: `i-${id}`,
+  revision: "r1",
+  enabled: true,
+  status: "ready",
+  run: "none",
+  source,
+  skillsFolder: `/packages/${id}/skills`,
+});
+
+test("quarks' skills come from main's answer, the window's quarks carrying none of them", async () => {
+  const held = [
+    skilled("skills", "Matter's skills", { kind: "matter" }, [
+      { name: "teach-a-skill", description: "For do it this way every time." },
+    ]),
+    skilled("notes", "Notes", { kind: "folder", path: "/notes" }, [
+      { name: "notes", description: "Use for the person's notes." },
+    ]),
+  ];
+  // What the window gets: manifests without their skills.
+  const { quarks } = wireMatterState({ quarks: held } as unknown as MatterState);
+  expect(quarks.some((quark) => quark.manifest.skills !== undefined)).toBe(false);
+  const skills = bridgeOf(
+    [],
+    [
+      {
+        installation: "i-skills",
+        quark: "skills",
+        name: "teach-a-skill",
+        description: "For do it this way every time.",
+        fromMatter: true,
+      },
+      {
+        installation: "i-notes",
+        quark: "notes",
+        name: "notes",
+        description: "Use for the person's notes.",
+        fromMatter: false,
+      },
+    ],
+  );
+  const { onOpen } = await render(skills, undefined, quarks);
+  const section = (id: string) => container.querySelector(`[aria-labelledby="${id}"]`);
+  expect(section("skills-matter")?.textContent).toContain("For do it this way every time.");
+  expect(section("skills-matter")?.querySelector(".skills-section-count")?.textContent).toBe("2");
+  expect(section("skills-quarks")?.textContent).toContain("Use for the person's notes.");
+  await act(async () => buttonNamed(container, "Use for the person's notes.").click());
+  expect(onOpen).toHaveBeenCalledWith({ kind: "quark", quark: "notes", skill: "notes" });
+
+  // Read again once the quarks the page has change: one turned off.
+  const reads = skills.quarks.mock.calls.length;
+  await render(skills, undefined, [
+    quarks[0] as QuarkDescriptor,
+    { ...(quarks[1] as QuarkDescriptor), status: "disabled", enabled: false },
+  ]);
+  expect(skills.quarks.mock.calls.length).toBeGreaterThan(reads);
+});
+
+test("a skill Claude has another of under its name says Claude reads that one", async () => {
+  await render(bridgeOf([READY]), { kind: "yours", name: "release-notes" });
+  expect(container.textContent).not.toContain("Claude reads");
+  await render(bridgeOf([{ ...READY, claudeHasOwn: true }]), {
+    kind: "yours",
+    name: "release-notes",
+  });
+  expect(container.textContent).toContain(
+    "Claude reads its own skill of this name, in its own skills folder, not this one.",
+  );
+});
+
+test("Building quarks lists its topics, and a topic opens to its text, read as it opens", async () => {
+  const skills = bridgeOf([]);
+  await render(skills, { kind: "guide" });
+  expect(container.textContent).toContain("Topics");
+  expect(container.textContent).not.toContain("What it tells them");
+  expect(container.textContent).toContain("the backend: keeping data");
+  expect(skills.read).not.toHaveBeenCalled();
+  const data = buttonNamed(container, "the backend: keeping data");
+  await act(async () => data.click());
+  expect(data.getAttribute("aria-expanded")).toBe("true");
+  expect(skills.read).toHaveBeenCalledWith({ kind: "guide", topic: "data" });
+  expect(container.textContent).toContain("The data topic's text.");
+  expect(container.textContent).not.toContain("The build topic's text.");
 });

@@ -112,10 +112,25 @@ const revisionOf = (link: string | undefined, text: string | undefined) =>
     .update(JSON.stringify([link ?? null, text ?? null]))
     .digest("hex");
 
+/** Where `path` leads, links followed; none where it leads nowhere. */
+const realOf = (path: string) =>
+  attempt(() => realpath(path)).pipe(Effect.orElseSucceed(() => undefined));
+
+/** Whether Claude's skills folder (`claudeRoot`) holds another skill of
+ * `name` than the person's `folder`: a real folder, or a link elsewhere.
+ * Claude reads that one, and Matter's link to theirs is never made
+ * (`syncClaudeSkills`). One that leads to the same place is this skill. */
+const claudeHasOwnOf = (claudeRoot: string, name: string, folder: string) =>
+  Effect.gen(function* () {
+    const theirs = yield* realOf(join(claudeRoot, name));
+    if (theirs === undefined) return false;
+    return theirs !== (yield* realOf(folder));
+  });
+
 /** One of the person's skills as it is now: a folder, or a link to one,
  * whose `SKILL.md` reads or can't. None where it is no skill: a file, or
  * gone. A link Matter can't follow is a skill that can't be read. */
-const readSkill = (root: string, name: string, linked: boolean) =>
+const readSkill = (root: string, name: string, linked: boolean, claudeRoot?: string) =>
   Effect.gen(function* () {
     const folder = join(root, name);
     const link = linked
@@ -133,7 +148,9 @@ const readSkill = (root: string, name: string, linked: boolean) =>
       kind === "folder"
         ? yield* attempt(() => readFile(file, "utf8")).pipe(Effect.orElseSucceed(() => undefined))
         : undefined;
-    const seen = { name, revision: revisionOf(link, text), linked };
+    const claudeHasOwn =
+      claudeRoot !== undefined && (yield* claudeHasOwnOf(claudeRoot, name, folder));
+    const seen = { name, revision: revisionOf(link, text), linked, claudeHasOwn };
     if (text === undefined) return { ...seen, files: folder, state: "unreadable" } as YourSkill;
     const { front, body } = skillFile(text);
     const description = frontField(front, "description");
@@ -159,12 +176,14 @@ const namesIn = (root: string) =>
     ),
   );
 
-const yoursIn = (root: string) =>
+const yoursIn = (root: string, claudeRoot: string) =>
   Effect.gen(function* () {
     const names = yield* namesIn(root);
-    const read = yield* Effect.forEach(names, ({ name, linked }) => readSkill(root, name, linked), {
-      concurrency: READ_AT_ONCE,
-    });
+    const read = yield* Effect.forEach(
+      names,
+      ({ name, linked }) => readSkill(root, name, linked, claudeRoot),
+      { concurrency: READ_AT_ONCE },
+    );
     return read
       .filter((skill): skill is YourSkill => skill !== undefined)
       .sort((left, right) => skillTitle(left.name).localeCompare(skillTitle(right.name)));
@@ -291,9 +310,10 @@ export class PersonSkills extends Context.Service<
     >;
   }
 >()("@matter/PersonSkills") {
-  static readonly layer = (root: string) =>
+  /** The person's skills in `root`; Claude's own skills folder is `claudeRoot` (`claudeSkillsDir`). */
+  static readonly layer = (root: string, claudeRoot: string) =>
     Layer.succeed(PersonSkills, {
-      yours: yoursIn(root),
+      yours: yoursIn(root, claudeRoot),
       remove: (name, revision) => removeIn(root, name, revision),
       importFolder: (chosen) => importIn(root, chosen),
     });

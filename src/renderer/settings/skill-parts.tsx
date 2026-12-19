@@ -7,7 +7,10 @@ import { NavIcon } from "../nav-icon.tsx";
 
 /** A skill Settings → Skills opens in its page: one of the person's own, by
  * its folder's name, a quark's or the guide to building quarks. */
-export type OpenedSkill = { readonly kind: "yours"; readonly name: string } | ShownSkill;
+export type OpenedSkill =
+  | { readonly kind: "yours"; readonly name: string }
+  | Extract<ShownSkill, { kind: "quark" }>
+  | { readonly kind: "guide" };
 
 /** The guide agents read before they build or change a quark, listed with
  * the skills that come with Matter. */

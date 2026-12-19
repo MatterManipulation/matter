@@ -11,7 +11,7 @@ A skill is instructions for one kind of work, in a `SKILL.md` file. Agents read 
 | **Comes with Matter** | The skills of the quarks Matter comes with, and **Building quarks**, the guide agents read before they build or change a quark | Matter's updates |
 | **From your quarks** | The skills of the other quarks you have on | Each quark's updates |
 
-Open any skill to read **When agents use it** and **What it tells them**. Agents get a change in their next conversation.
+Open any skill to read **When agents use it** and **What it tells them**. Agents get a change in their next conversation. **Building quarks** lists its **Topics** instead: open one to read it.
 
 ## Teach a skill
 
@@ -46,6 +46,8 @@ Open the skill.
 - **Remove** deletes its folder, after you confirm. When the folder is a link, Matter removes the link and leaves what it leads to. If the skill changed since you opened it, Matter refuses: look at it again first.
 
 A skill Matter can't read says **Matter can't read this skill**. Ask an agent to fix its `SKILL.md`.
+
+When Claude's own skills folder already holds a skill of the same name, Claude reads that one, and the skill's page says so. Changes here then don't reach Claude.
 
 **Import** and **Show files** appear only in Matter on the computer the skills are on, never from your phone or another computer.
 

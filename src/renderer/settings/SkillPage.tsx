@@ -1,11 +1,12 @@
 import { Button, ConfirmModal, Icon, ProblemNotice, SettingRow, SettingsCard } from "@matter/ui";
 import { ConversationMarkdown } from "@matter/ui/host";
 import { type ReactNode, useEffect, useState } from "react";
-import type { ShownSkill, SkillsBridge, YourSkill } from "../../contract/skills.ts";
+import type { GuideTopic, ShownSkill, SkillsBridge, YourSkill } from "../../contract/skills.ts";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
 import { type Problem, problemOf } from "../../sdk/errors.ts";
 import { skillTitle } from "../../sdk/skill-file.ts";
 import { WaitingLine } from "../../ui/waiting.tsx";
+import { GuideRow } from "./GuideRow.tsx";
 import { GUIDE } from "./skill-parts.tsx";
 
 /** What an opened skill's page says it is in place of its text while that
@@ -18,7 +19,20 @@ type Text =
 /** An opened skill: what it tells agents, the larger column, beside when
  * they use it and what the person can do with it; stacked when narrow, when
  * first. */
-function SkillLayout({ when, body, acts }: { when: ReactNode; body: ReactNode; acts?: ReactNode }) {
+function SkillLayout({
+  when,
+  body,
+  bodyTitle = "What it tells them",
+  rows = false,
+  acts,
+}: {
+  when: ReactNode;
+  body: ReactNode;
+  bodyTitle?: string;
+  /** `body` is rows that reach the card's edges, not text set inside it. */
+  rows?: boolean;
+  acts?: ReactNode;
+}) {
   return (
     <div className="skill-page">
       <div className="skill-page-grid">
@@ -28,8 +42,8 @@ function SkillLayout({ when, body, acts }: { when: ReactNode; body: ReactNode; a
           </SettingsCard>
         </div>
         <div className="skill-page-body">
-          <SettingsCard title="What it tells them">
-            <div className="skill-body">{body}</div>
+          <SettingsCard title={bodyTitle}>
+            {rows ? body : <div className="skill-body">{body}</div>}
           </SettingsCard>
         </div>
         {acts && <div className="skill-page-acts">{acts}</div>}
@@ -114,8 +128,26 @@ export function QuarkSkillPage({
   );
 }
 
-/** The guide agents read before they build or change a quark: its topics,
- * read-only. */
+/** One topic of the guide, read as it opens. */
+function GuideTopicText({
+  skills,
+  topic,
+  openExternal,
+}: {
+  skills: SkillsBridge;
+  topic: string;
+  openExternal(url: string): void;
+}) {
+  const text = useShownText(skills, { kind: "guide", topic });
+  return (
+    <div className="skill-body">
+      <ShownText text={text} openExternal={openExternal} />
+    </div>
+  );
+}
+
+/** The guide agents read before they build or change a quark: a row for
+ * each topic, with when agents read it, opening its text in place. */
 export function GuidePage({
   skills,
   openExternal,
@@ -123,11 +155,51 @@ export function GuidePage({
   skills: SkillsBridge;
   openExternal(url: string): void;
 }) {
-  const text = useShownText(skills, { kind: "guide" });
+  const [topics, setTopics] = useState<
+    | { readonly state: "reading" }
+    | { readonly state: "read"; readonly topics: readonly GuideTopic[] }
+    | { readonly state: "failed"; readonly problem: Problem }
+  >({ state: "reading" });
+  useEffect(() => {
+    let current = true;
+    skills.guide().then(
+      (read) => current && setTopics({ state: "read", topics: read }),
+      (cause) => current && setTopics({ state: "failed", problem: problemOf(cause) }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [skills]);
   return (
     <SkillLayout
       when={GUIDE.description}
-      body={<ShownText text={text} openExternal={openExternal} />}
+      bodyTitle="Topics"
+      rows
+      body={
+        topics.state === "reading" ? (
+          <div className="skill-body">
+            <WaitingLine>Reading it…</WaitingLine>
+          </div>
+        ) : topics.state === "failed" ? (
+          <div className="skill-body">
+            <ProblemNotice problem={topics.problem} />
+          </div>
+        ) : (
+          topics.topics.map(({ name, when }) => (
+            <GuideRow
+              key={name}
+              title={
+                <span className="skill-topic">
+                  <span className="skill-topic-name">{skillTitle(name)}</span>
+                  <span className="skill-topic-when">{when}</span>
+                </span>
+              }
+            >
+              <GuideTopicText skills={skills} topic={name} openExternal={openExternal} />
+            </GuideRow>
+          ))
+        )
+      }
     />
   );
 }
@@ -195,6 +267,11 @@ export function YourSkillPage({
           </div>
           <ProblemNotice problem={problem} />
           <p className="skill-note">Agents get a change in their next conversation.</p>
+          {skill.claudeHasOwn && (
+            <p className="skill-note">
+              Claude reads its own skill of this name, in its own skills folder, not this one.
+            </p>
+          )}
           {asking && (
             <ConfirmModal
               title={`Remove ${title}?`}

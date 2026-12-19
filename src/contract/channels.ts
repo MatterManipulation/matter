@@ -599,6 +599,8 @@ export const IPC = {
     // Settings → Skills. Importing opens the desktop's folder chooser.
     skills: {
       yours: request("server"),
+      quarks: request("server"),
+      guide: request("server"),
       read: request("server", shownSkillSchema),
       remove: request("server", yourSkillNameSchema, id),
       importFolder: request("desktop"),

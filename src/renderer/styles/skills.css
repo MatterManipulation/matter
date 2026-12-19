@@ -11,6 +11,7 @@
   flex-direction: column;
   gap: 30px;
   min-width: 0;
+  container: skills-list / inline-size;
 }
 .skills-section {
   display: flex;
@@ -70,6 +71,13 @@
   transition:
     background var(--matter-motion-quick) var(--matter-ease-out),
     border-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+/* One to a row (narrower than two 220px tiles and their gap): each hugs
+   its words, so the quarks' skills stay near the top. */
+@container skills-list (max-width: 451px) {
+  .skills-tile {
+    min-height: 0;
+  }
 }
 .skills-tile:hover {
   border-color: var(--matter-border);
@@ -285,4 +293,24 @@
   .skills-row {
     min-height: 44px;
   }
+}
+
+/* Building quarks: a topic's row, its name and when agents read it. */
+.skill-topic {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.skill-topic-name {
+  color: var(--matter-text-strong);
+  font: 500 13px var(--matter-font);
+}
+.skill-topic-when {
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+}
+/* An opened topic's text sits under its row, inside the row's own padding. */
+.quark-guide-body > .skill-body {
+  padding: 0;
 }
