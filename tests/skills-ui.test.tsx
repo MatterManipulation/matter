@@ -87,7 +87,7 @@ test("the list shows the person's skills after Teach a skill, one Matter can't r
     expect.stringContaining("Writes the release notes"),
   ]);
   await act(async () => buttonNamed(container, "Teach a skill").click());
-  expect(onAsk).toHaveBeenCalledWith("Teach a skill");
+  expect(onAsk).toHaveBeenCalledWith("Teach a skill: ");
   await act(async () => buttonNamed(container, "Writes the release notes").click());
   expect(onOpen).toHaveBeenCalledWith({ kind: "yours", name: "release-notes" });
 });

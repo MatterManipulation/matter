@@ -64,6 +64,7 @@ A quark's item opens in the window of that quark you used last. A quark with a s
 
 - **Settings → You** holds what you tell your agents about yourself: your name, what you do and whether you write code.
 - **Settings → Agent** lists each agent with its next step; **Advanced** at the end holds the less-used choices.
+- **Settings → Skills** lists the [skills](/docs/use/skills) agents get: yours, from `~/.agents/skills`, and your quarks'.
 - **Search settings** finds a row by its name or by what it does: "24-hour" finds **Time format**.
 - **Restore defaults**, at the top of **Settings → General**, puts back every setting you changed, after listing them. It shows only once you've changed one.
 - Rarely changed rows fold under **Advanced**. Search finds them too.

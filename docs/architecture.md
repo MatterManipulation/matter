@@ -64,6 +64,7 @@ A fact about a part lives on its page and nowhere else. A change to the code cha
 | [The conversation and its engine session](architecture/agent-conversation.md) | A conversation's files, the journal, the engine session, modes, switching engines |
 | [Turns](architecture/agent-turns.md) | A turn's life, Send now, forks, plans, usage limits |
 | [An agent's tools, skills, cards and MCP Apps](architecture/agent-tools.md) | What a session is given, cards, other servers' apps |
+| [The person's skills, in Settings](architecture/person-skills.md) | Settings → Skills: the person's skills folder, removing and importing a skill, quarks' skills as agents get them |
 | [Subagents](architecture/agent-subagents.md) | Subagents on another engine |
 | [Schedules](architecture/agent-schedules.md) | Messages a conversation sends itself |
 | [How a conversation is drawn](architecture/agent-timeline.md) | From the journal to what a person reads, the message box, Stop |

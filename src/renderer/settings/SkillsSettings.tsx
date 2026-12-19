@@ -13,9 +13,9 @@ import { PageActions } from "./Setting.tsx";
 import { GuidePage, QuarkSkillPage, YourSkillPage } from "./SkillPage.tsx";
 import { GUIDE, ImportGlyph, type OpenedSkill, QuarkMark } from "./skill-parts.tsx";
 
-/** What Teach a skill puts in Matter's message box: Matter's shipped skill
- * for it tells the agent what to do from there. */
-const TEACH = "Teach a skill";
+/** What Teach a skill puts in Matter's message box, the caret after it, for
+ * the person to finish: their first message then says what the skill is for. */
+const TEACH = "Teach a skill: ";
 
 /** The person's own skills as the page last read them. */
 type Yours =
