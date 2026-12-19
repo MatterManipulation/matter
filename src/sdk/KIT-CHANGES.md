@@ -6,11 +6,12 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 
 ## Unreleased
 
-## Kit 2026.12.19.19
+## Kit 2026.12.19.21
 
 The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.09.12:
 
 - A quark may hold only `skills/` (no backend, UI, or themes).
+- `QuarkDescriptor` carries optional `savedSecretRows?: string[]` (setting row keys with stored secrets, never values) for Settings.
 
 Since 2026.12.08.23:
 

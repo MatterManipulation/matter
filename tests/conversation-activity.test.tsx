@@ -119,9 +119,8 @@ async function show(view: AgentView | null = matter, activity: QuarkAgentActivit
           onActiveConversation={(owner) => opened.push(owner)}
           onFarAsk={(helper, computer) => asked.push([helper, computer])}
           onAddQuarks={() => {}}
-          updates={0}
+          updates={undefined}
           onUpdates={() => {}}
-          matterUpdates={[]}
           close={() => closed.push(true)}
           onSearch={() => {}}
         />

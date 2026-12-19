@@ -74,6 +74,8 @@ interface QuarkDescriptorFields {
   /** What its running process last said it still needs (`Setup.needs`), in
    * its order; absent when nothing is, and once that process stops. */
   setup?: SaidNeed[];
+  /** Settings rows with a saved secret. Only row names ever reach the window. */
+  savedSecretRows?: string[];
 }
 export interface FilePickerRequest {
   title?: string;

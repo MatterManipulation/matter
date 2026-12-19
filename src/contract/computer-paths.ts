@@ -123,8 +123,9 @@ export interface ComputerUpdateAsked {
 
 /** Why a computer didn't restart: it no longer runs the release asked
  * from (`changed`), it has no release `to` ready to run once its own check
- * ends (`notReady`), or `to` would refuse its home as it is (`otherFormat`). */
-export type ComputerUpdateRefusal = "changed" | "notReady" | "otherFormat";
+ * ends (`notReady`), `to` would refuse its home as it is (`otherFormat`),
+ * or an agent program is installing (`busy`). */
+export type ComputerUpdateRefusal = "changed" | "notReady" | "otherFormat" | "busy";
 
 /** What it answers: it restarts now, or why not, with what it says of its
  * updates then. */

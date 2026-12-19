@@ -4,12 +4,14 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import { secretFailure } from "../src/contract/secrets.ts";
 import type { InstalledQuark } from "../src/home/registry.ts";
 import { identityOf } from "../src/quark-host/identity.ts";
 import { SecretRequests } from "../src/quark-host/ports.ts";
 import { QuarkLogs } from "../src/quark-host/quark-log.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { SetupNeeds } from "../src/quark-host/setup-needs.ts";
+import { holdOf, quarkNeeds } from "../src/sdk/setup.ts";
 
 // A quark whose settings page asks for one required key.
 const quark = {
@@ -22,7 +24,9 @@ const quark = {
     description: "Keyed",
     operations: [],
     settingsPages: [{ id: "main", title: "Settings" }],
-    settingRows: [{ kind: "secret", title: "API key", secret: "key", required: true }],
+    settingRows: [
+      { kind: "secret", key: "apiKey", title: "API key", secret: "key", required: true },
+    ],
   },
   enabled: true,
   directory: "/keyed",
@@ -71,6 +75,63 @@ it.effect("a read of a quark's needs that ends after a later one never publishes
     // The earlier one ends without it: what it read is no one's.
     yield* Deferred.succeed(first, null);
     yield* Fiber.join(earlier);
+    expect((yield* states.raw).quarks[0]?.savedSecretRows).toEqual(["apiKey"]);
     expect(yield* setup).toBeUndefined();
+
+    // Removing it clears the saved mark and brings the setup request back.
+    const cleared = yield* Effect.forkChild(needs.refresh(identityOf(quark)));
+    while (reads.length < 3) yield* Effect.yieldNow;
+    const third = reads[2];
+    if (!third) throw new Error("Missing read after removal");
+    yield* Deferred.succeed(third, null);
+    yield* Fiber.join(cleared);
+    expect((yield* states.raw).quarks[0]?.savedSecretRows).toBeUndefined();
+    expect(yield* setup).toEqual([{ setting: "apiKey", label: "Set up API key" }]);
   }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "an unreadable optional secret still reports a setup need instead of appearing empty",
+  () =>
+    Effect.gen(function* () {
+      const optionalQuark = {
+        ...quark,
+        manifest: {
+          ...quark.manifest,
+          id: "opt",
+          title: "Opt",
+          settingRows: [{ kind: "secret", key: "token", title: "Token", secret: "token" }],
+        },
+        installation: "opt",
+      } as unknown as InstalledQuark;
+      const secrets = SecretRequests.of({
+        request: () => Effect.fail(secretFailure("SECRET_STORE_FAILED")),
+        hear: () => Effect.void,
+      });
+      const logs = { write: () => Effect.void } as unknown as QuarkLogs["Service"];
+      const context = yield* Layer.build(
+        SetupNeeds.layer.pipe(
+          Layer.provideMerge(QuarkStates.layer({ installed: [optionalQuark] })),
+          Layer.provide(
+            Layer.mergeAll(Layer.succeed(SecretRequests, secrets), Layer.succeed(QuarkLogs, logs)),
+          ),
+        ),
+      );
+      const needs = Context.get(context, SetupNeeds);
+      const states = Context.get(context, QuarkStates);
+      yield* needs.refresh(identityOf(optionalQuark));
+      const setup = (yield* states.raw).quarks[0]?.setup;
+      expect((yield* states.raw).quarks[0]?.savedSecretRows).toBeUndefined();
+      expect(setup).toEqual([
+        {
+          setting: "token",
+          label: "Set up Token",
+          detail: "Matter couldn't read this secret. Set it again in Settings.",
+          holds: [],
+        },
+      ]);
+      // Optional secret recovery must not block unrelated permissions or show as a whole-quark blocker.
+      expect(holdOf(setup, "unrelatedAction")).toBeUndefined();
+      expect(quarkNeeds(setup)).toEqual([]);
+    }).pipe(Effect.scoped),
 );

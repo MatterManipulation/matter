@@ -1,6 +1,6 @@
 # Matter's updates
 
-Matter downloads new releases in the background and switches to the newest verified version on the next start. **Check for updates** in Settings → About checks immediately; releases needing a newer Electron or loader download as installers. Paired computers update with one press in Settings → Connections or from a multi-computer Restart sheet, restarting this computer last. Quark updates live on [Quark updates and marketplaces](quark-updates.md).
+Matter downloads new releases in the background and switches to the newest verified version on the next start. **Updates** under Matter's mark and **Check for updates** in Settings → About open one shared sheet (`UpdateAllSheet`, `update-plan.ts`) for Matter, quarks, and agent programs across connected computers, showing live agent impact and continuation behavior before acting. Releases needing a newer Electron or loader download as installers. Paired computers also keep their own Update in Settings → Connections. See [Quark updates and marketplaces](quark-updates.md) and [Engines and drivers](agent-engines.md).
 
 ```mermaid
 sequenceDiagram
@@ -33,6 +33,7 @@ sequenceDiagram
 - **No `<home>/app/` mutation before good start or during migration.** Pruning and update checks start only after the good start. While `migrating.json` is pending or unreadable, all `<home>/app/` mutations stop (`src/updates/app-files.ts`, guarded by `tests/app-folder-changes.test.ts`).
 - **Checked bytes are the unpacked/opened bytes.** Archives and installers must match the exact platform/version URL (`releaseUrl`), size, and SHA-256; downloads fail after 30 s of silence (`STALL_MS`) and keep `.partial` to resume. Installers pin the shown file (`Updates.take`) and re-verify after server exit 0 before `shell.openPath`.
 - **Paired-computer updates stay explicit and self-verified.** Two Matters connect only on the same release (`GET /computer`). Remote update sends `{ from, to }`; the target checks pairing and `from`, runs its own signed check, and restarts only if `restartsInto(to)` holds under the loader's rule.
+- **The computer showing Updates restarts last.** The shared sheet updates computers, reviewed quarks (in provider-first dependency order), and independent CLI lanes in parallel (serializing shared package managers like Homebrew or npm per computer), awaits all installations, restarts selected remote computers in parallel, then re-verifies and restarts the local release (`Updates.restartsInto`). Any failure or missing reply holds the restart and leaves the sheet open; quarks needing a newer Matter stay installed and re-open for fresh review after restart. Older computers lacking settings start unticked and warn before restarting.
 
 ## Test builds
 
@@ -79,4 +80,4 @@ See [Releasing Matter](../releasing.md#the-first-releases-update-and-restore) fo
 - **Manifests, Ed25519 signatures, keys:** `src/updates/manifest.ts`, `src/signatures.ts`, `src/updates/release-keys.ts`
 - **`<home>/app/` & migration-safe ops:** `src/updates/app-folder.ts`, `src/updates/app-files.ts`, `tests/app-folder-changes.test.ts`
 - **Update service, checks, downloads, installers:** `src/updates/updates.ts`, `src/updates/check.ts`, `src/updates/download.ts`, `src/updates/installer.ts`
-- **Test builds, peers & quit handoff:** `src/home/test-builds.ts`, `src/server/computers.ts`, `src/server/remote-update.ts`, `src/shell/end-matter.ts`, `src/shell/running-mark.ts`
+- **Test builds, peers, shared Updates UI & quit handoff:** `src/home/test-builds.ts`, `src/server/computers.ts`, `src/server/remote-update.ts`, `src/renderer/UpdateAllSheet.tsx`, `src/renderer/Updates.tsx`, `src/renderer/update-plan.ts`, `src/shell/end-matter.ts`, `src/shell/running-mark.ts`

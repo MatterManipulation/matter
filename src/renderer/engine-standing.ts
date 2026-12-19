@@ -1,4 +1,4 @@
-import { type EngineId, engineSpec, updateAdvice } from "../agent/engines.ts";
+import { type EngineId, engineSpec } from "../agent/engines.ts";
 import type { EngineView, SessionView } from "../agent/view.ts";
 import type { AgentEngineChoice } from "../sdk/agents.ts";
 import { type Problem, problemLine } from "../sdk/errors.ts";
@@ -161,11 +161,12 @@ export function updateWords(
       line: [`Updating ${name}…`, update.line].filter(Boolean).join(" "),
       control: "cancel",
     };
-  if (update?.state === "failed")
-    return { line: `${updateAdvice(false)} ${update.line ?? `${name} wasn't updated`}` };
-  if (program.by !== "person" || !program.older?.update) return undefined;
+  const offered = program.by === "person" && view.release?.latest && view.release.by;
   const busy = signIn.state === "running" || install.state === "installing";
-  return busy ? undefined : { control: "update" };
+  const control = offered && !busy ? { control: "update" as const } : undefined;
+  return update?.state === "failed"
+    ? { line: update.line ?? `${name} wasn't updated`, ...control }
+    : control;
 }
 
 /** The setup's one changing line, shared by Settings and the first open. */

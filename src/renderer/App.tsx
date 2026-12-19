@@ -303,7 +303,7 @@ export function MatterWorkspace({
     closeHome: () => backNav.nucleusControl.current?.close(),
   });
   useDesktopSignals({ registry, own, workspaceShows, windows, opens, atHere });
-  const updates = useUpdates({ device, own, ownId, opens, atHere });
+  const updates = useUpdates({ device, own, ownId });
   const matterAsks = useAskMatter({ registry, conversation, workspaceShows, windows });
   useFocusPersonOpened(registry);
   const commands = useCommands({
@@ -528,7 +528,7 @@ export function MatterWorkspace({
         searchBox={searchBox}
         runFound={runFound}
       />
-      <UpdateAllWhenAsked device={device} own={own} updates={updates} />
+      <UpdateAllWhenAsked device={device} ask={matterAsks.askMatter} updates={updates} />
       {device.inApp && <DictationLayer recording={recording} />}
       <FolderChooserSheet />
       <FileSheet />

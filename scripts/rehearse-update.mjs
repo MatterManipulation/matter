@@ -485,7 +485,7 @@ try {
         `A found B on the test server and downloaded it: "${a.ready}" (it asked for ${[...new Set(asked)].join(", ")})`,
         true,
       ]);
-      // The person's press: the mark's menu, then Restart.
+      // The person's press: the mark's menu, then Review (or Restart on older releases).
       const page = await mainPage(a.port);
       await evaluate(page, "document.querySelector('.nucleus-mark').click()");
       await delay(500);
@@ -494,25 +494,50 @@ try {
         () =>
           evaluate(
             page,
-            "(() => { const b = [...document.querySelectorAll('button')].find((each) => each.textContent.trim() === 'Restart'); if (!b) return undefined; b.click(); return true; })()",
+            "(() => { const b = [...document.querySelectorAll('button')].find((each) => each.textContent.trim() === 'Review' || each.textContent.trim() === 'Restart'); if (!b) return undefined; b.click(); return b.textContent.trim(); })()",
           ),
-        "the Restart button",
+        "the Review or Restart button",
         10_000,
       );
       checks.push([
-        `Restart was pressed in the mark's menu${menuShown ? ` (${menuShown})` : ""}`,
-        pressed,
+        `${pressed} was pressed in the mark's menu${menuShown ? ` (${menuShown})` : ""}`,
+        Boolean(pressed),
       ]);
-      // With other computers added, Restart first asks which to update, in a
-      // sheet: the person presses Update, which asks none it can't reach, and
-      // Restart now where this computer still waits on the others.
+      // In the Updates sheet, leave only this computer's Matter row ticked and
+      // start the update (falling back to Restart now / Update for older builds).
       const sheet = new Set();
       await waitFor(
         async () => {
           if (!mainsOf(app).some((each) => each.pid === a.pid)) return true;
           const pressed = await evaluate(
             page,
-            `(() => { const sheet = document.querySelector('[role=dialog]'); if (!sheet) return undefined; for (const label of ["Restart now", "Update"]) { const b = [...sheet.querySelectorAll('button')].find((each) => each.textContent.trim() === label && !each.disabled); if (b) { b.click(); return label; } } return undefined; })()`,
+            `(() => {
+              const sheet = document.querySelector('[role=dialog]');
+              if (!sheet) return undefined;
+              let changed = false;
+              for (const section of sheet.querySelectorAll('section')) {
+                const here = section.textContent?.includes('This computer');
+                for (const label of section.querySelectorAll('label')) {
+                  const box = label.querySelector('input[type=checkbox]');
+                  if (!box || box.disabled) continue;
+                  const keep = Boolean(here && /^\\s*Matter\\b/.test(label.textContent ?? ''));
+                  if (box.checked !== keep) {
+                    box.click();
+                    changed = true;
+                  }
+                }
+              }
+              if (changed) return undefined;
+              for (const b of sheet.querySelectorAll('button')) {
+                const text = b.textContent?.trim() ?? '';
+                if (b.disabled) continue;
+                if (text === 'Restart now' || text === 'Update' || text === 'Update everything' || /^Update \\d+$/.test(text)) {
+                  b.click();
+                  return text;
+                }
+              }
+              return undefined;
+            })()`,
           ).catch(() => undefined);
           if (pressed) sheet.add(pressed);
           return undefined;

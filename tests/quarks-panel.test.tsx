@@ -100,7 +100,6 @@ function bridge(offered: QuarkReview, shown = before) {
       snapshot = { ...snapshot, installed: [greeter] };
       return { ok: true, quarks: snapshot };
     },
-    acceptUpdates: refused,
     discard: async () => {},
     remove: refused,
   };
@@ -134,6 +133,7 @@ function renderPanel(quarks: DesktopBridge["quarks"]) {
   return act(async () =>
     root.render(
       <QuarksPanel
+        reviewUpdates={() => {}}
         quarks={quarks}
         openable={[]}
         down={{}}
@@ -375,6 +375,7 @@ function renderPage(quarks: DesktopBridge["quarks"], showing: { panels?: number 
       <ShellAtoms bridge={page}>
         {["Settings", "another Settings"].slice(0, showing.panels ?? 0).map((window) => (
           <Panel
+            reviewUpdates={() => {}}
             key={window}
             quarks={quarks}
             openable={[]}

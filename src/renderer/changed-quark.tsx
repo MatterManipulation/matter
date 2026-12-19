@@ -14,7 +14,7 @@ export function changedLine(quark: Pick<InstalledQuarkSummary, "source">): strin
 }
 
 /** What the person asks Matter's agent, to bring a changed quark's update in. */
-export function bringInRequest(quark: InstalledQuarkSummary): string {
+function bringInRequest(quark: InstalledQuarkSummary): string {
   const version = quark.upstreamUpdate?.version;
   return `Bring the update of ${quark.title}${version ? ` (${version})` : ""} into my version. Tell me what the update brings and what it would change of mine, keep my changes unless I say otherwise, and take from it only what I agree to.`;
 }

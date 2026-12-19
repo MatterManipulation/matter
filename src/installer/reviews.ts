@@ -140,11 +140,23 @@ export const makeReviews = (ctx: Installing) =>
     /** Where installs taken together run, past the request that took them. */
     const lasting = yield* Effect.scope;
     /** Takes reviews out of `open`: nothing that closes reviews reaches them now. */
-    const take = (ids: readonly string[]) =>
+    const take = (ids: readonly string[], together = false) =>
       Ref.modify(open, (now) => {
+        const entries = ids.flatMap((id) => {
+          const entry = now.get(id);
+          return entry ? [entry] : [];
+        });
+        // A review can close while the installed set is being read. Claim the
+        // whole batch at once, with exactly one result per distinct quark.
+        if (
+          together &&
+          (entries.some(({ prepared }) => prepared.review.taken) ||
+            new Set(entries.map(({ prepared }) => prepared.review.quark.id)).size !== ids.length)
+        )
+          return [[], now];
         const next = new Map(now);
         for (const id of ids) next.delete(id);
-        return [ids.map((id) => now.get(id)), next] as const;
+        return [entries, next] as const;
       });
     /** The copies of closed reviews that couldn't be deleted, by review:
      * never accepted, and deleted again as each is closed again. */
@@ -176,16 +188,12 @@ export const makeReviews = (ctx: Installing) =>
           const again = yield* unstick(ids);
           yield* Effect.forEach(
             [
-              ...taken.flatMap((entry) =>
-                entry
-                  ? [
-                      Scope.close(entry.scope, Exit.void).pipe(
-                        Effect.onError(() =>
-                          stick(entry.prepared.review.id, dirname(entry.prepared.review.folder)),
-                        ),
-                      ),
-                    ]
-                  : [],
+              ...taken.map((entry) =>
+                Scope.close(entry.scope, Exit.void).pipe(
+                  Effect.onError(() =>
+                    stick(entry.prepared.review.id, dirname(entry.prepared.review.folder)),
+                  ),
+                ),
               ),
               ...again.map(([id, root]) =>
                 removeTree(root).pipe(
@@ -301,16 +309,15 @@ export const makeReviews = (ctx: Installing) =>
        */
       acceptUpdates: (reviewIds: readonly string[]) =>
         Effect.gen(function* () {
-          const now = yield* Ref.get(open);
-          if (reviewIds.some((id) => !now.get(id) || now.get(id)?.prepared.review.taken))
-            return yield* Effect.fail(new NothingInstalled({ reviewed: "updates" }));
           const installed = yield* ctx.host.installed;
           // From the take until each install is forked, the reviews have no
           // owner but this: an interrupt between would leave them open and
           // their quarks taken. The installs themselves stay interruptible.
           return yield* Effect.uninterruptibleMask((restore) =>
             Effect.gen(function* () {
-              const taken = (yield* take(reviewIds)).flatMap((entry) => (entry ? [entry] : []));
+              const taken = yield* take(reviewIds, true);
+              if (!taken.length)
+                return yield* Effect.fail(new NothingInstalled({ reviewed: "updates" }));
               const quarks = taken.map(({ prepared }) => prepared.reviewed.manifest.id);
               // Their updates are on their way: none is offered meanwhile.
               yield* SubscriptionRef.update(ctx.status, (status) => ({
@@ -346,7 +353,13 @@ export const makeReviews = (ctx: Installing) =>
                 );
                 ended.set(quark, fiber);
               }
-              return [...ended.values()].map((fiber) => Fiber.join(fiber));
+              // The sheet matches each result to the review it sent, even
+              // when the installer had to run a later provider first.
+              return quarks.map((quark) => {
+                const fiber = ended.get(quark);
+                if (!fiber) throw new Error(`No install for ${quark}`);
+                return Fiber.join(fiber);
+              });
             }),
           );
         }),

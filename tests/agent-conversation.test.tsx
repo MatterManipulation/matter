@@ -992,8 +992,10 @@ test("Settings can retry a failed model list on an older supported engine", asyn
       by: "person",
       version: "2.1.330",
       path: "~/bin/claude",
-      older: { line: "Older than the tested version", update: true },
+      manager: "native",
+      older: { line: "Older than the tested version" },
     },
+    release: { latest: "2.1.336", by: "native" },
     optionsDiscovery: {
       state: "failed",
       problem: { code: "ENGINE_OPTIONS_FAILED", message: "Claude's choices couldn't be read." },

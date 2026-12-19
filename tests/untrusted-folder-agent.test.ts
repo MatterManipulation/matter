@@ -40,6 +40,10 @@ async function realAgent(home: string, bin: string) {
     format: "esm",
     platform: "node",
     packages: "external",
+    // The stand-in's public release check stays off the network too.
+    banner: {
+      js: 'globalThis.fetch = async () => Response.json({ name: "@openai/codex", version: "0.167.0" });',
+    },
   });
   const { PATH, HOME } = process.env;
   process.env.PATH = `${bin}:/usr/bin:/bin`;

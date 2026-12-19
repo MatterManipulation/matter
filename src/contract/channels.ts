@@ -24,7 +24,7 @@ import {
   sideFromSchema,
 } from "../sdk/conversations-schema.ts";
 import { DATE_VERSION } from "../sdk/date-version.ts";
-import type { DesktopBridge } from "../sdk/desktop.ts";
+import type { DesktopBridge, QuarksSnapshot } from "../sdk/desktop.ts";
 import {
   DICTATION_MAX_SECONDS,
   DICTATION_PREVIEW_SECONDS,
@@ -94,10 +94,21 @@ export type PageUpdatesView = UpdatesView & {
  * Settings → About's reads (commands on PATH, shipped open-source licences).
  * The kit is stamped, so its declarations stay as they are. */
 export type PageBridge = DesktopBridge & {
+  quarks: DesktopBridge["quarks"] & {
+    /** One answer per review, in the order sent, once every build has ended.
+     * Each is null for success or the same failure line as the install card. */
+    applyUpdates(reviews: string[]): Promise<(string | null)[]>;
+  };
   updates: Omit<DesktopBridge["updates"], "snapshot" | "subscribe"> & {
     snapshot(): Promise<PageUpdatesView>;
     subscribe(listener: (view: PageUpdatesView) => void): () => void;
-    check(): Promise<void>;
+    check(): Promise<{
+      matter: UpdatesView;
+      quarks: QuarksSnapshot;
+      agent: Awaited<ReturnType<AgentBridge["view"]>>;
+      problem?: string;
+    }>;
+    applyReviewed(shown: typeof updateReadySchema.Type): Promise<boolean>;
     leaveTestBuilds(): Promise<void>;
   };
   appearance: DesktopBridge["appearance"] & {
@@ -233,6 +244,7 @@ type TableFor<B, Skip extends PropertyKey> = { [K in Exclude<keyof B, Skip>]-?: 
 const text = Schema.String.check(Schema.isBetweenCodePoints(1, 2048));
 /** An identifier Matter gave the window: a quark's, a review's, a notification's. */
 const id = Schema.String.check(Schema.isBetweenCodePoints(1, 256));
+const reviewIds = Schema.mutable(Schema.Array(id)).check(Schema.isBetweenLength(1, 1_000));
 const computerId = Schema.String.check(Schema.isUUID());
 /** An MCP server as its engine names it, and an app's `ui://` resource. */
 /** An app document main opened, by the token it gave it. */
@@ -482,10 +494,7 @@ export const IPC = {
       startAgain: request("server", id),
       prepareUpdate: request("server", id),
       accept: request("server", id),
-      acceptUpdates: request(
-        "server",
-        Schema.mutable(Schema.Array(id)).check(Schema.isBetweenLength(1, 1_000)),
-      ),
+      applyUpdates: request("server", reviewIds),
       discard: request("server", id),
       remove: request(
         "server",
@@ -585,6 +594,7 @@ export const IPC = {
       snapshot: request("server"),
       subscribe: push("everyone"),
       apply: request("desktop", updateReadySchema),
+      applyReviewed: request("desktop", updateReadySchema),
       download: request("device"),
       check: request("server"),
       // Restarts Matter, as apply does: the desktop's alone.
@@ -744,8 +754,6 @@ export const IPC = {
         Schema.Literals(["unanswered", "closed"]),
         Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 })),
       ),
-      // How many of this computer's agents are working, as another reads it.
-      working: request("desktop"),
       // What a press to a release would meet there, as the sheet that
       // updates several computers opens.
       pressFor: request(

@@ -59,7 +59,6 @@ export const noQuarkChanges: DesktopBridge["quarks"] = {
   startAgain: async () => none,
   prepareUpdate: async () => none,
   accept: async () => none,
-  acceptUpdates: async () => none,
   discard: async () => {},
   remove: async () => none,
 };
@@ -216,7 +215,7 @@ export function desktopBridge({
     seen: async () => {},
     presence: async () => {},
     setPermission: async () => {},
-    quarks: noQuarkChanges,
+    quarks: { ...noQuarkChanges },
     marketplaces: noMarketplaceChanges,
     // A save a test gives is still told to the page once it resolves, as main
     // tells every page what it kept; one that rejects keeps nothing.
@@ -336,7 +335,6 @@ export function desktopBridge({
       named: async () => {},
       lost: async () => {},
       pressFor: async () => ({ kind: "current" }),
-      working: async () => 0,
       update: async () => {
         throw new Error("No computers here");
       },
@@ -347,8 +345,13 @@ export function desktopBridge({
       snapshot: async () => ({ version: "2026.11.01.10", status: { kind: "off" } }),
       subscribe: nothing,
       apply: async () => {},
+      applyReviewed: async () => true,
       download: async () => {},
-      check: async () => {},
+      check: async () => ({
+        matter: { version: "2026.11.01.10", status: { kind: "off" } },
+        quarks: { installed: [], building: [], failed: [] },
+        agent: null,
+      }),
       leaveTestBuilds: async () => {},
     } satisfies UpdatesBridge as UpdatesBridge,
     about: {

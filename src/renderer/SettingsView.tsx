@@ -71,8 +71,6 @@ export type SettingsTarget =
       setting?: SettingId;
       command?: string;
       at?: number;
-      /** Settings → Quarks opens the updates' card for these quarks. */
-      updates?: readonly string[];
       /** Settings → Connections opens this computer's Pair again, as its card's does. */
       pairAgain?: string;
       /** Settings → Skills opens this skill in its page. */

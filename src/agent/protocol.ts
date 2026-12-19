@@ -55,7 +55,7 @@ import type { Person } from "../sdk/person.ts";
 import type { AgentPreferences } from "../sdk/preferences.ts";
 import type { ResetRule } from "../sdk/schedules.ts";
 import type { AppResource } from "./drivers/engine.ts";
-import { AGENT_ACCESS, type EngineId } from "./engines.ts";
+import { AGENT_ACCESS, type EngineId, UPDATE_MANAGERS } from "./engines.ts";
 import type { WindowOrMissed } from "./journal-window.ts";
 import type { ProcessIdentity } from "./process-tree.ts";
 import type {
@@ -116,13 +116,19 @@ export const agentRequestSchema = Schema.Union([
     code: text(4_096),
   }),
   Schema.Struct({ type: Schema.Literal("cancel-sign-in"), engine }),
-  /** The person's own program, by its own update command (`engine-update.ts`). */
+  Schema.Struct({ type: Schema.Literal("check-updates") }),
+  /** The program and its update source as offered by this computer. */
   Schema.Struct({
     type: Schema.Literal("update-engine"),
     engine,
     /** The program the row showed, by its path and version: the press runs
      * that one, or none (confirm-then-act). */
-    program: Schema.Struct({ path: text(4_096), version: text(256) }),
+    program: Schema.Struct({
+      path: text(4_096),
+      version: text(256),
+      latest: text(256),
+      by: Schema.Literals(UPDATE_MANAGERS),
+    }),
   }),
   Schema.Struct({ type: Schema.Literal("cancel-update"), engine }),
   /** The person's choice of how agents work, from the first open or Settings. */
@@ -157,7 +163,14 @@ export type AgentReply =
  * answered once the pick is saved and Matter's conversation is on that
  * engine, or held for the running turn's end, or replaced by a later pick
  * (`engineSelection`); or with why not. */
-const ANSWERED_REQUESTS = ["set-access", "greet", "discover-options", "choose"] as const;
+const ANSWERED_REQUESTS = [
+  "set-access",
+  "greet",
+  "discover-options",
+  "choose",
+  "check-updates",
+  "update-engine",
+] as const;
 export type AnsweredRequest = (typeof ANSWERED_REQUESTS)[number];
 export const isAnswered = (request: {
   type: string;

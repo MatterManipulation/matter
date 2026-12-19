@@ -1,270 +1,373 @@
+import { useAtomValue } from "@effect/atom-react/Hooks";
+import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import { Button, ModalBackdrop, ModalPanel } from "@matter/ui";
-import { type ReactNode, useEffect, useId, useState } from "react";
-import {
-  type PressFor,
-  type ReachedComputer,
-  standingOfFailure,
-  type UpdateOutcome,
-  unpressed,
-  whatStops,
-  workingNow,
-} from "../contract/computers.ts";
+import { useContext, useEffect, useId, useRef, useState } from "react";
+import { toast } from "sonner";
+import { workingOf } from "../agent/bridge.ts";
 import { problemOf } from "../sdk/errors.ts";
-import { isIpcFailure } from "../sdk/ipc-failure.ts";
-import type { UpdateReady } from "../sdk/updates.ts";
+import { preference } from "../sdk/preferences.ts";
 import { WaitingWords } from "../ui/waiting.tsx";
+import { downloadPage, MATTER_SITE } from "../updates/site.ts";
+import type { Device } from "./bridges.ts";
+import { BringInButton } from "./changed-quark.tsx";
+import { reviewRequests } from "./review-request.ts";
+import { agentViewOfAtom } from "./shell/agent.ts";
+import { quarkActivityAtom } from "./shell/facts.ts";
+import { agentPreferencesAtom } from "./shell/preferences.ts";
+import type { OpensOn } from "./shell/settings.ts";
+import {
+  applyPlan,
+  discardReviews,
+  type Group,
+  type Item,
+  type PickUpdates,
+  type Progress,
+  readPlan,
+} from "./update-plan.ts";
 
-/** What the sheet asks of this computer's roster: this computer's agents
- * working, as another computer reads them; what a press would meet at each
- * other; and the press itself. */
-type Roster = {
-  working(): Promise<number>;
-  pressFor(id: string, to: string): Promise<PressFor>;
-  update(id: string, from: string, to: string): Promise<UpdateOutcome>;
+export const updateStatus = {
+  running: "Updating…",
+  review: "Review updates",
+  failed: "Updates need attention",
 };
 
-/** Where one other computer stands in the sheet: being checked, read, or
- * not reached; then, from Update, pressed and how its press went, or left
- * out. */
-type Line =
-  | { readonly kind: "checking" }
-  | { readonly kind: "read"; readonly read: PressFor }
-  | { readonly kind: "away"; readonly cause: unknown }
-  | { readonly kind: "asked" }
-  | { readonly kind: "ended"; readonly outcome: UpdateOutcome }
-  | { readonly kind: "notReached"; readonly cause: unknown }
-  | { readonly kind: "notAsked" };
-
-/** Where the sheet is: choosing; updating, the presses out or answered;
- * this computer restarting; or its restart refused, with why. */
-type Phase =
-  | { readonly kind: "choosing" }
-  | { readonly kind: "updating" }
-  | { readonly kind: "restarting" }
-  | { readonly kind: "refused"; readonly why: string };
-
-/** Restart into `ready` asks first, in this sheet, where other computers
- * are added here: an installer is Install, each computer's own. */
-export const asksFirst = (ready: UpdateReady, others: readonly ReachedComputer[]): boolean =>
-  ready.how === "restart" && others.length > 0;
-
-const tickable = (line: Line): line is { kind: "read"; read: PressFor & { kind: "press" } } =>
-  line.kind === "read" && line.read.kind === "press" && line.read.press.kind === "ready";
-
-/** A read or a press that couldn't reach that computer, in a few words. */
-const awayWords = (cause: unknown): string => {
-  const code = isIpcFailure(cause) ? cause.code : undefined;
-  if (code === "COMPUTER_OFF") return "Off here.";
-  if (standingOfFailure(code).kind === "unpaired") return "No longer lets this computer in.";
-  return "Not connected.";
+type Ask = (on: OpensOn, draft: string) => void;
+const trouble = (why: string) => {
+  toast.error(why);
 };
 
-/** One computer's quiet line. The release is the title's, never said again. */
-const said = (line: Line): ReactNode => {
-  switch (line.kind) {
-    case "checking":
-      return <WaitingWords>Checking</WaitingWords>;
-    case "away":
-    case "notReached":
-      return awayWords(line.cause);
-    case "notAsked":
-      return "Not asked: update it from its row.";
-    case "asked":
-      return "Updating…";
-    case "read": {
-      const { read } = line;
-      if (read.kind === "current") return "Already up to date.";
-      if (read.kind === "devRun") return "A development run: nothing to update from here.";
-      if (read.press.kind !== "ready") return unpressed(read.press.kind, undefined);
-      return `Updates and restarts, and ${whatStops(read.press.working)}`;
-    }
-    case "ended": {
-      const { outcome } = line;
-      switch (outcome.kind) {
-        case "restarting":
-          return "Updating…";
-        case "refused":
-          return `Still on ${outcome.version}. ${unpressed(outcome.why, undefined)}`;
-        case "unanswered":
-          return "No answer: update it from its row if it didn't.";
-        case "changed":
-          return "Its release changed: update it from its row.";
-      }
-    }
-  }
-};
-
-/**
- * Restart into `release`, the update ready here, with other computers added:
- * says what will happen before anything does, this computer restarting last
- * with its agents working (`working`, its server's count), and each other
- * computer in a line of what a press would meet there (`pressFor`, read once
- * as it opens), ticked where a press would work. Update waits until every
- * line is read, and fixes the choice: each ticked computer gets the press
- * its row's Update sends (`update`, the two releases read), once, and each
- * unticked one says it wasn't asked. From then Restart now restarts this
- * computer at any moment, the presses sent going on there by themselves;
- * once every press says it restarts, this computer restarts by itself, and
- * any other end stays on the sheet until the person presses Restart now. A
- * restart refused here says so in place, with Close.
- */
-export function UpdateAllSheet({
-  release,
-  computers,
-  roster,
-  onRestart,
-  onClose,
+function ComputerUpdates({
+  group,
+  checked,
+  progress,
+  toggle,
+  open,
+  ask,
 }: {
-  release: string;
-  computers: readonly ReachedComputer[];
-  roster: Roster;
-  /** This computer's own restart: refused, its promise says why. */
-  onRestart(): Promise<void>;
-  onClose(): void;
+  group: Group;
+  checked: (item: Item) => boolean;
+  progress: ReadonlyMap<Item, Progress> | undefined;
+  toggle: (item: Item) => void;
+  open: (url: string) => void;
+  ask: Ask;
 }) {
-  const heading = useId();
-  const [working, setWorking] = useState<number>();
-  const [lines, setLines] = useState<ReadonlyMap<string, Line>>(
-    () => new Map(computers.map(({ id }) => [id, { kind: "checking" }])),
+  const { id, items, name, problems } = group;
+  const agent = useAtomValue(agentViewOfAtom(id));
+  const activity = useAtomValue(quarkActivityAtom(id));
+  const settings = useAtomValue(agentPreferencesAtom(id));
+  const matter = items.find((item) => checked(item) && item.action.kind === "matter")?.action;
+  const quarks = items.flatMap((item) =>
+    item.action.kind === "quark" && checked(item) ? [item.action] : [],
   );
-  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
-  /** The computers pressed at Update: ticked for the sheet's life. */
-  const [pressed, setPressed] = useState<ReadonlySet<string>>(new Set());
-  const [phase, setPhase] = useState<Phase>({ kind: "choosing" });
-  /** Every press sent says its computer restarts. */
-  const [allRestarting, setAllRestarting] = useState(false);
-  const lineOf = (id: string, line: Line) => setLines((now) => new Map(now).set(id, line));
-  // Read once, as it opens: this computer's agents, and what a press would meet at each other.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read once for the sheet's life.
-  useEffect(() => {
-    roster.working().then(setWorking, () => setWorking(0));
-    for (const { id } of computers)
-      roster.pressFor(id, release).then(
-        (read) => lineOf(id, { kind: "read", read }),
-        (cause: unknown) => lineOf(id, { kind: "away", cause }),
-      );
-  }, []);
-  const restart = () => {
-    setPhase({ kind: "restarting" });
-    onRestart().catch((cause: unknown) => {
-      const { message } = problemOf(cause);
-      setPhase({ kind: "refused", why: message.endsWith(".") ? message : `${message}.` });
-    });
-  };
-  const checked = [...lines.values()].every((line) => line.kind !== "checking");
-  const update = () => {
-    setPhase({ kind: "updating" });
-    const asked = computers.flatMap(({ id }) => {
-      const line = lines.get(id);
-      if (!line || !tickable(line) || line.read.from === undefined) return [];
-      if (unticked.has(id)) {
-        lineOf(id, { kind: "notAsked" });
-        return [];
-      }
-      const from = line.read.from;
-      setPressed((now) => new Set(now).add(id));
-      lineOf(id, { kind: "asked" });
-      return [
-        roster.update(id, from, release).then(
-          (outcome): boolean => {
-            lineOf(id, { kind: "ended", outcome });
-            return outcome.kind === "restarting";
-          },
-          (cause: unknown) => {
-            lineOf(id, { kind: "notReached", cause });
-            return false;
-          },
-        ),
-      ];
-    });
-    // Every press says it restarts: this computer follows by itself. Any
-    // other end waits for the person, who reads it first.
-    void Promise.all(asked).then((restarting) => {
-      if (restarting.every(Boolean)) setAllRestarting(true);
-    });
-  };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once every press says it restarts.
-  useEffect(() => {
-    if (allRestarting && phase.kind === "updating") restart();
-  }, [allRestarting]);
-  const choosing = phase.kind === "choosing";
+  const affected =
+    matter?.kind === "matter"
+      ? group.connection
+        ? workingOf(agent, activity)
+        : matter.working
+      : workingOf(
+          null,
+          activity.filter(({ owner }) => quarks.some((q) => q.installation === owner.installation)),
+        );
+  const onAsk = (draft: string) => ask({ computer: group.id }, draft);
   return (
-    <ModalBackdrop onClose={onClose} dismissible={choosing} label="Close Update">
+    <section className="update-all-computer">
+      <h3>
+        {name}
+        {group.here && <span> · This computer</span>}
+      </h3>
+      {!progress && affected > 0 && (
+        <p className="updates-card-reason" role="status">
+          {affected === 1 ? "1 agent" : `${affected} agents`} will be interrupted. Running commands
+          will stop.{" "}
+          {!settings || !group.connection
+            ? "Matter can’t tell whether work will resume."
+            : preference(settings, "resume") === "ask"
+              ? "After restart, choose Continue in each chat you want to resume."
+              : "Interrupted chats will continue automatically after restart."}
+        </p>
+      )}
+      {!items.length && !problems.length && <p>Up to date</p>}
+      <ul className="updates-card-rows">
+        {items.map((item) => {
+          const { action, title, key } = item;
+          const changes = action.kind === "quark" ? action.review.changes : undefined;
+          const status =
+            progress?.get(item) ?? (progress && action.kind !== "manual" ? "Skipped" : undefined);
+          const note =
+            typeof status === "object"
+              ? status.error
+              : !status && action.kind !== "engine"
+                ? item.note
+                : undefined;
+          return (
+            <li className="updates-card-row" key={key}>
+              <label className="updates-card-pick">
+                <input
+                  type="checkbox"
+                  aria-label={`${title} on ${name}`}
+                  checked={checked(item)}
+                  disabled={!!progress || action.kind === "manual"}
+                  onChange={() => toggle(item)}
+                />
+                <span className="updates-card-name">
+                  {title}
+                  {action.kind === "engine" && item.note && <small> · {item.note}</small>}
+                </span>
+              </label>
+              <span className="updates-card-version" role="status">
+                {typeof status === "string" ? status : item.version}
+              </span>
+              {note && (
+                <p
+                  className="updates-card-note"
+                  data-danger={typeof status === "object" ? "" : undefined}
+                >
+                  {note}
+                </p>
+              )}
+              {action.kind === "manual" && action.download && (
+                <p className="updates-card-note">
+                  <Button variant="link" onClick={() => open(downloadPage(MATTER_SITE))}>
+                    Open download page
+                  </Button>
+                </p>
+              )}
+              {action.kind === "manual" && action.changed && !progress && (
+                <p className="updates-card-note">
+                  <BringInButton quark={action.changed} onAsk={onAsk} />
+                </p>
+              )}
+              {changes && !progress && (
+                <>
+                  {changes.permissionsAdded.length > 0 && (
+                    <p className="updates-card-note" data-warn="">
+                      New allowed actions ·{" "}
+                      {changes.permissionsAdded.map((p) => p.title).join(", ")}
+                    </p>
+                  )}
+                  {changes.permissionsRemoved.length > 0 && (
+                    <p className="updates-card-note">
+                      Removed actions · {changes.permissionsRemoved.map((p) => p.title).join(", ")}
+                    </p>
+                  )}
+                  {changes.diff && (
+                    <p className="updates-card-note">
+                      <Button
+                        variant="link"
+                        aria-label={`See what changed in ${title}`}
+                        onClick={() => {
+                          if (changes.diff) open(changes.diff);
+                        }}
+                      >
+                        See changes
+                      </Button>
+                    </p>
+                  )}
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {problems.map((problem) => (
+        <p key={problem} className="updates-card-reason" role="alert">
+          {problem}
+        </p>
+      ))}
+      {!progress && quarks.length > 0 && (
+        <Button variant="link" onClick={() => onAsk(reviewRequests(quarks.map((q) => q.review)))}>
+          Ask Matter to check the code
+        </Button>
+      )}
+    </section>
+  );
+}
+
+export function UpdateAllSheet({
+  device,
+  initial,
+  hidden,
+  onHide,
+  onClose,
+  onStatus,
+  ask,
+}: {
+  device: Device;
+  initial: PickUpdates;
+  hidden: boolean;
+  onHide: () => void;
+  onClose: () => void;
+  onStatus: (status: keyof typeof updateStatus | undefined) => void;
+  ask: Ask;
+}) {
+  const registry = useContext(RegistryContext);
+  const heading = useId();
+  const [read, refresh] = useState({ pick: initial, skip: new Set<string>() });
+  const [groups, setGroups] = useState<Group[]>();
+  const [left, setLeft] = useState(new Set<Item>());
+  const [progress, setProgress] = useState<Map<Item, Progress>>();
+  const [running, setRunning] = useState(false);
+  const run = useRef<AbortController | undefined>(undefined);
+  const held = useRef<Group[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void readPlan(registry, device, read.pick, controller.signal).then((result) => {
+      if (controller.signal.aborted) return discardReviews(result, trouble);
+      held.current = result;
+      setLeft(
+        new Set(
+          result.flatMap((g) =>
+            g.items.filter(
+              (item) =>
+                (!g.connection && item.action.kind === "matter") ||
+                read.skip.has(`${g.id}/${item.key}`),
+            ),
+          ),
+        ),
+      );
+      setGroups(result);
+    });
+    return () => {
+      controller.abort();
+      run.current?.abort();
+      discardReviews(held.current, trouble);
+      held.current = [];
+    };
+  }, [registry, device, read]);
+
+  const checked = (item: Item) => item.action.kind !== "manual" && !left.has(item);
+  const items = groups?.flatMap((group) => group.items) ?? [];
+  const selected = items.filter(checked);
+  const restarts =
+    groups?.filter((g) =>
+      g.items.some(
+        (i) => i.action.kind === "matter" && i.action.ready.how === "restart" && checked(i),
+      ),
+    ) ?? [];
+  const quarks = selected.some((item) => item.action.kind === "quark");
+  const split =
+    restarts.length > 0 &&
+    groups?.some(
+      (g) => g.connection && g.items.some((i) => i.action.kind === "matter" && !checked(i)),
+    );
+  const failed = progress && [...progress.values()].some((value) => typeof value === "object");
+  useEffect(() => {
+    if (hidden && progress && !running && !failed) onClose();
+  }, [hidden, progress, running, failed, onClose]);
+  const close = running ? onHide : onClose;
+  const check = () => {
+    setGroups(undefined);
+    setProgress(undefined);
+    onStatus(undefined);
+    const skip = new Set<string>();
+    for (const g of groups ?? [])
+      for (const item of g.items)
+        if (left.has(item) || progress?.get(item) === "Updated") skip.add(`${g.id}/${item.key}`);
+    refresh({ pick: "check", skip });
+  };
+  const start = async () => {
+    if (!groups || run.current || !selected.length) return;
+    const controller = new AbortController();
+    run.current = controller;
+    held.current = [];
+    const chosen = groups.map((g) => ({
+      ...g,
+      items: g.items.filter((i) => checked(i) || i.action.kind === "manual"),
+    }));
+    discardReviews(
+      groups.map((g) => ({ ...g, items: g.items.filter((i) => !checked(i)) })),
+      trouble,
+    );
+    setRunning(true);
+    onStatus("running");
+    const result = new Map<Item, Progress>(selected.map((item) => [item, "Queued"]));
+    setProgress(new Map(result));
+    try {
+      await applyPlan(registry, chosen, controller.signal, (item, status) => {
+        result.set(item, status);
+        setProgress(new Map(result));
+      });
+    } finally {
+      run.current = undefined;
+      setRunning(false);
+      onStatus([...result.values()].some((v) => typeof v === "object") ? "failed" : undefined);
+    }
+  };
+  if (hidden) return null;
+  return (
+    <ModalBackdrop onClose={close} label="Close updates">
       <ModalPanel
         className="matter-confirm-modal update-all-sheet"
         width="medium"
         aria-labelledby={heading}
       >
-        <h2 className="matter-confirm-title" id={heading}>
-          Update to Matter {release}
-        </h2>
-        <div className="matter-confirm-body">
-          <p>
-            This computer restarts last, and what runs here stops.
-            {working === undefined ? "" : workingNow(working)}
-          </p>
-          <ul className="updates-card-rows">
-            {computers.map(({ id, name }) => {
-              const line = lines.get(id) ?? { kind: "checking" };
-              const can = choosing && tickable(line);
-              return (
-                <li key={id} className="updates-card-row update-all-computer">
-                  <label className="updates-card-pick">
-                    <input
-                      type="checkbox"
-                      checked={choosing ? can && !unticked.has(id) : pressed.has(id)}
-                      disabled={!can}
-                      onChange={(event) =>
-                        setUnticked((now) => {
-                          const next = new Set(now);
-                          if (event.target.checked) next.delete(id);
-                          else next.add(id);
-                          return next;
-                        })
-                      }
-                    />
-                    <span className="updates-card-name">{name}</span>
-                  </label>
-                  <p className="updates-card-note">{said(line)}</p>
-                </li>
-              );
-            })}
-          </ul>
-          {phase.kind === "refused" && (
-            <p className="updates-card-reason" role="alert">
-              This computer didn't restart: {phase.why}
-            </p>
+        <div className="update-all-head">
+          <h2 className="matter-confirm-title" id={heading}>
+            Updates
+          </h2>
+          {groups && !running && (
+            <Button variant="link" onClick={check}>
+              {failed ? "Review again" : "Check again"}
+            </Button>
           )}
         </div>
-        <div className="matter-confirm-actions">
-          {choosing ? (
-            <>
-              <Button onClick={onClose} data-modal-initial-focus="">
-                Cancel
-              </Button>
-              <Button
-                className="matter-confirm-action"
-                variant="primary"
-                disabled={!checked}
-                onClick={update}
-              >
-                Update
-              </Button>
-            </>
-          ) : phase.kind === "refused" ? (
-            <Button onClick={onClose}>Close</Button>
+        <div className="matter-confirm-body">
+          {!groups ? (
+            <p role="status">
+              <WaitingWords>Checking updates</WaitingWords>
+            </p>
+          ) : !groups.length ? (
+            <p>No connected computers.</p>
           ) : (
-            <>
-              <Button onClick={onClose}>Close</Button>
-              <Button
-                className="matter-confirm-action"
-                variant="primary"
-                disabled={phase.kind === "restarting"}
-                onClick={restart}
-              >
-                Restart now
-              </Button>
-            </>
+            groups.map((g) => (
+              <ComputerUpdates
+                key={g.id}
+                group={g}
+                checked={checked}
+                progress={progress}
+                toggle={(item) =>
+                  setLeft((prev) => {
+                    const next = new Set(prev);
+                    if (!next.delete(item)) next.add(item);
+                    return next;
+                  })
+                }
+                open={(url) =>
+                  void device
+                    .openExternal(url)
+                    .catch((cause: unknown) => trouble(problemOf(cause).message))
+                }
+                ask={(on, draft) => {
+                  onHide();
+                  ask(on, draft);
+                  onStatus("review");
+                }}
+              />
+            ))
+          )}
+        </div>
+        {(restarts.length > 0 || quarks) && !progress && (
+          <p className="update-all-restart">
+            {restarts.length === 0
+              ? "Updated quarks will restart."
+              : restarts.length === 1
+                ? `Matter will restart on ${restarts[0]?.name}.`
+                : restarts.some((g) => g.here)
+                  ? "Matter will restart on the other computers first, then on this one."
+                  : "Matter will restart on the selected computers."}
+            {split && " Computers on different versions can’t connect until they match."}
+          </p>
+        )}
+        <div className="matter-confirm-actions">
+          <Button onClick={close} data-modal-initial-focus="">
+            {running ? "Hide" : progress || !selected.length ? "Close" : "Later"}
+          </Button>
+          {!progress && selected.length > 0 && (
+            <Button variant="primary" onClick={() => void start()}>
+              {left.size || items.length !== selected.length
+                ? `Update ${selected.length}`
+                : "Update everything"}
+            </Button>
           )}
         </div>
       </ModalPanel>

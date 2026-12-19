@@ -11,6 +11,7 @@ import * as Result from "effect/Result";
 import { ownProcess } from "../owned-process.ts";
 import { displayPath, programAt } from "../program-path.ts";
 import { lastLine } from "./engine-command.ts";
+import { managedUpdate } from "./engine-managers.ts";
 import {
   compareVersions,
   ENGINES,
@@ -18,6 +19,7 @@ import {
   olderLine,
   ownProgram,
   tooOldNotice,
+  type UpdateManager,
 } from "./engines.ts";
 import type { ProgramView } from "./view.ts";
 
@@ -34,14 +36,18 @@ const VERSION = /(?<![\d.])(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)(?!\.?\d)/;
 type Passed = { readonly path: string; readonly line: string };
 
 /** The program an engine runs on: the person's own, at the version it said,
- * with its own update command's arguments where it sits at its installer's
- * place (`ownUpdate`); or none, with the person's own that didn't start. */
+ * with the command that updates this installation where known (`ownUpdate`),
+ * or none, with the person's own that didn't start. */
 export type EngineProgram =
   | {
       readonly by: "person";
       readonly path: string;
       readonly version: string;
-      readonly update?: readonly string[];
+      readonly update?: {
+        readonly by: UpdateManager;
+        readonly path: string;
+        readonly args: readonly string[];
+      };
     }
   | { readonly by: "none"; readonly passed?: Passed };
 
@@ -68,11 +74,11 @@ export const programView = (
       by: "person",
       version: program.version,
       path: displayPath(program.path),
+      ...(program.update ? { manager: program.update.by } : {}),
       ...(older
         ? {
             older: {
               line: older,
-              update: program.update !== undefined,
               ...(tooOld !== undefined ? { tooOld: true as const } : {}),
             },
           }
@@ -124,25 +130,31 @@ export function findProgram(look: {
   return look.installed ? theirs(programAt(join(look.home, look.installed), "/", {})) : undefined;
 }
 
-/** The arguments of `engine`'s own update command when `found` is the file
- * its installer puts under the person's `home` folder: the same file by its
- * real path, never two spellings compared (Claude's `~/.local/bin/claude` is
- * a link into its versions), `claude.exe` there on Windows (`ownProgram`).
- * None for a copy anywhere else, which updates the way it was installed, or
- * an engine with no installer of its own. */
+/** Prefer a verified package owner, even at the native installer's place:
+ * ~/.local/bin/codex can be an npm link. An unrecognised package stays
+ * manual. Otherwise only the native installer's file, by real path, can
+ * run its own update command. */
 export const ownUpdate = Effect.fn("EngineProgram.ownUpdate")(function* (
   engine: EngineId,
   found: string,
   home: string,
   windows: boolean,
+  find: (command: string) => string | undefined,
 ) {
-  const own = ENGINES[engine].program;
-  const update = "update" in own ? own.update : undefined;
-  const installed = ownProgram(engine, windows)?.installed;
-  if (!(installed && update)) return undefined;
   const real = (path: string) => Effect.promise(() => realpath(path).catch(() => undefined));
   const file = yield* real(found);
-  return file !== undefined && file === (yield* real(join(home, installed))) ? update : undefined;
+  if (!file) return undefined;
+  if (
+    !windows &&
+    file.split(sep).some((part) => ["node_modules", "Caskroom", "Cellar"].includes(part))
+  )
+    return yield* managedUpdate(engine, found, file, find);
+
+  const own = ENGINES[engine].program;
+  const installed = ownProgram(engine, windows)?.installed;
+  if (!("update" in own && installed && file === (yield* real(join(home, installed)))))
+    return undefined;
+  return { by: "native" as const, path: found, args: own.update };
 });
 
 /** What `--version` said: a version, or the line the person reads of why not. */

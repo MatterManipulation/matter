@@ -115,7 +115,12 @@ test("installing, accepting and removing reach the registry, the host and the qu
     ok: true,
     review: { kind: "update", source: { url, path: "greeter" } },
   });
-  if (update.ok) await call("matter.quarks.discard", update.review.id);
+  if (!update.ok) throw new Error("Missing review");
+  // A Matter restart can follow this answer. The reviewed commit must
+  // already be stored when it arrives.
+  expect(await call("matter.quarks.applyUpdates", [update.review.id])).toEqual([null]);
+  expect((await registry()).greeter.source.commit).toBe(update.review.source.commit);
+
   expect(await call<QuarkReviewResult>("matter.quarks.prepareUpdate", "nobody")).toMatchObject({
     ok: false,
     problem: { code: "QUARK_CHANGED" },
@@ -154,6 +159,18 @@ test("installing, accepting and removing reach the registry, the host and the qu
   expect(again.kept).toEqual({ id: "greeter" });
   await call("matter.quarks.accept", again.id);
   expect(await files()).toEqual(["greetings.json"]);
+
+  // A failed batch row holds the restart and leaves the previous version running.
+  await writeFile(join(work, "greeter", "src/index.ts"), "export const = ;\n");
+  git("add", "-A");
+  git("commit", "-q", "-m", "Broken");
+  git("push", "-q", url, "HEAD:refs/heads/main");
+  const broken = await call<QuarkReviewResult>("matter.quarks.prepareUpdate", "greeter");
+  if (!broken.ok) throw new Error("Missing review");
+  expect(await call("matter.quarks.applyUpdates", [broken.review.id])).toEqual([
+    expect.any(String),
+  ]);
+  expect((await registry()).greeter.source.commit).toBe(again.source.commit);
 
   // Removed with its data, the data goes once the host no longer runs it.
   const reinstalled = (await registry()).greeter;

@@ -14,6 +14,7 @@ import type { AgentPreferences, ViewPreferences } from "../home/preferences.ts";
 import type { InstalledQuarks } from "../home/registry.ts";
 import type { Installer } from "../installer/installer.ts";
 import type { Marketplaces } from "../installer/marketplaces.ts";
+import type { InstallProgress } from "../installer/status.ts";
 import type { ProcessLedger } from "../owned-process.ts";
 import type { AgentTools } from "../quark-host/agent-tools.ts";
 import type { Gluons } from "../quark-host/gluon-hub.ts";
@@ -49,7 +50,6 @@ import type { QuarkNotices } from "./quark-notifications.ts";
 import type { QuarkSet } from "./quarks.ts";
 import type { Rebuilds } from "./rebuilds.ts";
 import { receiveFile } from "./received.ts";
-import { RemoteUpdate } from "./remote-update.ts";
 import { Scheduler } from "./scheduler.ts";
 import { registerSettingsIpc } from "./settings-handlers.ts";
 import { registerShellIpc } from "./shell-handlers.ts";
@@ -79,6 +79,7 @@ export type Handled =
   | HomeFiles
   | InstalledQuarks
   | Installer
+  | InstallProgress
   | Looks
   | Marketplaces
   | MatterSite
@@ -102,7 +103,6 @@ export type Handled =
   | Tasks
   | ThisComputer
   | UpdateDesk
-  | RemoteUpdate
   | Updates
   | WindowDesk;
 
@@ -134,10 +134,6 @@ export const registerDoorHandlers = (door: Answers<Handled>) =>
     registerSkillsIpc(answer);
     registerDevicesIpc(door);
     registerComputersIpc(door);
-    // How many of this computer's agents are working, as another computer reads it.
-    answer("matter.computers.working", () =>
-      RemoteUpdate.use((remote) => Effect.map(remote.said, ({ working }) => working)),
-    );
     // Where quarks run and their folders are, whichever device the page is on.
     door.read("matter.machine", Effect.succeed(process.platform));
     answer("matter.folders.list", (ask) => listFolder(ask));

@@ -130,14 +130,14 @@ export const agentRequestAtom = Atom.family((computer: string) =>
       agent ? replied(() => agent.request(next)) : Effect.fail(NO_AGENT);
   }),
 );
-/** What an engine's models are read anew on: its sign-in, its discovery
+/** What an engine's models are read anew on: its version, sign-in, discovery
  * of choices, and what it needs before its first use, as the view has them.
  * The same key reads nothing again. */
 const modelsKeyAtom = Atom.family((computer: string) =>
   Atom.family((engine: EngineId) =>
     Atom.map(agentViewOfAtom(computer), (view) => {
       const each = view?.engines[engine];
-      return `${each?.signIn.state}:${each?.identity?.signedIn}:${each?.optionsDiscovery?.state ?? "read"}:${each?.firstUse?.state ?? "ready"}`;
+      return `${each?.install.state === "installed" ? each.install.version : ""}:${each?.signIn.state}:${each?.identity?.signedIn}:${each?.optionsDiscovery?.state ?? "read"}:${each?.firstUse?.state ?? "ready"}`;
     }),
   ),
 );

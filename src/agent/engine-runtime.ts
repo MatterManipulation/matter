@@ -99,7 +99,11 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
    * where its installer puts it, which runs when it says its version; else
    * none, with what the person's own said. `fresh`: the person's Check
    * again, which reads the version anew. */
-  const lookFor = Effect.fn("EngineRuntime.lookFor")(function* (engine: EngineId, fresh = false) {
+  const lookFor = Effect.fn("EngineRuntime.lookFor")(function* (
+    engine: EngineId,
+    fresh = false,
+    forSettings = false,
+  ) {
     const own = ownProgram(engine, windows);
     const found = own && find(own.command, own.installed);
     const read =
@@ -107,13 +111,17 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
         ? undefined
         : yield* (engine === "antigravity" ? greetingOf : versionOf)(found, fresh);
     const passed = found && read && "line" in read ? { path: found, line: read.line } : undefined;
-    const update =
-      found === undefined ? undefined : yield* ownUpdate(engine, found, options.userHome, windows);
-    const program: EngineProgram =
-      found && read && "version" in read
-        ? { by: "person", path: found, version: read.version, ...(update ? { update } : {}) }
-        : { by: "none", ...(passed ? { passed } : {}) };
-    return program;
+    if (!found || !read || !("version" in read))
+      return { by: "none", ...(passed ? { passed } : {}) } as const;
+    const update = forSettings
+      ? yield* ownUpdate(engine, found, options.userHome, windows, find)
+      : undefined;
+    return {
+      by: "person",
+      path: found,
+      version: read.version,
+      ...(update ? { update } : {}),
+    } as const;
   });
   /** The vendor's installer for `engine` on this platform: its script's
    * address, run by bash, or by PowerShell on Windows. None where it has no
@@ -176,7 +184,7 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
     engine: EngineId,
     fresh = false,
   ) {
-    const program = yield* lookFor(engine, fresh);
+    const program = yield* lookFor(engine, fresh, true);
     const get = install(engine);
     return {
       program,

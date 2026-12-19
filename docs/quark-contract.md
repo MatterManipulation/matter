@@ -799,7 +799,7 @@ request: Effect.fn(function* () {
 - `quark.json`'s `secrets` declares each key or prefix. Matter refuses any other, and the type check one the code names.
 - `Secrets.get(key)` answers an `Option` of a `Redacted` value. `set`, `remove` and `changes` complete it. Each fails with Matter's word when the store can't answer.
 - Matter keeps each secret in a file only the person's account can read, not encrypted ([trust](architecture/trust.md)). A secret never goes into state, the log or a tool's answer.
-- `Setting.secret` draws a button to Matter's secret card, and no window reads the value. An agent asks the person for one with `matter_secret_request`.
+- `Setting.secret` shows **Set…** when empty and **Saved** with **Replace…** once stored. Both buttons open Matter's secret card. No window reads the value. An agent asks the person for one with `matter_secret_request`.
 
 #### Setup needs
 
