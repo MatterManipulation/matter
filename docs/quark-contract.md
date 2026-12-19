@@ -1,6 +1,6 @@
 # Quark contract
 
-A quark is a small app inside Matter: a folder of source that Matter builds and runs, with a backend that owns its state, windows for the person and tools for agents. This contract says what a quark's source must do and what it can rely on. How Matter does its part is in [the architecture](architecture.md).
+A quark is a small app inside Matter: a source folder with a backend, UI, themes or skills (only themes or skills runs no process). This contract says what a quark's source must do and what it can rely on. How Matter does its part is in [the architecture](architecture.md).
 
 ```mermaid
 flowchart TB

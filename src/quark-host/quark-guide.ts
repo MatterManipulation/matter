@@ -37,7 +37,7 @@ export function quarkGuide({ home }: QuarkGuidePaths) {
       text: `# Making a quark
 An installed quark whose skill already does what the person asks comes first (${MATTER_TOOLS.quarks}): build for what none does.
 
-A quark is a small app inside Matter: a window for the person, tools for agents, and a backend that owns its state, in a process of its own. It is written in Effect 4: shapes are Schema, work is Effect, and Matter's parts (State, Person, Poller, Processes, …) are services the backend yields.
+A quark is a small app inside Matter: a window for the person, tools for agents, and a backend that owns its state in a process of its own, or only themes or skills with no process. It is written in Effect 4: shapes are Schema, work is Effect, and Matter's parts (State, Person, Poller, Processes, …) are services the backend yields.
 
 Quarks are built in the workshop, ${workshop}, a folder each. Matter makes two folders there again as it starts, so change only your copies: examples/, a small quark per pattern, and node_modules/, Matter's packages, whose types are beside their code (${sdk}/index.ts, backend.ts and window.ts).
 
@@ -55,6 +55,7 @@ Quarks are built in the workshop, ${workshop}, a folder each. Matter makes two f
    - examples/gluons: notes other quarks and conversations hold, live where they're held
    - examples/agents: an agent of the quark's own, its conversation in the window
    - examples/theme and examples/appearance: themes and backgrounds (topic appearance)
+   - examples/skills: skills alone (quark.json, icon.svg, skills/; topic tools)
 3. Set quark.json's id and title to yours, keeping its version and kit (the kit it was made for): nothing else carries the id but a provider's contract, its public/package.json's name @matter/<id> and each publicInterface's provider (${command} new <id> --from <example> sets all three). Its description is one sentence for people.
 4. Make it yours (below), its icon.svg included: draw it a glyph of its own as Matter draws its own (viewBox 0 0 24 24, a stroke of 2 with round caps and joins), one colour on transparent (Matter masks it with the text colour), since the starter's is a placeholder every copy shares. Then ${command} check <id> checks what its build and install would refuse, its tests' types too (no output is a pass; the first takes a few minutes), and ${command} test <id> runs its tests: <id> is the quark's folder, so from inside that folder each takes none.
 5. ${MATTER_TOOLS.quarkInstallFolder}({folder:"${workshop}/<id>"}) builds and starts it; after each edit, install again from the same folder. While ${MATTER_TOOLS.quarks} says \`kit\` is preparing (as Matter first starts), the install waits for it: follow its task with ${MATTER_TOOLS.task}; when it says failed, do as its problem's guidance says. Once it runs, reach its tools as its answer's \`reach\` says, and when it has a window, open it with ${MATTER_TOOLS.open}({quark:"<id>"}), which shows it to the person.
