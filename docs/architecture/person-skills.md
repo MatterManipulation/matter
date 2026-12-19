@@ -17,7 +17,7 @@ flowchart LR
 
 ## Rules
 
-- **The folder is the list.** Matter keeps no copy of the person's skills. Each time the list shows or a skill opens, the page reads `~/.agents/skills` again, so what agents wrote meanwhile shows. Hidden entries are never listed.
+- **The folder is the list.** Matter keeps no copy of the person's skills (when [sharing across computers](skills-sync.md) is on, `<home>/skills-sync.json` keeps only content hashes, versions and removals). Each time the list shows or a skill opens, the page reads `~/.agents/skills` again, so what agents wrote meanwhile shows. Hidden entries are never listed.
 - **A request names one folder, never a path.** The page sends a skill's folder name (`yourSkillNameSchema`). Main joins it to the skills folder only through `skillFolder`, which refuses `.`, `..` and separators.
 - **A removal is of the skill as the person saw it.** Each skill carries a revision: a hash of its link target, if it is a link, and its `SKILL.md`. Removal reads it again and refuses on any difference (`SKILL_CHANGED`).
 - **A linked skill loses its link alone.** Removal unlinks a link and never follows it.

@@ -1,0 +1,50 @@
+# Sharing skills across computers
+
+When the person turns sharing on in Settings → Skills, Matter keeps their `~/.agents/skills` folder the same across their paired computers. The switch travels with the skills, so turning it on or off on one computer brings the others along when they connect. Turning it off leaves every skill file where it is.
+
+```mermaid
+flowchart LR
+    here["SkillsSync (computer A)"]
+    folderA["~/.agents/skills<br/>+ .matter-skills-sync"]
+    storeA["&lt;home&gt;/skills-sync.json"]
+    routes["POST /computer/sync/skills/manifest<br/>GET · POST /computer/sync/skills/item"]
+    there["SkillsSync (computer B)"]
+    folderB["~/.agents/skills"]
+    here <--> folderA
+    here <--> storeA
+    here -- "paired computer session, over Tailscale" --> routes
+    routes <--> there
+    there <--> folderB
+```
+
+## Rules
+
+- **Whole skill folders, regular files only.** Each skill is synced by its folder name in `~/.agents/skills`. A skill that is a link, contains a link, exceeds 10 MiB or 500 files, or uses a name or case-colliding path another OS cannot hold is held back, left untouched on its computer, and reported to Settings → Skills with its reason.
+- **Newer change wins by hybrid logical clock.** Every skill copy, removal and switch change carries `[ms, counter, computerId]` (`src/contract/synced-items.ts`), never raw file times. Local changes are detected by content hash against `<home>/skills-sync.json`, so edits with old file times still win and sequential edits across skewed clocks stay ordered. On first turn-on, existing skills seed from their newest file time clamped to now. Matching content hashes adopt the higher version without transferring files.
+- **Removals stay removed.** Removing a skill stores a tombstone (`hash: null`) with a newer version. Tombstones never expire by age (capped only at 5,000 oldest entries), so a computer offline for months removes deleted skills when it reconnects. Re-creating a skill under the same name mints a newer version and revives it.
+- **Paired computers only, across Matter releases.** Sync routes live under `/computer/sync/skills/*`, accept only a paired computer's session (`device.computer`), never a phone or shell caller, and version their own `protocol` field independently of `sameMatter`. Whoever holds the outbound session initiates and exchanges both directions in one pass, so one-way pairings still sync both ways. In a chain A–B–C, changes pass through B with their original version; nothing relays.
+- **Bounded bodies, verified before writing, swapped whole.** Manifests are capped at 2 MiB / 10,000 entries and gzipped skill bundles at 12 MiB on the wire and ~10.25 MiB decompressed. Every incoming relative path, case-collision check, prefix conflict check and SHA-256 digest is verified before touching disk. Bundles stage in `~/.agents/.matter-skills-sync/` (same filesystem, outside `~/.agents/skills`), re-check that the local skill did not change since scan, and swap uninterruptibly. POSIX executable bits travel in metadata and are preserved untouched on Windows.
+- **Light detection and bounded pace.** Scans compare a per-skill stat digest first and hash only folders that moved. A debounced folder watcher runs only while sharing is on; scans also run at startup, switch-on, when Settings → Skills lists skills, after Matter removes or imports a skill, and when a computer connects. A 5-minute `Poller.every` fallback (jittered backoff to 1 hour) catches edits on one-way-paired peers while sharing is on. No request is held open.
+- **Accepted limit.** When the same skill is edited on two computers while apart, the newer whole copy wins and the other edit is overwritten without asking.
+
+## How it fails
+
+| What goes wrong | What Matter does |
+| --- | --- |
+| `<home>/skills-sync.json` cannot be read | Sharing pauses untouched (`SKILLS_SYNC_UNREADABLE`), incoming sync routes answer 503, and Settings → Skills shows the problem. |
+| A paired computer runs an older Matter without sync routes (404 while `GET /computer` answers) or an incompatible sync protocol (409) | Lists that computer in `unshared` with reason `needsUpdate`. |
+| A paired computer is asleep, offline, or has Remote access off (503) | Skips it quietly; never lists it in `unshared` and catches up when it connects. |
+| A skill holds a link, exceeds 10 MiB or 500 files, has a non-portable or case-colliding name, or cannot be read | Leaves it untouched on disk, excludes it from sync in both directions, and reports it in `heldBack`. |
+| A skill changes locally between scan and apply | Refuses to overwrite or delete it (`changedLocally`); the next scan mints a fresh version for the local edit. |
+| A phone, unpaired caller, or shell bearer hits a sync route | Refuses 403 (phone) or 404 (`NOT_PAIRED_HEADER` for unpaired). |
+
+## Where it lives
+
+| Responsibility | Owning files |
+| --- | --- |
+| Reusable LWW version and reconciliation rules | `src/contract/synced-items.ts` |
+| Wire protocol, limits and portable path checks | `src/contract/skills-sync.ts`, `src/contract/computer-paths.ts` |
+| Stored state (`<home>/skills-sync.json`) | `src/home/skills-sync.ts` |
+| Scanning, hashing, bundle framing, atomic swap and watcher | `src/server/skills-sync-files.ts` |
+| Sync orchestration and peer exchange | `src/server/skills-sync.ts`, `src/server/computers.ts`, `src/server/served-routes.ts` |
+| Page contract and IPC | `src/contract/skills.ts`, `src/contract/channels.ts`, `src/server/skills-handlers.ts`, `src/server/window-pushes.ts` |
