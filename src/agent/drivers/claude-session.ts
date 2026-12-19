@@ -104,8 +104,14 @@ import {
   untilStarted,
 } from "./mcp-apps.ts";
 
-const unreadable = (cause: unknown) =>
-  new EngineUnreadable({ message: "Claude Code didn't answer this request", cause });
+export const unreadable = (cause: unknown) =>
+  new EngineUnreadable({
+    message:
+      cause instanceof RequestFailed && cause.request === "set_model"
+        ? "Claude Code couldn't select this model"
+        : "Claude Code didn't answer this request",
+    cause,
+  });
 const approvedFailure = Schema.Union([EngineEnded, EngineRefused, EngineUnreadable]);
 
 const ERROR_RESULT_PREFIX = /^Claude Code returned an error result:\s*/;
@@ -619,10 +625,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     );
     if (!carriesOn)
       yield* setMode(mode).pipe(
-        Effect.mapError(
-          (cause) =>
-            new EngineUnreadable({ message: "Claude Code didn't answer this request", cause }),
-        ),
+        Effect.mapError((cause) => (cause instanceof EngineUnreadable ? cause : unreadable(cause))),
       );
     return { carriesOn };
   });

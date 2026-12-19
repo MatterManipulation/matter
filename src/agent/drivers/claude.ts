@@ -15,7 +15,7 @@ import { claudeGenerate } from "./claude-generate.ts";
 import { isThere, managedMcpFile } from "./claude-managed.ts";
 import { type RunCallback, sdkProcess } from "./claude-process.ts";
 import { MODES, type Sdk, type SdkSource, type SignedIn } from "./claude-sdk.ts";
-import { openClaudeSession } from "./claude-session.ts";
+import { openClaudeSession, unreadable } from "./claude-session.ts";
 import {
   type AppTool,
   type DriverHost,
@@ -67,8 +67,6 @@ const authStatus = Schema.Struct({
  * the Claude Code it started to exit by itself. */
 const IDENTITY_EXIT_MS = 15_000;
 
-const unreadable = (cause: unknown) =>
-  new EngineUnreadable({ message: "Claude Code didn't answer this request", cause });
 const noHost: DriverHost = {
   approve: () => Effect.succeed({ cancelled: true }),
   ask: () => Effect.succeed({ action: "cancel" }),

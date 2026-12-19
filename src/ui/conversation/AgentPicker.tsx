@@ -24,6 +24,7 @@ import {
   type AgentEngineChoice,
   agentEngineName,
 } from "../../sdk/agents.ts";
+import { type Problem, problemLine } from "../../sdk/errors.ts";
 import type { Favourite } from "../../sdk/preferences.ts";
 import { AgentIcon } from "../AgentIcon.tsx";
 import { byFinger, useHand } from "../hand.ts";
@@ -202,10 +203,10 @@ export function AgentPicker({
     ? moving.name
     : [current?.name, modelName, effortName].filter(Boolean).join(" · ") || "Choose an agent";
   const failed = connection === "failed" || connection === "stopped";
-  const problemPane = (message: string, setup: boolean) => (
+  const problemPane = (problem: Problem, setup = true) => (
     <div className="conversation-picker-other">
-      <p role="note">{message}</p>
-      {setup && host && (
+      <p role="note">{problemLine(problem)}</p>
+      {setup && host && problem.code !== "ENGINE_OPTIONS_FAILED" && (
         <button
           type="button"
           className="matter-menu-item"
@@ -448,7 +449,7 @@ export function AgentPicker({
                       {/* Read before and failed now: the list stays, with why. */}
                       {paneRead?.state === "ready" &&
                         paneRead.problem &&
-                        problemPane(paneRead.problem.message, true)}
+                        problemPane(paneRead.problem)}
                       <div className="conversation-picker-columns">
                         <Values
                           label="Model"
@@ -492,8 +493,7 @@ export function AgentPicker({
                       </button>
                     </div>
                   ) : paneRead?.state === "failed" ? (
-                    // What it needs first (its install, its sign-in) is done in Settings.
-                    problemPane(paneRead.problem.message, true)
+                    problemPane(paneRead.problem)
                   ) : paneRead?.state === "ready" ? (
                     // An agent with no models to list is taken by its one row.
                     <div className="conversation-picker-other">
@@ -538,7 +538,9 @@ export function AgentPicker({
                       optionsProblem &&
                       options.length === 0 &&
                       problemPane(
-                        paneRead?.state === "failed" ? paneRead.problem.message : optionsProblem,
+                        paneRead?.state === "failed"
+                          ? paneRead.problem
+                          : { message: optionsProblem },
                         needsSetup,
                       )
                     )}

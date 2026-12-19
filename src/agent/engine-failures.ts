@@ -68,7 +68,10 @@ export function turnFailure(engine: EngineId, how: FailedHow = {}): string {
   if (how.cause === undefined && how.noCredit)
     return "The model's provider says your account there has no credit left. Add credit on that provider's site, or choose another model";
   if (how.cause === undefined && how.denied)
-    return `Your ${title} account isn't allowed to do this. Choose another model, or ask whoever manages the account`;
+    return (
+      how.said ??
+      `Your ${title} account isn't allowed to do this. Choose another model, or ask whoever manages the account`
+    );
   if (how.cause === "toolsRefused") {
     const refused = toolsRefused(engine, how.tool);
     return `${refused.message}. ${refused.guidance}`;

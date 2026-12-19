@@ -279,7 +279,9 @@ export function NewConversation({
                 {...(engines ? { engines } : {})}
                 engine={{ value: engine }}
                 options={options}
-                optionsProblem={read.state === "failed" ? readProblem?.message : undefined}
+                optionsProblem={
+                  read.state === "failed" && readProblem ? problemLine(readProblem) : undefined
+                }
                 optionsUntilUsed={readProblem?.code === UNTIL_STARTED}
                 onEngine={async (next, model) =>
                   setPicked({

@@ -28,6 +28,34 @@ import { EngineLauncher, usedFor } from "../src/agent/drivers/engine.ts";
 import { driverWith, fakeEngine, frame, limit } from "./claude-harness.ts";
 import { fakeHost, sdkSource } from "./fake-engine.ts";
 
+it.effect("a failed set_model at startup names the step and keeps SDK details private", () =>
+  Effect.gen(function* () {
+    const engine = fakeEngine({
+      models: [{ value: "opus", displayName: "Opus", description: "" }],
+    });
+    const query = engine.sdk.query;
+    engine.sdk.query = (input) => ({
+      ...query(input),
+      setModel: async () => {
+        throw Object.assign(new Error("private provider detail"), {
+          errorClass: "control_request_failed",
+        });
+      },
+    });
+    const failure = yield* Effect.flip(
+      driverWith(engine).engineDriver.open(
+        { folder: "/work", mode: "default", choices: { model: "opus" } },
+        fakeHost(),
+      ),
+    );
+    expect(failure).toMatchObject({
+      _tag: "ENGINE_UNREADABLE",
+      message: "Claude Code couldn't select this model",
+      cause: { request: "set_model" },
+    });
+  }),
+);
+
 it.effect("Claude keeps an explicit Haiku choice when starting in default and entering Plan", () =>
   Effect.gen(function* () {
     const engine = fakeEngine({

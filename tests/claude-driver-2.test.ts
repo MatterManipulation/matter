@@ -141,6 +141,22 @@ const identities = (said: Said[]) =>
   );
 const ends = (said: Said[]) => said.flatMap((entry) => ("turnEnded" in entry ? [entry.end] : []));
 
+test("Claude's subscription refusal keeps the account signed in and the raw result in the log", () => {
+  const { said, stream } = listening();
+  stream.prompted("p1", "turn-1");
+  stream.read(frame.echo("p1"));
+  stream.read(apiFailure("oauth_org_not_allowed"));
+  stream.read(failedResult(403, "private provider detail"));
+  expect(identities(said)).toEqual([]);
+  const [end] = ends(said);
+  expect(end).toMatchObject({ outcome: "failed", denied: true, report: "private provider detail" });
+  if (end?.outcome !== "failed") throw new Error("expected a failed turn");
+  const line = turnFailure("claude", end);
+  expect(line).toMatch(/subscription/i);
+  expect(line).not.toMatch(/billing|payment|version/i);
+  expect(line).not.toContain("private provider detail");
+});
+
 test("an authentication failure whose result says 403 is an account that may not do this: it stays signed in", () => {
   // Claude Code labels a 403 authentication_failed too.
   const words =

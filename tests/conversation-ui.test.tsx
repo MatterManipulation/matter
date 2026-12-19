@@ -16,6 +16,7 @@ import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import type { AgentState } from "../src/sdk/agent-state.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
+import { failureError } from "../src/sdk/errors.ts";
 import { type Favourite, favouritesToggled } from "../src/sdk/preferences.ts";
 import { AgentConversationView } from "../src/ui/conversation/AgentConversationView.tsx";
 import { agentBar } from "../src/ui/conversation/agent-bar.tsx";
@@ -223,6 +224,31 @@ test("a model's star adds it to the star's list, which holds every agent's starr
   // Another agent's: the conversation moves to it, on that model.
   await click(menuItem("GPT-6"));
   expect(asked.at(-1)).toEqual({ op: "switch-engine", engine: "codex", model: "gpt-6" });
+});
+
+test("the model picker keeps retry guidance for an agent whose choices could not be read", async () => {
+  const { engineChoice } = await import("../src/agent/engines.ts");
+  const host = conversationHost({
+    engineOptions: async () => {
+      throw failureError({
+        code: "ENGINE_OPTIONS_FAILED",
+        message: "Claude's choices couldn't be read.",
+        guidance: "Try again in a minute.",
+      });
+    },
+  });
+  await render(
+    <ConversationHostContext.Provider value={host}>
+      {boxWith(
+        agentState({ engine: "codex", engines: [engineChoice("codex"), engineChoice("claude")] }),
+      )}
+    </ConversationHostContext.Provider>,
+  );
+  await click(picker());
+  await click(button("Claude"));
+  expect(container.querySelector(".conversation-picker-other")?.textContent).toBe(
+    "Claude's choices couldn't be read. Try again in a minute.",
+  );
 });
 
 test("an agent pressed in the rail only shows its models: the conversation moves when one is picked, and on the agent's own model with none named", async () => {
@@ -1044,6 +1070,34 @@ test("a read-only agent's Implement names how it will work, as Settings says, an
   await click(button("Implement"));
   await click(button("Implement"));
   expect(acts).toEqual([{ op: "implement", proposal: "p1", access: "decides" }]);
+});
+
+test("Compact clears a connection failure on reconnect without losing a different failure", async () => {
+  let code = "AGENT_NOT_READY";
+  window.matterAgent = agentBridge({
+    act: async () => ({ ok: false, problem: { code, message: "Compaction refused" } }),
+  });
+  const show = (connection: AgentState["connection"], engine: AgentState["engine"] = "claude") =>
+    render(boxWith(agentState({ engine, connection, usage: { used: 42000, size: 258000 } })));
+  const alert = () => container.querySelector('[role="dialog"][aria-label="Usage"] [role="alert"]');
+  await show("failed");
+  await click(button("Usage"));
+  await click(button("Compact"));
+  expect(alert()).not.toBeNull();
+  await show("ready");
+  expect(alert()).toBeNull();
+  await show("stopped");
+  expect(alert()).toBeNull();
+
+  code = "TRANSCRIPT_WRITE_FAILED";
+  await click(button("Compact"));
+  await show("ready");
+  expect(alert()).not.toBeNull();
+  await show("ready", "codex");
+  expect(button("Usage").getAttribute("aria-expanded")).toBe("false");
+  await click(button("Usage"));
+  expect(button("Usage").getAttribute("aria-expanded")).toBe("true");
+  expect(alert()).toBeNull();
 });
 
 /* ── Partial state news patches ── */

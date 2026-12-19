@@ -982,6 +982,38 @@ test("a conversation resting on Claude after its download failed elsewhere says 
   expect(asked.filter(({ request }) => request.op === "send")).toHaveLength(1);
 });
 
+test("Settings can retry a failed model list on an older supported engine", async () => {
+  const AgentSettings = onPage(AgentSettingsReader, "agent");
+  const view = viewOf();
+  view.engines.claude = {
+    ...INSTALLED,
+    identity: { signedIn: true },
+    program: {
+      by: "person",
+      version: "2.1.330",
+      path: "~/bin/claude",
+      older: { line: "Older than the tested version", update: true },
+    },
+    optionsDiscovery: {
+      state: "failed",
+      problem: { code: "ENGINE_OPTIONS_FAILED", message: "Claude's choices couldn't be read." },
+    },
+  };
+  const agent = fakeAgent(view);
+  await act(async () =>
+    root.render(
+      <AgentSettings
+        agent={agent.store}
+        openExternal={() => {}}
+        connectCommands={async () => []}
+      />,
+    ),
+  );
+  const before = agent.asked.length;
+  await press("Read Claude's choices again");
+  expect(agent.asked.slice(before)).toEqual([{ type: "discover-options", engine: "claude" }]);
+});
+
 test("as the SDK's one state goes from resting through downloading, failed, downloading to ready, the conversation, a new box and Settings say the same words of it at each step", async () => {
   const problem = {
     code: "ENGINE_START_FAILED",

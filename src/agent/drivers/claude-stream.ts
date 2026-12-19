@@ -858,6 +858,13 @@ export class ClaudeStream {
    * this. Any other is a sign-out, which this says as it decides it. */
   failure(result?: SDKResultMessage): TurnFailure | undefined {
     const status = result?.subtype === "success" ? result.api_error_status : undefined;
+    // Claude can refuse subscription access while the account remains
+    // signed in. Its error code does not establish a missed payment.
+    if (this.apiError === "oauth_org_not_allowed")
+      return {
+        denied: true,
+        said: "Claude Code can't use this subscription. Check your account on claude.ai, then try again.",
+      };
     if (this.apiError === "authentication_failed") {
       if (status === FORBIDDEN) return { denied: true };
       this.emit({ kind: "identity", signedIn: false });

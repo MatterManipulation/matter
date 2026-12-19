@@ -163,7 +163,7 @@ export function causeOf(
 /** Why a turn failed, as its end says it (`TurnEnd`). */
 export type TurnFailure = Pick<
   Extract<TurnEnd, { outcome: "failed" }>,
-  "cause" | "resetsAt" | "model" | "denied"
+  "cause" | "resetsAt" | "model" | "denied" | "said"
 >;
 
 export function turnEnd(

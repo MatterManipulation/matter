@@ -61,7 +61,6 @@ const make = Effect.fn("test.catalogue")(function* (
   const logs: string[] = [];
   const deps = {
     installed: () => true,
-    program: () => ({ by: "person" as const, path: "/usr/local/bin/agent", version }),
     needsSignIn: () => false,
     signedOut: Effect.void,
     ready: Effect.sync(here),
@@ -170,7 +169,6 @@ it.effect("an absent engine refuses and installation invalidates a same-version 
     let installed = false;
     const owner = yield* engineOptions(home, "claude", "1", {
       ...deps,
-      program: () => ({ by: "person" as const, path: "/usr/local/bin/agent", version: "1" }),
       installed: () => installed,
     });
     expect(yield* Effect.flip(owner.read(USE))).toMatchObject({
@@ -206,7 +204,9 @@ it.effect("failed discovery stays visible and retries only after the backoff", (
     );
     expect(yield* Effect.flip(owner.read(USE))).toMatchObject({
       code: "ENGINE_OPTIONS_FAILED",
-      agentGuidance: expect.any(String),
+      message: "Claude's choices couldn't be read.",
+      guidance: "Try again in a minute.",
+      agentGuidance: expect.stringContaining("Read them again after"),
     });
     expect(owner.view).toMatchObject({
       state: "failed",
@@ -240,7 +240,6 @@ it.effect("a signed-out probe asks for sign-in until identity changes, without b
     });
     yield* service.installEngine();
     const owner = yield* engineOptions(home, "pi", "1", {
-      program: () => ({ by: "person" as const, path: "/usr/local/bin/agent", version: "1" }),
       installed: () => service.installed,
       needsSignIn: () => service.view.identity?.signedIn === false,
       signedOut: service.identified({ signedIn: false }),
@@ -420,7 +419,6 @@ it.effect(
         yield* Effect.promise(() => writeFile(join(home, "agent", "pi", "options.json"), bad));
         const logged: string[] = [];
         const catalogue = yield* engineOptions(home, "pi", "1.5.0", {
-          program: () => ({ by: "person" as const, path: "/usr/local/bin/pi", version: "1.5.0" }),
           installed: () => true,
           needsSignIn: () => false,
           signedOut: Effect.void,
@@ -449,7 +447,6 @@ it.effect(
       const home = yield* Effect.promise(() => tempFolder("engine-options"));
       let signedOut = false;
       const catalogue = yield* engineOptions(home, "claude", "1", {
-        program: () => ({ by: "person" as const, path: "/usr/local/bin/agent", version: "1" }),
         installed: () => true,
         needsSignIn: () => signedOut,
         signedOut: Effect.void,
@@ -638,7 +635,6 @@ it.effect("nobody signed in, a use's readying is the engine's sign-in, not a fai
     const folder = yield* Effect.promise(() => tempFolder("engine-options"));
     const owner = yield* engineOptions(folder, "claude", "1", {
       installed: () => true,
-      program: () => ({ by: "person" as const, path: "/usr/local/bin/agent", version: "1" }),
       needsSignIn: () => false,
       signedOut: Effect.sync(() => {
         signedOut += 1;
@@ -730,15 +726,6 @@ it.effect(
       }).pipe(Effect.provideService(EngineLauncher, launcher));
       const owner = yield* engineOptions(home, "pi", "0.65.0", {
         installed: () => true,
-        program: () => ({
-          by: "person",
-          version: "0.65.0",
-          path: "~/bin/pi",
-          older: {
-            line: "Pi 0.65.0 is older than this Matter was tried with (1.5.0)",
-            update: false,
-          },
-        }),
         needsSignIn: () => false,
         signedOut: Effect.void,
         ready: Effect.succeed(true),
