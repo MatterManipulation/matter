@@ -18,6 +18,8 @@ Code paths that run only on macOS or Windows and still need real-machine verific
 | Web surfaces moving between places & `outOfSight` capture on macOS/Windows | `src/renderer/web-pages-engine.ts`, `page-placement.ts`, `page-focus.ts` | `tests/web-surface-electron.test.ts` and Tab focus in packaged builds |
 | Engine installers & "Run" on shell code blocks on macOS/Windows | `src/agent/engines.ts`, `src/quark-host/matter-calls.ts` | Fresh engine installs (Claude verified on Win11 x64); shell-block Run in zsh, fish, PowerShell |
 | macOS CI quirks (`matter-start-electron.test.ts`) | `tests/matter-start-electron.test.ts` | Reopen-size and hide-before-quit checks skipped on hosted macOS runners (pass on Linux CI and local Macs) |
+| A person's skills linked for Claude by directory junction (Windows) | `src/agent/drivers/claude-skills.ts` | A Claude session on Windows: the junction made without elevation (`symlink(…, "junction")`), the skill listed under its name, and a dead junction read and removed (`lstat`, `readlink`, `unlink` then `rmdir`). Proved on Linux with symbolic links |
+| Engines reading `~/.agents/skills` themselves on macOS and Windows | Codex, OpenCode, Pi and Antigravity's own discovery | A probe skill in that folder listed by each engine through Matter's drivers, as it was on Linux |
 
 ## Known gaps
 
@@ -33,3 +35,8 @@ Code paths that run only on macOS or Windows and still need real-machine verific
 | `tar` 7 advisories in packaging/npm | Matter's own code uses `tar` 8; `electron-builder`, `node-gyp`, and bundled `npm` still carry `tar` 7 (listed in `pnpm-workspace.yaml` `auditConfig`) |
 | Marketplace on phone | Shows "Open the Marketplace from Matter on the computer." until keyed by computer |
 | `App.tsx` per-part atom reads | `MatterWorkspace` still subscribes to shell atoms at the top level rather than per sub-component |
+| Skills kept the same across a person's computers | Settings → Skills manages one computer's skills; nothing copies them between computers yet |
+| A skill that can't be linked for Claude | The Claude session starts and the failure goes to `_agent.log` alone; Settings → Skills says nothing. A same-named skill of Claude's own is said on the skill's page |
+| Teach a skill with Matter's skills turned off | The tile still puts its words in the message box; the agent then writes the skill without `teach-a-skill` |
+| Removing a skill checks its `SKILL.md` alone | The removal's revision covers the skill's link and `SKILL.md` (`src/server/person-skills.ts`); a file beside it that changes while the confirmation is open goes with the skill |
+| An engine's commands sent to every window | `AgentView.session.commands` travels to each window and paired phone on a session change, about 15 KB compressed at the bound of 1,000 (`src/agent/commands.ts`); only `scripts/agent-live-checks.ts` and a test fixture read that copy |
