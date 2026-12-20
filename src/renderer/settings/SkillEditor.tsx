@@ -191,7 +191,8 @@ export function SkillEditor({
             className="skill-body skill-output"
             onScroll={(event) => scroll(event.currentTarget, input.current)}
           >
-            {preview ? (
+            {/* Hidden in Write, so not drawn: a phone types there. */}
+            {view === "write" ? null : preview ? (
               <ConversationMarkdown text={preview} onOpenLink={openExternal} />
             ) : (
               <p className="skill-quiet">Your preview will appear here.</p>

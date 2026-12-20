@@ -180,7 +180,9 @@ function Opened({
     source.kind === "personal" && (initial.kind === "markdown" || initial.kind === "text");
   const computer = useComputerId();
   const recoveryKey =
-    editable && computer ? JSON.stringify([computer, source.name, path]) : undefined;
+    editable && computer
+      ? JSON.stringify([computer, ...(source.only ? [source.only] : []), source.name, path])
+      : undefined;
   const editButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   const [discard, confirmDiscard] = useState(false);
@@ -189,7 +191,7 @@ function Opened({
     initial,
     recoveryKey,
     skills,
-    source.name,
+    source,
     path,
     onBusy,
     onSaved,

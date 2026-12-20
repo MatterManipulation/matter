@@ -3,6 +3,7 @@ import { join, posix, resolve, win32 } from "node:path";
 import * as Effect from "effect/Effect";
 import { failureAccount } from "../../sdk/errors.ts";
 import { FileError, missingFile } from "../../sdk/files.ts";
+import { engineFolder } from "./engine-folder.ts";
 
 /** Where Claude Code keeps its skills folder: `<CLAUDE_CONFIG_DIR>/skills`
  * when `CLAUDE_CONFIG_DIR` is non-empty (matching Claude Code and its SDK),
@@ -13,14 +14,8 @@ export function claudeSkillsDir(
   platform: NodeJS.Platform = process.platform,
 ): string {
   const api = platform === "win32" ? win32 : posix;
-  const configured = Object.entries(env)
-    .find(([name]) =>
-      platform === "win32"
-        ? name.toUpperCase() === "CLAUDE_CONFIG_DIR"
-        : name === "CLAUDE_CONFIG_DIR",
-    )?.[1]
-    ?.trim();
-  return api.join(configured ? api.resolve(configured) : api.join(userHome, ".claude"), "skills");
+  const configured = engineFolder(env, "CLAUDE_CONFIG_DIR", platform);
+  return api.join(configured ?? api.join(userHome, ".claude"), "skills");
 }
 
 /** Strips Windows's `\\?\` prefix, which `readlink` returns for directory junctions. */
@@ -72,10 +67,17 @@ const removeLink = (path: string) =>
     ),
   );
 
-/** Links a skill folder into Claude's skills folder: a symlink on macOS/Linux,
- * a directory junction on Windows (matching `src/installer/build.ts`). */
-const linkFolder = (target: string, path: string) =>
-  fileStep(() => symlink(target, path, process.platform === "win32" ? "junction" : "dir"));
+/** Links the person's skill folder `skill` into Claude's skills folder, as
+ * `path`: a symlink on macOS/Linux, a directory junction on Windows (matching
+ * `src/installer/build.ts`). Anything already there stays: it is Claude's
+ * own skill, or this link. */
+export const linkClaudeSkill = (skill: string, path: string) =>
+  fileStep(() => symlink(skill, path, process.platform === "win32" ? "junction" : "dir")).pipe(
+    Effect.catchIf(
+      ({ cause }) => codeOf(cause) === "EEXIST",
+      () => Effect.void,
+    ),
+  );
 
 /** Keeps Claude's skills folder linked to the person's skills folder in two passes:
  * 1. Removes any dead link in `targetDir` pointing to `<sourceDir>/<same name>`.
@@ -143,12 +145,7 @@ export const syncClaudeSkills = Effect.fn("ClaudeSkills.sync")(function* (
           false,
         );
         if (!hasSkillMd) return;
-        yield* linkFolder(entryPath, join(targetRoot, entry.name)).pipe(
-          Effect.catchIf(
-            ({ cause }) => codeOf(cause) === "EEXIST",
-            () => Effect.void,
-          ),
-        );
+        yield* linkClaudeSkill(entryPath, join(targetRoot, entry.name));
       }).pipe(
         Effect.catch((error) =>
           Effect.logWarning(`linking skill ${entry.name} for Claude: ${failureAccount(error)}`),

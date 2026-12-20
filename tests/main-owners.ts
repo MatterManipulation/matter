@@ -7,6 +7,7 @@ import type { ServerStart } from "../src/contract/server.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
 import type { Reach } from "../src/server/computers.ts";
 import { ownersLayer, serverLayer } from "../src/server/server-graph.ts";
+import { ownSkillsIn } from "./own-skills.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 /** What a test sees of the home's one writer: each file read and written, in
@@ -89,7 +90,6 @@ export async function owners(
   options: TestRootOptions & {
     reach?: Reach;
     skillsRoot?: string;
-    claudeSkillsRoot?: string;
   } = {},
 ) {
   const root = await testRoot(options);
@@ -103,7 +103,7 @@ export async function owners(
     ...testStart(home, root),
     files: watchedFiles(watched),
     skillsRoot: options.skillsRoot ?? join(root, "person-skills"),
-    claudeSkillsRoot: options.claudeSkillsRoot ?? join(root, "claude-skills"),
+    ownSkills: ownSkillsIn(root),
     ...(options.reach ? { reach: options.reach } : {}),
   };
   return {

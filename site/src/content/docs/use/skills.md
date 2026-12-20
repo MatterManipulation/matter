@@ -10,8 +10,9 @@ A skill is instructions for one kind of work, in a `SKILL.md` file. Agents read 
 | **Your skills** | Skills you wrote, taught or imported, one folder each in `~/.agents/skills` | You, or an agent you ask |
 | **Comes with Matter** | The skills of the quarks Matter comes with, and **Building quarks**, the guide agents read before they build or change a quark | Matter's updates |
 | **From your quarks** | The skills of the other quarks you have on | Each quark's updates |
+| **Only in Claude**, and the same for Codex, OpenCode, Pi and Antigravity | Skills in that agent's own folder, when it has any | You, or an agent you ask |
 
-Open any skill to read it. **When to use** says what work it is for, its instructions follow, and a file tree on the right opens its other files, when it has any. Agents get a change in their next conversation. **Building quarks** lists its **Topics** instead: open one to read it.
+Open any skill to read it. **When to use** says what work it is for, its instructions follow, and a file tree on the right opens its other files, when it has any. A new conversation always has your latest skills. One already open may keep an older version. **Building quarks** lists its **Topics** instead: open one to read it.
 
 ## Teach a skill
 
@@ -45,6 +46,16 @@ Matter refuses a folder when:
 
 To import a folder with links, copy the linked files into it as real files, then import again.
 
+## Use one agent's skills with all of them
+
+Skills you made in Claude Code or another agent may be in that agent's own folder. Your other computers don't get them, and most other agents don't either. **Only in Claude** lists them at the bottom of the page. Open the section, tick the skills you want and choose **Use with all agents**. Or open one and choose it there.
+
+Matter moves each skill's folder into `~/.agents/skills`. Claude keeps using it through a link. A skill stays where it is when:
+
+- you already have a skill with that name;
+- its name isn't lowercase letters, numbers and hyphens, 64 at most;
+- it is a link to another folder.
+
 ## Change or remove one of yours
 
 Open the skill.
@@ -65,7 +76,7 @@ When Claude's own skills folder already holds a skill of the same name, Claude r
 
 Turn on **Same on all my computers** beside **Your skills**. Matter then copies what you add, change or remove to your other paired computers when they connect. If a skill changed on two of them, the newest change wins. Turning it off leaves every copy where it is.
 
-A skill stays on its own computer when it holds a link, is larger than 10 MB, has more than 500 files, or has a name that won't work on every computer. The skill says so.
+Skills only one agent has are never copied. Choose **Use with all agents** first. A skill also stays on its own computer when it holds a link, is larger than 10 MB, has more than 500 files, or has a name that won't work on every computer. The skill says so.
 
 ## A quark's skills
 

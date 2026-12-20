@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { useEffect, useEffectEvent, useState } from "react";
-import type { SkillDocument, SkillsBridge } from "../../contract/skills.ts";
+import type { SkillDocument, SkillSource, SkillsBridge } from "../../contract/skills.ts";
 import { type Problem, problemOf } from "../../sdk/errors.ts";
 import { windowStore } from "../../ui/conversation/window-store.ts";
 
@@ -32,7 +32,7 @@ export function useSkillDraft(
   initial: SkillDocument,
   key: string | undefined,
   skills: Pick<SkillsBridge, "file" | "save">,
-  name: string,
+  source: SkillSource,
   path: string,
   onBusy: (busy: boolean) => void,
   onSaved: () => void,
@@ -107,11 +107,13 @@ export function useSkillDraft(
     onBusy(value);
   }
   async function write() {
+    // Only the person's own open for writing.
+    if (source.kind !== "personal") return false;
     try {
       while (state.saved !== state.draft) {
         const draft = state.draft;
         const result = await skills.save(
-          name,
+          source,
           path,
           state.saved.revision,
           draft.content,
@@ -149,7 +151,7 @@ export function useSkillDraft(
   /** Saves the draft over a file that changed elsewhere, at the person's word. */
   async function keepMine() {
     try {
-      const { revision } = await skills.file({ kind: "personal", name }, path);
+      const { revision } = await skills.file(source, path);
       state.saved = { ...state.saved, revision };
     } catch (cause) {
       if (state.mounted) setProblem(problemOf(cause));

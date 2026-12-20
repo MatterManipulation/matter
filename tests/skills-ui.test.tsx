@@ -9,6 +9,7 @@ import type {
   ShownSkill,
   SkillDocument,
   SkillEntry,
+  SkillNotGiven,
   SkillsBridge,
   SkillsSyncView,
   YourSkill,
@@ -60,7 +61,6 @@ const READY: YourSkill = {
   claudeHasOwn: false,
   state: "ready",
   description: "Writes the release notes",
-  body: "Group the changes by area.",
 };
 const BROKEN: YourSkill = {
   name: "broken",
@@ -108,6 +108,7 @@ const bridgeOf = (found: readonly YourSkill[], listed: readonly QuarkSkillListin
     })),
     change: vi.fn(async () => {}),
     remove: vi.fn(async () => {}),
+    giveToAll: vi.fn(async (): Promise<readonly SkillNotGiven[]> => []),
     importFolder: vi.fn(async () => null),
     sync: vi.fn(async () => ({ ok: true as const, enabled: false, unshared: [], heldBack: [] })),
     setSync: vi.fn(async (enabled: boolean) => ({
@@ -202,7 +203,7 @@ test("the list shows the person's skills after Teach a skill, one Matter can't r
 
 test("Create goes straight to the instructions, then reopening the skill starts in the reader", async () => {
   const skills = bridgeOf([]);
-  const skill = { ...READY, name: "weekly-report", description: "For my team update", body: "" };
+  const skill = { ...READY, name: "weekly-report", description: "For my team update" };
   const { onOpen } = await render(skills);
   await act(async () => buttonNamed(container, "New skill").click());
   const name = document.querySelector<HTMLInputElement>(".skill-form input");
@@ -218,10 +219,13 @@ test("Create goes straight to the instructions, then reopening the skill starts 
     description: skill.description,
   });
   await act(async () => buttonNamed(document, "Create").click());
-  expect(skills.change).toHaveBeenCalledWith(skill.name, {
-    kind: "create",
-    description: skill.description,
-  });
+  expect(skills.change).toHaveBeenCalledWith(
+    { kind: "personal", name: skill.name },
+    {
+      kind: "create",
+      description: skill.description,
+    },
+  );
   const opened = onOpen.mock.calls[0]?.[0];
   expect(opened).toMatchObject({ kind: "yours", name: skill.name });
   await render(skills, opened);
@@ -239,7 +243,12 @@ test("Create goes straight to the instructions, then reopening the skill starts 
     "Start with the highlights",
   );
   await act(async () => buttonNamed(container, "Done").click());
-  expect(skills.save).toHaveBeenCalledWith(skill.name, "SKILL.md", "one", draft.value);
+  expect(skills.save).toHaveBeenCalledWith(
+    { kind: "personal", name: skill.name },
+    "SKILL.md",
+    "one",
+    draft.value,
+  );
   expect(container.querySelector(".skill-reader")).toBeTruthy();
   skills.file.mockResolvedValue({ kind: "markdown", content: draft.value, revision: "two" });
   await render(skills);
@@ -258,7 +267,7 @@ test("Remove asks first, says a link alone goes, and sends the revision the pers
   expect(dialog.textContent).toContain("the link goes, and what it leads to stays");
   expect(skills.remove).not.toHaveBeenCalled();
   await act(async () => buttonNamed(dialog, "Remove").click());
-  expect(skills.remove).toHaveBeenCalledWith("release-notes", "seen-1");
+  expect(skills.remove).toHaveBeenCalledWith({ kind: "personal", name: "release-notes" }, "seen-1");
   expect(onOpen).toHaveBeenCalledWith(undefined);
 });
 
@@ -361,6 +370,43 @@ test("a skill Claude has another of under its name says Claude reads that one", 
   );
 });
 
+test("skills only one agent has get a section, and are read and saved in that agent's folder", async () => {
+  const mine = { ...READY, linked: false };
+  const skills = bridgeOf([mine]);
+  await render(skills);
+  expect(container.textContent).not.toContain("Only in");
+
+  // Of the same name as one of the person's own, the two never mix.
+  const claudes = { ...mine, revision: "claude-1", only: "claude" } as const;
+  skills.yours.mockResolvedValue([mine, claudes]);
+  await act(async () => root.render(null));
+  const { onOpen } = await render(skills);
+  await act(async () => buttonNamed(container, "Only in Claude").click());
+  await act(async () => labelled("Select Release notes").click());
+  skills.giveToAll.mockResolvedValue([
+    { name: mine.name, problem: { code: "SKILL_EXISTS", message: "Taken" } },
+  ]);
+  await act(async () => buttonNamed(container, "Use with all agents").click());
+  expect(skills.giveToAll).toHaveBeenCalledWith("claude", [
+    { name: mine.name, revision: "claude-1" },
+  ]);
+  const row = container.querySelector("li");
+  expect(row?.textContent).toContain("You already have a skill with this name.");
+  await act(async () => row?.querySelector("button")?.click());
+  const opened = { kind: "yours", name: mine.name, only: "claude" } as const;
+  expect(onOpen).toHaveBeenCalledWith(opened);
+
+  await render(skills, opened);
+  const source = { kind: "personal", name: mine.name, only: "claude" };
+  expect(skills.file).toHaveBeenLastCalledWith(source, "SKILL.md");
+  await act(async () => buttonNamed(container, "Edit").click());
+  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
+  if (!draft) throw new Error("no draft");
+  await type(draft, "Claude's words");
+  await act(async () => buttonNamed(container, "Done").click());
+  expect(skills.save).toHaveBeenCalledWith(source, "SKILL.md", "r SKILL.md", "Claude's words");
+});
+
 test("Building quarks lists its topics, and a topic opens to its text, read as it opens", async () => {
   const skills = bridgeOf([]);
   await render(skills, { kind: "guide" });
@@ -456,12 +502,15 @@ test("renaming the folder the opened file is in sends what the person saw, and t
   await act(async () =>
     field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
   );
-  expect(skills.change).toHaveBeenCalledWith("release-notes", {
-    kind: "move",
-    path: "references",
-    to: "notes",
-    revision: "r references",
-  });
+  expect(skills.change).toHaveBeenCalledWith(
+    { kind: "personal", name: "release-notes" },
+    {
+      kind: "move",
+      path: "references",
+      to: "notes",
+      revision: "r references",
+    },
+  );
   expect(onOpen).toHaveBeenCalledWith({
     kind: "yours",
     name: "release-notes",
@@ -479,11 +528,14 @@ test("a refused removal of a file says why and leaves it listed", async () => {
   const dialog = document.querySelector(".matter-confirm-modal");
   if (!dialog) throw new Error("no confirmation");
   await act(async () => buttonNamed(dialog, "Remove").click());
-  expect(skills.change).toHaveBeenCalledWith("release-notes", {
-    kind: "remove",
-    path: "scripts/collect.sh",
-    revision: "r scripts/collect.sh",
-  });
+  expect(skills.change).toHaveBeenCalledWith(
+    { kind: "personal", name: "release-notes" },
+    {
+      kind: "remove",
+      path: "scripts/collect.sh",
+      revision: "r scripts/collect.sh",
+    },
+  );
   expect(container.textContent).toContain("That file changed since you opened it");
   expect(place.textContent).toContain("collect.sh");
 });

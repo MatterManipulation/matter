@@ -8,6 +8,8 @@ Matter's first public Alpha. Changes are recorded here from this release on.
 
 - **Settings → Skills** opens the files in a skill. Create your own skills, add files to them and edit Markdown with a live preview and a quick reference. Changes save automatically. Scripts and skills from Matter and your quarks open for reading.
 
+- **Settings → Skills** shows the skills only one agent has, such as **Only in Claude**. Read and edit them there, or choose **Use with all agents** to move them into your skills.
+
 - Agents in Matter can read a personal skill through Matter when their own file access fails, including in read-only conversations.
 
 - When one Pi provider needs you to sign in again, you can still choose models from other providers.

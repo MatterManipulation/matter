@@ -1,15 +1,23 @@
 import { IconFrame } from "@matter/ui";
 import { createContext } from "react";
+import type { PersonalSkill, YourSkill } from "../../contract/skills.ts";
+import type { AgentEngine } from "../../sdk/agents.ts";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
 import { skillTitle } from "../../sdk/skill-file.ts";
 import { QuarkIcon } from "../../ui/QuarkIcon.tsx";
 import { NavIcon } from "../nav-icon.tsx";
 
 /** A skill Settings → Skills opens in its page: one of the person's own, by
- * its folder's name, a quark's or the guide to building quarks. `path` is
- * the file of the skill it shows, its `SKILL.md` unless given. */
+ * its folder's name (`only`: in that agent's own folder), a quark's or the
+ * guide to building quarks. `path` is the file of the skill it shows, its
+ * `SKILL.md` unless given. */
 export type OpenedSkill =
-  | { readonly kind: "yours"; readonly name: string; readonly path?: string }
+  | {
+      readonly kind: "yours";
+      readonly name: string;
+      readonly only?: AgentEngine;
+      readonly path?: string;
+    }
   | {
       readonly kind: "quark";
       readonly quark: string;
@@ -17,6 +25,16 @@ export type OpenedSkill =
       readonly path?: string;
     }
   | { readonly kind: "guide" };
+
+/** How main knows one of the person's skills. */
+export const personalSkill = ({ name, only }: Pick<YourSkill, "name" | "only">): PersonalSkill => ({
+  kind: "personal",
+  name,
+  ...(only ? { only } : {}),
+});
+
+/** Gives a skill only one agent has to all of them. */
+export const USE_WITH_ALL = "Use with all agents";
 
 /** The guide agents read before they build or change a quark, listed with
  * the skills that come with Matter. */

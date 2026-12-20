@@ -43,10 +43,16 @@
   gap: 10px;
   margin-inline-start: 8px;
 }
-.skill-document-actions .matter-button {
+:is(.skill-document-actions .matter-button, .settings-head-actions > .skill-use-with-all) {
   padding: 5px 13px;
   border-radius: var(--matter-radius);
   min-height: 28px;
+}
+/* Where the skill's name has room beside it; its menu always has it. */
+@container skill-heading (max-width: 600px) {
+  .settings-head-actions > .skill-use-with-all {
+    display: none;
+  }
 }
 .skill-document-actions [role="status"] {
   min-width: 7ch;
@@ -144,6 +150,16 @@
   margin: 0 8px 0 -22px;
   accent-color: var(--matter-accent);
   vertical-align: -2px;
+}
+/* An empty box, here and in the list of skills, in the theme's colours: the
+   browser's own is a grey of no theme. Ticked, it is the browser's. */
+:is(.skill-document .conversation-md li, .skills-only-tick)
+  > input[type="checkbox"]:not(:checked, :indeterminate),
+.skill-document .conversation-md li > p > input[type="checkbox"]:not(:checked) {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--matter-text) 55%, var(--matter-border));
+  border-radius: min(var(--matter-radius-small), 3px);
+  background: var(--matter-sunken);
 }
 .skill-document .conversation-table table {
   font-size: 0.93em;

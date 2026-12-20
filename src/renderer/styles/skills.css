@@ -41,6 +41,10 @@
   justify-content: space-between;
   gap: 10px 24px;
 }
+/* Its words wrap beside the sharing switch, at the tiles' far edge. */
+.skills-section-head > div:first-child {
+  flex: 1 1 320px;
+}
 .skills-sharing {
   display: flex;
   align-items: center;
@@ -93,7 +97,12 @@
   grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: 12px;
 }
+/* A soft surface, not an outline: the raised surface let through a little,
+   its top edge catching light, a small shadow under it. Its border stays,
+   unseen, so a forced-colours screen still draws one. */
 .skills-tile {
+  --skills-tile-fill: color-mix(in srgb, var(--matter-raised) 62%, transparent);
+  --skills-tile-rest: var(--matter-edge-light), var(--matter-shadow-small);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -101,16 +110,18 @@
   min-width: 0;
   min-height: 100px;
   padding: 14px 14px 16px;
-  border: 1px solid var(--matter-border-subtle);
-  border-radius: var(--matter-radius);
-  background: color-mix(in srgb, var(--matter-sunken) 35%, transparent);
+  border: 1px solid transparent;
+  border-radius: var(--matter-radius-large);
+  background: var(--skills-tile-fill);
+  box-shadow: var(--skills-tile-rest);
   color: var(--matter-text);
   font-family: var(--matter-font);
   text-align: left;
   cursor: pointer;
   transition:
     background var(--matter-motion-quick) var(--matter-ease-out),
-    border-color var(--matter-motion-quick) var(--matter-ease-out);
+    box-shadow var(--matter-motion-quick) var(--matter-ease-out),
+    transform var(--matter-motion-quick) var(--matter-ease-out);
 }
 /* One to a row (narrower than two 220px tiles and their gap): each hugs
    its words, so the quarks' skills stay near the top. */
@@ -119,16 +130,30 @@
     min-height: 0;
   }
 }
-.skills-tile:hover {
-  border-color: var(--matter-border);
-  background: var(--matter-hover);
+/* Pointed at, it comes up to meet the pointer: solid, a little higher, and
+   still where it was under reduced motion. */
+@media (hover: hover) {
+  .skills-tile:hover {
+    --skills-tile-fill: var(--matter-raised);
+    --skills-tile-rest:
+      var(--matter-edge-light),
+      0 6px 18px color-mix(in srgb, var(--matter-shadow-color) 35%, transparent);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .skills-tile:hover {
+    transform: translateY(-2px);
+  }
 }
 .skills-tile:focus-visible {
   outline: none;
-  box-shadow: var(--matter-focus-ring);
+  box-shadow: var(--matter-focus-ring), var(--skills-tile-rest);
 }
+/* Pressed, it sits back down, flat and a shade darker. */
 .skills-tile:active {
-  background: var(--matter-press);
+  --skills-tile-rest: var(--matter-edge-light);
+  background: color-mix(in srgb, var(--matter-text) 5%, var(--skills-tile-fill));
+  transform: none;
 }
 .skills-tile-title {
   display: flex;
@@ -136,6 +161,7 @@
   gap: 6px;
   max-width: 100%;
   overflow: hidden;
+  color: var(--matter-text-strong);
   font: 600 15px / 1.3 var(--matter-font);
   overflow-wrap: anywhere;
 }
@@ -157,19 +183,14 @@
 .skills-tile-text[data-tone="danger"] {
   color: var(--matter-danger);
 }
+/* The one card with colour: the accent mixed lightly into the surface. */
 .skills-teach {
-  border-style: dashed;
-  border-color: color-mix(in srgb, var(--matter-accent) 70%, transparent);
-  background: transparent;
+  --skills-tile-fill: color-mix(in srgb, var(--matter-accent) 14%, var(--matter-raised));
 }
-.skills-teach:hover {
-  border-color: var(--matter-accent);
-}
-.skills-teach .skills-tile-title {
-  color: var(--matter-text-strong);
-}
-.skills-teach .matter-nav-icon {
-  color: var(--matter-accent);
+@media (hover: hover) {
+  .skills-teach:hover {
+    --skills-tile-fill: color-mix(in srgb, var(--matter-accent) 20%, var(--matter-raised));
+  }
 }
 
 .skills-tile-title > :is(.matter-nav-icon, .matter-quark-icon, .matter-pill) {
@@ -178,6 +199,7 @@
 .skills-tile-title > :is(.matter-nav-icon, .matter-quark-icon) {
   width: 16px;
   height: 16px;
+  color: var(--matter-accent);
 }
 
 /* The document gets the whole page. Its files use Settings’ own sidebar. */
@@ -364,6 +386,190 @@
   }
 }
 
+/* ── The skills only one agent has: rows under a title that opens them. The
+   tick boxes start where the tiles do, so what a press can hit around them,
+   and a row's tint, reach out past that edge. ── */
+.skills-only-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  padding: 0;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+/* The agent's logo, as a card's icon: its size, and its 6px to the title. */
+.skills-only-toggle > .matter-agent-icon {
+  width: 16px;
+  height: 16px;
+  margin-inline-end: -2px;
+}
+.skills-only-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.skills-only-count {
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+}
+.skills-only-turn {
+  width: 14px;
+  height: 14px;
+  color: var(--matter-text-faint);
+  transition: rotate var(--matter-motion-quick) var(--matter-ease-out);
+}
+[aria-expanded="true"] > .skills-only-turn {
+  rotate: 90deg;
+}
+/* In reach however far the rows scroll, right under the page's head (past
+   the page's own 20px). Over the rows it is solid, as what floats over glass is. */
+.skills-only-bar {
+  position: sticky;
+  z-index: 1;
+  top: -20px;
+  margin-inline: -12px;
+  container-type: scroll-state;
+}
+/* Its room is the same with or without its button. */
+.skills-only-picks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding-inline: 12px;
+  background: var(--matter-raised);
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+}
+@container not scroll-state(stuck: top) {
+  .skills-only-picks {
+    background: none;
+  }
+}
+.skills-only-tick {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: stretch;
+  gap: 12px;
+  margin-inline-start: -12px;
+  padding-inline: 12px;
+  user-select: none;
+  cursor: pointer;
+}
+.skills-only-tick > input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--matter-accent);
+  cursor: inherit;
+}
+.skills-only-tick > input:focus-visible {
+  border-radius: 3px;
+}
+/* The ring is for the keyboard: a press shows its tick. */
+.skills-only-tick > input:focus:not(:focus-visible) {
+  box-shadow: none;
+}
+.skills-only-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.skills-only-row {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 44px;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.skills-only-row::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0 -12px;
+  border-radius: var(--matter-radius-small);
+  content: "";
+}
+/* The keyboard reaches a row clear of the bar over it. */
+.skills-only-row :is(label, input, button) {
+  scroll-margin-block: 56px;
+}
+.skills-only-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--matter-font);
+  text-align: start;
+  cursor: pointer;
+}
+.skills-only-row:hover::before {
+  background: var(--matter-hover);
+}
+.skills-only-row:has(> .skills-only-open:active)::before {
+  background: var(--matter-press);
+}
+.skills-only-open:focus-visible {
+  outline: none;
+  border-radius: var(--matter-radius-small);
+  box-shadow: var(--matter-focus-ring);
+}
+.skills-only-name {
+  flex: none;
+  width: 200px;
+  overflow: hidden;
+  color: var(--matter-text);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.skills-only-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.skills-only-text[data-tone="danger"] {
+  color: var(--matter-danger);
+}
+/* Why one couldn't move is read whole. */
+.skills-only-text[data-tone="warn"] {
+  color: var(--matter-warn);
+  white-space: normal;
+}
+@container skills-list (max-width: 560px) {
+  .skills-only-open {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 2px;
+  }
+  .skills-only-name {
+    width: auto;
+  }
+  .skills-only-text {
+    flex: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skills-only-turn {
+    transition: none;
+  }
+}
+
 /* Naming a skill. */
 .skill-form {
   display: flex;
@@ -464,6 +670,7 @@
 }
 .skill-note {
   margin: 0;
+  text-wrap: pretty;
   color: var(--matter-text-secondary);
   font: 12px / 1.45 var(--matter-font);
 }

@@ -54,6 +54,7 @@ import {
 } from "../src/server/skills-sync-files.ts";
 import { Updates } from "../src/updates/updates.ts";
 import { listenerServices, listeningWith } from "./listener-fixture.ts";
+import { ownSkillsIn } from "./own-skills.ts";
 import { CODE, yes } from "./pairing-fixture.ts";
 import { served } from "./served-door.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
@@ -392,6 +393,7 @@ it.live(
         heard: () => Effect.void,
         setEnabled: () => Effect.succeed({ ok: true, enabled: true, unshared: [], heldBack: [] }),
         onActivity: Effect.void,
+        soon: Effect.void,
         syncNow: Effect.void,
         handleManifest: () =>
           Effect.succeed({ kind: "ok", response: { protocol: SKILLS_SYNC_PROTOCOL, items: {} } }),
@@ -525,7 +527,6 @@ const startPeer = (options: {
     const dir = yield* Effect.promise(() => tempFolder(`skills-peer-${options.name}`));
     const home = join(dir, "home");
     const skillsRoot = join(dir, "skills");
-    const claudeRoot = join(dir, "claude");
     const ui = join(dir, "ui");
     yield* Effect.promise(() => mkdir(home, { recursive: true }));
     yield* Effect.promise(() => mkdir(ui, { recursive: true }));
@@ -563,7 +564,7 @@ const startPeer = (options: {
     const computers = Context.get(owned, Computers);
     const sync = Option.getOrUndefined(Context.getOption(owned, SkillsSync));
     const personSkills = Context.get(
-      yield* Layer.build(PersonSkills.layer(skillsRoot, claudeRoot)),
+      yield* Layer.build(PersonSkills.layer(skillsRoot, ownSkillsIn(dir))),
       PersonSkills,
     );
 

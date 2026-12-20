@@ -174,6 +174,9 @@ export class SkillsSync extends Context.Service<
     /** Scans locally (when enabled) and kicks off a background peer sync. Called
      * when Settings → Skills lists skills or after Matter imports or removes one. */
     readonly onActivity: Effect.Effect<void>;
+    /** `onActivity` soon, in the background, for a caller that doesn't wait:
+     * one scan for many saves, as for the folder's own changes. */
+    readonly soon: Effect.Effect<void>;
     /** Runs one full sync pass against all enabled peers right now and waits for it. */
     readonly syncNow: Effect.Effect<void>;
     /** Handles `POST /computer/sync/skills/manifest` from a paired computer. */
@@ -1019,7 +1022,14 @@ export class SkillsSync extends Context.Service<
             yield* stateLane.withPermit(scanLocalUnlocked({ watched: true }));
             if (backgroundEnabled && (yield* Ref.get(recordRef)).setting?.enabled)
               yield* triggerSync;
-          }).pipe(Effect.forever, Effect.forkScoped);
+          }).pipe(
+            // Saves wait on this loop: a bug in one pass is logged and the next one runs.
+            Effect.catchDefect((defect) =>
+              Effect.logError(`Skills sync couldn't look at the skills: ${failureAccount(defect)}`),
+            ),
+            Effect.forever,
+            Effect.forkScoped,
+          );
         }
 
         // Coalesced background peer-sync worker.
@@ -1055,6 +1065,10 @@ export class SkillsSync extends Context.Service<
           heard: changed.heard,
           setEnabled,
           onActivity: onActivity(),
+          soon:
+            watchEnabled || backgroundEnabled
+              ? Effect.asVoid(Queue.offer(watchSignals, undefined))
+              : onActivity(),
           syncNow: syncAllPeers,
           handleManifest,
           handleGetItem,

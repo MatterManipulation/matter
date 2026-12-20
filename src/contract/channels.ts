@@ -58,6 +58,8 @@ import type { AboutCommands, AboutLicences } from "./about.ts";
 import type {} from "./computers.ts";
 import type { Shape } from "./frames.ts";
 import {
+  givenSkillsSchema,
+  personalSkillSchema,
   type SkillsBridge,
   shownSkillSchema,
   skillChangeSchema,
@@ -66,7 +68,6 @@ import {
   skillRevisionSchema,
   skillSourceSchema,
   skillTextSchema,
-  yourSkillNameSchema,
 } from "./skills.ts";
 
 /** What the page asks to keep, parsed where it arrives: a file's bytes. */
@@ -622,7 +623,8 @@ export const IPC = {
       quarks: request("server"),
       guide: request("server"),
       read: request("server", shownSkillSchema),
-      remove: request("server", yourSkillNameSchema, id),
+      remove: request("server", personalSkillSchema, id),
+      giveToAll: request("server", AgentEngine, givenSkillsSchema),
       importFolder: request("desktop"),
       sync: request("server"),
       setSync: request("server", Schema.Boolean),
@@ -631,13 +633,13 @@ export const IPC = {
       file: request("server", skillSourceSchema, skillPathSchema),
       save: request(
         "server",
-        yourSkillNameSchema,
+        personalSkillSchema,
         skillPathSchema,
         skillRevisionSchema,
         skillTextSchema,
         Schema.optional(skillDescriptionSchema),
       ),
-      change: request("server", yourSkillNameSchema, skillChangeSchema),
+      change: request("server", personalSkillSchema, skillChangeSchema),
     },
     // The palette's index; a run names an entry, never what it does.
     palette: {

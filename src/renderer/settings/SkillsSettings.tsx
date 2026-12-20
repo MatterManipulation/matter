@@ -1,6 +1,7 @@
 import { Button, Icon, ListState, Pill, ProblemNotice } from "@matter/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { QuarkSkillListing, SkillsBridge, YourSkill } from "../../contract/skills.ts";
+import { AGENT_ENGINE_NAMES, AGENT_ENGINES, type AgentEngine } from "../../sdk/agents.ts";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
 import { skillQuarks } from "../../sdk/session-quarks.ts";
 import { skillTitle } from "../../sdk/skill-file.ts";
@@ -9,12 +10,13 @@ import { NavIcon } from "../nav-icon.tsx";
 import { toastError } from "../QuarkPage.tsx";
 import { useOnTheComputer } from "../shell/connection.tsx";
 import { GuidePage } from "./GuidePage.tsx";
+import { NOTHING_HELD, type OnlyHeld, OnlyIn, sayGiven } from "./OnlyIn.tsx";
 import { PageActions } from "./Setting.tsx";
 import { SkillForm } from "./SkillForm.tsx";
 import { QuarkSkillPage, YourSkillPage } from "./SkillPage.tsx";
 import { SkillSharing, sharingNote, useSkillSharing } from "./SkillSharing.tsx";
 import { SKILL_FILE } from "./skill-files.ts";
-import { GUIDE, ImportGlyph, type OpenedSkill, QuarkMark } from "./skill-parts.tsx";
+import { GUIDE, ImportGlyph, type OpenedSkill, personalSkill, QuarkMark } from "./skill-parts.tsx";
 import { useReading } from "./use-reading.ts";
 
 /** What Teach a skill puts in Matter's message box, the caret after it, for
@@ -55,7 +57,8 @@ const skillQuarksKey = (quarks: readonly QuarkDescriptor[]) =>
 /**
  * Settings → Skills: the person's own skills, as tiles after Teach a skill,
  * then the skills of the quarks agents get, Matter's and the person's
- * others', each opened in the same page. Both are read from main as the
+ * others', then those only one agent has, each opened in the same page. All
+ * are read from main as the
  * list shows and as Settings comes into view; the quarks' also as the quarks
  * whose skills agents get change.
  */
@@ -125,12 +128,26 @@ export function SkillsSettings({
   }, [busy, onUnsaved]);
   const found =
     opened?.kind === "yours" && yours.state === "read"
-      ? yours.value.find((each) => each.name === opened.name)
+      ? yours.value.find((each) => each.name === opened.name && each.only === opened.only)
       : undefined;
   /** The opened skill as last read. One that went, or can't be read, while
-   * its file holds what isn't saved keeps its page until that is settled. */
+   * its file holds what isn't saved keeps its page until that is settled, and
+   * one given to all agents until it is read where it is now. */
   const [last, setLast] = useState<YourSkill>();
   if (found && found !== last) setLast(found);
+
+  // The list as the person left it, for when they come back from a skill.
+  const [only, setOnly] = useState<Readonly<Partial<Record<AgentEngine, OnlyHeld>>>>({});
+  const page = useRef<HTMLDivElement>(null);
+  const left = useRef(0);
+  const open = (skill: OpenedSkill) => {
+    left.current = page.current?.closest(".settings-content")?.scrollTop ?? 0;
+    onOpen(skill);
+  };
+  useLayoutEffect(() => {
+    const content = listed && page.current?.closest(".settings-content");
+    if (content) content.scrollTop = left.current;
+  }, [listed]);
 
   const rows = quarkSkillRows(quarkSkills.state === "read" ? quarkSkills.value : [], quarks);
   if (opened?.kind === "guide") return <GuidePage skills={skills} openExternal={openExternal} />;
@@ -161,7 +178,8 @@ export function SkillsSettings({
     );
   }
   if (opened?.kind === "yours") {
-    const skill = found ?? (busy && last?.name === opened.name ? last : undefined);
+    const held = busy || (yours.state === "read" && yours.again);
+    const skill = found ?? (held && last?.name === opened.name ? last : undefined);
     if (!skill) {
       if (yours.state === "failed")
         return (
@@ -182,6 +200,7 @@ export function SkillsSettings({
         key={skill.name}
         skills={skills}
         skill={skill}
+        only={opened.only}
         path={opened.path ?? SKILL_FILE}
         sharing={sharing.view}
         onTheComputer={onTheComputer}
@@ -192,13 +211,24 @@ export function SkillsSettings({
         onChanged={readYours}
         onRenamed={(name) => onOpen({ ...opened, name })}
         onRemoved={() => onOpen(undefined)}
-        onAsk={() => onAsk(`Change my skill “${skillTitle(skill.name)}”: `)}
+        onGiven={() => {
+          const { only: _, ...given } = opened;
+          onOpen(given);
+          sayGiven([skill.name], 0);
+        }}
+        onAsk={() =>
+          onAsk(
+            opened.only
+              ? `Change my skill “${skillTitle(skill.name)}” in ${AGENT_ENGINE_NAMES[opened.only]}'s own skills folder: `
+              : `Change my skill “${skillTitle(skill.name)}”: `,
+          )
+        }
         onShowFiles={() => void onShowFiles(skill.files).catch(toastError)}
       />
     );
   }
   return (
-    <div className="skills-page">
+    <div ref={page} className="skills-page">
       <PageActions>
         <Button
           size="sm"
@@ -227,7 +257,10 @@ export function SkillsSettings({
           asksWhen
           onClose={() => setCreating(false)}
           onSubmit={async (folder, when) => {
-            await skills.change(folder, { kind: "create", description: when });
+            await skills.change(personalSkill({ name: folder }), {
+              kind: "create",
+              description: when,
+            });
             readYours();
             onOpen({ kind: "yours", name: folder });
           }}
@@ -240,7 +273,8 @@ export function SkillsSettings({
               Your skills
             </h3>
             <p className="skills-section-intro">
-              Instructions for one kind of work. Agents read one when that work comes up.
+              Instructions for one kind of work. Agents read one when that work comes up. New
+              conversations always have your latest.
             </p>
           </div>
           <SkillSharing {...sharing} />
@@ -257,13 +291,14 @@ export function SkillsSettings({
           </button>
           {yours.state === "read" &&
             yours.value.map((skill) => {
+              if (skill.only) return null;
               const note = sharingNote(sharing.view, skill.name);
               return (
                 <button
                   key={skill.name}
                   type="button"
                   className="skills-tile"
-                  onClick={() => onOpen({ kind: "yours", name: skill.name })}
+                  onClick={() => open({ kind: "yours", name: skill.name })}
                 >
                   <span className="skills-tile-title">{skillTitle(skill.name)}</span>
                   {skill.state === "unreadable" ? (
@@ -296,8 +331,8 @@ export function SkillsSettings({
         id="skills-matter"
         title="Comes with Matter"
         rows={rows.matter}
-        guide={() => onOpen({ kind: "guide" })}
-        onOpen={onOpen}
+        guide={() => open({ kind: "guide" })}
+        onOpen={open}
       />
       {quarkSkills.state === "failed" && (
         <ListState>
@@ -308,13 +343,26 @@ export function SkillsSettings({
         </ListState>
       )}
       {rows.others.length > 0 && (
-        <QuarkSkills
-          id="skills-quarks"
-          title="From your quarks"
-          rows={rows.others}
-          onOpen={onOpen}
-        />
+        <QuarkSkills id="skills-quarks" title="From your quarks" rows={rows.others} onOpen={open} />
       )}
+      {yours.state === "read" &&
+        AGENT_ENGINES.map((engine) => {
+          const own = yours.value.filter((skill) => skill.only === engine);
+          return own.length > 0 ? (
+            <OnlyIn
+              key={engine}
+              engine={engine}
+              rows={own}
+              skills={skills}
+              held={only[engine] ?? NOTHING_HELD}
+              hold={(next) =>
+                setOnly((now) => ({ ...now, [engine]: next(now[engine] ?? NOTHING_HELD) }))
+              }
+              onOpen={open}
+              onGiven={readYours}
+            />
+          ) : null;
+        })}
     </div>
   );
 }

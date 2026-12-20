@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import { PersonSkills } from "../src/server/person-skills.ts";
 import { documentFromBytes } from "../src/server/skill-files.ts";
 import { renameSkillMarkdown, updateSkillMarkdown } from "../src/server/skill-frontmatter.ts";
+import { ownSkillsIn } from "./own-skills.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const prefix =
@@ -15,7 +16,7 @@ test("editing a body preserves its byte order mark and metadata, renaming replac
   const folder = join(root, "garden");
   await mkdir(folder);
   await writeFile(join(folder, "SKILL.md"), `${prefix}First\r\n`, { mode: 0o600 });
-  const layer = PersonSkills.layer(root, join(root, ".claude"));
+  const layer = PersonSkills.layer(root, ownSkillsIn(join(root, ".own")));
   await Effect.runPromise(
     PersonSkills.use((service) =>
       Effect.gen(function* () {

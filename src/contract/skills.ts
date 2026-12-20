@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { AgentEngine } from "../sdk/agents.ts";
 import type { Problem } from "../sdk/problems.ts";
 
 /** Settings → Skills: the person's own skills, in `~/.agents/skills` (the
@@ -10,15 +11,17 @@ import type { Problem } from "../sdk/problems.ts";
  * changed. `files` is the path Show files shows in its folder. `linked`: its
  * folder is itself a link, which a removal takes away, never what it leads to.
  * `claudeHasOwn`: Claude's skills folder holds another skill of this name,
- * which Claude reads in its place. */
+ * which Claude reads in its place. `only`: it is in that agent's own skills
+ * folder, not in `~/.agents/skills`, so most others don't get it. */
 export type YourSkill = {
   readonly name: string;
+  readonly only?: AgentEngine;
   readonly revision: string;
   readonly files: string;
   readonly linked: boolean;
   readonly claudeHasOwn: boolean;
 } & (
-  | { readonly state: "ready"; readonly description?: string; readonly body: string }
+  | { readonly state: "ready"; readonly description?: string }
   /** Its `SKILL.md` can't be read: missing, or not text Matter can read. */
   | { readonly state: "unreadable" }
 );
@@ -69,13 +72,19 @@ export const yourSkillNameSchema = Schema.String.check(
   }),
 );
 
-/** Where a browsed skill lives: the person's own skills folder, or an
- * installed quark's declared skill. */
+/** One of the person's own skills, as the page names it: by its folder's
+ * name, in `~/.agents/skills` or in `only`'s own skills folder. */
+export const personalSkillSchema = Schema.Struct({
+  kind: Schema.Literal("personal"),
+  name: yourSkillNameSchema,
+  only: Schema.optionalKey(AgentEngine),
+});
+export type PersonalSkill = typeof personalSkillSchema.Type;
+
+/** Where a browsed skill lives: one of the person's own, or an installed
+ * quark's declared skill. */
 export const skillSourceSchema = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("personal"),
-    name: yourSkillNameSchema,
-  }),
+  personalSkillSchema,
   Schema.Struct({
     kind: Schema.Literal("quark"),
     quark: Schema.String.check(Schema.isBetweenCodePoints(1, 256)),
@@ -107,6 +116,18 @@ export const skillPathSchema = Schema.String.check(
 
 /** An opaque revision token returned by `yours`, `tree` or `file`. */
 export const skillRevisionSchema = Schema.String.check(Schema.isBetweenCodePoints(1, 256));
+
+/** Skills of one agent's own to give to all agents, each as the page saw it. */
+export const givenSkillsSchema = Schema.Array(
+  Schema.Struct({ name: yourSkillNameSchema, revision: skillRevisionSchema }),
+).check(Schema.isMaxLength(10_000));
+export type GivenSkills = typeof givenSkillsSchema.Type;
+
+/** One that stayed where it was, and why. */
+export interface SkillNotGiven {
+  readonly name: string;
+  readonly problem: Problem;
+}
 
 /** Maximum characters accepted for a saved skill text file. */
 const SKILL_TEXT_MAX_CHARS = 2_000_000;
@@ -203,7 +224,8 @@ export type SkillsSyncView =
 
 /** What the page asks of Matter about skills (`PageBridge`). */
 export interface SkillsBridge {
-  /** The person's own skills, by name; none while their folder doesn't exist. */
+  /** The person's own skills, by name, with those only one agent has; none
+   * while their folder doesn't exist. */
   yours(): Promise<readonly YourSkill[]>;
   /** The skills of the quarks whose skills agents get. */
   quarks(): Promise<readonly QuarkSkillListing[]>;
@@ -211,8 +233,11 @@ export interface SkillsBridge {
   guide(): Promise<readonly GuideTopic[]>;
   /** What a quark's skill, or a topic of the guide, tells agents. */
   read(skill: ShownSkill): Promise<string>;
-  /** Removes the person's skill `name` as they saw it at `revision`. */
-  remove(name: string, revision: string): Promise<void>;
+  /** Removes one of the person's skills as they saw it at `revision`. */
+  remove(skill: PersonalSkill, revision: string): Promise<void>;
+  /** Moves skills from `engine`'s own folder to the person's, where every
+   * agent gets them. Answers the ones that couldn't move. */
+  giveToAll(engine: AgentEngine, skills: GivenSkills): Promise<readonly SkillNotGiven[]>;
   /** Copies a folder the person chooses into their skills: its name there,
    * or null when they chose none. */
   importFolder(): Promise<{ readonly name: string } | null>;
@@ -229,12 +254,12 @@ export interface SkillsBridge {
   file(source: SkillSource, path: string): Promise<SkillDocument>;
   /** Saves a text or Markdown file in a personal skill if its revision matches. */
   save(
-    name: string,
+    skill: PersonalSkill,
     path: string,
     revision: string,
     text: string,
     description?: string,
   ): Promise<SkillDocument>;
   /** Creates or renames a personal skill, or creates, moves or removes a file or folder in it. */
-  change(name: string, action: SkillChange): Promise<void>;
+  change(skill: PersonalSkill, action: SkillChange): Promise<void>;
 }

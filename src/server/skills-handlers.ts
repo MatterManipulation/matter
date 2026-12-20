@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import type { GuideTopic } from "../contract/skills.ts";
+import type { GuideTopic, PersonalSkill } from "../contract/skills.ts";
 import type { Answers } from "../door/dispatch.ts";
 import { Home } from "../home/home.ts";
 import { quarkSkill } from "../quark-host/matter-tools/quarks.ts";
@@ -31,6 +31,15 @@ const guideTopic = (home: string, topic: string) => {
     : Effect.fail(new GuideTopicUnknown());
 };
 
+/** The folder `skill` is in: the person's, or one agent's own. */
+const folderOf = ({ only }: PersonalSkill) =>
+  PersonSkills.use((skills) => Effect.succeed(only ? skills.only(only) : skills));
+
+/** Looks for what to share, after a change to a skill in the person's folder:
+ * one agent's own never takes part. */
+const changed = ({ only }: PersonalSkill) =>
+  only ? Effect.void : SkillsSync.use((sync) => sync.onActivity);
+
 /** Settings → Skills: the person's own skills (browse, edit, manage),
  * a quark's skill read as `matter_skill` reads it, and the guide to building
  * quarks, read-only. */
@@ -54,10 +63,17 @@ export function registerSkillsIpc(
           Effect.map(quarkSkill(quarks, skill.quark, skill.skill), ({ body }) => body),
         ),
   );
-  answer("matter.skills.remove", (name, revision) =>
+  answer("matter.skills.remove", (skill, revision) =>
     Effect.gen(function* () {
-      yield* PersonSkills.use((skills) => skills.remove(name, revision));
+      yield* (yield* folderOf(skill)).remove(skill.name, revision);
+      yield* changed(skill);
+    }),
+  );
+  answer("matter.skills.giveToAll", (engine, given) =>
+    Effect.gen(function* () {
+      const kept = yield* PersonSkills.use((skills) => skills.giveToAll(engine, given));
       yield* SkillsSync.use((sync) => sync.onActivity);
+      return kept;
     }),
   );
   answer("matter.skills.importFolder", () =>
@@ -76,7 +92,7 @@ export function registerSkillsIpc(
   answer("matter.skills.tree", (source) =>
     Effect.gen(function* () {
       if (source.kind === "personal") {
-        return yield* PersonSkills.use((skills) => skills.tree(source.name));
+        return yield* (yield* folderOf(source)).tree(source.name);
       }
       const { quarks } = yield* publishedState;
       const folder = quarkSkillFolder(quarks, source.quark, source.name);
@@ -89,7 +105,7 @@ export function registerSkillsIpc(
   answer("matter.skills.file", (source, path) =>
     Effect.gen(function* () {
       if (source.kind === "personal") {
-        return yield* PersonSkills.use((skills) => skills.file(source.name, path));
+        return yield* (yield* folderOf(source)).file(source.name, path);
       }
       const { quarks } = yield* publishedState;
       const folder = quarkSkillFolder(quarks, source.quark, source.name);
@@ -97,19 +113,19 @@ export function registerSkillsIpc(
       return yield* readSkillDocument(folder, path);
     }),
   );
-  answer("matter.skills.save", (name, path, revision, text, description) =>
+  answer("matter.skills.save", (skill, path, revision, text, description) =>
     Effect.gen(function* () {
-      const saved = yield* PersonSkills.use((skills) =>
-        skills.save(name, path, revision, text, description),
-      );
-      yield* SkillsSync.use((sync) => sync.onActivity);
+      const folder = yield* folderOf(skill);
+      const saved = yield* folder.save(skill.name, path, revision, text, description);
+      // Answered at once: a scan of every skill can take longer than the save.
+      if (!skill.only) yield* SkillsSync.use((sync) => sync.soon);
       return saved;
     }),
   );
-  answer("matter.skills.change", (name, action) =>
+  answer("matter.skills.change", (skill, action) =>
     Effect.gen(function* () {
-      yield* PersonSkills.use((skills) => skills.change(name, action));
-      yield* SkillsSync.use((sync) => sync.onActivity);
+      yield* (yield* folderOf(skill)).change(skill.name, action);
+      yield* changed(skill);
     }),
   );
 }

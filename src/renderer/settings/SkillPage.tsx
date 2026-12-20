@@ -26,6 +26,7 @@ import type {
   SkillsSyncView,
   YourSkill,
 } from "../../contract/skills.ts";
+import { AGENT_ENGINE_NAMES, type AgentEngine } from "../../sdk/agents.ts";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
 import { type Problem, problemOf } from "../../sdk/errors.ts";
 import { skillTitle } from "../../sdk/skill-file.ts";
@@ -36,7 +37,7 @@ import { type SkillFileEdits, SkillFiles } from "./SkillFiles.tsx";
 import { SkillForm } from "./SkillForm.tsx";
 import { sharingNote } from "./SkillSharing.tsx";
 import { isWithin, rebased, SKILL_FILE, withType } from "./skill-files.ts";
-import { SkillPanel } from "./skill-parts.tsx";
+import { personalSkill, SkillPanel, USE_WITH_ALL } from "./skill-parts.tsx";
 import { useReading } from "./use-reading.ts";
 
 /** What both skill pages take. */
@@ -75,9 +76,10 @@ function SkillWorkspace({
   onBusy(busy: boolean): void;
 }) {
   const workspace = useRef<HTMLDivElement>(null);
+  const only = source.kind === "personal" ? source.only : undefined;
   const [tree, readTree] = useReading(
-    // biome-ignore lint/correctness/useExhaustiveDependencies: the page is keyed by the skill `source` names.
-    useCallback(() => skills.tree(source), [skills]),
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the page is keyed by the skill's name, and given to all agents it moves.
+    useCallback(() => skills.tree(source), [skills, only]),
   );
   // Read again with the skill.
   useEffect(readTree, [readTree, seen]);
@@ -192,9 +194,11 @@ export function QuarkSkillPage({
 
 /** One of the person's own skills: its files, to read and change, and the
  * skill itself to rename, change with an agent, show on the computer or
- * remove, after a confirmation, as the person saw it. */
+ * remove, after a confirmation, as the person saw it. One that is `only` one
+ * agent's can also be given to all of them. */
 export function YourSkillPage({
   skill,
+  only,
   sharing,
   onTheComputer,
   busy,
@@ -202,11 +206,13 @@ export function YourSkillPage({
   onChanged,
   onRenamed,
   onRemoved,
+  onGiven,
   onAsk,
   onShowFiles,
   ...opened
 }: Opened & {
   skill: YourSkill;
+  only: AgentEngine | undefined;
   sharing: SkillsSyncView | undefined;
   /** Show in folder acts on the computer's own desktop: only there. */
   onTheComputer: boolean;
@@ -217,6 +223,8 @@ export function YourSkillPage({
   onChanged(): void;
   onRenamed(name: string): void;
   onRemoved(): void;
+  /** It is every agent's now. */
+  onGiven(): void;
   /** Asks an agent to change it. */
   onAsk(): void;
   onShowFiles(): void;
@@ -239,6 +247,7 @@ export function YourSkillPage({
     };
   }, []);
 
+  const source = personalSkill({ name: skill.name, ...(only ? { only } : {}) });
   /** One act on the skill: `done` follows it, and a refusal shows. */
   const run = async (act: () => Promise<void>, done?: () => void) => {
     setWorking(true);
@@ -258,28 +267,29 @@ export function YourSkillPage({
   /** A refusal shows in the dialog that asked, which stays open. */
   const change = async (action: SkillChange) => {
     try {
-      await skills.change(skill.name, action);
+      await skills.change(source, action);
     } finally {
       onChanged();
     }
   };
 
   const title = skillTitle(skill.name);
-  const note = sharingNote(sharing, skill.name);
-  const shared = sharing?.ok === true && sharing.enabled && note === undefined;
+  // One agent's own takes no part in sharing.
+  const note = only ? undefined : sharingNote(sharing, skill.name);
+  const shared = !only && sharing?.ok === true && sharing.enabled && note === undefined;
   const edits: SkillFileEdits = {
     working,
     unsaved: busy,
     shared,
     add: (kind, at) =>
       run(
-        () => skills.change(skill.name, { kind, path: at }),
+        () => skills.change(source, { kind, path: at }),
         () => kind === "file" && onOpen(at),
       ),
     move: (entry, to) =>
       run(
         () =>
-          skills.change(skill.name, {
+          skills.change(source, {
             kind: "move",
             path: entry.path,
             to,
@@ -290,7 +300,7 @@ export function YourSkillPage({
     remove: (entry) =>
       run(
         () =>
-          skills.change(skill.name, {
+          skills.change(source, {
             kind: "remove",
             path: entry.path,
             revision: entry.revision,
@@ -298,11 +308,21 @@ export function YourSkillPage({
         () => isWithin(path, entry.path) && onOpen(SKILL_FILE),
       ),
   };
+  const losing = only ? `${AGENT_ENGINE_NAMES[only]} no longer gets it` : "Agents no longer get it";
+  const giveToAll = (engine: AgentEngine) =>
+    void run(async () => {
+      const { name, revision } = skill;
+      const [kept] = await skills.giveToAll(engine, [{ name, revision }]);
+      if (kept) throw kept.problem;
+    }, onGiven);
   const menu = useActionMenu({ disabled: working });
   const unsaved = busy ? "Finish your change first." : false;
   const groups: MenuGroups = [
     [
       ...(endPanelCollapsed ? [{ label: "New file…", onSelect: () => setCreating(true) }] : []),
+      ...(only
+        ? [{ label: USE_WITH_ALL, disabled: unsaved, onSelect: () => giveToAll(only) }]
+        : []),
       ...(compact ? [{ label: "Change with an agent", onSelect: onAsk }] : []),
       { label: "Rename…", disabled: unsaved, onSelect: () => setRenaming(true) },
       ...(onTheComputer ? [{ label: "Show in folder", onSelect: onShowFiles }] : []),
@@ -320,13 +340,19 @@ export function YourSkillPage({
     <>
       <SkillWorkspace
         {...opened}
-        source={{ kind: "personal", name: skill.name }}
+        source={source}
         seen={skill}
         edits={edits}
         problem={problem}
         notes={
-          (note || skill.claudeHasOwn) && (
+          (only || note || skill.claudeHasOwn) && (
             <>
+              {only && (
+                <p className="skill-note">
+                  This skill is in {AGENT_ENGINE_NAMES[only]}'s own folder. Your other computers
+                  don't get it, and most other agents don't either.
+                </p>
+              )}
               {note && <p className="skill-note">{note}</p>}
               {skill.claudeHasOwn && (
                 <p className="skill-note">
@@ -338,6 +364,18 @@ export function YourSkillPage({
         }
         actions={
           <>
+            {only && (
+              <Button
+                className="skill-use-with-all"
+                size="sm"
+                disabled={busy}
+                title={busy ? "Finish your change first." : undefined}
+                busy={working}
+                onClick={() => giveToAll(only)}
+              >
+                {USE_WITH_ALL}
+              </Button>
+            )}
             {!compact && (
               <Button
                 size="sm"
@@ -396,17 +434,17 @@ export function YourSkillPage({
           onCancel={() => setRemoving(undefined)}
           onConfirm={() => {
             setRemoving(undefined);
-            void run(() => skills.remove(removing.name, removing.revision), onRemoved);
+            void run(() => skills.remove(source, removing.revision), onRemoved);
           }}
           body={
             <p className="confirm-rows-summary">
               {removing.linked
-                ? "Agents no longer get it. Its folder is a link: the link goes, and what it leads to stays."
+                ? `${losing}. Its folder is a link: the link goes, and what it leads to stays.`
                 : note
                   ? "Matter deletes this local folder. A shared copy on another computer may come back."
                   : shared
                     ? "Matter deletes this folder here and removes the shared skill from your other computers when they connect."
-                    : "Agents no longer get it, and its folder is deleted."}
+                    : `${losing}, and its folder is deleted.`}
             </p>
           }
         />

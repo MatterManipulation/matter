@@ -41,17 +41,18 @@ import { quarkSkillListings } from "../src/server/quark-skill-listings.ts";
 import { SkillFolderHoldsHidden } from "../src/server/skill-files.ts";
 import { registerSkillsIpc } from "../src/server/skills-handlers.ts";
 import { SkillsSync } from "../src/server/skills-sync.ts";
+import { ownSkillsIn } from "./own-skills.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
 
-/** Claude's skills folder, beside the person's in each test's home. */
-const claudeOf = (root: string) => join(dirname(root), "claude-skills");
+/** Each agent's own skills folder, beside the person's in each test's home. */
+const ownOf = (root: string) => ownSkillsIn(dirname(root));
 const skills = <A, E>(
   root: string,
   use: (service: PersonSkills["Service"]) => Effect.Effect<A, E>,
 ) =>
   Effect.runPromise(
-    PersonSkills.use(use).pipe(Effect.provide(PersonSkills.layer(root, claudeOf(root)))),
+    PersonSkills.use(use).pipe(Effect.provide(PersonSkills.layer(root, ownOf(root)))),
   );
 const failureOf = <A, E>(
   root: string,
@@ -94,7 +95,6 @@ test("the list reads each skill's description and body, and one it can't read st
   expect(named(list, "release-notes")).toMatchObject({
     state: "ready",
     description: "Writes notes",
-    body: "Do it well.",
     linked: false,
   });
   expect(named(list, "broken")).toMatchObject({ state: "unreadable", files: join(root, "broken") });
@@ -203,7 +203,7 @@ test("an import refuses a folder with no skill, an unusable name, or any link, i
 test("a skill Claude holds another of under its name says so; a link Claude has to it is the same skill", async () => {
   const home = await tempFolder("skills-claude");
   const root = join(home, "skills");
-  const claude = claudeOf(root);
+  const { claude } = ownOf(root);
   for (const name of [
     "linked-for-claude",
     "claude-has-own",
@@ -217,7 +217,7 @@ test("a skill Claude holds another of under its name says so; a link Claude has 
   await writeSkill(join(home, "elsewhere"), "name: claude-links-elsewhere");
   await symlink(join(home, "elsewhere"), join(claude, "claude-links-elsewhere"), "dir");
 
-  const listed = await yours(root);
+  const listed = (await yours(root)).filter((skill) => !skill.only);
   expect(Object.fromEntries(listed.map((skill) => [skill.name, skill.claudeHasOwn]))).toEqual({
     "claude-has-own": true,
     "claude-links-elsewhere": true,
@@ -610,6 +610,91 @@ test("create skill, portable directory/file moves, case-only renames, nonempty f
   expect((await readdir(join(root, "weekly-report"))).sort()).toEqual(["Empty", "SKILL.md"]);
 });
 
+test("an agent's own skills list apart, and giving one to all moves it whole, linked back for Claude", async () => {
+  const root = join(await tempFolder("skills-own"), "skills");
+  const { claude, codex } = ownOf(root);
+  await writeSkill(join(root, "shared"), "name: shared\ndescription: Everyone's");
+  await writeSkill(join(claude, "api-design"), "name: api-design\ndescription: Endpoints");
+  await writeFile(join(claude, "api-design", ".env"), "kept");
+  await writeSkill(join(codex, "reviews"), "name: reviews\ndescription: Codex's");
+  // What every agent already gets, or no agent reads as a skill, isn't one agent's own.
+  await symlink(join(root, "shared"), join(claude, "shared"), "dir");
+  await writeSkill(join(claude, "given"), "name: given\ndescription: Linked from the person's");
+  await symlink(join(claude, "given"), join(root, "given"), "dir");
+  await writeSkill(join(codex, ".system"), "name: system\ndescription: Codex's own");
+  await mkdir(join(claude, "notes"));
+  const own = (await yours(root)).filter((each) => each.only);
+  expect(own.map(({ name, only }) => [name, only])).toEqual([
+    ["api-design", "claude"],
+    ["reviews", "codex"],
+  ]);
+
+  const { revision } = named(own, "api-design");
+  const kept = await skills(root, (service) =>
+    service.giveToAll("claude", [{ name: "api-design", revision }]),
+  );
+  expect(kept).toEqual([]);
+  expect(await readFile(join(root, "api-design", ".env"), "utf8")).toBe("kept");
+  expect((await lstat(join(claude, "api-design"))).isSymbolicLink()).toBe(true);
+  expect(await realpath(join(claude, "api-design"))).toBe(await realpath(join(root, "api-design")));
+  const given = named(await yours(root), "api-design");
+  expect(given).toMatchObject({ claudeHasOwn: false, revision });
+  expect(given.only).toBeUndefined();
+
+  // Codex reads the person's folder itself: nothing is left in its own.
+  await skills(root, (service) =>
+    service.giveToAll("codex", [{ name: "reviews", revision: named(own, "reviews").revision }]),
+  );
+  expect(await exists(join(codex, "reviews"))).toBe(false);
+  expect(await exists(join(root, "reviews", "SKILL.md"))).toBe(true);
+});
+
+test("a skill that can't be given to all stays where it is, and the others still move", async () => {
+  const home = await tempFolder("skills-own-refused");
+  const root = join(home, "skills");
+  const { claude } = ownOf(root);
+  await writeSkill(join(root, "taken"), "name: taken\ndescription: Mine");
+  for (const name of ["taken", "changed", "Odd Name", "fine"])
+    await writeSkill(join(claude, name), `name: ${name}\ndescription: Claude's`);
+  await writeSkill(join(home, "elsewhere"), "name: linked\ndescription: Elsewhere");
+  await symlink(join(home, "elsewhere"), join(claude, "linked"), "dir");
+  // Outside the agent's folder, which no name may lead to.
+  await writeSkill(join(home, "outside"), "name: outside\ndescription: Not Claude's");
+  const given = (await yours(root)).flatMap(({ name, only, revision }) =>
+    only ? [{ name, revision }] : [],
+  );
+  expect(given).toHaveLength(5);
+  await writeFile(join(claude, "changed", "SKILL.md"), "Written since");
+
+  const kept = await skills(root, (service) =>
+    service.giveToAll("claude", [...given, { name: "../outside", revision: "any" }]),
+  );
+  expect(new Map(kept.map(({ name, problem }) => [name, problem.code]))).toEqual(
+    new Map([
+      ["changed", "SKILL_CHANGED"],
+      ["linked", "SKILL_LINKED"],
+      ["Odd Name", "SKILL_NAME_UNUSABLE"],
+      ["taken", "SKILL_EXISTS"],
+      ["../outside", "SKILL_GONE"],
+    ]),
+  );
+  expect((await readdir(root)).sort()).toEqual(["fine", "taken"]);
+  expect((await readdir(claude)).sort()).toEqual([
+    "Odd Name",
+    "changed",
+    "fine",
+    "linked",
+    "taken",
+  ]);
+  expect(await readFile(join(root, "taken", "SKILL.md"), "utf8")).toContain("Mine");
+  for (const name of ["taken", "changed", "Odd Name"])
+    expect((await lstat(join(claude, name))).isDirectory()).toBe(true);
+  expect(await exists(join(home, "outside", "SKILL.md"))).toBe(true);
+  expect(
+    await failureOf(root, (service) => service.only("claude").tree("../outside")),
+  ).toBeInstanceOf(SkillGone);
+});
+
 test("linked skills and linked entries never allow arbitrary disk access or path escapes", async () => {
   const home = await tempFolder("skills-links");
   const root = join(home, "skills");
@@ -703,9 +788,12 @@ test("IPC handlers browse quark skills, refuse undeclared or linked quark entrie
     Connection.make("window", testSides().sides).pipe(Scope.provide(scope)),
   );
   const layer = Layer.mergeAll(
-    PersonSkills.layer(skillsRoot, claudeOf(skillsRoot)),
+    PersonSkills.layer(skillsRoot, ownOf(skillsRoot)),
     Layer.succeed(SkillsSync, {
       onActivity: Effect.sync(() => {
+        syncActivityCount += 1;
+      }),
+      soon: Effect.sync(() => {
         syncActivityCount += 1;
       }),
       view: Effect.succeed({ ok: true, enabled: false, unshared: [], heldBack: [] }),
@@ -778,7 +866,11 @@ test("IPC handlers browse quark skills, refuse undeclared or linked quark entrie
 
   // Personal create + save (with omitted description and with "") trigger SkillsSync.onActivity.
   expect(
-    await call("matter.skills.change", "my-skill", { kind: "create", description: "Init" }),
+    await call(
+      "matter.skills.change",
+      { kind: "personal", name: "my-skill" },
+      { kind: "create", description: "Init" },
+    ),
   ).toEqual({ ok: true, value: undefined });
   expect(syncActivityCount).toBe(1);
 
@@ -791,7 +883,13 @@ test("IPC handlers browse quark skills, refuse undeclared or linked quark entrie
   const rev1 = (opened as { ok: true; value: { revision: string } }).value.revision;
 
   // 4-arg save (omitted description).
-  const saved1 = await call("matter.skills.save", "my-skill", "SKILL.md", rev1, "First body\n");
+  const saved1 = await call(
+    "matter.skills.save",
+    { kind: "personal", name: "my-skill" },
+    "SKILL.md",
+    rev1,
+    "First body\n",
+  );
   expect(saved1).toMatchObject({
     ok: true,
     value: { kind: "markdown", content: "First body\n", description: "Init" },
@@ -800,7 +898,14 @@ test("IPC handlers browse quark skills, refuse undeclared or linked quark entrie
 
   // 5-arg save clearing description with "".
   const rev2 = (saved1 as { ok: true; value: { revision: string } }).value.revision;
-  const saved2 = await call("matter.skills.save", "my-skill", "SKILL.md", rev2, "First body\n", "");
+  const saved2 = await call(
+    "matter.skills.save",
+    { kind: "personal", name: "my-skill" },
+    "SKILL.md",
+    rev2,
+    "First body\n",
+    "",
+  );
   expect(saved2).toMatchObject({
     ok: true,
     value: { kind: "markdown", content: "First body\n", description: "" },

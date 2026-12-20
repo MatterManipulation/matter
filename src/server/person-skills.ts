@@ -14,16 +14,27 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
-import type { SkillChange, SkillDocument, SkillEntry, YourSkill } from "../contract/skills.ts";
+import { linkClaudeSkill } from "../agent/drivers/claude-skills.ts";
+import type {
+  GivenSkills,
+  SkillChange,
+  SkillDocument,
+  SkillEntry,
+  SkillNotGiven,
+  YourSkill,
+} from "../contract/skills.ts";
 import { isPortableSkillName, isPortableSkillPath } from "../contract/skills-sync.ts";
+import { AGENT_ENGINES, type AgentEngine } from "../sdk/agents.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
+import { failureAccount } from "../sdk/errors.ts";
 import { FileError, missingFile, removeTree, replace } from "../sdk/files.ts";
+import { problemOf } from "../sdk/problems.ts";
 import { frontField, skillFile, skillTitle } from "../sdk/skill-file.ts";
 import {
   computeEntryRevision,
@@ -59,14 +70,11 @@ import {
 
 export {
   SkillEntryExists,
-  SkillEntryGone,
   SkillFileChanged,
   SkillLinked,
   SkillNotText,
   SkillPathInvalid,
   SkillProtected,
-  SkillUnreadable,
-  SkillWriteFailed,
 } from "./skill-files.ts";
 
 const SKILL_FILE = "SKILL.md";
@@ -111,7 +119,7 @@ export class SkillChanged extends matterFailure<SkillChanged>()("SKILL_CHANGED",
   guidance: "Look at it again before you change or remove it.",
 }) {}
 
-export class SkillNotRemoved extends matterFailure<SkillNotRemoved>()("SKILL_NOT_REMOVED", {
+class SkillNotRemoved extends matterFailure<SkillNotRemoved>()("SKILL_NOT_REMOVED", {
   fields: { report: Schema.String, cause: Schema.Defect() },
   unsent: ["report"],
   message: "Matter couldn't remove that skill",
@@ -149,6 +157,15 @@ export class SkillNotImported extends matterFailure<SkillNotImported>()("SKILL_N
   message: "Matter couldn't import that skill",
   guidance: "Try again.",
 }) {}
+
+class SkillNotGivenToAll extends matterFailure<SkillNotGivenToAll>()("SKILL_NOT_GIVEN_TO_ALL", {
+  fields: { report: Schema.String, cause: Schema.Defect() },
+  unsent: ["report"],
+  message: "Matter couldn't move this skill",
+  guidance: "It is still where it was.",
+}) {}
+
+const notGiven = (cause: unknown) => new SkillNotGivenToAll({ report: reasonOf(cause), cause });
 
 const notImported = (cause: unknown) => new SkillNotImported({ report: reasonOf(cause), cause });
 
@@ -226,7 +243,6 @@ const readSkill = (root: string, name: string, linked: boolean, claudeRoot?: str
       ...seen,
       files: file,
       state: "ready",
-      body: parsed.body.trim(),
       ...(description ? { description } : {}),
     } as YourSkill;
   });
@@ -244,14 +260,56 @@ const namesIn = (root: string) =>
     ),
   );
 
-const yoursIn = (root: string, claudeRoot: string) =>
+/** Each agent's own skills folder, which most other agents don't read. */
+export type OwnSkillsFolders = Readonly<Record<AgentEngine, string>>;
+
+/** The skills in `only`'s own folder. Left out: one that leads to a skill in
+ * `root` (Matter's links for Claude), or that one in `root` leads to, since
+ * every agent gets those, and a folder with no `SKILL.md`. An agent's folder
+ * that can't be read is as closed to the agent: it lists none. */
+const onlyIn = (root: string, only: AgentEngine, folder: string) =>
   Effect.gen(function* () {
-    const names = yield* namesIn(root);
-    const read = yield* Effect.forEach(
+    const names = yield* namesIn(folder);
+    if (names.length === 0) return [];
+    const shared = yield* realOf(root);
+    const given = new Set(
+      yield* Effect.forEach(yield* namesIn(root), ({ name }) => realOf(join(root, name)), {
+        concurrency: READ_AT_ONCE,
+      }),
+    );
+    return yield* Effect.forEach(
       names,
-      ({ name, linked }) => readSkill(root, name, linked, claudeRoot),
+      ({ name, linked }) =>
+        Effect.gen(function* () {
+          const real = yield* realOf(join(folder, name));
+          if (!real || given.has(real) || (shared && real.startsWith(shared + sep)))
+            return undefined;
+          const holdsSkill = yield* attempt(() => stat(join(real, SKILL_FILE))).pipe(
+            Effect.as(true),
+            Effect.catch((failure) => Effect.succeed(!absent(failure))),
+          );
+          const skill = holdsSkill ? yield* readSkill(folder, name, linked) : undefined;
+          return skill && { ...skill, only };
+        }),
       { concurrency: READ_AT_ONCE },
     );
+  }).pipe(
+    Effect.catch((failure) =>
+      Effect.logWarning(`reading ${only}'s own skills: ${failureAccount(failure)}`).pipe(
+        Effect.as([]),
+      ),
+    ),
+  );
+
+const yoursIn = (root: string, own: OwnSkillsFolders) =>
+  Effect.gen(function* () {
+    const names = yield* namesIn(root);
+    const read: (YourSkill | undefined)[] = yield* Effect.forEach(
+      names,
+      ({ name, linked }) => readSkill(root, name, linked, own.claude),
+      { concurrency: READ_AT_ONCE },
+    );
+    for (const engine of AGENT_ENGINES) read.push(...(yield* onlyIn(root, engine, own[engine])));
     return read
       .filter((skill): skill is YourSkill => skill !== undefined)
       .sort((left, right) => skillTitle(left.name).localeCompare(skillTitle(right.name)));
@@ -670,14 +728,12 @@ const removeEntryIn = (root: string, name: string, relativePath: string, revisio
     );
   });
 
-const renameSkillIn = (root: string, name: string, to: string, revision: string) =>
+/** The skill `name`'s own folder in `root`, never a link, still as the
+ * person saw it (`revision`). */
+const unchangedFolder = (root: string, name: string, revision: string) =>
   Effect.gen(function* () {
-    if (!isStandardSkillName(to)) return yield* new SkillNameUnusable({ skill: to });
     const sourceFolder = skillFolder(root, name);
-    const targetFolder = skillFolder(root, to);
     if (!sourceFolder) return yield* new SkillGone();
-    if (!targetFolder) return yield* new SkillNameUnusable({ skill: to });
-
     const sourceInfo = yield* attempt(() => lstat(sourceFolder)).pipe(
       Effect.catchIf(absent, () => Effect.succeed(undefined)),
       Effect.mapError(({ cause }) => unreadable(cause)),
@@ -689,16 +745,72 @@ const renameSkillIn = (root: string, name: string, to: string, revision: string)
     const seen = yield* readSkill(root, name, false);
     if (!seen) return yield* new SkillGone();
     if (seen.revision !== revision) return yield* new SkillChanged();
-    if (name === to) return;
+    return sourceFolder;
+  });
 
-    const targetTaken = yield* attempt(() => lstat(targetFolder)).pipe(
+/** The folder a skill moves to as `name` in `root`, where nothing is yet.
+ * `from`: the name it has there now, if it has one. */
+const freeFolder = (root: string, name: string, from?: string) =>
+  Effect.gen(function* () {
+    const folder = isStandardSkillName(name) ? skillFolder(root, name) : undefined;
+    if (!folder) return yield* new SkillNameUnusable({ skill: name });
+    const taken = yield* attempt(() => lstat(folder)).pipe(
       Effect.as(true),
       Effect.catchIf(absent, () => Effect.succeed(false)),
       Effect.mapError(({ cause }) => unreadable(cause)),
     );
-    if (targetTaken || (yield* hasCaseSibling(root, to, name))) {
-      return yield* new SkillExists({ skill: to });
-    }
+    if (taken || (yield* hasCaseSibling(root, name, from)))
+      return yield* new SkillExists({ skill: name });
+    return folder;
+  });
+
+/** Moves the skill `name` from `only`'s own folder to the person's, where
+ * every agent reads it. Claude doesn't, so it gets its link at once
+ * (`syncClaudeSkills`), or the skill goes back. */
+const giveToAllIn = (
+  root: string,
+  only: AgentEngine,
+  ownFolder: string,
+  name: string,
+  revision: string,
+) =>
+  Effect.gen(function* () {
+    const source = yield* unchangedFolder(ownFolder, name, revision);
+    const target = yield* freeFolder(root, name);
+    yield* attempt(() => mkdir(root, { recursive: true })).pipe(
+      Effect.mapError(({ cause }) => notGiven(cause)),
+    );
+    yield* Effect.gen(function* () {
+      yield* replace(source, target);
+      if (only === "claude")
+        yield* linkClaudeSkill(target, source).pipe(
+          Effect.catch((unlinked) =>
+            replace(target, source).pipe(
+              Effect.matchEffect({
+                onSuccess: () => Effect.fail(unlinked),
+                // It has moved, then: Claude gets its link as its next session starts.
+                onFailure: () =>
+                  Effect.logWarning(`linking ${name} for Claude: ${failureAccount(unlinked)}`),
+              }),
+            ),
+          ),
+        );
+    }).pipe(
+      Effect.uninterruptible,
+      Effect.mapError((failure) =>
+        refusedAs("EEXIST", "ENOTEMPTY")(failure)
+          ? new SkillExists({ skill: name })
+          : notGiven(failure.cause),
+      ),
+    );
+  });
+
+const renameSkillIn = (root: string, name: string, to: string, revision: string) =>
+  Effect.gen(function* () {
+    if (!isStandardSkillName(to)) return yield* new SkillNameUnusable({ skill: to });
+    const sourceFolder = yield* unchangedFolder(root, name, revision);
+    if (name === to) return;
+    const targetFolder = yield* freeFolder(root, to, name);
 
     const sourceSkillFile = join(sourceFolder, SKILL_FILE);
     const skillFileInfo = yield* attempt(() => lstat(sourceSkillFile)).pipe(
@@ -754,7 +866,7 @@ const renameSkillIn = (root: string, name: string, to: string, revision: string)
     }).pipe(Effect.uninterruptible);
   });
 
-export type SkillChangeFailure =
+type SkillChangeFailure =
   | SkillGone
   | SkillChanged
   | SkillLinked
@@ -790,71 +902,98 @@ const changeIn = (
   }
 };
 
-/** The person's own skills, in their skills folder (`personSkillsFolder`):
- * read, browsed, edited, changed, removed and imported for Settings → Skills. */
+/** What is done with the skills of one folder. */
+interface SkillsFolder {
+  readonly remove: (
+    name: string,
+    revision: string,
+  ) => Effect.Effect<void, SkillGone | SkillChanged | SkillNotRemoved>;
+  readonly tree: (
+    name: string,
+  ) => Effect.Effect<readonly SkillEntry[], SkillGone | SkillLinked | SkillUnreadable>;
+  readonly file: (
+    name: string,
+    path: string,
+  ) => Effect.Effect<
+    SkillDocument,
+    SkillGone | SkillLinked | SkillPathInvalid | SkillEntryGone | SkillUnreadable
+  >;
+  readonly save: (
+    name: string,
+    path: string,
+    revision: string,
+    text: string,
+    description?: string,
+  ) => Effect.Effect<
+    SkillDocument,
+    | SkillGone
+    | SkillLinked
+    | SkillPathInvalid
+    | SkillEntryGone
+    | SkillFileChanged
+    | SkillMetadataInvalid
+    | SkillNotText
+    | SkillUnreadable
+    | SkillWriteFailed
+  >;
+  readonly change: (name: string, action: SkillChange) => Effect.Effect<void, SkillChangeFailure>;
+}
+
+/** The person's own skills, in their skills folder (`personSkillsFolder`) and
+ * in each agent's own: read, browsed, edited, changed, removed, imported and
+ * given to all agents for Settings → Skills. */
 export class PersonSkills extends Context.Service<
   PersonSkills,
-  {
+  SkillsFolder & {
+    /** The skills in both, an agent's own marked `only`. */
     readonly yours: Effect.Effect<YourSkill[], SkillsUnreadable>;
-    readonly remove: (
-      name: string,
-      revision: string,
-    ) => Effect.Effect<void, SkillGone | SkillChanged | SkillNotRemoved>;
     readonly importFolder: (
       chosen: string,
     ) => Effect.Effect<
       { name: string },
       NoSkillInFolder | SkillNameUnusable | SkillExists | SkillHoldsLinks | SkillNotImported
     >;
-    readonly tree: (
-      name: string,
-    ) => Effect.Effect<readonly SkillEntry[], SkillGone | SkillLinked | SkillUnreadable>;
-    readonly file: (
-      name: string,
-      path: string,
-    ) => Effect.Effect<
-      SkillDocument,
-      SkillGone | SkillLinked | SkillPathInvalid | SkillEntryGone | SkillUnreadable
-    >;
-    readonly save: (
-      name: string,
-      path: string,
-      revision: string,
-      text: string,
-      description?: string,
-    ) => Effect.Effect<
-      SkillDocument,
-      | SkillGone
-      | SkillLinked
-      | SkillPathInvalid
-      | SkillEntryGone
-      | SkillFileChanged
-      | SkillMetadataInvalid
-      | SkillNotText
-      | SkillUnreadable
-      | SkillWriteFailed
-    >;
-    readonly change: (name: string, action: SkillChange) => Effect.Effect<void, SkillChangeFailure>;
+    /** The same, over `engine`'s own skills folder. */
+    readonly only: (engine: AgentEngine) => SkillsFolder;
+    /** Moves skills from `engine`'s own folder to the person's, one by one:
+     * the ones that stayed, each with why. */
+    readonly giveToAll: (
+      engine: AgentEngine,
+      given: GivenSkills,
+    ) => Effect.Effect<readonly SkillNotGiven[]>;
   }
 >()("@matter/PersonSkills") {
-  /** The person's skills in `root`; Claude's own skills folder is `claudeRoot`
-   * (`claudeSkillsDir`). */
-  static readonly layer = (root: string, claudeRoot: string) =>
+  /** The person's skills in `root`, and each agent's own in `own`. */
+  static readonly layer = (root: string, own: OwnSkillsFolders) =>
     Layer.effect(
       PersonSkills,
       Effect.gen(function* () {
         const writeLane = yield* Semaphore.make(1);
         const serialize = <A, E>(effect: Effect.Effect<A, E>) => writeLane.withPermits(1)(effect);
 
-        return {
-          yours: yoursIn(root, claudeRoot),
-          remove: (name, revision) => serialize(removeIn(root, name, revision)),
-          importFolder: (chosen) => serialize(importIn(root, chosen)),
-          tree: (name) => treeIn(root, name),
-          file: (name, path) => fileIn(root, name, path),
+        const over = (folder: string): SkillsFolder => ({
+          remove: (name, revision) => serialize(removeIn(folder, name, revision)),
+          tree: (name) => treeIn(folder, name),
+          file: (name, path) => fileIn(folder, name, path),
           save: (name, path, revision, text, description) =>
-            serialize(saveIn(root, name, path, revision, text, description)),
-          change: (name, action) => serialize(changeIn(root, name, action)),
+            serialize(saveIn(folder, name, path, revision, text, description)),
+          change: (name, action) => serialize(changeIn(folder, name, action)),
+        });
+
+        return {
+          ...over(root),
+          yours: yoursIn(root, own),
+          importFolder: (chosen) => serialize(importIn(root, chosen)),
+          only: (engine) => over(own[engine]),
+          giveToAll: (engine, given) =>
+            Effect.forEach(given, ({ name, revision }) =>
+              serialize(giveToAllIn(root, engine, own[engine], name, revision)).pipe(
+                Effect.as<SkillNotGiven[]>([]),
+                Effect.catch((failure) =>
+                  Effect.succeed<SkillNotGiven[]>([{ name, problem: problemOf(failure) }]),
+                ),
+              ),
+            ).pipe(Effect.map((kept) => kept.flat())),
         };
       }),
     );

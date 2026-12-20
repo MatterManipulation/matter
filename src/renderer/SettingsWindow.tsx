@@ -293,6 +293,8 @@ function SettingsPages({
         )),
         skills: ofComputer((matter) => (
           <SkillsSettings
+            // Another computer's has nothing of this one's open or ticked.
+            key={on}
             skills={skillsOf(matter)}
             quarks={state.quarks}
             shown={shown}

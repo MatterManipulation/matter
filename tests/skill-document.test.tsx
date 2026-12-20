@@ -104,7 +104,7 @@ test("Markdown is read first. Edit previews immediately and saves both fields to
   expect(save).not.toHaveBeenCalled();
   await advance();
   expect(save).toHaveBeenCalledExactlyOnceWith(
-    "summary",
+    { kind: "personal", name: "summary" },
     "SKILL.md",
     "one",
     "# Tomorrow",
@@ -158,7 +158,12 @@ test("a rejected draft survives reopening on its computer, keeps its original re
   await advance();
   expect(next.save).not.toHaveBeenCalled();
   await click("Try again");
-  expect(next.save).toHaveBeenCalledWith("summary", "SKILL.md", "one", "Keep this");
+  expect(next.save).toHaveBeenCalledWith(
+    { kind: "personal", name: "summary" },
+    "SKILL.md",
+    "one",
+    "Keep this",
+  );
   await act(async () => root.render(null));
   await open();
   expect(element.querySelector(".skill-draft")).toBeNull();
@@ -225,7 +230,12 @@ test("plain text has one pane and no formatting. Save works from the keyboard", 
       .querySelector("textarea")
       ?.dispatchEvent(new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true }));
   });
-  expect(save).toHaveBeenCalledExactlyOnceWith("summary", "SKILL.md", "one", "Plain **text**");
+  expect(save).toHaveBeenCalledExactlyOnceWith(
+    { kind: "personal", name: "summary" },
+    "SKILL.md",
+    "one",
+    "Plain **text**",
+  );
 });
 test("an external edit refreshes a clean file without replacing a pending edit", async () => {
   const { render, file } = await open();

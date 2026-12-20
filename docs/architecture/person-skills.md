@@ -7,10 +7,12 @@ flowchart LR
     page["Settings → Skills"]
     main["PersonSkills (main)"]
     folder["~/.agents/skills<br/>one folder, or link, per skill"]
+    own["Each agent's own skills folder"]
     quarks["Quarks agents get<br/>(skillQuarks)"]
     agents["Agents"]
     page -- "browse, edit, import, remove" --> main
     main --> folder
+    main -- "list, edit, move to every agent's" --> own
     agents -- "write and change files" --> folder
     page -- "list quarks' skills, read one, the guide" --> quarks
 ```
@@ -18,7 +20,9 @@ flowchart LR
 ## Rules
 
 - **The folder is the list.** The working files live in `~/.agents/skills`. When [sharing across computers](skills-sync.md) is on, `<home>/skills-sync.json` keeps content hashes, versions and removals. Each time the list shows or a skill opens, the page reads `~/.agents/skills` again, so what agents wrote meanwhile shows. Hidden entries are never listed.
-- **Requests identify a skill and a file within it.** The page sends a skill's folder name (`yourSkillNameSchema`). Main joins it to the skills folder only through `skillFolder`, which refuses `.`, `..` and separators. File paths are relative to that skill. The tree and file reader skip links. For a quark the page names the quark and its declared skill.
+- **An agent's own skills are apart.** Each agent also has a skills folder of its own (`src/agent/drivers/*-skills.ts`), which follows the agent's own variables. Most others don't read it: OpenCode reads Claude's `~/.claude/skills` too. Skills there are the person's too, marked `only`, and the same code reads and changes them over that folder. Left out are hidden entries, folders with no `SKILL.md`, and any skill that leads to one in `~/.agents/skills` or that one there leads to: every agent already gets those. They never take part in sharing.
+- **Giving one to all agents is a rename.** `giveToAll` moves the folder into `~/.agents/skills`, never over a name already there, and refuses a link, a name outside the Agent Skills standard, and a skill whose revision changed. Each refusal leaves that skill where it is while the others move. Claude doesn't read `~/.agents/skills`, so its skill is linked back in the same step (`linkClaudeSkill`), or moved back when the link fails.
+- **Requests identify a skill and a file within it.** The page sends a skill's folder name (`personalSkillSchema`), with `only` for one in an agent's own folder. Main joins it to that folder only through `skillFolder`, which refuses `.`, `..` and separators. File paths are relative to that skill. The tree and file reader skip links. For a quark the page names the quark and its declared skill.
 - **A skill opens for reading, and an empty file for writing.** A new skill or file so opens with the cursor in it. A skill with more than one file shows them as a tree in the panel after the page (`SkillPanel`), `SKILL.md` first as **Instructions**. The Settings sidebar stays as it is. The page offers Edit for the person's Markdown and text. It shows scripts as code and previews pictures and PDFs. Skills that come with Matter or a quark have no editing or file management controls. This does not change file permissions on disk.
 - **Each save carries the last revision read or saved.** The editor sends one save at a time. A refusal keeps the draft open for retry or discard. When the file changed elsewhere, **Keep mine** saves the draft over it, against the revision it has then. Changing page or computer and closing Settings wait for the pending edit. While an edit is unsaved, the window keeps the current draft in local storage by computer, skill and file. Reopening offers a retry against the original revision. Saving or discarding clears the draft. If storage is unavailable or full, it lasts only while the window stays open.
 - **A folder moves and goes whole.** Its revision covers every visible file in it, so a move or removal refuses when anything there changed since the tree was read (`SKILL_FILE_CHANGED`). A removal also refuses a folder holding hidden files or links, which the tree leaves out (`SKILL_FOLDER_HOLDS_HIDDEN`).
@@ -42,6 +46,8 @@ flowchart LR
 | The skill changed or went since the page read it | Removal fails `SKILL_CHANGED` or `SKILL_GONE`. |
 | The chosen folder has no `SKILL.md`, an unusable name, a name already taken, or a link | Import fails `SKILL_NOT_IN_FOLDER`, `SKILL_NAME_UNUSABLE`, `SKILL_EXISTS` or `SKILL_HOLDS_LINKS`. |
 | A skill of that name is made while an import copies | The rename fails `SKILL_EXISTS`. An empty folder of that name is the exception: the system's rename replaces it. |
+| An agent's own skills folder can't be read | Logs a warning and lists none from it: the agent can't read them either. |
+| An agent's folder is on another disk than `~/.agents/skills` | The move fails `SKILL_NOT_GIVEN_TO_ALL`. The skill stays where it was. |
 | A quark is turned off or removed while its skill is open | The page says agents don't get the skill now. |
 | Main can't answer the quarks' skills | The list says why, with **Try again**. |
 | A guide topic the page asks for is gone | Fails `GUIDE_TOPIC_UNKNOWN` in that topic's row. |
@@ -52,7 +58,7 @@ flowchart LR
 | --- | --- |
 | The skills folder; reading, removing, importing | `src/sdk/person-skills-folder.ts`, `src/server/person-skills.ts`, `src/server/skills-handlers.ts` |
 | Browsing and saving | `src/server/skill-files.ts`, `src/server/skill-frontmatter.ts`, `src/renderer/shell/unsaved.ts` |
-| Claude's skills folder | `src/agent/drivers/claude-skills.ts` |
+| Each agent's own skills folder | `src/agent/drivers/{claude,codex,opencode,pi,antigravity}-skills.ts`, `src/agent/drivers/engine-folder.ts` |
 | What the page and main exchange | `src/contract/skills.ts`, `src/contract/channels.ts` |
 | A quark's skill, the quarks agents get | `src/server/quark-skill-listings.ts`, `src/quark-host/matter-tools/quarks.ts`, `src/sdk/session-quarks.ts`, `src/sdk/skill-file.ts` |
-| The page | `src/renderer/settings/{SkillsSettings,SkillPage,SkillFiles,SkillDocumentView,SkillEditor,skill-parts,GuidePage,GuideRow}.tsx`, `src/renderer/settings/use-skill-draft.ts`, `src/renderer/styles/{skills,skill-document}.css` |
+| The page | `src/renderer/settings/{SkillsSettings,OnlyIn,SkillPage,SkillFiles,SkillDocumentView,SkillEditor,skill-parts,GuidePage,GuideRow}.tsx`, `src/renderer/settings/use-skill-draft.ts`, `src/renderer/styles/{skills,skill-document}.css` |
