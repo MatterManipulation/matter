@@ -27,7 +27,7 @@ import { commandLine } from "../src/sdk/commands.ts";
 import { isVersion, versionAt } from "../src/sdk/date-version.ts";
 import { MATTER_APP_ID } from "../src/shell/app-id.ts";
 import { RELEASE_KEYS } from "../src/updates/release-keys.ts";
-import { thisMachine } from "./app-layout.mjs";
+import { builtApp, thisMachine } from "./app-layout.mjs";
 import { KIT } from "./kit-paths.mjs";
 import { macSigning, withoutSigning } from "./mac-signing.ts";
 import {
@@ -37,6 +37,7 @@ import {
   packagingKeys,
 } from "./release-files.ts";
 import { runCancellable, signKitArchive, withCertificateFile } from "./sign-kit.ts";
+import { verifyDeveloperIdSigned } from "./sign-mac.ts";
 
 // An app built while a trusted key is missing could never be updated by it;
 // only a test build may bring throwaway keys of its own.
@@ -106,6 +107,7 @@ if (signing?.kind === "developer-id") {
     },
     { cwd: root },
   );
+  await verifyDeveloperIdSigned(builtApp(join(root, "release"), { platform, arch }));
 } else {
   // Off a Mac the signing values go nowhere: electron-builder would take
   // CSC_LINK for the Windows installer too.

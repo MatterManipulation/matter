@@ -125,6 +125,7 @@
       "icon": "src/shell/matter.icns",
       "category": "public.app-category.developer-tools",
       "identity": "-",
+      "sign": "scripts/sign-mac.mjs",
       "target": [
         "dmg",
         "zip"
