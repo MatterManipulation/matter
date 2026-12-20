@@ -413,3 +413,46 @@ test.skipIf(process.platform === "win32")(
     expect(existsSync(capturedCertPath)).toBe(false);
   },
 );
+
+test.skipIf(process.platform === "win32")(
+  "runCancellable escalates to group.kill() when a child ignores SIGINT and cleans up the certificate",
+  async () => {
+    const dir = await tempFolder("sign-kit-escalate");
+    const readyFile = join(dir, "ready");
+    const controller = new AbortController();
+    let capturedCertPath = "";
+
+    const stubbornCode = [
+      'const fs = require("node:fs");',
+      'process.on("SIGINT", () => {});',
+      'fs.writeFileSync(process.env.READY_FILE, "1");',
+      "setInterval(() => {}, 1000);",
+    ].join("\n");
+
+    const runPromise = withCertificateFile(
+      Buffer.from("fake-p12-bytes").toString("base64"),
+      async (certPath, signal) => {
+        capturedCertPath = certPath;
+        await runCancellable(process.execPath, ["-e", stubbornCode], {
+          cwd: dir,
+          env: { ...process.env, READY_FILE: readyFile },
+          signal,
+          graceMs: 120,
+          firstSignal: "SIGINT",
+          stdio: "pipe",
+        });
+      },
+      { cwd: dir, signal: controller.signal },
+    );
+
+    const deadline = Date.now() + 5_000;
+    while (!existsSync(readyFile) && Date.now() < deadline) {
+      await new Promise((done) => setTimeout(done, 20));
+    }
+    expect(existsSync(readyFile)).toBe(true);
+
+    controller.abort(new Error("cancelled"));
+    await expect(runPromise).rejects.toThrow("cancelled");
+    expect(existsSync(capturedCertPath)).toBe(false);
+  },
+);

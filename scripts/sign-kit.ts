@@ -24,6 +24,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
 import { kitArchiveArgs, kitDigest } from "../src/installer/kit.ts";
+import { groupLeader, groupOf, idTaken } from "../src/process-group.ts";
 import { systemTar } from "../src/sdk/commands.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { withoutSigning } from "./mac-signing.ts";
@@ -197,57 +198,35 @@ export interface SignKitDeps {
 
 const MAX_CERT_BYTES = 10 * 1024 * 1024;
 
-const signalProcessTree = (
+const trySignalGroup = (
   child: ReturnType<typeof spawn>,
   detached: boolean,
   sig: NodeJS.Signals,
-) => {
+): void => {
   if (child.pid === undefined) return;
   if (detached && process.platform !== "win32") {
+    if ((child.exitCode !== null || child.signalCode !== null) && idTaken(child.pid)) return;
     try {
       process.kill(-child.pid, sig);
       return;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+      // macOS can return EPERM for an unreaped exited group; group.kill() verifies exit below.
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") return;
     }
   }
   try {
     child.kill(sig);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+  } catch {
+    // Termination and exit verification are enforced by group.kill().
   }
 };
 
-const groupAlive = (pid: number): boolean => {
+const groupEmpty = (pid: number): boolean => {
   try {
     process.kill(-pid, 0);
-    return true;
+    return false;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== "ESRCH";
-  }
-};
-
-const waitForGroupExit = async (pid: number, abortAt: number, graceMs: number) => {
-  const escalateAt = abortAt + graceMs;
-  const killAt = abortAt + graceMs * 2;
-  const deadline = killAt + 1_000;
-  let sentTerm = false;
-  let sentKill = false;
-  while (groupAlive(pid)) {
-    const now = Date.now();
-    if (!sentKill && now >= killAt) {
-      sentKill = true;
-      try {
-        process.kill(-pid, "SIGKILL");
-      } catch {}
-    } else if (!sentTerm && now >= escalateAt) {
-      sentTerm = true;
-      try {
-        process.kill(-pid, "SIGTERM");
-      } catch {}
-    }
-    if (now >= deadline) break;
-    await new Promise((done) => setTimeout(done, 50));
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
   }
 };
 
@@ -261,10 +240,10 @@ export interface RunCancellableOptions {
   readonly stdio?: "inherit" | "pipe";
 }
 
-/** Runs a child process in its own process group (on POSIX) and, when `signal`
- * aborts, signals the entire group (`firstSignal` -> `SIGTERM` -> `SIGKILL`)
- * and waits for both the child and its process group to exit before rejecting.
- * That keeps temporary credentials alive until the child finishes shutting down. */
+/** Runs a child process in a `ProcessGroup` of its own and, when `signal`
+ * aborts, gives the group `graceMs` to shut down on `firstSignal` before
+ * escalating to `group.kill()` (which verifies every member has exited).
+ * That keeps temporary credentials alive until shutdown is verified. */
 export function runCancellable(
   file: string,
   args: readonly string[],
@@ -282,15 +261,16 @@ export function runCancellable(
   if (signal?.aborted) {
     return Promise.reject(signal.reason ?? new Error(`${file} aborted`));
   }
-  const detached = process.platform !== "win32";
+  const detached = Boolean(groupLeader.detached);
   return new Promise<{ stdout: string; stderr: string }>((resolvePromise, rejectPromise) => {
     const child = spawn(file, [...args], {
+      ...groupLeader,
       ...(cwd ? { cwd } : {}),
       ...(env ? { env } : {}),
       ...(shell !== undefined ? { shell } : {}),
-      detached,
       stdio: stdio === "pipe" ? ["ignore", "pipe", "pipe"] : ["ignore", "inherit", "inherit"],
     });
+    const group = groupOf(child);
     let stdout = "";
     let stderr = "";
     if (stdio === "pipe") {
@@ -306,20 +286,26 @@ export function runCancellable(
     let settled = false;
     let aborted = false;
     let abortAt = 0;
-    let termTimer: ReturnType<typeof setTimeout> | undefined;
-    let killTimer: ReturnType<typeof setTimeout> | undefined;
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+    let killPromise: Promise<void> | undefined;
     const clearTimers = () => {
-      if (termTimer) clearTimeout(termTimer);
-      if (killTimer) clearTimeout(killTimer);
+      if (graceTimer) clearTimeout(graceTimer);
       signal?.removeEventListener("abort", onAbort);
     };
     const onAbort = () => {
       if (aborted) return;
       aborted = true;
       abortAt = Date.now();
-      signalProcessTree(child, detached, firstSignal);
-      termTimer = setTimeout(() => signalProcessTree(child, detached, "SIGTERM"), graceMs);
-      killTimer = setTimeout(() => signalProcessTree(child, detached, "SIGKILL"), graceMs * 2);
+      trySignalGroup(child, detached, firstSignal);
+      graceTimer = setTimeout(() => {
+        killPromise = group.kill();
+        killPromise.catch((error) => {
+          if (settled) return;
+          settled = true;
+          clearTimers();
+          rejectPromise(error);
+        });
+      }, graceMs);
     };
     signal?.addEventListener("abort", onAbort, { once: true });
 
@@ -327,32 +313,50 @@ export function runCancellable(
       if (settled) return;
       settled = true;
       clearTimers();
+      group.release();
       rejectPromise(err);
     });
     child.on("close", (code, sig) => {
       if (settled) return;
       settled = true;
       clearTimers();
-      const finish = () => {
-        if (aborted) {
-          rejectPromise(signal?.reason ?? new Error(`${file} aborted`));
-          return;
+      const finish = async () => {
+        try {
+          if (aborted) {
+            if (killPromise) {
+              await killPromise;
+            } else if (detached && child.pid !== undefined) {
+              const pid = child.pid;
+              const deadline = abortAt + graceMs;
+              while (!groupEmpty(pid) && !idTaken(pid) && Date.now() < deadline) {
+                await new Promise((done) => setTimeout(done, 50));
+              }
+              if (!groupEmpty(pid) && !idTaken(pid)) {
+                await group.kill();
+              } else {
+                group.release();
+              }
+            } else {
+              await group.kill();
+            }
+            rejectPromise(signal?.reason ?? new Error(`${file} aborted`));
+            return;
+          }
+          group.release();
+          if (code === 0) {
+            resolvePromise({ stdout, stderr });
+            return;
+          }
+          const err = new Error(
+            `${file} exited with ${sig ? `signal ${sig}` : `code ${String(code)}`}`,
+          ) as Error & { stderr: string };
+          err.stderr = stderr;
+          rejectPromise(err);
+        } catch (error) {
+          rejectPromise(error);
         }
-        if (code === 0) {
-          resolvePromise({ stdout, stderr });
-          return;
-        }
-        const err = new Error(
-          `${file} exited with ${sig ? `signal ${sig}` : `code ${String(code)}`}`,
-        ) as Error & { stderr: string };
-        err.stderr = stderr;
-        rejectPromise(err);
       };
-      if (aborted && detached && child.pid !== undefined) {
-        void waitForGroupExit(child.pid, abortAt, graceMs).finally(finish);
-      } else {
-        finish();
-      }
+      void finish();
     });
   });
 }
