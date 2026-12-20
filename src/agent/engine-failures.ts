@@ -9,7 +9,7 @@ import { type EngineId, engineSpec } from "./engines.ts";
 /** Why a turn failed, as its end says it. */
 type FailedHow = Pick<
   Extract<TurnEnd, { outcome: "failed" }>,
-  "cause" | "model" | "ended" | "said" | "tool" | "denied" | "noCredit"
+  "cause" | "signInProvider" | "model" | "ended" | "said" | "tool" | "denied" | "noCredit"
 >;
 
 /** An engine refused its tools whole because one tool's input holds a
@@ -63,6 +63,8 @@ export function turnFailure(engine: EngineId, how: FailedHow = {}): string {
     return "This model isn't offered for your account. Choose another model";
   if (how.cause === undefined && how.model)
     return "The model didn't answer. Choose another model, or send again";
+  if (how.cause === "signedOut" && how.signInProvider)
+    return `Sign in to ${how.signInProvider} again in ${title}, or choose a model from another provider`;
   if (how.cause === "signedOut")
     return `${title} needs you to sign in again. Sign in to ${title}, or pick another agent`;
   if (how.cause === undefined && how.noCredit)

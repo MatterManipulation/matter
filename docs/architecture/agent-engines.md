@@ -67,6 +67,7 @@ stateDiagram-v2
 | Missing binary, failed installer, bad shim, unreadable `PATH` | Holds at `needsSetup` or shows last line (tokens redacted) with **Check again** / **Try again**; never auto-retries. |
 | Binary below `oldest` (`agy` < 1.5, `pi` < 1.1, `opencode` < 2.0, Claude `cli_version_too_old`) | Fails `ENGINE_TOO_OLD` with update advice—no timed retry, no Sign in. |
 | Signed out | `ENGINE_SIGNED_OUT` marks engine signed out and holds at `needsSignIn`. Claude uses `claude auth status --json` and `gateway_signin_required` only. |
+| Pi cannot renew a provider's sign-in | The failed turn names that provider when Pi lists another provider. Only a failure of the sole provider marks Pi signed out. |
 | Claude SDK download/verify fails (offline, HTTP/redirect, timeout, hash mismatch, disk full) | Unpacks/keeps nothing, cleans staging dir, names `registry.npmjs.org` with **Try again**. Queued sends don't auto-retry on restart; tampered copies re-download on hash mismatch. |
 | Matter's tools stop reaching engine | Watcher retries 3× (`TOOLS_REPAIR`, reconnecting in place on Claude), tells agent once per session, and offers **Reconnect** / **Stop and reconnect**. |
 | Antigravity rejects an MCP tool regex (lookahead/behind/backref) | Detects `agy`'s prose refusal (`refusalOf`) and fails turn with `toolsRefused`. |

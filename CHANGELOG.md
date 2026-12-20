@@ -6,6 +6,12 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- Agents in Matter can read a personal skill through Matter when their own file access fails, including in read-only conversations.
+
+- When one Pi provider needs you to sign in again, you can still choose models from other providers.
+
+- Matter waits for OpenCode to finish loading its models. You can choose one even when the folder has no default.
+
 - Matter keeps version notices separate from unrelated agent errors. It explains when Claude Code refuses subscription access or fails to select a model. The Compact panel clears its connection warning when the agent reconnects.
 
 - Settings → Skills lists the skills agents get: your own, the ones Matter comes with and the ones your quarks bring. **Same on all my computers** shares your skills across paired computers, including edits and removals. The newest change wins. Turning it off leaves each copy in place. **Teach a skill** opens Matter's agent to write one from what you say; **Import** copies a skill folder in; a skill of yours opens with **Change it with an agent**, **Show files** and **Remove**. Your skills live in `~/.agents/skills`, the Agent Skills standard's folder, which Codex, OpenCode, Pi and Antigravity read themselves; Matter links each one into Claude's skills folder as a Claude session starts, so every engine has them. Matter now comes with **Matter's skills**, a quark holding `skill-writing`, and a quark may hold only skills (kit 2026.12.19.21). The command menu takes up to 1,000 of an engine's commands, where it stopped at 200, and draws 50 at a time.

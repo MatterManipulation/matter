@@ -2,6 +2,7 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import {
   type Catalogue,
   DEFAULT_CHOICE,
@@ -89,6 +90,32 @@ export const goneWhen = (message: string) =>
   );
 
 export const located = (folder: string) => `location%5Bdirectory%5D=${encodeURIComponent(folder)}`;
+
+/** OpenCode can listen before its providers load. Only an empty first list
+ * needs a watch. Read again on connection in case the update already passed,
+ * and bound the wait for folders that genuinely have no models. */
+export const listedModels = Effect.fn("OpenCode.listedModels")(function* (
+  connection: Connection,
+  folder: string,
+) {
+  const read = call(connection, "GET", `/api/model?${located(folder)}`, undefined, Wire.Models);
+  const first = yield* read;
+  if (first.data.length) return first;
+  const loaded = yield* connection.events.pipe(
+    Stream.interruptWhen(Effect.sleep("5 seconds")),
+    Stream.filter(
+      (event) =>
+        Schema.is(Wire.Envelope)(event) &&
+        (event.type === "server.connected" || event.type === "model.updated"),
+    ),
+    Stream.mapEffect(() => read),
+    Stream.filter(({ data }) => data.length > 0),
+    Stream.runHead,
+  );
+  // The event stream can close without reporting a change. Check the
+  // current list before Matter saves an empty one.
+  return Option.isSome(loaded) ? loaded.value : yield* read;
+});
 
 /** A model as Matter's option names it, `<provider>/<model>`. */
 export const modelValue = (model: { providerID: string; id: string }) =>

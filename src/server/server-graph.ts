@@ -262,6 +262,8 @@ const startLayer = Layer.effectDiscard(
   }),
 );
 
+const skillsRootFor = (config: OwnersConfig) => config.skillsRoot ?? personSkillsFolder(homedir());
+
 /**
  * Everything the server owns but its door and what starts once all is
  * built, as one graph: what an owner uses is built before it and released
@@ -279,13 +281,16 @@ const ownedLayer = (config: OwnersConfig) =>
   ).pipe(
     Layer.provideMerge(
       // The routes serve Matter's own tools beside quarks', and close before them.
-      endpointLayer.pipe(Layer.provideMerge(MatterTools.layer), Layer.provideMerge(Tasks.layer)),
+      endpointLayer.pipe(
+        Layer.provideMerge(MatterTools.layer(skillsRootFor(config))),
+        Layer.provideMerge(Tasks.layer),
+      ),
     ),
     Layer.provideMerge(mainRequestsLayer(config.locale, config.loader.version)),
     Layer.provideMerge(
       Layer.mergeAll(
         config.reach ? FoundComputers.layerWith(tailscale, config.reach) : FoundComputers.layer,
-        SkillsSync.layer(config.skillsRoot ?? personSkillsFolder(homedir())),
+        SkillsSync.layer(skillsRootFor(config)),
       ),
     ),
     Layer.provideMerge(config.reach ? Computers.layerWith(config.reach) : Computers.layer),
@@ -294,7 +299,7 @@ const ownedLayer = (config: OwnersConfig) =>
         RemoteUpdate.layer,
         About.layer(config.root),
         PersonSkills.layer(
-          config.skillsRoot ?? personSkillsFolder(homedir()),
+          skillsRootFor(config),
           // The agent process, and so Claude, gets main's environment.
           config.claudeSkillsRoot ?? claudeSkillsDir(process.env, homedir()),
         ),

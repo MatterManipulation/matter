@@ -184,7 +184,9 @@ const Model = Schema.Struct({
 });
 export type Model = typeof Model.Type;
 export const Models = Schema.Struct({ data: Schema.Array(Model) });
-export const DefaultModel = Schema.Struct({ data: Schema.Struct({ id: Id, providerID: Id }) });
+export const DefaultModel = Schema.Struct({
+  data: Schema.NullOr(Schema.Struct({ id: Id, providerID: Id })),
+});
 
 /** The agents in a folder, with the permission rules each has of its own. */
 export const Agents = Schema.Struct({

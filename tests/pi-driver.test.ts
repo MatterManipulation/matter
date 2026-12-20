@@ -564,57 +564,91 @@ const settled = (aborted: boolean): Item[] => [
   { out: { id: "s", type: "response", command: "get_session_stats", success: true, data: {} } },
 ];
 
-it.effect(
-  "a sign-in Pi couldn't renew says Pi is signed out and fails the turn as one, in Pi's words",
-  () =>
-    Effect.gen(function* () {
-      const root = yield* folder;
-      const said = "OAuth refresh failed for anthropic";
-      const scene: Item[] = [
-        ...opening("compact"),
-        { in: { type: "prompt", message: "Hello", id: "p" } },
-        {
-          out: {
-            type: "response",
-            id: "p",
-            command: "prompt",
-            success: true,
-            data: { disposition: "started" },
-          },
+it.effect.each([
+  { other: false, provider: "scripted" },
+  { other: true, provider: "local" },
+])("Pi renewal failed with another provider available: $other", ({ other, provider }) =>
+  Effect.gen(function* () {
+    const root = yield* folder;
+    const said = "OAuth refresh failed for scripted";
+    const second = { provider, id: "second", input: ["text", "image"] };
+    const opened = opening("compact").map((item): Item => {
+      if (!("out" in item) || item.out.command !== "get_available_models") return item;
+      const models = [{ provider: "scripted", id: "scripted-1" }, second];
+      return { out: { ...item.out, data: { models } } };
+    });
+    const scene: Item[] = [
+      ...opened,
+      { in: { type: "prompt", message: "Hello", id: "p" } },
+      {
+        out: {
+          type: "response",
+          id: "p",
+          command: "prompt",
+          success: true,
+          data: { disposition: "started" },
         },
-        { out: { type: "agent_start" } },
-        // Matter's gate, as the run starts: Pi couldn't renew the model's sign-in.
-        {
-          out: {
-            type: "extension_ui_request",
-            id: "n",
-            method: "notify",
-            message: JSON.stringify({ gate: "matter", signIn: "failed", provider: "anthropic" }),
-            notifyType: "error",
-          },
+      },
+      { out: { type: "agent_start" } },
+      // Matter's gate, as the run starts: Pi couldn't renew the model's sign-in.
+      {
+        out: {
+          type: "extension_ui_request",
+          id: "n",
+          method: "notify",
+          message: JSON.stringify({ gate: "matter", signIn: "failed", provider: "scripted" }),
+          notifyType: "error",
         },
-        {
-          out: {
-            type: "message_end",
-            message: { role: "assistant", stopReason: "error", errorMessage: said },
-          },
+      },
+      {
+        out: {
+          type: "message_end",
+          message: { role: "assistant", stopReason: "error", errorMessage: said },
         },
-        ...settled(false),
-      ];
-      const session = yield* piDriver(recordedPi([scene], { root })).open(
-        startIn(root),
-        fakeHost(),
+      },
+      ...settled(false),
+    ];
+    if (other)
+      scene.push(
+        { in: { type: "set_model", provider, modelId: second.id, id: "choice" } },
+        { out: { id: "choice", type: "response", command: "set_model", success: true } },
+        ...opened
+          .slice(2)
+          .map(
+            (item): Item =>
+              "out" in item && item.out.command === "get_state"
+                ? { out: { ...item.out, data: { model: second } } }
+                : item,
+          ),
       );
-      const seen = yield* turnsOf(session);
-      yield* say(session, "t1", "Hello");
-      const events = yield* Fiber.join(seen);
-      expect(ofKind(events, "identity")).toEqual([{ kind: "identity", signedIn: false }]);
-      expect(ofKind(events, "turn-ended").map((event) => event.end)).toEqual([
-        { outcome: "failed", cause: "signedOut", said, report: said },
-      ]);
-      // The gate's word is Matter's own: nothing of it shows as a notice.
-      expect(ofKind(events, "notice")).toEqual([]);
-    }).pipe(Effect.scoped),
+    const session = yield* piDriver(recordedPi([scene], { root })).open(startIn(root), fakeHost());
+    const seen = yield* turnsOf(session);
+    yield* say(session, "t1", "Hello");
+    const events = yield* Fiber.join(seen);
+    expect(ofKind(events, "identity")).toEqual(
+      other ? [] : [{ kind: "identity", signedIn: false }],
+    );
+    expect(ofKind(events, "turn-ended").map((event) => event.end)).toEqual([
+      {
+        outcome: "failed",
+        cause: "signedOut",
+        said,
+        report: said,
+        ...(other ? { signInProvider: "scripted" } : {}),
+      },
+    ]);
+    // The gate's word is Matter's own: nothing of it shows as a notice.
+    expect(ofKind(events, "notice")).toEqual([]);
+    if (other) {
+      expect((yield* session.catalogue).images).toBe(false);
+      yield* session.setOption({ id: "model", value: "local/second" });
+      const switched = yield* session.catalogue;
+      expect(switched.images).toBe(true);
+      expect(switched.options).toContainEqual(
+        expect.objectContaining({ id: "model", current: "local/second" }),
+      );
+    }
+  }).pipe(Effect.scoped),
 );
 
 it.effect(

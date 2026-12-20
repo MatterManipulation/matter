@@ -540,9 +540,20 @@ const session = Effect.fn("Pi.session")(function* (
     const method = text(record, "method");
     if (method === "notify") {
       const words = text(record, "message");
-      // The gate's own word: the turn's sign-in failed, and Pi is signed out.
-      if (gateNotice(words)) {
-        yield* Ref.update(turns, (now) => ({ ...now, signedOut: true }));
+      const notice = gateNotice(words);
+      if (notice) {
+        // Pi renews only the provider it is about to use. Signing out the
+        // whole engine would also close access to every other provider.
+        const { models } = yield* Ref.get(offered);
+        const another = [...models.values()].some((model) => model.provider !== notice.provider);
+        yield* Ref.update(turns, (now) => ({
+          ...now,
+          signInFailure: {
+            cause: "signedOut" as const,
+            ...(another ? { signInProvider: notice.provider } : {}),
+          },
+        }));
+        if (another) return;
         return yield* emit([{ kind: "identity", signedIn: false }]);
       }
       if (words)

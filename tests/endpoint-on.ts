@@ -46,6 +46,7 @@ import type { QuarkInstallFailure } from "../src/sdk/desktop.ts";
 import type { GluonPage, GluonSearch } from "../src/sdk/gluons.ts";
 import type { MatterToolName } from "../src/sdk/matter-names.ts";
 import type { DrawnPage } from "../src/sdk/pages.ts";
+import { personSkillsFolder } from "../src/sdk/person-skills-folder.ts";
 import type { WindowReply, WindowRequest } from "../src/sdk/windows.ts";
 import { unmoved } from "../src/unmoved.ts";
 import { type QuarkHost, testHost } from "./host-fixture.ts";
@@ -345,7 +346,7 @@ export function testTools(home: string, options: ToolsOptions & { host?: QuarkHo
   const { hostContext, overrides, states } = toolsOver(host, home, options);
   const tasks = ownTasks(options.afterMs);
   const runtime = ManagedRuntime.make(
-    MatterTools.layer.pipe(
+    MatterTools.layer(personSkillsFolder(home)).pipe(
       Layer.provide(states),
       Layer.provide(
         Layer.succeedContext(
@@ -416,7 +417,10 @@ export async function testEndpoint(
     Layer.provideMerge(accessLayer),
     Layer.provide(
       options.matter
-        ? MatterTools.layer.pipe(Layer.provide(states), Layer.provide(base))
+        ? MatterTools.layer(personSkillsFolder(home)).pipe(
+            Layer.provide(states),
+            Layer.provide(base),
+          )
         : Layer.empty,
     ),
     Layer.provide(base),
@@ -467,7 +471,7 @@ export const endpointOn = (
         Layer.provideMerge(
           given ? Layer.succeed(EndpointAccess, given.access) : EndpointAccess.layer,
         ),
-        Layer.provideMerge(MatterTools.layer),
+        Layer.provideMerge(MatterTools.layer(personSkillsFolder(home))),
         Layer.provideMerge(Tasks.layer),
         Layer.provide(Layer.succeed(MainRequests, MainRequests.of({ ...nothing, ...main }))),
         Layer.provide(

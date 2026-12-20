@@ -33,7 +33,7 @@ export interface PiTurns {
   readonly usage: Usage | null;
   /** Matter's gate said, as the turn's run started, that Pi couldn't renew
    * the sign-in of the model's provider (Pi's own code for it, `oauth`). */
-  readonly signedOut: boolean;
+  readonly signInFailure: { readonly cause: "signedOut"; readonly signInProvider?: string } | null;
 }
 
 interface Usage {
@@ -53,7 +53,7 @@ export const NO_TURN: PiTurns = {
   calls: new Map(),
   stop: null,
   usage: null,
-  signedOut: false,
+  signInFailure: null,
 };
 
 /** What a record did: the events it reports, and what the driver does next. */
@@ -175,7 +175,7 @@ export function turnEnd(turns: PiTurns, aborted: boolean, checkpoint?: string): 
     const said = turns.stop.error;
     return {
       outcome: "failed",
-      ...(turns.signedOut ? { cause: "signedOut" as const } : { model: true as const }),
+      ...(turns.signInFailure ?? { model: true as const }),
       ...(said ? { said, report: said } : {}),
     };
   }

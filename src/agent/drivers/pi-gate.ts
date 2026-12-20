@@ -72,8 +72,8 @@ export default function matterGate(pi) {
     return url && token && space?.name === "mcp__" + namespace;
   };
   // As each run starts, Pi resolves its model's sign-in, as the run will:
-  // one it can't renew (Pi's own code, "oauth") is told to Matter, which
-  // says Pi is signed out. Only the code is read, never Pi's words.
+  // one it can't renew (Pi's own code, "oauth") is reported by provider.
+  // Only the code is read, never Pi's words.
   pi.on("before_agent_start", async (_event, ctx) => {
     const provider = ctx.model?.provider;
     if (!provider) return;

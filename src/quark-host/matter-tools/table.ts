@@ -17,6 +17,7 @@ import type { quarkGuide } from "../quark-guide.ts";
 import { QuarkStates } from "../quark-states.ts";
 import type { QuarksStarting } from "../quark-tools.ts";
 import type { Tasks } from "../tasks.ts";
+import type { AgentSkillsRoot } from "./personal-skills.ts";
 
 /** The quarks' own tools as one MCP request reaches them. Matter's
  * quark-call tool takes exactly the path a call of the tool itself takes. */
@@ -64,7 +65,14 @@ export interface ToolKit {
 }
 
 /** The services Matter's tools run over. */
-export type ToolServices = MainRequests | Windows | Gluons | QuarkStates | Tasks | Home;
+export type ToolServices =
+  | MainRequests
+  | Windows
+  | Gluons
+  | QuarkStates
+  | Tasks
+  | Home
+  | AgentSkillsRoot;
 
 /** One of Matter's own tools: what agents see listed, and its Effect. */
 export interface MatterTool<Input, Failure> {

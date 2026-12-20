@@ -71,6 +71,7 @@ import {
   EFFORT_OPTION,
   type Failure,
   goneWhen,
+  listedModels,
   located,
   modelRef,
   modelValue,
@@ -148,7 +149,7 @@ export const driverFromServer = Effect.gen(function* () {
   /** Models and the MCP servers in `folder`, as a session there reads them. */
   const offered = (connection: Connection, folder: string) =>
     Effect.all([
-      call(connection, "GET", `/api/model?${located(folder)}`, undefined, Wire.Models),
+      listedModels(connection, folder),
       call(connection, "GET", `/api/mcp?${located(folder)}`, undefined, Wire.McpServers),
     ]).pipe(
       Effect.map(([models, mcp]) => ({
@@ -166,7 +167,7 @@ export const driverFromServer = Effect.gen(function* () {
       undefined,
       Wire.DefaultModel,
     ).pipe(
-      Effect.map(({ data }) => modelValue(data)),
+      Effect.map(({ data }) => (data === null ? undefined : modelValue(data))),
       Effect.catchTag("Refused", () => Effect.succeed(undefined)),
     );
 
@@ -892,6 +893,8 @@ export const driverFromServer = Effect.gen(function* () {
                   Wire.DefaultModel,
                 ).pipe(refusedAs("OpenCode has no default model"))).data
               : modelRef(model);
+          if (ref === null)
+            return yield* new OptionRefused({ message: "OpenCode has no default model" });
           if (!ref)
             return yield* new OptionRefused({ message: `OpenCode has no model "${model}"` });
           yield* call(
