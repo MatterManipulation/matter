@@ -40,6 +40,26 @@ const markUnverifiedShutdown = (error: unknown): unknown => {
 const isUnverifiedShutdown = (error: unknown): boolean =>
   typeof error === "object" && error !== null && unverifiedShutdowns.has(error);
 
+const removeTempTree = async (
+  path: string,
+  label: string,
+  primaryError: unknown,
+): Promise<void> => {
+  try {
+    await Effect.runPromise(
+      removeTree(path).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
+    );
+  } catch (cleanupError) {
+    if (primaryError !== undefined) {
+      console.warn(
+        `Warning: failed to remove ${label} ${path}: ${(cleanupError as Error).message}`,
+      );
+      return;
+    }
+    throw cleanupError;
+  }
+};
+
 const MACHO_32_BE = 0xfeedface;
 const MACHO_32_LE = 0xcefaedfe;
 const MACHO_64_BE = 0xfeedfacf;
@@ -581,9 +601,7 @@ export async function withCertificateFile<T>(
             `Warning: leaving temporary certificate directory ${work} in place because signing shutdown could not be verified.`,
           );
         } else {
-          await Effect.runPromise(
-            removeTree(work).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-          );
+          await removeTempTree(work, "temporary certificate directory", bodyError);
         }
       }
     } finally {
@@ -634,6 +652,7 @@ export async function signKitArchive(
       // process group so a Ctrl-C SIGINT cannot abort keychain restoration.
       const cleanupOpts = { env: cleanEnv, detached: true };
 
+      let kitError: unknown;
       try {
         const extraKeychains: string[] = [];
         const bundledRoots = findBundledRootCerts();
@@ -733,7 +752,11 @@ export async function signKitArchive(
         );
         console.log(`Signed ${binaries.length} Mach-O binaries inside kit.tgz.`);
         return { signed: binaries.length, identity };
+      } catch (error) {
+        kitError = error;
+        throw error;
       } finally {
+        const stopUnverified = isUnverifiedShutdown(kitError);
         if (previousKeychains !== undefined) {
           await runSecurity(
             exec,
@@ -746,16 +769,20 @@ export async function signKitArchive(
             );
           });
         }
-        if (keychainCreated) {
+        if (keychainCreated && !stopUnverified) {
           await runSecurity(exec, "delete-keychain", [keychain], cleanupOpts).catch((error) => {
             console.warn(
               `Warning: failed to delete temporary signing keychain: ${(error as Error).message}`,
             );
           });
         }
-        await Effect.runPromise(
-          removeTree(work).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-        );
+        if (stopUnverified) {
+          console.warn(
+            `Warning: leaving temporary signing directory ${work} in place because kit-signing shutdown could not be verified.`,
+          );
+        } else {
+          await removeTempTree(work, "temporary signing directory", kitError);
+        }
       }
     },
     {
