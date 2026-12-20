@@ -20,7 +20,7 @@
 // package.json's build says, unless a Developer ID certificate and the notary
 // key are in the environment; those reach electron-builder alone.
 
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { commandLine } from "../src/sdk/commands.ts";
@@ -36,7 +36,7 @@ import {
   installerFile,
   packagingKeys,
 } from "./release-files.ts";
-import { signKitArchive, withCertificateFile } from "./sign-kit.ts";
+import { runCancellable, signKitArchive, withCertificateFile } from "./sign-kit.ts";
 
 // An app built while a trusted key is missing could never be updated by it;
 // only a test build may bring throwaway keys of its own.
@@ -47,16 +47,10 @@ const runIn = (env, command, ...args) => {
   const [file, line, options] = commandLine(command, args);
   execFileSync(file, line, { ...options, cwd: root, env, stdio: "inherit" });
 };
-const runInAsync = (env, signal, command, ...args) =>
-  new Promise((done, fail) => {
-    const [file, line, options] = commandLine(command, args);
-    const child = spawn(file, line, { ...options, cwd: root, env, stdio: "inherit", signal });
-    child.on("error", fail);
-    child.on("close", (code, sig) => {
-      if (code === 0) done();
-      else fail(new Error(`${command} exited with ${sig ? `signal ${sig}` : `code ${code}`}`));
-    });
-  });
+const runInAsync = (env, signal, command, ...args) => {
+  const [file, line, options] = commandLine(command, args);
+  return runCancellable(file, line, { ...options, cwd: root, env, signal, firstSignal: "SIGINT" });
+};
 const run = (command, ...args) => runIn(withoutSigning(process.env), command, ...args);
 const only = process.argv.includes("--dir") ? ["--dir"] : [];
 const { platform, arch, layout } = thisMachine();

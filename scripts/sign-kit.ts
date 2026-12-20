@@ -3,7 +3,7 @@
 // packages and notarises Matter.app. Apple's notary service unpacks `.tgz`
 // archives inside the app bundle, while electron-builder signs only unpacked files.
 
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import {
@@ -22,14 +22,13 @@ import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
 import { kitArchiveArgs, kitDigest } from "../src/installer/kit.ts";
 import { systemTar } from "../src/sdk/commands.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { withoutSigning } from "./mac-signing.ts";
 
-const execFileAsync = promisify(execFile);
+const DEFAULT_STOP_GRACE_MS = 5_000;
 
 const MACHO_32_BE = 0xfeedface;
 const MACHO_32_LE = 0xcefaedfe;
@@ -198,6 +197,166 @@ export interface SignKitDeps {
 
 const MAX_CERT_BYTES = 10 * 1024 * 1024;
 
+const signalProcessTree = (
+  child: ReturnType<typeof spawn>,
+  detached: boolean,
+  sig: NodeJS.Signals,
+) => {
+  if (child.pid === undefined) return;
+  if (detached && process.platform !== "win32") {
+    try {
+      process.kill(-child.pid, sig);
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    }
+  }
+  try {
+    child.kill(sig);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+  }
+};
+
+const groupAlive = (pid: number): boolean => {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+};
+
+const waitForGroupExit = async (pid: number, abortAt: number, graceMs: number) => {
+  const escalateAt = abortAt + graceMs;
+  const killAt = abortAt + graceMs * 2;
+  const deadline = killAt + 1_000;
+  let sentTerm = false;
+  let sentKill = false;
+  while (groupAlive(pid)) {
+    const now = Date.now();
+    if (!sentKill && now >= killAt) {
+      sentKill = true;
+      try {
+        process.kill(-pid, "SIGKILL");
+      } catch {}
+    } else if (!sentTerm && now >= escalateAt) {
+      sentTerm = true;
+      try {
+        process.kill(-pid, "SIGTERM");
+      } catch {}
+    }
+    if (now >= deadline) break;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+};
+
+export interface RunCancellableOptions {
+  readonly cwd?: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly shell?: boolean;
+  readonly signal?: AbortSignal;
+  readonly graceMs?: number;
+  readonly firstSignal?: NodeJS.Signals;
+  readonly stdio?: "inherit" | "pipe";
+}
+
+/** Runs a child process in its own process group (on POSIX) and, when `signal`
+ * aborts, signals the entire group (`firstSignal` -> `SIGTERM` -> `SIGKILL`)
+ * and waits for both the child and its process group to exit before rejecting.
+ * That keeps temporary credentials alive until the child finishes shutting down. */
+export function runCancellable(
+  file: string,
+  args: readonly string[],
+  options: RunCancellableOptions = {},
+): Promise<{ stdout: string; stderr: string }> {
+  const {
+    cwd,
+    env,
+    shell,
+    signal,
+    graceMs = DEFAULT_STOP_GRACE_MS,
+    firstSignal = "SIGINT",
+    stdio = "inherit",
+  } = options;
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason ?? new Error(`${file} aborted`));
+  }
+  const detached = process.platform !== "win32";
+  return new Promise<{ stdout: string; stderr: string }>((resolvePromise, rejectPromise) => {
+    const child = spawn(file, [...args], {
+      ...(cwd ? { cwd } : {}),
+      ...(env ? { env } : {}),
+      ...(shell !== undefined ? { shell } : {}),
+      detached,
+      stdio: stdio === "pipe" ? ["ignore", "pipe", "pipe"] : ["ignore", "inherit", "inherit"],
+    });
+    let stdout = "";
+    let stderr = "";
+    if (stdio === "pipe") {
+      child.stdout?.setEncoding("utf8");
+      child.stderr?.setEncoding("utf8");
+      child.stdout?.on("data", (chunk: string) => {
+        stdout += chunk;
+      });
+      child.stderr?.on("data", (chunk: string) => {
+        stderr += chunk;
+      });
+    }
+    let settled = false;
+    let aborted = false;
+    let abortAt = 0;
+    let termTimer: ReturnType<typeof setTimeout> | undefined;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+    const clearTimers = () => {
+      if (termTimer) clearTimeout(termTimer);
+      if (killTimer) clearTimeout(killTimer);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const onAbort = () => {
+      if (aborted) return;
+      aborted = true;
+      abortAt = Date.now();
+      signalProcessTree(child, detached, firstSignal);
+      termTimer = setTimeout(() => signalProcessTree(child, detached, "SIGTERM"), graceMs);
+      killTimer = setTimeout(() => signalProcessTree(child, detached, "SIGKILL"), graceMs * 2);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    child.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimers();
+      rejectPromise(err);
+    });
+    child.on("close", (code, sig) => {
+      if (settled) return;
+      settled = true;
+      clearTimers();
+      const finish = () => {
+        if (aborted) {
+          rejectPromise(signal?.reason ?? new Error(`${file} aborted`));
+          return;
+        }
+        if (code === 0) {
+          resolvePromise({ stdout, stderr });
+          return;
+        }
+        const err = new Error(
+          `${file} exited with ${sig ? `signal ${sig}` : `code ${String(code)}`}`,
+        ) as Error & { stderr: string };
+        err.stderr = stderr;
+        rejectPromise(err);
+      };
+      if (aborted && detached && child.pid !== undefined) {
+        void waitForGroupExit(child.pid, abortAt, graceMs).finally(finish);
+      } else {
+        finish();
+      }
+    });
+  });
+}
+
 const defaultExec = (
   file: string,
   args: readonly string[],
@@ -206,44 +365,13 @@ const defaultExec = (
     readonly signal?: AbortSignal;
     readonly detached?: boolean;
   },
-) => {
-  if (options?.detached) {
-    return new Promise<{ stdout: string; stderr: string }>((resolvePromise, rejectPromise) => {
-      const child = spawn(file, [...args], {
-        detached: true,
-        stdio: ["ignore", "pipe", "pipe"],
-        ...(options.env ? { env: options.env } : {}),
-      });
-      let stdout = "";
-      let stderr = "";
-      child.stdout.setEncoding("utf8");
-      child.stderr.setEncoding("utf8");
-      child.stdout.on("data", (chunk: string) => {
-        stdout += chunk;
-      });
-      child.stderr.on("data", (chunk: string) => {
-        stderr += chunk;
-      });
-      child.on("error", rejectPromise);
-      child.on("close", (code, signal) => {
-        if (code === 0) {
-          resolvePromise({ stdout, stderr });
-        } else {
-          const err = new Error(
-            `${file} exited with ${signal ? `signal ${signal}` : `code ${String(code)}`}`,
-          ) as Error & { stderr: string };
-          err.stderr = stderr;
-          rejectPromise(err);
-        }
-      });
-    });
-  }
-  return execFileAsync(file, [...args], {
-    encoding: "utf8",
+) =>
+  runCancellable(file, args, {
     ...(options?.env ? { env: options.env } : {}),
-    ...(options?.signal ? { signal: options.signal } : {}),
+    ...(options?.detached ? {} : options?.signal ? { signal: options.signal } : {}),
+    firstSignal: "SIGTERM",
+    stdio: "pipe",
   });
-};
 
 const sleep = (ms: number, signal?: AbortSignal) =>
   ms <= 0

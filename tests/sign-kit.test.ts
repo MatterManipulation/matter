@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { chmod, lstat, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,7 +14,9 @@ import {
   machoKind,
   parseDeveloperIdIdentity,
   parseKeychainList,
+  runCancellable,
   signKitArchive,
+  withCertificateFile,
 } from "../scripts/sign-kit.ts";
 import { kitDigest, packKitArchive } from "../src/installer/kit.ts";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
@@ -346,3 +349,67 @@ test("HTTPS CSC_LINK fetch redacts URL credentials and query tokens on error", a
   expect(caught).not.toContain(secretToken);
   expect(caught).not.toContain(secretPass);
 });
+
+test.skipIf(process.platform === "win32")(
+  "runCancellable waits for the full process group to exit before releasing the certificate",
+  async () => {
+    const dir = await tempFolder("sign-kit-cancel");
+    const readyFile = join(dir, "ready");
+    const resultFile = join(dir, "result");
+    const controller = new AbortController();
+    let capturedCertPath = "";
+
+    const grandchildCode = [
+      'const fs = require("node:fs");',
+      'process.on("SIGINT", () => {',
+      "  setTimeout(() => {",
+      "    fs.writeFileSync(process.env.RESULT_FILE, String(fs.existsSync(process.env.CERT_PATH)));",
+      "    process.exit(0);",
+      "  }, 150);",
+      "});",
+      'fs.writeFileSync(process.env.READY_FILE, "1");',
+      "setInterval(() => {}, 1000);",
+    ].join("\n");
+
+    const parentCode = [
+      'const { spawn } = require("node:child_process");',
+      'const child = spawn(process.execPath, ["-e", process.env.GRANDCHILD_CODE], { stdio: "ignore", env: process.env });',
+      'process.on("SIGINT", () => process.exit(130));',
+      'child.on("close", (code) => process.exit(code ?? 0));',
+    ].join("\n");
+
+    const runPromise = withCertificateFile(
+      Buffer.from("fake-p12-bytes").toString("base64"),
+      async (certPath, signal) => {
+        capturedCertPath = certPath;
+        await runCancellable(process.execPath, ["-e", parentCode], {
+          cwd: dir,
+          env: {
+            ...process.env,
+            CERT_PATH: certPath,
+            READY_FILE: readyFile,
+            RESULT_FILE: resultFile,
+            GRANDCHILD_CODE: grandchildCode,
+          },
+          signal,
+          graceMs: 1_000,
+          firstSignal: "SIGINT",
+          stdio: "pipe",
+        });
+      },
+      { cwd: dir, signal: controller.signal },
+    );
+
+    const deadline = Date.now() + 5_000;
+    while (!existsSync(readyFile) && Date.now() < deadline) {
+      await new Promise((done) => setTimeout(done, 20));
+    }
+    expect(existsSync(readyFile)).toBe(true);
+
+    controller.abort(new Error("cancelled"));
+    await expect(runPromise).rejects.toThrow("cancelled");
+    expect(existsSync(resultFile)).toBe(true);
+    expect(await readFile(resultFile, "utf8")).toBe("true");
+    expect(existsSync(capturedCertPath)).toBe(false);
+  },
+);
