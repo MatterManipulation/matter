@@ -6,8 +6,10 @@ import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act, type ReactNode, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { toast } from "sonner";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
+import type { IntegrationsBridge } from "../src/contract/integrations.ts";
 import { backgroundCatalogue } from "../src/renderer/backgrounds.tsx";
 import { type Connection, connections } from "../src/renderer/connections.ts";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
@@ -90,6 +92,8 @@ function computer(reached: typeof STUDIO, person: string, agents: AgentPreferenc
     },
   });
   const agent = {
+    view: async () => null,
+    subscribe: () => () => {},
     takeBack: noTakeBack,
     copyBack: noCopyBack,
     ...noBranching,
@@ -244,6 +248,614 @@ const choose = async (from: string, name: string) => {
       ?.click(),
   );
 };
+
+test("Integrations reuses completed tabs, drops pending reads and refreshes the selected account", async () => {
+  const { studio, mini } = await settingsAtStudio({ page: "general" });
+  const reads: { engine: string; signal: AbortSignal }[] = [];
+  let account = "work";
+  for (const { connection } of [studio, mini]) {
+    const integrations: IntegrationsBridge = {
+      icon: async () => null,
+      list: async (engine, signal) => {
+        reads.push({ engine, signal });
+        if (
+          (engine === "codex" && connection === studio.connection) ||
+          engine === "codex-directory"
+        )
+          return new Promise((_resolve, reject) =>
+            signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+          );
+        if (engine === "claude")
+          return {
+            accountEmail: `${account}@${connection.computer.name}.example`,
+            items: [
+              { id: "needs", name: "Needs login", state: "needs-auth" },
+              { id: account, name: `${account} files`, state: "ready" },
+              { id: "issues", name: "Issues", state: "available", description: "Search Jira." },
+            ],
+          };
+        const name = `${engine} on ${connection.computer.name}`;
+        return { items: [{ id: name, name, state: "enabled" }] };
+      },
+      change: async () => {
+        throw new Error("Unexpected connector change");
+      },
+    };
+    Object.assign(connection.matter, { integrations });
+  }
+  expect(reads).toEqual([]);
+  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  expect(button("Pi")).toBeUndefined();
+  expect(button("OpenCode")).toBeUndefined();
+  await press("Claude");
+  expect(reads.map((read) => read.engine)).toEqual(["codex", "claude"]);
+  expect(reads[0]?.signal.aborted).toBe(true);
+  expect(container.textContent).toContain("work@studio.example");
+  expect(container.textContent).toContain("work files");
+  expect(
+    container.querySelector(".integrations-panel .matter-setting-name")?.textContent,
+  ).toContain("work files");
+  expect(container.querySelector(".integration-initials")?.textContent).toBe("WF");
+  expect(container.querySelector(".settings-content")?.tagName).toBe("DIV");
+  expect(container.textContent).toContain("Issues");
+  expect(button("Browse connectors")).toBeUndefined();
+  await act(async () => registry.set(settingsTargetAtom, { page: "general" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  expect(container.textContent).toContain("work files");
+  expect(container.textContent).toContain("Issues");
+  await press("Antigravity");
+  await press("Claude");
+  expect(reads.map((read) => read.engine)).toEqual(["codex", "claude", "antigravity-directory"]);
+  account = "personal";
+  await act(async () =>
+    container.querySelector<HTMLElement>('[aria-label="Refresh Claude connectors"]')?.click(),
+  );
+  expect(container.textContent).toContain("personal@studio.example");
+  expect(container.textContent).toContain("personal files");
+  expect(container.textContent).not.toContain("work@studio.example");
+  expect(container.textContent).not.toContain("work files");
+  await choose("studio", "mini");
+  expect(container.textContent).not.toContain("personal@studio.example");
+  expect(container.textContent).toContain("on mini");
+  expect(reads.at(-1)?.engine).toBe("codex-directory");
+  const panel = container.querySelector(".integrations-panel");
+  expect(panel?.textContent).toMatch(/codex on mini.*Loading available connectors.*Cancel/);
+  await press("Cancel");
+  expect(reads.at(-1)?.signal.aborted).toBe(true);
+  expect(panel?.textContent).toMatch(/codex on mini.*Load available connectors/);
+  const cancelled = reads.length;
+  await act(async () => registry.set(settingsTargetAtom, { page: "general" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  expect(reads).toHaveLength(cancelled);
+  await press("Load available connectors");
+  expect(reads.at(-1)?.engine).toBe("codex-directory");
+  expect(reads.at(-1)?.signal.aborted).toBe(false);
+  await press("Claude");
+  expect(container.textContent).toContain("personal@mini.example");
+});
+
+test("Codex keeps the directory after setup only for the same account and searches descriptions", async () => {
+  const { studio } = await settingsAtStudio({ page: "general" });
+  const reads: string[] = [];
+  let accountEmail = "test@example.com";
+  const integrations: IntegrationsBridge = {
+    icon: async () => null,
+    change: async () => {},
+    list: async (source) => {
+      reads.push(source);
+      return {
+        accountEmail,
+        items:
+          source.startsWith("codex-directory") && accountEmail === "test@example.com"
+            ? [
+                {
+                  id: "issues",
+                  name: "Atlassian",
+                  state: "available",
+                  description: "Search Jira issues.",
+                },
+                { id: "docs", name: "Notes", state: "available" },
+              ]
+            : [{ id: "docs", name: "Notes", state: "ready" }],
+      };
+    },
+  };
+  Object.assign(studio.connection.matter, { integrations });
+  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  const refresh = () =>
+    act(async () =>
+      container.querySelector<HTMLElement>('[aria-label="Refresh Codex connectors"]')?.click(),
+    );
+  await refresh();
+  expect(reads).toEqual(["codex", "codex-directory", "codex", "codex-directory-again"]);
+  expect(container.querySelectorAll(".integrations .matter-setting")).toHaveLength(2);
+  const search = container.querySelector<HTMLInputElement>(".integrations .matter-search input");
+  if (!search) throw new Error("Missing search");
+  const results = container.querySelector<HTMLDivElement>(".integrations-results");
+  if (!results) throw new Error("Missing scrollable results");
+  expect(results.querySelectorAll(".matter-setting")).toHaveLength(2);
+  expect(results.contains(search)).toBe(false);
+  expect(results.contains(container.querySelector(".integrations-tabs"))).toBe(false);
+  expect(results.contains(container.querySelector(".integrations-account"))).toBe(false);
+  results.scrollTop = 500;
+  await type(search, "jira");
+  expect(results.scrollTop).toBe(0);
+  expect(container.textContent).toContain("Atlassian");
+  expect(container.textContent).not.toContain("Notes");
+  accountEmail = "another@example.com";
+  await refresh();
+  expect(container.textContent).not.toContain("Atlassian");
+  expect(container.textContent).toContain("Notes");
+});
+
+test("Antigravity shows a plugin's title and description and switches only its exact ID", async () => {
+  const { studio } = await settingsAtStudio({ page: "general" });
+  let enabled = false;
+  const change = vi.fn(async () => {
+    enabled = true;
+  });
+  const integrations: IntegrationsBridge = {
+    icon: async () => null,
+    list: async (source) => ({
+      items:
+        source === "antigravity-directory"
+          ? [
+              {
+                id: "gdocs",
+                name: "Google Docs",
+                description: "Edit documents.",
+                state: enabled ? "enabled" : "disabled",
+              },
+            ]
+          : [],
+    }),
+    change,
+  };
+  Object.assign(studio.connection.matter, { integrations });
+  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await press("Antigravity");
+  expect(container.textContent).toContain("Edit documents.");
+  expect(container.textContent).not.toContain("Sign in to a plugin");
+  const toggle = () =>
+    container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Google Docs"]');
+  expect(toggle()?.getAttribute("aria-checked")).toBe("false");
+  await act(async () => toggle()?.click());
+  expect(change).toHaveBeenCalledWith({ engine: "antigravity", kind: "enable", name: "gdocs" });
+  expect(toggle()?.getAttribute("aria-checked")).toBe("true");
+
+  change.mockRejectedValueOnce(new Error("Couldn’t save the change."));
+  await act(async () => toggle()?.click());
+  expect(toggle()?.getAttribute("aria-checked")).toBe("true");
+  expect(container.textContent).toContain("Couldn’t save the change.");
+  await act(async () =>
+    container.querySelector<HTMLElement>('[aria-label="Refresh Antigravity plugins"]')?.click(),
+  );
+  expect(container.textContent).not.toContain("Couldn’t save the change.");
+  expect(container.textContent).toContain("Edit documents.");
+});
+
+test("successive Codex switches move immediately, write in order and recover a failed row", async () => {
+  const { studio } = await settingsAtStudio({ page: "general" });
+  const reads: string[] = [];
+  const writes: string[] = [];
+  const jobs = Array.from({ length: 4 }, () => Promise.withResolvers<void>());
+  const off = new Set<string>();
+  const integrations: IntegrationsBridge = {
+    icon: async () => null,
+    list: async (source) => {
+      reads.push(source);
+      return {
+        accountEmail: "work@example.com",
+        items: ["Notes", "Files", "Chat"].map((id) => ({
+          id,
+          name: id,
+          state: off.has(id) ? "disabled" : "ready",
+          switchable: true,
+        })),
+      };
+    },
+    change: async (action) => {
+      const job = jobs[writes.length];
+      writes.push(action.name);
+      await job?.promise;
+      off.add(action.name);
+    },
+  };
+  Object.assign(studio.connection.matter, { integrations });
+  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  const toggle = (name: string) => {
+    const control = container.querySelector<HTMLButtonElement>(
+      `[role="switch"][aria-label="${name}"]`,
+    );
+    if (!control) throw new Error(`Missing switch ${name}`);
+    return control;
+  };
+  const flip = (name: string) => act(async () => toggle(name).click());
+  const checked = (name: string) => toggle(name).getAttribute("aria-checked");
+  await flip("Notes");
+  expect(checked("Notes")).toBe("false");
+  expect(toggle("Notes").getAttribute("aria-disabled")).toBe("true");
+  expect(toggle("Files").matches(":disabled")).toBe(false);
+  await flip("Notes");
+  await flip("Files");
+  await flip("Chat");
+  expect(checked("Files")).toBe("false");
+  expect(checked("Chat")).toBe("false");
+  expect(writes).toEqual(["Notes"]);
+  await act(async () => registry.set(settingsTargetAtom, { page: "general" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  expect(container.querySelectorAll('[role="status"][aria-label^="Saving "]')).toHaveLength(3);
+  await act(async () => jobs[0]?.resolve());
+  expect(writes).toEqual(["Notes", "Files"]);
+  expect(container.querySelector('[role="switch"]')).toBe(toggle("Notes"));
+  await act(async () => jobs[1]?.reject(new Error("Files couldn’t be changed.")));
+  expect(writes).toEqual(["Notes", "Files", "Chat"]);
+  expect(checked("Notes")).toBe("false");
+  expect(checked("Files")).toBe("true");
+  expect(checked("Chat")).toBe("false");
+  expect(reads).toEqual(["codex", "codex-directory"]);
+  await act(async () => jobs[2]?.resolve());
+  expect(reads).toEqual(["codex", "codex-directory", "codex"]);
+  expect(
+    toggle("Files").closest(".matter-setting")?.querySelector("[role=alert]")?.textContent,
+  ).toContain("Files couldn’t be changed.");
+  expect(container.querySelectorAll("[role=alert]")).toHaveLength(1);
+  await flip("Files");
+  expect(container.querySelector("[role=alert]")).toBeNull();
+  await act(async () => jobs[3]?.resolve());
+  expect(checked("Files")).toBe("false");
+  expect(writes).toEqual(["Notes", "Files", "Chat", "Files"]);
+});
+
+test("a disconnected computer drops plugin changes that have not started", async () => {
+  const { studio, mini } = await settingsAtStudio({ page: "general" });
+  const first = Promise.withResolvers<void>();
+  const change = vi.fn(() => first.promise);
+  const integrations: IntegrationsBridge = {
+    icon: async () => null,
+    list: async () => ({
+      items: ["docs", "sheets"].map((id) => ({ id, name: id, state: "enabled" })),
+    }),
+    change,
+  };
+  Object.assign(studio.connection.matter, { integrations });
+  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await press("Antigravity");
+  for (const id of ["docs", "sheets"]) {
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${id}"]`)?.click(),
+    );
+  }
+  expect(container.querySelectorAll('[role="status"][aria-label^="Saving "]')).toHaveLength(2);
+  await studioAway(studio, mini);
+  await studioBack(studio, mini);
+  await act(async () => first.resolve());
+  expect(change).toHaveBeenCalledTimes(1);
+  expect(container.querySelectorAll('[role="switch"][aria-checked="true"]')).toHaveLength(2);
+});
+
+test("Codex and Claude keep installed plugins usable during slow or failed marketplace reads", async () => {
+  const { studio } = await settingsAtStudio({ page: "general" });
+  const slow = Promise.withResolvers<Awaited<ReturnType<IntegrationsBridge["list"]>>>();
+  const calls: string[] = [];
+  const integrations: IntegrationsBridge = {
+    icon: async () => null,
+    list: async (source) => {
+      calls.push(source);
+      if (source.endsWith("-installed"))
+        return {
+          items: [
+            {
+              id: "notes",
+              marketplace: "studio",
+              name: "Notes",
+              state: "enabled",
+              switchable: true,
+            },
+          ],
+        };
+      if (source === "codex-plugins") {
+        if (calls.filter((s) => s === source).length === 1) return slow.promise;
+        return {
+          items: [
+            {
+              id: "tasks",
+              name: "Tasks",
+              marketplace: "online",
+              state: "available",
+              accountInstall: true,
+            },
+          ],
+        };
+      }
+      if (source === "claude-plugins") throw new Error("Offline");
+      return { items: [] };
+    },
+    change: vi.fn(async () => {}),
+  };
+  Object.assign(studio.connection.matter, { integrations });
+  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  const plugins = () =>
+    act(async () =>
+      container.querySelector<HTMLInputElement>('.integrations input[value="plugins"]')?.click(),
+    );
+  const controls = container.querySelector(".integrations-toolbar");
+  expect(controls?.textContent).toContain("Connectors");
+  expect(controls?.textContent).toContain("Plugins");
+  await plugins();
+  expect(calls.slice(-2)).toEqual(["codex-plugins-installed", "codex-plugins"]);
+  const results = () => container.querySelector(".integrations-results");
+  expect(results()?.textContent).toMatch(/Notes.*Loading available plugins.*Cancel/);
+  const notes = () =>
+    results()?.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Notes"]');
+  expect(notes()?.disabled).toBe(false);
+  await press("Cancel");
+  await act(async () => slow.resolve({ items: [] }));
+  expect(notes()).toBeTruthy();
+  await press("Load available plugins");
+  expect(results()?.textContent).toMatch(/Notes.*Available plugins.*Tasks/);
+  await act(async () =>
+    results()?.querySelector<HTMLButtonElement>('[aria-label="Install Tasks"]')?.click(),
+  );
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("other devices");
+  await press("Cancel");
+  expect(integrations.change).not.toHaveBeenCalled();
+  const before = calls.length;
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('[aria-label="Refresh Codex plugins"]')?.click(),
+  );
+  expect(calls.slice(before)).toEqual(["codex-plugins-installed", "codex-plugins"]);
+  await press("Claude");
+  await plugins();
+  expect(calls.slice(-2)).toEqual(["claude-plugins-installed", "claude-plugins"]);
+  expect(notes()?.disabled).toBe(false);
+  // The failure is said once, where the available plugins would be.
+  const failures = () => [...container.querySelectorAll('.integrations [role="alert"]')];
+  expect(failures().map((said) => said.textContent)).toEqual(["Couldn’t load available plugins."]);
+  expect(results()?.contains(failures()[0] ?? null)).toBe(true);
+  const failed = calls.length;
+  await press("Try again");
+  expect(calls.slice(failed)).toEqual(["claude-plugins"]);
+});
+
+test("a new plugin switch interrupts a stale refresh and targets its own marketplace", async () => {
+  const { studio } = await settingsAtStudio({ page: "general" });
+  const stale = Promise.withResolvers<Awaited<ReturnType<IntegrationsBridge["list"]>>>();
+  const writes: string[] = [];
+  const checks: AbortSignal[] = [];
+  const integrations: IntegrationsBridge = {
+    icon: async () => null,
+    list: async (source, signal) => {
+      if (!source.startsWith("claude-plugins")) return { items: [] };
+      checks.push(signal);
+      if (checks.length === 3) return stale.promise;
+      return {
+        items: ["work", "personal"].map((marketplace) => ({
+          id: "notes",
+          name: "Notes",
+          marketplace,
+          switchable: true,
+          state: writes.includes(marketplace) ? "disabled" : "enabled",
+        })),
+      };
+    },
+    change: async (action) => {
+      if ("marketplace" in action) writes.push(action.marketplace);
+    },
+  };
+  Object.assign(studio.connection.matter, { integrations });
+  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await press("Claude");
+  await act(async () =>
+    container.querySelector<HTMLInputElement>('.integrations input[value="plugins"]')?.click(),
+  );
+  const switches = () =>
+    container.querySelectorAll<HTMLButtonElement>('[role="switch"][aria-label="Notes"]');
+  await act(async () => switches()[0]?.click());
+  expect(checks).toHaveLength(3);
+  expect(switches()[1]?.getAttribute("aria-checked")).toBe("true");
+  await act(async () => switches()[1]?.click());
+  expect(checks[2]?.aborted).toBe(true);
+  expect(writes).toEqual(["work", "personal"]);
+  await act(async () => stale.resolve({ items: [] }));
+  expect([...switches()].map((item) => item.getAttribute("aria-checked"))).toEqual([
+    "false",
+    "false",
+  ]);
+});
+
+test("plugin removal names the computer, waits for confirmation and reloads that marketplace", async () => {
+  const { studio } = await settingsAtStudio({ page: "general" });
+  const change = vi.fn(async () => {});
+  const reads: string[] = [];
+  const integrations: IntegrationsBridge = {
+    icon: async () => null,
+    list: async (source) => {
+      reads.push(source);
+      if (source !== "claude-plugins") return { items: [] };
+      const notes = { id: "notes", name: "Notes", marketplace: "studio-plugins" };
+      return {
+        items: [
+          change.mock.calls.length
+            ? { ...notes, state: "available" }
+            : { ...notes, state: "enabled", switchable: true, removable: true },
+          { id: "managed", name: "Managed", marketplace: "builtin", state: "enabled" },
+        ],
+      };
+    },
+    change,
+  };
+  Object.assign(studio.connection.matter, { integrations });
+  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await press("Claude");
+  await act(async () =>
+    container.querySelector<HTMLInputElement>('.integrations input[value="plugins"]')?.click(),
+  );
+  const ask = () =>
+    act(async () =>
+      container.querySelector<HTMLButtonElement>('[aria-label="Uninstall Notes"]')?.click(),
+    );
+  expect(container.querySelector('[aria-label="Uninstall Managed"]')).toBeNull();
+  await ask();
+  const confirm = document.querySelector("[role=dialog]")?.textContent;
+  expect(confirm).toContain("notes@studio-plugins");
+  expect(confirm).toContain("from studio");
+  expect(confirm).toContain("saved settings and sign-ins");
+  await press("Cancel");
+  expect(change).not.toHaveBeenCalled();
+  await ask();
+  await press("Uninstall");
+  expect(change).toHaveBeenCalledWith({
+    engine: "claude",
+    kind: "uninstall",
+    name: "notes",
+    marketplace: "studio-plugins",
+  });
+  expect(reads.slice(-2)).toEqual(["claude-plugins", "claude-plugins"]);
+  expect(container.querySelector('[aria-label="Install Notes"]')).toBeTruthy();
+});
+
+test("plugin installs show progress through a page change, a queued install and a failure", async () => {
+  const { studio } = await settingsAtStudio({ page: "general" });
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  const integrations: IntegrationsBridge = {
+    icon: async () => null,
+    list: async () => ({
+      items: ["Notes", "Files"].map((name) => ({
+        id: name.toLowerCase(),
+        name,
+        marketplace: "example",
+        state: "available",
+      })),
+    }),
+    change: (action) => (action.name === "notes" ? first.promise : second.promise),
+  };
+  Object.assign(studio.connection.matter, { integrations });
+  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await press("Antigravity");
+  const ask = (name: string) =>
+    act(async () =>
+      container.querySelector<HTMLButtonElement>(`[aria-label="Install ${name}"]`)?.click(),
+    );
+  const notices = () => toast.getToasts().map((entry) => "title" in entry && entry.title);
+  const confirm = () =>
+    act(async () => {
+      const button = [
+        ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+      ].find((item) => item.textContent === "Install");
+      if (!button) throw new Error("Missing install confirmation");
+      button.click();
+    });
+  try {
+    await ask("Notes");
+    await press("Cancel");
+    expect(notices()).not.toContain("Installing Notes on studio…");
+    await ask("Notes");
+    await confirm();
+    expect(notices()).toContain("Installing Notes on studio…");
+    await ask("Files");
+    await confirm();
+    expect(container.textContent).toContain("Queued");
+    await press("Claude");
+    await act(async () => first.resolve());
+    expect(notices()).toContain("Installed Notes on studio");
+    expect(notices()).toContain("Installing Files on studio…");
+    await act(async () => second.reject(new Error("Couldn’t install this plugin.")));
+    expect(notices()).toContain("Couldn’t install Files on studio");
+    expect(notices()).not.toContain("Installing Files on studio…");
+    await press("Antigravity");
+    expect(container.querySelector("[role=alert]")?.textContent).toContain(
+      "Couldn’t install this plugin.",
+    );
+  } finally {
+    toast.dismiss();
+  }
+});
+
+test("a kept Codex directory shows at once and is asked again behind it, its rows in place", async () => {
+  const { studio } = await settingsAtStudio({ page: "general" });
+  const again = [
+    Promise.withResolvers<Awaited<ReturnType<IntegrationsBridge["list"]>>>(),
+    Promise.withResolvers<Awaited<ReturnType<IntegrationsBridge["list"]>>>(),
+  ];
+  let asked = 0;
+  const account = { accountEmail: "test@example.com", account: "work" };
+  const app = (name: string) => ({ id: name, name, state: "available" as const });
+  const integrations: IntegrationsBridge = {
+    icon: async () => null,
+    list: async (source) => {
+      if (source === "codex-directory-again") {
+        const answer = again[asked++];
+        if (!answer) throw new Error("Asked too often");
+        return answer.promise;
+      }
+      return source === "codex-directory"
+        ? { ...account, stale: true, items: ["Asana", "Box", "Linear"].map(app) }
+        : { ...account, items: [{ id: "Linear", name: "Linear", state: "ready" }] };
+    },
+    change: async () => {},
+  };
+  Object.assign(studio.connection.matter, { integrations });
+  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  const names = () =>
+    [...container.querySelectorAll(".integrations .matter-setting-name")].map(
+      (name) => name.lastChild?.textContent,
+    );
+  // The connected one is Codex's live word, whatever was kept.
+  expect(names()).toEqual(["Linear", "Asana", "Box"]);
+  expect(container.textContent).not.toContain("Loading available connectors");
+  await act(async () => again[0]?.reject(new Error("internal")));
+  expect(names()).toEqual(["Linear", "Asana", "Box"]);
+  expect(container.querySelector(".integrations [role=alert]")?.textContent).toBe(
+    "Couldn’t refresh available connectors.",
+  );
+  await press("Try again");
+  await act(async () =>
+    again[1]?.resolve({ ...account, items: ["Canva", "Box", "Asana", "Linear"].map(app) }),
+  );
+  expect(names()).toEqual(["Linear", "Asana", "Box", "Canva"]);
+  expect(container.querySelector(".integrations [role=alert]")).toBeNull();
+});
+
+test("search stays usable while Codex loads the directory and shows the first page of matches", async () => {
+  const { studio } = await settingsAtStudio({ page: "general" });
+  const directory = Promise.withResolvers<Awaited<ReturnType<IntegrationsBridge["list"]>>>();
+  const integrations: IntegrationsBridge = {
+    icon: async () => null,
+    list: async (source) =>
+      source === "codex-directory"
+        ? directory.promise
+        : { items: [], accountEmail: "test@example.com" },
+    change: async () => {},
+  };
+  Object.assign(studio.connection.matter, { integrations });
+  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  const field = container.querySelector<HTMLInputElement>(".integrations input[type=search]");
+  if (!field) throw new Error("Missing search");
+  await type(field, "jira");
+  expect(container.textContent).not.toContain("No matching");
+  await act(async () =>
+    directory.resolve({
+      accountEmail: "test@example.com",
+      items: [
+        ...Array.from({ length: 130 }, (_, i) => ({
+          id: String(i),
+          name: `App ${i}`,
+          state: "available" as const,
+        })),
+        { id: "issues", name: "Atlassian", description: "Search Jira issues.", state: "available" },
+      ],
+    }),
+  );
+  expect(field.value).toBe("jira");
+  expect(container.textContent).toContain("Atlassian");
+  expect(container.textContent).not.toContain("App 0");
+  await type(field, "");
+  expect(container.querySelectorAll(".integrations .matter-setting")).toHaveLength(60);
+  await press("Show more connectors");
+  expect(container.querySelectorAll(".integrations .matter-setting")).toHaveLength(120);
+});
 
 test("a New schedule sheet opened on Studio goes with Studio as it sleeps: its draft is saved nowhere, never on Mini", async () => {
   const { studio, mini } = await settingsAtStudio({ page: "schedules" });

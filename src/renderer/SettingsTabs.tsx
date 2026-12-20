@@ -1,25 +1,26 @@
 import { StatusDot } from "@matter/ui";
+import type { ReactNode } from "react";
 import { useTabStrip } from "./tab-strip.ts";
 
-export interface SettingsTab {
-  id: string;
-  label: string;
+export interface SettingsTab<T extends string = string> {
+  id: T;
+  label: ReactNode;
   /** What a tab's page still needs set up, which it carries as a dot. */
   attention?: string | undefined;
 }
 
 /** A Settings page's tabs, Appearance's and each quark's. The open tab is part
  * of the Settings window's place, so the caller holds it. */
-export function SettingsTabs({
+export function SettingsTabs<T extends string>({
   label,
   tabs,
   current,
   onTab,
 }: {
   label: string;
-  tabs: readonly SettingsTab[];
-  current: string;
-  onTab(tab: string): void;
+  tabs: readonly SettingsTab<T>[];
+  current: T;
+  onTab(tab: T): void;
 }) {
   const strip = useTabStrip(
     tabs.findIndex((tab) => tab.id === current),

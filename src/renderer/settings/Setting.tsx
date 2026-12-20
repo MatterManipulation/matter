@@ -217,13 +217,11 @@ export function SettingsPane({
     <div className="settings-pane">
       {head}
       <PageActionsContext.Provider value={actions}>
-        {ofComputer ? (
-          <fieldset className="settings-content" disabled={away}>
-            {children}
-          </fieldset>
-        ) : (
-          <div className="settings-content">{children}</div>
-        )}
+        {/* Wheel input belongs to a normal scroll box. Keep the fieldset
+            that disables an away computer's controls inside it. */}
+        <div className="settings-content">
+          {ofComputer ? <HeldWhileAway>{children}</HeldWhileAway> : children}
+        </div>
       </PageActionsContext.Provider>
     </div>
   );

@@ -6,6 +6,7 @@ import type {
   ComputerToolAsked,
 } from "../contract/computer-agents.ts";
 import { computerHelpersAnswerSchema } from "../contract/computer-agents-schema.ts";
+import type { IntegrationRequest } from "../contract/integrations.ts";
 import { text } from "../home/file.ts";
 import type { ScheduledMessage } from "../home/schedules.ts";
 import type { MatterReport, PageDraft } from "../home/transcript.ts";
@@ -220,6 +221,8 @@ export type ToAgent =
       conversation: ConversationTarget;
       read: ConversationReadAsk;
     }
+  /** The selected engine’s connectors in Settings. */
+  | { type: "integrations"; id: string; request: IntegrationRequest }
   /** An engine's choices; with `held`, only the catalogue Matter holds, or
    * none, which starts nothing; with `chosen`, the person uses the engine
    * for a conversation, a new box open on it, which readies what it needs
@@ -724,10 +727,11 @@ export type FromAgent =
   | { type: "crashed"; error: string; stack?: string }
   | { type: "quit-done" };
 
-/** What main's request ends as main stops waiting for it: a quick answer,
- * and a subagent wait, whose words nobody would hear. Anything else is work
- * its conversation was given, which goes on. */
+/** What main's request ends as main stops waiting for it: an integration
+ * request, a quick answer or a subagent wait whose words nobody would hear.
+ * Work given to a conversation goes on. */
 export const isCancellable = (message: ToAgent): message is Extract<ToAgent, { id: string }> =>
+  message.type === "integrations" ||
   message.type === "generate" ||
   (message.type === "conversation" &&
     message.item.kind === "subagent" &&
@@ -741,6 +745,7 @@ export function requestId(message: ToAgent): string | undefined {
     case "conversation-read":
     case "quark-agent":
     case "generate":
+    case "integrations":
     case "engine-options":
     case "quark-agents-list":
     case "conversation":

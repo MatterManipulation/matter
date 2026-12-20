@@ -186,6 +186,15 @@ const operation = <A, E extends EngineFailure>(
 const native = <A>(request: string, body: () => Promise<A>) =>
   operation(request, approvedFailure, body);
 
+/** A connector of the person's Claude account, as Claude Code says it. */
+export interface AccountConnector {
+  readonly name: string;
+  readonly state: string;
+  /** Its server's address: only a key to its directory entry, never fetched
+   * or sent to a page. */
+  readonly address?: string | undefined;
+}
+
 /**
  * One Claude session through the Claude Agent SDK: a `query()` fed by a
  * streaming input, its messages read in order into `ClaudeStream`, and its
@@ -296,19 +305,28 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       cwd: folder,
       // The person's own plugins, hooks, skills and MCP servers, as in Claude
       // Code, and each quark's package as a plugin of its skills, which its
-      // build named after it (`matter-<quark>`). A read of what Claude offers
+      // build named after it (`matter-<quark>`). A model list
       // loads the same settings, so its list is the conversation's, and writes
       // no session; it starts no MCP server, the person's or a plugin's, as it
       // passes none and only those passed start (`strictMcpConfig`), unless
       // an organisation's MCP policy names its own: Claude exits on the flag
       // then, and the policy's servers are its to start.
+      // Checking claude.ai connectors needs user servers. Leave hooks off
+      // and use the same project isolation as in an untrusted folder.
       // In a folder it may not trust, the person's own alone: `project` and
       // `local` are where the folder's hooks, `.mcp.json` servers, plugins,
       // skills, commands, agents and CLAUDE.md come from (the SDK's
       // `settingSources`, 0.3.319), so none of them loads.
       settingSources: start.untrustedFolder ? ["user"] : ["user", "project", "local"],
       ...(start.catalogue
-        ? { persistSession: false, ...(start.catalogue.managed ? {} : { strictMcpConfig: true }) }
+        ? {
+            persistSession: false,
+            ...(start.catalogue === "connectors"
+              ? { settings: { disableAllHooks: true } }
+              : start.catalogue.managed
+                ? {}
+                : { strictMcpConfig: true }),
+          }
         : {}),
       ...(skills.length
         ? { plugins: skills.map((folder) => ({ type: "local" as const, path: dirname(folder) })) }
@@ -465,9 +483,34 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     );
   }
   /** Matter's tools as Claude Code says now. */
-  const matterTools = Effect.suspend(() =>
-    native("mcp_status", () => engine.mcpServerStatus()),
-  ).pipe(Effect.map(matterToolsOf));
+  const servers = Effect.suspend(() => native("mcp_status", () => engine.mcpServerStatus()));
+  const matterTools = servers.pipe(Effect.map(matterToolsOf));
+  // A local server can call itself "claude.ai Gmail". Only the engine knows
+  // which connectors actually came from the person's Claude account.
+  const accountServers = servers.pipe(
+    Effect.map((reported) =>
+      reported.filter((server) => (server.source ?? server.scope) === "claudeai"),
+    ),
+  );
+  const connectors = Effect.gen(function* () {
+    let rows = yield* accountServers;
+    // The SDK answers initialize before claude.ai discovery. Give it one
+    // settling read, even when the first reply contains local servers only.
+    if (!rows.length || rows.some((server) => server.status === "pending")) {
+      yield* Effect.sleep("2500 millis");
+      rows = yield* accountServers;
+    }
+    return {
+      email: accountEmail,
+      connectors: rows.map(
+        ({ name, status, config }): AccountConnector => ({
+          name,
+          state: status,
+          address: config?.type === "claudeai-proxy" ? config.url : undefined,
+        }),
+      ),
+    };
+  });
   const reconnectMatter = Effect.suspend(() =>
     Effect.tryPromise({
       try: () => engine.reconnectMcpServer(MATTER_SERVER),
@@ -872,7 +915,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
         return new SdkStartFailed({ cause: new RequestFailed({ request, cause }) });
       },
     });
-  yield* Effect.gen(function* () {
+  const accountEmail = yield* Effect.gen(function* () {
     if (!isMode(start.mode))
       return yield* new ModeRefused({ message: `Claude has no permission mode ${start.mode}` });
     const { from } = start;
@@ -906,9 +949,12 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       yield* startNative("set_model", () => engine.setModel(modelId(model)));
     stream.commands = init.commands;
     stream.fastReported(init.fast_mode_state, init.fast_mode_disabled_reason);
-    yield* usage("summary");
-    yield* apps.read().pipe(Effect.forkIn(scope, { startImmediately: true }));
+    if (start.catalogue !== "connectors") {
+      yield* usage("summary");
+      yield* apps.read().pipe(Effect.forkIn(scope, { startImmediately: true }));
+    }
     if (start.endpoint) emit({ kind: "matter-tools" });
+    return init.account?.email;
   }).pipe(
     Effect.mapError((cause) =>
       cause instanceof SdkStartFailed ? cause : new SdkStartFailed({ cause }),
@@ -919,6 +965,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     id,
     fresh: start.from === undefined,
     catalogue,
+    connectors,
     prompt,
     underCall,
     steer,

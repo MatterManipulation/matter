@@ -53,7 +53,7 @@ import {
 } from "./conversation-failures.ts";
 import { makeConversationFeed, windowRequest } from "./conversation-feed.ts";
 import { makeCallDescriptions } from "./described-calls.ts";
-import { type EngineDriver, usedFor } from "./drivers/engine.ts";
+import { type EngineDriver, EngineRefused, usedFor } from "./drivers/engine.ts";
 import { type Engine, makeEngine, type SignInWay } from "./engine.ts";
 import { commandToEnd, runEngineCommand } from "./engine-command.ts";
 import { engineProblem } from "./engine-failures.ts";
@@ -1035,6 +1035,34 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         return; // The process edge interrupts the matching request fiber.
       case "computer-helpers":
         return yield* helpers.computerAct(message.computer, message.act);
+      case "integrations": {
+        const { request } = message;
+        const run = implementations.integrations(request).pipe(
+          Effect.provide(launcher),
+          Effect.timeoutOrElse({
+            // Codex can take over 45s to list a directory. Installs verify their source first.
+            duration:
+              request.kind === "install" || (request.kind === "list" && request.directory)
+                ? "2 minutes"
+                : "45 seconds",
+            orElse: () =>
+              Effect.fail(
+                new EngineRefused({
+                  message: `${engineSpec(request.engine).title} took too long to answer. Refresh to see what changed.`,
+                }),
+              ),
+          }),
+          Effect.scoped,
+        );
+        if (request.kind === "list" || request.kind === "logos") return yield* run;
+        // A plugin can change in only one window at a time.
+        const done = yield* updates.admitted(request.engine, Effect.as(run, true));
+        if (!done)
+          return yield* new EngineRefused({
+            message: `${engineSpec(request.engine).title} is already being set up. Try again when it's finished.`,
+          });
+        return;
+      }
       case "engine-options": {
         const offered = message.held
           ? catalogueOf(message.engine).held

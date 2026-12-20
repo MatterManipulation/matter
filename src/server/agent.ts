@@ -35,6 +35,7 @@ import {
   type UnderCall,
 } from "../agent/protocol.ts";
 import type { MatterChange, QuarkAgentOwner, QuarkAgentSnapshot } from "../agent/quark-sessions.ts";
+import type { IntegrationRequest } from "../contract/integrations.ts";
 import type { HomeFileUnreadable, HomeFileWriteFailed, StoredFailure } from "../home/file.ts";
 import { RecordedProcesses } from "../home/processes.ts";
 import { deleteInstallation, recordedInstallations } from "../home/quark-agents.ts";
@@ -234,6 +235,7 @@ export class Agent extends Context.Service<
       title: string,
       request: QuickAnswerRequest,
     ) => Effect.Effect<unknown, AskFailure | AgentsUnavailable>;
+    readonly integrations: (request: IntegrationRequest) => Effect.Effect<unknown, AskFailure>;
     /** An engine's choices; `held`: only the catalogue Matter holds, or null. */
     /** `chosen`: the person uses the engine for a conversation, a new
      * box open on it, which readies what it needs first; otherwise a listing. */
@@ -766,6 +768,7 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
         installation,
         ask((id) => ({ type: "generate", id, installation, title, request })),
       ),
+    integrations: (request) => ask((id) => ({ type: "integrations", id, request })),
     engineOptions: (engine, held, chosen) =>
       ask((id) => ({
         type: "engine-options",

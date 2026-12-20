@@ -59,6 +59,22 @@ export const SETTINGS_PAGES = [
     words: ["engine", "claude", "codex", "opencode", "pi", "antigravity"],
   },
   {
+    page: "integrations",
+    label: "Integrations",
+    group: "agents",
+    words: [
+      "connectors",
+      "plugins",
+      "codex",
+      "claude",
+      "antigravity",
+      "gmail",
+      "calendar",
+      "github",
+      "slack",
+    ],
+  },
+  {
     page: "schedules",
     label: "Schedules",
     group: "agents",

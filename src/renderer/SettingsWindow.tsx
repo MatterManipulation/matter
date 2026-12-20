@@ -15,7 +15,7 @@ import { AllowedActionsPage, quarkActions } from "./AllowedActions.tsx";
 import { AppearancePanel } from "./AppearancePanel.tsx";
 import { AwayWindow, NoComputerWindow } from "./AwayWindow.tsx";
 import type { BackgroundCatalogue } from "./backgrounds.tsx";
-import { aboutOf, lookOf, updatesOf } from "./bridges.ts";
+import { aboutOf, integrationsOf, lookOf, updatesOf } from "./bridges.ts";
 import { commandKey } from "./command-key.ts";
 import { type Connection, connectionOf, NO_PLACED_STATE } from "./connections.ts";
 import { DictationSettings } from "./dictation/DictationSettings.tsx";
@@ -27,6 +27,7 @@ import { AboutSettings } from "./settings/AboutSettings.tsx";
 import { ChatSettings } from "./settings/ChatSettings.tsx";
 import { ConnectionsPage } from "./settings/connections/ConnectionsPage.tsx";
 import { GeneralSettings } from "./settings/GeneralSettings.tsx";
+import { Integrations } from "./settings/Integrations.tsx";
 import { SchedulesSettings } from "./settings/SchedulesSettings.tsx";
 import { SettingsPart } from "./settings/Setting.tsx";
 import { ShortcutsSettings } from "./settings/ShortcutsSettings.tsx";
@@ -253,6 +254,20 @@ function SettingsPages({
             {...(replayOnboarding ? { onReplay: replayOnboarding } : {})}
           />
         ),
+        integrations: ofComputer((bridge) => {
+          const integrations = integrationsOf(bridge);
+          return integrations ? (
+            <Integrations
+              bridge={integrations}
+              computer={connection?.computer.name ?? "this computer"}
+              openExternal={(url) => device.openExternal(url)}
+              onAgent={() => navigateSettings({ page: "agent" })}
+              shown={shown}
+            />
+          ) : (
+            <ListState>Update Matter on this computer to see integrations.</ListState>
+          );
+        }),
         agent: ofComputer((bridge) => (
           <AgentSettings openExternal={openExternal} connectCommands={bridge.connectCommands} />
         )),

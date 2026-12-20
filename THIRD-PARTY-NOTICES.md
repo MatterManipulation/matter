@@ -84,6 +84,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Integration icons
+
+The marks in Integrations come from the ChatGPT, Claude and Google directories and installed Antigravity plugins. Each mark belongs to its owner and identifies its service.
+
 ## T3 Code
 
 The Settings rows and folds, the message box, the agent picker and Claude's and Codex's icons (each mark is its owner's, used to name it), the chat timeline's layout and its rail of messages, turn folds, work rows, message folding and visibility choices, a streaming code block's lines drawn one by one, the OpenCode driver's permission postures and subagent reports, the Pi driver's RPC connection, its tool gate and its handling of Pi's quirks are adapted from T3 Code, commit 23e3465e; Antigravity's icon, its native command fields, its model and thinking options and its sign-in's link and code checks, and the carrier of another computer's loopback (its route, its listener's checks and its session's proxy rules) from its commit 5793cadee; the reading of Antigravity's usage limits from `agy usage` (`src/agent/drivers/antigravity-limits.ts`) from its commit 2674f6dca; the server's file validators and compression rules from its commit 031dd1a8; the reading of Antigravity's records of its subagents from its commit a05a8518f; the reading of Antigravity's native session database error steps and quota reset times (`src/agent/drivers/antigravity-outcome.ts`) from its commit df2cbe396.

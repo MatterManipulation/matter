@@ -57,6 +57,7 @@ import type { AboutCommands, AboutLicences } from "./about.ts";
 // Adds Matter's own members to `window.matter`'s type, outside the kit.
 import type {} from "./computers.ts";
 import type { Shape } from "./frames.ts";
+import { connectorAction, type IntegrationsBridge, integrationList } from "./integrations.ts";
 
 /** What the page asks to keep, parsed where it arrives: a file's bytes. */
 const attachSourceSchema = Schema.Struct({
@@ -90,9 +91,10 @@ export type PageUpdatesView = UpdatesView & {
  * `DesktopBridge`, and what only Matter's own page asks, which no quark
  * reads: Check for updates, which settles once the check has ended, Leave
  * test builds, which restarts Matter into Stable, and
- * Settings → About's reads (commands on PATH, shipped open-source licences).
+ * Settings → Integrations and About's reads (commands on PATH, shipped licences).
  * The kit is stamped, so its declarations stay as they are. */
 export type PageBridge = DesktopBridge & {
+  integrations: IntegrationsBridge;
   updates: Omit<DesktopBridge["updates"], "snapshot" | "subscribe"> & {
     snapshot(): Promise<PageUpdatesView>;
     subscribe(listener: (view: PageUpdatesView) => void): () => void;
@@ -587,6 +589,11 @@ export const IPC = {
       check: request("server"),
       // Restarts Matter, as apply does: the desktop's alone.
       leaveTestBuilds: request("desktop"),
+    },
+    integrations: {
+      list: request("server", integrationList),
+      icon: request("server", id),
+      change: request("server", connectorAction),
     },
     // Settings → About: this computer's terminal commands and shipped licences.
     about: {

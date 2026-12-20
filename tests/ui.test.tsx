@@ -553,6 +553,14 @@ describe("generic Matter shell", () => {
       );
     expect(document.body.textContent).toContain("Look changed");
     expect(undos()).toHaveLength(2);
+    // The Undo buttons start Sonner's delayed removal. Finish those updates
+    // while the window that drew the notifications is still mounted.
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     // The newest goes back one; the oldest, to the look before both.
     await click(undos()[0] ?? null);
     expect(save).toHaveBeenLastCalledWith(lighter);
@@ -560,7 +568,12 @@ describe("generic Matter shell", () => {
     expect(save).toHaveBeenLastCalledWith(start);
     await act(async () => {
       toast.dismiss();
+      await vi.runOnlyPendingTimersAsync();
     });
+    await act(async () => {
+      await vi.runOnlyPendingTimersAsync();
+    });
+    expect(undos()).toHaveLength(0);
   });
 
   it("takes a background that throws down to the plain stage, and says so", async () => {

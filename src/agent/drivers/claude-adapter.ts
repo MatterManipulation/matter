@@ -23,9 +23,9 @@ export interface SdkCallbacks {
 }
 export type SdkStart = Omit<SessionStart, "resume"> & {
   signal?: AbortSignal;
-  /** A read of what Claude offers, which starts no MCP server, unless an
-   * organisation's MCP policy is in place (`managed`): its servers are its own. */
-  catalogue?: { readonly managed: boolean };
+  /** A model list starts only policy-required servers. A connector check
+   * needs Claude's user settings and can start those servers too. */
+  catalogue?: { readonly managed: boolean } | "connectors";
   from?:
     | { kind: "resume"; session: string }
     | { kind: "fork"; session: string; at: string; ephemeral?: true };

@@ -28,6 +28,22 @@ Add Thursday's visit to Elm Street to my site visits.
 
 Drafts survive restarts for the latest 100 conversations, including messages Matter refused. Older drafts are discarded. Closing a side question discards its draft. Reattach files after a restart.
 
+## Connect your services
+
+Open **Settings → Integrations** and choose a computer. Choose **Codex**, **Claude** or **Antigravity**. Your chat keeps its current engine.
+
+A **connector** lets the agent use one app, such as Gmail. A **skill** tells it how to do a kind of task. A **plugin** is a package of skills, connectors or both. The same app can appear in both lists. In Codex, a connector you have also names the plugin it comes in.
+
+Search by name or description. The engine tabs, search field and account stay in view as you scroll. Your current items appear first, with ready ones at the top. Available items load underneath automatically. You can search installed items while the rest load. Codex’s available connectors can take about a minute the first time. After that Matter shows its saved list at once and refreshes it when it is more than a day old, or when you click **Refresh**. Press **Cancel** below the list to stop loading the directory. If the available items can’t load, press **Try again** there. You can also flip several switches in a row. Each switch moves immediately and shows dots while it saves. If a change fails, that row shows the error and you can try again.
+
+- In **Connectors**, press **Connect** and approve access in your browser. Matter checks again when you return. A Codex switch turns a connector on or off on this computer. To disconnect an account, use **Manage in ChatGPT** or **Manage in claude.ai**.
+- In **Plugins**, review the plugin and its marketplace before you press **Install**. Plugins can run code on the selected computer. Only install plugins you trust. If Codex will install one on your account, the confirmation explains that it can affect your other devices. Use the switch to turn a plugin on or off. Where the engine allows local removal, press the trash icon and confirm **Uninstall**. Check the computer name before you confirm. Removing a plugin can delete its settings.
+- **Antigravity** opens directly to plugins. Each plugin can use a different account. If it needs a sign-in, open **Plugins → Installed** in Antigravity.
+
+Codex and Claude show the email they use on the selected computer when they provide it. Matter remembers recent lists on this device while you switch tabs or close Settings. If you switch accounts outside Matter, click **Refresh** to see the new address and connectors. Initials appear when a logo is unavailable.
+
+If a chat already open doesn’t see the new tools, start a new one with that engine. Changes apply to the engine on this computer, including when you use it outside Matter.
+
 ## When it asks you something
 
 The agent’s question shows as a card with choice rows. For one nonsecret question that takes your own words, type them in the empty message box, labelled **Or answer in your own words**. A message you had begun stays a message. Several questions, secrets and views without a message box keep their own-words field in the card.

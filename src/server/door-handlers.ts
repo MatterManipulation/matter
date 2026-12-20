@@ -24,7 +24,7 @@ import { Tasks } from "../quark-host/tasks.ts";
 import type { Updates } from "../updates/updates.ts";
 import type { About } from "./about.ts";
 import { Agent } from "./agent.ts";
-import { registerAgentIpc } from "./agent-handlers.ts";
+import { makeCodexDirectory, registerAgentIpc } from "./agent-handlers.ts";
 import type { AgentSecrets } from "./agent-secrets.ts";
 import type { Attachments } from "./attachments.ts";
 import type { ChooserDesk } from "./choosers.ts";
@@ -115,10 +115,13 @@ export const registerDoorHandlers = (door: Answers<Handled>) =>
     registerQuarkIpc(answer);
     registerMarketplaceIpc(answer);
     registerConversationIpc(answer);
+    const agent = yield* Agent;
+    const { path: home } = yield* Home;
     registerAgentIpc(answer, {
-      agent: yield* Agent,
+      agent,
+      directory: yield* makeCodexDirectory(agent, home),
       forks: yield* ForksInProgress,
-      home: (yield* Home).path,
+      home,
       quarks: () => Ref.getUnsafe(installed),
       askFork: (yield* Router).askFork,
       schedules: yield* Scheduler,

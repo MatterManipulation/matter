@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -416,6 +417,383 @@ it.effect("a signed out account fails visibly and releases the process", () =>
     yield* Deferred.await(side.released);
   }),
 );
+it.effect(
+  "installed connectors load without the directory and only their own IDs get details",
+  () =>
+    Effect.gen(function* () {
+      const icon = "https://chatgpt.com/images/ecosystem/apps/files/icon.png";
+      const side = yield* server({
+        "app/installed": () => ({
+          apps: [
+            { id: "files", enabled: true, callable: true, runtimeName: "files" },
+            { id: "private", enabled: true, callable: false, runtimeName: "My notes" },
+          ],
+        }),
+        "app/read": () => ({
+          apps: [
+            {
+              id: "files",
+              name: "Team files",
+              description: "Find files.",
+              iconUrl: icon,
+              pluginDisplayNames: ["Drive"],
+            },
+            { id: "extra", name: "Not installed", iconUrl: "file:///private" },
+          ],
+        }),
+      });
+      const result = yield* Effect.scoped(available(side.driver.integrations)(tmpdir()));
+      yield* Deferred.await(side.released);
+      expect(result.items).toEqual([
+        {
+          id: "files",
+          name: "Team files",
+          description: "Find files.",
+          state: "ready",
+          switchable: true,
+          icon,
+          plugins: ["Drive"],
+        },
+        { id: "private", name: "My notes", state: "enabled", switchable: true },
+      ]);
+      expect(side.written.find((line) => line.method === "app/read")?.params).toEqual({
+        appIds: ["files", "private"],
+        includeTools: false,
+      });
+      expect(side.written.some((line) => line.method === "app/list")).toBe(false);
+    }),
+);
+it.effect("a failed artwork lookup keeps the installed connectors usable", () =>
+  Effect.gen(function* () {
+    const side = yield* server({
+      "app/installed": () => ({
+        apps: [{ id: "files", enabled: true, callable: true, runtimeName: "Work files" }],
+      }),
+      "app/read": () => {
+        throw new Error("unavailable");
+      },
+    });
+    const result = yield* Effect.scoped(available(side.driver.integrations)(tmpdir()));
+    expect(result.items).toEqual([
+      { id: "files", name: "Work files", state: "ready", switchable: true },
+    ]);
+  }),
+);
+
+it.effect(
+  "only callable connectors are ready, and the directory's setup links stay with the named ChatGPT app",
+  () =>
+    Effect.gen(function* () {
+      const app = { name: "Example", description: null, installUrl: null };
+      const url = "https://chatgpt.com/apps/example/public";
+      const icon = "https://files.openai.com/content?id=public&sig=example";
+      const installed = yield* server({
+        "app/read": () => ({ apps: [] }),
+        "app/installed": () => ({
+          apps: [
+            { id: "private", enabled: true, callable: true, runtimeName: "Private" },
+            { id: "blocked", enabled: true, callable: false, runtimeName: null },
+            { id: "off", enabled: false, callable: false, runtimeName: null },
+          ],
+        }),
+      });
+      const side = yield* server({
+        "app/list": ({ cursor }) =>
+          cursor === "next"
+            ? {
+                data: [
+                  {
+                    ...app,
+                    id: "blocked",
+                    iconAssets: { "256_square": "https://files.openai.com.example.org/content" },
+                    installUrl: "https://chatgpt.com.example.org/apps/example/blocked",
+                  },
+                  { ...app, id: "off", installUrl: url, logoUrl: "file:///private/anything" },
+                ],
+                nextCursor: null,
+              }
+            : {
+                data: [
+                  { ...app, id: "public", installUrl: url, iconAssets: { "256_square": icon } },
+                ],
+                nextCursor: "next",
+              },
+      });
+      const quick = yield* Effect.scoped(available(installed.driver.integrations)(tmpdir()));
+      expect(quick.accountEmail).toBe("person@example.com");
+      expect(quick.items).toEqual([
+        { id: "private", name: "Private", state: "ready", switchable: true },
+        { id: "blocked", name: "blocked", state: "enabled", switchable: true },
+        { id: "off", name: "off", state: "disabled", switchable: true },
+      ]);
+      const directory = yield* Effect.scoped(available(side.driver.integrations)(tmpdir(), true));
+      yield* Deferred.await(side.released);
+      expect(directory.account).toBe(quick.account);
+      expect(directory.items).toEqual([
+        { id: "public", name: "Example", state: "available", url, icon },
+        { id: "blocked", name: "Example", state: "available" },
+        { id: "off", name: "Example", state: "available" },
+      ]);
+      expect(side.written.some((line) => line.method === "thread/start")).toBe(false);
+    }),
+);
+const localPlugin = {
+  id: "notes@team",
+  name: "notes",
+  source: { type: "git", url: "https://private.example" },
+  installed: true,
+  enabled: true,
+  installPolicy: "AVAILABLE",
+  availability: "AVAILABLE",
+  interface: {
+    displayName: "Team Notes",
+    shortDescription: "  Summarize notes.  ",
+    logoUrl: "file:///private",
+  },
+};
+const remotePlugin = {
+  ...localPlugin,
+  name: "tasks",
+  id: "tasks@cloud",
+  installed: false,
+  source: { type: "remote" },
+  interface: {
+    displayName: "Tasks",
+    logoUrl: "https://chatgpt.com/images/ecosystem/apps/tasks/icon.png",
+  },
+};
+const installedMarket = { name: "team", path: "/market/marketplace.json", plugins: [localPlugin] };
+const cloudMarket = { name: "cloud", path: null, plugins: [remotePlugin] };
+
+it.effect(
+  "Codex asks only for installed plugins first, then reads safe, distinct directory entries",
+  () =>
+    Effect.gen(function* () {
+      const installed = yield* server({
+        "plugin/installed": () => ({ marketplaces: [installedMarket], marketplaceLoadErrors: [] }),
+      });
+      const quick = yield* Effect.scoped(
+        available(installed.driver.integrations)(tmpdir(), false, true),
+      );
+      expect(quick.items).toEqual([
+        {
+          id: "notes",
+          name: "Team Notes",
+          description: "Summarize notes.",
+          marketplace: "team",
+          state: "enabled",
+          switchable: true,
+          removable: true,
+        },
+      ]);
+      expect(installed.written.some((line) => line.method === "plugin/list")).toBe(false);
+      const repeated = { ...remotePlugin, id: "twice@cloud", name: "twice" };
+      const all = yield* server({
+        "plugin/list": () => ({
+          marketplaces: [
+            installedMarket,
+            {
+              ...cloudMarket,
+              plugins: [
+                remotePlugin,
+                repeated,
+                repeated,
+                {
+                  ...remotePlugin,
+                  name: "hidden",
+                  id: "hidden@cloud",
+                  installPolicy: "NOT_AVAILABLE",
+                },
+                {
+                  ...remotePlugin,
+                  name: "blocked",
+                  id: "blocked@cloud",
+                  availability: "DISABLED_BY_ADMIN",
+                },
+                { ...remotePlugin, name: "wrong", id: "other@cloud" },
+              ],
+            },
+          ],
+          marketplaceLoadErrors: [{ reason: "private" }],
+        }),
+      });
+      const directory = yield* Effect.scoped(
+        available(all.driver.integrations)(tmpdir(), true, true),
+      );
+      expect(directory).toEqual({
+        directoryUnavailable: true,
+        items: [
+          ...quick.items,
+          {
+            id: "tasks",
+            name: "Tasks",
+            marketplace: "cloud",
+            state: "available",
+            icon: remotePlugin.interface.logoUrl,
+            accountInstall: true,
+          },
+        ],
+      });
+      expect(all.written.some((line) => line.method === "thread/start")).toBe(false);
+    }),
+);
+it.effect(
+  "Codex installations recheck location and scope, and use only the engine's marketplace path",
+  () =>
+    Effect.gen(function* () {
+      const local = { ...installedMarket, plugins: [{ ...localPlugin, installed: false }] };
+      for (const [market, plugin, expected] of [
+        [local, localPlugin, { marketplacePath: installedMarket.path, pluginName: "notes" }],
+        [cloudMarket, remotePlugin, { remoteMarketplaceName: "cloud", pluginName: "tasks" }],
+      ] as const) {
+        const side = yield* server({
+          "plugin/list": () => ({ marketplaces: [market], marketplaceLoadErrors: [] }),
+          "plugin/install": () => ({}),
+        });
+        yield* Effect.scoped(
+          available(side.driver.setIntegration)(tmpdir(), {
+            kind: "install",
+            engine: "codex",
+            name: plugin.name,
+            marketplace: market.name,
+            ...(market.path === null ? { accountInstall: true as const } : {}),
+          }),
+        );
+        expect(side.written.find((line) => line.method === "plugin/install")?.params).toEqual(
+          expected,
+        );
+      }
+      const blocked = {
+        ...local,
+        plugins: [{ ...localPlugin, installed: false, installPolicy: "NOT_AVAILABLE" }],
+      };
+      for (const marketplaces of [
+        [local, local],
+        [installedMarket],
+        [blocked],
+        [
+          {
+            ...cloudMarket,
+            name: "team",
+            plugins: [{ ...remotePlugin, name: "notes", id: "notes@team" }],
+          },
+        ],
+      ]) {
+        const side = yield* server({
+          "plugin/list": () => ({ marketplaces, marketplaceLoadErrors: [] }),
+        });
+        const result = yield* Effect.scoped(
+          available(side.driver.setIntegration)(tmpdir(), {
+            kind: "install",
+            engine: "codex",
+            name: "notes",
+            marketplace: "team",
+          }),
+        ).pipe(Effect.result);
+        expect(result._tag).toBe("Failure");
+        expect(side.written.some((line) => line.method === "plugin/install")).toBe(false);
+      }
+    }),
+);
+it.effect(
+  "Codex rechecks plugin switches and never removes a built-in, remote or ambiguous install",
+  () =>
+    Effect.gen(function* () {
+      const remote = { ...cloudMarket, plugins: [{ ...remotePlugin, installed: true }] };
+      const builtIn = {
+        name: "openai-bundled",
+        path: "/built-in",
+        plugins: [{ ...localPlugin, id: "notes@openai-bundled" }],
+      };
+      for (const [marketplaces, kind, success] of [
+        [[installedMarket], "disable", true],
+        [[installedMarket], "enable", false],
+        [[installedMarket], "uninstall", true],
+        [[installedMarket, installedMarket], "uninstall", false],
+        [[builtIn], "uninstall", false],
+        [[remote], "uninstall", false],
+        [
+          [
+            {
+              ...installedMarket,
+              plugins: [{ ...localPlugin, installPolicy: "INSTALLED_BY_DEFAULT" }],
+            },
+          ],
+          "disable",
+          false,
+        ],
+        [
+          [{ ...installedMarket, plugins: [{ ...localPlugin, source: { type: "unknown" } }] }],
+          "uninstall",
+          false,
+        ],
+      ] as const) {
+        const side = yield* server({
+          "plugin/installed": () => ({ marketplaces, marketplaceLoadErrors: [] }),
+          "plugin/uninstall": () => ({}),
+          "config/value/write": () => ({ status: "ok" }),
+        });
+        const market = marketplaces[0];
+        const result = yield* Effect.scoped(
+          available(side.driver.setIntegration)(tmpdir(), {
+            kind,
+            engine: "codex",
+            name: market.name === "cloud" ? "tasks" : "notes",
+            marketplace: market.name,
+          }),
+        ).pipe(Effect.result);
+        expect(result._tag).toBe(success ? "Success" : "Failure");
+        const writes = side.written.filter(
+          (line) => line.method === "plugin/uninstall" || line.method === "config/value/write",
+        );
+        expect(writes.map((x) => x.params)).toEqual(
+          !success
+            ? []
+            : kind === "uninstall"
+              ? [{ pluginId: "notes@team" }]
+              : [
+                  {
+                    keyPath: 'plugins."notes@team".enabled',
+                    value: false,
+                    mergeStrategy: "upsert",
+                  },
+                ],
+        );
+      }
+    }),
+);
+it.effect("a Codex switch requires the same installed connector on the same account", () =>
+  Effect.gen(function* () {
+    const action = {
+      engine: "codex",
+      kind: "disable-app",
+      accountEmail: "person@example.com",
+      name: "files",
+    } as const;
+    for (const email of ["person@example.com", "another@example.com"]) {
+      const side = yield* server({
+        "app/installed": () => ({
+          apps: [{ id: "files", runtimeName: "Files", enabled: true, callable: true }],
+        }),
+        "config/value/write": () => ({ status: "ok" }),
+      });
+      const result = yield* Effect.scoped(
+        available(side.driver.setIntegration)(tmpdir(), { ...action, accountEmail: email }),
+      ).pipe(Effect.result);
+      const writes = side.written.filter((line) => line.method === "config/value/write");
+      if (email === action.accountEmail) {
+        expect(result._tag).toBe("Success");
+        expect(writes.map((line) => line.params)).toEqual([
+          { keyPath: 'apps."files".enabled', value: false, mergeStrategy: "upsert" },
+        ]);
+      } else {
+        expect(result._tag).toBe("Failure");
+        expect(writes).toEqual([]);
+      }
+    }
+  }),
+);
+
 it.effect("identity and catalogue readings release their process and run no thread", () =>
   Effect.gen(function* () {
     const identity = yield* server();

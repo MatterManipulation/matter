@@ -14,6 +14,7 @@ import { ATTACHMENT_MAX_BYTES } from "../src/sdk/attachments.ts";
 import { matterFailure, matterFailureOf } from "../src/sdk/coded-error.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { isIpcFailure } from "../src/sdk/ipc-failure.ts";
+import { connectorIcons } from "../src/server/connector-icons.ts";
 import { doorCalls } from "./door-calls.ts";
 import { testSides } from "./test-connection.ts";
 
@@ -319,6 +320,82 @@ test("optional trailing arguments may be omitted or undefined, but excess argume
   expect(() => decode([{ title: "Open", extra: true }])).toThrow(REFUSED);
   expect(IPC.matter.marketplaces.page.decode(["market"])).toEqual(["market"]);
   expect(IPC.matter.marketplaces.page.decode(["market", undefined])).toEqual(["market", undefined]);
+});
+
+test("the page gets a key for a signed icon and can never submit its own address", async () => {
+  const icons = connectorIcons(() => Effect.succeed({}));
+  const icon = "https://files.openai.com/content?id=example&sig=private";
+  const list = icons.list("codex", {
+    items: [{ id: "first", name: "One", state: "ready", icon }],
+  });
+  const key = list.items[0]?.icon;
+  expect(key).toBeTruthy();
+  expect(JSON.stringify(list)).not.toContain("private");
+  expect(await Effect.runPromise(icons.read(icon))).toBeNull();
+  // Another device refreshed the same directory while this window was open.
+  const refreshed = icons.list("codex", {
+    items: [{ id: "first", name: "One", state: "ready", icon: `${icon}-renewed` }],
+  });
+  expect(refreshed.items[0]?.icon).toBe(key);
+  icons.list("codex", { items: [], signedOut: true });
+  expect(await Effect.runPromise(icons.read(key ?? ""))).toBeNull();
+});
+
+test("rows of a kept directory ask for their logos together, by ID and only for known keys", async () => {
+  const asked: (readonly string[])[] = [];
+  const icons = connectorIcons((ids) =>
+    Effect.sync(() => {
+      asked.push(ids);
+      return {};
+    }),
+  );
+  const { items } = icons.codexDirectory({
+    items: ["one", "two", "three"].map((id) => ({ id, name: id, state: "available" })),
+  });
+  const shown = items.slice(0, 2).map(({ icon }) => icons.read(icon ?? ""));
+  await Effect.runPromise(
+    Effect.all([...shown, icons.read("three")], { concurrency: "unbounded" }),
+  );
+  expect(asked).toEqual([["one", "two"]]);
+});
+
+test("Integrations accepts named marketplace plugins and refuses paths, flags and extra arguments", async () => {
+  const { door, fromDevice } = dispatching();
+  door.answer("matter.integrations.change", () => Effect.void);
+  const change = (action: unknown) => fromDevice("matter.integrations.change", action);
+  const enable = { engine: "antigravity", kind: "enable", name: "Issues" };
+  expect((await change(enable)).ok).toBe(true);
+  const install = { ...enable, kind: "install", marketplace: "official" };
+  for (const engine of ["codex", "antigravity", "claude"])
+    expect((await change({ ...install, engine })).ok).toBe(true);
+  const uninstall = { ...install, kind: "uninstall", engine: "codex" };
+  for (const action of [
+    uninstall,
+    { ...uninstall, engine: "claude" },
+    { ...enable, kind: "uninstall" },
+  ])
+    expect((await change(action)).ok).toBe(true);
+  for (const action of [
+    { ...uninstall, name: "--all" },
+    { ...uninstall, marketplace: "../bin" },
+    { ...uninstall, scope: "project" },
+    { ...enable, kind: "uninstall", engine: "claude" },
+    { ...uninstall, engine: "antigravity" },
+    { ...install, marketplace: "https://other.example" },
+    { ...install, marketplace: "--all" },
+    { ...install, name: "../bin" },
+    { ...install, name: "other@place" },
+    { ...install, engine: "pi" },
+    { ...install, command: "run" },
+    { ...enable, name: "--all" },
+    { ...enable, name: "constructor" },
+    { ...enable, engine: "codex" },
+    { ...enable, kind: "install" },
+    { ...enable, command: "run" },
+  ])
+    expect(failure(await change(action))).toEqual(REFUSED);
+  for (const engine of ["pi", "opencode"])
+    expect(failure(await fromDevice("matter.integrations.list", engine))).toEqual(REFUSED);
 });
 
 test("app arguments remain JSON records and service inputs refuse non-JSON values", () => {
