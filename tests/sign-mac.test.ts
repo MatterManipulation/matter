@@ -175,6 +175,34 @@ test("runMacSign aborts retry backoff immediately when builder cancellationToken
   await expect(promise).rejects.toThrow("macOS code signing cancelled");
   expect(attempts).toBe(1);
   expect(Date.now() - start).toBeLessThan(2_000);
+
+  const midWalkToken = new FakeCancellationToken();
+  await expect(
+    runMacSign(
+      { app: appDir },
+      {
+        cancellationToken: midWalkToken,
+        signAsync: async (opts: MacSignOptions) => {
+          const ignore = opts.ignore as (path: string) => boolean;
+          midWalkToken.cancel();
+          ignore(appDir);
+        },
+      },
+    ),
+  ).rejects.toThrow("macOS code signing cancelled");
+
+  const postSignToken = new FakeCancellationToken();
+  await expect(
+    runMacSign(
+      { app: appDir },
+      {
+        cancellationToken: postSignToken,
+        signAsync: async () => {
+          postSignToken.cancel();
+        },
+      },
+    ),
+  ).rejects.toThrow("macOS code signing cancelled");
 });
 
 test("verifyDeveloperIdSigned rejects ad-hoc/unsigned apps and accepts Developer ID + stapled apps", async () => {

@@ -13,7 +13,7 @@ import { withoutSigning } from "./mac-signing.ts";
 import { machoKind, runCancellable } from "./sign-kit.ts";
 
 const TRANSIENT_DIAGNOSTIC =
-  /timestamp service is not available|a timestamp was expected|timestamp[^\n]*(?:not available|failed|error|timed out|unable)|timed out|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|temporarily unavailable|errSecInternalComponent/i;
+  /timestamp service is not available|a timestamp was expected|timestamp[^\n]*(?:not available|failed|error|timed out|unable)|timed out|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|temporarily unavailable/i;
 
 type IgnoreEntry = ((filePath: string) => boolean) | RegExp | string;
 type IgnoreOption = IgnoreEntry | readonly IgnoreEntry[] | undefined;
@@ -136,6 +136,7 @@ export async function runMacSign(opts: MacSignOptions, deps: RunMacSignDeps = {}
     const signed = new Set<string>();
     const skipped = new Set<string>();
     const ignore = (filePath: string) => {
+      if (token?.cancelled) throw new Error("macOS code signing cancelled");
       if (shouldSkipMacSign(filePath, opts.app, opts.ignore)) {
         skipped.add(filePath);
         return true;
@@ -145,6 +146,7 @@ export async function runMacSign(opts: MacSignOptions, deps: RunMacSignDeps = {}
     };
     try {
       await signAsync({ ...opts, ignore });
+      if (token?.cancelled) throw new Error("macOS code signing cancelled");
       console.log(
         `Signed ${signed.size} macOS Mach-O/bundle targets (skipped ${skipped.size} non-Mach-O files).`,
       );
