@@ -1,7 +1,15 @@
+import { EventEmitter } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { type MacSignOptions, runMacSign, shouldSkipMacSign } from "../scripts/sign-mac.ts";
+import {
+  type CancellationLike,
+  isTransientMacSignError,
+  type MacSignOptions,
+  runMacSign,
+  shouldSkipMacSign,
+  verifyDeveloperIdSigned,
+} from "../scripts/sign-mac.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 function macho64LE(filetype: number): Buffer {
@@ -9,6 +17,15 @@ function macho64LE(filetype: number): Buffer {
   buf.writeUInt32BE(0xcffaedfe, 0);
   buf.writeUInt32LE(filetype, 12);
   return buf;
+}
+
+class FakeCancellationToken extends EventEmitter implements CancellationLike {
+  cancelled = false;
+  cancel() {
+    if (this.cancelled) return;
+    this.cancelled = true;
+    this.emit("cancel");
+  }
 }
 
 test("shouldSkipMacSign keeps Mach-O files and bundles, skips non-Mach-O assets, and honors prevIgnore", async () => {
@@ -49,7 +66,30 @@ test("shouldSkipMacSign keeps Mach-O files and bundles, skips non-Mach-O assets,
   expect(shouldSkipMacSign(ignoredAddon, appDir, prevIgnore)).toBe(true);
 });
 
-test("runMacSign retries transient timestamp-service failures and stops immediately on permanent errors", async () => {
+test("isTransientMacSignError ignores --timestamp in the codesign command line", () => {
+  const permanent = Object.assign(
+    new Error(
+      "Command failed: codesign --sign ABC --force --timestamp --options runtime --entitlements bad.plist Matter.app\nMatter.app: invalid entitlements",
+    ),
+    { stderr: "Matter.app: invalid entitlements\n" },
+  );
+  expect(isTransientMacSignError(permanent)).toBe(false);
+
+  const permanentNoStderr = new Error(
+    "Command failed: codesign --sign ABC --force --timestamp --options runtime Matter.app\nMatter.app: invalid entitlements",
+  );
+  expect(isTransientMacSignError(permanentNoStderr)).toBe(false);
+
+  const transient = Object.assign(
+    new Error(
+      "Command failed: codesign --sign ABC --force --timestamp --options runtime Matter.app\nMatter.app: The timestamp service is not available.",
+    ),
+    { stderr: "Matter.app: The timestamp service is not available.\n" },
+  );
+  expect(isTransientMacSignError(transient)).toBe(true);
+});
+
+test("runMacSign retries transient TSA failures and fails immediately on permanent codesign errors", async () => {
   const dir = await tempFolder("sign-mac-retry");
   const appDir = join(dir, "Matter.app");
   await mkdir(appDir, { recursive: true });
@@ -72,7 +112,12 @@ test("runMacSign retries transient timestamp-service failures and stops immediat
         passedAddon = !ignore(addon);
         skippedJson = ignore(json);
         if (attempts < 2) {
-          throw new Error("The timestamp service is not available.");
+          throw Object.assign(
+            new Error(
+              "Command failed: codesign --sign ABC --timestamp Matter.app\nMatter.app: The timestamp service is not available.",
+            ),
+            { stderr: "Matter.app: The timestamp service is not available.\n" },
+          );
         }
       },
     },
@@ -87,13 +132,72 @@ test("runMacSign retries transient timestamp-service failures and stops immediat
       { app: appDir },
       {
         retryDelayMs: 1,
-        maxAttempts: 3,
+        maxAttempts: 4,
         signAsync: async () => {
           permanentAttempts += 1;
-          throw new Error("No identity found for signing.");
+          throw Object.assign(
+            new Error(
+              "Command failed: codesign --sign ABC --timestamp --entitlements bad.plist Matter.app\nMatter.app: invalid entitlements",
+            ),
+            { stderr: "Matter.app: invalid entitlements\n" },
+          );
         },
       },
     ),
-  ).rejects.toThrow("No identity found for signing.");
+  ).rejects.toThrow("invalid entitlements");
   expect(permanentAttempts).toBe(1);
+});
+
+test("runMacSign aborts retry backoff immediately when builder cancellationToken cancels", async () => {
+  const dir = await tempFolder("sign-mac-cancel");
+  const appDir = join(dir, "Matter.app");
+  await mkdir(appDir, { recursive: true });
+  const token = new FakeCancellationToken();
+
+  let attempts = 0;
+  const start = Date.now();
+  const promise = runMacSign(
+    { app: appDir },
+    {
+      cancellationToken: token,
+      retryDelayMs: 10_000,
+      maxAttempts: 4,
+      signAsync: async () => {
+        attempts += 1;
+        setTimeout(() => token.cancel(), 20);
+        throw Object.assign(new Error("Command failed: codesign --timestamp Matter.app"), {
+          stderr: "Matter.app: The timestamp service is not available.\n",
+        });
+      },
+    },
+  );
+
+  await expect(promise).rejects.toThrow("macOS code signing cancelled");
+  expect(attempts).toBe(1);
+  expect(Date.now() - start).toBeLessThan(2_000);
+});
+
+test("verifyDeveloperIdSigned rejects ad-hoc/unsigned apps and accepts Developer ID + stapled apps", async () => {
+  await expect(
+    verifyDeveloperIdSigned("/tmp/Matter.app", async () => ({
+      stdout: "",
+      stderr: "Signature=adhoc\n",
+    })),
+  ).rejects.toThrow("Developer ID Application");
+
+  const calls: string[] = [];
+  await verifyDeveloperIdSigned("/tmp/Matter.app", async (file, args) => {
+    calls.push(`${file} ${args.join(" ")}`);
+    if (file === "/usr/bin/codesign") {
+      return {
+        stdout: "",
+        stderr: "Authority=Developer ID Application: Alexandru I. Florea (Y8V853BAF2)\n",
+      };
+    }
+    return { stdout: "The validate action worked!\n", stderr: "" };
+  });
+  expect(calls).toEqual([
+    "/usr/bin/codesign -dvvv /tmp/Matter.app",
+    "/usr/bin/xcrun stapler validate /tmp/Matter.app",
+  ]);
 });
