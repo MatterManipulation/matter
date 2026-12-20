@@ -53,11 +53,19 @@ test("machoKind classifies Mach-O executables and libraries while ignoring Java 
   expect(machoKind(Buffer.from("#!/usr/bin/env node\n"), "cli.js", 0o755)).toBeUndefined();
 });
 
-test("decodeCertificateLink accepts base64, data URL, file path, and file:// URL without leaking secrets", async () => {
+test("decodeCertificateLink accepts https://, ~/, base64, data URL, file path, and file:// URL without leaking secrets", async () => {
   const dir = await tempFolder("sign-kit-cert");
   const certFile = join(dir, "cert.p12");
   await writeFile(certFile, Buffer.from("fake-p12-bytes"));
 
+  expect(decodeCertificateLink("https://example.com/cert.p12", dir)).toEqual({
+    kind: "url",
+    url: "https://example.com/cert.p12",
+  });
+  expect(decodeCertificateLink("~/cert.p12", "/tmp", dir)).toEqual({
+    kind: "path",
+    path: certFile,
+  });
   expect(decodeCertificateLink(certFile, dir)).toEqual({ kind: "path", path: certFile });
   expect(decodeCertificateLink(pathToFileURL(certFile).href, dir)).toEqual({
     kind: "path",
@@ -158,10 +166,18 @@ test.runIf(process.platform !== "win32")(
     );
 
     const hash = "E3473396ADD0F9B57A459CDD4B5DB0877BB58817";
-    const calls: Array<{ file: string; args: readonly string[] }> = [];
+    const calls: Array<{
+      file: string;
+      args: readonly string[];
+      env?: NodeJS.ProcessEnv;
+    }> = [];
     let firstCodesignFailed = false;
-    const fakeExec = async (file: string, args: readonly string[]) => {
-      calls.push({ file, args });
+    const fakeExec = async (
+      file: string,
+      args: readonly string[],
+      options?: { readonly env?: NodeJS.ProcessEnv },
+    ) => {
+      calls.push({ file, args, env: options?.env });
       if (file === systemTar()) {
         return execFileAsync(file, [...args], { encoding: "utf8" });
       }
@@ -204,10 +220,21 @@ test.runIf(process.platform !== "win32")(
       {
         CSC_LINK: Buffer.from("fake-p12").toString("base64"),
         CSC_KEY_PASSWORD: "super-secret-password",
+        APPLE_API_KEY: "/tmp/AuthKey.p8",
+        APPLE_API_KEY_ID: "KEY1",
+        APPLE_API_ISSUER: "ISSUER1",
+        PATH: "/usr/bin",
       },
       { exec: fakeExec, retryDelayMs: 0, cwd: dir },
     );
     expect(result).toEqual({ signed: 2, identity: hash });
+    // Subprocesses never inherit signing or notary env variables.
+    for (const call of calls) {
+      expect(call.env?.CSC_LINK).toBeUndefined();
+      expect(call.env?.CSC_KEY_PASSWORD).toBeUndefined();
+      expect(call.env?.APPLE_API_KEY).toBeUndefined();
+      expect(call.env?.PATH).toBe("/usr/bin");
+    }
 
     // Both Mach-O files signed and verified; JS file and symlink untouched.
     const signedTargets = calls
