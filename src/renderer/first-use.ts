@@ -1,6 +1,6 @@
 // What a surface says of what an engine needs before its first use, from
 // its one state (`EngineView.firstUse`): the conversation, a new box and
-// Settings → Agent each say these words and none other.
+// Settings → Providers each say these words and none other.
 
 import type { ConversationHost } from "@matter/ui/host";
 import type { EngineId } from "../agent/engines.ts";

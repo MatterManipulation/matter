@@ -337,7 +337,7 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
     if (program.by === "none") {
       if (!program.passed && request.kind === "list") return { missing: true, items: [] };
       return yield* new EngineRefused({
-        message: `${title} isn't available. Check it in Settings → Agent.`,
+        message: `${title} isn't available. Check it in Settings → Providers.`,
       });
     }
     const folder = join(options.home, "agent", engine, "catalogue");

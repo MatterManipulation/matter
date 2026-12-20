@@ -48,7 +48,7 @@ interface EngineDeps {
   engine: EngineId;
   /** The version of its program here; none while it has none. */
   version?: string;
-  /** The program it runs on, as Settings → Agent says it. */
+  /** The program it runs on, as Settings → Providers says it. */
   shown: ProgramView;
   /** How a person without its program gets it. */
   get: GetView;

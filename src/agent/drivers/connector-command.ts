@@ -26,7 +26,7 @@ export const command = Effect.fn("Integrations.command")(function* (
       Effect.mapError(
         () =>
           new EngineRefused({
-            message: "The engine couldn't start. Check it in Settings → Agent.",
+            message: "The engine couldn't start. Check it in Settings → Providers.",
           }),
       ),
     );

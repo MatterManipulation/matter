@@ -120,7 +120,7 @@ What Matter tells a session unasked travels on the one stream MCP's HTTP transpo
 <details>
 <summary><b>The relay: matter mcp</b></summary>
 
-A client adds Matter as a command, `<home>/bin/matter mcp` (`relay`, `src/sdk/build/mcp-bridge.ts`), never as an address. Settings → Agent shows it for Claude Code, Codex and any MCP client (`connectCommands`, `src/server/outside-agents.ts`). Plain `<home>/bin/matter`, with no arguments, opens Matter on that home and returns at once, detached from the terminal and holding none of its caller's input or output (`docs/architecture/kit.md`, Preparing the kit at startup).
+A client adds Matter as a command, `<home>/bin/matter mcp` (`relay`, `src/sdk/build/mcp-bridge.ts`), never as an address. Settings → Providers shows it for Claude Code, Codex and any MCP client (`connectCommands`, `src/server/outside-agents.ts`). Plain `<home>/bin/matter`, with no arguments, opens Matter on that home and returns at once, detached from the terminal and holding none of its caller's input or output (`docs/architecture/kit.md`, Preparing the kit at startup).
 
 - Unless it is given `MATTER_MCP_URL` and `MATTER_MCP_TOKEN` (both, as Matter gives its own agents), it reads `mcp.json` and `<home>/mcp-token` for every message, so it reaches a Matter started again on another port or with a new token.
 - On a 404 it connects again as its client first did and sends the message once more, since none of it ran.

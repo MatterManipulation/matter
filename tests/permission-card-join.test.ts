@@ -532,7 +532,7 @@ test("a yes after the asking agent became another life of itself turns nothing o
 test("a yes stands only for the mode the agent asked in; a Keep off is always taken", async () => {
   const { runtime, home, ask, cards, call, outcome, grants, ran } = await notes(true);
   const outside = outsideCaller("s1", "Cursor");
-  /** How the person lets agents outside Matter work, as Settings → Agent saves it. */
+  /** How the person lets agents outside Matter work, as Settings → Providers saves it. */
   const mode = (access: "asks" | "own") =>
     runtime.runPromise(saveAgentSettings(home, { access }) as Effect.Effect<void, unknown>);
   await mode("asks");

@@ -60,7 +60,7 @@ function splitPluginId(value: string) {
 
 const unreadable = () =>
   new EngineRefused({
-    message: `Claude couldn’t list its plugins. Check its version in Settings → Agent.`,
+    message: `Claude couldn’t list its plugins. Check its version in Settings → Providers.`,
   });
 
 const keyOf = (id: string, marketplace: string) => `${id}\0${marketplace}`;

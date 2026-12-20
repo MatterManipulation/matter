@@ -135,7 +135,7 @@ interface UsageView {
   autoCompactThreshold?: number;
 }
 
-/** The program an engine runs on, as Settings → Agent says it: the
+/** The program an engine runs on, as Settings → Providers says it: the
  * person's own, by its version and where it is (the home folder as ~); or
  * none. `passed` is a program of the person's that didn't start, with what
  * it last said. */

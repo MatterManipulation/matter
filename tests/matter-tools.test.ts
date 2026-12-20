@@ -1022,7 +1022,7 @@ test("refusals from main and the shell arrive as coded data, and a screenshot as
             ok: false,
             code: "SCREENSHOT_DISABLED",
             message: "Seeing Matter's windows is off.",
-            guidance: "Settings → Agent",
+            guidance: "Settings → Providers",
           };
     return { ok: true };
   });
@@ -1035,7 +1035,7 @@ test("refusals from main and the shell arrive as coded data, and a screenshot as
     ok: false,
     code: "SCREENSHOT_DISABLED",
     message: "Seeing Matter's windows is off.",
-    guidance: "Settings → Agent",
+    guidance: "Settings → Providers",
   });
   seeing = true;
   expect(

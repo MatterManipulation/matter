@@ -34,7 +34,7 @@ interface Snapshot {
 
 // The same bridge can outlive Settings. Keep queued choices with the list
 // they came from, even across a tab change or a close and reopen.
-function memoryFor(bridge: IntegrationsBridge, initial: Page) {
+function memoryFor(bridge: IntegrationsBridge) {
   const lists = new Map<Page, Snapshot>();
   const listeners = new Set<() => void>();
   const tails = new Map<IntegrationEngine, Promise<void>>();
@@ -116,7 +116,8 @@ function memoryFor(bridge: IntegrationsBridge, initial: Page) {
   }
 
   return {
-    page: initial,
+    /** Connectors or plugins, as each engine last showed. */
+    kinds: new Map<IntegrationEngine, Page>(),
     get: (page: Page) => lists.get(page),
     keep,
     change,
@@ -233,14 +234,14 @@ function snapshotOf(
 export function useIntegrationLists(
   bridge: IntegrationsBridge,
   computer: string,
-  initial: IntegrationEngine,
+  engine: IntegrationEngine,
   shown: boolean,
   away: boolean,
   reset: () => void,
 ) {
-  const memory = saved.get(bridge) ?? memoryFor(bridge, initial);
+  const memory = saved.get(bridge) ?? memoryFor(bridge);
   if (!saved.has(bridge)) saved.set(bridge, memory);
-  const [page, setPage] = useState(memory.page);
+  const [page, setPage] = useState(memory.kinds.get(engine) ?? engine);
   const snapshot = useSyncExternalStore(memory.subscribe, () => memory.get(page));
   const list = snapshot?.list;
   const [requested, setRead] = useState(() => first(page, snapshot));
@@ -257,7 +258,7 @@ export function useIntegrationLists(
     if (page === target) return;
     reset();
     setProblem(undefined);
-    memory.page = target;
+    memory.kinds.set(engine, target);
     setPage(target);
     setRead(first(target, memory.get(target)));
   }

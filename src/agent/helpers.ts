@@ -1140,7 +1140,7 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
     if (!of.installed())
       return yield* new SubagentEngineUnavailable({
         words: `${title} isn't set up in Matter`,
-        hint: `The person sets ${title} up in Settings → Agent.`,
+        hint: `The person sets ${title} up in Settings → Providers.`,
       });
     const from = yield* reach(starter);
     // A turn that Stop reached, running or on its way, starts none.

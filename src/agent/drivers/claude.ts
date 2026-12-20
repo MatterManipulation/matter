@@ -532,7 +532,8 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
       Effect.mapError(
         () =>
           new EngineUnreadable({
-            message: "Claude couldn't list its connectors. Check its version in Settings → Agent.",
+            message:
+              "Claude couldn't list its connectors. Check its version in Settings → Providers.",
           }),
       ),
     );

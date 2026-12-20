@@ -38,7 +38,7 @@ const MATTERS_OWN = { kind: "matter" } as const;
 
 /** What an engine needs before it can talk, with the one thing to do next:
  * install it, sign in, or try again after what failed. The conversation,
- * the first open and Settings → Agent all draw it. In a row that names the
+ * the first open and Settings → Providers all draw it. In a row that names the
  * engine beside it (`row`), its buttons are quiet and don't name it again. */
 export function EngineSetup({
   agent,
@@ -307,7 +307,7 @@ export function EngineSetup({
         return (
           <p className="engine-setup-elsewhere">
             {elsewhere.kind === "external"
-              ? `Sign in to ${title} in Settings → Agent.`
+              ? `Sign in to ${title} in Settings → Providers.`
               : `Sign in to a provider in ${title} first.`}
           </p>
         );

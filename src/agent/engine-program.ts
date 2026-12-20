@@ -55,7 +55,7 @@ export const olderNotice = (engine: EngineId, program: EngineProgram): string | 
     ? olderLine(engine, program.version)
     : undefined;
 
-/** `program` as Settings → Agent says it: `unread`, the terminal's PATH couldn't be read. */
+/** `program` as Settings → Providers says it: `unread`, the terminal's PATH couldn't be read. */
 export const programView = (
   engine: EngineId,
   program: EngineProgram,

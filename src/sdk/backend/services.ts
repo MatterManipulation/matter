@@ -691,7 +691,7 @@ export class Generate extends Context.Service<
   }
 >()("@matter/Generate") {
   /** One answer of `output`'s shape from the person's Quick answers model
-   * (Settings → Agent), with no tools, conversation or files. `purpose` says
+   * (Settings → Providers), with no tools, conversation or files. `purpose` says
    * why, for the person. */
   static readonly run = <S extends Wire>(request: {
     readonly prompt: string;

@@ -26,7 +26,7 @@ const readPlugins = Schema.decodeUnknownEffect(
 );
 const unreadable = () =>
   new EngineRefused({
-    message: "Antigravity couldn't list its plugins. Check its version in Settings → Agent.",
+    message: "Antigravity couldn't list its plugins. Check its version in Settings → Providers.",
   });
 
 /** All of a list's icons, before encoding. Later plugins go without. */

@@ -306,7 +306,7 @@ export const tooOldNotice = (engine: EngineId, version: string): string | undefi
     : undefined;
 };
 
-/** What Settings → Agent and the conversation say of a person's own program
+/** What Settings → Providers and the conversation say of a person's own program
  * older than the one this Matter was tried with. The one place these words are. */
 export const olderLine = (engine: EngineId, version: string): string =>
   `${ENGINES[engine].title} ${version} is older than this Matter was tried with (${ENGINES[engine].program.triedWith})`;
@@ -388,7 +388,7 @@ export function engineAccountLine(
     // sign-in or not: never "no account", which is true only while it has free models.
     case "none":
     case "external":
-      return `With your ${choice.name} providers`;
+      return `With the accounts you set up in ${choice.name}`;
   }
 }
 
@@ -418,4 +418,4 @@ export const ENGINE_CHOICES: readonly AgentEngineChoice[] = ENGINE_IDS.map(engin
 
 /** Recovery for a program older than the version Matter was tried with. */
 export const updateAdvice = (canUpdate: boolean): string =>
-  canUpdate ? "Update it in Settings → Agent." : "Update it the way you installed it.";
+  canUpdate ? "Update it in Settings → Providers." : "Update it the way you installed it.";

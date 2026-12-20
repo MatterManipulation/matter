@@ -186,7 +186,7 @@ export type ToAgent =
     }
   /** The person changed what they said about themselves (Settings → You). */
   | { type: "person"; person: Person }
-  /** The person changed agent preferences (Settings → Agent or composer context popover). */
+  /** The person changed agent preferences (Settings → Providers or composer context popover). */
   | { type: "agent-preferences"; preferences: AgentPreferences }
   /** The agent conversations that have a live task in Matter (`Tasks.working`). */
   | { type: "tasks-working"; conversations: ConversationAddress[] }

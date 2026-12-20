@@ -21,7 +21,7 @@ import { useComputerId } from "./shell/connection.tsx";
 /** The fallback that waits for the reset, as the preference holds it. */
 const WAIT = "wait" satisfies AgentPreferences["fallback"];
 
-/** Settings → Agent's Fallback model: who takes a conversation over when its
+/** Settings → Providers's Fallback model: who takes a conversation over when its
  * plan's usage limit is reached, from the models of each downloaded engine;
  * Wait for the reset, and it goes on by itself as the limit resets, where
  * its engine said when. */

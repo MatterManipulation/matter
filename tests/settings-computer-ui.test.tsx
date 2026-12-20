@@ -284,9 +284,7 @@ test("Integrations reuses completed tabs, drops pending reads and refreshes the 
     Object.assign(connection.matter, { integrations });
   }
   expect(reads).toEqual([]);
-  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
-  expect(button("Pi")).toBeUndefined();
-  expect(button("OpenCode")).toBeUndefined();
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   await press("Claude");
   expect(reads.map((read) => read.engine)).toEqual(["codex", "claude"]);
   expect(reads[0]?.signal.aborted).toBe(true);
@@ -300,7 +298,7 @@ test("Integrations reuses completed tabs, drops pending reads and refreshes the 
   expect(container.textContent).toContain("Issues");
   expect(button("Browse connectors")).toBeUndefined();
   await act(async () => registry.set(settingsTargetAtom, { page: "general" }));
-  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   expect(container.textContent).toContain("work files");
   expect(container.textContent).toContain("Issues");
   await press("Antigravity");
@@ -316,6 +314,9 @@ test("Integrations reuses completed tabs, drops pending reads and refreshes the 
   expect(container.textContent).not.toContain("work files");
   await choose("studio", "mini");
   expect(container.textContent).not.toContain("personal@studio.example");
+  // The tab stays, now of the other computer's engine.
+  expect(container.textContent).toContain("personal@mini.example");
+  await press("Codex");
   expect(container.textContent).toContain("on mini");
   expect(reads.at(-1)?.engine).toBe("codex-directory");
   const panel = container.querySelector(".integrations-panel");
@@ -325,7 +326,7 @@ test("Integrations reuses completed tabs, drops pending reads and refreshes the 
   expect(panel?.textContent).toMatch(/codex on mini.*Load available connectors/);
   const cancelled = reads.length;
   await act(async () => registry.set(settingsTargetAtom, { page: "general" }));
-  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   expect(reads).toHaveLength(cancelled);
   await press("Load available connectors");
   expect(reads.at(-1)?.engine).toBe("codex-directory");
@@ -361,7 +362,7 @@ test("Codex keeps the directory after setup only for the same account and search
     },
   };
   Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   const refresh = () =>
     act(async () =>
       container.querySelector<HTMLElement>('[aria-label="Refresh Codex connectors"]')?.click(),
@@ -412,7 +413,7 @@ test("Antigravity shows a plugin's title and description and switches only its e
     change,
   };
   Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   await press("Antigravity");
   expect(container.textContent).toContain("Edit documents.");
   expect(container.textContent).not.toContain("Sign in to a plugin");
@@ -462,7 +463,7 @@ test("successive Codex switches move immediately, write in order and recover a f
     },
   };
   Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   const toggle = (name: string) => {
     const control = container.querySelector<HTMLButtonElement>(
       `[role="switch"][aria-label="${name}"]`,
@@ -483,7 +484,7 @@ test("successive Codex switches move immediately, write in order and recover a f
   expect(checked("Chat")).toBe("false");
   expect(writes).toEqual(["Notes"]);
   await act(async () => registry.set(settingsTargetAtom, { page: "general" }));
-  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   expect(container.querySelectorAll('[role="status"][aria-label^="Saving "]')).toHaveLength(3);
   await act(async () => jobs[0]?.resolve());
   expect(writes).toEqual(["Notes", "Files"]);
@@ -519,7 +520,7 @@ test("a disconnected computer drops plugin changes that have not started", async
     change,
   };
   Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   await press("Antigravity");
   for (const id of ["docs", "sheets"]) {
     await act(async () =>
@@ -574,12 +575,12 @@ test("Codex and Claude keep installed plugins usable during slow or failed marke
     change: vi.fn(async () => {}),
   };
   Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   const plugins = () =>
     act(async () =>
       container.querySelector<HTMLInputElement>('.integrations input[value="plugins"]')?.click(),
     );
-  const controls = container.querySelector(".integrations-toolbar");
+  const controls = container.querySelector(".integrations-kinds");
   expect(controls?.textContent).toContain("Connectors");
   expect(controls?.textContent).toContain("Plugins");
   await plugins();
@@ -644,7 +645,7 @@ test("a new plugin switch interrupts a stale refresh and targets its own marketp
     },
   };
   Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   await press("Claude");
   await act(async () =>
     container.querySelector<HTMLInputElement>('.integrations input[value="plugins"]')?.click(),
@@ -686,7 +687,7 @@ test("plugin removal names the computer, waits for confirmation and reloads that
     change,
   };
   Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   await press("Claude");
   await act(async () =>
     container.querySelector<HTMLInputElement>('.integrations input[value="plugins"]')?.click(),
@@ -732,7 +733,7 @@ test("plugin installs show progress through a page change, a queued install and 
     change: (action) => (action.name === "notes" ? first.promise : second.promise),
   };
   Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   await press("Antigravity");
   const ask = (name: string) =>
     act(async () =>
@@ -797,7 +798,7 @@ test("a kept Codex directory shows at once and is asked again behind it, its row
     change: async () => {},
   };
   Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   const names = () =>
     [...container.querySelectorAll(".integrations .matter-setting-name")].map(
       (name) => name.lastChild?.textContent,
@@ -830,7 +831,7 @@ test("search stays usable while Codex loads the directory and shows the first pa
     change: async () => {},
   };
   Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "integrations" }));
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   const field = container.querySelector<HTMLInputElement>(".integrations input[type=search]");
   if (!field) throw new Error("Missing search");
   await type(field, "jira");
@@ -852,9 +853,9 @@ test("search stays usable while Codex loads the directory and shows the first pa
   expect(container.textContent).toContain("Atlassian");
   expect(container.textContent).not.toContain("App 0");
   await type(field, "");
-  expect(container.querySelectorAll(".integrations .matter-setting")).toHaveLength(60);
+  expect(container.querySelectorAll(".integrations .matter-setting")).toHaveLength(12);
   await press("Show more connectors");
-  expect(container.querySelectorAll(".integrations .matter-setting")).toHaveLength(120);
+  expect(container.querySelectorAll(".integrations .matter-setting")).toHaveLength(72);
 });
 
 test("a New schedule sheet opened on Studio goes with Studio as it sleeps: its draft is saved nowhere, never on Mini", async () => {

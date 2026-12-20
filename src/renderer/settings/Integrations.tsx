@@ -1,5 +1,4 @@
 import {
-  AgentIcon,
   Button,
   ConfirmModal,
   Icon,
@@ -27,33 +26,24 @@ import {
   type ConnectorAction,
   type IntegrationEngine,
   type IntegrationsBridge,
-  integrationEngine,
   validPluginName,
 } from "../../contract/integrations.ts";
 import { agentEngineName } from "../../sdk/agents.ts";
 import { problemOf } from "../../sdk/errors.ts";
 import { WaitingLine, WaitingWords, WorkingDots } from "../../ui/waiting.tsx";
-import { SettingsTabs } from "../SettingsTabs.tsx";
-import { useAgent } from "../shell/agent.ts";
 import { ConnectorIcon } from "./ConnectorIcon.tsx";
 import { type Change, keyOf, type Pending, useIntegrationLists } from "./integration-lists.ts";
 
-const TABS = integrationEngine.literals.map((id) => ({
-  id,
-  label: (
-    <>
-      <AgentIcon engine={id} size="md" />
-      {agentEngineName(id)}
-    </>
-  ),
-}));
-
 interface IntegrationsProps {
+  engine: IntegrationEngine;
   bridge: IntegrationsBridge;
   computer: string;
   shown: boolean;
+  /** The engine is set up and signed in, as its own status says. */
+  ready: boolean;
   openExternal(url: string): Promise<void>;
-  onAgent(): void;
+  /** The engine's status over its lists, with the account they are of. */
+  status(account: string | undefined, manage: ReactNode): ReactNode;
 }
 
 type Confirmation = { item: Connector; action: ConnectorAction };
@@ -82,15 +72,18 @@ const kinds = [
   },
 ] as const;
 
+/** What one engine has connected and installed, and what it could add: the
+ * rest of its tab in Providers, under its status. */
 export function Integrations({
+  engine,
   bridge,
   computer,
   shown,
+  ready,
   openExternal,
-  onAgent,
+  status,
 }: IntegrationsProps) {
   const away = useContext(ComputerAwayContext);
-  const { view } = useAgent();
   const [asking, setAsking] = useState<Confirmation>();
   const [setup, setSetup] = useState<string>();
   const [query, setQuery] = useState("");
@@ -123,15 +116,7 @@ export function Integrations({
     hasDirectory,
     problem,
     setProblem,
-  } = useIntegrationLists(
-    bridge,
-    computer,
-    TABS.find(({ id }) => id === view?.session?.engine)?.id ?? "codex",
-    shown,
-    away,
-    reset,
-  );
-  const engine = page === "claude-plugins" ? "claude" : page === "codex-plugins" ? "codex" : page;
+  } = useIntegrationLists(bridge, computer, engine, shown, away, reset);
   const title = agentEngineName(engine);
   const pluginPage = page !== engine || engine === "antigravity";
   const noun = pluginPage ? "plugins" : "connectors";
@@ -179,28 +164,57 @@ export function Integrations({
     }
   };
 
-  const refreshLabel = `Refresh ${title} ${noun}`;
   const unavailable = list?.missing || list?.signedOut;
+  // Signed in since the list was read: what it said no longer holds.
+  const signedIn = useEffectEvent(() => {
+    if (ready && unavailable && !read) check();
+  });
+  useEffect(() => {
+    if (ready) signedIn();
+  }, [ready]);
+
+  const refreshLabel = `Refresh ${title} ${noun}`;
   const remove = asking?.action.kind === "uninstall";
   const verb = remove ? "Uninstall" : "Install";
-  return (
-    <div
-      className="integrations"
-      // The controls stay put, so a wheel over them or beside them moves the results.
-      onWheel={({ currentTarget, target, deltaY, ctrlKey }) => {
-        const list = results.current;
-        if (!list || ctrlKey || !(target instanceof Node)) return;
-        if (currentTarget.contains(target) && !list.contains(target)) list.scrollTop += deltaY;
-      }}
+  const manage = engine !== "antigravity" && !!list && !unavailable && (
+    <Button
+      variant="link"
+      className="settings-quiet-link"
+      onClick={() => open(DIRECTORY[engine].url)}
     >
-      <fieldset className="integrations-tabs">
-        <SettingsTabs
-          label="Agents"
-          current={engine}
-          tabs={TABS}
-          onTab={(id) => {
-            if (id !== engine) select(id);
+      Manage in {DIRECTORY[engine].provider}
+      {outbound}
+    </Button>
+  );
+  return (
+    <>
+      {status(list?.accountEmail, manage)}
+      {engine !== "antigravity" && (
+        <SegmentedControl
+          className="integrations-kinds"
+          label={`${title} integrations`}
+          value={pluginPage ? "plugins" : "connectors"}
+          options={kinds}
+          onChange={(kind) => select(kind === "plugins" ? `${engine}-plugins` : engine)}
+        />
+      )}
+      <div className="integrations-head">
+        <h3 className="matter-settings-card-title">
+          {query.trim() ? "Search results" : pluginPage ? "Installed plugins" : "Your connectors"}
+        </h3>
+        <SearchField
+          label={pluginPage ? "Find a plugin" : "Find a connector"}
+          placeholder={
+            list && list.items.length > 1 && !partial && !list.directoryUnavailable
+              ? `Search ${list.items.length.toLocaleString()} ${noun}`
+              : `Search ${noun}`
+          }
+          value={query}
+          onValue={(value) => {
+            if (results.current) results.current.scrollTop = 0;
+            setQuery(value);
           }}
+          disabled={!!unavailable}
         />
         <Tooltip label={refreshLabel}>
           <Button
@@ -212,113 +226,65 @@ export function Integrations({
             onClick={() => check(true)}
           />
         </Tooltip>
-      </fieldset>
-      <div role="tabpanel" aria-label={title} className="integrations-panel" key={page}>
-        {!list?.missing && (
-          <div className="integrations-toolbar">
-            {engine !== "antigravity" && (
-              <SegmentedControl
-                className="integrations-kinds"
-                label={`${title} integrations`}
-                value={pluginPage ? "plugins" : "connectors"}
-                options={kinds}
-                onChange={(kind) => select(kind === "plugins" ? `${engine}-plugins` : engine)}
-              />
-            )}
-            <SearchField
-              label={pluginPage ? "Find a plugin" : "Find a connector"}
-              placeholder={
-                list && list.items.length > 1 && !partial && !list.directoryUnavailable
-                  ? `Search all ${list.items.length.toLocaleString()} ${noun}`
-                  : `Search ${noun}`
-              }
-              value={query}
-              onValue={(value) => {
-                if (results.current) results.current.scrollTop = 0;
-                setQuery(value);
-              }}
-              disabled={!!unavailable}
-            />
-          </div>
+      </div>
+      <ProblemNotice problem={problem} />
+      <div className="integrations-results" ref={results}>
+        {!list && checking && <WaitingLine>{`Checking ${title} ${noun}…`}</WaitingLine>}
+        {unavailable && (
+          <ListState>
+            {list.missing
+              ? `Set up ${title} to see its ${noun}.`
+              : `Sign in to ${title} to see its ${noun}.`}
+          </ListState>
         )}
-        <ProblemNotice problem={problem} />
-        {unavailable ? (
-          <SettingsCard>
-            <SettingRow name={list.missing ? `Set up ${title} first` : `Sign in to ${title} first`}>
-              <Button onClick={onAgent}>Open Agent settings</Button>
-            </SettingRow>
-          </SettingsCard>
-        ) : (
+        {list && !unavailable && (
           <>
-            {!list && checking && <WaitingLine>{`Checking ${title} ${noun}…`}</WaitingLine>}
-            {list && (
-              <>
-                {engine !== "antigravity" && (
-                  <div className="integrations-account">
-                    {pluginPage ? (
-                      <span>
-                        Changes also apply to {title} outside Matter on {computer}.
-                      </span>
-                    ) : (
-                      <>
-                        <bdi>{list.accountEmail ?? `${title} account`}</bdi>
-                        <Button
-                          variant="link"
-                          className="settings-quiet-link"
-                          onClick={() => open(DIRECTORY[engine].url)}
-                        >
-                          Manage in {DIRECTORY[engine].provider}
-                          {outbound}
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                )}
-                <div className="integrations-results" ref={results}>
-                  <Results
-                    bridge={bridge}
-                    engine={engine}
-                    pluginPage={pluginPage}
-                    accountEmail={list.accountEmail}
-                    rows={list.items}
-                    query={query}
-                    open={open}
-                    setup={setup}
-                    check={check}
-                    loading={!!read || !!problem || directoryFailed || partial}
-                    changes={changes}
-                    change={change}
-                    ask={setAsking}
-                  >
-                    {loadingDirectory && (
-                      <div className="integrations-account">
-                        <WaitingLine>{`Loading available ${noun}…`}</WaitingLine>
-                        <Button variant="link" onClick={cancel}>
-                          Cancel
-                        </Button>
-                      </div>
-                    )}
-                    {(directoryFailed || partial) && !read && !saving && (
-                      <div className="integrations-account">
-                        {directoryFailed ? (
-                          <ProblemNotice
-                            problem={{ message: directoryProblem(noun, page, hasDirectory) }}
-                          />
-                        ) : (
-                          <span>Showing installed {noun} only.</span>
-                        )}
-                        <Button
-                          variant="link"
-                          onClick={list.directoryUnavailable ? () => check() : resume}
-                        >
-                          {directoryFailed ? "Try again" : `Load available ${noun}`}
-                        </Button>
-                      </div>
-                    )}
-                  </Results>
-                </div>
-              </>
+            {pluginPage && engine !== "antigravity" && (
+              <p className="integrations-note">
+                Changes also apply to {title} outside Matter on {computer}.
+              </p>
             )}
+            <Results
+              bridge={bridge}
+              engine={engine}
+              pluginPage={pluginPage}
+              accountEmail={list.accountEmail}
+              rows={list.items}
+              query={query}
+              open={open}
+              setup={setup}
+              check={check}
+              loading={!!read || !!problem || directoryFailed || partial}
+              changes={changes}
+              change={change}
+              ask={setAsking}
+            >
+              {loadingDirectory && (
+                <div className="integrations-account">
+                  <WaitingLine>{`Loading available ${noun}…`}</WaitingLine>
+                  <Button variant="link" onClick={cancel}>
+                    Cancel
+                  </Button>
+                </div>
+              )}
+              {(directoryFailed || partial) && !read && !saving && (
+                <div className="integrations-account">
+                  {directoryFailed ? (
+                    <ProblemNotice
+                      problem={{ message: directoryProblem(noun, page, hasDirectory) }}
+                    />
+                  ) : (
+                    <span>Showing installed {noun} only.</span>
+                  )}
+                  <Button
+                    variant="link"
+                    onClick={list.directoryUnavailable ? () => check() : resume}
+                  >
+                    {directoryFailed ? "Try again" : `Load available ${noun}`}
+                  </Button>
+                </div>
+              )}
+            </Results>
           </>
         )}
       </div>
@@ -356,7 +322,7 @@ export function Integrations({
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -365,6 +331,26 @@ const outbound = <Icon name="arrowRight" className="integrations-out" />;
 /** One service can be in both lists: as a connector, and in a plugin. */
 const alsoIn = (plugins: readonly string[]) =>
   `Also in the ${new Intl.ListFormat("en").format(plugins)} ${plugins.length === 1 ? "plugin" : "plugins"}`;
+
+/** One line in the row. Pressed, the whole of it, and where it comes from. */
+function Description({ item }: { item: Connector }) {
+  const [open, setOpen] = useState(false);
+  const source = item.marketplace ?? (item.plugins && alsoIn(item.plugins));
+  const shown = item.description || source;
+  if (!shown) return null;
+  const whole = [item.description, source].filter(Boolean).join("\n");
+  return (
+    <button
+      type="button"
+      className="integration-description"
+      aria-expanded={open}
+      title={open ? undefined : whole}
+      onClick={() => setOpen(!open)}
+    >
+      {open ? whole : shown}
+    </button>
+  );
+}
 
 /** Why the available items aren't all here, said above them. */
 function directoryProblem(noun: string, page: string, shown: boolean) {
@@ -405,6 +391,8 @@ const DIRECTORY = {
   claude: { provider: "claude.ai", url: "https://claude.ai/customize/connectors" },
 };
 type Browse = (url: string, id?: string) => void;
+/** A few to start with: the list is long, and most people search it. */
+const FIRST_PAGE = 12;
 const PAGE_SIZE = 60;
 
 function Results({
@@ -457,8 +445,9 @@ function Results({
     }
     return { current, available };
   }, [rows, search]);
-  const [page, setPage] = useState({ query, limit: PAGE_SIZE });
-  const limit = page.query === query ? page.limit : PAGE_SIZE;
+  const start = search ? PAGE_SIZE : FIRST_PAGE;
+  const [page, setPage] = useState({ query, limit: start });
+  const limit = page.query === query ? page.limit : start;
 
   function control(item: Connector, update?: Change) {
     if (update && "completed" in update) {
@@ -558,7 +547,13 @@ function Results({
       );
     return (
       <>
-        {!busy && <Status state={state} />}
+        {/* A switch says on and off itself. Anything else about it is news. */}
+        {!busy &&
+          (!item.switchable || !["ready", "enabled", "disabled"].includes(state) ? (
+            <Status state={state} />
+          ) : (
+            state === "enabled" && "Not ready"
+          ))}
         {engine === "codex" && accountEmail && item.switchable && validPluginName(id) && (
           <Switch
             label={name}
@@ -586,28 +581,14 @@ function Results({
       ) : pending && account ? (
         `Finish setting up ${item.name} in ${account.provider}, then come back here.`
       ) : (
-        item.description && (
-          <span className="integration-description" title={item.description}>
-            {item.description}
-          </span>
-        )
+        <Description item={item} />
       );
-    const source = item.marketplace ?? (item.plugins && alsoIn(item.plugins));
     return (
       <SettingRow
         key={keyOf(item)}
         name={item.name}
         icon={<ConnectorIcon item={item} bridge={bridge} />}
-        description={
-          source ? (
-            <>
-              {description}
-              <bdi className="integration-source">{source}</bdi>
-            </>
-          ) : (
-            description
-          )
-        }
+        description={description}
       >
         {control(item, update)}
       </SettingRow>
@@ -624,8 +605,15 @@ function Results({
               : "No connectors yet."}
         </ListState>
       )}
+      {!current.length && !search && !!available.length && (
+        <p className="integrations-note">
+          {pluginPage ? "No plugins installed yet." : "Nothing connected yet."}
+        </p>
+      )}
       {!!current.length && (
-        <SettingsCard title={pluginPage ? "Installed plugins" : "Your connectors"}>
+        <SettingsCard
+          {...(search ? { title: pluginPage ? "Installed plugins" : "Your connectors" } : {})}
+        >
           {current.map(row)}
         </SettingsCard>
       )}

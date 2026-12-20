@@ -26,7 +26,7 @@ const INSTALLS = [
   'echo "Installation complete!"',
 ].join("\n");
 
-/** Claude, missing, as Settings → Agent drives it, on a computer whose
+/** Claude, missing, as Settings → Providers drives it, on a computer whose
  * installer is `body`; each view as it changes. */
 const missingClaude = Effect.fn("InstallerTest.missingClaude")(function* (body: string) {
   const made = yield* computer({ fetch: installer(body) });

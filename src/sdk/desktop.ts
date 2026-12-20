@@ -578,7 +578,7 @@ export interface DesktopBridge {
     /** The kept preferences after a save or Restore defaults. */
     onChange(listener: (snapshot: ViewPreferencesSnapshot) => void): () => void;
   };
-  /** The computer's agents' preferences (Settings → Agent and the pickers'
+  /** The computer's agents' preferences (Settings → Providers and the pickers'
    * stars and last models), only those the person changed: its agents read them. */
   agentPreferences: {
     /** Read once at startup, before the first paint. */

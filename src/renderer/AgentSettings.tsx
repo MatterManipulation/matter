@@ -1,3 +1,4 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
 import {
   AgentIcon,
   Button,
@@ -13,10 +14,12 @@ import {
   useEscapeToClose,
 } from "@matter/ui";
 import { formatCompactTarget, parseCompactTarget } from "@matter/ui/host";
-import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import * as Atom from "effect/reactivity/Atom";
+import { type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ENGINE_CHOICES, engineAccountLine, updateAdvice } from "../agent/engines.ts";
+import { ENGINE_CHOICES, engineAccountLine, isEngineId, updateAdvice } from "../agent/engines.ts";
 import type { AgentView } from "../agent/view.ts";
+import { type IntegrationEngine, integrationEngine } from "../contract/integrations.ts";
 import type { AgentEngineChoice } from "../sdk/agents.ts";
 import type { ConnectCommand } from "../sdk/desktop.ts";
 import { type Problem, problemLine, problemOf } from "../sdk/errors.ts";
@@ -44,51 +47,162 @@ import {
 import { FallbackModel } from "./FallbackModel.tsx";
 import { FIRST_USE_DETAIL, firstUseWords } from "./first-use.ts";
 import { useComputer } from "./on-the-computer.tsx";
+import { SettingsTabs } from "./SettingsTabs.tsx";
 import { Advanced, Setting, SettingsStateContext } from "./settings/Setting.tsx";
 import { useSettingsHeadComputer } from "./settings/SettingsComputer.tsx";
 import { type AgentState, useAgent } from "./shell/agent.ts";
 
-/** Install and sign in to agents; the message box’s picker chooses what runs. */
+type Engine = AgentEngineChoice["id"];
+type ProviderTab = Engine | "general";
+/** The tab Providers was at, kept while Settings shows another page. */
+const tabAtom = Atom.keepAlive(Atom.make<ProviderTab | undefined>(undefined));
+
+const hasIntegrations = (tab: ProviderTab): tab is IntegrationEngine =>
+  integrationEngine.literals.some((id) => id === tab);
+
+/** What an engine's tab carries as a dot: it is here and needs the person. */
+function attentionOf(view: AgentView | null, choice: AgentEngineChoice): string | undefined {
+  const here = view?.engines[choice.id];
+  if (!view || here?.install.state !== "installed") return undefined;
+  const session = view.session?.engine === choice.id ? view.session : null;
+  if (standingOf(here, session, choice).kind === "signIn") return `Sign in to ${choice.name}`;
+  return here.optionsDiscovery?.state === "failed" || here.firstUse?.state === "failed"
+    ? `${choice.name} needs attention`
+    : undefined;
+}
+
+/** Settings → Providers: a tab for what holds for every engine, then one for
+ * each. `integrations` draws an engine's connectors and plugins under its
+ * status; the message box's picker chooses what runs. */
 export function AgentSettings({
   openExternal,
   connectCommands,
+  integrations,
 }: {
   openExternal(url: string): void;
   connectCommands(): Promise<ConnectCommand[]>;
+  integrations?: (
+    engine: IntegrationEngine,
+    ready: boolean,
+    status: (account: string | undefined, manage: ReactNode) => ReactNode,
+  ) => ReactNode;
 }) {
   const agent = useAgent();
   const { view, request } = agent;
   // The page needs the agent's view: opening it starts the agent if it hasn't.
   useEffect(() => void request({ type: "open" }), [request]);
+  // Each installed engine is asked once on entry: its tab's dot says how it stands.
+  const installed = ENGINE_CHOICES.filter(
+    ({ id }) => view?.engines[id]?.install.state === "installed",
+  ).map(({ id }) => id);
+  const asked = installed.join();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `asked` is `installed` by value.
+  useEffect(() => {
+    for (const engine of installed) void request({ type: "discover-options", engine });
+  }, [asked, request]);
+
+  const choose = useAtomSet(tabAtom);
+  // Until the person picks one: the engine in use as the view arrives, whatever runs later.
+  const [first, setFirst] = useState<ProviderTab>();
+  const usual = first ?? view?.session?.engine ?? installed[0] ?? "codex";
+  if (view && !first) setFirst(usual);
+  const tab = useAtomValue(tabAtom) ?? usual;
+  // A search's pick opens the tab its setting is on.
+  const found = useContext(SettingsStateContext)?.found;
+  const pick = found && (isEngineId(found.setting) ? found.setting : "general");
+  const at = found?.at;
+  useEffect(() => {
+    if (at !== undefined && pick) choose(pick);
+  }, [at, pick, choose]);
+
+  const choice = ENGINE_CHOICES.find(({ id }) => id === tab);
+  const status = (account?: string, manage?: ReactNode) =>
+    !view ? (
+      account ? (
+        // The list answers before Matter's agent says how the engine stands.
+        <div className="integrations-account">
+          <bdi>{account}</bdi>
+          {manage}
+        </div>
+      ) : (
+        <AgentMissing agent={agent} />
+      )
+    ) : (
+      choice && (
+        <AgentRow
+          agent={agent}
+          view={view}
+          choice={choice}
+          openExternal={openExternal}
+          alone={{ account, manage }}
+        />
+      )
+    );
+  const ready =
+    !!view &&
+    !!choice &&
+    standingOf(
+      view.engines[choice.id],
+      view.session?.engine === choice.id ? view.session : null,
+      choice,
+    ).kind === "ready";
+  return (
+    <div
+      className="integrations"
+      // The controls stay put, so a wheel over them or beside them moves the results.
+      onWheel={({ currentTarget, target, deltaY, ctrlKey }) => {
+        const list = currentTarget.querySelector(".integrations-results");
+        if (!list || ctrlKey || !(target instanceof Node)) return;
+        if (currentTarget.contains(target) && !list.contains(target)) list.scrollTop += deltaY;
+      }}
+    >
+      <div className="integrations-tabs">
+        <SettingsTabs<ProviderTab>
+          label="Providers"
+          current={tab}
+          onTab={(next) => choose(next)}
+          tabs={[
+            { id: "general", label: "General" },
+            ...ENGINE_CHOICES.map((each) => ({
+              id: each.id,
+              label: (
+                <>
+                  <AgentIcon engine={each.id} size="md" />
+                  <span className="integrations-tab-name">{each.name}</span>
+                  {attentionOf(view, each) && (
+                    <span className="matter-sr-only">{attentionOf(view, each)}</span>
+                  )}
+                </>
+              ),
+              attention: attentionOf(view, each),
+            })),
+          ]}
+        />
+      </div>
+      <div
+        role="tabpanel"
+        aria-label={choice?.name ?? "General"}
+        className="integrations-panel"
+        key={tab}
+      >
+        {view && <PathUnread agent={agent} view={view} />}
+        {integrations && hasIntegrations(tab) ? (
+          integrations(tab, ready, status)
+        ) : (
+          <div className="integrations-results">
+            {tab === "general" ? <General connectCommands={connectCommands} /> : status()}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** What holds whichever engine runs. */
+function General({ connectCommands }: { connectCommands(): Promise<ConnectCommand[]> }) {
+  const { view } = useAgent();
   return (
     <>
-      {!view &&
-        (agent.ended ? (
-          <div>
-            <ProblemNotice
-              problem={agent.ended.problem ?? { message: "Matter's agent stopped." }}
-            />
-            <Button size="sm" onClick={() => void request({ type: "open" })}>
-              Start again
-            </Button>
-          </div>
-        ) : (
-          <ListState tone="loading">Loading agents…</ListState>
-        ))}
-      {view && <PathUnread agent={agent} view={view} />}
-      {view && (
-        <SettingsCard>
-          {ENGINE_CHOICES.map((choice) => (
-            <AgentRow
-              key={choice.id}
-              agent={agent}
-              view={view}
-              choice={choice}
-              openExternal={openExternal}
-            />
-          ))}
-        </SettingsCard>
-      )}
       <SettingsCard>
         <Resume />
       </SettingsCard>
@@ -103,10 +217,22 @@ export function AgentSettings({
   );
 }
 
+function AgentMissing({ agent }: { agent: AgentState }) {
+  if (!agent.ended) return <ListState tone="loading">Loading agents…</ListState>;
+  return (
+    <div>
+      <ProblemNotice problem={agent.ended.problem ?? { message: "Matter's agent stopped." }} />
+      <Button size="sm" onClick={() => void agent.request({ type: "open" })}>
+        Start again
+      </Button>
+    </div>
+  );
+}
+
 /** Matter couldn't read the terminal's PATH: said once for the page, as it
  * is Matter's and not an engine's, with Check again for every engine it
  * didn't find, which may be installed where it didn't look. */
-function PathUnread({ agent, view }: { agent: AgentState; view: AgentView }) {
+export function PathUnread({ agent, view }: { agent: AgentState; view: AgentView }) {
   const [checking, setChecking] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const missed = ENGINE_CHOICES.filter(({ id }) => {
@@ -146,7 +272,7 @@ function PathUnread({ agent, view }: { agent: AgentState; view: AgentView }) {
   );
 }
 
-/** Settings → Agent's Context card: idle compaction mode and per-engine
+/** Settings → Providers's Context card: idle compaction mode and per-engine
  * optional auto-compact targets (synced with the composer's context ring). */
 const IDLE_COMPACTION_OPTIONS: { value: IdleCompactionMode; label: string }[] = [
   { value: "auto", label: "Compact automatically" },
@@ -440,13 +566,17 @@ function ConnectAgents({ commands }: { commands: () => Promise<ConnectCommand[]>
   );
 }
 
-/** One engine: name, account, one changing status line, controls at its end. */
-function AgentRow({
+/** One engine: name, account, one changing status line, controls at its end.
+ * `alone`, at the top of its own tab, it is one quiet line once nothing is
+ * left to set up: the account, and the way to manage it. */
+export function AgentRow({
   agent,
   view,
   choice,
   openExternal,
+  alone,
 }: {
+  alone?: { account: string | undefined; manage: ReactNode };
   agent: AgentState;
   view: AgentView;
   choice: AgentEngineChoice;
@@ -460,12 +590,7 @@ function AgentRow({
   const there = computer === "this computer" || !headNames ? `On ${computer}` : "On that computer";
   const found = useContext(SettingsStateContext)?.found;
   const here = view.engines[engine];
-  const installed = here?.install.state === "installed";
   const { request } = agent;
-  // Each installed row asks once on entry, independently of the chosen engine.
-  useEffect(() => {
-    if (installed) void request({ type: "discover-options", engine });
-  }, [installed, engine, request]);
   const standing = standingOf(here, view.session?.engine === engine ? view.session : null, choice);
   const discovery = here?.optionsDiscovery;
   // What it needs before its first use, as its one state says: its failed
@@ -515,7 +640,31 @@ function AgentRow({
   const setupControl = step && (
     <EngineSetup agent={agent} engine={engine} step={step} openExternal={openExternal} row />
   );
-  return (
+  // A search's pick of it lights its whole row.
+  const picked = found?.setting === engine;
+  if (alone && !picked && !step && !status.problem && !after && !update?.line && !update?.control) {
+    const { account, manage } = alone;
+    const version = here?.program.by === "person" ? here.program.version : undefined;
+    return (
+      <div className="integrations-account">
+        <span className="integrations-who" title={detail}>
+          {standing.kind === "ready" && <StatusDot tone="ok" />}
+          <bdi>
+            {account ??
+              (standing.kind === "ready"
+                ? (standing.as ?? "Ready")
+                : standing.kind === "connecting"
+                  ? `${standing.doing ?? "Connecting"}…`
+                  : there)}
+          </bdi>
+          {version && <span className="integrations-version">{version}</span>}
+          {discovery?.state === "loading" && <Working label={`Loading ${choice.name}'s choices`} />}
+        </span>
+        {manage}
+      </div>
+    );
+  }
+  const row = (
     <SettingRow
       name={choice.name}
       icon={<AgentIcon engine={engine} />}
@@ -638,6 +787,7 @@ function AgentRow({
       )}
     </SettingRow>
   );
+  return alone ? <SettingsCard>{row}</SettingsCard> : row;
 }
 
 /** `text` on one line, cut where the row is narrow, whole in its title: a

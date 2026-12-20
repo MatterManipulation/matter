@@ -54,7 +54,7 @@ Every standing choice about the site, by topic, as a rule with its reason. Rewri
 - While writing documentation, find design gaps: what can't be explained elegantly is a design gap, in the agent SDK or Matter. Report them; never patch them silently.
 - Every claim is true of Matter as it is. Big copy changes get a fresh truth pass from two reviewers working apart, a Codex session and a Claude subagent.
 - Comparing Matter's modularity with other tools stays internal research, never on the site.
-- First open asks how Matter's agent works: **Works on its own**, **Decides when to ask**, **Asks before each change**, with nothing chosen for the person, changed in **Settings → Agent → Permissions**. Never say the agent has full access by default, and never name engine modes. "Risky" is too loaded.
+- First open asks how Matter's agent works: **Works on its own**, **Decides when to ask**, **Asks before each change**, with nothing chosen for the person, changed in **Settings → Providers → Permissions**. Never say the agent has full access by default, and never name engine modes. "Risky" is too loaded.
 - The line under **Decides when to ask**: "Judges each step itself: most go ahead, some ask you, some it stops." Claude's Auto can refuse a send without asking, so "asks you about the rest" would be untrue.
 - What agents may do as the person is an **allowed action**, never a "switch". **Permissions** names only the agent's mode. The agents' own options are **controls**.
 

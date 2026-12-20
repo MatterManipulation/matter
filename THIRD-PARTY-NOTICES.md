@@ -86,7 +86,7 @@ SOFTWARE.
 
 ## Integration icons
 
-The marks in Integrations come from the ChatGPT, Claude and Google directories and installed Antigravity plugins. Each mark belongs to its owner and identifies its service.
+The marks in Providers come from the ChatGPT, Claude and Google directories and installed Antigravity plugins. Each mark belongs to its owner and identifies its service.
 
 ## T3 Code
 

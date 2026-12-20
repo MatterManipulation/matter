@@ -1487,7 +1487,7 @@ button.quarks-open:hover .quarks-title {
 .about-show-all {
   padding-inline: 0;
 }
-/* Per-engine auto-compact targets on Settings → Agent. */
+/* Per-engine auto-compact targets on Settings → Providers. */
 .settings-compact-targets {
   display: flex;
   flex-direction: column;

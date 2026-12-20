@@ -91,7 +91,7 @@ export type PageUpdatesView = UpdatesView & {
  * `DesktopBridge`, and what only Matter's own page asks, which no quark
  * reads: Check for updates, which settles once the check has ended, Leave
  * test builds, which restarts Matter into Stable, and
- * Settings → Integrations and About's reads (commands on PATH, shipped licences).
+ * Settings → Providers and About's reads (commands on PATH, shipped licences).
  * The kit is stamped, so its declarations stay as they are. */
 export type PageBridge = DesktopBridge & {
   integrations: IntegrationsBridge;
@@ -762,7 +762,7 @@ export const IPC = {
   },
   matterAgent: {
     request: request("server", agentRequestSchema),
-    // An engine's choices as its catalogue reads them: Settings → Agent's
+    // An engine's choices as its catalogue reads them: Settings → Providers's
     // models, and a new conversation's picker before its agent exists.
     // `chosen`: the person uses the engine for a conversation, a new box
     // open on it, which readies what it needs first

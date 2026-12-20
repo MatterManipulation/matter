@@ -254,23 +254,33 @@ function SettingsPages({
             {...(replayOnboarding ? { onReplay: replayOnboarding } : {})}
           />
         ),
-        integrations: ofComputer((bridge) => {
-          const integrations = integrationsOf(bridge);
-          return integrations ? (
-            <Integrations
-              bridge={integrations}
-              computer={connection?.computer.name ?? "this computer"}
-              openExternal={(url) => device.openExternal(url)}
-              onAgent={() => navigateSettings({ page: "agent" })}
-              shown={shown}
+        agent: ofComputer((bridge) => {
+          const lists = integrationsOf(bridge);
+          return (
+            <AgentSettings
+              openExternal={openExternal}
+              connectCommands={bridge.connectCommands}
+              integrations={(engine, ready, status) =>
+                lists ? (
+                  <Integrations
+                    engine={engine}
+                    bridge={lists}
+                    computer={connection?.computer.name ?? "this computer"}
+                    openExternal={(url) => device.openExternal(url)}
+                    shown={shown}
+                    ready={ready}
+                    status={status}
+                  />
+                ) : (
+                  <div className="integrations-results">
+                    {status(undefined, null)}
+                    <ListState>Update Matter on this computer to see connectors here.</ListState>
+                  </div>
+                )
+              }
             />
-          ) : (
-            <ListState>Update Matter on this computer to see integrations.</ListState>
           );
         }),
-        agent: ofComputer((bridge) => (
-          <AgentSettings openExternal={openExternal} connectCommands={bridge.connectCommands} />
-        )),
         dictation: here ? (
           <DictationSettings
             bridge={here.matter.dictation}

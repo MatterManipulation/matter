@@ -1,5 +1,5 @@
 // The person's own engine program, updated by its own update command when
-// they press Update in Settings → Agent.
+// they press Update in Settings → Providers.
 import * as Effect from "effect/Effect";
 import * as FiberHandle from "effect/FiberHandle";
 import * as Ref from "effect/Ref";

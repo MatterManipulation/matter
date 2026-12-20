@@ -52,7 +52,7 @@ Everything Matter keeps is in one folder, its [home](../glossary.md#home): your 
 ├── received/<id>/<name>      files dropped on a quark's window elsewhere, sent here and kept (0600)
 ├── mcp.json  mcp-token       the endpoint's port (rewritten at every start) and its token
 ├── door.json                 the door's local port and Remote access's switch (tailnet address port 7345 is compiled in)
-├── logs/  cache/             runtime logs and scratch cache (compile cache, fetched source copies and the [Codex directory](agent-engines.md#integrations))
+├── logs/  cache/             runtime logs and scratch cache (compile cache, fetched source copies and the [Codex directory](agent-engines.md#connectors-and-plugins))
 └── electron/                 browser-kept user data (window areas, drafts, waiting messages and waiting files) and the shell's `matter-window.json`, the window's place ([lifecycle](lifecycle.md)); never migrated by a home migration and never a root
 ```
 

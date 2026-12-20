@@ -9,7 +9,6 @@ export const PAGE_ICONS: Record<SettingsPage, ReactNode> = {
   chat: <NavIcon name="conversation" />,
   schedules: <NavIcon name="clock" />,
   appearance: <NavIcon name="theme" />,
-  integrations: <NavIcon name="link" />,
   agent: <NavIcon name="agent" />,
   dictation: <NavIcon name="dictate" />,
   connections: <NavIcon name="devices" />,

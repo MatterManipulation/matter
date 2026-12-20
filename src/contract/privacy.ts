@@ -41,27 +41,27 @@ export const MATTER_OUTBOUND_HOSTS: readonly OutboundHost[] = [
     host: "chatgpt.com",
     when: "onAction",
     sentence:
-      "Loads app logos in Integrations and downloads Codex’s installer when you press Install. The installer also fetches from OpenAI’s release servers or GitHub.",
+      "Loads app logos in Providers and downloads Codex’s installer when you press Install. The installer also fetches from OpenAI’s release servers or GitHub.",
   },
   {
     host: "files.openai.com",
     when: "onAction",
-    sentence: "Loads logos for Codex apps you see in Integrations.",
+    sentence: "Loads logos for Codex apps you see in Providers.",
   },
   {
     host: "claude.com",
     when: "onAction",
-    sentence: "Loads Claude’s public connector directory for Integrations.",
+    sentence: "Loads Claude’s public connector directory for Providers.",
   },
   {
     host: "assets.claude.com",
     when: "onAction",
-    sentence: "Loads logos for Claude connectors you see in Integrations.",
+    sentence: "Loads logos for Claude connectors you see in Providers.",
   },
   {
     host: "www.gstatic.com",
     when: "onAction",
-    sentence: "Loads Google product logos for Antigravity plugins you see in Integrations.",
+    sentence: "Loads Google product logos for Antigravity plugins you see in Providers.",
   },
   {
     host: "opencode.ai",
@@ -134,14 +134,14 @@ export const PRIVACY_CONNECTIONS: readonly {
     heading: "Your agents",
     items: [
       {
-        text: "In Integrations, the engine you choose may start its servers and contact connected services to check them.",
+        text: "In Providers, the engine you choose may start its servers and contact connected services to check them.",
       },
       {
-        text: "Integrations reads public directories from Claude and Google. Your engine checks its own marketplaces and installs or removes plugins you choose.",
+        text: "Providers reads public directories from Claude and Google. Your engine checks its own marketplaces and installs or removes plugins you choose.",
         hosts: ["claude.com", "antigravity.google"],
       },
       {
-        text: "Matter loads logos for the Codex apps, Claude connectors and Antigravity plugins you see in Integrations.",
+        text: "Matter loads logos for the Codex apps, Claude connectors and Antigravity plugins you see in Providers.",
         hosts: ["chatgpt.com", "files.openai.com", "assets.claude.com", "www.gstatic.com"],
       },
       {

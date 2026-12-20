@@ -117,7 +117,7 @@ const ready = (as: string | undefined): Standing =>
   as ? { kind: "ready", as } : { kind: "ready" };
 
 /** A standing that needs nothing set up, in the words of the chosen engine's
- * line, beside its name: Settings → Agent's rows say it the same. */
+ * line, beside its name: Settings → Providers's rows say it the same. */
 export function standingLine(
   standing: Exclude<Standing, SetupStep>,
   computer: string,
@@ -235,7 +235,7 @@ export function readinessOf(
     case "installFailed":
       return blocked(`Install ${title} again to start`);
     case "didntStart":
-      return blocked(`${title} didn't start: check it in Settings → Agent`);
+      return blocked(`${title} didn't start: check it in Settings → Providers`);
     case "unavailable":
       return blocked(`Choose another agent to start`);
     case "signIn":

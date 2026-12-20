@@ -19,7 +19,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  gap: 16px;
+  gap: 24px;
 }
 .integrations-panel {
   flex: 1;
@@ -28,7 +28,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 16px;
+  gap: 32px;
   flex: 1;
   min-height: 96px;
   overflow-y: auto;
@@ -42,14 +42,14 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  margin-block: -10px 0;
+  margin-block: -8px 0;
   padding: 0;
   border: 0;
   border-bottom: 1px solid var(--matter-border-subtle);
 }
 .integrations-tabs .settings-tabs {
   flex: 1;
-  gap: 8px;
+  gap: 4px;
   border: 0;
 }
 .integrations-tabs .settings-tab {
@@ -63,17 +63,26 @@
 .integrations-tabs .settings-tab[aria-selected="true"] {
   color: var(--matter-text-strong);
 }
-@container integrations (width < 411px) {
-  .integrations-tabs,
+/* Six tabs on a phone: the open one keeps its name beside its mark. */
+@container integrations (width < 588px) {
+  .integrations-version {
+    display: none;
+  }
   .integrations-tabs .settings-tabs {
-    gap: 2px;
+    gap: 0;
   }
   .integrations-tabs .settings-tab {
-    gap: 4px;
-    padding-inline: 5px;
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  .integrations-tabs .settings-tab[aria-selected="false"] .integrations-tab-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
-.integrations-toolbar,
 .integrations-account {
   display: flex;
   flex: none;
@@ -82,15 +91,42 @@
   justify-content: space-between;
   gap: 8px 14px;
 }
-.integrations-toolbar .matter-search {
-  flex: 1 1 100%;
+.integrations-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
+}
+.integrations-version {
+  color: var(--matter-text-faint);
+  font-size: 12px;
+}
+/* The list's name, and what acts on the whole list. */
+.integrations-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: -8px;
+}
+.integrations-head .matter-settings-card-title {
+  flex: 1 0 auto;
+  margin: 0;
+}
+.integrations-head .matter-search {
+  flex: 0 1 300px;
+  min-width: 0;
+}
+.integrations-note {
+  margin: 0 0 -16px;
+  color: var(--matter-text-secondary);
+  font: 12.5px / 1.45 var(--matter-font);
 }
 .integrations-kinds {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  flex: 1 1 100%;
-  gap: 8px;
+  flex: none;
+  gap: 12px;
 }
 .integrations-kinds label {
   display: flex;
@@ -98,7 +134,7 @@
   justify-content: center;
   gap: 10px;
   border-radius: var(--matter-radius-small);
-  padding: 10px 6px;
+  padding: 12px 6px;
 }
 .integrations-kinds strong {
   display: inline-flex;
@@ -120,15 +156,32 @@
 }
 /* Some services send their whole instructions as a description. */
 .integration-description {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.integration-source {
   display: block;
-  font-size: 11px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.integration-description[aria-expanded="true"] {
+  white-space: pre-line;
   overflow-wrap: anywhere;
+}
+.integration-description:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.integrations .matter-setting:has(.integration-icon) {
+  min-height: 64px;
+  padding: 14px 16px;
 }
 @container integrations (width < 588px) {
   .integrations-kinds label {
@@ -146,15 +199,15 @@
 }
 .integrations .matter-setting-label:has(.integration-icon) {
   position: relative;
-  padding-inline-start: 32px;
+  padding-inline-start: 40px;
 }
 .integration-icon {
   position: absolute;
   inset-inline-start: 0;
   top: 50%;
   transform: translateY(-50%);
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   object-fit: contain;
 }
 img.integration-icon {

@@ -146,7 +146,7 @@ function classifyStartupFailure(cause: unknown):
       return {
         kind: "tooOld",
         message: claudeWords(cause) ?? "This Claude Code version is too old",
-        guidance: "Update Claude Code in Settings → Agent, or the way you installed it.",
+        guidance: "Update Claude Code in Settings → Providers, or the way you installed it.",
       };
     if (startupFailureReason === "org_config_refused")
       return {
