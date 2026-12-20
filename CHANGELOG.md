@@ -6,6 +6,8 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- **Settings → Skills** opens the files in a skill. Create your own skills, add files to them and edit Markdown with a live preview and a quick reference. Changes save automatically. Scripts and skills from Matter and your quarks open for reading.
+
 - Agents in Matter can read a personal skill through Matter when their own file access fails, including in read-only conversations.
 
 - When one Pi provider needs you to sign in again, you can still choose models from other providers.
@@ -14,7 +16,7 @@ Matter's first public Alpha. Changes are recorded here from this release on.
 
 - Matter keeps version notices separate from unrelated agent errors. It explains when Claude Code refuses subscription access or fails to select a model. The Compact panel clears its connection warning when the agent reconnects.
 
-- Settings → Skills lists the skills agents get: your own, the ones Matter comes with and the ones your quarks bring. **Same on all my computers** shares your skills across paired computers, including edits and removals. The newest change wins. Turning it off leaves each copy in place. **Teach a skill** opens Matter's agent to write one from what you say; **Import** copies a skill folder in; a skill of yours opens with **Change it with an agent**, **Show files** and **Remove**. Your skills live in `~/.agents/skills`, the Agent Skills standard's folder, which Codex, OpenCode, Pi and Antigravity read themselves; Matter links each one into Claude's skills folder as a Claude session starts, so every engine has them. Matter now comes with **Matter's skills**, a quark holding `skill-writing`, and a quark may hold only skills (kit 2026.12.19.21). The command menu takes up to 1,000 of an engine's commands, where it stopped at 200, and draws 50 at a time.
+- Settings → Skills lists the skills agents get: your own, the ones Matter comes with and the ones your quarks bring. **Same on all my computers** shares your skills across paired computers, including edits and removals. The newest change wins. Turning it off leaves each copy in place. **Teach a skill** opens Matter's agent to write one from what you say; **Import** copies a skill folder in; a skill of yours opens with **Change with an agent**, **Show in folder** and **Remove**. Your skills live in `~/.agents/skills`, the Agent Skills standard's folder, which Codex, OpenCode, Pi and Antigravity read themselves; Matter links each one into Claude's skills folder as a Claude session starts, so every engine has them. Matter now comes with **Matter's skills**, a quark holding `skill-writing`, and a quark may hold only skills (kit 2026.12.19.21). The command menu takes up to 1,000 of an engine's commands, where it stopped at 200, and draws 50 at a time.
 
 - Quark settings show **Saved** beside stored tokens and offer **Replace…** without revealing the value.
 

@@ -42,7 +42,7 @@ import { RemoveQuark } from "./settings/RemoveQuark.tsx";
 import { PageOwnerContext, SettingsPane, SettingsStateContext } from "./settings/Setting.tsx";
 import { SettingsComputer } from "./settings/SettingsComputer.tsx";
 import { SettingsSearch } from "./settings/SettingsSearch.tsx";
-import { type OpenedSkill, SkillHeading } from "./settings/skill-parts.tsx";
+import { type OpenedSkill, SkillHeading, SkillPanel } from "./settings/skill-parts.tsx";
 import { useWhenShown } from "./settings/when-shown.ts";
 import { savedAppearanceAtom } from "./shell/appearance.ts";
 import { useOnTheComputer } from "./shell/connection.tsx";
@@ -59,6 +59,7 @@ import {
 import { connectionsAtom, deviceAtom } from "./shell/registry.tsx";
 import { runtimesAtom } from "./shell/runtimes.ts";
 import { settingsTargetAtom } from "./shell/settings.ts";
+import { settingsHeldAtom } from "./shell/unsaved.ts";
 import { useRequest } from "./shell/use-request.ts";
 import { useShortcutRegistry } from "./shortcuts/use-shortcuts.tsx";
 import { SidebarPicks } from "./sidebar-picks.tsx";
@@ -153,6 +154,7 @@ export function SettingsView({
   const runtimes = useAtomValue(runtimesAtom);
   const target = useAtomValue(settingsTargetAtom);
   const onNavigate = useAtomSet(settingsTargetAtom);
+  const leaving = useAtomValue(settingsHeldAtom);
   const quarks = matter?.quarks ?? [];
   // Dictation is a computer's own window's: listed, found and offered only there.
   const onTheComputer = useOnTheComputer();
@@ -202,6 +204,9 @@ export function SettingsView({
   const page = "page" in target ? target.page : undefined;
   /** A skill Skills opened, named in the head, Skills a press back. */
   const skill = "page" in target && page === "skills" ? target.skill : undefined;
+  // An opened skill's files: in the panel after the page, when it has several.
+  const [skillFiles, setSkillFiles] = useState(false);
+  const [filesPlace, setFilesPlace] = useState<HTMLDivElement | null>(null);
   /** Back to the list a quark's page is part of. */
   const toQuarks = () => onNavigate({ page: "quarks" });
   const quark =
@@ -275,6 +280,9 @@ export function SettingsView({
   const layout = (
     <SidebarLayout
       width={176}
+      endPanelLabel="Files"
+      endPanelWidth={232}
+      endPanel={skillFiles ? <div ref={setFilesPlace} /> : undefined}
       sidebar={
         <SidebarPicks>
           {(picked) => (
@@ -330,7 +338,13 @@ export function SettingsView({
               key={page}
               heading={skill ? <SkillHeading skill={skill} quarks={quarks} /> : pageLabel(page)}
               {...(skill
-                ? { parent: { label: pageLabel(page), onOpen: () => onNavigate({ page }) } }
+                ? {
+                    parent: {
+                      label: pageLabel(page),
+                      backOnly: !!frame?.compact,
+                      onOpen: () => onNavigate({ page }),
+                    },
+                  }
                 : {})}
               // Connections is the device's, with the computer Settings is at
               // in its parts: it names that computer, and changes it, too.
@@ -338,7 +352,24 @@ export function SettingsView({
                 DEVICE_PAGES.has(page) && page !== "connections" ? undefined : <SettingsComputer />
               }
             >
-              <ExtraDefaults.Provider value={resetExtras}>{panels[page]}</ExtraDefaults.Provider>
+              <ExtraDefaults.Provider value={resetExtras}>
+                <SkillPanel
+                  value={{
+                    place: filesPlace,
+                    show: setSkillFiles,
+                    picked: () => {
+                      if (frame?.endPanel.drawerOpen) frame.endPanel.close?.();
+                    },
+                  }}
+                >
+                  {panels[page]}
+                </SkillPanel>
+              </ExtraDefaults.Provider>
+              {leaving && (
+                <p className="settings-leaving" role="status">
+                  Save or discard your change to leave this file.
+                </p>
+              )}
             </SettingsPane>
           </SettingsStateContext.Provider>
         ) : !connection ? (
@@ -392,6 +423,8 @@ export function SettingsView({
       </PageOwnerContext>
     </SidebarLayout>
   );
+  // The search at a phone's foot would lie over the last lines of an opened file.
+  if (skill && skill.kind !== "guide" && frame?.compact) return layout;
   return (
     <>
       {layout}

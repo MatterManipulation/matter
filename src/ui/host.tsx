@@ -26,7 +26,10 @@ export {
 } from "./conversation/KeptConversationView.tsx";
 export { KeptPerComputer } from "./conversation/kept-per-computer.tsx";
 export { type SentAnswer, sendAnswer } from "./conversation/lost-answers.ts";
+export { HighlightedCode } from "./conversation/markdown/CodeBlock.tsx";
 export { LargeView } from "./conversation/markdown/LargeView.tsx";
+export { DocumentImage } from "./conversation/markdown/MarkdownImage.tsx";
+export { OpenPath } from "./conversation/markdown/MarkdownText.tsx";
 export {
   intoDraft,
   waitingBack,

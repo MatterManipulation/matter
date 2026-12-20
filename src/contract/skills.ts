@@ -69,6 +69,106 @@ export const yourSkillNameSchema = Schema.String.check(
   }),
 );
 
+/** Where a browsed skill lives: the person's own skills folder, or an
+ * installed quark's declared skill. */
+export const skillSourceSchema = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("personal"),
+    name: yourSkillNameSchema,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("quark"),
+    quark: Schema.String.check(Schema.isBetweenCodePoints(1, 256)),
+    name: Schema.String.check(Schema.isBetweenCodePoints(1, 256)),
+  }),
+]);
+export type SkillSource = typeof skillSourceSchema.Type;
+
+/** A slash-separated relative path inside a skill folder, including `SKILL.md`. */
+export const skillPathSchema = Schema.String.check(
+  Schema.isBetweenCodePoints(1, 1024),
+  Schema.makeFilter(
+    (path) => {
+      if (path.startsWith("/") || path.endsWith("/")) return false;
+      const parts = path.split("/");
+      if (parts.length > 64) return false;
+      return parts.every(
+        (segment) =>
+          segment.length > 0 &&
+          segment.length <= 255 &&
+          segment !== "." &&
+          segment !== ".." &&
+          !/[/\\:\0]/.test(segment),
+      );
+    },
+    { message: "a relative path inside a skill" },
+  ),
+);
+
+/** An opaque revision token returned by `yours`, `tree` or `file`. */
+export const skillRevisionSchema = Schema.String.check(Schema.isBetweenCodePoints(1, 256));
+
+/** Maximum characters accepted for a saved skill text file. */
+const SKILL_TEXT_MAX_CHARS = 2_000_000;
+/** Text body sent to `skills.save`. */
+export const skillTextSchema = Schema.String.check(Schema.isMaxCodePoints(SKILL_TEXT_MAX_CHARS));
+/** Frontmatter description sent to `skills.save` or `skills.change` (`create`). */
+export const skillDescriptionSchema = Schema.String.check(Schema.isMaxCodePoints(4_096));
+
+/** One entry in a skill's flat file tree (`skills.tree`). */
+export interface SkillEntry {
+  readonly path: string;
+  readonly kind: "folder" | "file";
+  readonly size: number;
+  readonly revision: string;
+}
+
+/** How a file inside a skill is shown in Settings → Skills. */
+type SkillDocumentKind = "markdown" | "text" | "script" | "image" | "pdf" | "binary";
+
+/** One file read from a skill (`skills.file`, `skills.save`):
+ * `content` is plain text, `SKILL.md`'s body without frontmatter (with
+ * `description` separate), a safe `data:` URL for `image`, the absolute disk
+ * path for `pdf`, or `""` for `binary`. */
+export interface SkillDocument {
+  readonly kind: SkillDocumentKind;
+  readonly content: string;
+  readonly revision: string;
+  readonly description?: string;
+  readonly language?: string;
+}
+
+/** A structural change on a personal skill (`skills.change`). `move` and
+ * `remove` carry the entry's revision from `tree`; `rename` carries the
+ * skill's `YourSkill.revision`. */
+export const skillChangeSchema = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("create"),
+    description: skillDescriptionSchema,
+  }),
+  Schema.Struct({
+    kind: Schema.Literals(["file", "folder"]),
+    path: skillPathSchema,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("move"),
+    path: skillPathSchema,
+    to: skillPathSchema,
+    revision: skillRevisionSchema,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("remove"),
+    path: skillPathSchema,
+    revision: skillRevisionSchema,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("rename"),
+    to: yourSkillNameSchema,
+    revision: skillRevisionSchema,
+  }),
+]);
+export type SkillChange = typeof skillChangeSchema.Type;
+
 /** Why a skill on this computer isn't shared with the person's other computers. */
 export type HeldBackReason = "link" | "tooLarge" | "tooManyFiles" | "name" | "unreadable";
 
@@ -123,4 +223,18 @@ export interface SkillsBridge {
   setSync(enabled: boolean): Promise<SkillsSyncView>;
   /** Hears changes to sharing and watched skill files. */
   onSync(listener: (view: SkillsSyncView) => void): () => void;
+  /** Flat listing of files and folders inside a personal or quark skill. */
+  tree(source: SkillSource): Promise<readonly SkillEntry[]>;
+  /** Reads one file inside a personal or quark skill. */
+  file(source: SkillSource, path: string): Promise<SkillDocument>;
+  /** Saves a text or Markdown file in a personal skill if its revision matches. */
+  save(
+    name: string,
+    path: string,
+    revision: string,
+    text: string,
+    description?: string,
+  ): Promise<SkillDocument>;
+  /** Creates or renames a personal skill, or creates, moves or removes a file or folder in it. */
+  change(name: string, action: SkillChange): Promise<void>;
 }

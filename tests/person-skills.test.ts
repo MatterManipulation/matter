@@ -1,21 +1,48 @@
-import { lstat, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Scope from "effect/Scope";
 import { expect, test } from "vitest";
 import type { YourSkill } from "../src/contract/skills.ts";
+import { Connection } from "../src/door/connection.ts";
+import { makeDoor } from "../src/door/dispatch.ts";
+import { Home } from "../src/home/home.ts";
+import "../src/quark-host/matter-tools.ts";
+import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
+import { ChooserDesk } from "../src/server/choosers.ts";
 import {
   NoSkillInFolder,
   PersonSkills,
   SkillChanged,
+  SkillEntryExists,
   SkillExists,
+  SkillFileChanged,
   SkillGone,
   SkillHoldsLinks,
+  SkillLinked,
   SkillNameUnusable,
+  SkillNotText,
+  SkillPathInvalid,
+  SkillProtected,
   skillFolder,
 } from "../src/server/person-skills.ts";
 import { quarkSkillListings } from "../src/server/quark-skill-listings.ts";
+import { SkillFolderHoldsHidden } from "../src/server/skill-files.ts";
+import { registerSkillsIpc } from "../src/server/skills-handlers.ts";
+import { SkillsSync } from "../src/server/skills-sync.ts";
 import { tempFolder } from "./temp-folder.ts";
+import { testSides } from "./test-connection.ts";
 
 /** Claude's skills folder, beside the person's in each test's home. */
 const claudeOf = (root: string) => join(dirname(root), "claude-skills");
@@ -245,4 +272,543 @@ test("the quarks' skills listed are those agents get, from main's whole manifest
       fromMatter: false,
     },
   ]);
+});
+
+const PNG_HEADER = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
+const PDF_BYTES = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n", "latin1");
+
+test("tree lists flat slash-separated entries excluding hidden files and symlinks, and file classifies markdown, text, script, image, pdf path, and binary", async () => {
+  const home = await tempFolder("skills-browse");
+  const root = join(home, "skills");
+  const skill = join(root, "release-notes");
+  await writeSkill(
+    skill,
+    "name: release-notes\ndescription: Writes notes",
+    "# Release Notes\n\nBody.",
+  );
+  await mkdir(join(skill, "scripts"), { recursive: true });
+  await mkdir(join(skill, "assets"), { recursive: true });
+  await writeFile(join(skill, "notes.txt"), "Plain notes");
+  await writeFile(join(skill, "config.json"), '{"ok":true}');
+  await writeFile(join(skill, "scripts", "run.sh"), "#!/usr/bin/env bash\necho hi\n");
+  await writeFile(join(skill, "assets", "icon.png"), PNG_HEADER);
+  await writeFile(join(skill, "assets", "guide.pdf"), PDF_BYTES);
+  await writeFile(join(skill, "assets", "fake.pdf"), "<html>not a pdf</html>");
+  await writeFile(join(skill, "assets", "blob.bin"), Buffer.from([0x00, 0xff, 0xfe, 0x01]));
+  await writeFile(join(skill, ".hidden"), "secret");
+  await writeFile(join(skill, "Thumbs.db"), "junk");
+
+  const entries = await skills(root, (service) => service.tree("release-notes"));
+  expect(entries.map((e) => [e.path, e.kind])).toEqual([
+    ["SKILL.md", "file"],
+    ["assets", "folder"],
+    ["assets/blob.bin", "file"],
+    ["assets/fake.pdf", "file"],
+    ["assets/guide.pdf", "file"],
+    ["assets/icon.png", "file"],
+    ["config.json", "file"],
+    ["notes.txt", "file"],
+    ["scripts", "folder"],
+    ["scripts/run.sh", "file"],
+  ]);
+
+  const skillDoc = await skills(root, (service) => service.file("release-notes", "SKILL.md"));
+  expect(skillDoc).toMatchObject({
+    kind: "markdown",
+    description: "Writes notes",
+    content: "# Release Notes\n\nBody.\n",
+  });
+
+  const textDoc = await skills(root, (service) => service.file("release-notes", "config.json"));
+  expect(textDoc).toMatchObject({ kind: "text", language: "json", content: '{"ok":true}' });
+  expect(textDoc.description).toBeUndefined();
+
+  const scriptDoc = await skills(root, (service) =>
+    service.file("release-notes", "scripts/run.sh"),
+  );
+  expect(scriptDoc).toMatchObject({
+    kind: "script",
+    language: "bash",
+    content: "#!/usr/bin/env bash\necho hi\n",
+  });
+
+  const pngDoc = await skills(root, (service) => service.file("release-notes", "assets/icon.png"));
+  expect(pngDoc.kind).toBe("image");
+  expect(pngDoc.content).toBe(`data:image/png;base64,${PNG_HEADER.toString("base64")}`);
+
+  const pdfDoc = await skills(root, (service) => service.file("release-notes", "assets/guide.pdf"));
+  expect(pdfDoc.kind).toBe("pdf");
+  expect(pdfDoc.content).toBe(await realpath(join(skill, "assets", "guide.pdf")));
+  expect(pdfDoc.content.startsWith("data:")).toBe(false);
+
+  // A renamed HTML file with .pdf extension is never treated as a PDF.
+  const fakePdf = await skills(root, (service) => service.file("release-notes", "assets/fake.pdf"));
+  expect(fakePdf.kind).toBe("text");
+
+  const binDoc = await skills(root, (service) => service.file("release-notes", "assets/blob.bin"));
+  expect(binDoc).toMatchObject({ kind: "binary", content: "" });
+
+  // Binary, image, and PDF files cannot be saved via save().
+  expect(
+    await failureOf(root, (service) =>
+      service.save("release-notes", "assets/icon.png", pngDoc.revision, "overwrite"),
+    ),
+  ).toBeInstanceOf(SkillNotText);
+  expect(
+    await failureOf(root, (service) =>
+      service.save("release-notes", "assets/guide.pdf", pdfDoc.revision, "overwrite"),
+    ),
+  ).toBeInstanceOf(SkillNotText);
+});
+
+test("save and rename preserve custom YAML metadata, comments, nested keys, and allow clearing description with empty string", async () => {
+  const home = await tempFolder("skills-yaml");
+  const root = join(home, "skills");
+  const skill = join(root, "deploy-app");
+  await mkdir(skill, { recursive: true });
+  const initial = [
+    "---",
+    "# Team skill metadata",
+    "name: deploy-app",
+    "description: Old description",
+    "license: MIT",
+    "metadata:",
+    "  name: nested-keep-me",
+    "  description: nested-desc-keep-me",
+    "  tags:",
+    "    - prod",
+    "    - release",
+    "custom-block: |",
+    "  line one",
+    "  line two",
+    "---",
+    "",
+    "Original body.",
+    "",
+  ].join("\n");
+  await writeFile(join(skill, "SKILL.md"), initial, "utf8");
+
+  // Save body only (description omitted): frontmatter stays intact.
+  const opened = await skills(root, (service) => service.file("deploy-app", "SKILL.md"));
+  const savedBody = await skills(root, (service) =>
+    service.save("deploy-app", "SKILL.md", opened.revision, "Updated body.\n"),
+  );
+  expect(savedBody.description).toBe("Old description");
+  expect(savedBody.content).toBe("Updated body.\n");
+  const afterBody = await readFile(join(skill, "SKILL.md"), "utf8");
+  expect(afterBody).toContain("# Team skill metadata");
+  expect(afterBody).toContain("license: MIT");
+  expect(afterBody).toContain("  name: nested-keep-me");
+  expect(afterBody).toContain("  description: nested-desc-keep-me");
+  expect(afterBody).toContain("custom-block: |\n  line one\n  line two");
+
+  // Update description with special YAML characters, then clear it with "".
+  const savedDesc = await skills(root, (service) =>
+    service.save(
+      "deploy-app",
+      "SKILL.md",
+      savedBody.revision,
+      "Updated body.\n",
+      "Deploys: prod # fast",
+    ),
+  );
+  expect(savedDesc.description).toBe("Deploys: prod # fast");
+
+  const cleared = await skills(root, (service) =>
+    service.save("deploy-app", "SKILL.md", savedDesc.revision, "Updated body.\n", ""),
+  );
+  expect(cleared.description).toBe("");
+  const listedCleared = named(await yours(root), "deploy-app");
+  expect(listedCleared.state === "ready" ? listedCleared.description : undefined).toBeUndefined();
+  const afterClear = await readFile(join(skill, "SKILL.md"), "utf8");
+  expect(afterClear).toContain("  description: nested-desc-keep-me");
+  expect(afterClear).toContain("license: MIT");
+
+  // Rename skill using YourSkill.revision: updates top-level name only, preserves custom YAML.
+  await skills(root, (service) =>
+    service.change("deploy-app", {
+      kind: "rename",
+      to: "ship-app",
+      revision: listedCleared.revision,
+    }),
+  );
+  expect(await exists(join(root, "deploy-app"))).toBe(false);
+  const renamedRaw = await readFile(join(root, "ship-app", "SKILL.md"), "utf8");
+  expect(renamedRaw).toContain("name: ship-app");
+  expect(renamedRaw).toContain("  name: nested-keep-me");
+  expect(renamedRaw).toContain("license: MIT");
+  expect(renamedRaw).toContain("custom-block: |\n  line one\n  line two");
+  expect(renamedRaw).toContain("Updated body.");
+
+  // Reserved Windows name or stale revision refused.
+  const renamedSkill = named(await yours(root), "ship-app");
+  expect(
+    await failureOf(root, (service) =>
+      service.change("ship-app", { kind: "rename", to: "con", revision: renamedSkill.revision }),
+    ),
+  ).toBeInstanceOf(SkillNameUnusable);
+  expect(
+    await failureOf(root, (service) =>
+      service.change("ship-app", {
+        kind: "rename",
+        to: "another-app",
+        revision: "stale-revision",
+      }),
+    ),
+  ).toBeInstanceOf(SkillChanged);
+});
+
+test("create skill, portable directory/file moves, case-only renames, nonempty folder rejection, and stale revision conflicts", async () => {
+  const home = await tempFolder("skills-ops");
+  const root = join(home, "skills");
+
+  // Create fresh skill.
+  await skills(root, (service) =>
+    service.change("weekly-report", { kind: "create", description: "Writes the weekly report" }),
+  );
+  const created = named(await yours(root), "weekly-report");
+  expect(created).toMatchObject({
+    name: "weekly-report",
+    state: "ready",
+    description: "Writes the weekly report",
+  });
+  expect(
+    await failureOf(root, (service) =>
+      service.change("weekly-report", { kind: "create", description: "Duplicate" }),
+    ),
+  ).toBeInstanceOf(SkillExists);
+  expect(
+    await failureOf(root, (service) =>
+      service.change("Bad Name!", { kind: "create", description: "Nope" }),
+    ),
+  ).toBeInstanceOf(SkillNameUnusable);
+
+  // Create a file and its folder; refuse non-portable names and collisions.
+  await skills(root, (service) =>
+    service.change("weekly-report", { kind: "file", path: "Docs/Notes.md" }),
+  );
+  expect(
+    await failureOf(root, (service) =>
+      service.change("weekly-report", { kind: "file", path: "Docs/notes.md" }),
+    ),
+  ).toBeInstanceOf(SkillEntryExists);
+  for (const badPath of ["CON", "Docs/foo*bar.md", ".secret", "Docs/trail."]) {
+    expect(
+      await failureOf(root, (service) =>
+        service.change("weekly-report", { kind: "file", path: badPath }),
+      ),
+    ).toBeInstanceOf(SkillPathInvalid);
+  }
+
+  // Write into Docs/Notes.md and test autosave conflict refuses without clobbering.
+  const notesDoc = await skills(root, (service) => service.file("weekly-report", "Docs/Notes.md"));
+  await writeFile(join(root, "weekly-report", "Docs", "Notes.md"), "External edit", "utf8");
+  const conflict = await failureOf(root, (service) =>
+    service.save("weekly-report", "Docs/Notes.md", notesDoc.revision, "Stale save"),
+  );
+  expect(conflict).toBeInstanceOf(SkillFileChanged);
+  expect(conflict.guidance).toBeTruthy();
+  expect(await readFile(join(root, "weekly-report", "Docs", "Notes.md"), "utf8")).toBe(
+    "External edit",
+  );
+
+  // Stale tree revision refuses move and remove.
+  const treeBefore = await skills(root, (service) => service.tree("weekly-report"));
+  const notesBefore = treeBefore.find((e) => e.path === "Docs/Notes.md");
+  expect(notesBefore).toBeDefined();
+  await writeFile(
+    join(root, "weekly-report", "Docs", "Notes.md"),
+    "External edit that changes size significantly",
+    "utf8",
+  );
+  expect(
+    await failureOf(root, (service) =>
+      service.change("weekly-report", {
+        kind: "move",
+        path: "Docs/Notes.md",
+        to: "Docs/Moved.md",
+        revision: notesBefore?.revision ?? "",
+      }),
+    ),
+  ).toBeInstanceOf(SkillFileChanged);
+
+  // A case-only rename works on every disk.
+  const treeNow = await skills(root, (service) => service.tree("weekly-report"));
+  const notesNow = treeNow.find((e) => e.path === "Docs/Notes.md");
+  await skills(root, (service) =>
+    service.change("weekly-report", {
+      kind: "move",
+      path: "Docs/Notes.md",
+      to: "Docs/notes.md",
+      revision: notesNow?.revision ?? "",
+    }),
+  );
+  const treeCase = await skills(root, (service) => service.tree("weekly-report"));
+  expect(treeCase.some((e) => e.path === "Docs/notes.md")).toBe(true);
+
+  // A folder moves with its files, never into itself or over a change.
+  const docsNow = treeCase.find((e) => e.path === "Docs")?.revision ?? "";
+  const move = (to: string, revision = docsNow) =>
+    ({ kind: "move", path: "Docs", to, revision }) as const;
+  expect(
+    await failureOf(root, (service) => service.change("weekly-report", move("Docs/Sub"))),
+  ).toBeInstanceOf(SkillPathInvalid);
+  expect(
+    await failureOf(root, (service) => service.change("weekly-report", move("archive", "stale"))),
+  ).toBeInstanceOf(SkillFileChanged);
+  await skills(root, (service) => service.change("weekly-report", move("archive/docs")));
+  const treeMoved = await skills(root, (service) => service.tree("weekly-report"));
+  expect(treeMoved.some((e) => e.path === "archive/docs/notes.md")).toBe(true);
+  expect(treeMoved.some((e) => e.path === "Docs")).toBe(false);
+
+  // SKILL.md cannot be moved or removed.
+  const skillMdEntry = treeMoved.find((e) => e.path === "SKILL.md");
+  expect(
+    await failureOf(root, (service) =>
+      service.change("weekly-report", {
+        kind: "remove",
+        path: "SKILL.md",
+        revision: skillMdEntry?.revision ?? "",
+      }),
+    ),
+  ).toBeInstanceOf(SkillProtected);
+  expect(
+    await failureOf(root, (service) =>
+      service.change("weekly-report", {
+        kind: "move",
+        path: "SKILL.md",
+        to: "OTHER.md",
+        revision: skillMdEntry?.revision ?? "",
+      }),
+    ),
+  ).toBeInstanceOf(SkillProtected);
+
+  // Removing a folder takes what the person saw in it, and refuses once that changed.
+  const archive = treeMoved.find((e) => e.path === "archive")?.revision ?? "";
+  await writeFile(join(root, "weekly-report", "archive", "docs", "late.md"), "Written since");
+  const removal = (revision: string) => ({ kind: "remove", path: "archive", revision }) as const;
+  expect(
+    await failureOf(root, (service) => service.change("weekly-report", removal(archive))),
+  ).toBeInstanceOf(SkillFileChanged);
+  const seen = await skills(root, (service) => service.tree("weekly-report"));
+  const current = seen.find((e) => e.path === "archive")?.revision ?? "";
+  // What the tree doesn't list never goes unseen; the system's own files don't count.
+  const hidden = join(root, "weekly-report", "archive", "docs", ".env");
+  await writeFile(hidden, "kept");
+  await writeFile(join(root, "weekly-report", "archive", ".DS_Store"), "");
+  expect(
+    await failureOf(root, (service) => service.change("weekly-report", removal(current))),
+  ).toBeInstanceOf(SkillFolderHoldsHidden);
+  expect(await readFile(hidden, "utf8")).toBe("kept");
+  await rm(hidden);
+  await skills(root, (service) => service.change("weekly-report", removal(current)));
+  await skills(root, (service) =>
+    service.change("weekly-report", { kind: "folder", path: "Empty" }),
+  );
+  expect((await readdir(join(root, "weekly-report"))).sort()).toEqual(["Empty", "SKILL.md"]);
+});
+
+test("linked skills and linked entries never allow arbitrary disk access or path escapes", async () => {
+  const home = await tempFolder("skills-links");
+  const root = join(home, "skills");
+  const outside = join(home, "outside");
+  await mkdir(outside, { recursive: true });
+  await writeFile(join(outside, "secret.txt"), "top secret", "utf8");
+  await writeSkill(join(outside, "ext-skill"), "name: ext-skill\ndescription: External");
+
+  // Top-level linked skill is refused for tree, file, save, change.
+  await mkdir(root, { recursive: true });
+  await symlink(join(outside, "ext-skill"), join(root, "ext-skill"), "dir");
+  expect(await failureOf(root, (service) => service.tree("ext-skill"))).toBeInstanceOf(SkillLinked);
+  expect(await failureOf(root, (service) => service.file("ext-skill", "SKILL.md"))).toBeInstanceOf(
+    SkillLinked,
+  );
+  expect(
+    await failureOf(root, (service) =>
+      service.change("ext-skill", { kind: "file", path: "pwn.txt" }),
+    ),
+  ).toBeInstanceOf(SkillLinked);
+
+  // Real skill containing symlinked file & symlinked subfolder.
+  const mine = join(root, "mine");
+  await writeSkill(mine, "name: mine\ndescription: Mine");
+  await symlink(join(outside, "secret.txt"), join(mine, "leak.txt"));
+  await symlink(outside, join(mine, "linked-dir"), "dir");
+
+  const entries = await skills(root, (service) => service.tree("mine"));
+  expect(entries.map((e) => e.path)).toEqual(["SKILL.md"]);
+
+  expect(await failureOf(root, (service) => service.file("mine", "leak.txt"))).toBeInstanceOf(
+    SkillLinked,
+  );
+  expect(
+    await failureOf(root, (service) => service.file("mine", "linked-dir/secret.txt")),
+  ).toBeInstanceOf(SkillLinked);
+  expect(
+    await failureOf(root, (service) => service.save("mine", "leak.txt", "any", "clobber")),
+  ).toBeInstanceOf(SkillLinked);
+  expect(
+    await failureOf(root, (service) =>
+      service.change("mine", { kind: "file", path: "linked-dir/new.txt" }),
+    ),
+  ).toBeInstanceOf(SkillLinked);
+  expect(await readFile(join(outside, "secret.txt"), "utf8")).toBe("top secret");
+
+  // Path escapes refused.
+  for (const bad of ["../outside/secret.txt", "/etc/passwd", "a/../SKILL.md", "a\\b"]) {
+    expect(await failureOf(root, (service) => service.file("mine", bad))).toBeInstanceOf(
+      SkillPathInvalid,
+    );
+  }
+});
+
+test("IPC handlers browse quark skills, refuse undeclared or linked quark entries, and trigger sync activity on personal writes", async () => {
+  const home = await tempFolder("skills-ipc");
+  const skillsRoot = join(home, "person-skills");
+  const quarkPkgDir = join(home, "quark-pkg");
+  const quarkSkillsDir = join(quarkPkgDir, "skills");
+  const declared = join(quarkSkillsDir, "guide-skill");
+  const secret = join(home, "outside-secret.txt");
+  await writeFile(secret, "do not read", "utf8");
+  await writeSkill(declared, "name: guide-skill\ndescription: Quark skill", "Quark body.");
+  await writeFile(join(declared, "manual.pdf"), PDF_BYTES);
+  await symlink(secret, join(declared, "escape.txt"));
+
+  const installedQuark = {
+    manifest: {
+      id: "demo",
+      title: "Demo",
+      version: "1.0.0",
+      kit: "2026.11.30.05",
+      description: "Demo",
+      icon: "icon.svg",
+      operations: [],
+      skills: [{ name: "guide-skill", description: "Quark skill" }],
+    },
+    installation: "i-demo",
+    revision: "r1",
+    enabled: true,
+    directory: quarkPkgDir,
+    source: { kind: "matter" as const },
+  };
+
+  let syncActivityCount = 0;
+  const door = makeDoor<PersonSkills | SkillsSync | ChooserDesk | QuarkStates | Home>(() => {});
+  registerSkillsIpc(door.answer);
+
+  const scope = Effect.runSync(Scope.make());
+  const connection = Effect.runSync(
+    Connection.make("window", testSides().sides).pipe(Scope.provide(scope)),
+  );
+  const layer = Layer.mergeAll(
+    PersonSkills.layer(skillsRoot, claudeOf(skillsRoot)),
+    Layer.succeed(SkillsSync, {
+      onActivity: Effect.sync(() => {
+        syncActivityCount += 1;
+      }),
+      view: Effect.succeed({ ok: true, enabled: false, unshared: [], heldBack: [] }),
+      setEnabled: () => Effect.succeed({ ok: true, enabled: false, unshared: [], heldBack: [] }),
+      heard: () => Effect.succeed(() => {}),
+    } as unknown as SkillsSync["Service"]),
+    Layer.succeed(ChooserDesk, {} as ChooserDesk["Service"]),
+    QuarkStates.layer({
+      installed: [installedQuark],
+      permissions: { installations: {}, seeWindows: true },
+    }),
+    Home.layerTest(home),
+  );
+
+  const call = (channel: string, ...args: unknown[]) =>
+    Effect.runPromise(door.dispatch(connection, channel, args).pipe(Effect.provide(layer)));
+
+  // Quark tree and file reads.
+  const qTree = await call("matter.skills.tree", {
+    kind: "quark",
+    quark: "demo",
+    name: "guide-skill",
+  });
+  expect(qTree).toEqual({
+    ok: true,
+    value: [
+      expect.objectContaining({ path: "SKILL.md", kind: "file" }),
+      expect.objectContaining({ path: "manual.pdf", kind: "file" }),
+    ],
+  });
+
+  const qSkillMd = await call(
+    "matter.skills.file",
+    { kind: "quark", quark: "demo", name: "guide-skill" },
+    "SKILL.md",
+  );
+  expect(qSkillMd).toEqual({
+    ok: true,
+    value: expect.objectContaining({
+      kind: "markdown",
+      description: "Quark skill",
+      content: "Quark body.\n",
+    }),
+  });
+
+  const qPdf = await call(
+    "matter.skills.file",
+    { kind: "quark", quark: "demo", name: "guide-skill" },
+    "manual.pdf",
+  );
+  expect(qPdf).toEqual({
+    ok: true,
+    value: expect.objectContaining({
+      kind: "pdf",
+      content: await realpath(join(declared, "manual.pdf")),
+    }),
+  });
+
+  // Symlinked entry or undeclared quark skill refused.
+  expect(
+    await call(
+      "matter.skills.file",
+      { kind: "quark", quark: "demo", name: "guide-skill" },
+      "escape.txt",
+    ),
+  ).toMatchObject({ ok: false, failure: { code: "SKILL_LINKED" } });
+  expect(
+    await call("matter.skills.tree", { kind: "quark", quark: "demo", name: "undeclared" }),
+  ).toMatchObject({ ok: false, failure: { code: "SKILL_GONE" } });
+
+  // Personal create + save (with omitted description and with "") trigger SkillsSync.onActivity.
+  expect(
+    await call("matter.skills.change", "my-skill", { kind: "create", description: "Init" }),
+  ).toEqual({ ok: true, value: undefined });
+  expect(syncActivityCount).toBe(1);
+
+  const opened = await call(
+    "matter.skills.file",
+    { kind: "personal", name: "my-skill" },
+    "SKILL.md",
+  );
+  expect(opened.ok).toBe(true);
+  const rev1 = (opened as { ok: true; value: { revision: string } }).value.revision;
+
+  // 4-arg save (omitted description).
+  const saved1 = await call("matter.skills.save", "my-skill", "SKILL.md", rev1, "First body\n");
+  expect(saved1).toMatchObject({
+    ok: true,
+    value: { kind: "markdown", content: "First body\n", description: "Init" },
+  });
+  expect(syncActivityCount).toBe(2);
+
+  // 5-arg save clearing description with "".
+  const rev2 = (saved1 as { ok: true; value: { revision: string } }).value.revision;
+  const saved2 = await call("matter.skills.save", "my-skill", "SKILL.md", rev2, "First body\n", "");
+  expect(saved2).toMatchObject({
+    ok: true,
+    value: { kind: "markdown", content: "First body\n", description: "" },
+  });
+  expect(syncActivityCount).toBe(3);
+
+  // Unreachable entry over IPC returns SKILL_ENTRY_GONE.
+  expect(
+    await call("matter.skills.file", { kind: "personal", name: "my-skill" }, "missing.md"),
+  ).toMatchObject({ ok: false, failure: { code: "SKILL_ENTRY_GONE" } });
 });

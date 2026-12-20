@@ -46,6 +46,7 @@ import {
   settingsComputerAtom,
   settingsTargetAtom,
 } from "./shell/settings.ts";
+import { settingsHeldAtom } from "./shell/unsaved.ts";
 import { playSound } from "./sounds.ts";
 import { YouSettings } from "./YouSettings.tsx";
 
@@ -159,6 +160,7 @@ function SettingsPages({
   const settingsTarget = useAtomValue(settingsTargetAtom);
   useSeenQuark("quark" in settingsTarget ? settingsTarget.quark : undefined);
   const navigateSettings = useAtomSet(settingsTargetAtom);
+  const holdSettings = useAtomSet(settingsHeldAtom);
   const showSettings = useAtomSet(openSettingsAtom);
   if (!device) return null;
   // Never blank the Settings window while a computer's state loads or fails:
@@ -296,12 +298,16 @@ function SettingsPages({
             shown={shown}
             opened={"page" in settingsTarget ? settingsTarget.skill : undefined}
             onOpen={(skill) =>
-              navigateSettings(skill ? { page: "skills", skill } : { page: "skills" })
+              showSettings({
+                on: at,
+                target: skill ? { page: "skills", skill } : { page: "skills" },
+              })
             }
             onAsk={askOn}
             onShowFiles={(path) => matter.showInFolder(path)}
             onOpenQuark={(id) => showQuark(id, OVERVIEW_TAB)}
             openExternal={openExternal}
+            onUnsaved={holdSettings}
           />
         )),
         quarks: ofComputer((bridge) => (

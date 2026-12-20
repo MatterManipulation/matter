@@ -4,6 +4,7 @@ import {
   copyFile,
   lstat,
   mkdir,
+  open,
   readdir,
   readFile,
   readlink,
@@ -11,21 +12,68 @@ import {
   rename,
   stat,
   unlink,
+  writeFile,
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import type { YourSkill } from "../contract/skills.ts";
+import * as Semaphore from "effect/Semaphore";
+import type { SkillChange, SkillDocument, SkillEntry, YourSkill } from "../contract/skills.ts";
+import { isPortableSkillName, isPortableSkillPath } from "../contract/skills-sync.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
-import { FileError, missingFile, removeTree } from "../sdk/files.ts";
+import { FileError, missingFile, removeTree, replace } from "../sdk/files.ts";
 import { frontField, skillFile, skillTitle } from "../sdk/skill-file.ts";
+import {
+  computeEntryRevision,
+  documentFromBytes,
+  ensureRealSkillDir,
+  hashBytes,
+  holdsUnlisted,
+  listSkillTree,
+  parseSkillPath,
+  readSafeFile,
+  readSkillDocument,
+  SKILL_TEXT_MAX_BYTES,
+  SkillEntryExists,
+  SkillEntryGone,
+  SkillFileChanged,
+  SkillFolderHoldsHidden,
+  SkillLinked,
+  SkillNotText,
+  SkillPathInvalid,
+  SkillProtected,
+  SkillUnreadable,
+  SkillWriteFailed,
+  verifyPathSegments,
+  writeSkillFileAtomic,
+} from "./skill-files.ts";
+import {
+  createSkillMarkdown,
+  readFrontField,
+  renameSkillMarkdown,
+  splitSkillDocument,
+  updateSkillMarkdown,
+} from "./skill-frontmatter.ts";
+
+export {
+  SkillEntryExists,
+  SkillEntryGone,
+  SkillFileChanged,
+  SkillLinked,
+  SkillNotText,
+  SkillPathInvalid,
+  SkillProtected,
+  SkillUnreadable,
+  SkillWriteFailed,
+} from "./skill-files.ts";
 
 const SKILL_FILE = "SKILL.md";
 /** How many skills are read at once as the list is read. */
 const READ_AT_ONCE = 8;
-/** A name the Agent Skills standard allows, which an imported skill's folder takes. */
+/** A name the Agent Skills standard allows, which an imported, created or
+ * renamed skill's folder takes. */
 const STANDARD_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const STANDARD_NAME_MAX = 64;
 
@@ -39,6 +87,8 @@ const refusedAs =
   (failure: FileError) =>
     codes.includes((failure.cause as NodeJS.ErrnoException | undefined)?.code ?? "");
 const absent = (failure: FileError) => missingFile(failure.cause);
+const writeFailed = (cause: unknown) => new SkillWriteFailed({ report: reasonOf(cause), cause });
+const unreadable = (cause: unknown) => new SkillUnreadable({ report: reasonOf(cause), cause });
 
 export class SkillsUnreadable extends matterFailure<SkillsUnreadable>()("SKILLS_UNREADABLE", {
   fields: { report: Schema.String, cause: Schema.Defect() },
@@ -47,13 +97,18 @@ export class SkillsUnreadable extends matterFailure<SkillsUnreadable>()("SKILLS_
   guidance: "Ask an agent to check your skills folder, then try again.",
 }) {}
 
+class SkillMetadataInvalid extends matterFailure<SkillMetadataInvalid>()("SKILL_METADATA_INVALID", {
+  message: "Matter couldn’t change this skill’s name or description",
+  guidance: "Check the fields at the top of SKILL.md for missing or duplicate values.",
+}) {}
+
 export class SkillGone extends matterFailure<SkillGone>()("SKILL_GONE", {
   message: "That skill is no longer there.",
 }) {}
 
 export class SkillChanged extends matterFailure<SkillChanged>()("SKILL_CHANGED", {
   message: "That skill changed since you opened it",
-  guidance: "Look at it again before you remove it.",
+  guidance: "Look at it again before you change or remove it.",
 }) {}
 
 export class SkillNotRemoved extends matterFailure<SkillNotRemoved>()("SKILL_NOT_REMOVED", {
@@ -78,7 +133,7 @@ export class SkillNameUnusable extends matterFailure<SkillNameUnusable>()("SKILL
 export class SkillExists extends matterFailure<SkillExists>()("SKILL_EXISTS", {
   fields: { skill: Schema.String },
   message: ({ skill }) => `You already have a skill named ${skillTitle(skill)}`,
-  guidance: "Remove that one first, or rename the one you import.",
+  guidance: "Choose a different name, or remove the existing skill first.",
 }) {}
 
 export class SkillHoldsLinks extends matterFailure<SkillHoldsLinks>()("SKILL_HOLDS_LINKS", {
@@ -96,6 +151,19 @@ export class SkillNotImported extends matterFailure<SkillNotImported>()("SKILL_N
 }) {}
 
 const notImported = (cause: unknown) => new SkillNotImported({ report: reasonOf(cause), cause });
+
+const isStandardSkillName = (name: string) =>
+  name.length > 0 &&
+  name.length <= STANDARD_NAME_MAX &&
+  STANDARD_NAME.test(name) &&
+  isPortableSkillName(name);
+
+const isWritableRelativePath = (relativePath: string): readonly string[] | undefined => {
+  if (!isPortableSkillPath(relativePath)) return undefined;
+  const segments = parseSkillPath(relativePath);
+  if (!segments || segments.some((segment) => segment.startsWith("."))) return undefined;
+  return segments;
+};
 
 /** The folder of the person's skill `name` in `root`: exactly one name in
  * it, never a path that leads elsewhere, whatever the page sent. */
@@ -152,13 +220,13 @@ const readSkill = (root: string, name: string, linked: boolean, claudeRoot?: str
       claudeRoot !== undefined && (yield* claudeHasOwnOf(claudeRoot, name, folder));
     const seen = { name, revision: revisionOf(link, text), linked, claudeHasOwn };
     if (text === undefined) return { ...seen, files: folder, state: "unreadable" } as YourSkill;
-    const { front, body } = skillFile(text);
-    const description = frontField(front, "description");
+    const parsed = splitSkillDocument(text);
+    const description = readFrontField(parsed.front, "description");
     return {
       ...seen,
       files: file,
       state: "ready",
-      body: body.trim(),
+      body: parsed.body.trim(),
       ...(description ? { description } : {}),
     } as YourSkill;
   });
@@ -251,8 +319,7 @@ const importIn = (root: string, chosen: string) =>
       ),
     );
     const name = frontField(skillFile(text).front, "name") ?? basename(source);
-    if (name.length > STANDARD_NAME_MAX || !STANDARD_NAME.test(name))
-      return yield* new SkillNameUnusable({ skill: name });
+    if (!isStandardSkillName(name)) return yield* new SkillNameUnusable({ skill: name });
     const { folders, files } = yield* filesOf(source);
     yield* Effect.tryPromise({ try: () => mkdir(root, { recursive: true }), catch: notImported });
     const target = join(root, name);
@@ -291,9 +358,440 @@ const importIn = (root: string, chosen: string) =>
     return { name };
   });
 
+// ━━ Browsing, editing & structural changes for personal skills ━━━━━━━━━━━━━━
+
+const resolvePersonalSkillDir = (
+  root: string,
+  name: string,
+): Effect.Effect<
+  { readonly folder: string; readonly realRoot: string },
+  SkillGone | SkillLinked | SkillUnreadable
+> =>
+  Effect.gen(function* () {
+    const folder = skillFolder(root, name);
+    if (!folder) return yield* new SkillGone();
+    const realRoot = yield* ensureRealSkillDir(folder).pipe(
+      Effect.catchTag("SKILL_ENTRY_GONE", () => Effect.fail(new SkillGone())),
+    );
+    return { folder, realRoot };
+  });
+
+/** Checks whether `dir` already has an entry matching `name` case-insensitively. */
+const hasCaseSibling = (dir: string, name: string, excludeExact?: string) =>
+  attempt(() => readdir(dir)).pipe(
+    Effect.catchIf(absent, () => Effect.succeed<string[]>([])),
+    Effect.mapError(({ cause }) => unreadable(cause)),
+    Effect.map((entries) => {
+      const lowered = name.toLowerCase();
+      return entries.some((entry) => entry !== excludeExact && entry.toLowerCase() === lowered);
+    }),
+  );
+
+/** Creates missing parent directories segment-by-segment inside `skillDir`,
+ * refusing any symlink or file encountered along the way. */
+const ensureParentDirs = (
+  skillDir: string,
+  parentSegments: readonly string[],
+): Effect.Effect<void, SkillLinked | SkillPathInvalid | SkillWriteFailed | SkillUnreadable> =>
+  Effect.gen(function* () {
+    let current = skillDir;
+    for (const segment of parentSegments) {
+      const next = join(current, segment);
+      const info = yield* attempt(() => lstat(next)).pipe(
+        Effect.catchIf(absent, () => Effect.succeed(undefined)),
+        Effect.mapError(({ cause }) => unreadable(cause)),
+      );
+      if (info) {
+        if (info.isSymbolicLink()) return yield* new SkillLinked();
+        if (!info.isDirectory()) return yield* new SkillPathInvalid();
+        current = next;
+        continue;
+      }
+      if (yield* hasCaseSibling(current, segment)) return yield* new SkillPathInvalid();
+      yield* attempt(() => mkdir(next)).pipe(
+        Effect.catchIf(refusedAs("EEXIST"), () => Effect.void),
+        Effect.mapError(({ cause }) => writeFailed(cause)),
+      );
+      const created = yield* attempt(() => lstat(next)).pipe(
+        Effect.mapError(({ cause }) => unreadable(cause)),
+      );
+      if (created.isSymbolicLink()) return yield* new SkillLinked();
+      if (!created.isDirectory()) return yield* new SkillPathInvalid();
+      current = next;
+    }
+  });
+
+const treeIn = (root: string, name: string) =>
+  Effect.gen(function* () {
+    const { folder } = yield* resolvePersonalSkillDir(root, name);
+    return yield* listSkillTree(folder).pipe(
+      Effect.catchTag("SKILL_ENTRY_GONE", () => Effect.fail(new SkillGone())),
+    );
+  });
+
+const fileIn = (root: string, name: string, relativePath: string) =>
+  Effect.gen(function* () {
+    const { folder } = yield* resolvePersonalSkillDir(root, name);
+    return yield* readSkillDocument(folder, relativePath);
+  });
+
+const saveIn = (
+  root: string,
+  name: string,
+  relativePath: string,
+  revision: string,
+  text: string,
+  description: string | undefined,
+) =>
+  Effect.gen(function* () {
+    const { folder, realRoot } = yield* resolvePersonalSkillDir(root, name);
+    const read = yield* readSafeFile(folder, realRoot, relativePath);
+    if (read.revision !== revision) return yield* new SkillFileChanged();
+    const currentDoc = documentFromBytes(relativePath, read.bytes, read.revision, {
+      diskPath: read.realPath,
+      head: read.head,
+    });
+    if (
+      read.bytes === undefined ||
+      currentDoc.kind === "image" ||
+      currentDoc.kind === "pdf" ||
+      currentDoc.kind === "binary"
+    ) {
+      return yield* new SkillNotText();
+    }
+    const currentRaw = read.bytes.toString("utf8");
+    const body = currentRaw.includes("\r\n") ? text.replace(/\r?\n/g, "\r\n") : text;
+    const nextRaw =
+      relativePath === SKILL_FILE
+        ? updateSkillMarkdown(currentRaw, name, body, description)
+        : currentRaw.startsWith("\uFEFF")
+          ? `\uFEFF${body}`
+          : body;
+    if (nextRaw === undefined) return yield* new SkillMetadataInvalid();
+    const nextBytes = Buffer.from(nextRaw, "utf8");
+    if (nextBytes.byteLength > SKILL_TEXT_MAX_BYTES) {
+      return yield* writeFailed(new Error("Text exceeds maximum skill file size"));
+    }
+    if (Buffer.compare(read.bytes, nextBytes) === 0) {
+      return currentDoc;
+    }
+    const segments = parseSkillPath(relativePath);
+    if (!segments) return yield* new SkillPathInvalid();
+    const target = join(folder, ...segments);
+    yield* writeSkillFileAtomic(target, nextBytes, revision);
+    return documentFromBytes(relativePath, nextBytes, hashBytes(nextBytes), {
+      diskPath: read.realPath,
+    });
+  });
+
+const createSkillIn = (root: string, name: string, description: string) =>
+  Effect.gen(function* () {
+    if (!isStandardSkillName(name)) return yield* new SkillNameUnusable({ skill: name });
+    const target = skillFolder(root, name);
+    if (!target) return yield* new SkillNameUnusable({ skill: name });
+    yield* attempt(() => mkdir(root, { recursive: true })).pipe(
+      Effect.mapError(({ cause }) => writeFailed(cause)),
+    );
+    const taken = yield* attempt(() => lstat(target)).pipe(
+      Effect.as(true),
+      Effect.catchIf(absent, () => Effect.succeed(false)),
+      Effect.mapError(({ cause }) => writeFailed(cause)),
+    );
+    if (taken || (yield* hasCaseSibling(root, name))) {
+      return yield* new SkillExists({ skill: name });
+    }
+    const building = join(root, `.create-${randomUUID()}`);
+    yield* Effect.acquireUseRelease(
+      attempt(() => mkdir(building)).pipe(Effect.mapError(({ cause }) => writeFailed(cause))),
+      () =>
+        Effect.gen(function* () {
+          yield* attempt(() =>
+            writeFile(join(building, SKILL_FILE), createSkillMarkdown(name, description), "utf8"),
+          ).pipe(
+            Effect.uninterruptible,
+            Effect.mapError(({ cause }) => writeFailed(cause)),
+          );
+          yield* attempt(() => rename(building, target)).pipe(
+            Effect.mapError((failure) =>
+              refusedAs("EEXIST", "ENOTEMPTY")(failure)
+                ? new SkillExists({ skill: name })
+                : writeFailed(failure.cause),
+            ),
+          );
+        }),
+      () => Effect.ignore(removeTree(building)),
+    );
+  });
+
+const createEntryIn = (root: string, name: string, kind: "file" | "folder", relativePath: string) =>
+  Effect.gen(function* () {
+    const { folder } = yield* resolvePersonalSkillDir(root, name);
+    const segments = isWritableRelativePath(relativePath);
+    if (!segments) return yield* new SkillPathInvalid();
+    const existing = yield* verifyPathSegments(folder, segments, {
+      allowMissingTail: true,
+      allowMissingParents: true,
+    });
+    if (existing) return yield* new SkillEntryExists();
+
+    const parentSegments = segments.slice(0, -1);
+    const leafName = segments.at(-1) as string;
+    const parentDir = join(folder, ...parentSegments);
+    if (yield* hasCaseSibling(parentDir, leafName)) return yield* new SkillEntryExists();
+
+    yield* ensureParentDirs(folder, parentSegments);
+    const target = join(parentDir, leafName);
+    if (kind === "folder") {
+      yield* attempt(() => mkdir(target)).pipe(
+        Effect.mapError((failure) =>
+          refusedAs("EEXIST")(failure) ? new SkillEntryExists() : writeFailed(failure.cause),
+        ),
+      );
+      return;
+    }
+    yield* Effect.acquireUseRelease(
+      attempt(() => open(target, "wx")).pipe(
+        Effect.mapError((failure) =>
+          refusedAs("EEXIST")(failure) ? new SkillEntryExists() : writeFailed(failure.cause),
+        ),
+      ),
+      () => Effect.void,
+      (handle) => Effect.ignore(attempt(() => handle.close())),
+    );
+  });
+
+const moveEntryIn = (
+  root: string,
+  name: string,
+  fromPath: string,
+  toPath: string,
+  revision: string,
+) =>
+  Effect.gen(function* () {
+    const { folder, realRoot } = yield* resolvePersonalSkillDir(root, name);
+    if (fromPath === SKILL_FILE || toPath === SKILL_FILE) return yield* new SkillProtected();
+    const fromSegments = parseSkillPath(fromPath);
+    const toSegments = isWritableRelativePath(toPath);
+    if (!fromSegments || !toSegments) return yield* new SkillPathInvalid();
+
+    const current = yield* computeEntryRevision(folder, realRoot, fromPath);
+    if (current.revision !== revision) return yield* new SkillFileChanged();
+    if (fromPath === toPath) return;
+    if (current.kind === "folder" && toPath.startsWith(`${fromPath}/`)) {
+      return yield* new SkillPathInvalid();
+    }
+
+    const source = join(folder, ...fromSegments);
+    const toParentSegments = toSegments.slice(0, -1);
+    const toLeaf = toSegments.at(-1) as string;
+    const toParentDir = join(folder, ...toParentSegments);
+    const target = join(toParentDir, toLeaf);
+
+    const sameDirCaseOnly =
+      dirname(source) === toParentDir && fromPath.toLowerCase() === toPath.toLowerCase();
+
+    if (sameDirCaseOnly) {
+      // On case-sensitive volumes a distinct sibling with the target casing may already exist.
+      const srcInfo = yield* attempt(() => lstat(source)).pipe(
+        Effect.mapError(({ cause }) => unreadable(cause)),
+      );
+      const dstInfo = yield* attempt(() => lstat(target)).pipe(
+        Effect.catchIf(absent, () => Effect.succeed(undefined)),
+        Effect.mapError(({ cause }) => unreadable(cause)),
+      );
+      if (dstInfo && (dstInfo.dev !== srcInfo.dev || dstInfo.ino !== srcInfo.ino)) {
+        return yield* new SkillEntryExists();
+      }
+      // Portable two-step rename so case-only renames succeed on case-insensitive
+      // volumes (macOS/Windows) as well as case-sensitive ones (Linux).
+      const temp = join(toParentDir, `.move-${randomUUID()}`);
+      yield* Effect.gen(function* () {
+        yield* replace(source, temp);
+        yield* replace(temp, target).pipe(
+          Effect.catch((error) =>
+            Effect.ignore(replace(temp, source)).pipe(Effect.andThen(Effect.fail(error))),
+          ),
+        );
+      }).pipe(
+        Effect.uninterruptible,
+        Effect.mapError((failure) =>
+          failure instanceof FileError ? writeFailed(failure.cause) : failure,
+        ),
+      );
+    } else {
+      const existingTarget = yield* verifyPathSegments(folder, toSegments, {
+        allowMissingTail: true,
+        allowMissingParents: true,
+      });
+      if (existingTarget) return yield* new SkillEntryExists();
+      if (yield* hasCaseSibling(toParentDir, toLeaf)) return yield* new SkillEntryExists();
+      yield* ensureParentDirs(folder, toParentSegments);
+      yield* replace(source, target).pipe(
+        Effect.mapError((failure) =>
+          failure instanceof FileError
+            ? refusedAs("EEXIST", "ENOTEMPTY")(failure)
+              ? new SkillEntryExists()
+              : writeFailed(failure.cause)
+            : failure,
+        ),
+      );
+    }
+  });
+
+const removeEntryIn = (root: string, name: string, relativePath: string, revision: string) =>
+  Effect.gen(function* () {
+    const { folder, realRoot } = yield* resolvePersonalSkillDir(root, name);
+    if (relativePath === SKILL_FILE) return yield* new SkillProtected();
+    const segments = parseSkillPath(relativePath);
+    if (!segments) return yield* new SkillPathInvalid();
+
+    const current = yield* computeEntryRevision(folder, realRoot, relativePath);
+    if (current.revision !== revision) return yield* new SkillFileChanged();
+
+    const target = join(folder, ...segments);
+    if (current.kind === "folder") {
+      // With what the person saw in it, which its revision covers, and nothing else.
+      if (yield* holdsUnlisted(target)) return yield* new SkillFolderHoldsHidden();
+      yield* removeTree(target).pipe(Effect.mapError(({ cause }) => writeFailed(cause)));
+      return;
+    }
+
+    const latest = yield* attempt(() => lstat(target)).pipe(
+      Effect.catchIf(absent, () => Effect.succeed(undefined)),
+      Effect.mapError(({ cause }) => unreadable(cause)),
+    );
+    if (!latest) return yield* new SkillEntryGone();
+    if (latest.isSymbolicLink()) return yield* new SkillLinked();
+    if (!latest.isFile()) return yield* new SkillFileChanged();
+    yield* attempt(() => unlink(target)).pipe(
+      Effect.mapError((failure) =>
+        absent(failure) ? new SkillEntryGone() : writeFailed(failure.cause),
+      ),
+    );
+  });
+
+const renameSkillIn = (root: string, name: string, to: string, revision: string) =>
+  Effect.gen(function* () {
+    if (!isStandardSkillName(to)) return yield* new SkillNameUnusable({ skill: to });
+    const sourceFolder = skillFolder(root, name);
+    const targetFolder = skillFolder(root, to);
+    if (!sourceFolder) return yield* new SkillGone();
+    if (!targetFolder) return yield* new SkillNameUnusable({ skill: to });
+
+    const sourceInfo = yield* attempt(() => lstat(sourceFolder)).pipe(
+      Effect.catchIf(absent, () => Effect.succeed(undefined)),
+      Effect.mapError(({ cause }) => unreadable(cause)),
+    );
+    if (!sourceInfo) return yield* new SkillGone();
+    if (sourceInfo.isSymbolicLink()) return yield* new SkillLinked();
+    if (!sourceInfo.isDirectory()) return yield* new SkillGone();
+
+    const seen = yield* readSkill(root, name, false);
+    if (!seen) return yield* new SkillGone();
+    if (seen.revision !== revision) return yield* new SkillChanged();
+    if (name === to) return;
+
+    const targetTaken = yield* attempt(() => lstat(targetFolder)).pipe(
+      Effect.as(true),
+      Effect.catchIf(absent, () => Effect.succeed(false)),
+      Effect.mapError(({ cause }) => unreadable(cause)),
+    );
+    if (targetTaken || (yield* hasCaseSibling(root, to, name))) {
+      return yield* new SkillExists({ skill: to });
+    }
+
+    const sourceSkillFile = join(sourceFolder, SKILL_FILE);
+    const skillFileInfo = yield* attempt(() => lstat(sourceSkillFile)).pipe(
+      Effect.catchIf(absent, () => Effect.succeed(undefined)),
+      Effect.mapError(({ cause }) => unreadable(cause)),
+    );
+    if (skillFileInfo?.isSymbolicLink()) return yield* new SkillLinked();
+
+    let originalRaw: string | undefined;
+    let updatedRaw: string | undefined;
+    let expectedFileRev: string | undefined;
+    if (skillFileInfo?.isFile()) {
+      const bytes = yield* attempt(() => readFile(sourceSkillFile)).pipe(
+        Effect.mapError(({ cause }) => unreadable(cause)),
+      );
+      originalRaw = bytes.toString("utf8");
+      updatedRaw = renameSkillMarkdown(originalRaw, to);
+      if (updatedRaw === undefined) return yield* new SkillMetadataInvalid();
+      expectedFileRev = hashBytes(bytes);
+    }
+
+    // Uninterruptible folder rename + frontmatter update: ends either cleanly
+    // renamed with updated `name` frontmatter, or rolled back to `sourceFolder`.
+    yield* Effect.gen(function* () {
+      yield* replace(sourceFolder, targetFolder).pipe(
+        Effect.mapError((failure) =>
+          failure instanceof FileError
+            ? refusedAs("EEXIST", "ENOTEMPTY")(failure)
+              ? new SkillExists({ skill: to })
+              : writeFailed(failure.cause)
+            : failure,
+        ),
+      );
+      if (
+        originalRaw !== undefined &&
+        updatedRaw !== undefined &&
+        expectedFileRev !== undefined &&
+        updatedRaw !== originalRaw
+      ) {
+        const destSkillFile = join(targetFolder, SKILL_FILE);
+        yield* writeSkillFileAtomic(
+          destSkillFile,
+          Buffer.from(updatedRaw, "utf8"),
+          expectedFileRev,
+        ).pipe(
+          Effect.catch((error) =>
+            Effect.ignore(replace(targetFolder, sourceFolder)).pipe(
+              Effect.andThen(Effect.fail(error)),
+            ),
+          ),
+        );
+      }
+    }).pipe(Effect.uninterruptible);
+  });
+
+export type SkillChangeFailure =
+  | SkillGone
+  | SkillChanged
+  | SkillLinked
+  | SkillPathInvalid
+  | SkillEntryGone
+  | SkillEntryExists
+  | SkillProtected
+  | SkillFolderHoldsHidden
+  | SkillFileChanged
+  | SkillNameUnusable
+  | SkillExists
+  | SkillUnreadable
+  | SkillMetadataInvalid
+  | SkillWriteFailed;
+
+const changeIn = (
+  root: string,
+  name: string,
+  action: SkillChange,
+): Effect.Effect<void, SkillChangeFailure> => {
+  switch (action.kind) {
+    case "create":
+      return createSkillIn(root, name, action.description);
+    case "file":
+    case "folder":
+      return createEntryIn(root, name, action.kind, action.path);
+    case "move":
+      return moveEntryIn(root, name, action.path, action.to, action.revision);
+    case "remove":
+      return removeEntryIn(root, name, action.path, action.revision);
+    case "rename":
+      return renameSkillIn(root, name, action.to, action.revision);
+  }
+};
+
 /** The person's own skills, in their skills folder (`personSkillsFolder`):
- * read, removed and imported for Settings → Skills. Agents change them as
- * files; Matter keeps no copy of its own. */
+ * read, browsed, edited, changed, removed and imported for Settings → Skills. */
 export class PersonSkills extends Context.Service<
   PersonSkills,
   {
@@ -308,13 +806,56 @@ export class PersonSkills extends Context.Service<
       { name: string },
       NoSkillInFolder | SkillNameUnusable | SkillExists | SkillHoldsLinks | SkillNotImported
     >;
+    readonly tree: (
+      name: string,
+    ) => Effect.Effect<readonly SkillEntry[], SkillGone | SkillLinked | SkillUnreadable>;
+    readonly file: (
+      name: string,
+      path: string,
+    ) => Effect.Effect<
+      SkillDocument,
+      SkillGone | SkillLinked | SkillPathInvalid | SkillEntryGone | SkillUnreadable
+    >;
+    readonly save: (
+      name: string,
+      path: string,
+      revision: string,
+      text: string,
+      description?: string,
+    ) => Effect.Effect<
+      SkillDocument,
+      | SkillGone
+      | SkillLinked
+      | SkillPathInvalid
+      | SkillEntryGone
+      | SkillFileChanged
+      | SkillMetadataInvalid
+      | SkillNotText
+      | SkillUnreadable
+      | SkillWriteFailed
+    >;
+    readonly change: (name: string, action: SkillChange) => Effect.Effect<void, SkillChangeFailure>;
   }
 >()("@matter/PersonSkills") {
-  /** The person's skills in `root`; Claude's own skills folder is `claudeRoot` (`claudeSkillsDir`). */
+  /** The person's skills in `root`; Claude's own skills folder is `claudeRoot`
+   * (`claudeSkillsDir`). */
   static readonly layer = (root: string, claudeRoot: string) =>
-    Layer.succeed(PersonSkills, {
-      yours: yoursIn(root, claudeRoot),
-      remove: (name, revision) => removeIn(root, name, revision),
-      importFolder: (chosen) => importIn(root, chosen),
-    });
+    Layer.effect(
+      PersonSkills,
+      Effect.gen(function* () {
+        const writeLane = yield* Semaphore.make(1);
+        const serialize = <A, E>(effect: Effect.Effect<A, E>) => writeLane.withPermits(1)(effect);
+
+        return {
+          yours: yoursIn(root, claudeRoot),
+          remove: (name, revision) => serialize(removeIn(root, name, revision)),
+          importFolder: (chosen) => serialize(importIn(root, chosen)),
+          tree: (name) => treeIn(root, name),
+          file: (name, path) => fileIn(root, name, path),
+          save: (name, path, revision, text, description) =>
+            serialize(saveIn(root, name, path, revision, text, description)),
+          change: (name, action) => serialize(changeIn(root, name, action)),
+        };
+      }),
+    );
 }

@@ -1,9 +1,27 @@
-import { Button, ConfirmModal, Icon, ProblemNotice, SettingRow, SettingsCard } from "@matter/ui";
-import { ConversationMarkdown } from "@matter/ui/host";
-import { type ReactNode, useEffect, useState } from "react";
+import {
+  ActionMenu,
+  Button,
+  ConfirmModal,
+  Icon,
+  type MenuGroups,
+  ProblemNotice,
+  useActionMenu,
+  useCompact,
+  useSidebar,
+} from "@matter/ui";
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import type {
-  GuideTopic,
-  ShownSkill,
+  SkillChange,
+  SkillSource,
   SkillsBridge,
   SkillsSyncView,
   YourSkill,
@@ -12,302 +30,387 @@ import type { QuarkDescriptor } from "../../sdk/contracts.ts";
 import { type Problem, problemOf } from "../../sdk/errors.ts";
 import { skillTitle } from "../../sdk/skill-file.ts";
 import { WaitingLine } from "../../ui/waiting.tsx";
-import { GuideRow } from "./GuideRow.tsx";
+import { HeldWhileAway, PageActions } from "./Setting.tsx";
+import { SkillDocumentView } from "./SkillDocumentView.tsx";
+import { type SkillFileEdits, SkillFiles } from "./SkillFiles.tsx";
+import { SkillForm } from "./SkillForm.tsx";
 import { sharingNote } from "./SkillSharing.tsx";
-import { GUIDE } from "./skill-parts.tsx";
+import { isWithin, rebased, SKILL_FILE, withType } from "./skill-files.ts";
+import { SkillPanel } from "./skill-parts.tsx";
+import { useReading } from "./use-reading.ts";
 
-/** What an opened skill's page says it is in place of its text while that
- * can't be shown: being read, or why it can't be. */
-type Text =
-  | { readonly state: "reading" }
-  | { readonly state: "read"; readonly text: string }
-  | { readonly state: "failed"; readonly problem: Problem };
+/** What both skill pages take. */
+interface Opened {
+  readonly skills: SkillsBridge;
+  /** The file it shows. */
+  readonly path: string;
+  onOpen(path: string): void;
+  openExternal(url: string): void;
+}
 
-/** An opened skill: what it tells agents, the larger column, beside when
- * they use it and what the person can do with it; stacked when narrow, when
- * first. */
-function SkillLayout({
-  when,
-  body,
-  bodyTitle = "What it tells them",
-  rows = false,
-  acts,
-}: {
-  when: ReactNode;
-  body: ReactNode;
-  bodyTitle?: string;
-  /** `body` is rows that reach the card's edges, not text set inside it. */
-  rows?: boolean;
-  acts?: ReactNode;
+/** A skill's page: the opened file, and the tree of them all in the panel
+ * after it, when there is more than one. */
+function SkillWorkspace({
+  skills,
+  source,
+  seen,
+  path,
+  edits,
+  notes,
+  problem,
+  actions,
+  onOpen,
+  openExternal,
+  onSaved,
+  onBusy,
+}: Opened & {
+  source: SkillSource;
+  /** The skill as last read: its files are read again with it. */
+  seen: unknown;
+  edits?: SkillFileEdits;
+  notes?: ReactNode;
+  problem?: Problem | undefined;
+  actions?: ReactNode;
+  onSaved(): void;
+  onBusy(busy: boolean): void;
 }) {
+  const workspace = useRef<HTMLDivElement>(null);
+  const [tree, readTree] = useReading(
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the page is keyed by the skill `source` names.
+    useCallback(() => skills.tree(source), [skills]),
+  );
+  // Read again with the skill.
+  useEffect(readTree, [readTree, seen]);
+  // A file opens at its top, however far the last one was scrolled.
+  useLayoutEffect(() => {
+    const page = workspace.current?.closest(".settings-content");
+    if (page) page.scrollTop = 0;
+  }, [path]);
+
+  const several = tree.state === "read" && tree.value.length > 1;
+  const panel = useContext(SkillPanel);
+  const sidebar = useSidebar();
+  const compact = useCompact();
+  const showPanel = panel?.show;
+  useLayoutEffect(() => {
+    if (!several) return;
+    showPanel?.(true);
+    return () => showPanel?.(false);
+  }, [several, showPanel]);
+
+  if (tree.state === "reading") return <WaitingLine>Reading it…</WaitingLine>;
+  const entries = tree.state === "read" ? tree.value : [];
+  const files = (
+    <HeldWhileAway>
+      <SkillFiles
+        entries={entries}
+        path={path}
+        edits={edits}
+        onOpen={(next) => {
+          panel?.picked();
+          if (next !== path) onOpen(next);
+        }}
+      />
+    </HeldWhileAway>
+  );
   return (
-    <div className="skill-page">
-      <div className="skill-page-grid">
-        <div className="skill-page-when">
-          <SettingsCard title="When agents use it">
-            <p className="skill-when">{when}</p>
-          </SettingsCard>
+    <div ref={workspace} className="skill-workspace">
+      <PageActions>
+        {/* A phone has no button for the panel in view. */}
+        {several && compact && sidebar.endPanelCollapsed && (
+          <Button size="sm" variant="ghost" onClick={sidebar.showEndPanel}>
+            Files
+          </Button>
+        )}
+        {actions}
+      </PageActions>
+      {several && panel?.place && createPortal(files, panel.place)}
+      {(notes || problem || tree.state === "failed") && (
+        <div className="skill-notes">
+          {notes}
+          <ProblemNotice problem={problem} />
+          {tree.state === "failed" && (
+            <div className="skill-notes-failed">
+              <ProblemNotice problem={tree.problem} />
+              <Button size="sm" onClick={readTree}>
+                Try again
+              </Button>
+            </div>
+          )}
         </div>
-        <div className="skill-page-body">
-          <SettingsCard title={bodyTitle}>
-            {rows ? body : <div className="skill-body">{body}</div>}
-          </SettingsCard>
-        </div>
-        {acts && <div className="skill-page-acts">{acts}</div>}
-      </div>
+      )}
+      <SkillDocumentView
+        key={path}
+        skills={skills}
+        source={source}
+        path={path}
+        revision={entries.find((entry) => entry.path === path)?.revision}
+        entries={entries}
+        onOpen={onOpen}
+        openExternal={openExternal}
+        onSaved={onSaved}
+        onBusy={onBusy}
+      />
     </div>
   );
 }
 
-/** A skill's text as a person reads it: its Markdown drawn as text. */
-function SkillText({ text, openExternal }: { text: string; openExternal(url: string): void }) {
-  return text ? (
-    <ConversationMarkdown text={text} onOpenLink={openExternal} />
-  ) : (
-    <p className="skill-quiet">It says nothing yet.</p>
-  );
-}
+const nothing = () => {};
 
-/** What a quark's skill or the guide tells agents, read as it opens: a page
- * opened for another meanwhile never shows this one's answer. */
-function useShownText(skills: SkillsBridge, skill: ShownSkill): Text {
-  const key = JSON.stringify(skill);
-  const [text, setText] = useState<{ key: string; text: Text }>({
-    key,
-    text: { state: "reading" },
-  });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` names `skill` by what it holds.
-  useEffect(() => {
-    let current = true;
-    setText({ key, text: { state: "reading" } });
-    skills.read(skill).then(
-      (read) => current && setText({ key, text: { state: "read", text: read } }),
-      (cause) => current && setText({ key, text: { state: "failed", problem: problemOf(cause) } }),
-    );
-    return () => {
-      current = false;
-    };
-  }, [skills, key]);
-  return text.key === key ? text.text : { state: "reading" };
-}
-
-function ShownText({ text, openExternal }: { text: Text; openExternal(url: string): void }) {
-  if (text.state === "reading") return <WaitingLine>Reading it…</WaitingLine>;
-  if (text.state === "failed") return <ProblemNotice problem={text.problem} />;
-  return <SkillText text={text.text} openExternal={openExternal} />;
-}
-
-/** A skill of a quark the person has: what it tells agents, and the quark it
- * comes with, a press from that quark's page. */
+/** A skill of a quark the person has, to read: what it tells agents, and the
+ * quark it comes with, a press from that quark's page. */
 export function QuarkSkillPage({
-  skills,
   quark,
   skill,
-  openExternal,
   onOpenQuark,
-}: {
-  skills: SkillsBridge;
+  ...opened
+}: Opened & {
   quark: QuarkDescriptor;
-  skill: { readonly name: string; readonly description: string };
-  openExternal(url: string): void;
+  skill: string;
   onOpenQuark(quarkId: string): void;
 }) {
-  const text = useShownText(skills, { kind: "quark", quark: quark.manifest.id, skill: skill.name });
-  const { title } = quark.manifest;
+  const { id, title } = quark.manifest;
   return (
-    <SkillLayout
-      when={skill.description}
-      body={<ShownText text={text} openExternal={openExternal} />}
-      acts={
-        <SettingsCard>
-          <SettingRow
-            stacked
-            name={`Comes with ${title}`}
-            description={`It changes when ${title} updates. Turn ${title} off and agents no longer get it.`}
-          >
-            <Button size="sm" variant="ghost" onClick={() => onOpenQuark(quark.manifest.id)}>
-              {`${title}'s page`}
-            </Button>
-          </SettingRow>
-        </SettingsCard>
+    <SkillWorkspace
+      {...opened}
+      source={{ kind: "quark", quark: id, name: skill }}
+      seen={quark.revision}
+      notes={
+        <p className="skill-note">
+          Comes with{" "}
+          <button type="button" className="skill-note-link" onClick={() => onOpenQuark(id)}>
+            {title}
+          </button>{" "}
+          and changes when {title} updates.
+        </p>
       }
+      onSaved={nothing}
+      onBusy={nothing}
     />
   );
 }
 
-/** One topic of the guide, read as it opens. */
-function GuideTopicText({
-  skills,
-  topic,
-  openExternal,
-}: {
-  skills: SkillsBridge;
-  topic: string;
-  openExternal(url: string): void;
-}) {
-  const text = useShownText(skills, { kind: "guide", topic });
-  return (
-    <div className="skill-body">
-      <ShownText text={text} openExternal={openExternal} />
-    </div>
-  );
-}
-
-/** The guide agents read before they build or change a quark: a row for
- * each topic, with when agents read it, opening its text in place. */
-export function GuidePage({
-  skills,
-  openExternal,
-}: {
-  skills: SkillsBridge;
-  openExternal(url: string): void;
-}) {
-  const [topics, setTopics] = useState<
-    | { readonly state: "reading" }
-    | { readonly state: "read"; readonly topics: readonly GuideTopic[] }
-    | { readonly state: "failed"; readonly problem: Problem }
-  >({ state: "reading" });
-  useEffect(() => {
-    let current = true;
-    skills.guide().then(
-      (read) => current && setTopics({ state: "read", topics: read }),
-      (cause) => current && setTopics({ state: "failed", problem: problemOf(cause) }),
-    );
-    return () => {
-      current = false;
-    };
-  }, [skills]);
-  return (
-    <SkillLayout
-      when={GUIDE.description}
-      bodyTitle="Topics"
-      rows
-      body={
-        topics.state === "reading" ? (
-          <div className="skill-body">
-            <WaitingLine>Reading it…</WaitingLine>
-          </div>
-        ) : topics.state === "failed" ? (
-          <div className="skill-body">
-            <ProblemNotice problem={topics.problem} />
-          </div>
-        ) : (
-          topics.topics.map(({ name, when }) => (
-            <GuideRow
-              key={name}
-              title={
-                <span className="skill-topic">
-                  <span className="skill-topic-name">{skillTitle(name)}</span>
-                  <span className="skill-topic-when">{when}</span>
-                </span>
-              }
-            >
-              <GuideTopicText skills={skills} topic={name} openExternal={openExternal} />
-            </GuideRow>
-          ))
-        )
-      }
-    />
-  );
-}
-
-/** One of the person's own skills: what it tells agents, and changing it
- * with an agent, showing its files and removing it, after a confirmation, as
- * the person saw it. */
+/** One of the person's own skills: its files, to read and change, and the
+ * skill itself to rename, change with an agent, show on the computer or
+ * remove, after a confirmation, as the person saw it. */
 export function YourSkillPage({
   skill,
   sharing,
   onTheComputer,
-  removing,
-  problem,
-  openExternal,
-  onChange,
+  busy,
+  onBusy,
+  onChanged,
+  onRenamed,
+  onRemoved,
+  onAsk,
   onShowFiles,
-  onRemove,
-}: {
+  ...opened
+}: Opened & {
   skill: YourSkill;
   sharing: SkillsSyncView | undefined;
-  /** Show files acts on the computer's own desktop: only there. */
+  /** Show in folder acts on the computer's own desktop: only there. */
   onTheComputer: boolean;
-  removing: boolean;
-  /** Why the last removal failed, if it did. */
-  problem: Problem | undefined;
-  openExternal(url: string): void;
-  onChange(): void;
+  /** The opened file holds what isn't saved yet. */
+  busy: boolean;
+  onBusy(busy: boolean): void;
+  /** Its files may have changed: the skills are read again. */
+  onChanged(): void;
+  onRenamed(name: string): void;
+  onRemoved(): void;
+  /** Asks an agent to change it. */
+  onAsk(): void;
   onShowFiles(): void;
-  /** Removes the skill as the confirmation showed it. */
-  onRemove(seen: YourSkill): void;
 }) {
-  const [asking, setAsking] = useState<YourSkill>();
+  const { skills, path, onOpen } = opened;
+  const { endPanelCollapsed } = useSidebar();
+  const compact = useCompact();
+  const [working, setWorking] = useState(false);
+  const [problem, setProblem] = useState<Problem>();
+  const [renaming, setRenaming] = useState(false);
+  const [removing, setRemoving] = useState<YourSkill>();
+  /** A new file is being named in a dialog: the tree isn't in view. */
+  const [creating, setCreating] = useState(false);
+  // An act that ends after the person left the page takes them nowhere.
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+
+  /** One act on the skill: `done` follows it, and a refusal shows. */
+  const run = async (act: () => Promise<void>, done?: () => void) => {
+    setWorking(true);
+    setProblem(undefined);
+    try {
+      await act();
+      if (here.current) done?.();
+      return true;
+    } catch (cause) {
+      setProblem(problemOf(cause));
+      return false;
+    } finally {
+      setWorking(false);
+      onChanged();
+    }
+  };
+  /** A refusal shows in the dialog that asked, which stays open. */
+  const change = async (action: SkillChange) => {
+    try {
+      await skills.change(skill.name, action);
+    } finally {
+      onChanged();
+    }
+  };
+
   const title = skillTitle(skill.name);
   const note = sharingNote(sharing, skill.name);
-  const ready = skill.state === "ready";
+  const shared = sharing?.ok === true && sharing.enabled && note === undefined;
+  const edits: SkillFileEdits = {
+    working,
+    unsaved: busy,
+    shared,
+    add: (kind, at) =>
+      run(
+        () => skills.change(skill.name, { kind, path: at }),
+        () => kind === "file" && onOpen(at),
+      ),
+    move: (entry, to) =>
+      run(
+        () =>
+          skills.change(skill.name, {
+            kind: "move",
+            path: entry.path,
+            to,
+            revision: entry.revision,
+          }),
+        () => isWithin(path, entry.path) && onOpen(rebased(path, entry.path, to)),
+      ),
+    remove: (entry) =>
+      run(
+        () =>
+          skills.change(skill.name, {
+            kind: "remove",
+            path: entry.path,
+            revision: entry.revision,
+          }),
+        () => isWithin(path, entry.path) && onOpen(SKILL_FILE),
+      ),
+  };
+  const menu = useActionMenu({ disabled: working });
+  const unsaved = busy ? "Finish your change first." : false;
+  const groups: MenuGroups = [
+    [
+      ...(endPanelCollapsed ? [{ label: "New file…", onSelect: () => setCreating(true) }] : []),
+      ...(compact ? [{ label: "Change with an agent", onSelect: onAsk }] : []),
+      { label: "Rename…", disabled: unsaved, onSelect: () => setRenaming(true) },
+      ...(onTheComputer ? [{ label: "Show in folder", onSelect: onShowFiles }] : []),
+    ],
+    [
+      {
+        label: "Remove skill…",
+        danger: true,
+        disabled: unsaved,
+        onSelect: () => setRemoving(skill),
+      },
+    ],
+  ];
   return (
-    <SkillLayout
-      when={
-        !ready ? (
-          <span className="skill-quiet">Matter can't read this skill.</span>
-        ) : (
-          (skill.description ?? <span className="skill-quiet">It doesn't say.</span>)
-        )
-      }
-      body={
-        ready ? (
-          <SkillText text={skill.body} openExternal={openExternal} />
-        ) : (
-          <p className="skill-quiet">
-            Its instructions are missing or can't be opened. An agent can fix it.
-          </p>
-        )
-      }
-      acts={
-        <>
-          <Button fill icon={<Icon name="agent" />} onClick={onChange}>
-            Change it with an agent
-          </Button>
-          <div className="skill-acts-foot">
-            {onTheComputer && (
-              <Button size="sm" variant="ghost" icon={<Icon name="folder" />} onClick={onShowFiles}>
-                Show files
-              </Button>
-            )}
-            <Button size="sm" variant="danger" busy={removing} onClick={() => setAsking(skill)}>
-              {removing ? "Removing…" : "Remove"}
-            </Button>
-          </div>
-          <ProblemNotice problem={problem} />
-          <p className="skill-note">Agents get a change in their next conversation.</p>
-          {note && <p className="skill-note">{note}</p>}
-          {skill.claudeHasOwn && (
-            <p className="skill-note">
-              Claude reads its own skill of this name, in its own skills folder, not this one.
-            </p>
-          )}
-          {asking && (
-            <ConfirmModal
-              title={`Remove ${title}?`}
-              destructive
-              confirmLabel="Remove"
-              onCancel={() => setAsking(undefined)}
-              onConfirm={() => {
-                setAsking(undefined);
-                onRemove(asking);
-              }}
-              body={
-                <p className="confirm-rows-summary">
-                  {asking.linked
-                    ? "Agents no longer get it. Its folder is a link: the link goes, and what it leads to stays."
-                    : note
-                      ? "Matter deletes this local folder. A shared copy on another computer may come back."
-                      : sharing?.ok && sharing.enabled
-                        ? "Matter deletes this folder here and removes the shared skill from your other computers when they connect."
-                        : "Agents no longer get it, and its folder is deleted."}
+    <>
+      <SkillWorkspace
+        {...opened}
+        source={{ kind: "personal", name: skill.name }}
+        seen={skill}
+        edits={edits}
+        problem={problem}
+        notes={
+          (note || skill.claudeHasOwn) && (
+            <>
+              {note && <p className="skill-note">{note}</p>}
+              {skill.claudeHasOwn && (
+                <p className="skill-note">
+                  Claude reads its own skill of this name, in its own skills folder, not this one.
                 </p>
-              }
+              )}
+            </>
+          )
+        }
+        actions={
+          <>
+            {!compact && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Icon name="agent" />}
+                onClick={onAsk}
+                aria-label="Change with an agent"
+                title="Change with an agent"
+              />
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Icon name="more" />}
+              title="More actions"
+              aria-label={`Actions for ${title}`}
+              busy={working}
+              {...menu.button}
             />
-          )}
-        </>
-      }
-    />
+            <ActionMenu menu={menu} label={title} groups={groups} />
+          </>
+        }
+        onSaved={onChanged}
+        onBusy={onBusy}
+      />
+      {renaming && (
+        <SkillForm
+          title="Rename skill"
+          action="Rename"
+          name={title}
+          onClose={() => setRenaming(false)}
+          onSubmit={async (to) => {
+            await change({ kind: "rename", to, revision: skill.revision });
+            if (here.current) onRenamed(to);
+          }}
+        />
+      )}
+      {creating && (
+        <SkillForm
+          title="New file"
+          action="Create"
+          ofFile
+          onClose={() => setCreating(false)}
+          onSubmit={async (typed) => {
+            const to = withType(typed);
+            await change({ kind: "file", path: to });
+            if (here.current) onOpen(to);
+          }}
+        />
+      )}
+      {removing && (
+        <ConfirmModal
+          title={`Remove ${title}?`}
+          destructive
+          confirmLabel="Remove"
+          onCancel={() => setRemoving(undefined)}
+          onConfirm={() => {
+            setRemoving(undefined);
+            void run(() => skills.remove(removing.name, removing.revision), onRemoved);
+          }}
+          body={
+            <p className="confirm-rows-summary">
+              {removing.linked
+                ? "Agents no longer get it. Its folder is a link: the link goes, and what it leads to stays."
+                : note
+                  ? "Matter deletes this local folder. A shared copy on another computer may come back."
+                  : shared
+                    ? "Matter deletes this folder here and removes the shared skill from your other computers when they connect."
+                    : "Agents no longer get it, and its folder is deleted."}
+            </p>
+          }
+        />
+      )}
+    </>
   );
 }

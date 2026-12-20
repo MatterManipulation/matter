@@ -1,4 +1,4 @@
-import { Button, ProblemNotice, SettingRow, SettingsCard, Switch } from "@matter/ui";
+import { Button, ProblemNotice, Switch } from "@matter/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { HeldBackReason, SkillsBridge, SkillsSyncView } from "../../contract/skills.ts";
 import { problemOf } from "../../sdk/errors.ts";
@@ -63,22 +63,17 @@ export function useSkillSharing(skills: SkillsBridge, shown: boolean, readYours:
   };
 }
 
+/** The switch for the person's skills, at the end of their heading, with what
+ * it can't do now below the two. */
 export function SkillSharing({ view, busy, change, reload }: ReturnType<typeof useSkillSharing>) {
+  const waiting = view?.ok && view.enabled ? view.unshared : [];
   return (
-    <SettingsCard>
-      <SettingRow
-        name={LABEL}
-        description="Share your skills, edits and removals across paired computers. Newer changes replace older ones."
-        note={
-          view?.ok && view.enabled ? (
-            view.unshared.map((computer) => (
-              <div key={computer.id}>Update Matter on {computer.name} to share skills.</div>
-            ))
-          ) : view && !view.ok ? (
-            <ProblemNotice problem={view.problem} />
-          ) : undefined
-        }
-      >
+    <>
+      <div className="skills-sharing">
+        <div>
+          <span className="skills-sharing-name">{LABEL}</span>
+          <span className="skills-sharing-hint">The newest change wins.</span>
+        </div>
         {!view ? (
           <WaitingLine>Checking…</WaitingLine>
         ) : view.ok ? (
@@ -88,7 +83,17 @@ export function SkillSharing({ view, busy, change, reload }: ReturnType<typeof u
             Try again
           </Button>
         )}
-      </SettingRow>
-    </SettingsCard>
+      </div>
+      {view && !view.ok && (
+        <div className="skills-sharing-note">
+          <ProblemNotice problem={view.problem} />
+        </div>
+      )}
+      {waiting.map((computer) => (
+        <p key={computer.id} className="skills-sharing-note">
+          Update Matter on {computer.name} to share skills.
+        </p>
+      ))}
+    </>
   );
 }

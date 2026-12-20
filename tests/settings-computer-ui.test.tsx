@@ -308,6 +308,29 @@ test("Settings asked on Studio while it sleeps opens at Studio and says where it
   expect(container.textContent).not.toContain("Board of mini");
 });
 
+test("an open skill leaves the Settings sidebar as it is, and its files are held while away", async () => {
+  const { studio, mini } = await settingsAtStudio({ page: "you" });
+  Object.assign(studio.connection.matter, {
+    skills: {
+      yours: async () => [{ name: "garden", state: "ready", body: "Herbs", revision: "1" }],
+      tree: async () =>
+        ["SKILL.md", "herbs.md"].map((path) => ({ kind: "file", path, revision: "1", size: 5 })),
+      file: async () => ({ kind: "markdown", content: "Herbs", revision: "1" }),
+      quarks: async () => [],
+      sync: async () => ({ ok: true, enabled: false, unshared: [], heldBack: [] }),
+      onSync: () => () => {},
+    },
+  });
+  await act(async () =>
+    registry.set(settingsTargetAtom, { page: "skills", skill: { kind: "yours", name: "garden" } }),
+  );
+  expect(container.querySelector('nav[aria-label="Settings sections"]')).toBeTruthy();
+  const file = container.querySelector<HTMLButtonElement>('button[data-path="herbs.md"]');
+  expect(file?.matches(":enabled")).toBe(true);
+  await studioAway(studio, mini);
+  expect(file?.matches(":disabled")).toBe(true);
+});
+
 test("Settings Connections on an away computer shows the away badge in its heading and holds Remote access and Pair a phone", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {

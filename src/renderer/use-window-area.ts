@@ -14,6 +14,7 @@ import type { MatterWindow, WindowFailure } from "../sdk/windows.ts";
 import { computersAtom } from "./shell/computers.ts";
 import { framedQuarksAtom } from "./shell/matter-state.ts";
 import { connectionsAtom } from "./shell/registry.tsx";
+import { leaveSettingsAtom } from "./shell/unsaved.ts";
 import {
   awayFrom,
   closed,
@@ -206,12 +207,18 @@ export function useWindowArea() {
   const close = useCallback(
     (id: WindowId) => {
       if (!registry.get(windowAreaAtom).open.includes(id)) return;
-      change((now) => closed(now, id, { shown: shown(now) }));
-      setNames(({ [id]: _gone, ...rest }) => rest);
-      // Its failures go with it: a window opened later with its ID starts with none.
-      windowClosed(id);
+      const leave = () => {
+        change((now) => closed(now, id, { shown: shown(now) }));
+        setNames(({ [id]: _gone, ...rest }) => rest);
+        // Its failures go with it: a window opened later with its ID starts with none.
+        windowClosed(id);
+      };
+      if (id !== "settings") return leave();
+      registry.set(leaveSettingsAtom, { part: "window", leave });
+      // Still open, it waits for an unsaved change: in front, to say so.
+      if (registry.get(windowAreaAtom).open.includes(id)) raise(id);
     },
-    [registry, shown, change],
+    [registry, shown, change, raise],
   );
   const minimize = useCallback(
     (id: WindowId) => change((current) => minimizedWindow(current, id, shown(current))),

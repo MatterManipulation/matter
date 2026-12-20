@@ -6,6 +6,7 @@ import { personOpenedAtom, windowAreaAtom } from "../use-window-area.ts";
 import { opened, shownOn } from "../window-area.ts";
 import { addedAtom } from "./computers.ts";
 import { connectionsAtom } from "./registry.tsx";
+import { leaveSettingsAtom } from "./unsaved.ts";
 
 interface Shown {
   readonly target: SettingsTarget;
@@ -16,27 +17,41 @@ interface Shown {
 // Settings opens on You, the sidebar's first page.
 const shownAtom = Atom.keepAlive(Atom.make<Shown>({ target: { page: "you" }, picks: 0 }));
 
-/** The page Settings is at; written to take it to another. */
+/** The page Settings is at; written to take it to another, which waits
+ * while a page is held (`settingsHeldAtom`). */
 export const settingsTargetAtom = Atom.writable(
   (get) => get(shownAtom).target,
   (ctx, next: SettingsTarget) => {
-    const { picks } = ctx.get(shownAtom);
-    const picked =
-      ("setting" in next && next.setting) ||
-      ("command" in next && next.command) ||
-      ("row" in next && next.row) ||
-      ("quark" in next && next.tab);
-    ctx.set(
-      shownAtom,
-      picked ? { target: { ...next, at: picks + 1 }, picks: picks + 1 } : { target: next, picks },
-    );
+    const leave = (at: Atom.WriteContext<unknown>) => {
+      const { picks } = at.get(shownAtom);
+      const picked =
+        ("setting" in next && next.setting) ||
+        ("command" in next && next.command) ||
+        ("row" in next && next.row) ||
+        ("quark" in next && next.tab);
+      at.set(
+        shownAtom,
+        picked ? { target: { ...next, at: picks + 1 }, picks: picks + 1 } : { target: next, picks },
+      );
+    };
+    ctx.set(leaveSettingsAtom, { part: "page", leave });
   },
 );
 
+const chosenAtom = Atom.keepAlive(Atom.make<string | null>(null));
+
 /** The computer chosen for Settings' pages of a computer, by its ID: by the
  * person at its top, as Settings opened over its connected window, or the
- * one Settings fell to and kept (`SettingsWindow`). */
-export const settingsChosenAtom = Atom.keepAlive(Atom.make<string | null>(null));
+ * one Settings fell to and kept (`SettingsWindow`). Another waits while a
+ * page is held (`settingsHeldAtom`); the one it is at leaves nothing. */
+export const settingsChosenAtom = Atom.writable(
+  (get) => get(chosenAtom),
+  (ctx, next: string | null) =>
+    ctx.set(leaveSettingsAtom, {
+      part: "computer",
+      leave: next === ctx.get(chosenAtom) ? undefined : (at) => at.set(chosenAtom, next),
+    }),
+);
 
 /**
  * The computer Settings draws its pages of a computer for, by its ID: the
@@ -85,6 +100,8 @@ export const openSettingsAtom = Atom.writable(
         ctx.set(settingsChosenAtom, front);
     }
     if (target) ctx.set(settingsTargetAtom, target);
+    // Opened again, it no longer waits to close.
+    ctx.set(leaveSettingsAtom, { part: "window", leave: undefined });
     ctx.set(windowAreaAtom, opened(area, "settings"));
     if (!(target && (("setting" in target && target.setting) || ("row" in target && target.row))))
       ctx.set(personOpenedAtom, "settings");

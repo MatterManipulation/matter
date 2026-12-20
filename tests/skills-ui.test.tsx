@@ -1,34 +1,55 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { RegistryContext } from "@effect/atom-react/RegistryContext";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { act, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type {
   QuarkSkillListing,
   ShownSkill,
+  SkillDocument,
+  SkillEntry,
   SkillsBridge,
   SkillsSyncView,
   YourSkill,
 } from "../src/contract/skills.ts";
+import { connections } from "../src/renderer/connections.ts";
+import { phoneDevice } from "../src/renderer/phone-device.ts";
+import { SettingsPane } from "../src/renderer/settings/Setting.tsx";
 import { SkillsSettings } from "../src/renderer/settings/SkillsSettings.tsx";
-import type { OpenedSkill } from "../src/renderer/settings/skill-parts.tsx";
+import { type OpenedSkill, SkillPanel } from "../src/renderer/settings/skill-parts.tsx";
+import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
+import {
+  openSettingsAtom,
+  SHOWN_NOW,
+  settingsChosenAtom,
+  settingsTargetAtom,
+} from "../src/renderer/shell/settings.ts";
+import { settingsHeldAtom } from "../src/renderer/shell/unsaved.ts";
+import { useWindowArea, windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { wireMatterState } from "../src/server/wire-state.ts";
+import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
 
 let container: HTMLDivElement;
+/** The panel after the page, where a skill's files go. */
+let place: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
   container = document.createElement("div");
-  document.body.append(container);
+  place = document.createElement("div");
+  document.body.append(container, place);
   root = createRoot(container);
 });
 
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  place.remove();
 });
 
 const READY: YourSkill = {
@@ -50,6 +71,17 @@ const BROKEN: YourSkill = {
   state: "unreadable",
 };
 
+const file = (path: string): SkillEntry => ({ path, kind: "file", size: 1, revision: `r ${path}` });
+const folder = (path: string): SkillEntry => ({ ...file(path), kind: "folder", size: 0 });
+const ALONE = [file("SKILL.md")];
+const FILES = [
+  file("references/areas.md"),
+  folder("scripts"),
+  file("SKILL.md"),
+  folder("references"),
+  file("scripts/collect.sh"),
+];
+
 const bridgeOf = (found: readonly YourSkill[], listed: readonly QuarkSkillListing[] = []) =>
   ({
     yours: vi.fn(async () => found),
@@ -61,6 +93,20 @@ const bridgeOf = (found: readonly YourSkill[], listed: readonly QuarkSkillListin
     read: vi.fn(async (skill: ShownSkill) =>
       skill.kind === "guide" ? `The ${skill.topic} topic's text.` : "",
     ),
+    tree: vi.fn(async (): Promise<readonly SkillEntry[]> => ALONE),
+    file: vi.fn(
+      async (_source, path): Promise<SkillDocument> => ({
+        kind: "markdown" as const,
+        content: `What ${path} says.`,
+        revision: `r ${path}`,
+      }),
+    ),
+    save: vi.fn(async (_name, path, _revision, content) => ({
+      kind: "markdown" as const,
+      content,
+      revision: `saved ${path}`,
+    })),
+    change: vi.fn(async () => {}),
     remove: vi.fn(async () => {}),
     importFolder: vi.fn(async () => null),
     sync: vi.fn(async () => ({ ok: true as const, enabled: false, unshared: [], heldBack: [] })),
@@ -73,6 +119,8 @@ const bridgeOf = (found: readonly YourSkill[], listed: readonly QuarkSkillListin
     onSync: vi.fn(() => () => {}),
   }) satisfies SkillsBridge;
 
+const ignore = () => {};
+
 const render = async (
   skills: SkillsBridge,
   opened?: OpenedSkill,
@@ -80,22 +128,28 @@ const render = async (
 ) => {
   const onOpen = vi.fn();
   const onAsk = vi.fn();
+  const onUnsaved = vi.fn();
   await act(async () =>
     root.render(
-      <SkillsSettings
-        skills={skills}
-        quarks={quarks}
-        shown
-        opened={opened}
-        onOpen={onOpen}
-        onAsk={onAsk}
-        onShowFiles={async () => {}}
-        onOpenQuark={() => {}}
-        openExternal={() => {}}
-      />,
+      <SettingsPane heading="Skills" parent={opened ? { label: "Skills", onOpen } : undefined}>
+        <SkillPanel value={{ place, show: ignore, picked: ignore }}>
+          <SkillsSettings
+            skills={skills}
+            quarks={quarks}
+            shown
+            opened={opened}
+            onOpen={onOpen}
+            onAsk={onAsk}
+            onShowFiles={async () => {}}
+            onOpenQuark={() => {}}
+            openExternal={() => {}}
+            onUnsaved={onUnsaved}
+          />
+        </SkillPanel>
+      </SettingsPane>,
     ),
   );
-  return { onOpen, onAsk };
+  return { onOpen, onAsk, onUnsaved };
 };
 
 const buttonNamed = (scope: ParentNode, text: string) => {
@@ -106,10 +160,35 @@ const buttonNamed = (scope: ParentNode, text: string) => {
   return found;
 };
 
+const labelled = (label: string) => {
+  const found = document.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+  if (!found) throw new Error(`nothing labelled ${label}`);
+  return found;
+};
+
+/** Chooses `item` in the menu the button labelled `label` opens. */
+const choose = async (label: string, item: string) => {
+  await act(async () => labelled(label).click());
+  const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) =>
+    each.textContent?.includes(item),
+  );
+  if (!found) throw new Error(`no ${item} in ${label}`);
+  await act(async () => found.click());
+};
+
+const type = (field: HTMLInputElement | HTMLTextAreaElement, text: string) =>
+  act(async () => {
+    const proto = field instanceof HTMLInputElement ? HTMLInputElement : HTMLTextAreaElement;
+    Object.getOwnPropertyDescriptor(proto.prototype, "value")?.set?.call(field, text);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
 test("the list shows the person's skills after Teach a skill, one Matter can't read said so", async () => {
   const skills = bridgeOf([BROKEN, READY]);
   const { onOpen, onAsk } = await render(skills);
-  const tiles = [...container.querySelectorAll(".skills-tile")].map((tile) => tile.textContent);
+  const tiles = [
+    ...container.querySelectorAll('[aria-labelledby="skills-yours"] .skills-tile'),
+  ].map((tile) => tile.textContent);
   expect(tiles).toEqual([
     expect.stringContaining("Teach a skill"),
     expect.stringContaining("Matter can't read this skill."),
@@ -121,11 +200,59 @@ test("the list shows the person's skills after Teach a skill, one Matter can't r
   expect(onOpen).toHaveBeenCalledWith({ kind: "yours", name: "release-notes" });
 });
 
+test("Create goes straight to the instructions, then reopening the skill starts in the reader", async () => {
+  const skills = bridgeOf([]);
+  const skill = { ...READY, name: "weekly-report", description: "For my team update", body: "" };
+  const { onOpen } = await render(skills);
+  await act(async () => buttonNamed(container, "New skill").click());
+  const name = document.querySelector<HTMLInputElement>(".skill-form input");
+  const when = document.querySelector<HTMLTextAreaElement>(".skill-form textarea");
+  if (!name || !when) throw new Error("Missing skill form");
+  await type(name, "Weekly report");
+  await type(when, skill.description);
+  skills.yours.mockResolvedValue([skill]);
+  skills.file.mockResolvedValue({
+    kind: "markdown",
+    content: "",
+    revision: "one",
+    description: skill.description,
+  });
+  await act(async () => buttonNamed(document, "Create").click());
+  expect(skills.change).toHaveBeenCalledWith(skill.name, {
+    kind: "create",
+    description: skill.description,
+  });
+  const opened = onOpen.mock.calls[0]?.[0];
+  expect(opened).toMatchObject({ kind: "yours", name: skill.name });
+  await render(skills, opened);
+  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
+  if (!draft) throw new Error("Create should open the editor");
+  expect(document.activeElement).toBe(draft);
+  expect(draft.value).toBe("");
+  expect(container.querySelector<HTMLTextAreaElement>(".skill-description textarea")?.value).toBe(
+    skill.description,
+  );
+  expect(container.querySelector(".skill-editor")?.getAttribute("data-view")).toBe("both");
+  expect(skills.save).not.toHaveBeenCalled();
+  await type(draft, "# Start with the highlights");
+  expect(container.querySelector(".skill-output h1")?.textContent).toBe(
+    "Start with the highlights",
+  );
+  await act(async () => buttonNamed(container, "Done").click());
+  expect(skills.save).toHaveBeenCalledWith(skill.name, "SKILL.md", "one", draft.value);
+  expect(container.querySelector(".skill-reader")).toBeTruthy();
+  skills.file.mockResolvedValue({ kind: "markdown", content: draft.value, revision: "two" });
+  await render(skills);
+  await render(skills, { kind: "yours", name: skill.name });
+  expect(container.querySelector(".skill-reader")).toBeTruthy();
+  expect(container.querySelector(".skill-draft")).toBeNull();
+});
+
 test("Remove asks first, says a link alone goes, and sends the revision the person saw", async () => {
   const skills = bridgeOf([READY]);
   const { onOpen } = await render(skills, { kind: "yours", name: "release-notes" });
-  expect(container.textContent).toContain("Group the changes by area.");
-  await act(async () => buttonNamed(container, "Remove").click());
+  expect(container.textContent).toContain("What SKILL.md says.");
+  await choose("Actions for Release notes", "Remove skill…");
   const dialog = document.querySelector(".matter-confirm-modal");
   if (!dialog) throw new Error("no confirmation");
   expect(dialog.textContent).toContain("the link goes, and what it leads to stays");
@@ -140,7 +267,7 @@ test("a refused removal shows why on the skill's page and reads the skills again
   skills.remove.mockRejectedValueOnce(new Error("That skill changed since you opened it"));
   await render(skills, { kind: "yours", name: "release-notes" });
   const readsBefore = skills.yours.mock.calls.length;
-  await act(async () => buttonNamed(container, "Remove").click());
+  await choose("Actions for Release notes", "Remove skill…");
   const dialog = document.querySelector(".matter-confirm-modal");
   if (!dialog) throw new Error("no confirmation");
   await act(async () => buttonNamed(dialog, "Remove").click());
@@ -208,7 +335,7 @@ test("quarks' skills come from main's answer, the window's quarks carrying none 
   const { onOpen } = await render(skills, undefined, quarks);
   const section = (id: string) => container.querySelector(`[aria-labelledby="${id}"]`);
   expect(section("skills-matter")?.textContent).toContain("For do it this way every time.");
-  expect(section("skills-matter")?.querySelector(".skills-section-count")?.textContent).toBe("2");
+  expect(section("skills-matter")?.querySelectorAll("button")).toHaveLength(2);
   expect(section("skills-quarks")?.textContent).toContain("Use for the person's notes.");
   await act(async () => buttonNamed(container, "Use for the person's notes.").click());
   expect(onOpen).toHaveBeenCalledWith({ kind: "quark", quark: "notes", skill: "notes" });
@@ -296,4 +423,189 @@ test("sharing errors leave local skills available and a retry reads the current 
   expect(container.textContent).toContain("Release notes");
   await act(async () => buttonNamed(container, "Try again").click());
   expect(container.querySelector('[role="switch"]')).toBeTruthy();
+});
+
+test("a skill of one file shows no file tree, and one of several keeps its folds while editing", async () => {
+  const skills = bridgeOf([READY]);
+  await render(skills, { kind: "yours", name: "release-notes" });
+  expect(document.querySelector('[aria-label="Files in this skill"]')).toBeNull();
+  skills.tree.mockResolvedValue(FILES);
+  await act(async () => root.render(null));
+  await render(skills, { kind: "yours", name: "release-notes" });
+  const files = labelled("Files in this skill");
+  expect(files.textContent).toContain("areas.md");
+  await act(async () => buttonNamed(files, "references").click());
+  expect(files.textContent).not.toContain("areas.md");
+  await act(async () => buttonNamed(container, "Edit").click());
+  expect(labelled("Files in this skill")).toBe(files);
+  expect(files.textContent).not.toContain("areas.md");
+  expect(files.textContent).toContain("collect.sh");
+});
+
+test("renaming the folder the opened file is in sends what the person saw, and the file stays open", async () => {
+  const skills = bridgeOf([READY]);
+  skills.tree.mockResolvedValue(FILES);
+  const { onOpen } = await render(skills, {
+    kind: "yours",
+    name: "release-notes",
+    path: "references/areas.md",
+  });
+  await choose("Actions for references", "Rename…");
+  const field = labelled("references's name") as HTMLInputElement;
+  await type(field, "notes");
+  await act(async () =>
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
+  );
+  expect(skills.change).toHaveBeenCalledWith("release-notes", {
+    kind: "move",
+    path: "references",
+    to: "notes",
+    revision: "r references",
+  });
+  expect(onOpen).toHaveBeenCalledWith({
+    kind: "yours",
+    name: "release-notes",
+    path: "notes/areas.md",
+  });
+});
+
+test("a refused removal of a file says why and leaves it listed", async () => {
+  const skills = bridgeOf([READY]);
+  skills.tree.mockResolvedValue(FILES);
+  skills.change.mockRejectedValueOnce(new Error("That file changed since you opened it"));
+  await render(skills, { kind: "yours", name: "release-notes", path: "scripts/collect.sh" });
+  await choose("Actions for collect.sh", "Remove…");
+  expect(skills.change).not.toHaveBeenCalled();
+  const dialog = document.querySelector(".matter-confirm-modal");
+  if (!dialog) throw new Error("no confirmation");
+  await act(async () => buttonNamed(dialog, "Remove").click());
+  expect(skills.change).toHaveBeenCalledWith("release-notes", {
+    kind: "remove",
+    path: "scripts/collect.sh",
+    revision: "r scripts/collect.sh",
+  });
+  expect(container.textContent).toContain("That file changed since you opened it");
+  expect(place.textContent).toContain("collect.sh");
+});
+
+test("a quark's skill shows its files and offers nothing that changes them", async () => {
+  const quark = skilled("notes", "Notes", { kind: "folder", path: "/notes" }, []);
+  const skills = bridgeOf(
+    [],
+    [
+      {
+        installation: "i-notes",
+        quark: "notes",
+        name: "notes",
+        description: "Use for the person's notes.",
+        fromMatter: false,
+      },
+    ],
+  );
+  skills.tree.mockResolvedValue(FILES);
+  await render(skills, { kind: "quark", quark: "notes", skill: "notes" }, [quark]);
+  expect(skills.tree).toHaveBeenCalledWith({ kind: "quark", quark: "notes", name: "notes" });
+  expect(container.textContent).toContain("Comes with Notes");
+  expect(place.textContent).toContain("references");
+  expect(document.querySelector('[aria-label^="Actions for"], [aria-label^="New "]')).toBeNull();
+  expect([...container.querySelectorAll("button")].map((each) => each.textContent)).not.toContain(
+    "Edit",
+  );
+});
+
+test("a skill removed elsewhere keeps its page while a change to it isn't saved", async () => {
+  const skills = bridgeOf([READY]);
+  let push!: (view: SkillsSyncView) => void;
+  const opened = { kind: "yours", name: "release-notes" } as const;
+  const bridge: SkillsBridge = {
+    ...skills,
+    save: async () => Promise.reject(new Error("That skill is no longer there")),
+    onSync(listener) {
+      push = listener;
+      return () => {};
+    },
+  };
+  const { onUnsaved } = await render(bridge, opened);
+  await act(async () => buttonNamed(container, "Edit").click());
+  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
+  if (!draft) throw new Error("no draft");
+  await type(draft, "My unsaved words");
+  expect(onUnsaved).toHaveBeenLastCalledWith(true);
+  skills.yours.mockResolvedValue([]);
+  await act(async () => push({ ok: true, enabled: true, heldBack: [], unshared: [] }));
+  expect(container.querySelector<HTMLTextAreaElement>(".skill-draft")?.value).toBe(
+    "My unsaved words",
+  );
+});
+
+test("Settings stays on a file that isn't saved, then goes where the person last asked", () => {
+  const registry = AtomRegistry.make();
+  const here = { page: "skills", skill: { kind: "yours", name: "release-notes" } } as const;
+  registry.set(settingsTargetAtom, here);
+  registry.set(settingsHeldAtom, true);
+  registry.set(settingsTargetAtom, { page: "about" });
+  registry.set(settingsTargetAtom, { page: "quarks" });
+  expect(registry.get(settingsTargetAtom)).toEqual(here);
+  expect(registry.get(settingsHeldAtom)).toBe(true);
+  registry.set(settingsHeldAtom, false);
+  expect(registry.get(settingsTargetAtom)).toEqual({ page: "quarks" });
+  expect(registry.get(settingsHeldAtom)).toBe(false);
+});
+
+test("another computer, asked for while a file isn't saved, waits for it", () => {
+  const registry = AtomRegistry.make();
+  registry.set(settingsChosenAtom, "studio");
+  registry.set(settingsTargetAtom, { page: "skills" });
+  registry.set(settingsHeldAtom, true);
+  // Settings opened for a quark of another computer takes both along.
+  registry.set(openSettingsAtom, { target: { quark: "board" }, on: { computer: "mini" } });
+  expect(registry.get(settingsChosenAtom)).toBe("studio");
+  expect(registry.get(settingsTargetAtom)).toEqual({ page: "skills" });
+  expect(registry.get(settingsHeldAtom)).toBe(true);
+  registry.set(settingsHeldAtom, false);
+  expect(registry.get(settingsChosenAtom)).toBe("mini");
+  expect(registry.get(settingsTargetAtom)).toEqual({ quark: "board" });
+
+  // Back at the one it is at, nothing waits.
+  registry.set(settingsHeldAtom, true);
+  registry.set(settingsChosenAtom, "studio");
+  registry.set(settingsChosenAtom, "mini");
+  expect(registry.get(settingsHeldAtom)).toBe(false);
+});
+
+test("Settings closes once its file is saved, unless it was opened again meanwhile", async () => {
+  let registry!: AtomRegistry.AtomRegistry;
+  let close!: ReturnType<typeof useWindowArea>["close"];
+  function Area() {
+    registry = useContext(RegistryContext);
+    close = useWindowArea().close;
+    return null;
+  }
+  await act(async () =>
+    root.render(
+      <ShellAtoms
+        device={phoneDevice(scriptedPhone([]).bridge, pageStorage())}
+        held={connections(null, [])}
+      >
+        <Area />
+      </ShellAtoms>,
+    ),
+  );
+  await act(async () => registry.set(openSettingsAtom, { on: SHOWN_NOW }));
+  const open = () => registry.get(windowAreaAtom).open.includes("settings");
+  await act(async () => registry.set(settingsHeldAtom, true));
+  await act(async () => close("settings"));
+  expect(open()).toBe(true);
+  await act(async () => registry.set(openSettingsAtom, { on: SHOWN_NOW }));
+  await act(async () => registry.set(settingsHeldAtom, false));
+  expect(open()).toBe(true);
+
+  await act(async () => registry.set(settingsHeldAtom, true));
+  await act(async () => close("settings"));
+  await act(async () => registry.set(settingsHeldAtom, false));
+  expect(open()).toBe(false);
+  // Nothing unsaved, it closes at once.
+  await act(async () => registry.set(openSettingsAtom, { on: SHOWN_NOW }));
+  await act(async () => close("settings"));
+  expect(open()).toBe(false);
 });

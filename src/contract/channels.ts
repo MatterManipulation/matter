@@ -57,7 +57,17 @@ import type { AboutCommands, AboutLicences } from "./about.ts";
 // Adds Matter's own members to `window.matter`'s type, outside the kit.
 import type {} from "./computers.ts";
 import type { Shape } from "./frames.ts";
-import { type SkillsBridge, shownSkillSchema, yourSkillNameSchema } from "./skills.ts";
+import {
+  type SkillsBridge,
+  shownSkillSchema,
+  skillChangeSchema,
+  skillDescriptionSchema,
+  skillPathSchema,
+  skillRevisionSchema,
+  skillSourceSchema,
+  skillTextSchema,
+  yourSkillNameSchema,
+} from "./skills.ts";
 
 /** What the page asks to keep, parsed where it arrives: a file's bytes. */
 const attachSourceSchema = Schema.Struct({
@@ -617,6 +627,17 @@ export const IPC = {
       sync: request("server"),
       setSync: request("server", Schema.Boolean),
       onSync: push("everyone"),
+      tree: request("server", skillSourceSchema),
+      file: request("server", skillSourceSchema, skillPathSchema),
+      save: request(
+        "server",
+        yourSkillNameSchema,
+        skillPathSchema,
+        skillRevisionSchema,
+        skillTextSchema,
+        Schema.optional(skillDescriptionSchema),
+      ),
+      change: request("server", yourSkillNameSchema, skillChangeSchema),
     },
     // The palette's index; a run names an entry, never what it does.
     palette: {

@@ -1,44 +1,26 @@
-import { Button, ListState, Pill, ProblemNotice } from "@matter/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Button, Icon, ListState, Pill, ProblemNotice } from "@matter/ui";
+import { useCallback, useEffect, useState } from "react";
 import type { QuarkSkillListing, SkillsBridge, YourSkill } from "../../contract/skills.ts";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
-import { type Problem, problemOf } from "../../sdk/errors.ts";
 import { skillQuarks } from "../../sdk/session-quarks.ts";
 import { skillTitle } from "../../sdk/skill-file.ts";
 import { WaitingLine } from "../../ui/waiting.tsx";
 import { NavIcon } from "../nav-icon.tsx";
 import { toastError } from "../QuarkPage.tsx";
 import { useOnTheComputer } from "../shell/connection.tsx";
+import { GuidePage } from "./GuidePage.tsx";
 import { PageActions } from "./Setting.tsx";
-import { GuidePage, QuarkSkillPage, YourSkillPage } from "./SkillPage.tsx";
+import { SkillForm } from "./SkillForm.tsx";
+import { QuarkSkillPage, YourSkillPage } from "./SkillPage.tsx";
 import { SkillSharing, sharingNote, useSkillSharing } from "./SkillSharing.tsx";
+import { SKILL_FILE } from "./skill-files.ts";
 import { GUIDE, ImportGlyph, type OpenedSkill, QuarkMark } from "./skill-parts.tsx";
+import { useReading } from "./use-reading.ts";
 
 /** What Teach a skill puts in Matter's message box, the caret after it, for
  * the person to finish: their first message then says what the skill is for.
  * The `skill-writing` skill of Matter's skills (`quarks/skills`) takes it from there. */
 const TEACH = "Teach a skill: ";
-
-/** What the page last read of main: being read, read, or why not. */
-type Reading<A> =
-  | { readonly state: "reading" }
-  | { readonly state: "read"; readonly skills: A }
-  | { readonly state: "failed"; readonly problem: Problem };
-
-/** Reads `read` again on each call, showing only the latest answer. */
-function useReading<A>(read: () => Promise<A>) {
-  const [reading, setReading] = useState<Reading<A>>({ state: "reading" });
-  const reads = useRef(0);
-  const again = useCallback(() => {
-    reads.current += 1;
-    const at = reads.current;
-    read().then(
-      (skills) => at === reads.current && setReading({ state: "read", skills }),
-      (cause) => at === reads.current && setReading({ state: "failed", problem: problemOf(cause) }),
-    );
-  }, [read]);
-  return [reading, again] as const;
-}
 
 /** A skill of a quark, as the lists show it. */
 interface QuarkSkillRow {
@@ -87,6 +69,7 @@ export function SkillsSettings({
   onShowFiles,
   onOpenQuark,
   openExternal,
+  onUnsaved,
 }: {
   skills: SkillsBridge;
   quarks: readonly QuarkDescriptor[];
@@ -100,14 +83,17 @@ export function SkillsSettings({
   onShowFiles(path: string): Promise<void>;
   onOpenQuark(quarkId: string): void;
   openExternal(url: string): void;
+  /** Whether the opened file holds what isn't saved yet: Settings stays on
+   * it until it is. Stable, as an atom's setter is. */
+  onUnsaved(unsaved: boolean): void;
 }) {
   const onTheComputer = useOnTheComputer();
   const [yours, readYours] = useReading(useCallback(() => skills.yours(), [skills]));
   const sharing = useSkillSharing(skills, shown, readYours);
   const [quarkSkills, readQuarkSkills] = useReading(useCallback(() => skills.quarks(), [skills]));
+  const listed = opened === undefined;
   // Read again each time the list shows or a skill opens, and as Settings
   // comes into view: what agents wrote meanwhile shows then.
-  const listed = opened === undefined;
   useEffect(() => {
     if (shown) readYours();
   }, [shown, listed, readYours]);
@@ -130,27 +116,23 @@ export function SkillsSettings({
       .finally(() => setImporting(false));
   };
 
-  /** The removal under way and the one that failed, by the skill's name. */
-  const [removing, setRemoving] = useState<string>();
-  const [refused, setRefused] = useState<{ name: string; problem: Problem }>();
-  const remove = (seen: YourSkill) => {
-    setRemoving(seen.name);
-    setRefused(undefined);
-    skills
-      .remove(seen.name, seen.revision)
-      .then(
-        () => {
-          onOpen(undefined);
-        },
-        (cause) => {
-          setRefused({ name: seen.name, problem: problemOf(cause) });
-          readYours();
-        },
-      )
-      .finally(() => setRemoving(undefined));
-  };
+  const [creating, setCreating] = useState(false);
 
-  const rows = quarkSkillRows(quarkSkills.state === "read" ? quarkSkills.skills : [], quarks);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onUnsaved(busy);
+    return () => onUnsaved(false);
+  }, [busy, onUnsaved]);
+  const found =
+    opened?.kind === "yours" && yours.state === "read"
+      ? yours.value.find((each) => each.name === opened.name)
+      : undefined;
+  /** The opened skill as last read. One that went, or can't be read, while
+   * its file holds what isn't saved keeps its page until that is settled. */
+  const [last, setLast] = useState<YourSkill>();
+  if (found && found !== last) setLast(found);
+
+  const rows = quarkSkillRows(quarkSkills.state === "read" ? quarkSkills.value : [], quarks);
   if (opened?.kind === "guide") return <GuidePage skills={skills} openExternal={openExternal} />;
   if (opened?.kind === "quark") {
     if (quarkSkills.state === "reading") return <WaitingLine>Reading it…</WaitingLine>;
@@ -165,9 +147,12 @@ export function SkillsSettings({
     );
     return row ? (
       <QuarkSkillPage
+        key={`${opened.quark}/${opened.skill}`}
         skills={skills}
         quark={row.quark}
-        skill={row}
+        skill={row.name}
+        path={opened.path ?? SKILL_FILE}
+        onOpen={(path) => onOpen({ ...opened, path })}
         openExternal={openExternal}
         onOpenQuark={onOpenQuark}
       />
@@ -176,33 +161,54 @@ export function SkillsSettings({
     );
   }
   if (opened?.kind === "yours") {
-    if (yours.state === "reading") return <WaitingLine>Reading your skills…</WaitingLine>;
-    if (yours.state === "failed")
-      return (
-        <ListState>
-          <ProblemNotice problem={yours.problem} />
-        </ListState>
-      );
-    const skill = yours.skills.find((each) => each.name === opened.name);
-    if (!skill) return <ListState>This skill was removed.</ListState>;
+    const skill = found ?? (busy && last?.name === opened.name ? last : undefined);
+    if (!skill) {
+      if (yours.state === "failed")
+        return (
+          <ListState>
+            <ProblemNotice problem={yours.problem} />{" "}
+            <Button size="sm" onClick={readYours}>
+              Try again
+            </Button>
+          </ListState>
+        );
+      // One just made or renamed is in the answer on its way.
+      if (yours.state === "reading" || yours.again)
+        return <WaitingLine>Reading your skills…</WaitingLine>;
+      return <ListState>This skill was removed.</ListState>;
+    }
     return (
       <YourSkillPage
+        key={skill.name}
+        skills={skills}
         skill={skill}
+        path={opened.path ?? SKILL_FILE}
         sharing={sharing.view}
         onTheComputer={onTheComputer}
-        removing={removing === skill.name}
-        problem={refused?.name === skill.name ? refused.problem : undefined}
+        busy={busy}
+        onBusy={setBusy}
+        onOpen={(path) => onOpen({ ...opened, path })}
         openExternal={openExternal}
-        onChange={() => onAsk(`Change my skill “${skillTitle(skill.name)}”: `)}
+        onChanged={readYours}
+        onRenamed={(name) => onOpen({ ...opened, name })}
+        onRemoved={() => onOpen(undefined)}
+        onAsk={() => onAsk(`Change my skill “${skillTitle(skill.name)}”: `)}
         onShowFiles={() => void onShowFiles(skill.files).catch(toastError)}
-        onRemove={remove}
       />
     );
   }
   return (
     <div className="skills-page">
-      {onTheComputer && (
-        <PageActions>
+      <PageActions>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<Icon name="add" />}
+          onClick={() => setCreating(true)}
+        >
+          New skill
+        </Button>
+        {onTheComputer && (
           <Button
             size="sm"
             variant="ghost"
@@ -212,18 +218,33 @@ export function SkillsSettings({
           >
             Import
           </Button>
-        </PageActions>
+        )}
+      </PageActions>
+      {creating && (
+        <SkillForm
+          title="New skill"
+          action="Create"
+          asksWhen
+          onClose={() => setCreating(false)}
+          onSubmit={async (folder, when) => {
+            await skills.change(folder, { kind: "create", description: when });
+            readYours();
+            onOpen({ kind: "yours", name: folder });
+          }}
+        />
       )}
       <section className="skills-section" aria-labelledby="skills-yours">
         <header className="skills-section-head">
-          <h3 id="skills-yours" className="skills-section-title">
-            Your skills
-          </h3>
-          <p className="skills-section-intro">
-            Instructions for one kind of work. Agents read one when that work comes up.
-          </p>
+          <div>
+            <h3 id="skills-yours" className="skills-section-title">
+              Your skills
+            </h3>
+            <p className="skills-section-intro">
+              Instructions for one kind of work. Agents read one when that work comes up.
+            </p>
+          </div>
+          <SkillSharing {...sharing} />
         </header>
-        <SkillSharing {...sharing} />
         <div className="skills-tiles">
           <button type="button" className="skills-tile skills-teach" onClick={() => onAsk(TEACH)}>
             <span className="skills-tile-title">
@@ -235,7 +256,7 @@ export function SkillsSettings({
             </span>
           </button>
           {yours.state === "read" &&
-            yours.skills.map((skill) => {
+            yours.value.map((skill) => {
               const note = sharingNote(sharing.view, skill.name);
               return (
                 <button
@@ -298,8 +319,7 @@ export function SkillsSettings({
   );
 }
 
-/** One group of quarks' skills, in columns: each its quark's icon, its name
- * and when agents use it, cut at two lines with all of it on hover. */
+/** Quark skills use the same tiles as personal skills, with their source icon. */
 function QuarkSkills({
   id,
   title,
@@ -319,36 +339,35 @@ function QuarkSkills({
       <header className="skills-section-head">
         <h3 id={id} className="skills-section-title">
           {title}
-          <span className="skills-section-count">{rows.length + (guide ? 1 : 0)}</span>
         </h3>
       </header>
-      <div className="skills-rows">
+      <div className="skills-tiles">
         {rows.map((row) => (
           <button
             key={`${row.quark.installation}/${row.name}`}
             type="button"
-            className="skills-row"
+            className="skills-tile"
             onClick={() => onOpen({ kind: "quark", quark: row.quark.manifest.id, skill: row.name })}
           >
-            <QuarkMark quark={row.quark} />
-            <span className="skills-row-words">
-              <span className="skills-row-name">{skillTitle(row.name)}</span>
-              <span className="skills-row-text" title={row.description}>
-                {row.description}
-              </span>
+            <span className="skills-tile-title">
+              <QuarkMark quark={row.quark} />
+              {skillTitle(row.name)}
+            </span>
+            <span className="skills-tile-text" title={row.description}>
+              {row.description}
             </span>
           </button>
         ))}
         {guide && (
-          <button type="button" className="skills-row" onClick={guide}>
-            <NavIcon name="quarks" />
-            <span className="skills-row-words">
-              <span className="skills-row-name">{GUIDE.title}</span>
-              <span className="skills-row-text">{GUIDE.description}</span>
+          <button type="button" className="skills-tile" onClick={guide}>
+            <span className="skills-tile-title">
+              <NavIcon name="quarks" />
+              {GUIDE.title}
+              <Pill size="xs" variant="ghost">
+                Guide
+              </Pill>
             </span>
-            <Pill size="xs" variant="ghost">
-              Guide
-            </Pill>
+            <span className="skills-tile-text">{GUIDE.description}</span>
           </button>
         )}
       </div>

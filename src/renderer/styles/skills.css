@@ -1,8 +1,23 @@
-/* ━━ Settings → Skills: the person's own as tiles, the quarks' in columns,
-   and an opened skill in two columns that stack when narrow ━━ */
-
-/* Wider than a page of rows: tiles and columns fill the room up to 980px. */
-.settings-content:has(> :is(.skills-page, .skill-page)) {
+/* The library header and the scrolling list share their margins, including
+   the space reserved for scrollbars. The open editor uses the full width. */
+.settings-pane:has(> .settings-content > .skills-page) {
+  & > .settings-head,
+  & > .settings-content {
+    padding-inline: max(clamp(16px, 5%, 24px), (100% - 980px) / 2);
+    scrollbar-gutter: stable both-edges;
+  }
+  & > .settings-head {
+    overflow: hidden;
+  }
+  /* A quiet button's words, not its padding, end where the tiles do. */
+  & .settings-head-actions {
+    margin-inline: auto -11px;
+  }
+  & > .settings-content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.settings-content:has(> .skill-page) {
   grid-template-columns: minmax(0, 980px);
 }
 
@@ -16,17 +31,46 @@
 .skills-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-.skills-section:first-child {
   gap: 12px;
+  min-width: 0;
 }
 .skills-section-head {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 0 2px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+}
+.skills-sharing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font: 12px / 1.45 var(--matter-font);
+}
+.skills-sharing-name,
+.skills-sharing-hint {
+  display: block;
+}
+.skills-sharing-name {
+  color: var(--matter-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.skills-sharing-hint,
+.skills-sharing-note {
+  color: var(--matter-text-secondary);
+}
+.skills-sharing-note {
+  flex-basis: 100%;
+  margin: 0;
+  font: 12px / 1.45 var(--matter-font);
+}
+/* Under the heading, the switch keeps to the tiles' far edge. */
+@container skills-list (max-width: 640px) {
+  .skills-sharing {
+    flex-basis: 100%;
+  }
 }
 .skills-section-title {
   display: flex;
@@ -36,18 +80,14 @@
   color: var(--matter-text);
   font: 600 15px var(--matter-font);
 }
-.skills-section-count {
-  color: var(--matter-text-faint);
-  font: 500 12px var(--matter-font);
-}
 .skills-section-intro {
-  margin: 0;
+  margin: 3px 0 0;
   color: var(--matter-text-secondary);
   font: 12px / 1.45 var(--matter-font);
   text-wrap: pretty;
 }
 
-/* ── The person's own: tiles, Teach a skill first ── */
+/* Every section fills the same columns, even with just one or two skills. */
 .skills-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
@@ -129,94 +169,244 @@
   color: var(--matter-text-strong);
 }
 .skills-teach .matter-nav-icon {
-  flex: none;
-  width: 15px;
-  height: 15px;
   color: var(--matter-accent);
 }
 
-/* ── The quarks' skills: in columns, each its icon, name and when ── */
-.skills-rows {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
-  gap: 4px 10px;
+.skills-tile-title > :is(.matter-nav-icon, .matter-quark-icon, .matter-pill) {
+  flex: none;
 }
-.skills-row {
+.skills-tile-title > :is(.matter-nav-icon, .matter-quark-icon) {
+  width: 16px;
+  height: 16px;
+}
+
+/* The document gets the whole page. Its files use Settings’ own sidebar. */
+.settings-content:has(> .skill-workspace) {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 0;
+  gap: 0;
+  mask-image: none;
+}
+.skill-workspace {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  padding: 7px 8px;
+}
+.skill-notes {
+  padding: 12px clamp(16px, 2.4%, 22px);
+  border-bottom: 1px solid var(--matter-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.skill-notes-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.skill-note-link {
+  padding: 0;
   border: 0;
   border-radius: var(--matter-radius-small);
   background: transparent;
   color: var(--matter-text);
-  font-family: var(--matter-font);
-  text-align: left;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--matter-border);
+  text-underline-offset: 2px;
   cursor: pointer;
-  transition: background var(--matter-motion-quick) var(--matter-ease-out);
 }
-.skills-row:hover {
-  background: var(--matter-hover);
+.skill-note-link:hover {
+  text-decoration-color: currentColor;
 }
-.skills-row:focus-visible {
+.skill-note-link:focus-visible {
   outline: none;
   box-shadow: var(--matter-focus-ring);
 }
-.skills-row:active {
-  background: var(--matter-press);
-}
-.skills-row > :is(.matter-nav-icon, .matter-quark-icon) {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin-top: 1px;
-  color: var(--matter-text-secondary);
-}
-.skills-row-words {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 1px;
+
+/* ── A skill's files, as a tree. A folder's rows sit inside it, beside the
+   line that drops from its arrow. ── */
+.skill-files {
+  --skill-row: 28px;
   min-width: 0;
+  padding: 8px 8px 16px;
 }
-.skills-row-name {
-  overflow: hidden;
+.skill-files-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 34px;
+  padding-inline-start: 8px;
+  border-radius: var(--matter-radius);
+}
+.skill-files-title {
+  flex: 1;
+  margin: 0;
+  color: var(--matter-text);
+  font: 600 13px / 1.4 var(--matter-font);
+}
+.skill-files-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.skill-files-rows .skill-files-rows {
+  margin-inline-start: 14px;
+  padding-inline-start: 5px;
+  border-inline-start: 1px solid var(--matter-border-subtle);
+}
+.skill-files-rows .skill-files-rows:hover {
+  border-color: var(--matter-border);
+}
+.skill-file {
+  display: flex;
+  align-items: center;
+  min-height: var(--skill-row);
+  border-radius: var(--matter-radius-small);
+}
+.skill-file:is(:hover, [data-menu-open]) {
+  background: var(--matter-hover);
+}
+.skill-file:has(> [aria-current="page"]) {
+  background: var(--matter-accent-glow);
+}
+.skill-files-rows > li[data-dragged] {
+  opacity: 0.45;
+}
+/* Where a dragged row would go. */
+.skill-files-rows > li[data-over] {
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-accent-glow);
+}
+.skill-file-name,
+.skill-file-field {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 4px;
+}
+.skill-file-name {
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--matter-text-secondary);
   font: 13px / 1.4 var(--matter-font);
+  text-align: start;
+  cursor: pointer;
+}
+.skill-file:hover > .skill-file-name,
+.skill-file-name:is([aria-expanded], [aria-current="page"]) {
+  color: var(--matter-text);
+}
+.skill-file-name:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.skill-file-turn > svg {
+  width: 12px;
+  height: 12px;
+}
+:is(.skill-file-name, .skill-file-field) > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--matter-text-faint);
+}
+.skill-file-name:is([aria-expanded], [aria-current="page"]) > svg {
+  color: var(--matter-accent);
+}
+/* The arrow's place, kept on a file so every icon of a level lines up. */
+.skill-file-turn {
+  display: grid;
+  flex: none;
+  width: 14px;
+  place-items: center;
+  color: var(--matter-text-faint);
+  transition: rotate var(--matter-motion-quick) var(--matter-ease-out);
+}
+[aria-expanded="true"] > .skill-file-turn {
+  rotate: 90deg;
+}
+.skill-file-label {
+  flex: 1;
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.skills-row-text {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  color: var(--matter-text-secondary);
-  font: 12px / 1.45 var(--matter-font);
+.skill-file-field > .matter-field {
+  flex: 1;
+  min-width: 0;
 }
-.skills-row > .matter-pill {
+/* Its room is always kept, so showing it moves no name. */
+.skill-file-more {
   flex: none;
+  margin-inline-end: 2px;
+  opacity: 0;
+}
+.skill-file:is(:hover, :focus-within, [data-menu-open]) > .skill-file-more {
+  opacity: 1;
+}
+@media (hover: none) {
+  .skill-file-more {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skill-file-turn {
+    transition: none;
+  }
 }
 
-/* ── An opened skill: what it tells them beside when, and its acts;
-   stacked when narrow, when first ── */
+/* Naming a skill. */
+.skill-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* Room for a field's focus ring, which the scrolling body would cut. */
+  margin-inline: -4px;
+  padding-inline: 4px;
+}
+
+/* Where the person asked to go waits for the open file's change: said over
+   the page's foot, once a save has had its time, so most say nothing. */
+.settings-content > .settings-leaving {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  justify-self: center;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius);
+  background: var(--matter-raised);
+  color: var(--matter-text);
+  font: 13px / 1.4 var(--matter-font);
+  animation: fade-in var(--matter-motion-quick) 1s backwards;
+}
+
+/* ── The guide's topics beside when agents read it; stacked when narrow,
+   when first ── */
 .skill-page {
   container: skill-page / inline-size;
   min-width: 0;
 }
 .skill-page-grid {
   display: grid;
-  grid-template-areas: "when" "body" "acts";
+  grid-template-areas: "when" "body";
   gap: 18px;
   align-items: start;
 }
 @container skill-page (min-width: 660px) {
   .skill-page-grid {
     grid-template-columns: minmax(380px, 2fr) minmax(260px, 1fr);
-    grid-template-rows: auto 1fr;
-    grid-template-areas: "body when" "body acts";
-    column-gap: 18px;
-    row-gap: 14px;
+    grid-template-areas: "body when";
   }
 }
 .skill-page-when {
@@ -225,13 +415,6 @@
 }
 .skill-page-body {
   grid-area: body;
-  min-width: 0;
-}
-.skill-page-acts {
-  display: flex;
-  grid-area: acts;
-  flex-direction: column;
-  gap: 14px;
   min-width: 0;
 }
 .skill-when {
@@ -279,25 +462,15 @@
   margin: 0;
   color: var(--matter-text-secondary);
 }
-.skill-acts-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.skill-acts-foot > .matter-button[data-variant="danger"] {
-  margin-left: auto;
-}
 .skill-note {
   margin: 0;
-  padding: 0 2px;
   color: var(--matter-text-secondary);
   font: 12px / 1.45 var(--matter-font);
 }
 
 @media (pointer: coarse) {
-  .skills-row {
-    min-height: 44px;
+  .skill-files {
+    --skill-row: 44px;
   }
 }
 

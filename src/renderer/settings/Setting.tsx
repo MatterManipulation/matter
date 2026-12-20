@@ -1,4 +1,4 @@
-import { SettingRow, SettingsAdvanced } from "@matter/ui";
+import { Icon, SettingRow, SettingsAdvanced } from "@matter/ui";
 import { ComputerAwayContext } from "@matter/ui/host";
 import {
   createContext,
@@ -171,7 +171,7 @@ export function SettingsPane({
   children,
 }: {
   heading: ReactNode;
-  parent?: { label: string; onOpen(): void };
+  parent?: { label: string; backOnly?: boolean; onOpen(): void };
   /** After the title, on a page of one computer's: which, and the control
    * that changes it (`SettingsComputer`). */
   computer?: ReactNode;
@@ -190,12 +190,19 @@ export function SettingsPane({
     <header className="settings-head">
       {parent && (
         <>
-          <button type="button" className="settings-head-parent" onClick={parent.onOpen}>
-            {parent.label}
+          <button
+            type="button"
+            className="settings-head-parent"
+            onClick={parent.onOpen}
+            aria-label={parent.backOnly ? parent.label : undefined}
+          >
+            {parent.backOnly ? <Icon name="chevronLeft" /> : parent.label}
           </button>
-          <span className="settings-head-separator" aria-hidden="true">
-            /
-          </span>
+          {!parent.backOnly && (
+            <span className="settings-head-separator" aria-hidden="true">
+              /
+            </span>
+          )}
         </>
       )}
       {/* Focused when a pick in the sidebar, lying over the page, shows it. */}

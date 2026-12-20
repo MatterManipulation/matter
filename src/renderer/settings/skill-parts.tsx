@@ -1,15 +1,21 @@
 import { IconFrame } from "@matter/ui";
-import type { ShownSkill } from "../../contract/skills.ts";
+import { createContext } from "react";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
 import { skillTitle } from "../../sdk/skill-file.ts";
 import { QuarkIcon } from "../../ui/QuarkIcon.tsx";
 import { NavIcon } from "../nav-icon.tsx";
 
 /** A skill Settings → Skills opens in its page: one of the person's own, by
- * its folder's name, a quark's or the guide to building quarks. */
+ * its folder's name, a quark's or the guide to building quarks. `path` is
+ * the file of the skill it shows, its `SKILL.md` unless given. */
 export type OpenedSkill =
-  | { readonly kind: "yours"; readonly name: string }
-  | Extract<ShownSkill, { kind: "quark" }>
+  | { readonly kind: "yours"; readonly name: string; readonly path?: string }
+  | {
+      readonly kind: "quark";
+      readonly quark: string;
+      readonly skill: string;
+      readonly path?: string;
+    }
   | { readonly kind: "guide" };
 
 /** The guide agents read before they build or change a quark, listed with
@@ -42,6 +48,19 @@ export function QuarkMark({ quark }: { quark: QuarkDescriptor | undefined }) {
   return quark?.iconUrl ? <QuarkIcon url={quark.iconUrl} /> : <NavIcon name="quarks" />;
 }
 
+/** The panel after Settings' page, where an opened skill's files go: `place`
+ * once it is drawn. */
+export const SkillPanel = createContext<
+  | {
+      readonly place: HTMLElement | null;
+      /** Whether the open skill has files for it. Stable. */
+      show(shown: boolean): void;
+      /** A file was picked: a panel lying over the page is put away. */
+      picked(): void;
+    }
+  | undefined
+>(undefined);
+
 /** An opened skill's name in the page's head, a quark's with its icon. */
 export function SkillHeading({
   skill,
@@ -51,11 +70,15 @@ export function SkillHeading({
   quarks: readonly QuarkDescriptor[];
 }) {
   if (skill.kind === "guide") return GUIDE.title;
-  if (skill.kind === "yours") return skillTitle(skill.name);
+  const title = skillTitle(skill.kind === "yours" ? skill.name : skill.skill);
   return (
     <>
-      <QuarkMark quark={quarks.find((quark) => quark.manifest.id === skill.quark)} />
-      {skillTitle(skill.skill)}
+      {skill.kind === "quark" && (
+        <QuarkMark quark={quarks.find((quark) => quark.manifest.id === skill.quark)} />
+      )}
+      <span className="skill-heading" title={title}>
+        {title}
+      </span>
     </>
   );
 }
