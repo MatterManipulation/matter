@@ -24,8 +24,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
-import { kitDigest, packKitArchive } from "../src/installer/kit.ts";
-import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
+import { kitArchiveArgs, kitDigest } from "../src/installer/kit.ts";
 import { systemTar } from "../src/sdk/commands.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { withoutSigning } from "./mac-signing.ts";
@@ -337,7 +336,25 @@ export async function signKitArchive(
     if (cert.kind === "path") {
       certPath = cert.path;
     } else if (cert.kind === "url") {
-      const response = await fetcher(cert.url, { signal: controller.signal });
+      let parsed: URL;
+      try {
+        parsed = new URL(cert.url);
+      } catch {
+        throw new Error("CSC_LINK is not a valid HTTPS URL");
+      }
+      const headers: Record<string, string> = {};
+      if (parsed.username || parsed.password) {
+        const pair = `${decodeURIComponent(parsed.username)}:${decodeURIComponent(parsed.password)}`;
+        headers.authorization = `Basic ${Buffer.from(pair, "utf8").toString("base64")}`;
+        parsed.username = "";
+        parsed.password = "";
+      }
+      let response: Response;
+      try {
+        response = await fetcher(parsed.href, { headers, signal: controller.signal });
+      } catch {
+        throw new Error("Failed to fetch CSC_LINK certificate");
+      }
       if (!response.ok) {
         throw new Error(`Failed to fetch CSC_LINK certificate (HTTP ${response.status})`);
       }
@@ -363,8 +380,8 @@ export async function signKitArchive(
     const listed = await runSecurity(exec, "list-keychains", ["-d", "user"], runOpts);
     previousKeychains = parseKeychainList(listed.stdout);
 
-    await runSecurity(exec, "create-keychain", ["-p", keychainPassword, keychain], runOpts);
     keychainCreated = true;
+    await runSecurity(exec, "create-keychain", ["-p", keychainPassword, keychain], runOpts);
     await runSecurity(exec, "set-keychain-settings", ["-lut", "21600", keychain], runOpts);
     await runSecurity(exec, "unlock-keychain", ["-p", keychainPassword, keychain], runOpts);
     await runSecurity(
@@ -424,14 +441,7 @@ export async function signKitArchive(
 
     if (controller.signal.aborted) throw controller.signal.reason ?? new Error("Aborted");
     const nextArchive = join(kitDir, "kit.tgz.signed");
-    await Effect.runPromise(
-      Effect.scoped(packKitArchive(staging, nextArchive)).pipe(
-        Effect.provideService(
-          ProcessLedger,
-          ledgerOf(() => () => {}),
-        ),
-      ),
-    );
+    await exec(systemTar(), kitArchiveArgs(process.platform, staging, nextArchive), runOpts);
     await rename(nextArchive, archive);
 
     const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
@@ -454,22 +464,25 @@ export async function signKitArchive(
     console.log(`Signed ${binaries.length} Mach-O binaries inside kit.tgz.`);
     return { signed: binaries.length, identity };
   } finally {
-    process.off("SIGINT", onSignal);
-    process.off("SIGTERM", onSignal);
-    if (previousKeychains !== undefined) {
-      await runSecurity(
-        exec,
-        "list-keychains",
-        ["-d", "user", "-s", ...previousKeychains],
-        cleanupOpts,
-      ).catch(() => {});
+    try {
+      if (previousKeychains !== undefined) {
+        await runSecurity(
+          exec,
+          "list-keychains",
+          ["-d", "user", "-s", ...previousKeychains],
+          cleanupOpts,
+        ).catch(() => {});
+      }
+      if (keychainCreated) {
+        await runSecurity(exec, "delete-keychain", [keychain], cleanupOpts).catch(() => {});
+      }
+      await Effect.runPromise(
+        removeTree(work).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
+      );
+    } finally {
+      process.off("SIGINT", onSignal);
+      process.off("SIGTERM", onSignal);
     }
-    if (keychainCreated) {
-      await runSecurity(exec, "delete-keychain", [keychain], cleanupOpts).catch(() => {});
-    }
-    await Effect.runPromise(
-      removeTree(work).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
     if (interrupted) {
       process.kill(process.pid, interrupted);
     }

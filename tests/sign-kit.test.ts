@@ -314,3 +314,30 @@ test("security failures never leak CSC_KEY_PASSWORD in error messages", async ()
   expect(caught).toContain("MAC verification failed");
   expect(caught).not.toContain(secret);
 });
+
+test("HTTPS CSC_LINK fetch redacts URL credentials and query tokens on error", async () => {
+  const dir = await tempFolder("sign-kit-https");
+  const secretToken = "top-secret-query-token-777";
+  const secretPass = "basic-pass-888";
+  let caught = "";
+  try {
+    await signKitArchive(
+      dir,
+      {
+        CSC_LINK: `https://user:${secretPass}@example.com/cert.p12?token=${secretToken}`,
+        CSC_KEY_PASSWORD: "p12-password",
+      },
+      {
+        retryDelayMs: 0,
+        fetch: async () => {
+          throw new Error(`network failure for https://example.com/cert.p12?token=${secretToken}`);
+        },
+      },
+    );
+  } catch (error) {
+    caught = (error as Error).message;
+  }
+  expect(caught).toBe("Failed to fetch CSC_LINK certificate");
+  expect(caught).not.toContain(secretToken);
+  expect(caught).not.toContain(secretPass);
+});
