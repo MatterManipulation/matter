@@ -28,6 +28,7 @@ import { isVersion, versionAt } from "../src/sdk/date-version.ts";
 import { MATTER_APP_ID } from "../src/shell/app-id.ts";
 import { RELEASE_KEYS } from "../src/updates/release-keys.ts";
 import { thisMachine } from "./app-layout.mjs";
+import { KIT } from "./kit-paths.mjs";
 import { macSigning, withoutSigning } from "./mac-signing.ts";
 import {
   forgetInstaller,
@@ -35,6 +36,7 @@ import {
   installerFile,
   packagingKeys,
 } from "./release-files.ts";
+import { signKitArchive } from "./sign-kit.ts";
 
 // An app built while a trusted key is missing could never be updated by it;
 // only a test build may bring throwaway keys of its own.
@@ -57,6 +59,11 @@ if (!isVersion(version))
   throw new Error(`MATTER_VERSION is a UTC date and hour, yyyy.mm.dd.hh, not ${version}`);
 
 run("pnpm", "build");
+// Apple's notary service unpacks kit.tgz inside Matter.app and checks every
+// Mach-O binary it carries; sign them before electron-builder packages the app.
+if (signing?.kind === "developer-id") {
+  await signKitArchive(KIT, signing.env, { cwd: root });
+}
 // electron-builder's 7-Zip packs ARM64 executables with its ARM64 filter,
 // which the 7-Zip inside the Windows installer can't read: the installer then
 // leaves out Matter.exe and its DLLs, and still says it succeeded. It reads BCJ2.

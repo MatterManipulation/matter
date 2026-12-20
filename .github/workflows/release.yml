@@ -172,6 +172,7 @@ jobs:
     # After the whole check passed (including Whole check), here or before.
     if: ${{ !cancelled() && needs.preflight.result == 'success' && ((needs.whole.result == 'skipped' && needs.preflight.outputs.checked == 'true') || (needs.whole.result == 'success' && needs.whole.outputs.whole_check == 'true')) }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - platform: linux-x64
