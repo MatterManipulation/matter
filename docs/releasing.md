@@ -128,7 +128,7 @@ A Mac app that isn't signed with a Developer ID and notarised by Apple is stoppe
 | The certificate without all three notary values, half the certificate, or the key's text where its file belongs | Refused before anything is built, naming what is missing: a signed app that isn't notarised is still stopped by Gatekeeper |
 | `MAC_NOTARIZE=required` and no certificate | Refused: the app would be ad-hoc |
 
-The five values reach electron-builder alone: `pnpm package` runs the build and its check without them.
+The notary values reach electron-builder (and the DMG notary step) alone, and `CSC_LINK` / `CSC_KEY_PASSWORD` reach only the kit signer (`scripts/sign-kit.ts`, which strips them from its subprocess environments) and electron-builder: `pnpm package` runs the build and its check without any of the five.
 
 electron-builder 26.18 notarises only the app, so the Mac jobs' **Package (macOS)** step, the one that holds the notary key, notarises the signed DMG after `pnpm package` and staples its ticket to it, failing the job unless Apple's answer is `Accepted`. It prints the submission's ID and status, and on any other answer Apple's log of what it refused:
 
@@ -157,7 +157,7 @@ Then set the repository variable `MAC_NOTARIZE` to `required` (Settings → Secr
 
 ### What the Mac jobs verify
 
-With the certificate, **Verify the Mac signature** fails the job unless:
+With the certificate, `pnpm package` first signs every Mach-O binary inside `artifacts/kit/kit.tgz` with the Developer ID certificate, Hardened Runtime and a secure timestamp and updates `kit.json`'s digests before electron-builder packages and notarises `Matter.app` (Apple's notary service unpacks `.tgz` archives inside the bundle). Then **Verify the Mac signature** fails the job unless:
 - `codesign --verify --deep --strict` passes for the app;
 - `codesign -dvvv` names a `Developer ID Application` authority and the `runtime` flag;
 - `spctl --assess --type execute` accepts the app as `Notarized Developer ID`;
