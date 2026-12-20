@@ -30,6 +30,15 @@ import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { withoutSigning } from "./mac-signing.ts";
 
 const DEFAULT_STOP_GRACE_MS = 5_000;
+const unverifiedShutdowns = new WeakSet<object>();
+
+const markUnverifiedShutdown = (error: unknown): unknown => {
+  if (typeof error === "object" && error !== null) unverifiedShutdowns.add(error);
+  return error;
+};
+
+const isUnverifiedShutdown = (error: unknown): boolean =>
+  typeof error === "object" && error !== null && unverifiedShutdowns.has(error);
 
 const MACHO_32_BE = 0xfeedface;
 const MACHO_32_LE = 0xcefaedfe;
@@ -300,6 +309,7 @@ export function runCancellable(
       graceTimer = setTimeout(() => {
         killPromise = group.kill();
         killPromise.catch((error) => {
+          markUnverifiedShutdown(error);
           if (settled) return;
           settled = true;
           clearTimers();
@@ -324,7 +334,11 @@ export function runCancellable(
         try {
           if (aborted) {
             if (killPromise) {
-              await killPromise;
+              try {
+                await killPromise;
+              } catch (error) {
+                throw markUnverifiedShutdown(error);
+              }
             } else if (detached && child.pid !== undefined) {
               const pid = child.pid;
               const deadline = abortAt + graceMs;
@@ -332,12 +346,20 @@ export function runCancellable(
                 await new Promise((done) => setTimeout(done, 50));
               }
               if (!groupEmpty(pid) && !idTaken(pid)) {
-                await group.kill();
+                try {
+                  await group.kill();
+                } catch (error) {
+                  throw markUnverifiedShutdown(error);
+                }
               } else {
                 group.release();
               }
             } else {
-              await group.kill();
+              try {
+                await group.kill();
+              } catch (error) {
+                throw markUnverifiedShutdown(error);
+              }
             }
             rejectPromise(signal?.reason ?? new Error(`${file} aborted`));
             return;
@@ -410,6 +432,12 @@ async function runSecurity(
   try {
     return await exec("/usr/bin/security", [subcommand, ...args], options);
   } catch (error) {
+    if (
+      isUnverifiedShutdown(error) ||
+      (options.signal?.aborted && error === options.signal.reason)
+    ) {
+      throw error;
+    }
     const stderr =
       typeof error === "object" &&
       error !== null &&
@@ -500,6 +528,7 @@ export async function withCertificateFile<T>(
   }
 
   let work: string | undefined;
+  let bodyError: unknown;
   try {
     const cert = decodeCertificateLink(cscLink, cwd);
     if (cert.kind === "path") return await fn(cert.path, controller.signal);
@@ -540,12 +569,22 @@ export async function withCertificateFile<T>(
     const certPath = join(work, "cert.p12");
     await writeFile(certPath, data, { mode: 0o600 });
     return await fn(certPath, controller.signal);
+  } catch (error) {
+    bodyError = error;
+    throw error;
   } finally {
+    const stopUnverified = isUnverifiedShutdown(bodyError);
     try {
       if (work) {
-        await Effect.runPromise(
-          removeTree(work).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-        );
+        if (stopUnverified) {
+          console.warn(
+            `Warning: leaving temporary certificate directory ${work} in place because signing shutdown could not be verified.`,
+          );
+        } else {
+          await Effect.runPromise(
+            removeTree(work).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
+          );
+        }
       }
     } finally {
       if (options.signal) {
@@ -555,7 +594,7 @@ export async function withCertificateFile<T>(
         process.off("SIGTERM", onSignal);
       }
     }
-    if (interrupted) {
+    if (interrupted && !stopUnverified) {
       process.kill(process.pid, interrupted);
     }
   }
