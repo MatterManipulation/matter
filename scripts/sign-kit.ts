@@ -193,6 +193,7 @@ export interface SignKitDeps {
   readonly fetch?: typeof globalThis.fetch;
   readonly retryDelayMs?: number;
   readonly cwd?: string;
+  readonly signal?: AbortSignal;
 }
 
 const MAX_CERT_BYTES = 10 * 1024 * 1024;
@@ -336,11 +337,12 @@ function findBundledRootCerts(): string | undefined {
 
 /** Resolves `CSC_LINK` once into a local `.p12` file path for both kit signing
  * and electron-builder (never handing electron-builder an `https://` URL that
- * it would download again or log with credentials/query tokens). Removes any
- * temporary certificate file in `finally`. */
+ * it would download again or log with credentials/query tokens). Owns
+ * `SIGINT`/`SIGTERM` cleanup unless an outer `signal` is passed, removing any
+ * temporary certificate file before re-raising the signal. */
 export async function withCertificateFile<T>(
   cscLink: string,
-  fn: (certPath: string) => Promise<T>,
+  fn: (certPath: string, signal: AbortSignal) => Promise<T>,
   options: {
     readonly cwd?: string;
     readonly fetch?: typeof globalThis.fetch;
@@ -349,12 +351,29 @@ export async function withCertificateFile<T>(
 ): Promise<T> {
   const cwd = options.cwd ?? process.cwd();
   const fetcher = options.fetch ?? globalThis.fetch;
-  const cert = decodeCertificateLink(cscLink, cwd);
-  if (cert.kind === "path") return await fn(cert.path);
+  const controller = new AbortController();
+  let interrupted: NodeJS.Signals | undefined;
+  const onSignal = (sig: NodeJS.Signals) => {
+    if (interrupted) return;
+    interrupted = sig;
+    controller.abort(new Error(`Interrupted by ${sig}`));
+  };
+  const onOuterAbort = () => controller.abort(options.signal?.reason ?? new Error("Aborted"));
+  if (options.signal) {
+    if (options.signal.aborted) onOuterAbort();
+    else options.signal.addEventListener("abort", onOuterAbort, { once: true });
+  } else {
+    process.on("SIGINT", onSignal);
+    process.on("SIGTERM", onSignal);
+  }
 
-  const work = await mkdtemp(join(tmpdir(), "matter-cert-"));
-  await chmod(work, 0o700);
+  let work: string | undefined;
   try {
+    const cert = decodeCertificateLink(cscLink, cwd);
+    if (cert.kind === "path") return await fn(cert.path, controller.signal);
+
+    work = await mkdtemp(join(tmpdir(), "matter-cert-"));
+    await chmod(work, 0o700);
     let data: Buffer;
     if (cert.kind === "url") {
       let parsed: URL;
@@ -372,10 +391,7 @@ export async function withCertificateFile<T>(
       }
       let response: Response;
       try {
-        response = await fetcher(parsed.href, {
-          headers,
-          ...(options.signal ? { signal: options.signal } : {}),
-        });
+        response = await fetcher(parsed.href, { headers, signal: controller.signal });
       } catch {
         throw new Error("Failed to fetch CSC_LINK certificate");
       }
@@ -391,11 +407,25 @@ export async function withCertificateFile<T>(
     }
     const certPath = join(work, "cert.p12");
     await writeFile(certPath, data, { mode: 0o600 });
-    return await fn(certPath);
+    return await fn(certPath, controller.signal);
   } finally {
-    await Effect.runPromise(
-      removeTree(work).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
+    try {
+      if (work) {
+        await Effect.runPromise(
+          removeTree(work).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
+        );
+      }
+    } finally {
+      if (options.signal) {
+        options.signal.removeEventListener("abort", onOuterAbort);
+      } else {
+        process.off("SIGINT", onSignal);
+        process.off("SIGTERM", onSignal);
+      }
+    }
+    if (interrupted) {
+      process.kill(process.pid, interrupted);
+    }
   }
 }
 
@@ -418,32 +448,22 @@ export async function signKitArchive(
   const archive = join(kitDir, "kit.tgz");
   const manifestPath = join(kitDir, "kit.json");
 
-  const controller = new AbortController();
-  let interrupted: NodeJS.Signals | undefined;
-  const onSignal = (sig: NodeJS.Signals) => {
-    if (interrupted) return;
-    interrupted = sig;
-    controller.abort(new Error(`Interrupted by ${sig} while signing kit.tgz`));
-  };
-  process.on("SIGINT", onSignal);
-  process.on("SIGTERM", onSignal);
+  return await withCertificateFile(
+    cscLink,
+    async (certPath, signal) => {
+      const work = await mkdtemp(join(tmpdir(), "matter-sign-kit-"));
+      await chmod(work, 0o700);
+      const staging = join(work, "staging");
+      const keychain = join(work, "kit-signing.keychain-db");
+      const keychainPassword = randomBytes(32).toString("base64");
+      let previousKeychains: string[] | undefined;
+      let keychainCreated = false;
+      const runOpts = { env: cleanEnv, signal };
+      // Run cleanup security commands detached from the terminal's foreground
+      // process group so a Ctrl-C SIGINT cannot abort keychain restoration.
+      const cleanupOpts = { env: cleanEnv, detached: true };
 
-  const work = await mkdtemp(join(tmpdir(), "matter-sign-kit-"));
-  await chmod(work, 0o700);
-  const staging = join(work, "staging");
-  const keychain = join(work, "kit-signing.keychain-db");
-  const keychainPassword = randomBytes(32).toString("base64");
-  let previousKeychains: string[] | undefined;
-  let keychainCreated = false;
-  const runOpts = { env: cleanEnv, signal: controller.signal };
-  // Run cleanup security commands detached from the terminal's foreground
-  // process group so a Ctrl-C SIGINT cannot abort keychain restoration.
-  const cleanupOpts = { env: cleanEnv, detached: true };
-
-  try {
-    return await withCertificateFile(
-      cscLink,
-      async (certPath) => {
+      try {
         const extraKeychains: string[] = [];
         const bundledRoots = findBundledRootCerts();
         if (bundledRoots) {
@@ -516,7 +536,7 @@ export async function signKitArchive(
           await signFile(exec, identity, keychain, binary.path, retryDelayMs, runOpts);
         }
 
-        if (controller.signal.aborted) throw controller.signal.reason ?? new Error("Aborted");
+        if (signal.aborted) throw signal.reason ?? new Error("Aborted");
         const nextArchive = join(kitDir, "kit.tgz.signed");
         await exec(systemTar(), kitArchiveArgs(process.platform, staging, nextArchive), runOpts);
         await rename(nextArchive, archive);
@@ -542,39 +562,35 @@ export async function signKitArchive(
         );
         console.log(`Signed ${binaries.length} Mach-O binaries inside kit.tgz.`);
         return { signed: binaries.length, identity };
-      },
-      { cwd, ...(deps.fetch ? { fetch: deps.fetch } : {}), signal: controller.signal },
-    );
-  } finally {
-    try {
-      if (previousKeychains !== undefined) {
-        await runSecurity(
-          exec,
-          "list-keychains",
-          ["-d", "user", "-s", ...previousKeychains],
-          cleanupOpts,
-        ).catch((error) => {
-          console.warn(
-            `Warning: failed to restore macOS keychain search list: ${(error as Error).message}`,
-          );
-        });
+      } finally {
+        if (previousKeychains !== undefined) {
+          await runSecurity(
+            exec,
+            "list-keychains",
+            ["-d", "user", "-s", ...previousKeychains],
+            cleanupOpts,
+          ).catch((error) => {
+            console.warn(
+              `Warning: failed to restore macOS keychain search list: ${(error as Error).message}`,
+            );
+          });
+        }
+        if (keychainCreated) {
+          await runSecurity(exec, "delete-keychain", [keychain], cleanupOpts).catch((error) => {
+            console.warn(
+              `Warning: failed to delete temporary signing keychain: ${(error as Error).message}`,
+            );
+          });
+        }
+        await Effect.runPromise(
+          removeTree(work).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
+        );
       }
-      if (keychainCreated) {
-        await runSecurity(exec, "delete-keychain", [keychain], cleanupOpts).catch((error) => {
-          console.warn(
-            `Warning: failed to delete temporary signing keychain: ${(error as Error).message}`,
-          );
-        });
-      }
-      await Effect.runPromise(
-        removeTree(work).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-      );
-    } finally {
-      process.off("SIGINT", onSignal);
-      process.off("SIGTERM", onSignal);
-    }
-    if (interrupted) {
-      process.kill(process.pid, interrupted);
-    }
-  }
+    },
+    {
+      cwd,
+      ...(deps.fetch ? { fetch: deps.fetch } : {}),
+      ...(deps.signal ? { signal: deps.signal } : {}),
+    },
+  );
 }

@@ -20,7 +20,7 @@
 // package.json's build says, unless a Developer ID certificate and the notary
 // key are in the environment; those reach electron-builder alone.
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { commandLine } from "../src/sdk/commands.ts";
@@ -47,6 +47,16 @@ const runIn = (env, command, ...args) => {
   const [file, line, options] = commandLine(command, args);
   execFileSync(file, line, { ...options, cwd: root, env, stdio: "inherit" });
 };
+const runInAsync = (env, signal, command, ...args) =>
+  new Promise((done, fail) => {
+    const [file, line, options] = commandLine(command, args);
+    const child = spawn(file, line, { ...options, cwd: root, env, stdio: "inherit", signal });
+    child.on("error", fail);
+    child.on("close", (code, sig) => {
+      if (code === 0) done();
+      else fail(new Error(`${command} exited with ${sig ? `signal ${sig}` : `code ${code}`}`));
+    });
+  });
 const run = (command, ...args) => runIn(withoutSigning(process.env), command, ...args);
 const only = process.argv.includes("--dir") ? ["--dir"] : [];
 const { platform, arch, layout } = thisMachine();
@@ -67,47 +77,45 @@ if (platform === "win32") process.env.ELECTRON_BUILDER_7Z_FILTER = "BCJ2";
 // build's and never an older one left in release/.
 const deb = `Matter-${version}${test ? "-test" : ""}-${arch}.deb`;
 forgetInstaller(join(root, "release"), version, { platform, arch }, test);
-const packageApp = (builderEnv) =>
-  runIn(
-    builderEnv,
-    "pnpm",
-    "exec",
-    "electron-builder",
-    `--${layout.builder}`,
-    `--${arch}`,
-    `--config.extraMetadata.version=${version}`,
-    ...(INSTALLER_TARGETS[platform]
-      ? [
-          `--config.${INSTALLER_TARGETS[platform]}.artifactName=${installerFile(version, { platform, arch }, test)}`,
-        ]
-      : []),
-    // A test build's every other artifact says so too; arch and ext are
-    // electron-builder's own macros.
-    ...(test ? [`--config.artifactName=Matter-${version}-test-\${arch}.\${ext}`] : []),
-    ...(platform === "linux" ? [`--config.deb.artifactName=${deb}`] : []),
-    ...(signing?.args ?? []),
-    "--publish",
-    "never",
-    ...only,
-  );
+const packageAppArgs = [
+  "exec",
+  "electron-builder",
+  `--${layout.builder}`,
+  `--${arch}`,
+  `--config.extraMetadata.version=${version}`,
+  ...(INSTALLER_TARGETS[platform]
+    ? [
+        `--config.${INSTALLER_TARGETS[platform]}.artifactName=${installerFile(version, { platform, arch }, test)}`,
+      ]
+    : []),
+  // A test build's every other artifact says so too; arch and ext are
+  // electron-builder's own macros.
+  ...(test ? [`--config.artifactName=Matter-${version}-test-\${arch}.\${ext}`] : []),
+  ...(platform === "linux" ? [`--config.deb.artifactName=${deb}`] : []),
+  ...(signing?.args ?? []),
+  "--publish",
+  "never",
+  ...only,
+];
 
 // Apple's notary service unpacks kit.tgz inside Matter.app and checks every
 // Mach-O binary it carries; resolve the certificate once and pass the protected
-// local file to both the kit signer and electron-builder.
+// local file (and shared cancellation signal) to both the kit signer and
+// electron-builder so cleanup runs before exiting on SIGINT/SIGTERM.
 if (signing?.kind === "developer-id") {
   await withCertificateFile(
     signing.env.CSC_LINK ?? "",
-    async (certPath) => {
+    async (certPath, signal) => {
       const builderEnv = { ...signing.env, CSC_LINK: certPath };
-      await signKitArchive(KIT, builderEnv, { cwd: root });
-      packageApp(builderEnv);
+      await signKitArchive(KIT, builderEnv, { cwd: root, signal });
+      await runInAsync(builderEnv, signal, "pnpm", ...packageAppArgs);
     },
     { cwd: root },
   );
 } else {
   // Off a Mac the signing values go nowhere: electron-builder would take
   // CSC_LINK for the Windows installer too.
-  packageApp(signing?.env ?? withoutSigning(process.env));
+  runIn(signing?.env ?? withoutSigning(process.env), "pnpm", ...packageAppArgs);
 }
 // What makes the .deb open with a double-click on Ubuntu 24.04+: the AppArmor
 // profile its install script loads, and the launcher entry.
