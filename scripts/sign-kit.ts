@@ -3,7 +3,7 @@
 // packages and notarises Matter.app. Apple's notary service unpacks `.tgz`
 // archives inside the app bundle, while electron-builder signs only unpacked files.
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import {
@@ -184,7 +184,11 @@ export interface SignKitDeps {
   readonly exec?: (
     file: string,
     args: readonly string[],
-    options?: { readonly env?: NodeJS.ProcessEnv; readonly signal?: AbortSignal },
+    options?: {
+      readonly env?: NodeJS.ProcessEnv;
+      readonly signal?: AbortSignal;
+      readonly detached?: boolean;
+    },
   ) => Promise<{ stdout: string; stderr: string }>;
   readonly fetch?: typeof globalThis.fetch;
   readonly retryDelayMs?: number;
@@ -196,13 +200,49 @@ const MAX_CERT_BYTES = 10 * 1024 * 1024;
 const defaultExec = (
   file: string,
   args: readonly string[],
-  options?: { readonly env?: NodeJS.ProcessEnv; readonly signal?: AbortSignal },
-) =>
-  execFileAsync(file, [...args], {
+  options?: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly signal?: AbortSignal;
+    readonly detached?: boolean;
+  },
+) => {
+  if (options?.detached) {
+    return new Promise<{ stdout: string; stderr: string }>((resolvePromise, rejectPromise) => {
+      const child = spawn(file, [...args], {
+        detached: true,
+        stdio: ["ignore", "pipe", "pipe"],
+        ...(options.env ? { env: options.env } : {}),
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.setEncoding("utf8");
+      child.stderr.setEncoding("utf8");
+      child.stdout.on("data", (chunk: string) => {
+        stdout += chunk;
+      });
+      child.stderr.on("data", (chunk: string) => {
+        stderr += chunk;
+      });
+      child.on("error", rejectPromise);
+      child.on("close", (code, signal) => {
+        if (code === 0) {
+          resolvePromise({ stdout, stderr });
+        } else {
+          const err = new Error(
+            `${file} exited with ${signal ? `signal ${signal}` : `code ${String(code)}`}`,
+          ) as Error & { stderr: string };
+          err.stderr = stderr;
+          rejectPromise(err);
+        }
+      });
+    });
+  }
+  return execFileAsync(file, [...args], {
     encoding: "utf8",
     ...(options?.env ? { env: options.env } : {}),
     ...(options?.signal ? { signal: options.signal } : {}),
   });
+};
 
 const sleep = (ms: number, signal?: AbortSignal) =>
   ms <= 0
@@ -228,7 +268,11 @@ async function runSecurity(
   exec: NonNullable<SignKitDeps["exec"]>,
   subcommand: string,
   args: readonly string[],
-  options: { readonly env: NodeJS.ProcessEnv; readonly signal?: AbortSignal },
+  options: {
+    readonly env: NodeJS.ProcessEnv;
+    readonly signal?: AbortSignal;
+    readonly detached?: boolean;
+  },
 ) {
   try {
     return await exec("/usr/bin/security", [subcommand, ...args], options);
@@ -290,6 +334,71 @@ function findBundledRootCerts(): string | undefined {
   }
 }
 
+/** Resolves `CSC_LINK` once into a local `.p12` file path for both kit signing
+ * and electron-builder (never handing electron-builder an `https://` URL that
+ * it would download again or log with credentials/query tokens). Removes any
+ * temporary certificate file in `finally`. */
+export async function withCertificateFile<T>(
+  cscLink: string,
+  fn: (certPath: string) => Promise<T>,
+  options: {
+    readonly cwd?: string;
+    readonly fetch?: typeof globalThis.fetch;
+    readonly signal?: AbortSignal;
+  } = {},
+): Promise<T> {
+  const cwd = options.cwd ?? process.cwd();
+  const fetcher = options.fetch ?? globalThis.fetch;
+  const cert = decodeCertificateLink(cscLink, cwd);
+  if (cert.kind === "path") return await fn(cert.path);
+
+  const work = await mkdtemp(join(tmpdir(), "matter-cert-"));
+  await chmod(work, 0o700);
+  try {
+    let data: Buffer;
+    if (cert.kind === "url") {
+      let parsed: URL;
+      try {
+        parsed = new URL(cert.url);
+      } catch {
+        throw new Error("CSC_LINK is not a valid HTTPS URL");
+      }
+      const headers: Record<string, string> = {};
+      if (parsed.username || parsed.password) {
+        const pair = `${decodeURIComponent(parsed.username)}:${decodeURIComponent(parsed.password)}`;
+        headers.authorization = `Basic ${Buffer.from(pair, "utf8").toString("base64")}`;
+        parsed.username = "";
+        parsed.password = "";
+      }
+      let response: Response;
+      try {
+        response = await fetcher(parsed.href, {
+          headers,
+          ...(options.signal ? { signal: options.signal } : {}),
+        });
+      } catch {
+        throw new Error("Failed to fetch CSC_LINK certificate");
+      }
+      if (!response.ok) {
+        throw new Error(`Failed to fetch CSC_LINK certificate (HTTP ${response.status})`);
+      }
+      data = Buffer.from(await response.arrayBuffer());
+      if (data.length === 0 || data.length > MAX_CERT_BYTES) {
+        throw new Error("Fetched CSC_LINK certificate has an unexpected size");
+      }
+    } else {
+      data = cert.data;
+    }
+    const certPath = join(work, "cert.p12");
+    await writeFile(certPath, data, { mode: 0o600 });
+    return await fn(certPath);
+  } finally {
+    await Effect.runPromise(
+      removeTree(work).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
+    );
+  }
+}
+
 /** Unpacks `kit.tgz`, signs every Mach-O binary inside it with the Developer ID
  * certificate from `env`, repacks `kit.tgz`, and refreshes `kit.json`'s digests. */
 export async function signKitArchive(
@@ -303,7 +412,6 @@ export async function signKitArchive(
     throw new Error("signKitArchive requires CSC_LINK and CSC_KEY_PASSWORD");
   }
   const exec = deps.exec ?? defaultExec;
-  const fetcher = deps.fetch ?? globalThis.fetch;
   const retryDelayMs = deps.retryDelayMs ?? 5_000;
   const cwd = deps.cwd ?? process.cwd();
   const cleanEnv = withoutSigning(env);
@@ -328,141 +436,115 @@ export async function signKitArchive(
   let previousKeychains: string[] | undefined;
   let keychainCreated = false;
   const runOpts = { env: cleanEnv, signal: controller.signal };
-  const cleanupOpts = { env: cleanEnv };
+  // Run cleanup security commands detached from the terminal's foreground
+  // process group so a Ctrl-C SIGINT cannot abort keychain restoration.
+  const cleanupOpts = { env: cleanEnv, detached: true };
 
   try {
-    const cert = decodeCertificateLink(cscLink, cwd);
-    let certPath: string;
-    if (cert.kind === "path") {
-      certPath = cert.path;
-    } else if (cert.kind === "url") {
-      let parsed: URL;
-      try {
-        parsed = new URL(cert.url);
-      } catch {
-        throw new Error("CSC_LINK is not a valid HTTPS URL");
-      }
-      const headers: Record<string, string> = {};
-      if (parsed.username || parsed.password) {
-        const pair = `${decodeURIComponent(parsed.username)}:${decodeURIComponent(parsed.password)}`;
-        headers.authorization = `Basic ${Buffer.from(pair, "utf8").toString("base64")}`;
-        parsed.username = "";
-        parsed.password = "";
-      }
-      let response: Response;
-      try {
-        response = await fetcher(parsed.href, { headers, signal: controller.signal });
-      } catch {
-        throw new Error("Failed to fetch CSC_LINK certificate");
-      }
-      if (!response.ok) {
-        throw new Error(`Failed to fetch CSC_LINK certificate (HTTP ${response.status})`);
-      }
-      const bytes = Buffer.from(await response.arrayBuffer());
-      if (bytes.length === 0 || bytes.length > MAX_CERT_BYTES) {
-        throw new Error("Fetched CSC_LINK certificate has an unexpected size");
-      }
-      certPath = join(work, "cert.p12");
-      await writeFile(certPath, bytes, { mode: 0o600 });
-    } else {
-      certPath = join(work, "cert.p12");
-      await writeFile(certPath, cert.data, { mode: 0o600 });
-    }
+    return await withCertificateFile(
+      cscLink,
+      async (certPath) => {
+        const extraKeychains: string[] = [];
+        const bundledRoots = findBundledRootCerts();
+        if (bundledRoots) {
+          const copiedRoots = join(work, "root_certs.keychain");
+          await copyFile(bundledRoots, copiedRoots);
+          extraKeychains.push(copiedRoots);
+        }
 
-    const extraKeychains: string[] = [];
-    const bundledRoots = findBundledRootCerts();
-    if (bundledRoots) {
-      const copiedRoots = join(work, "root_certs.keychain");
-      await copyFile(bundledRoots, copiedRoots);
-      extraKeychains.push(copiedRoots);
-    }
+        const listed = await runSecurity(exec, "list-keychains", ["-d", "user"], runOpts);
+        previousKeychains = parseKeychainList(listed.stdout);
 
-    const listed = await runSecurity(exec, "list-keychains", ["-d", "user"], runOpts);
-    previousKeychains = parseKeychainList(listed.stdout);
+        keychainCreated = true;
+        await runSecurity(exec, "create-keychain", ["-p", keychainPassword, keychain], runOpts);
+        await runSecurity(exec, "set-keychain-settings", ["-lut", "21600", keychain], runOpts);
+        await runSecurity(exec, "unlock-keychain", ["-p", keychainPassword, keychain], runOpts);
+        await runSecurity(
+          exec,
+          "list-keychains",
+          [
+            "-d",
+            "user",
+            "-s",
+            keychain,
+            ...extraKeychains,
+            ...previousKeychains.filter(
+              (item) => item !== keychain && !extraKeychains.includes(item),
+            ),
+          ],
+          runOpts,
+        );
+        await runSecurity(
+          exec,
+          "import",
+          [
+            certPath,
+            "-k",
+            keychain,
+            "-P",
+            cscKeyPassword,
+            "-T",
+            "/usr/bin/codesign",
+            "-T",
+            "/usr/bin/security",
+          ],
+          runOpts,
+        );
+        await runSecurity(
+          exec,
+          "set-key-partition-list",
+          ["-S", "apple-tool:,apple:,codesign:", "-s", "-k", keychainPassword, keychain],
+          runOpts,
+        );
 
-    keychainCreated = true;
-    await runSecurity(exec, "create-keychain", ["-p", keychainPassword, keychain], runOpts);
-    await runSecurity(exec, "set-keychain-settings", ["-lut", "21600", keychain], runOpts);
-    await runSecurity(exec, "unlock-keychain", ["-p", keychainPassword, keychain], runOpts);
-    await runSecurity(
-      exec,
-      "list-keychains",
-      [
-        "-d",
-        "user",
-        "-s",
-        keychain,
-        ...extraKeychains,
-        ...previousKeychains.filter((item) => item !== keychain && !extraKeychains.includes(item)),
-      ],
-      runOpts,
+        const identities = await runSecurity(
+          exec,
+          "find-identity",
+          ["-v", "-p", "codesigning", keychain],
+          runOpts,
+        );
+        const identity = parseDeveloperIdIdentity(identities.stdout);
+
+        await mkdir(staging, { recursive: true });
+        await exec(systemTar(), ["-xzf", archive, "-C", staging], runOpts);
+
+        const binaries = await findMachoBinaries(staging);
+        if (binaries.length === 0) {
+          throw new Error(`No Mach-O binaries found inside ${archive}`);
+        }
+        for (const binary of binaries) {
+          await signFile(exec, identity, keychain, binary.path, retryDelayMs, runOpts);
+        }
+
+        if (controller.signal.aborted) throw controller.signal.reason ?? new Error("Aborted");
+        const nextArchive = join(kitDir, "kit.tgz.signed");
+        await exec(systemTar(), kitArchiveArgs(process.platform, staging, nextArchive), runOpts);
+        await rename(nextArchive, archive);
+
+        const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+          version: string;
+          platform: string;
+          arch: string;
+          sha256: string;
+          archive: string;
+        };
+        const identityDigest = await Effect.runPromise(
+          kitDigest(join(staging, "node_modules")).pipe(
+            Effect.catch(({ cause }) => Effect.die(cause)),
+          ),
+        );
+        const archiveDigest = createHash("sha256")
+          .update(await readFile(archive))
+          .digest("hex");
+        await writeFile(
+          manifestPath,
+          `${JSON.stringify({ ...manifest, sha256: identityDigest, archive: archiveDigest })}\n`,
+        );
+        console.log(`Signed ${binaries.length} Mach-O binaries inside kit.tgz.`);
+        return { signed: binaries.length, identity };
+      },
+      { cwd, ...(deps.fetch ? { fetch: deps.fetch } : {}), signal: controller.signal },
     );
-    await runSecurity(
-      exec,
-      "import",
-      [
-        certPath,
-        "-k",
-        keychain,
-        "-P",
-        cscKeyPassword,
-        "-T",
-        "/usr/bin/codesign",
-        "-T",
-        "/usr/bin/security",
-      ],
-      runOpts,
-    );
-    await runSecurity(
-      exec,
-      "set-key-partition-list",
-      ["-S", "apple-tool:,apple:,codesign:", "-s", "-k", keychainPassword, keychain],
-      runOpts,
-    );
-
-    const identities = await runSecurity(
-      exec,
-      "find-identity",
-      ["-v", "-p", "codesigning", keychain],
-      runOpts,
-    );
-    const identity = parseDeveloperIdIdentity(identities.stdout);
-
-    await mkdir(staging, { recursive: true });
-    await exec(systemTar(), ["-xzf", archive, "-C", staging], runOpts);
-
-    const binaries = await findMachoBinaries(staging);
-    if (binaries.length === 0) {
-      throw new Error(`No Mach-O binaries found inside ${archive}`);
-    }
-    for (const binary of binaries) {
-      await signFile(exec, identity, keychain, binary.path, retryDelayMs, runOpts);
-    }
-
-    if (controller.signal.aborted) throw controller.signal.reason ?? new Error("Aborted");
-    const nextArchive = join(kitDir, "kit.tgz.signed");
-    await exec(systemTar(), kitArchiveArgs(process.platform, staging, nextArchive), runOpts);
-    await rename(nextArchive, archive);
-
-    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
-      version: string;
-      platform: string;
-      arch: string;
-      sha256: string;
-      archive: string;
-    };
-    const identityDigest = await Effect.runPromise(
-      kitDigest(join(staging, "node_modules")).pipe(Effect.catch(({ cause }) => Effect.die(cause))),
-    );
-    const archiveDigest = createHash("sha256")
-      .update(await readFile(archive))
-      .digest("hex");
-    await writeFile(
-      manifestPath,
-      `${JSON.stringify({ ...manifest, sha256: identityDigest, archive: archiveDigest })}\n`,
-    );
-    console.log(`Signed ${binaries.length} Mach-O binaries inside kit.tgz.`);
-    return { signed: binaries.length, identity };
   } finally {
     try {
       if (previousKeychains !== undefined) {
@@ -471,10 +553,18 @@ export async function signKitArchive(
           "list-keychains",
           ["-d", "user", "-s", ...previousKeychains],
           cleanupOpts,
-        ).catch(() => {});
+        ).catch((error) => {
+          console.warn(
+            `Warning: failed to restore macOS keychain search list: ${(error as Error).message}`,
+          );
+        });
       }
       if (keychainCreated) {
-        await runSecurity(exec, "delete-keychain", [keychain], cleanupOpts).catch(() => {});
+        await runSecurity(exec, "delete-keychain", [keychain], cleanupOpts).catch((error) => {
+          console.warn(
+            `Warning: failed to delete temporary signing keychain: ${(error as Error).message}`,
+          );
+        });
       }
       await Effect.runPromise(
         removeTree(work).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),

@@ -170,14 +170,15 @@ test.runIf(process.platform !== "win32")(
       file: string;
       args: readonly string[];
       env?: NodeJS.ProcessEnv;
+      detached?: boolean;
     }> = [];
     let firstCodesignFailed = false;
     const fakeExec = async (
       file: string,
       args: readonly string[],
-      options?: { readonly env?: NodeJS.ProcessEnv },
+      options?: { readonly env?: NodeJS.ProcessEnv; readonly detached?: boolean },
     ) => {
-      calls.push({ file, args, env: options?.env });
+      calls.push({ file, args, env: options?.env, detached: options?.detached });
       if (file === systemTar()) {
         return execFileAsync(file, [...args], { encoding: "utf8" });
       }
@@ -244,7 +245,7 @@ test.runIf(process.platform !== "win32")(
     expect(signedTargets.some((p) => p?.endsWith("esbuild"))).toBe(true);
     expect(signedTargets.some((p) => p?.endsWith("fsevents.node"))).toBe(true);
 
-    // Keychain was restored and deleted in cleanup.
+    // Keychain was restored and deleted in cleanup (detached from terminal pgrp).
     expect(
       calls.some(
         (c) =>
@@ -252,11 +253,15 @@ test.runIf(process.platform !== "win32")(
           c.args[0] === "list-keychains" &&
           c.args.includes("-s") &&
           c.args.at(-1) === "/Users/runner/Library/Keychains/login.keychain-db" &&
-          c.args.length === 5,
+          c.args.length === 5 &&
+          c.detached === true,
       ),
     ).toBe(true);
     expect(
-      calls.some((c) => c.file === "/usr/bin/security" && c.args[0] === "delete-keychain"),
+      calls.some(
+        (c) =>
+          c.file === "/usr/bin/security" && c.args[0] === "delete-keychain" && c.detached === true,
+      ),
     ).toBe(true);
 
     // Unpack repacked kit.tgz and verify kit.json digests match and 0o555 mode was preserved.

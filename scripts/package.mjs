@@ -36,7 +36,7 @@ import {
   installerFile,
   packagingKeys,
 } from "./release-files.ts";
-import { signKitArchive } from "./sign-kit.ts";
+import { signKitArchive, withCertificateFile } from "./sign-kit.ts";
 
 // An app built while a trusted key is missing could never be updated by it;
 // only a test build may bring throwaway keys of its own.
@@ -59,11 +59,6 @@ if (!isVersion(version))
   throw new Error(`MATTER_VERSION is a UTC date and hour, yyyy.mm.dd.hh, not ${version}`);
 
 run("pnpm", "build");
-// Apple's notary service unpacks kit.tgz inside Matter.app and checks every
-// Mach-O binary it carries; sign them before electron-builder packages the app.
-if (signing?.kind === "developer-id") {
-  await signKitArchive(KIT, signing.env, { cwd: root });
-}
 // electron-builder's 7-Zip packs ARM64 executables with its ARM64 filter,
 // which the 7-Zip inside the Windows installer can't read: the installer then
 // leaves out Matter.exe and its DLLs, and still says it succeeded. It reads BCJ2.
@@ -72,30 +67,48 @@ if (platform === "win32") process.env.ELECTRON_BUILDER_7Z_FILTER = "BCJ2";
 // build's and never an older one left in release/.
 const deb = `Matter-${version}${test ? "-test" : ""}-${arch}.deb`;
 forgetInstaller(join(root, "release"), version, { platform, arch }, test);
-runIn(
+const packageApp = (builderEnv) =>
+  runIn(
+    builderEnv,
+    "pnpm",
+    "exec",
+    "electron-builder",
+    `--${layout.builder}`,
+    `--${arch}`,
+    `--config.extraMetadata.version=${version}`,
+    ...(INSTALLER_TARGETS[platform]
+      ? [
+          `--config.${INSTALLER_TARGETS[platform]}.artifactName=${installerFile(version, { platform, arch }, test)}`,
+        ]
+      : []),
+    // A test build's every other artifact says so too; arch and ext are
+    // electron-builder's own macros.
+    ...(test ? [`--config.artifactName=Matter-${version}-test-\${arch}.\${ext}`] : []),
+    ...(platform === "linux" ? [`--config.deb.artifactName=${deb}`] : []),
+    ...(signing?.args ?? []),
+    "--publish",
+    "never",
+    ...only,
+  );
+
+// Apple's notary service unpacks kit.tgz inside Matter.app and checks every
+// Mach-O binary it carries; resolve the certificate once and pass the protected
+// local file to both the kit signer and electron-builder.
+if (signing?.kind === "developer-id") {
+  await withCertificateFile(
+    signing.env.CSC_LINK ?? "",
+    async (certPath) => {
+      const builderEnv = { ...signing.env, CSC_LINK: certPath };
+      await signKitArchive(KIT, builderEnv, { cwd: root });
+      packageApp(builderEnv);
+    },
+    { cwd: root },
+  );
+} else {
   // Off a Mac the signing values go nowhere: electron-builder would take
   // CSC_LINK for the Windows installer too.
-  signing?.env ?? withoutSigning(process.env),
-  "pnpm",
-  "exec",
-  "electron-builder",
-  `--${layout.builder}`,
-  `--${arch}`,
-  `--config.extraMetadata.version=${version}`,
-  ...(INSTALLER_TARGETS[platform]
-    ? [
-        `--config.${INSTALLER_TARGETS[platform]}.artifactName=${installerFile(version, { platform, arch }, test)}`,
-      ]
-    : []),
-  // A test build's every other artifact says so too; arch and ext are
-  // electron-builder's own macros.
-  ...(test ? [`--config.artifactName=Matter-${version}-test-\${arch}.\${ext}`] : []),
-  ...(platform === "linux" ? [`--config.deb.artifactName=${deb}`] : []),
-  ...(signing?.args ?? []),
-  "--publish",
-  "never",
-  ...only,
-);
+  packageApp(signing?.env ?? withoutSigning(process.env));
+}
 // What makes the .deb open with a double-click on Ubuntu 24.04+: the AppArmor
 // profile its install script loads, and the launcher entry.
 if (platform === "linux" && !only.length) {
