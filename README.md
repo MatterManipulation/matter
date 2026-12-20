@@ -65,7 +65,7 @@ Matter is in Alpha. Formats and the quark kit may still change before 1.0, and t
 
 ## Install
 
-Download the build for your computer at [mattermanipulation.com/#get](https://mattermanipulation.com/#get), or follow the [install guide](https://mattermanipulation.com/docs/start/install). You pick and sign in to your agent during [the first open](https://mattermanipulation.com/docs/start/first-open). Installed apps update themselves from releases, except that a release needing a newer Electron is offered as an installer to run (or on Linux, a link to the download page). An agent outside Matter (Claude Code, Codex, any MCP client) connects with `<home>/bin/matter mcp`, and **Settings → Providers → General → Advanced** shows the exact command under **Connect another agent**.
+Download the build for your computer at [mattermanipulation.com/#get](https://mattermanipulation.com/#get), or follow the [install guide](https://mattermanipulation.com/docs/start/install). You pick and sign in to your agent during [the first open](https://mattermanipulation.com/docs/start/first-open). Installed apps update themselves from releases, except that a release needing a newer Electron is offered as an installer to run (or on Linux, a link to the download page). An agent outside Matter (Claude Code, Codex, any MCP client) connects with `<home>/bin/matter mcp`, and **Settings → Providers → All agents → Advanced** shows the exact command under **Connect another agent**.
 
 ## Platforms
 

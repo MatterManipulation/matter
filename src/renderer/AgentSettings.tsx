@@ -162,7 +162,7 @@ export function AgentSettings({
           current={tab}
           onTab={(next) => choose(next)}
           tabs={[
-            { id: "general", label: "General" },
+            { id: "general", label: "All agents" },
             ...ENGINE_CHOICES.map((each) => ({
               id: each.id,
               label: (
@@ -181,7 +181,7 @@ export function AgentSettings({
       </div>
       <div
         role="tabpanel"
-        aria-label={choice?.name ?? "General"}
+        aria-label={choice?.name ?? "All agents"}
         className="integrations-panel"
         key={tab}
       >

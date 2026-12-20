@@ -9,7 +9,7 @@ An agent you already run gets what Matter's own agent gets: your quarks' tools a
 
 ## Add Matter to your agent
 
-Open **Settings → Providers → General → Advanced**. Under **Connect another agent**, copy your agent's command and run it in a terminal:
+Open **Settings → Providers → All agents → Advanced**. Under **Connect another agent**, copy your agent's command and run it in a terminal:
 
 ```sh
 claude mcp add --scope user matter -- ~/.matter/bin/matter mcp
