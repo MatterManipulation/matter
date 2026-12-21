@@ -224,9 +224,12 @@ export function SettingsPane({
     <div className="settings-pane">
       {head}
       <PageActionsContext.Provider value={actions}>
+        {/* The fieldset holds a computer's page while it is away. It wraps
+            the scrolling page rather than being it: Chromium doesn't scroll a
+            fieldset under a wheel over its empty sides. */}
         {ofComputer ? (
-          <fieldset className="settings-content" disabled={away}>
-            {children}
+          <fieldset className="settings-held" disabled={away}>
+            <div className="settings-content">{children}</div>
           </fieldset>
         ) : (
           <div className="settings-content">{children}</div>

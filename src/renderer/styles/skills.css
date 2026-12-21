@@ -1,8 +1,8 @@
 /* The library header and the scrolling list share their margins, including
    the space reserved for scrollbars. The open editor uses the full width. */
-.settings-pane:has(> .settings-content > .skills-page) {
+.settings-pane:has(.settings-content > .skills-page) {
   & > .settings-head,
-  & > .settings-content {
+  & .settings-content {
     padding-inline: max(clamp(16px, 5%, 24px), (100% - 980px) / 2);
     scrollbar-gutter: stable both-edges;
   }
@@ -13,7 +13,7 @@
   & .settings-head-actions {
     margin-inline: auto -11px;
   }
-  & > .settings-content {
+  & .settings-content {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -202,7 +202,7 @@
   color: var(--matter-accent);
 }
 
-/* The document gets the whole page. Its files use Settings’ own sidebar. */
+/* The document gets the whole page. Its files are in the panel on the right. */
 .settings-content:has(> .skill-workspace) {
   display: flex;
   flex-direction: column;
