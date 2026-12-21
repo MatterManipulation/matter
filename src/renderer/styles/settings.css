@@ -653,11 +653,11 @@ fieldset.settings-head-actions {
 .update-all-sheet .matter-confirm-actions {
   flex-wrap: wrap;
 }
-@media (pointer: coarse) {
 /* Its links start and end where the words around them do. */
 .update-all-sheet .matter-button[data-variant="link"] {
   padding-inline: 0;
 }
+@media (pointer: coarse) {
   .update-all-sheet .updates-card-row {
     min-height: 40px;
   }
@@ -1319,9 +1319,9 @@ button.quarks-open:hover .quarks-title {
 .about-disclosure-bar > .matter-button.about-privacy-link {
   flex: none;
   gap: 4px;
+  padding-inline: 14px;
 }
 .about-inline-icon {
-  padding-inline: 14px;
   width: 12px;
   height: 12px;
   flex: none;
