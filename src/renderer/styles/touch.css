@@ -79,6 +79,10 @@
   .matter-field {
     min-height: 40px;
   }
+  /* A page's head is one height with an action in it or none: 40 and its padding. */
+  .settings-head {
+    min-height: 53px;
+  }
   /* Links side by side that may wrap, as a quark's failure notice's: each a
      whole 40 px box, so its rows grow apart and no reach lies over another. */
   .quark-notice .quark-link {
