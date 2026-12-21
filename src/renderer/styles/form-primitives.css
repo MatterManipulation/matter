@@ -1208,6 +1208,14 @@
   border-top: 1px solid var(--matter-border-subtle);
   font-size: 12px;
 }
+/* On an install's card a row is its label over its value, close as one, and a
+   link starts where the words over it do. */
+.confirm-rows > .confirm-row {
+  row-gap: 2px;
+}
+.confirm-rows .matter-button[data-variant="link"] {
+  padding-inline: 0;
+}
 .confirm-row-label,
 .confirm-details-label,
 .confirm-note-label {
