@@ -14,7 +14,6 @@ const availableEntry = Schema.Struct({
   displayName: optionalText,
   label: optionalText,
   description: optionalText,
-  installPolicy: optionalText,
 });
 
 const claudeInstalledEntry = Schema.Struct({
@@ -195,8 +194,7 @@ export const installMarketplacePlugin = Effect.fn("Integrations.installMarketpla
       (item) =>
         item.name === name &&
         item.marketplaceName === marketplace &&
-        exactTarget(item.pluginId, item.name, item.marketplaceName) &&
-        item.installPolicy !== "NOT_AVAILABLE",
+        exactTarget(item.pluginId, item.name, item.marketplaceName),
     );
     if (related.length !== 1 || exact.length !== 1)
       return yield* new EngineRefused({

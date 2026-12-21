@@ -338,7 +338,6 @@ export function EngineSetup({
   }
 }
 
-/** A terminal command stays behind its small Copy command control. */
 /** Opens the engine's own program in the terminal of the computer it is on,
  * where a quark there runs one; with none, only its command to copy. */
 export function OpenProgram({ engine, onOpen }: { engine: EngineId; onOpen?(): void }) {
@@ -378,6 +377,7 @@ export function OpenProgram({ engine, onOpen }: { engine: EngineId; onOpen?(): v
   );
 }
 
+/** A terminal command stays behind its small Copy command control. */
 function CopyCommand({
   title,
   command,

@@ -177,14 +177,14 @@ Writing to a conversation over 200,000 tokens that has been idle an hour, Matter
 
 The conversation says **Limit reached**, with the time it resets when the engine says, and goes on by itself then. **Cancel**, writing to it or switching engines stops that. With no reset time, it waits for you.
 
-To have another model try to take over at once, choose it beforehand in **Settings → Providers → Fallback model**.
+To have another model try to take over at once, choose it beforehand in **Settings → Providers → All agents → Fallback model**.
 
 ## Settings for the agent
 
 | Setting | Does |
 | --- | --- |
-| **Settings → Providers → Continue interrupted work** | Chooses whether active chats pick up automatically after Matter or a quark quits, updates, restarts, or crashes (**Always**, **Updates & restarts**, or **Ask first**). Repeat crashes and work over a day old always offer **Continue** instead. |
-| **Settings → Providers → Quick answers** | The quick model quarks use for titles and commit messages. |
+| **Settings → Providers → All agents → Continue interrupted work** | Chooses whether active chats pick up automatically after Matter or a quark quits, updates, restarts, or crashes (**Always**, **Updates & restarts**, or **Ask first**). Repeat crashes and work over a day old always offer **Continue** instead. |
+| **Settings → Providers → All agents → Quick answers** | The quick model quarks use for titles and commit messages. |
 | **Settings → Dictation** | The key to hold, or off, and the speech model. |
 
 ## Ask on the side, or branch off

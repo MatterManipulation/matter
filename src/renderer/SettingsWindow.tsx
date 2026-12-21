@@ -275,7 +275,10 @@ function SettingsPages({
                 ) : (
                   <div className="integrations-results">
                     {status(undefined, null)}
-                    <ListState>Update Matter on this computer to see connectors here.</ListState>
+                    <ListState>
+                      Update Matter on {connection?.computer.name ?? "this computer"} to see its
+                      connectors here.
+                    </ListState>
                   </div>
                 )
               }

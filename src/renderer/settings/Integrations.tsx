@@ -234,7 +234,14 @@ export function Integrations({
         </Tooltip>
       </div>
       <ProblemNotice problem={problem} />
-      <div className="integrations-results" ref={results}>
+      <div
+        className="integrations-results"
+        ref={results}
+        // Matter's Terminal is on this same page, so coming back from it is no focus change.
+        onPointerEnter={() => {
+          if (engine === "antigravity" && returning.current) check();
+        }}
+      >
         {!list && checking && <WaitingLine>{`Checking ${title} ${noun}…`}</WaitingLine>}
         {unavailable && (
           <ListState>
@@ -605,7 +612,8 @@ function Results({
   }
   function row(item: Connector) {
     const update = changes?.get(keyOf(item));
-    const pending = item.id === setup && item.state !== "ready";
+    const pending =
+      item.id === setup && (item.state === "available" || item.state === "needs-auth");
     const description =
       update && "problem" in update ? (
         <ProblemNotice problem={update.problem} />

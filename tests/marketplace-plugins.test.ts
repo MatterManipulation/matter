@@ -211,7 +211,6 @@ it.effect("installs Claude plugins only after rechecking fresh available list", 
           marketplaceName: "test-plugins",
           name: "example",
           description: "Example plugin",
-          installPolicy: "AVAILABLE",
         },
       ],
     });
@@ -340,19 +339,6 @@ it.effect(
                 pluginId: "other@evil-market",
                 marketplaceName: "test-plugins",
                 name: "example",
-              },
-            ],
-          },
-        },
-        {
-          payload: {
-            installed: [],
-            available: [
-              {
-                pluginId: "example@test-plugins",
-                marketplaceName: "test-plugins",
-                name: "example",
-                installPolicy: "NOT_AVAILABLE",
               },
             ],
           },

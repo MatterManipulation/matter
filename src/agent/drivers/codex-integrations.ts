@@ -159,8 +159,6 @@ export const setCodexIntegration = Effect.fn("Codex.setIntegration")(function* (
   peer: JsonRpcPeer,
   action: Exclude<ConnectorAction, { marketplace: string }>,
 ) {
-  if (!("accountEmail" in action))
-    return yield* new EngineRefused({ message: "Missing Codex account." });
   const { account } = yield* peer.request("account/read", {}, codex.accountRead);
   if (account?.type !== "chatgpt" || account.email !== action.accountEmail)
     return yield* new EngineRefused({ message: "The Codex account changed." });

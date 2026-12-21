@@ -82,7 +82,8 @@ export const MATTER_OUTBOUND_HOSTS: readonly OutboundHost[] = [
   {
     host: "antigravity.google",
     when: "onAction",
-    sentence: "Downloads Antigravity's installer when you press Install for Antigravity.",
+    sentence:
+      "Downloads Antigravity's installer when you press Install for Antigravity; running that installer also fetches from Google's servers.",
   },
 ] as const;
 

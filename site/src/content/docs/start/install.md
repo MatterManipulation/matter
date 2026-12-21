@@ -62,7 +62,7 @@ Open Matter's mark and choose **Review** to see updates grouped by computer. You
 
 Matter updates agent programs and quarks in parallel across your computers, then refreshes agent models. A program Matter can't update tells you how to update it yourself. Before restarting Matter or [updating quarks](/docs/use/quarks#update-a-quark), the sheet tells you how many agents will be interrupted. Choose **Later** to let them finish first.
 
-Running commands stop at restart. By default, interrupted chats continue automatically. If you chose **Ask first** under **Settings → Providers → Continue interrupted work**, choose **Continue** in each chat you want to resume.
+Running commands stop at restart. By default, interrupted chats continue automatically. If you chose **Ask first** under **Settings → Providers → All agents → Continue interrupted work**, choose **Continue** in each chat you want to resume.
 
 Matter restarts on the other computers first, then on this one. Older computers whose settings Matter can't read start unticked. If an update fails, this computer stays open. Choose **Review again** to try again, or update another computer later in **Settings → Connections**.
 

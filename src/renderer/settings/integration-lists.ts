@@ -202,8 +202,12 @@ function snapshotOf(
       ...(stale ? {} : { directoryAt: checked }),
     };
   }
-  if (page === "codex-plugins" && source === page && old && !old.recheck) {
-    const installed = old.list.items.filter((item) => item.state !== "available");
+  if (page === "codex-plugins" && source === page && old) {
+    const removed = (item: Connector) => {
+      const change = old.changes?.get(keyOf(item));
+      return !!change && "completed" in change && change.completed === "uninstall";
+    };
+    const installed = old.list.items.filter((item) => !isAvailable(item) && !removed(item));
     const known = new Set(installed.map(keyOf));
     return {
       list: {

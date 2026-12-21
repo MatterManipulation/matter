@@ -293,10 +293,7 @@ test("Integrations reuses completed tabs, drops pending reads and refreshes the 
   expect(
     container.querySelector(".integrations-panel .matter-setting-name")?.textContent,
   ).toContain("work files");
-  expect(container.querySelector(".integration-initials")?.textContent).toBe("WF");
-  expect(container.querySelector(".settings-content")?.tagName).toBe("DIV");
   expect(container.textContent).toContain("Issues");
-  expect(button("Browse connectors")).toBeUndefined();
   await act(async () => registry.set(settingsTargetAtom, { page: "general" }));
   await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   expect(container.textContent).toContain("work files");

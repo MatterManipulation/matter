@@ -807,7 +807,19 @@ export function AgentRow({
       )}
     </SettingRow>
   );
-  return alone ? <SettingsCard>{row}</SettingsCard> : row;
+  if (!alone) return row;
+  const { account, manage } = alone;
+  return (
+    <>
+      <SettingsCard>{row}</SettingsCard>
+      {manage && (
+        <div className="integrations-account">
+          {account && <bdi>{account}</bdi>}
+          {manage}
+        </div>
+      )}
+    </>
+  );
 }
 
 /** `text` on one line, cut where the row is narrow, whole in its title: a
