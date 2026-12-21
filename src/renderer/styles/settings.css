@@ -660,6 +660,7 @@ fieldset.settings-head-actions {
 @media (pointer: coarse) {
   .update-all-sheet .updates-card-row {
     min-height: 40px;
+    align-content: center;
   }
 }
 .quarks-building {
