@@ -1,16 +1,10 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
 import { Button } from "@matter/ui";
-import * as Atom from "effect/reactivity/Atom";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { CHECK_FOR_UPDATES, checkWords, FEED_STALE } from "../contract/update-words.ts";
 import type { UpdateReady, UpdatesView } from "../sdk/updates.ts";
 import { useShownWait } from "../ui/shown-wait.ts";
 import { OnTheComputer } from "./on-the-computer.tsx";
 import { Setting } from "./settings/Setting.tsx";
-import { factsAtom } from "./shell/computers.ts";
-import { updatesAtom } from "./shell/facts.ts";
-import { connectionsAtom } from "./shell/registry.tsx";
-import { openSettingsAtom } from "./shell/settings.ts";
 
 /** What the button for a ready update says, and what shows once it's pressed:
  * Restart starts Matter again; Install closes it and opens the installer,
@@ -19,32 +13,6 @@ const TAKES = {
   restart: { label: "Restart", taking: "Matter is restarting…" },
   install: { label: "Install", taking: "Matter is closing…" },
 } as const satisfies Record<UpdateReady["how"], { label: string; taking: string }>;
-
-/** On a page with no computer of its own (a phone's), each computer it holds
- * with an update ready: none of one away or under its Update's press, whose
- * own line says where it stands. */
-const readyElsewhereAtom = Atom.make((get) => {
-  const held = get(connectionsAtom);
-  if (held.here) return [];
-  const facts = get(factsAtom);
-  return held.all.flatMap(({ computer, state }) => {
-    const ready = get(updatesAtom(computer.id))?.ready;
-    const says = ready && state.kind === "live" && !facts[computer.id]?.pressed;
-    return says
-      ? [{ computer: computer.id, line: `Matter ${ready.version} is ready on ${computer.name}` }]
-      : [];
-  });
-});
-
-/** Each of those as a line of home, whose `open` shows Settings → About there. */
-export function useReadyElsewhere() {
-  const openSettings = useAtomSet(openSettingsAtom);
-  return useAtomValue(readyElsewhereAtom).map(({ computer, line }) => ({
-    computer,
-    line,
-    open: () => openSettings({ target: { page: "about", setting: "version" }, on: { computer } }),
-  }));
-}
 
 /** Whether the last check has a line: beside a version ready to run, only a
  * newer one's download, or a full disk, which the person frees, as nothing

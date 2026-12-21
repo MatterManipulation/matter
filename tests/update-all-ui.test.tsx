@@ -500,11 +500,6 @@ const heldOf = (matter: DesktopBridge, away = false): Connection => ({
   base: `/computers/${matter.computer.id}`,
   state: { kind: away ? "away" : "live" },
 });
-/** The menu's lines of Matter's own update, by their words. */
-const readyLines = () =>
-  [...document.querySelectorAll('[role="menu"] [role="status"]')]
-    .map((line) => line.textContent ?? "")
-    .filter((words) => /^Matter \S+ is ready/.test(words));
 /** The menu's item of this name. */
 const menuItem = (name: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')].find(
@@ -538,7 +533,7 @@ function phoneWidth() {
 
 const IMAC = computer(5, "imac");
 
-test("a phone's home says each connected computer's ready update by its name, none of one with nothing ready or away, and each Open shows Settings → About at its own computer", async () => {
+test("a phone's home counts its connected computers' ready updates on one line, and its review says where each one restarts", async () => {
   phoneWidth();
   layoutStubs();
   const later = "2026.11.24.12";
@@ -553,23 +548,18 @@ test("a phone's home says each connected computer's ready update by its name, no
   );
   // Home, the menu filling the page.
   expect(document.querySelector('[role="menu"][data-home]')).not.toBeNull();
-  const lines = [`Matter ${NEWER} is ready on studio`, `Matter ${later} is ready on imac`];
-  expect(readyLines()).toEqual(lines);
-  for (const line of lines) expect(menuItem(`Open: ${line}`)?.textContent).toBe("Open");
+  expect(menuItem("Review 2 updates")?.textContent).toBe("Review");
 
-  await act(async () => menuItem(`Open: Matter ${later} is ready on imac`)?.click());
-  // Settings → About of the iMac: its version, what is ready there, and Restart, which takes it from the phone.
-  await settleUntil(() => document.body.textContent?.includes("Version 2026.11.19.07") ?? false);
+  await act(async () => menuItem("Review 2 updates")?.click());
+  const says = "Restart it in Settings → About.";
+  await settleUntil(() => document.body.textContent?.includes(says) ?? false);
   const shown = document.body.textContent ?? "";
-  expect(shown).toContain("Version 2026.11.19.07");
-  expect(shown).toContain(`Matter ${later} is ready`);
-  expect([...document.querySelectorAll("button")].map((button) => button.textContent)).toContain(
-    "Restart",
-  );
-  expect(shown).not.toContain(`Version ${HERE}`);
+  expect(shown.split(says)).toHaveLength(3);
+  expect(shown).toContain(`Matter ${NEWER}`);
+  expect(shown).toContain(`Matter ${later}`);
 });
 
-test("Matter's window names no ready update on its menu, which counts them for its one review", async () => {
+test("Matter's window counts the ready updates on its menu for its one review", async () => {
   layoutStubs();
   const mac = matterOn("00000000-0000-4000-8000-000000000009", "mac", HERE, NEWER);
   const studio = matterOn(STUDIO.id, "studio", HERE, "2026.11.23.11");
@@ -579,6 +569,5 @@ test("Matter's window names no ready update on its menu, which counts them for i
   expect(
     document.querySelector('button[aria-haspopup="menu"]')?.getAttribute("aria-expanded"),
   ).toBe("true");
-  expect(readyLines()).toEqual([]);
   expect(menuItem("Review 2 updates")?.textContent).toBe("Review");
 });

@@ -15,7 +15,7 @@ import { ConversationActivity, RowComputer } from "./ConversationActivity.tsx";
 import { OFFLINE, present } from "./computer-presentation.ts";
 import { connectionOf, type FramedQuark, oncePerQuark } from "./connections.ts";
 import type { OpensConversation } from "./conversation-activity.ts";
-import { useReadyElsewhere } from "./MatterUpdates.tsx";
+
 import {
   type headline,
   type matterStatus,
@@ -348,7 +348,6 @@ export function MatterMenu({
     if (!label || !chords) return undefined;
     return { label, keys: chords.map((chord) => shortcutAria(chord, shortcuts.mac)).join(" ") };
   };
-  const readyElsewhere = useReadyElsewhere();
   const [details, setDetails] = useState(false);
   const { line, tone } = heading;
   const act = (run: () => void) => () => {
@@ -606,27 +605,6 @@ export function MatterMenu({
               ))}
             </div>
           )}
-          {readyElsewhere.map(({ computer, line, open }) => (
-            <div
-              key={computer}
-              className="nucleus-status-row nucleus-updates"
-              role="none"
-              data-menu-row=""
-            >
-              <span className="nucleus-status-line" role="status">
-                {line}
-              </span>
-              <button
-                type="button"
-                role="menuitem"
-                className="nucleus-setup"
-                aria-label={`Open: ${line}`}
-                onClick={act(open)}
-              >
-                Open
-              </button>
-            </div>
-          ))}
           {updates && !updatesLead && (
             <div className="nucleus-status-row nucleus-updates" role="none" data-menu-row="">
               <span className="nucleus-status-line">{updates}</span>
