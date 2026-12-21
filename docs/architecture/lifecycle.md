@@ -147,7 +147,7 @@ Matter’s site fetch, with no credential, issues its native fetch in Effect. In
 <details>
 <summary><b>Engine sign-in</b></summary>
 
-**Matter saves no provider keys: each engine signs in its own way.** Claude and Codex sign in with their own commands, which Matter runs. Pi uses the person's own providers (`~/.pi/agent`, where Pi's own `/login` puts them): Settings → Providers's Pi row shows the command that opens Matter's copy of Pi by its full path (`signInCommand`, built where the path is, `src/agent/sign-in-command.ts`), as a conversation's shell block with Copy, and Run where a quark serves the `Shell` hook. OpenCode runs on its free models or its own sign-in. Every engine starts in the environment Matter itself was started with, so a key the person keeps there is the engine's, and its commands', as it is outside Matter. OpenCode never receives an `OPENCODE_PASSWORD` environment variable. Engine choices carry structured limits.
+**Matter saves no provider keys: each engine signs in its own way.** Claude and Codex sign in with their own commands, which Matter runs. Pi uses the person's own providers (`~/.pi/agent`, where Pi's own `/login` puts them): Settings → Providers's Pi row shows the command that opens the person's Pi by its full path (`openCommand`, built where the path is, `src/agent/sign-in-command.ts`) with Copy, and **Open Pi** where a quark serves the `Shell` hook. OpenCode runs on its free models or its own sign-in. Every engine starts in the environment Matter itself was started with, so a key the person keeps there is the engine's, and its commands', as it is outside Matter. OpenCode never receives an `OPENCODE_PASSWORD` environment variable. Engine choices carry structured limits.
 
 </details>
 

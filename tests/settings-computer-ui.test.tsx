@@ -303,7 +303,7 @@ test("Integrations reuses completed tabs, drops pending reads and refreshes the 
   expect(container.textContent).toContain("Issues");
   await press("Antigravity");
   await press("Claude");
-  expect(reads.map((read) => read.engine)).toEqual(["codex", "claude", "antigravity-directory"]);
+  expect(reads.map((read) => read.engine)).toEqual(["codex", "claude", "antigravity"]);
   account = "personal";
   await act(async () =>
     container.querySelector<HTMLElement>('[aria-label="Refresh Claude connectors"]')?.click(),
@@ -389,50 +389,31 @@ test("Codex keeps the directory after setup only for the same account and search
   expect(container.textContent).toContain("Notes");
 });
 
-test("Antigravity shows a plugin's title and description and switches only its exact ID", async () => {
+test("Antigravity shows its plugins as they are and changes none", async () => {
   const { studio } = await settingsAtStudio({ page: "general" });
-  let enabled = false;
-  const change = vi.fn(async () => {
-    enabled = true;
-  });
   const integrations: IntegrationsBridge = {
     icon: async () => null,
     list: async (source) => ({
       items:
-        source === "antigravity-directory"
+        source === "antigravity"
           ? [
-              {
-                id: "gdocs",
-                name: "Google Docs",
-                description: "Edit documents.",
-                state: enabled ? "enabled" : "disabled",
-              },
+              { id: "gdocs", name: "Google Docs", description: "Edit files.", state: "disabled" },
+              { id: "maps", name: "Maps", state: "enabled" },
             ]
           : [],
     }),
-    change,
+    change: async () => {},
   };
   Object.assign(studio.connection.matter, { integrations });
   await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
   await press("Antigravity");
-  expect(container.textContent).toContain("Edit documents.");
-  expect(container.textContent).not.toContain("Sign in to a plugin");
-  const toggle = () =>
-    container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Google Docs"]');
-  expect(toggle()?.getAttribute("aria-checked")).toBe("false");
-  await act(async () => toggle()?.click());
-  expect(change).toHaveBeenCalledWith({ engine: "antigravity", kind: "enable", name: "gdocs" });
-  expect(toggle()?.getAttribute("aria-checked")).toBe("true");
-
-  change.mockRejectedValueOnce(new Error("Couldn’t save the change."));
-  await act(async () => toggle()?.click());
-  expect(toggle()?.getAttribute("aria-checked")).toBe("true");
-  expect(container.textContent).toContain("Couldn’t save the change.");
-  await act(async () =>
-    container.querySelector<HTMLElement>('[aria-label="Refresh Antigravity plugins"]')?.click(),
-  );
-  expect(container.textContent).not.toContain("Couldn’t save the change.");
-  expect(container.textContent).toContain("Edit documents.");
+  const rows = [...container.querySelectorAll(".integrations .matter-setting")];
+  expect(rows.map((row) => row.querySelector(".matter-setting-control")?.textContent)).toEqual([
+    "",
+    "Disabled",
+  ]);
+  expect(rows[1]?.textContent).toContain("Edit files.");
+  expect(rows.flatMap((row) => [...row.querySelectorAll('[role="switch"]')])).toEqual([]);
 });
 
 test("successive Codex switches move immediately, write in order and recover a failed row", async () => {
@@ -515,13 +496,22 @@ test("a disconnected computer drops plugin changes that have not started", async
   const integrations: IntegrationsBridge = {
     icon: async () => null,
     list: async () => ({
-      items: ["docs", "sheets"].map((id) => ({ id, name: id, state: "enabled" })),
+      items: ["docs", "sheets"].map((id) => ({
+        id,
+        name: id,
+        marketplace: "studio",
+        state: "enabled",
+        switchable: true,
+      })),
     }),
     change,
   };
   Object.assign(studio.connection.matter, { integrations });
   await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
-  await press("Antigravity");
+  await press("Claude");
+  await act(async () =>
+    container.querySelector<HTMLInputElement>('.integrations input[value="plugins"]')?.click(),
+  );
   for (const id of ["docs", "sheets"]) {
     await act(async () =>
       container.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${id}"]`)?.click(),
@@ -734,7 +724,10 @@ test("plugin installs show progress through a page change, a queued install and 
   };
   Object.assign(studio.connection.matter, { integrations });
   await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
-  await press("Antigravity");
+  await press("Claude");
+  await act(async () =>
+    container.querySelector<HTMLInputElement>('.integrations input[value="plugins"]')?.click(),
+  );
   const ask = (name: string) =>
     act(async () =>
       container.querySelector<HTMLButtonElement>(`[aria-label="Install ${name}"]`)?.click(),
@@ -758,14 +751,14 @@ test("plugin installs show progress through a page change, a queued install and 
     await ask("Files");
     await confirm();
     expect(container.textContent).toContain("Queued");
-    await press("Claude");
+    await press("Codex");
     await act(async () => first.resolve());
     expect(notices()).toContain("Installed Notes on studio");
     expect(notices()).toContain("Installing Files on studio…");
     await act(async () => second.reject(new Error("Couldn’t install this plugin.")));
     expect(notices()).toContain("Couldn’t install Files on studio");
     expect(notices()).not.toContain("Installing Files on studio…");
-    await press("Antigravity");
+    await press("Claude");
     expect(container.querySelector("[role=alert]")?.textContent).toContain(
       "Couldn’t install this plugin.",
     );

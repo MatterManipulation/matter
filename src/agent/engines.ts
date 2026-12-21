@@ -144,7 +144,7 @@ type EngineSignIn =
       readonly checks?: SignInChecks;
     }
   /** In the engine's own program, outside Matter: the person runs Matter's
-   * copy of it (`EngineView.signInCommand`), then does `step` there, as a
+   * copy of it (`EngineView.openCommand`), then does `step` there, as a
    * person reads it. */
   | { readonly kind: "external"; readonly step: string }
   /** It has no account Matter signs in to: it runs on what the person set up in it. */

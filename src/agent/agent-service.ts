@@ -1228,12 +1228,8 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
     const oldCatalogue = catalogues.ref.current.get(engine);
     if (oldCatalogue) yield* oldCatalogue.close();
     const spec = engineSpec(engine);
-    // The program that runs it, where it signs in outside Matter, by its
-    // full path: one found where its installer puts it may be on no PATH.
-    const signInCommand =
-      spec.signIn.kind === "external" && program.by !== "none"
-        ? commandRunning(program.path, platform)
-        : undefined;
+    // By its full path: one found where its installer puts it may be on no PATH.
+    const openCommand = program.by === "none" ? undefined : commandRunning(program.path, platform);
     const way = spec.signIn;
     const signIn: SignInWay | undefined =
       way.kind === "command" && program.by !== "none"
@@ -1262,7 +1258,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       ...installation,
       ...(install ? { install } : {}),
       ...(signIn ? { signIn } : {}),
-      ...(signInCommand ? { signInCommand } : {}),
+      ...(openCommand ? { openCommand } : {}),
       identity: driver(engine).pipe(Effect.flatMap((implementation) => implementation.identity)),
       changed: due,
       reconnect: reconnected(engine),

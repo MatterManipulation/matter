@@ -31,6 +31,7 @@ import {
 import { agentEngineName } from "../../sdk/agents.ts";
 import { problemOf } from "../../sdk/errors.ts";
 import { WaitingLine, WaitingWords, WorkingDots } from "../../ui/waiting.tsx";
+import { OpenProgram } from "../EngineSetup.tsx";
 import { ConnectorIcon } from "./ConnectorIcon.tsx";
 import { type Change, keyOf, type Pending, useIntegrationLists } from "./integration-lists.ts";
 
@@ -244,10 +245,26 @@ export function Integrations({
         )}
         {list && !unavailable && (
           <>
-            {pluginPage && engine !== "antigravity" && (
-              <p className="integrations-note">
-                Changes also apply to {title} outside Matter on {computer}.
-              </p>
+            {engine === "antigravity" ? (
+              <div className="integrations-elsewhere">
+                <p>
+                  To add, sign in to or remove plugins, open Antigravity and type{" "}
+                  <code>/plugin</code>. Then start a new chat here.
+                </p>
+                <OpenProgram
+                  engine={engine}
+                  onOpen={() => {
+                    returning.current = true;
+                    invalidate();
+                  }}
+                />
+              </div>
+            ) : (
+              pluginPage && (
+                <p className="integrations-note">
+                  Changes also apply to {title} outside Matter on {computer}.
+                </p>
+              )
             )}
             <Results
               bridge={bridge}
@@ -370,8 +387,6 @@ function directoryProblem(noun: string, page: string, shown: boolean) {
 function removalNotice(engine: IntegrationEngine, computer: string) {
   if (engine === "claude")
     return `Claude may delete this plugin’s saved settings and sign-ins. Its data folder will stay on ${computer}.`;
-  if (engine === "antigravity")
-    return "This removes the plugin’s files and settings. If Antigravity syncs this plugin, it may also disappear from your other devices.";
   return "This removes the plugin’s files and settings, including outside Matter.";
 }
 
@@ -487,6 +502,8 @@ function Results({
     const busy = pending !== undefined;
     const enabled = pending === "enable" || pending === "enable-app";
     const { id, name, marketplace, state } = item;
+    // Nothing says a service is signed in, so only what is off is said.
+    if (engine === "antigravity") return state === "disabled" && <Status state={state} />;
     if (pluginPage) {
       if (!validPluginName(id) || (marketplace && !validPluginName(marketplace)))
         return <>Manage in {agentEngineName(engine)}</>;
@@ -510,12 +527,7 @@ function Results({
             Install
           </Button>
         );
-      const target =
-        engine === "antigravity"
-          ? ({ engine, name: id } as const)
-          : marketplace
-            ? { engine, name: id, marketplace }
-            : undefined;
+      const target = marketplace ? { engine, name: id, marketplace } : undefined;
       if (!target) return <Status state={state} />;
       return (
         <>
@@ -531,7 +543,7 @@ function Results({
               />
             </Tooltip>
           )}
-          {engine === "antigravity" || item.switchable ? (
+          {item.switchable ? (
             <Switch
               label={name}
               busy={busy}

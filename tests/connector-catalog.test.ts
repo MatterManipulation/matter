@@ -4,57 +4,6 @@ import * as Fiber from "effect/Fiber";
 import { TestClock } from "effect/testing";
 import { afterEach, beforeEach, vi } from "vitest";
 
-const GOOGLE = `# Marketplace
-
-### Chrome DevTools
-
-[Open](antigravity://customizations/marketplaces/antigravity-plugins-official/plugins/from-the-guide)
-
-## Browse Marketplace plugins
-
-Filter curated plugins.
-
-![](https://www.gstatic.com/images/branding/productlogos/chrome/v7/192px.svg)
-
-### Chrome DevTools
-
-Google
-
-Build with Google
-
-Debugging in Chrome
-
-[Open in Antigravity](antigravity://customizations/marketplaces/antigravity-plugins-official/plugins/chrome-devtools-plugin "Open Chrome DevTools in the Antigravity App")
-
-[Guide](/docs/build-with-google/#chrome-devtools "View in Build with Google")
-
-![](https://example.com/linear.svg)
-
-### Linear
-
-Partner
-
-Business
-
-Plan & build
-
-[Open in Antigravity](antigravity://customizations/marketplaces/antigravity-plugins-partners/plugins/linear "Open Linear in the Antigravity App")
-
-### Other
-
-Partner
-
-Business
-
-From a marketplace Matter doesn't know
-
-[Open in Antigravity](antigravity://customizations/marketplaces/someone-else/plugins/other "Open")
-
-* * *
-
-## Using installed plugins
-`;
-
 const GMAIL = "2701e52f-b826-4aaf-8b25-11f2a97c98b0";
 const PLAIN = "c0449015-4acb-47b6-b9ac-e6e98e884328";
 const ICON = `https://assets.claude.com/${"5".repeat(40)}.svg?w=128&fit=max&auto=format`;
@@ -105,28 +54,7 @@ beforeEach(() => {
 });
 afterEach(() => void vi.unstubAllGlobals());
 
-describe("public connector lists", () => {
-  it.effect("reads Google's plugins only from the browse section", () =>
-    Effect.gen(function* () {
-      answer = async () => new Response(GOOGLE);
-      assert.deepStrictEqual(yield* (yield* catalog).googleCatalog, [
-        {
-          id: "chrome-devtools-plugin",
-          marketplace: "antigravity-plugins-official",
-          name: "Chrome DevTools",
-          description: "Debugging in Chrome",
-          icon: "https://www.gstatic.com/images/branding/productlogos/chrome/v7/192px.svg",
-        },
-        {
-          id: "linear",
-          marketplace: "antigravity-plugins-partners",
-          name: "Linear",
-          description: "Plan & build",
-        },
-      ]);
-    }),
-  );
-
+describe("Claude's public connector list", () => {
   it.effect("reads Claude's remote connectors once each, with only trusted links", () =>
     Effect.gen(function* () {
       const local = { ...gmail, _id: "local", type: "local" };
@@ -148,31 +76,30 @@ describe("public connector lists", () => {
 
   it.effect("shares one read, keeps it for 15 minutes, then reads on the next request", () =>
     Effect.gen(function* () {
-      answer = async () => new Response(GOOGLE);
-      const { googleCatalog } = yield* catalog;
-      yield* Effect.all([googleCatalog, googleCatalog], { concurrency: 2 });
+      answer = async () => new Response(claudePage([gmail]));
+      const { claudeCatalog } = yield* catalog;
+      yield* Effect.all([claudeCatalog, claudeCatalog], { concurrency: 2 });
       yield* TestClock.adjust("14 minutes");
-      yield* googleCatalog;
+      yield* claudeCatalog;
       assert.strictEqual(asked.length, 1);
       yield* TestClock.adjust("2 minutes");
       assert.strictEqual(asked.length, 1);
-      yield* googleCatalog;
+      yield* claudeCatalog;
       assert.strictEqual(asked.length, 2);
     }),
   );
 
   it.effect("refuses a changed, failed or oversized page and reads again when asked", () =>
     Effect.gen(function* () {
-      const { googleCatalog, claudeCatalog } = yield* catalog;
+      const { claudeCatalog } = yield* catalog;
       const pages = [
         () => new Response("<html>A new page</html>"),
-        () => new Response(claudePage([gmail]) + GOOGLE, { status: 503 }),
-        () => new Response(claudePage([gmail]) + GOOGLE + " ".repeat(16 * 1024 * 1024)),
+        () => new Response(claudePage([gmail]), { status: 503 }),
+        () => new Response(claudePage([gmail]) + " ".repeat(16 * 1024 * 1024)),
       ];
       for (const page of pages) {
         answer = async () => page();
-        for (const list of [Effect.asVoid(googleCatalog), Effect.asVoid(claudeCatalog)])
-          assert.strictEqual((yield* Effect.flip(list))._tag, "ENGINE_REFUSED");
+        assert.strictEqual((yield* Effect.flip(claudeCatalog))._tag, "ENGINE_REFUSED");
       }
       answer = async () => new Response(claudePage([gmail]));
       assert.strictEqual((yield* claudeCatalog).length, 1);

@@ -3,17 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { validPluginName } from "../../contract/integrations.ts";
 import { EngineRefused } from "./engine.ts";
-
-export interface GoogleEntry {
-  /** The plugin's name in its marketplace, as `agy plugin install` takes it. */
-  readonly id: string;
-  readonly marketplace: "antigravity-plugins-official" | "antigravity-plugins-partners";
-  readonly name: string;
-  readonly description?: string;
-  readonly icon?: string;
-}
 
 export interface ClaudeEntry {
   /** The connector's ID in Claude's directory. */
@@ -54,63 +44,6 @@ const page = (url: string, limit: number) =>
     },
     catch: (cause) => new PageUnread({ cause }),
   }).pipe(Effect.timeout(READ_WITHIN));
-
-/** One list, shared by everyone who asks and read again by the first request
- * after it ages out. A failed read is shared by those waiting on it, then
- * forgotten. A page with no entry Matter can read has changed: it is refused,
- * never shown as an empty list. */
-const catalog = <Entry>(options: {
-  readonly title: string;
-  readonly url: string;
-  readonly limit: number;
-  readonly read: (text: string) => readonly Entry[];
-}): Effect.Effect<readonly Entry[], EngineRefused> =>
-  page(options.url, options.limit).pipe(
-    Effect.mapError(
-      (cause) =>
-        new EngineRefused({
-          message: `Matter couldn't load ${options.title}. Check your connection, then refresh.`,
-          cause,
-        }),
-    ),
-    Effect.map(options.read),
-    Effect.filterOrFail(
-      (entries) => entries.length > 0,
-      () =>
-        new EngineRefused({
-          message: `${options.title} changed, and this version of Matter can't read it.`,
-        }),
-    ),
-    Effect.cachedWithTTL((exit) => (Exit.isSuccess(exit) ? KEPT_FOR : 0)),
-    Effect.runSync,
-  );
-
-const GOOGLE_SECTION = "\n## Browse Marketplace plugins\n";
-const GOOGLE_LINK =
-  /^\[[^\]]*\]\(antigravity:\/\/customizations\/marketplaces\/(antigravity-plugins-(?:official|partners))\/plugins\/([A-Za-z0-9._-]+)(?: "[^"]*")?\)$/;
-const GOOGLE_ICON =
-  /^!\[[^\]]*\]\((https:\/\/www\.gstatic\.com\/(?:images\/branding\/productlogos|antigravity\/plugins-(?:official|partners))\/[\w./-]+\.(?:svg|png)(?:\?v=[0-9a-f]+)?)\)$/;
-
-/** Each plugin is an optional image, then a heading, its publisher, its
- * category, its description and its link, one paragraph each. */
-function googleEntries(text: string): readonly GoogleEntry[] {
-  const section = text.split(GOOGLE_SECTION)[1]?.split("\n## ")[0] ?? "";
-  const paragraphs = section.split(/\n{2,}/).map((paragraph) => paragraph.trim());
-  return paragraphs.flatMap((heading, at) => {
-    if (!heading.startsWith("### ")) return [];
-    const [, , description, target] = paragraphs.slice(at + 1, at + 5);
-    const [, marketplace, id] = GOOGLE_LINK.exec(target ?? "") ?? [];
-    if (!marketplace || !id || !validPluginName(id)) return [];
-    const icon = GOOGLE_ICON.exec(paragraphs[at - 1] ?? "")?.[1];
-    return {
-      id,
-      marketplace: marketplace as GoogleEntry["marketplace"],
-      name: heading.slice(4).trim(),
-      ...(description ? { description } : {}),
-      ...(icon ? { icon } : {}),
-    };
-  });
-}
 
 const CLAUDE_PUSH = "self.__next_f.push(";
 const CLAUDE_OBJECT = '{"_id":';
@@ -187,18 +120,31 @@ function claudeEntries(html: string): readonly ClaudeEntry[] {
   return [...entries.values()];
 }
 
-/** The plugins Antigravity's public marketplace page lists. */
-export const googleCatalog = catalog({
-  title: "Google's plugin list",
-  url: "https://antigravity.google/docs/marketplace.md",
-  limit: 1024 * 1024,
-  read: googleEntries,
-});
-
-/** The remote connectors Claude's public marketplace page lists. */
-export const claudeCatalog = catalog({
-  title: "Claude's connector list",
-  url: "https://claude.com/marketplace/plugins",
-  limit: 12 * 1024 * 1024,
-  read: claudeEntries,
-});
+/** The remote connectors Claude's public marketplace page lists: one list,
+ * shared by everyone who asks and read again by the first request after it
+ * ages out. A failed read is shared by those waiting on it, then forgotten. A
+ * page with no entry Matter can read has changed: it is refused, never shown
+ * as an empty list. */
+export const claudeCatalog: Effect.Effect<readonly ClaudeEntry[], EngineRefused> = page(
+  "https://claude.com/marketplace/plugins",
+  12 * 1024 * 1024,
+).pipe(
+  Effect.mapError(
+    (cause) =>
+      new EngineRefused({
+        message:
+          "Matter couldn't load Claude's connector list. Check your connection, then refresh.",
+        cause,
+      }),
+  ),
+  Effect.map(claudeEntries),
+  Effect.filterOrFail(
+    (entries) => entries.length > 0,
+    () =>
+      new EngineRefused({
+        message: "Claude's connector list changed, and this version of Matter can't read it.",
+      }),
+  ),
+  Effect.cachedWithTTL((exit) => (Exit.isSuccess(exit) ? KEPT_FOR : 0)),
+  Effect.runSync,
+);

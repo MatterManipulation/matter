@@ -8,7 +8,7 @@ import { ProcessLedger } from "../owned-process.ts";
 import type { Platform } from "../platforms.ts";
 import { removeTree } from "../sdk/files.ts";
 import { antigravityDriver } from "./drivers/antigravity.ts";
-import { installGooglePlugin, pluginsOf, setPlugin } from "./drivers/antigravity-integrations.ts";
+import { pluginsOf } from "./drivers/antigravity-integrations.ts";
 import { agyLoginEnv, agyTemps, readAgyVersion } from "./drivers/antigravity-launch.ts";
 import { makeAgyLimits } from "./drivers/antigravity-limits.ts";
 import { agyBrain } from "./drivers/antigravity-subagents.ts";
@@ -352,12 +352,7 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
           () => new EngineRefused({ message: "Matter couldn't prepare Antigravity's folder." }),
         ),
       );
-      const agy = { binary: program.path, folder, env };
-      if (request.kind === "list") return yield* pluginsOf(agy, request.directory);
-      if (request.kind === "install")
-        yield* installGooglePlugin(agy, request.name, request.marketplace);
-      else yield* setPlugin(agy, request.kind, request.name);
-      return undefined;
+      return yield* pluginsOf({ binary: program.path, folder, env });
     }
     if (request.engine === "claude") {
       const cli = { binary: program.path, folder, env: options.env };

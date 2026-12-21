@@ -363,24 +363,22 @@ test("Integrations accepts named marketplace plugins and refuses paths, flags an
   const { door, fromDevice } = dispatching();
   door.answer("matter.integrations.change", () => Effect.void);
   const change = (action: unknown) => fromDevice("matter.integrations.change", action);
-  const enable = { engine: "antigravity", kind: "enable", name: "Issues" };
+  const enable = { engine: "codex", kind: "enable", name: "Issues", marketplace: "official" };
   expect((await change(enable)).ok).toBe(true);
-  const install = { ...enable, kind: "install", marketplace: "official" };
-  for (const engine of ["codex", "antigravity", "claude"])
+  const install = { ...enable, kind: "install" };
+  for (const engine of ["codex", "claude"])
     expect((await change({ ...install, engine })).ok).toBe(true);
   const uninstall = { ...install, kind: "uninstall", engine: "codex" };
-  for (const action of [
-    uninstall,
-    { ...uninstall, engine: "claude" },
-    { ...enable, kind: "uninstall" },
-  ])
+  for (const action of [uninstall, { ...uninstall, engine: "claude" }])
     expect((await change(action)).ok).toBe(true);
   for (const action of [
     { ...uninstall, name: "--all" },
     { ...uninstall, marketplace: "../bin" },
     { ...uninstall, scope: "project" },
-    { ...enable, kind: "uninstall", engine: "claude" },
-    { ...uninstall, engine: "antigravity" },
+    { ...uninstall, marketplace: undefined },
+    // Antigravity's plugins change in its own program.
+    { ...install, engine: "antigravity" },
+    { ...enable, engine: "antigravity" },
     { ...install, marketplace: "https://other.example" },
     { ...install, marketplace: "--all" },
     { ...install, name: "../bin" },
@@ -389,8 +387,7 @@ test("Integrations accepts named marketplace plugins and refuses paths, flags an
     { ...install, command: "run" },
     { ...enable, name: "--all" },
     { ...enable, name: "constructor" },
-    { ...enable, engine: "codex" },
-    { ...enable, kind: "install" },
+    { ...enable, marketplace: undefined },
     { ...enable, command: "run" },
   ])
     expect(failure(await change(action))).toEqual(REFUSED);

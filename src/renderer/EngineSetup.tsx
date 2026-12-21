@@ -59,8 +59,6 @@ export function EngineSetup({
   const { request } = agent;
   const [checking, setChecking] = useState(false);
   const [details, setDetails] = useState(false);
-  const [runProblem, setRunProblem] = useState<Problem>();
-  const runShell = useContext(ConversationHostContext)?.runShell;
   const title = engineSpec(engine).title;
   const get = agent.view?.engines[engine]?.get;
   /** Looks again, the person's Check again, waiting in its own button. */
@@ -162,32 +160,9 @@ export function EngineSetup({
       case "signIn": {
         const how = engineSpec(engine).signIn;
         if (signsIn({ signIn: how.kind })) break;
-        const command = agent.view?.engines[engine]?.signInCommand;
         return (
           <>
-            {command && <CopyCommand title={title} command={command.code} opens iconOnly />}
-            {command && runShell && (
-              <Button
-                size="sm"
-                onClick={async () => {
-                  try {
-                    await runShell(command.code, MATTERS_OWN);
-                  } catch (error) {
-                    setRunProblem(problemOf(error));
-                  }
-                }}
-              >
-                Run
-              </Button>
-            )}
-            {runProblem && (
-              <ModalBackdrop onClose={() => setRunProblem(undefined)}>
-                <ModalPanel width="narrow" aria-label={`Couldn't open ${title}`}>
-                  <ProblemNotice problem={runProblem} />
-                  <Button onClick={() => setRunProblem(undefined)}>Close</Button>
-                </ModalPanel>
-              </ModalBackdrop>
-            )}
+            <OpenProgram engine={engine} />
             {checkAgain({ type: "discover-options", engine })}
           </>
         );
@@ -364,6 +339,45 @@ export function EngineSetup({
 }
 
 /** A terminal command stays behind its small Copy command control. */
+/** Opens the engine's own program in the terminal of the computer it is on,
+ * where a quark there runs one; with none, only its command to copy. */
+export function OpenProgram({ engine, onOpen }: { engine: EngineId; onOpen?(): void }) {
+  const { view } = useAgent();
+  const runShell = useContext(ConversationHostContext)?.runShell;
+  const [problem, setProblem] = useState<Problem>();
+  const { title } = engineSpec(engine);
+  const code = view?.engines[engine]?.openCommand?.code;
+  if (!code) return null;
+  return (
+    <span className="engine-open">
+      <CopyCommand title={title} command={code} opens iconOnly={!!runShell} />
+      {runShell && (
+        <Button
+          size="sm"
+          onClick={async () => {
+            try {
+              await runShell(code, MATTERS_OWN);
+              onOpen?.();
+            } catch (error) {
+              setProblem(problemOf(error));
+            }
+          }}
+        >
+          Open {title}
+        </Button>
+      )}
+      {problem && (
+        <ModalBackdrop onClose={() => setProblem(undefined)}>
+          <ModalPanel width="narrow" aria-label={`Couldn't open ${title}`}>
+            <ProblemNotice problem={problem} />
+            <Button onClick={() => setProblem(undefined)}>Close</Button>
+          </ModalPanel>
+        </ModalBackdrop>
+      )}
+    </span>
+  );
+}
+
 function CopyCommand({
   title,
   command,

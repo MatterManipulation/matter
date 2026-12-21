@@ -167,7 +167,7 @@ function first(page: Page, snapshot?: Snapshot): IntegrationSource | undefined {
     return directory(page);
   }
   if (page === "codex-plugins" || page === "claude-plugins") return `${page}-installed`;
-  return page === "antigravity" ? "antigravity-directory" : page;
+  return page;
 }
 
 // The small installed check is useful on its own. A plugin reported only

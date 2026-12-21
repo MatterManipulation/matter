@@ -58,8 +58,8 @@ interface EngineDeps {
   install?(progress: (update: InstallProgress) => void): Effect.Effect<string, SetupFailure>;
   /** None for an engine a person signs in to somewhere else, or not at all. */
   signIn?: SignInWay;
-  /** For one a person signs in to in its own program: the command that opens it. */
-  signInCommand?: EngineView["signInCommand"];
+  /** The command that opens the person's own program. */
+  openCommand?: EngineView["openCommand"];
   /** Who is signed in, as the engine says without a session. */
   identity: Effect.Effect<NonNullable<EngineView["identity"]>, SetupFailure>;
   /** The view changed. */
@@ -95,7 +95,7 @@ export const makeEngine = Effect.fn("Engine.make")(function* (deps: EngineDeps) 
         : { state: "installed", version: deps.version },
     get: deps.get,
     signIn: { state: "idle" },
-    ...(deps.signInCommand ? { signInCommand: deps.signInCommand } : {}),
+    ...(deps.openCommand ? { openCommand: deps.openCommand } : {}),
   });
   const oneFiber = FiberHandle.make<void, never>().pipe(Scope.provide(scope));
   const [installing, signingIn] = yield* Effect.all([oneFiber, oneFiber]);

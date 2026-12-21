@@ -72,8 +72,7 @@ export const MATTER_OUTBOUND_HOSTS: readonly OutboundHost[] = [
   {
     host: "antigravity.google",
     when: "onAction",
-    sentence:
-      "Loads the public plugin directory and downloads Antigravity’s installer when you choose Install for Antigravity.",
+    sentence: "Downloads Antigravity's installer when you press Install for Antigravity.",
   },
 ] as const;
 
@@ -137,8 +136,8 @@ export const PRIVACY_CONNECTIONS: readonly {
         text: "In Providers, the engine you choose may start its servers and contact connected services to check them.",
       },
       {
-        text: "Providers reads public directories from Claude and Google. Your engine checks its own marketplaces and installs or removes plugins you choose.",
-        hosts: ["claude.com", "antigravity.google"],
+        text: "Providers reads the public connector directory from Claude. Your engine checks its own marketplaces and installs or removes plugins you choose.",
+        hosts: ["claude.com"],
       },
       {
         text: "Matter loads logos for the Codex apps, Claude connectors and Antigravity plugins you see in Providers.",

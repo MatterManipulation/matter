@@ -18,11 +18,10 @@ import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { TestClock } from "effect/testing";
-import { afterAll, describe, expect, test, vi } from "vitest";
+import { afterAll, describe, expect, test } from "vitest";
 import type { PermissionRequest } from "../src/agent/drivers/acp-schemas.ts";
 import { antigravityDriver } from "../src/agent/drivers/antigravity.ts";
-import { pluginsOf, setPlugin } from "../src/agent/drivers/antigravity-integrations.ts";
+import { pluginsOf } from "../src/agent/drivers/antigravity-integrations.ts";
 import { madeFolders, signedOut } from "../src/agent/drivers/antigravity-launch.ts";
 import { approvalOptions, formOf } from "../src/agent/drivers/antigravity-protocol.ts";
 import { copySkills } from "../src/agent/drivers/antigravity-skills.ts";
@@ -587,71 +586,6 @@ it.effect("a plugin's icon is an image among its own files, and any other leaves
         ...(icons.has(name) ? { icon: icons.get(name) } : {}),
       })),
     );
-  }).pipe(Effect.scoped),
-);
-
-/** An `agy` whose list is `listed` and whose other commands end with `code`. */
-function listingAgy(listed: readonly object[], code = 0) {
-  const calls: (readonly string[])[] = [];
-  const service = EngineLauncher.of({
-    launch: ({ args }) => {
-      calls.push(args);
-      const list = args[1] === "list";
-      return Effect.succeed({
-        write: () => Effect.void,
-        track: Effect.void,
-        output: Stream.make(Buffer.from(list ? JSON.stringify(listed) : "TOKEN=private")),
-        exited: Effect.succeed({ code: list ? 0 : code, signal: null }),
-      });
-    },
-  });
-  return { calls, service };
-}
-const AGY = { binary: "/agy", folder: "/catalogue", env: {} };
-const LIST = ["plugin", "list", "--json"];
-const firebase = { name: "firebase", enabled: true, source: "antigravity-plugins-official" };
-
-it.effect("Antigravity uninstalls only a marketplace plugin whose name is one plugin's", () =>
-  Effect.gen(function* () {
-    const twice = { ...firebase, name: "twice" };
-    const agy = listingAgy([firebase, { name: "local", enabled: true }, twice, twice]);
-    const { items } = yield* pluginsOf(AGY).pipe(
-      Effect.provideService(EngineLauncher, agy.service),
-    );
-    expect(items.filter((item) => item.removable).map((item) => item.id)).toEqual(["firebase"]);
-
-    agy.calls.length = 0;
-    const uninstall = (name: string) =>
-      setPlugin(AGY, "uninstall", name).pipe(Effect.provideService(EngineLauncher, agy.service));
-    for (const name of ["local", "twice", "gone"])
-      expect((yield* Effect.flip(uninstall(name)))._tag).toBe("ENGINE_REFUSED");
-    expect(agy.calls).toEqual([LIST, LIST, LIST]);
-    yield* uninstall("firebase");
-    expect(agy.calls.slice(3)).toEqual([LIST, ["plugin", "uninstall", "firebase"]]);
-
-    const failing = listingAgy([firebase], 1);
-    const failed = yield* Effect.flip(
-      setPlugin(AGY, "uninstall", "firebase").pipe(
-        Effect.provideService(EngineLauncher, failing.service),
-      ),
-    );
-    expect(failed.message).not.toContain("private");
-  }).pipe(Effect.scoped),
-);
-
-it.effect("installed plugins are listed when the public directory doesn't answer in time", () =>
-  Effect.gen(function* () {
-    vi.stubGlobal("fetch", () => new Promise(() => {}));
-    yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));
-    const reading = yield* Effect.forkScoped(
-      pluginsOf(AGY, true).pipe(
-        Effect.provideService(EngineLauncher, listingAgy([firebase]).service),
-      ),
-    );
-    yield* TestClock.adjust("3 seconds");
-    const list = yield* Fiber.join(reading);
-    expect(list.items.map((item) => item.id)).toEqual(["firebase"]);
-    expect(list.directoryUnavailable).toBe(true);
   }).pipe(Effect.scoped),
 );
 

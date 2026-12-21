@@ -14,7 +14,6 @@ export const integrationList = Schema.Literals([
   "codex-directory",
   // Codex asked again, whatever is kept of its directory.
   "codex-directory-again",
-  "antigravity-directory",
   "codex-plugins",
   "claude-plugins",
   "codex-plugins-installed",
@@ -73,30 +72,19 @@ export const validPluginName = (value: string) =>
   /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(value) && !Object.hasOwn(Object.prototype, value);
 
 const name = Schema.String.check(Schema.makeFilter(validPluginName));
-const toggle = Schema.Literals(["enable", "disable"]);
+/** Antigravity's plugins change in its own program. */
+const changeable = Schema.Literals(["codex", "claude"]);
 export const connectorAction = Schema.Union([
   Schema.Struct({
-    engine: integrationEngine,
+    engine: changeable,
     kind: Schema.Literal("install"),
     name,
     marketplace: name,
     accountInstall: Schema.optionalKey(Schema.Literal(true)),
   }),
-  Schema.Struct({ engine: Schema.Literal("antigravity"), kind: toggle, name }),
   Schema.Struct({
-    engine: Schema.Literal("antigravity"),
-    kind: Schema.Literal("uninstall"),
-    name,
-  }),
-  Schema.Struct({
-    engine: Schema.Literals(["codex", "claude"]),
-    kind: Schema.Literal("uninstall"),
-    name,
-    marketplace: name,
-  }),
-  Schema.Struct({
-    engine: Schema.Literals(["codex", "claude"]),
-    kind: toggle,
+    engine: changeable,
+    kind: Schema.Literals(["uninstall", "enable", "disable"]),
     name,
     marketplace: name,
   }),

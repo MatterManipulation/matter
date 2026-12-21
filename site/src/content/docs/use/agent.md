@@ -38,7 +38,7 @@ Search by name or description. The engine tabs, account and search field stay in
 
 - In **Connectors**, press **Connect** and approve access in your browser. Matter checks again when you return. A Codex switch turns a connector on or off on this computer. To disconnect an account, use **Manage in ChatGPT** or **Manage in claude.ai**.
 - In **Plugins**, review the plugin and its marketplace before you press **Install**. Plugins can run code on the selected computer. Only install plugins you trust. If Codex will install one on your account, the confirmation explains that it can affect your other devices. Use the switch to turn a plugin on or off. Where the engine allows local removal, press the trash icon and confirm **Uninstall**. Check the computer name before you confirm. Removing a plugin can delete its settings.
-- **Antigravity** opens directly to plugins. Each plugin can use a different account. If it needs a sign-in, open **Plugins → Installed** in Antigravity.
+- **Antigravity** shows the plugins you have installed. You add, sign in to and remove them in Antigravity itself: press **Open Antigravity**, which starts it in your terminal, and type `/plugin`. Then start a new chat, because one already open keeps the tools it started with.
 
 Codex and Claude show the email they use on the selected computer when they provide it. Matter remembers recent lists on this device while you switch tabs or close Settings. If you switch accounts outside Matter, click **Refresh** to see the new address and connectors. Initials appear when a logo is unavailable.
 

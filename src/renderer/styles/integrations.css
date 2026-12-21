@@ -131,6 +131,34 @@
   color: var(--matter-text-secondary);
   font: 12.5px / 1.45 var(--matter-font);
 }
+/* What to do in the engine's own program, and the button that opens it. */
+.integrations-elsewhere {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: -16px;
+  color: var(--matter-text-secondary);
+  font: 13px / 1.45 var(--matter-font);
+}
+.integrations-elsewhere p {
+  margin: 0;
+}
+.integrations-elsewhere code {
+  color: var(--matter-text-strong);
+}
+.engine-open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+@container integrations (width < 588px) {
+  .integrations-elsewhere {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
 .integrations-kinds {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
