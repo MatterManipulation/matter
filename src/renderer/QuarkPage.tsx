@@ -431,7 +431,6 @@ export function QuarkPage({
             onSeen={(id) => void bridge.notifications.seen(id).catch(() => {})}
             onTab={onTab}
             onLog={log ? () => onTab(LOG_TAB) : undefined}
-            onAsk={onAsk}
             onAskToFix={onAskToFix}
             onStartAgain={() => startAgain(quarkId)}
             onReload={bindingLost(runtime)?.reconnect}

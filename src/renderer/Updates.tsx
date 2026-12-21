@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { DesktopBridge } from "../sdk/desktop.ts";
 import { problemOf } from "../sdk/errors.ts";
-import { type Device, updatesOf } from "./bridges.ts";
+import type { Device } from "./bridges.ts";
 import { quarkChangesAtom, updatesAtom } from "./shell/facts.ts";
 import type { OpensOn } from "./shell/settings.ts";
 import { UpdateAllSheet, updateStatus } from "./UpdateAllSheet.tsx";
@@ -32,7 +32,6 @@ export function useUpdates({
   const [pick, setPick] = useState<PickUpdates>();
   const [hidden, hide] = useState(false);
   const [status, setStatus] = useState<keyof typeof updateStatus>();
-  const [leaving, setLeaving] = useState(false);
   const show = (choice: PickUpdates) => {
     setPick((now) => now ?? choice);
     hide(false);
@@ -72,24 +71,11 @@ export function useUpdates({
             .map((q) => q.id)
         : [],
     ),
-    applying: leaving,
+    applying: false,
     updateActions: {
       review,
       check: () => show("check"),
-      ...(device.inApp && own
-        ? {
-            apply: showUpdates,
-            leaveTestBuilds: () => {
-              setLeaving(true);
-              updatesOf(own)
-                .leaveTestBuilds()
-                .catch((cause: unknown) => {
-                  setLeaving(false);
-                  error(cause);
-                });
-            },
-          }
-        : {}),
+      ...(device.inApp && own ? { apply: showUpdates } : {}),
       download: () => void own?.updates.download().catch(error),
     },
   };

@@ -135,19 +135,6 @@ export function registerSettingsIpc(
     });
   answer("matter.updates.apply", (shown) => Effect.asVoid(apply(shown)));
   answer("matter.updates.applyReviewed", (shown) => apply(shown, true));
-  // Leave test builds: following off and every test build on disk marked,
-  // then the same restart as apply's, into the newest Stable version there
-  // is. Refused before anything restarts while a migration holds.
-  answer("matter.updates.leaveTestBuilds", () =>
-    Effect.gen(function* () {
-      const updates = yield* Updates;
-      const desk = yield* UpdateDesk;
-      const agent = yield* Agent;
-      yield* updates.leaveTestBuilds;
-      yield* agent.updating;
-      return yield* desk.restart.pipe(Effect.onError(() => agent.clearUpdating));
-    }),
-  );
   // One round trip even for a remote computer. Each check joins its
   // service's ongoing work and keeps its own schedule.
   answer("matter.updates.check", () =>
