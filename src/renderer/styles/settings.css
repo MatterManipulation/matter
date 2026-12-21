@@ -267,6 +267,7 @@ fieldset.settings-head-actions {
   border: 0;
 }
 fieldset.settings-head-actions {
+  margin-left: auto;
   padding: 0;
 }
 /* A computer's part of a page of the device's: no box of its own. */
