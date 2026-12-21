@@ -352,7 +352,6 @@ export function desktopBridge({
         quarks: { installed: [], building: [], failed: [] },
         agent: null,
       }),
-      leaveTestBuilds: async () => {},
     } satisfies UpdatesBridge as UpdatesBridge,
     about: {
       commands: async () => ({

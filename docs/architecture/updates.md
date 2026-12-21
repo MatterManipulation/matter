@@ -34,15 +34,6 @@ sequenceDiagram
 - **Checked bytes are the unpacked/opened bytes.** Archives and installers must match the exact platform/version URL (`releaseUrl`), size, and SHA-256; downloads fail after 30 s of silence (`STALL_MS`) and keep `.partial` to resume. Installers pin the shown file (`Updates.take`) and re-verify after server exit 0 before `shell.openPath`.
 - **Paired-computer updates stay explicit and self-verified.** Two Matters connect only on the same release (`GET /computer`). Remote update sends `{ from, to }`; the target checks pairing and `from`, runs its own signed check, and restarts only if `restartsInto(to)` holds under the loader's rule.
 - **The computer showing Updates restarts last.** The shared sheet updates computers, reviewed quarks (in provider-first dependency order), and independent CLI lanes in parallel (serializing shared package managers like Homebrew or npm per computer), awaits all installations, restarts selected remote computers in parallel, then re-verifies and restarts the local release (`Updates.restartsInto`). Any failure or missing reply holds the restart and leaves the sheet open; quarks needing a newer Matter stay installed and re-open for fresh review after restart. Older computers lacking settings start unticked and warn before restarting.
-
-## Test builds
-
-Maintainers opt into `<platform>/test.json` ([releasing](../releasing.md#test-builds)) via `<home>/test-builds.json` (`{"follow": true}`; absent/unreadable = off).
-
-- **Channel isolation:** `latest.json` must omit `channel` and `test.json` must set `"test"`, else `UPDATE_UNTRUSTED`.
-- **Newer wins, Stable kept:** Checks take the newer feed (Stable on tie), and `keepRecent` keeps the newest prior Stable build.
-- **Leave test builds:** Disables following, marks downloaded test builds bad, and restarts into Stable; refused during migration (`TEST_BUILDS_NOT_LEFT`).
-
 ## Frozen from the first public release
 
 Code updates never replace the loader, and an Alpha fallback must undo a newer version's unfinished migration. Everything below is frozen and pinned by `tests/golden-vectors.test.ts` and `tests/fixtures/restore-snapshot-v1/`.
@@ -72,7 +63,7 @@ See [Releasing Matter](../releasing.md#the-first-releases-update-and-restore) fo
 - **Feed untrusted/quiet 7 days:** Tracked in `<home>/update-feed.json`; warns with **Open download page** while checking continues.
 - **30 s stall or disk full:** Keeps `.partial` to resume next check; tampered archives delete silently.
 - **Incompatible home / installer tampered (`UPDATE_CHANGED`, `UPDATE_UNTRUSTED`):** Downloads nothing or refuses to open; corrupted installers delete on next start.
-- **Peer refuses or times out (5 min) / leave test builds during migration (`TEST_BUILDS_NOT_LEFT`):** Peer never auto-retries; leaving test builds turns following off without marking or restarting.
+- **Peer refuses or times out (5 min):** Peer never auto-retries.
 
 ## Where it lives
 
@@ -80,4 +71,4 @@ See [Releasing Matter](../releasing.md#the-first-releases-update-and-restore) fo
 - **Manifests, Ed25519 signatures, keys:** `src/updates/manifest.ts`, `src/signatures.ts`, `src/updates/release-keys.ts`
 - **`<home>/app/` & migration-safe ops:** `src/updates/app-folder.ts`, `src/updates/app-files.ts`, `tests/app-folder-changes.test.ts`
 - **Update service, checks, downloads, installers:** `src/updates/updates.ts`, `src/updates/check.ts`, `src/updates/download.ts`, `src/updates/installer.ts`
-- **Test builds, peers, shared Updates UI & quit handoff:** `src/home/test-builds.ts`, `src/server/computers.ts`, `src/server/remote-update.ts`, `src/renderer/UpdateAllSheet.tsx`, `src/renderer/Updates.tsx`, `src/renderer/update-plan.ts`, `src/shell/end-matter.ts`, `src/shell/running-mark.ts`
+- **Peers, shared Updates UI & quit handoff:** `src/server/computers.ts`, `src/server/remote-update.ts`, `src/renderer/UpdateAllSheet.tsx`, `src/renderer/Updates.tsx`, `src/renderer/update-plan.ts`, `src/shell/end-matter.ts`, `src/shell/running-mark.ts`
