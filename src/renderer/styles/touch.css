@@ -155,6 +155,10 @@
   .conversation-approval-more {
     min-width: 40px;
   }
+  /* A question's first line is level with the Later and × beside it. */
+  .question-lifted {
+    padding-top: calc((40px - 1lh) / 2 - 1px);
+  }
   /* The agent's picker is one height whatever list it shows, so it opens on
      the side of its box with the most room (placeMenu) and keeps that room
      as the rail shows another agent's list, a long one under a short one;
