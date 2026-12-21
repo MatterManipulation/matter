@@ -117,6 +117,15 @@
   flex: 0 1 300px;
   min-width: 0;
 }
+/* While it checks it turns, a few steps a second. */
+.integrations-refresh[aria-busy="true"] svg {
+  animation: matter-spin 1s steps(8, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .integrations-refresh[aria-busy="true"] svg {
+    animation: none;
+  }
+}
 .integrations-note {
   margin: 0 0 -16px;
   color: var(--matter-text-secondary);

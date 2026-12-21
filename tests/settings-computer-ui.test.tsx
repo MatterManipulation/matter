@@ -819,6 +819,54 @@ test("a kept Codex directory shows at once and is asked again behind it, its row
   expect(container.querySelector(".integrations [role=alert]")).toBeNull();
 });
 
+test("a check after setting up a connector shows itself, and says when it is still not connected", async () => {
+  const { studio } = await settingsAtStudio({ page: "general" });
+  type Answer = Awaited<ReturnType<IntegrationsBridge["list"]>>;
+  const checks: PromiseWithResolvers<Answer>[] = [];
+  const account = { accountEmail: "test@example.com", account: "work" };
+  const cloudflare = { id: "cloudflare", name: "Cloudflare", state: "available" as const };
+  let installed = 0;
+  const integrations: IntegrationsBridge = {
+    icon: async () => null,
+    change: async () => {},
+    list: async (source) => {
+      if (source.startsWith("codex-directory")) return { ...account, items: [cloudflare] };
+      if (installed++ === 0) return { ...account, items: [] };
+      const answer = Promise.withResolvers<Answer>();
+      checks.push(answer);
+      return answer.promise;
+    },
+  };
+  Object.assign(studio.connection.matter, { integrations });
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
+  const row = () =>
+    [...container.querySelectorAll(".integrations .matter-setting")].find((each) =>
+      each.textContent?.includes("Cloudflare"),
+    );
+  await act(async () =>
+    container.querySelector<HTMLElement>('[aria-label="Set up Cloudflare in ChatGPT"]')?.click(),
+  );
+  expect(row()?.textContent).toContain("Finish setting up Cloudflare in ChatGPT");
+  // Back from the browser: Matter checks, and says so where the person looks.
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(checks).toHaveLength(1);
+  expect(row()?.querySelector("button[aria-busy=true]")?.textContent).toContain("Checking");
+  expect(
+    container.querySelector('[aria-label="Refresh Codex connectors"]')?.getAttribute("aria-busy"),
+  ).toBe("true");
+  await act(async () => checks[0]?.resolve({ ...account, items: [] }));
+  expect(row()?.querySelector("[role=status]")?.textContent).toBe(
+    "Not connected yet. Check the account and workspace in ChatGPT.",
+  );
+  await press("Check again");
+  expect(row()?.textContent).toContain("Checking");
+  await act(async () =>
+    checks[1]?.resolve({ ...account, items: [{ ...cloudflare, state: "ready" }] }),
+  );
+  expect(row()?.textContent).not.toContain("Not connected");
+  expect(button("Check again")).toBeUndefined();
+});
+
 test("search stays usable while Codex loads the directory and shows the first page of matches", async () => {
   const { studio } = await settingsAtStudio({ page: "general" });
   const directory = Promise.withResolvers<Awaited<ReturnType<IntegrationsBridge["list"]>>>();

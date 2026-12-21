@@ -86,6 +86,8 @@ export function Integrations({
   const away = useContext(ComputerAwayContext);
   const [asking, setAsking] = useState<Confirmation>();
   const [setup, setSetup] = useState<string>();
+  // When the person left to set one up: a check after it has the answer.
+  const [left, setLeft] = useState(0);
   const [query, setQuery] = useState("");
   const results = useRef<HTMLDivElement>(null);
   const request = useRef<symbol | null>(null);
@@ -111,6 +113,7 @@ export function Integrations({
     cancel,
     resume,
     partial,
+    checked,
     loadingDirectory,
     directoryFailed,
     hasDirectory,
@@ -152,6 +155,7 @@ export function Integrations({
     invalidate();
     setProblem(undefined);
     setSetup(id);
+    setLeft(Date.now());
     try {
       await openExternal(url);
     } catch (reason) {
@@ -219,6 +223,7 @@ export function Integrations({
         <Tooltip label={refreshLabel}>
           <Button
             variant="ghost"
+            className="integrations-refresh"
             icon={<Icon name="reload" />}
             aria-label={refreshLabel}
             busy={checking}
@@ -253,6 +258,8 @@ export function Integrations({
               query={query}
               open={open}
               setup={setup}
+              answered={!!setup && checked > left}
+              checking={checking}
               check={check}
               loading={!!read || !!problem || directoryFailed || partial}
               changes={changes}
@@ -404,6 +411,8 @@ function Results({
   query,
   open,
   setup,
+  answered,
+  checking,
   check,
   changes,
   change,
@@ -419,6 +428,9 @@ function Results({
   query: string;
   open: Browse;
   setup: string | undefined;
+  /** A check since the person left to set `setup` up has come back. */
+  answered: boolean;
+  checking: boolean;
   check(): void;
   changes: ReadonlyMap<string, Change> | undefined;
   change(item: Connector, action: ConnectorAction): void;
@@ -542,7 +554,14 @@ function Results({
             {state === "needs-auth" ? "Sign in" : "Connect"}
             {outbound}
           </Button>
-          {id === setup && <Button onClick={() => check()}>Check again</Button>}
+          {id === setup &&
+            (checking ? (
+              <Button busy>
+                <WaitingWords>Checking</WaitingWords>
+              </Button>
+            ) : (
+              <Button onClick={() => check()}>Check again</Button>
+            ))}
         </>
       );
     return (
@@ -578,6 +597,11 @@ function Results({
     const description =
       update && "problem" in update ? (
         <ProblemNotice problem={update.problem} />
+      ) : pending && account && answered && !checking ? (
+        <span role="status">
+          Not connected yet. Check the {engine === "codex" ? "account and workspace" : "account"} in{" "}
+          {account.provider}.
+        </span>
       ) : pending && account ? (
         `Finish setting up ${item.name} in ${account.provider}, then come back here.`
       ) : (

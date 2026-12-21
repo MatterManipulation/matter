@@ -352,6 +352,8 @@ export function useIntegrationLists(
       setRead(first(page));
     },
     changes: snapshot?.changes,
+    /** When the engine last answered for this page. */
+    checked: snapshot?.checked ?? 0,
     change: (item: Connector, action: ConnectorAction) => {
       if (away) return;
       setProblem(undefined);
