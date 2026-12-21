@@ -1913,6 +1913,11 @@
   .matter-field::placeholder {
   color: var(--matter-warn);
 }
+/* The box is off, and why is the one thing to read in it: in full ink. */
+:where(.matter-conversation, .matter-conversation *).conversation-composer[data-blocked]
+  .matter-field:disabled:placeholder-shown {
+  opacity: 1;
+}
 /* The box's row, which never wraps: + and the agent's chip at the start;
    the clock and the key when they have something to say, usage, the mic and
    Send at the end. */
