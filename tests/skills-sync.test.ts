@@ -31,12 +31,12 @@ import {
   SKILLS_SYNC_PROTOCOL,
 } from "../src/contract/skills-sync.ts";
 import {
+  changedVersion,
   compareVersion,
   type ItemVersion,
   nextVersion,
   reconcileItems,
   type SyncedItemHead,
-  seedVersion,
   winningSetting,
 } from "../src/contract/synced-items.ts";
 import { deviceTickets } from "../src/door/device-tickets.ts";
@@ -136,8 +136,8 @@ test("hybrid logical clock orders sequential edits ahead even when wall clocks d
   expect(compareVersion([10_000, 0, ID_B], [10_000, 0, ID_A])).toBe(1);
 
   // Seeding from file mtime clamps future timestamps to now.
-  expect(seedVersion(20_000, 15_000, ID_A)).toEqual([15_000, 0, ID_A]);
-  expect(seedVersion(12_000, 15_000, ID_A)).toEqual([12_000, 0, ID_A]);
+  expect(changedVersion(20_000, 15_000, ID_A)).toEqual([15_000, 0, ID_A]);
+  expect(changedVersion(12_000, 15_000, ID_A)).toEqual([12_000, 0, ID_A]);
 });
 
 test.each([
@@ -732,36 +732,46 @@ it.live("local and remote re-enabling both leave skills removed while off free t
   }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 
-it.live("re-enabling shares offline edits by file time and keeps unchanged versions", () =>
-  Effect.gen(function* () {
-    const { sync, skillsRoot } = yield* startPeer({ id: ID_A, name: "seed" });
-    if (!sync) throw new Error("missing SkillsSync");
-    const items = Effect.map(
-      sync.handleManifest({ protocol: SKILLS_SYNC_PROTOCOL, items: {} }),
-      (result) => {
-        if (result.kind !== "ok") throw new Error(result.kind);
-        return result.response.items;
-      },
-    );
-    yield* Effect.promise(async () => {
-      for (const name of ["edited", "backdated", "same"]) {
-        await writeSkill(skillsRoot, name, "Original", { mtimeMs: 1_000 });
-      }
-    });
-    yield* Effect.orDie(sync.setEnabled(true));
-    const before = yield* items;
-    yield* Effect.orDie(sync.setEnabled(false));
-    yield* Effect.promise(async () => {
-      await writeSkill(skillsRoot, "edited", "Offline change", { mtimeMs: 2_000 });
-      await writeSkill(skillsRoot, "backdated", "Offline change", { mtimeMs: 500 });
-      await writeSkill(skillsRoot, "same", "Original", { mtimeMs: 3_000 });
-    });
-    yield* Effect.orDie(sync.setEnabled(true));
-    const after = yield* items;
-    expect(after.edited?.version).toEqual([2_000, 0, ID_A]);
-    expect(after.backdated?.version).toEqual([1_000, 1, ID_A]);
-    expect(after.same).toEqual(before.same);
-  }).pipe(Effect.scoped, Effect.provide(listenerServices)),
+it.live(
+  "a change is dated by its files, not by when Matter saw it, and an unchanged skill keeps its version",
+  () =>
+    Effect.gen(function* () {
+      const { sync, skillsRoot } = yield* startPeer({ id: ID_A, name: "seed" });
+      if (!sync) throw new Error("missing SkillsSync");
+      const items = Effect.map(
+        sync.handleManifest({ protocol: SKILLS_SYNC_PROTOCOL, items: {} }),
+        (result) => {
+          if (result.kind !== "ok") throw new Error(result.kind);
+          return result.response.items;
+        },
+      );
+      yield* Effect.promise(async () => {
+        for (const name of ["edited", "backdated", "same"]) {
+          await writeSkill(skillsRoot, name, "Original", { mtimeMs: 1_000 });
+        }
+      });
+      yield* Effect.orDie(sync.setEnabled(true));
+      const before = yield* items;
+      yield* Effect.orDie(sync.setEnabled(false));
+      yield* Effect.promise(async () => {
+        await writeSkill(skillsRoot, "edited", "Offline change", { mtimeMs: 2_000 });
+        await writeSkill(skillsRoot, "backdated", "Offline change", { mtimeMs: 500 });
+        await writeSkill(skillsRoot, "same", "Original", { mtimeMs: 3_000 });
+      });
+      yield* Effect.orDie(sync.setEnabled(true));
+      const after = yield* items;
+      expect(after.edited?.version).toEqual([2_000, 0, ID_A]);
+      expect(after.backdated?.version).toEqual([1_000, 1, ID_A]);
+      expect(after.same).toEqual(before.same);
+      // With sharing on, as when an agent wrote both while Matter was closed.
+      yield* Effect.promise(async () => {
+        await writeSkill(skillsRoot, "edited", "Changed while closed", { mtimeMs: 5_000 });
+        await writeSkill(skillsRoot, "made", "Made while closed", { mtimeMs: 4_000 });
+      });
+      const reopened = yield* items;
+      expect(reopened.edited?.version).toEqual([5_000, 0, ID_A]);
+      expect(reopened.made?.version).toEqual([4_000, 0, ID_A]);
+    }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 
 const pairPeers = (

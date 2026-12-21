@@ -63,9 +63,9 @@ export function nextVersion(
   return [ms, counter, computer];
 }
 
-/** Seeds a version from a file's modified time, clamped to `nowMs` and
- * ordered after the version this file had before sharing was turned off. */
-export function seedVersion(
+/** The version of a change found on disk: its files' modified time, clamped
+ * to `nowMs` and ordered after the version this copy had before. */
+export function changedVersion(
   mtimeMs: number,
   nowMs: number,
   computer: string,

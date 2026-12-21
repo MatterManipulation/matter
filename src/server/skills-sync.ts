@@ -30,11 +30,11 @@ import {
   syncManifestResponseSchema,
 } from "../contract/skills-sync.ts";
 import {
+  changedVersion,
   compareVersion,
   nextVersion,
   reconcileItems,
   type SyncedItemHead,
-  seedVersion,
   winningSetting,
 } from "../contract/synced-items.ts";
 import { ThisComputer } from "../home/computer.ts";
@@ -275,7 +275,7 @@ export class SkillsSync extends Context.Service<
          * and (when sharing is enabled) minting versions for new, changed or
          * removed skills. */
         const scanLocalUnlocked = (
-          scanOptions: { readonly seedInitial?: boolean; readonly watched?: boolean } = {},
+          scanOptions: { readonly switchedOn?: boolean; readonly watched?: boolean } = {},
         ) =>
           Effect.gen(function* () {
             if (Option.isSome(refused)) return;
@@ -313,9 +313,8 @@ export class SkillsSync extends Context.Service<
                   dirty = true;
                 }
               } else {
-                const version = scanOptions.seedInitial
-                  ? seedVersion(current.maxMtimeMs, now, computerId, prev?.version)
-                  : nextVersion(now, computerId, prev?.version);
+                // When its files changed, not when Matter saw it: it may have been closed.
+                const version = changedVersion(current.maxMtimeMs, now, computerId, prev?.version);
                 nextItems[name] = {
                   hash: current.hash,
                   version,
@@ -348,7 +347,7 @@ export class SkillsSync extends Context.Service<
                 }
                 continue;
               }
-              if (prev.held || forgetMissing || scanOptions.seedInitial) {
+              if (prev.held || forgetMissing || scanOptions.switchedOn) {
                 delete nextItems[name];
                 dirty = true;
                 continue;
@@ -406,7 +405,7 @@ export class SkillsSync extends Context.Service<
             if (!saved) return wasEnabled;
             yield* Ref.set(recordRef, nextRecord);
             if (remoteSetting.enabled && !wasEnabled) {
-              yield* scanLocalUnlocked({ seedInitial: true });
+              yield* scanLocalUnlocked({ switchedOn: true });
             } else if (!remoteSetting.enabled && wasEnabled) {
               yield* stopWatcher;
               yield* Ref.set(heldBackRef, new Map());
@@ -764,7 +763,7 @@ export class SkillsSync extends Context.Service<
                 yield* saveRecord(nextRecord);
                 yield* Ref.set(recordRef, nextRecord);
                 if (enabled) {
-                  yield* scanLocalUnlocked({ seedInitial: record.setting?.enabled !== true });
+                  yield* scanLocalUnlocked({ switchedOn: record.setting?.enabled !== true });
                 } else {
                   yield* stopWatcher;
                   yield* Ref.set(heldBackRef, new Map());
