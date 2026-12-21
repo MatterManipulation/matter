@@ -240,7 +240,8 @@
     opacity: 1;
   }
   /* A key to press is no use where there are no keys to see it by. */
-  .palette-shortcut {
+  .palette-shortcut,
+  .question-key {
     display: none;
   }
 }
