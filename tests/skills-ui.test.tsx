@@ -661,3 +661,58 @@ test("Settings closes once its file is saved, unless it was opened again meanwhi
   await act(async () => close("settings"));
   expect(open()).toBe(false);
 });
+
+test("Discard cancels Keep mine while it waits for the current file", async () => {
+  const skills = bridgeOf([{ ...READY, linked: false }]);
+  skills.save.mockRejectedValueOnce({ code: "SKILL_FILE_CHANGED", message: "File changed" });
+  await render(skills, { kind: "yours", name: READY.name });
+  await act(async () => buttonNamed(container, "Edit").click());
+  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
+  if (!draft) throw new Error("no draft");
+  await type(draft, "My edit");
+  await act(async () => buttonNamed(container, "Done").click());
+
+  const latest = { kind: "markdown", content: "The other edit", revision: "two" } as const;
+  const waiting = Promise.withResolvers<SkillDocument>();
+  skills.file.mockResolvedValue(latest).mockReturnValueOnce(waiting.promise);
+  await act(async () => buttonNamed(container, "Keep mine").click());
+  await act(async () => buttonNamed(container, "Discard changes").click());
+  const dialog = document.querySelector('[role="dialog"]');
+  if (!dialog) throw new Error("no discard dialog");
+  await act(async () => buttonNamed(dialog, "Discard").click());
+  await act(async () => waiting.resolve(latest));
+
+  expect(skills.save).toHaveBeenCalledTimes(1);
+  expect(container.textContent).toContain(latest.content);
+});
+
+test("Keep mine restores the draft description when the other edit changed it", async () => {
+  const skills = bridgeOf([{ ...READY, linked: false }]);
+  skills.file.mockResolvedValue({
+    kind: "markdown",
+    content: "Original",
+    description: "My description",
+    revision: "one",
+  });
+  skills.save.mockRejectedValueOnce({ code: "SKILL_FILE_CHANGED", message: "File changed" });
+  await render(skills, { kind: "yours", name: READY.name });
+  await act(async () => buttonNamed(container, "Edit").click());
+  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
+  if (!draft) throw new Error("no draft");
+  await type(draft, "My edit");
+  await act(async () => buttonNamed(container, "Done").click());
+  skills.file.mockResolvedValue({
+    kind: "markdown",
+    content: "Other edit",
+    description: "Other description",
+    revision: "two",
+  });
+  await act(async () => buttonNamed(container, "Keep mine").click());
+  expect(skills.save).toHaveBeenLastCalledWith(
+    { kind: "personal", name: READY.name },
+    "SKILL.md",
+    "two",
+    "My edit",
+    "My description",
+  );
+});

@@ -63,12 +63,15 @@ export function nextVersion(
   return [ms, counter, computer];
 }
 
-/** Seeds an initial version from a file's modified time, clamped to `nowMs`
- * so a future-dated file on disk never outranks real edits made later. */
-export function seedVersion(mtimeMs: number, nowMs: number, computer: string): ItemVersion {
-  const ceiling = clampMs(nowMs);
-  const seeded = Math.min(clampMs(mtimeMs), ceiling);
-  return [seeded, 0, computer];
+/** Seeds a version from a file's modified time, clamped to `nowMs` and
+ * ordered after the version this file had before sharing was turned off. */
+export function seedVersion(
+  mtimeMs: number,
+  nowMs: number,
+  computer: string,
+  previous?: ItemVersion,
+): ItemVersion {
+  return nextVersion(Math.min(clampMs(mtimeMs), clampMs(nowMs)), computer, previous);
 }
 
 /** Which side's setting wins; an unset side (`undefined`) yields to any set one. */

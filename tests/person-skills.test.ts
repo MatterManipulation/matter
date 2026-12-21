@@ -917,3 +917,21 @@ test("IPC handlers browse quark skills, refuse undeclared or linked quark entrie
     await call("matter.skills.file", { kind: "personal", name: "my-skill" }, "missing.md"),
   ).toMatchObject({ ok: false, failure: { code: "SKILL_ENTRY_GONE" } });
 });
+
+test("renaming a skill with undecodable instructions leaves the folder and bytes in place", async () => {
+  const root = await tempFolder("skill-rename-encoding");
+  const folder = join(root, "garden");
+  const file = join(folder, "SKILL.md");
+  const bytes = Buffer.from("---\nname: garden\ndescription: Garden\n---\n\nCafé\n", "latin1");
+  await mkdir(folder);
+  await writeFile(file, bytes);
+  const { revision } = named(await yours(root), "garden");
+
+  await expect(
+    skills(root, (service) =>
+      service.change("garden", { kind: "rename", to: "flowers", revision }),
+    ),
+  ).rejects.toBeInstanceOf(SkillNotText);
+  expect(await readFile(file)).toEqual(bytes);
+  expect(await exists(join(root, "flowers"))).toBe(false);
+});

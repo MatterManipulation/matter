@@ -38,6 +38,7 @@ import { problemOf } from "../sdk/problems.ts";
 import { frontField, skillFile, skillTitle } from "../sdk/skill-file.ts";
 import {
   computeEntryRevision,
+  decodeUtf8Strict,
   documentFromBytes,
   ensureRealSkillDir,
   hashBytes,
@@ -826,6 +827,7 @@ const renameSkillIn = (root: string, name: string, to: string, revision: string)
       const bytes = yield* attempt(() => readFile(sourceSkillFile)).pipe(
         Effect.mapError(({ cause }) => unreadable(cause)),
       );
+      if (decodeUtf8Strict(bytes) === undefined) return yield* new SkillNotText();
       originalRaw = bytes.toString("utf8");
       updatedRaw = renameSkillMarkdown(originalRaw, to);
       if (updatedRaw === undefined) return yield* new SkillMetadataInvalid();
@@ -880,6 +882,7 @@ type SkillChangeFailure =
   | SkillExists
   | SkillUnreadable
   | SkillMetadataInvalid
+  | SkillNotText
   | SkillWriteFailed;
 
 const changeIn = (

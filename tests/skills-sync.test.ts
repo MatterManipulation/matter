@@ -1,4 +1,15 @@
-import { chmod, lstat, mkdir, readFile, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { expect, it, test } from "@effect/vitest";
@@ -7,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import { vi } from "vitest";
 import {
   COMPUTER_SKILLS_SYNC_ITEM_PATH,
   COMPUTER_SKILLS_SYNC_MANIFEST_PATH,
@@ -35,6 +47,7 @@ import { ThisComputer } from "../src/home/computer.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
+import type { SkillsSyncRecord } from "../src/home/skills-sync.ts";
 import { mainPoller } from "../src/quark-host/poller.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { Attachments } from "../src/server/attachments.ts";
@@ -59,6 +72,8 @@ import { CODE, yes } from "./pairing-fixture.ts";
 import { served } from "./served-door.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
+
+vi.mock(import("node:fs/promises"), { spy: true });
 
 const ID_A = "11111111-1111-4111-8111-111111111111";
 const ID_B = "22222222-2222-4222-8222-222222222222";
@@ -380,6 +395,40 @@ test("applySkillBundle and removeSkillSafely refuse to overwrite or delete a ski
   expect(await exists(join(targetRoot, "notes", "SKILL.md"))).toBe(true);
 });
 
+test("a save just before moving a skill aside survives both replacement and removal", async () => {
+  const dir = await tempFolder("skills-sync-racing-save");
+  const source = join(dir, "source");
+  const root = join(dir, "skills");
+  await writeSkill(source, "notes", "Incoming");
+  const packed = await Effect.runPromise(packSkillBundle(source, "notes", [200, 0, ID_B]));
+  if (!packed.ok) throw new Error("pack failed");
+  const bundle = await Effect.runPromise(unpackSkillBundle(packed.gzipped, true));
+  if (!bundle) throw new Error("unpack failed");
+
+  const nativeRename = vi.mocked(rename).getMockImplementation() ?? rename;
+  for (const operation of ["replace", "remove"]) {
+    await writeSkill(root, "notes", "Original");
+    const scanned = await Effect.runPromise(scanSkillsFolder(root, {}));
+    const expected = scanned.present.get("notes");
+    if (!expected) throw new Error("missing skill");
+    vi.mocked(rename).mockImplementationOnce(async (from, to) => {
+      await writeSkill(root, "notes", "Racing local save");
+      await nativeRename(from, to);
+    });
+    const result = await Effect.runPromise(
+      operation === "replace"
+        ? applySkillBundle(root, bundle, expected).pipe(Effect.map((outcome) => outcome.kind))
+        : removeSkillSafely(root, "notes", expected),
+    );
+    expect.soft(result, operation).toBe("changedLocally");
+    if (result === "changedLocally") {
+      expect(await readFile(join(root, "notes", "SKILL.md"), "utf8")).toContain(
+        "Racing local save",
+      );
+    }
+  }
+});
+
 // ━━ 3. Real HTTP routes security (paired computers only) ━━━━━━━━━━━━━━━━━━━━
 
 it.live(
@@ -522,6 +571,7 @@ const startPeer = (options: {
   readonly reach?: Reach;
   readonly withSync?: boolean;
   readonly corruptSyncFile?: boolean;
+  readonly initialSync?: SkillsSyncRecord;
 }) =>
   Effect.gen(function* () {
     const dir = yield* Effect.promise(() => tempFolder(`skills-peer-${options.name}`));
@@ -538,6 +588,10 @@ const startPeer = (options: {
     );
     if (options.corruptSyncFile) {
       yield* Effect.promise(() => writeFile(join(home, "skills-sync.json"), "{broken json"));
+    } else if (options.initialSync) {
+      yield* Effect.promise(() =>
+        writeFile(join(home, "skills-sync.json"), JSON.stringify(options.initialSync)),
+      );
     }
 
     const baseLayer = (options.reach ? Computers.layerWith(options.reach) : Computers.layer).pipe(
@@ -555,9 +609,10 @@ const startPeer = (options: {
     const fullLayer =
       options.withSync === false
         ? baseLayer
-        : SkillsSync.layer(skillsRoot, { watch: false, background: false }).pipe(
-            Layer.provideMerge(baseLayer),
-          );
+        : SkillsSync.layer(skillsRoot, {
+            watch: options.initialSync !== undefined,
+            background: false,
+          }).pipe(Layer.provideMerge(baseLayer));
 
     const owned = yield* Layer.build(fullLayer);
     const devices = Context.get(owned, Devices);
@@ -606,6 +661,108 @@ const startPeer = (options: {
       personSkills,
     };
   });
+
+it.live("a missing or reset skills folder does not share removals", () =>
+  Effect.gen(function* () {
+    const { sync, skillsRoot } = yield* startPeer({
+      id: ID_A,
+      name: "scan",
+      initialSync: {
+        setting: { enabled: true, version: [100, 0, ID_A] },
+        items: { notes: { hash: HASH_1, version: [100, 0, ID_A] } },
+      },
+    });
+    if (!sync) throw new Error("missing SkillsSync");
+    const items = Effect.map(
+      sync.handleManifest({ protocol: SKILLS_SYNC_PROTOCOL, items: {} }),
+      (result) => {
+        if (result.kind !== "ok") throw new Error(result.kind);
+        return result.response.items;
+      },
+    );
+
+    expect(yield* Effect.promise(() => exists(skillsRoot))).toBe(true);
+    expect(yield* items).toEqual({});
+
+    yield* Effect.promise(async () => {
+      await writeSkill(skillsRoot, "notes", "First");
+      await writeSkill(skillsRoot, "garden", "Second");
+    });
+    expect(Object.keys(yield* items).sort()).toEqual(["garden", "notes"]);
+    yield* Effect.promise(async () => {
+      await rm(join(skillsRoot, "notes"), { recursive: true });
+      await rm(join(skillsRoot, "garden"), { recursive: true });
+      await writeSkill(skillsRoot, "unrelated", "New");
+    });
+    expect(Object.keys(yield* items)).toEqual(["unrelated"]);
+
+    yield* Effect.promise(() => rm(join(skillsRoot, "unrelated"), { recursive: true }));
+    expect(yield* items).toMatchObject({ unrelated: { hash: null } });
+  }).pipe(Effect.scoped, Effect.provide(listenerServices)),
+);
+
+it.live("local and remote re-enabling both leave skills removed while off free to come back", () =>
+  Effect.gen(function* () {
+    const { sync, skillsRoot } = yield* startPeer({ id: ID_A, name: "resume" });
+    if (!sync) throw new Error("missing SkillsSync");
+    const request = { protocol: SKILLS_SYNC_PROTOCOL, items: {} };
+    for (const remote of [false, true]) {
+      yield* Effect.promise(() => writeSkill(skillsRoot, "notes", "Shared copy"));
+      yield* Effect.orDie(sync.setEnabled(true));
+      yield* Effect.orDie(sync.setEnabled(false));
+      const off = yield* sync.handleManifest(request);
+      if (off.kind !== "ok" || !off.response.setting) throw new Error("missing setting");
+      yield* Effect.promise(() => rm(join(skillsRoot, "notes"), { recursive: true }));
+      if (!remote) yield* Effect.orDie(sync.setEnabled(true));
+      const resumed = yield* sync.handleManifest({
+        ...request,
+        ...(remote
+          ? {
+              setting: {
+                enabled: true,
+                version: nextVersion(Date.now(), ID_B, off.response.setting.version),
+              },
+            }
+          : {}),
+      });
+      expect(resumed).toMatchObject({ kind: "ok", response: { setting: { enabled: true } } });
+      if (resumed.kind !== "ok") throw new Error(resumed.kind);
+      expect(resumed.response.items).toEqual({});
+    }
+  }).pipe(Effect.scoped, Effect.provide(listenerServices)),
+);
+
+it.live("re-enabling shares offline edits by file time and keeps unchanged versions", () =>
+  Effect.gen(function* () {
+    const { sync, skillsRoot } = yield* startPeer({ id: ID_A, name: "seed" });
+    if (!sync) throw new Error("missing SkillsSync");
+    const items = Effect.map(
+      sync.handleManifest({ protocol: SKILLS_SYNC_PROTOCOL, items: {} }),
+      (result) => {
+        if (result.kind !== "ok") throw new Error(result.kind);
+        return result.response.items;
+      },
+    );
+    yield* Effect.promise(async () => {
+      for (const name of ["edited", "backdated", "same"]) {
+        await writeSkill(skillsRoot, name, "Original", { mtimeMs: 1_000 });
+      }
+    });
+    yield* Effect.orDie(sync.setEnabled(true));
+    const before = yield* items;
+    yield* Effect.orDie(sync.setEnabled(false));
+    yield* Effect.promise(async () => {
+      await writeSkill(skillsRoot, "edited", "Offline change", { mtimeMs: 2_000 });
+      await writeSkill(skillsRoot, "backdated", "Offline change", { mtimeMs: 500 });
+      await writeSkill(skillsRoot, "same", "Original", { mtimeMs: 3_000 });
+    });
+    yield* Effect.orDie(sync.setEnabled(true));
+    const after = yield* items;
+    expect(after.edited?.version).toEqual([2_000, 0, ID_A]);
+    expect(after.backdated?.version).toEqual([1_000, 1, ID_A]);
+    expect(after.same).toEqual(before.same);
+  }).pipe(Effect.scoped, Effect.provide(listenerServices)),
+);
 
 const pairPeers = (
   client: { computers: Computers["Service"] },

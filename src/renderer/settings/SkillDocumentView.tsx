@@ -185,9 +185,9 @@ function Opened({
       : undefined;
   const editButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
-  const [discard, confirmDiscard] = useState(false);
+  const [discarding, confirmDiscard] = useState(false);
   const [finishing, finish] = useState(false);
-  const { document, problem, busy, change, flush, keepMine, forget, recovered } = useSkillDraft(
+  const { document, problem, busy, change, flush, keepMine, discard, recovered } = useSkillDraft(
     initial,
     recoveryKey,
     skills,
@@ -198,11 +198,10 @@ function Opened({
   );
   // One with nothing in it yet, as a new skill or file, opens for writing.
   const [editing, setEditing] = useState(recovered || (editable && initial.content === ""));
-  const reportRecovery = useEffectEvent(() => {
-    onBusy(true);
-  });
+  const reportBusy = useEffectEvent(onBusy);
   useLayoutEffect(() => {
-    if (recovered) reportRecovery();
+    if (recovered) reportBusy(true);
+    return () => reportBusy(false);
   }, [recovered]);
   useLayoutEffect(() => {
     if (!editing && returnFocus.current) {
@@ -267,7 +266,7 @@ function Opened({
           </Button>
         </div>
       )}
-      {discard && (
+      {discarding && (
         <ConfirmModal
           title="Discard unsaved changes?"
           body="This will reopen the file as it is on disk."
@@ -275,7 +274,7 @@ function Opened({
           confirmLabel="Discard"
           onCancel={() => confirmDiscard(false)}
           onConfirm={() => {
-            forget();
+            discard();
             onBusy(false);
             setEditing(false);
             reload();
@@ -285,7 +284,7 @@ function Opened({
       {editing ? (
         <SkillEditor
           save={() => {
-            if (!discard) void flush();
+            if (!discarding) void flush();
           }}
           markdown={document.kind === "markdown"}
           path={path}

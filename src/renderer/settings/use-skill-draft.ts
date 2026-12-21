@@ -151,13 +151,18 @@ export function useSkillDraft(
   /** Saves the draft over a file that changed elsewhere, at the person's word. */
   async function keepMine() {
     try {
-      const { revision } = await skills.file(source, path);
-      state.saved = { ...state.saved, revision };
+      const latest = await skills.file(source, path);
+      if (!state.mounted || state.draft === state.saved) return false;
+      state.saved = latest;
     } catch (cause) {
       if (state.mounted) setProblem(problemOf(cause));
       return false;
     }
     return flush();
+  }
+  function discard() {
+    state.draft = state.saved;
+    forget();
   }
   function change(next: SkillDocument) {
     state.draft = next;
@@ -177,5 +182,5 @@ export function useSkillDraft(
       if (!state.failed) void saveOnLeave();
     };
   }, [state]);
-  return { document, busy, problem, flush, keepMine, change, forget, recovered: state.recovered };
+  return { document, busy, problem, flush, keepMine, change, discard, recovered: state.recovered };
 }

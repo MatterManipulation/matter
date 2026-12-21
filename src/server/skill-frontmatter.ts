@@ -49,7 +49,7 @@ function updateField(front: string, key: string, value: string, eol: string) {
 
 function withHeader(parsed: ReturnType<typeof splitSkillDocument>, front: string, body: string) {
   const { bom, prefix, eol } = parsed;
-  const blank = prefix.endsWith(eol + eol) ? eol : "";
+  const blank = prefix.endsWith(eol + eol) || /^\r?\n/.test(body) ? eol : "";
   return `${bom}---${eol}${front}${eol}---${eol}${blank}${body}`;
 }
 
@@ -65,7 +65,11 @@ export function updateSkillMarkdown(
     description === undefined ||
     description.trim() === (readFrontField(front, "description") ?? "")
   ) {
-    const separator = prefix && body && !prefix.endsWith("\n") ? eol : "";
+    const separator =
+      prefix && body
+        ? (prefix.endsWith("\n") ? "" : eol) +
+          (/^\r?\n/.test(body) && !/(?:\r?\n){2}$/.test(prefix) ? eol : "")
+        : "";
     return bom + prefix + separator + body;
   }
   if (!prefix) return bom + createSkillMarkdown(skillName, description, eol) + body;

@@ -66,6 +66,8 @@ Open the skill.
 - **Rename…** and **Show in folder** are under **More actions**.
 - **Remove skill…**, also there, deletes its folder, after you confirm. When the folder is a link, Matter removes the link and leaves what it leads to. If the skill changed since you opened it, Matter refuses: look at it again first.
 
+If a computer goes away while you edit, you can leave Settings. Open the file again to get your unsaved draft back.
+
 A skill Matter can't read says **Matter can't read this skill**. Ask an agent to fix its `SKILL.md`.
 
 When Claude's own skills folder already holds a skill of the same name, Claude reads that one, and the skill's page says so. Changes here then don't reach Claude.
@@ -74,7 +76,7 @@ When Claude's own skills folder already holds a skill of the same name, Claude r
 
 ## Keep them the same on all your computers
 
-Turn on **Same on all my computers** beside **Your skills**. Matter then copies what you add, change or remove to your other paired computers when they connect. If a skill changed on two of them, the newest change wins. Turning it off leaves every copy where it is.
+Turn on **Same on all my computers** beside **Your skills**. Matter then copies what you add, change or remove to your other paired computers when they connect. If a skill changed on two of them, the newest change wins. Turning it off leaves every copy where it is. A skill you remove while sharing is off can come back from another computer when sharing turns on again. Your other computers can also send back skills if the whole folder goes missing or two or more shared skills are tracked and all of them disappear.
 
 Skills only one agent has are never copied. Choose **Use with all agents** first. A skill also stays on its own computer when it holds a link, is larger than 10 MB, has more than 500 files, or has a name that won't work on every computer. The skill says so.
 

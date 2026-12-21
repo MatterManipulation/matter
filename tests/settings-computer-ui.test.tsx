@@ -396,3 +396,41 @@ test("offline roster computers stay selectable in SettingsComputer and Settings 
   expect(container.querySelector('[aria-label="Settings sections"]')).not.toBeNull();
   expect(container.textContent).toContain("Appearance");
 });
+
+test("an away skill draft releases Settings, holds it again on return, and reopens unsaved", async () => {
+  const { studio, mini } = await settingsAtStudio({ page: "you" });
+  Object.assign(studio.connection.matter, {
+    skills: {
+      yours: async () => [{ name: "garden", state: "ready", revision: "1" }],
+      tree: async () => [{ kind: "file", path: "SKILL.md", revision: "1", size: 5 }],
+      file: async () => ({ kind: "markdown", content: "Herbs", revision: "1" }),
+      save: async () => {
+        throw new Error("Couldn’t save");
+      },
+      quarks: async () => [],
+      sync: async () => ({ ok: true, enabled: false, unshared: [], heldBack: [] }),
+      onSync: () => () => {},
+    },
+  });
+  const garden = { page: "skills", skill: { kind: "yours", name: "garden" } } as const;
+  const navigate = (target: SettingsTarget) =>
+    act(async () => registry.set(settingsTargetAtom, target));
+  const draft = () => container.querySelector<HTMLTextAreaElement>(".skill-draft");
+  await navigate(garden);
+  await press("Edit");
+  const editor = draft();
+  if (!editor) throw new Error("no skill draft");
+  await type(editor, "Herbs and flowers");
+  await studioAway(studio, mini);
+  await studioBack(studio, mini);
+  await navigate({ page: "skills" });
+  expect(registry.get(settingsTargetAtom)).toEqual(garden);
+  await studioAway(studio, mini);
+  expect(registry.get(settingsTargetAtom)).toEqual({ page: "skills" });
+  await studioBack(studio, mini);
+  await navigate({ page: "you" });
+  expect(registry.get(settingsTargetAtom)).toEqual({ page: "you" });
+  await navigate(garden);
+  expect(draft()?.value).toBe("Herbs and flowers");
+  expect(container.textContent).toContain("Unsaved");
+});

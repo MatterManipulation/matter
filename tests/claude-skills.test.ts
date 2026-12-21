@@ -1,4 +1,4 @@
-import { lstat, mkdir, readlink, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readlink, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Logger from "effect/Logger";
@@ -20,6 +20,18 @@ test("claudeSkillsDir honours CLAUDE_CONFIG_DIR and falls back to ~/.claude/skil
   expect(claudeSkillsDir({ claude_config_dir: "D:\\claude-cfg" }, "C:\\Users\\Alex", "win32")).toBe(
     "D:\\claude-cfg\\skills",
   );
+});
+
+test("syncClaudeSkills leaves hidden skill folders out of Claude's skills", async () => {
+  const home = await tempFolder("claude-hidden-skills");
+  const source = personSkillsFolder(home);
+  const target = claudeSkillsDir({}, home);
+  for (const name of [".import-in-progress", ".create-in-progress", ".private", "visible"]) {
+    await mkdir(join(source, name), { recursive: true });
+    await writeFile(join(source, name, "SKILL.md"), "---\nname: visible\n---\n");
+  }
+  await Effect.runPromise(syncClaudeSkills(source, target));
+  expect(await readdir(target)).toEqual(["visible"]);
 });
 
 effectTest(

@@ -4,7 +4,11 @@ import * as Effect from "effect/Effect";
 import { expect, test } from "vitest";
 import { PersonSkills } from "../src/server/person-skills.ts";
 import { documentFromBytes } from "../src/server/skill-files.ts";
-import { renameSkillMarkdown, updateSkillMarkdown } from "../src/server/skill-frontmatter.ts";
+import {
+  renameSkillMarkdown,
+  splitSkillDocument,
+  updateSkillMarkdown,
+} from "../src/server/skill-frontmatter.ts";
 import { ownSkillsIn } from "./own-skills.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -54,4 +58,18 @@ test("an SVG with a long attribution is still an image", () => {
 test("an empty header ends before a horizontal rule in the body", () => {
   const text = "---\n---\nOpening\n---\nClosing";
   expect(updateSkillMarkdown(text, "notes", "Body", undefined)).toBe("---\n---\nBody");
+});
+
+test("a leading body blank line survives saves with and without a description edit", () => {
+  const header = "---\nname: garden\ndescription: Garden\n---";
+  for (const ending of ["", "\n"]) {
+    for (const description of [undefined, "New description"]) {
+      const body = "\nBody";
+      const saved = updateSkillMarkdown(header + ending, "garden", body, description);
+      expect(splitSkillDocument(saved ?? "").body).toBe(body);
+    }
+  }
+  expect(updateSkillMarkdown(`${header}\nOld body`, "garden", "New body", undefined)).toBe(
+    `${header}\nNew body`,
+  );
 });

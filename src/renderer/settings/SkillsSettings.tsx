@@ -1,4 +1,5 @@
 import { Button, Icon, ListState, Pill, ProblemNotice } from "@matter/ui";
+import { useComputerAway } from "@matter/ui/host";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { QuarkSkillListing, SkillsBridge, YourSkill } from "../../contract/skills.ts";
 import { AGENT_ENGINE_NAMES, AGENT_ENGINES, type AgentEngine } from "../../sdk/agents.ts";
@@ -122,10 +123,11 @@ export function SkillsSettings({
   const [creating, setCreating] = useState(false);
 
   const [busy, setBusy] = useState(false);
+  const away = useComputerAway();
   useEffect(() => {
-    onUnsaved(busy);
+    onUnsaved(busy && !away);
     return () => onUnsaved(false);
-  }, [busy, onUnsaved]);
+  }, [away, busy, onUnsaved]);
   const found =
     opened?.kind === "yours" && yours.state === "read"
       ? yours.value.find((each) => each.name === opened.name && each.only === opened.only)

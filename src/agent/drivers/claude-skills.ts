@@ -128,6 +128,7 @@ export const syncClaudeSkills = Effect.fn("ClaudeSkills.sync")(function* (
       [] as const,
     );
     for (const entry of sourceEntries) {
+      if (entry.name.startsWith(".")) continue;
       yield* Effect.gen(function* () {
         const entryPath = join(sourceRoot, entry.name);
         const isFolder =

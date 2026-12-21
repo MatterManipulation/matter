@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, watch } from "node:fs";
 import { chmod, lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { createGunzip, gzip } from "node:zlib";
 import * as Effect from "effect/Effect";
@@ -273,6 +273,7 @@ const inspectSkill = (
   });
 
 export interface ScanSkillsResult {
+  readonly missing: boolean;
   readonly present: ReadonlyMap<
     string,
     {
@@ -300,10 +301,12 @@ export const scanSkillsFolder = (
     const entries = yield* fileStep(() => readdir(skillsRoot, { withFileTypes: true })).pipe(
       Effect.catchIf(
         (failure) => missingFile(failure.cause),
-        () => Effect.succeed([]),
+        () => Effect.succeed(undefined),
       ),
     );
-    const candidates = entries.filter((entry) => !entry.name.startsWith(".") && !entry.isFile());
+    const candidates = (entries ?? []).filter(
+      (entry) => !entry.name.startsWith(".") && !entry.isFile(),
+    );
 
     // Detect case-insensitive collisions across top-level skill names (e.g.
     // `Foo` and `foo` on Linux), which cannot coexist on macOS or Windows.
@@ -368,7 +371,7 @@ export const scanSkillsFolder = (
         });
       }
     }
-    return { present, heldBack };
+    return { missing: entries === undefined, present, heldBack };
   });
 
 // ━━ Skill bundle wire framing ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -644,6 +647,12 @@ export const applySkillBundle = (
         });
         if (now.kind === "heldBack") return { kind: "heldBack" as const };
         if (now.hash !== expectedLocal.hash) return { kind: "changedLocally" as const };
+        yield* replace(target, backup);
+        const moved = yield* inspectSkill(stagingRoot, basename(backup), now);
+        if (moved.kind === "heldBack" || moved.hash !== now.hash) {
+          yield* replace(backup, target);
+          return { kind: "changedLocally" as const };
+        }
       } else if (expectedLocal && expectedLocal.hash !== null) {
         // It existed when scanned and disappeared meanwhile: let the next scan record removal.
         return { kind: "changedLocally" as const };
@@ -652,7 +661,6 @@ export const applySkillBundle = (
       if (!targetExisted) {
         yield* replace(staged, target);
       } else {
-        yield* replace(target, backup);
         yield* replace(staged, target).pipe(
           Effect.catch((error) =>
             Effect.ignore(replace(backup, target)).pipe(Effect.andThen(Effect.fail(error))),
@@ -717,6 +725,11 @@ export const removeSkillSafely = (
     return yield* Effect.gen(function* () {
       yield* fileStep(() => mkdir(stagingRoot, { recursive: true, mode: 0o700 }));
       yield* replace(target, trash);
+      const moved = yield* inspectSkill(stagingRoot, basename(trash), now);
+      if (moved.kind === "heldBack" || moved.hash !== now.hash) {
+        yield* replace(trash, target);
+        return "changedLocally" as const;
+      }
       yield* Effect.ignore(removeTree(trash));
       return "removed" as const;
     }).pipe(

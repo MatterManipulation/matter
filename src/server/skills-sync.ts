@@ -281,8 +281,6 @@ export class SkillsSync extends Context.Service<
             if (Option.isSome(refused)) return;
             const record = yield* Ref.get(recordRef);
             if (record.setting?.enabled !== true) return;
-            yield* ensureWatcher;
-
             const scanned = yield* scanSkillsFolder(skillsRoot, record.items).pipe(
               Effect.catch((error) =>
                 Effect.as(
@@ -294,6 +292,7 @@ export class SkillsSync extends Context.Service<
               ),
             );
             if (!scanned) return;
+            yield* ensureWatcher;
 
             yield* Ref.set(heldBackRef, scanned.heldBack);
             const now = yield* Clock.currentTimeMillis;
@@ -314,10 +313,9 @@ export class SkillsSync extends Context.Service<
                   dirty = true;
                 }
               } else {
-                const version =
-                  prev === undefined && scanOptions.seedInitial
-                    ? seedVersion(current.maxMtimeMs, now, computerId)
-                    : nextVersion(now, computerId, prev?.version);
+                const version = scanOptions.seedInitial
+                  ? seedVersion(current.maxMtimeMs, now, computerId, prev?.version)
+                  : nextVersion(now, computerId, prev?.version);
                 nextItems[name] = {
                   hash: current.hash,
                   version,
@@ -328,9 +326,17 @@ export class SkillsSync extends Context.Service<
               }
             }
 
+            const tracked = Object.entries(record.items).filter(([, entry]) => entry.hash !== null);
+            const forgetMissing =
+              scanned.missing ||
+              (tracked.length > 1 &&
+                tracked.every(
+                  ([name]) => !scanned.present.has(name) && !scanned.heldBack.has(name),
+                ));
+
             // Record removals for tracked skills that disappeared from disk and
             // are not merely held back.
-            for (const [name, prev] of Object.entries(record.items)) {
+            for (const [name, prev] of tracked) {
               if (prev.hash === null) continue;
               if (scanned.present.has(name)) continue;
               // Preserve the last shared version across temporary read failures.
@@ -342,7 +348,7 @@ export class SkillsSync extends Context.Service<
                 }
                 continue;
               }
-              if (prev.held) {
+              if (prev.held || forgetMissing || scanOptions.seedInitial) {
                 delete nextItems[name];
                 dirty = true;
                 continue;
@@ -758,7 +764,7 @@ export class SkillsSync extends Context.Service<
                 yield* saveRecord(nextRecord);
                 yield* Ref.set(recordRef, nextRecord);
                 if (enabled) {
-                  yield* scanLocalUnlocked({ seedInitial: true });
+                  yield* scanLocalUnlocked({ seedInitial: record.setting?.enabled !== true });
                 } else {
                   yield* stopWatcher;
                   yield* Ref.set(heldBackRef, new Map());
