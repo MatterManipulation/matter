@@ -62,7 +62,7 @@ export class Installer extends Context.Service<
       quarkId: string,
     ) => Effect.Effect<QuarkReview, FetchFailure | InstallFailure | InvalidInput, Connection>;
     readonly accept: (reviewId: string) => Effect.Effect<QuarkManifest, InstallFailure>;
-    /** The installs, each answering as it ends, of the reviews taken together. */
+    /** The installs in review order, each answering as it ends. */
     readonly acceptUpdates: (
       reviewIds: readonly string[],
     ) => Effect.Effect<Effect.Effect<QuarkManifest, InstallFailure>[], InstallFailure>;

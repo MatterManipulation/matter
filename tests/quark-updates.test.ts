@@ -300,6 +300,9 @@ describe("taking updates together", () => {
     );
     if (!open || !closed) throw new Error("No reviews");
     await w.installer.close(closed.id);
+    await expect(w.installer.acceptUpdates([open.id, open.id])).rejects.toMatchObject({
+      code: "QUARK_CHANGED",
+    });
     await expect(w.installer.acceptUpdates([open.id, closed.id])).rejects.toMatchObject({
       code: "QUARK_CHANGED",
     });
@@ -339,7 +342,11 @@ describe("taking updates together, in order", () => {
     const reviews = await Promise.all(
       ["greeter", "other"].map((id) => w.installer.prepareUpdate(id)),
     );
-    await Promise.all(await w.installer.acceptUpdates(reviews.map((review) => review.id)));
+    const results = await Promise.all(
+      await w.installer.acceptUpdates(reviews.map((review) => review.id)),
+    );
+    // The Updates sheet matches results to its rows in review order.
+    expect(results.map((each) => each.id)).toEqual(["greeter", "other"]);
     const seen = w.building();
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.some((quarks) => quarks.includes("greeter") && quarks.includes("other"))).toBe(

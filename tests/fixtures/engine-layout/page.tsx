@@ -90,7 +90,6 @@ Object.assign(window, {
             path: "~/bin/opencode",
             older: {
               line: "OpenCode 2.0.0 is older than this Matter was tried with (2.3.0)",
-              update: false,
             },
           },
         },

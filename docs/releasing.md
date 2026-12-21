@@ -56,22 +56,6 @@ A change to a page that shouldn't wait for a release of the app goes out with th
 
 The site it deploys is `main`'s, so merge a page that describes something unreleased only when the app that has it is out.
 
-## Test builds
-
-A test build puts a branch's code on the maintainer's own computers before it is released, through the same signed updates. It goes to each platform's `test.json`, beside `latest.json`, and only a Matter that follows test builds reads it ([Matter's updates](architecture/updates.md#test-builds)).
-
-1. **Press:** Actions → Test build → Run workflow, branch `main`, with **ref** the branch or commit and **platforms** `mine` (`linux-arm64` and `darwin-arm64`) or `all`. From a terminal: `gh workflow run test-build.yml -f ref=<branch>`. Then approve the `release` environment for Publish.
-2. **Follow, once per computer:** quit Matter, write `{"follow": true}` to `<home>/test-builds.json`, and open it. Each check then takes the newer of `latest.json` and `test.json`.
-3. **Leave:** Settings → About → **Leave test builds**. Matter stops following, marks every test build on disk bad and restarts into the newest Stable version it has.
-
-| Job | Runs on | What it does |
-| --- | --- | --- |
-| Preflight | `ubuntu-24.04`, no secret | Main's `scripts/ci/test-build-preflight.ts`: refuses a ref that isn't a branch of this repository or a commit reachable from one, one whose Electron version, `LOADER_VERSION`, `HOME_FORMAT` or `MIN_HOME_FORMAT` differ from `main`'s (an update can't bring those), or one predating Leave test builds. Picks the version: this UTC hour, or an hour past the newest `latest.json` or `test.json` live, refused more than 6 hours ahead (`nextTestVersion`), and pins `main_sha` for Publish |
-| Package | each platform's Release runner, `cache-mode: none`, no secret or environment | The ref's `MATTER_VERSION=<version> pnpm package --dir`, uploading only `code.tgz` for a day |
-| Publish, with **publish** (`environment: release`) | `ubuntu-24.04` | Preflight's pinned `main` commit alone: `pnpm release:bucket fresh`, `pnpm release --channel test --code-only --platforms <platforms> --expect-version <version>` (writing `Matter-<version>-test.tar.gz` and `test.json`), `pnpm release --upload`, `pnpm release:bucket verify <version> --channel test --platforms <platforms>`, `pnpm release:bucket clean` |
-
-A test build carries no installer, so it can't bridge to another Electron or loader, which Preflight refuses for that reason, and names its archive `Matter-<version>-test.tar.gz` so older Matters built before test builds refuse a replayed `test.json` at `latest.json` by its URL alone and `clean` never mistakes a test archive for a previous Stable release. It shares Release's concurrency group, so it never writes the bucket beside a release. `clean` keeps every file a `test.json` names. Release's own Preflight also checks both feeds when stamping its version (`--release-version`), so a test build never makes a Stable release fail late in Publish. The site serves `test.json` only once a deploy has this Worker (**Site** or a release).
-
 ## Minutes
 
 On a public repository, GitHub's standard hosted runners (`ubuntu-24.04`, `macos-15`, `windows-2025`, and the release arm64/Intel runners) are free. The builds kept a day count against artifact storage, measured by the hour.
@@ -128,7 +112,7 @@ A Mac app that isn't signed with a Developer ID and notarised by Apple is stoppe
 | The certificate without all three notary values, half the certificate, or the key's text where its file belongs | Refused before anything is built, naming what is missing: a signed app that isn't notarised is still stopped by Gatekeeper |
 | `MAC_NOTARIZE=required` and no certificate | Refused: the app would be ad-hoc |
 
-The five values reach electron-builder alone: `pnpm package` runs the build and its check without them.
+The notary values reach electron-builder (and the DMG notary step) alone, and `CSC_LINK` / `CSC_KEY_PASSWORD` reach only the kit signer (`scripts/sign-kit.ts`, which strips them from its subprocess environments) and electron-builder: `pnpm package` runs the build and its check without any of the five.
 
 electron-builder 26.18 notarises only the app, so the Mac jobs' **Package (macOS)** step, the one that holds the notary key, notarises the signed DMG after `pnpm package` and staples its ticket to it, failing the job unless Apple's answer is `Accepted`. It prints the submission's ID and status, and on any other answer Apple's log of what it refused:
 
@@ -157,7 +141,7 @@ Then set the repository variable `MAC_NOTARIZE` to `required` (Settings → Secr
 
 ### What the Mac jobs verify
 
-With the certificate, **Verify the Mac signature** fails the job unless:
+With the certificate, `pnpm package` first signs every Mach-O binary inside `artifacts/kit/kit.tgz` with the Developer ID certificate, Hardened Runtime and a secure timestamp and updates `kit.json`'s digests before electron-builder packages and notarises `Matter.app` (Apple's notary service unpacks `.tgz` archives inside the bundle). Then **Verify the Mac signature** fails the job unless:
 - `codesign --verify --deep --strict` passes for the app;
 - `codesign -dvvv` names a `Developer ID Application` authority and the `runtime` flag;
 - `spctl --assess --type execute` accepts the app as `Notarized Developer ID`;
@@ -228,8 +212,6 @@ When GitHub is down. Every platform from the same commit, CI green on it, and th
 3. `pnpm release --key release-1=<file>`, which signs every platform and then uploads. The key is never printed, logged or committed; delete the file after.
 4. `pnpm release:bucket verify <version>`, `pnpm site:deploy`, then `pnpm release:bucket clean`.
 
-A test build by hand is the same with `pnpm package --dir` and `pnpm release --key release-1=<file> --channel test --code-only --expect-version <version>`, verified with `--channel test`.
-
 ## The release keys
 
 Every Matter checks a downloaded `latest.json` against the keys its loader was built with: `src/updates/release-keys.ts`, each public half by its ID. A manifest is trusted when one of them signed it. One of them whose signature is wrong refuses it whole, and an ID the list doesn't hold is passed over.
@@ -283,7 +265,7 @@ On Linux it starts an X display of its own (Xvfb) for Matter to draw on, and pic
 
 It makes a format-7 home from `tests/fixtures/home-format-7` (settings changed from their defaults, and a conversation), adds the quark's stored notes, 64 MiB of its attachments and its database, and starts A on it once with nothing served. Once A's kit is made the home is A's own. A then downloads B into a copy. Each run starts from a fresh copy at one path for every run. A's launchers, `mcp.json`, the kit's links and the development packages name the home's path, and A rebuilds them at a new path, which a comparison across paths would count as differences. It compares the home outside `backups/`, `logs/`, `app/`, `home.lock`, `processes.json` and `electron/` (Chromium's own folder, which every start writes) with the home before B, byte for byte. Node's compile cache of B's own code, which B's processes add under `cache/compile/` before B migrates, is listed as a note:
 
-1. B good: A finds B, downloads it, and Restart in the mark's menu restarts into it, so B migrates and opens. As the home has other computers added, Restart first asks which to update; Update there asks none it can't reach, and Restart now is pressed if this computer waits. The data is in B's shape and B's start record is good. `migrating.json` is gone once B's good start is on disk, and its snapshot stays and reads as valid. A's own server refuses the home (`HOME_FORMAT_MISMATCH`) without changing it.
+1. B good: A finds B and downloads it. Open Review under the mark, leave only this computer's Matter update ticked and update. B migrates and opens. The data is in B's shape and B's start record is good. `migrating.json` is gone once B's good start is on disk, and its snapshot stays and reads as valid. A's own server refuses the home (`HOME_FORMAT_MISMATCH`) without changing it.
 2. B dies before the header rises. Its failed start shows a box, and quitting the box opens Matter again by itself, for B's second try. After the second, Matter opens A, which shows the restoring notice (pictured over the debugging port when the restore lasts long enough) and puts the home back byte for byte. `migrating.json` is gone, every snapshot is as B wrote it, the row only the write-ahead log held is back, and B's start record is bad.
 3. The same, with B dying after the header rose and before its commit.
 4. A's server is killed with part of a large tree put back. That start fails, and the next one finishes the restore.

@@ -1,6 +1,7 @@
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import type * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
@@ -83,11 +84,11 @@ export class QuarkChanges extends Context.Service<
       work: Effect.Effect<unknown, E>,
       benign?: (problem: Problem) => boolean,
     ) => Effect.Effect<QuarkChangeResult>;
-    /** Quark `id` starting again when it failed, in its turn among the
-     * changes; the others, failed or running, stay as they are. */
-    /** `install`, run beside its caller in the changes' own scope: its
-     * outcome is the window's news, as a failure's notice and the quarks. */
-    readonly beside: <E>(work: Effect.Effect<unknown, E>) => Effect.Effect<void>;
+    /** `install`, forked in the changes' own scope so a disconnecting caller
+     * doesn't suppress its outcome notice or quarks snapshot update. */
+    readonly installBeside: <E>(
+      work: Effect.Effect<unknown, E>,
+    ) => Effect.Effect<Fiber.Fiber<QuarkChangeResult>>;
     readonly startAgain: (id: string) => Effect.Effect<QuarkChangeResult>;
     /** Every quark starting again on the set as written, while the window
      * and main run on. An unreadable registry keeps the running set rather
@@ -326,7 +327,7 @@ export class QuarkChanges extends Context.Service<
       return QuarkChanges.of({
         snapshot,
         read: publish,
-        beside: (work) => Effect.asVoid(Effect.forkIn(answered(work), lifetime)),
+        installBeside: (work) => Effect.forkIn(answered(work), lifetime),
         commit: committed,
         change: (write, after) => answered(written(write, after ? () => after : undefined)),
         install: answered,

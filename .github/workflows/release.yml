@@ -129,12 +129,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: |
-            /.node-version
-            /scripts/ci/
-            /src/platforms.ts
-            /src/sdk/date-version.ts
-          sparse-checkout-cone-mode: false
+          sparse-checkout: scripts/ci
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -152,14 +147,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/preflight.ts
 
-      # The UTC hour, yyyy.mm.dd.hh (src/sdk/date-version.ts), or an hour past
-      # any live latest.json or test.json so a test build never makes Publish
-      # fail fresh after packaging. With from_run, Publish reads the tested
-      # run's from its builds.
+      # The UTC hour, yyyy.mm.dd.hh (src/sdk/date-version.ts), given to every
+      # platform's build so they are one release. With from_run, Publish reads
+      # the tested run's from its builds.
       - name: Version
         id: version
         if: inputs.from_run == ''
-        run: node scripts/ci/test-build-preflight.ts --release-version
+        run: echo "version=$(date -u +%Y.%m.%d.%H)" >> "$GITHUB_OUTPUT"
 
   whole:
     needs: preflight
@@ -172,6 +166,7 @@ jobs:
     # After the whole check passed (including Whole check), here or before.
     if: ${{ !cancelled() && needs.preflight.result == 'success' && ((needs.whole.result == 'skipped' && needs.preflight.outputs.checked == 'true') || (needs.whole.result == 'success' && needs.whole.outputs.whole_check == 'true')) }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - platform: linux-x64

@@ -54,9 +54,9 @@ function paired() {
       snapshot: async () => ({ version: "1", status: { kind: "upToDate" } }),
       subscribe: () => () => {},
       apply: ask("apply"),
+      applyReviewed: ask("applyReviewed"),
       download: ask("download"),
       check: ask("check"),
-      leaveTestBuilds: ask("leaveTestBuilds"),
     } satisfies UpdatesBridge as UpdatesBridge,
     dictation: {
       ...quietDictation,

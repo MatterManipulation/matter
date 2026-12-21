@@ -573,7 +573,7 @@ fieldset.settings-head-actions {
 .updates-card-row {
   display: grid;
   /* The tick's place is as wide in every row, so names line up with or without one. */
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr) minmax(0, max-content);
   align-items: baseline;
   gap: 2px 8px;
   padding: 8px 0;
@@ -584,6 +584,13 @@ fieldset.settings-head-actions {
 .updates-card-row:last-child {
   border-bottom: 0;
 }
+.update-all-sheet input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--matter-accent);
+  align-self: center;
+}
 .updates-card-pick {
   display: contents;
 }
@@ -592,6 +599,7 @@ fieldset.settings-head-actions {
   overflow-wrap: anywhere;
 }
 .updates-card-version {
+  text-align: end;
   color: var(--matter-text-secondary);
   font-size: 12px;
 }
@@ -612,12 +620,43 @@ fieldset.settings-head-actions {
 .updates-card-note[data-danger] {
   color: var(--matter-danger);
 }
-/* Rows with nothing to tick: the name starts the row. */
-.updates-card-row[data-plain] {
-  grid-template-columns: minmax(0, 1fr) auto;
+.update-all-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
 }
-.updates-card-row[data-plain] .updates-card-note {
-  grid-column: 1 / -1;
+.update-all-computer {
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.update-all-computer h3 {
+  margin: 0;
+  color: var(--matter-text);
+  font: 600 13px var(--matter-font);
+}
+.update-all-computer :where(h3) span,
+.update-all-restart,
+.update-all-computer > p:not(.updates-card-reason) {
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+.update-all-computer > p,
+.update-all-restart {
+  margin: 5px 0 0;
+}
+.update-all-restart {
+  padding-top: 10px;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.update-all-sheet .matter-confirm-actions {
+  flex-wrap: wrap;
+}
+@media (pointer: coarse) {
+  .update-all-sheet .updates-card-row {
+    min-height: 40px;
+  }
 }
 .quarks-building {
   display: flex;
@@ -935,7 +974,7 @@ button.quarks-open:hover .quarks-title {
   font-size: 12px;
   font-weight: 500;
 }
-/* A model's menu on the Agent page holds one width whatever models have
+/* A model's menu on the Providers page holds one width whatever models have
    arrived, so the page doesn't move when they do, and never more than its row. */
 .settings-fallback {
   display: flex;
@@ -1041,6 +1080,19 @@ button.quarks-open:hover .quarks-title {
 .settings-content .quark-log-level {
   letter-spacing: normal;
   text-transform: none;
+}
+
+.quark-secret-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--matter-ok);
+  font: 500 13px var(--matter-font);
+}
+
+.quark-secret-saved svg {
+  width: 15px;
+  height: 15px;
 }
 
 .quark-setting-multiline {

@@ -36,7 +36,7 @@ pnpm check
 
 `astro sync` writes the site's generated types, which `typecheck` reads. If a test times out on a busy machine, run that file alone: `pnpm vitest run <file>`.
 
-On Windows, run the list CI runs there ([on Windows](#on-windows)) and `pnpm check` instead: `pnpm test` isn't checked on Windows yet, takes about half an hour there, and two of its files time out ([what fails](docs/not-done.md#4-unverified-on-macos-and-windows)).
+On Windows, run the list CI runs there ([on Windows](#on-windows)) and `pnpm check` instead: `pnpm test` isn't checked on Windows yet, takes about half an hour there, and two of its files time out ([what fails](docs/not-done.md#unverified-on-macos-and-windows)).
 
 ## Working on Matter safely
 
@@ -112,7 +112,7 @@ xvfb-run -a pnpm vitest run --project electron --project built
 
 ### On macOS
 
-On a Mac, the checks are these, the ones CI runs there, and not `pnpm test:all` or `pnpm validate`. The real-window tests (the `electron` project) are checked on Linux under Xvfb. On macOS their windows open on your screen, and many of their layout tests don't pass yet ([what fails](docs/not-done.md#4-unverified-on-macos-and-windows)).
+On a Mac, the checks are these, the ones CI runs there, and not `pnpm test:all` or `pnpm validate`. The real-window tests (the `electron` project) are checked on Linux under Xvfb. On macOS their windows open on your screen, and many of their layout tests don't pass yet ([what fails](docs/not-done.md#unverified-on-macos-and-windows)).
 
 ```sh
 pnpm install --frozen-lockfile
@@ -125,7 +125,7 @@ pnpm vitest run --project built
 
 ### On Windows
 
-On Windows, the checks are these, the ones CI runs there, and not `pnpm test`, which isn't green there yet ([what fails](docs/not-done.md#4-unverified-on-macos-and-windows)).
+On Windows, the checks are these, the ones CI runs there, and not `pnpm test`, which isn't green there yet ([what fails](docs/not-done.md#unverified-on-macos-and-windows)).
 
 ```powershell
 pnpm install --frozen-lockfile

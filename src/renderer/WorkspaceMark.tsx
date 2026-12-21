@@ -8,7 +8,7 @@ import type { paletteActs, useCommands } from "./Commands.tsx";
 import type { PlacedState } from "./connections.ts";
 import type { useMarkCards } from "./MarkCards.tsx";
 import { MatterMenu } from "./MatterMenu.tsx";
-import { updateOffers } from "./MatterUpdates.tsx";
+
 import { headline, markHeading, matterStatus, setupNeeds } from "./matter-status.tsx";
 import { Nucleus, type NucleusControl } from "./Nucleus.tsx";
 import type { useFirstOpen } from "./onboarding/use-first-open.ts";
@@ -18,7 +18,7 @@ import type { OpensOn } from "./shell/settings.ts";
 import { SHOWN_NOW } from "./shell/settings.ts";
 import type { stageWindows } from "./stage-windows.ts";
 import type { useUpdates } from "./Updates.tsx";
-import { updatesLine } from "./UpdatesCard.tsx";
+
 import type { underTheMark } from "./under-the-mark.ts";
 import type { useAskMatter, useConversationOpens } from "./use-matter-conversation.ts";
 import type { usePersonOpens } from "./use-person-opens.ts";
@@ -49,15 +49,7 @@ export function WorkspaceMark({
   own,
   startAgain,
   atHere,
-  updates: {
-    updates,
-    updatesWaiting,
-    matterUpdates,
-    applying,
-    updateActions,
-    reviewUpdates,
-    updatable,
-  },
+  updates: { label, showUpdates, reviewUpdates, updatable },
   cards: { unseen, openNotification },
   windows: {
     area,
@@ -157,11 +149,11 @@ export function WorkspaceMark({
       label={
         heading.attention || summary.tone === "active"
           ? `Matter: ${heading.line}`
-          : updates > 0
-            ? `Matter: ${updatesLine(updates)}`
+          : label
+            ? `Matter: ${label}`
             : "Matter"
       }
-      updates={updates > 0}
+      updates={Boolean(label)}
       working={working}
       waiting={asking}
       notified={unseen.length > 0}
@@ -244,9 +236,8 @@ export function WorkspaceMark({
           {...(heading.lead === "notification" && newest
             ? { onNotification: () => openNotification.current(newest) }
             : {})}
-          updates={updates}
-          onUpdates={() => reviewUpdates(updatesWaiting.map((quark) => quark.id))}
-          matterUpdates={updateOffers(matterUpdates, applying, updateActions)}
+          updates={label}
+          onUpdates={showUpdates}
           close={close}
           home={
             compact

@@ -1,15 +1,21 @@
 import * as Effect from "effect/Effect";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { Answers } from "../door/dispatch.ts";
 import { Onboarding } from "../home/onboarding.ts";
 import { Permissions } from "../home/permissions.ts";
 import { Person } from "../home/person.ts";
 import { AgentPreferences, ViewPreferences } from "../home/preferences.ts";
+import { Installer } from "../installer/installer.ts";
+import { InstallProgress } from "../installer/status.ts";
+import type { UpdateReady } from "../sdk/updates.ts";
 import { downloadPage, MATTER_SITE } from "../updates/site.ts";
 import { Updates } from "../updates/updates.ts";
 import { About } from "./about.ts";
 import { Agent } from "./agent.ts";
 import { OpenDesk, openedOrDie, UpdateDesk } from "./desks.ts";
+import { QuarkChanges } from "./quark-changes.ts";
 import { QuarkNotices } from "./quark-notifications.ts";
+import { installBusy } from "./remote-update.ts";
 import { Looks } from "./themes.ts";
 
 /** What a settings read reaches: synchronous, so the first frame is already right. */
@@ -25,7 +31,16 @@ type Settings = Looks | Onboarding | ViewPreferences | AgentPreferences | Person
  */
 export function registerSettingsIpc(
   answer: Answers<
-    Settings | About | Agent | QuarkNotices | Updates | OpenDesk | UpdateDesk
+    | Settings
+    | About
+    | Agent
+    | Installer
+    | InstallProgress
+    | QuarkChanges
+    | QuarkNotices
+    | Updates
+    | OpenDesk
+    | UpdateDesk
   >["answer"],
   read: Read,
 ) {
@@ -99,38 +114,46 @@ export function registerSettingsIpc(
   // with the system once everything else has stopped, so no process of
   // Matter's is left for it to find but main's own, which ends a moment
   // later; Install promises nothing past that.
-  answer("matter.updates.apply", (shown) =>
+  const apply = (shown: UpdateReady, reviewed = false) =>
     Effect.gen(function* () {
       const updates = yield* Updates;
       const desk = yield* UpdateDesk;
       const agent = yield* Agent;
+      const progress = yield* InstallProgress;
+      if (reviewed && shown.how === "restart") yield* updates.restartsInto(shown.version);
+      if (reviewed && (yield* installBusy(agent, progress))) return false;
       const taken = yield* updates.take(shown);
       yield* agent.updating;
-      return yield* (
+      yield* (
         taken.how === "restart"
           ? desk.restart
           : // The exact reviewed file, checked against its size and sha256 once
             // main's runtime has ended.
             desk.install({ file: taken.file, size: taken.size, sha256: taken.sha256 })
       ).pipe(Effect.onError(() => agent.clearUpdating));
-    }),
-  );
-  // Leave test builds: following off and every test build on disk marked,
-  // then the same restart as apply's, into the newest Stable version there
-  // is. Refused before anything restarts while a migration holds.
-  answer("matter.updates.leaveTestBuilds", () =>
+      return true;
+    });
+  answer("matter.updates.apply", (shown) => Effect.asVoid(apply(shown)));
+  answer("matter.updates.applyReviewed", (shown) => apply(shown, true));
+  // One round trip even for a remote computer. Each check joins its
+  // service's ongoing work and keeps its own schedule.
+  answer("matter.updates.check", () =>
     Effect.gen(function* () {
       const updates = yield* Updates;
-      const desk = yield* UpdateDesk;
+      const installer = yield* Installer;
       const agent = yield* Agent;
-      yield* updates.leaveTestBuilds;
-      yield* agent.updating;
-      return yield* desk.restart.pipe(Effect.onError(() => agent.clearUpdating));
+      const [reply] = yield* Effect.all(
+        [agent.request({ type: "check-updates" }), updates.checkNow, installer.check],
+        { concurrency: 3 },
+      );
+      return {
+        matter: yield* updates.view,
+        quarks: yield* (yield* QuarkChanges).read,
+        agent: yield* SubscriptionRef.get(agent.view),
+        ...(reply.ok ? {} : { problem: reply.problem.message }),
+      };
     }),
   );
-  // The person's Check for updates: the service's own check, joined while
-  // one runs, so a press is never a second check; its pace stays its own.
-  answer("matter.updates.check", () => Updates.use((updates) => updates.checkNow));
   answer("matter.updates.download", () =>
     Effect.flatMap(
       OpenDesk.use((desk) => desk.link(downloadPage(MATTER_SITE))),

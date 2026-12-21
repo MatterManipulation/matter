@@ -61,7 +61,6 @@ export type Roster =
       | "lost"
       | "update"
       | "pressFor"
-      | "working"
     >)
   /** A phone: its app's own pairing screen adds one (`pair`), shown over the
    * page and answering as it closes, whether a computer was added or not. */

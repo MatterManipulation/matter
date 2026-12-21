@@ -111,8 +111,6 @@
         ]
       },
       "artifacts/kit/**",
-      "docs/architecture.md",
-      "docs/architecture/**",
       "docs/building-quarks.md",
       "docs/quark-contract.md",
       "package.json",
@@ -127,6 +125,7 @@
       "icon": "src/shell/matter.icns",
       "category": "public.app-category.developer-tools",
       "identity": "-",
+      "sign": "scripts/sign-mac.mjs",
       "target": [
         "dmg",
         "zip"

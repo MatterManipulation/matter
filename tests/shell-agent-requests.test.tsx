@@ -11,10 +11,10 @@ import { HERE } from "./window-fixture.ts";
 test("an engine's models are read once per sign-in, not again on every change to the agent's view", async () => {
   let push = (_: AgentEvent) => {};
   let reads = 0;
-  const view = (running: boolean): AgentView =>
+  const view = (running: boolean, version = "1"): AgentView =>
     ({
       engines: {
-        claude: { install: { state: "installed", version: "1" }, signIn: { state: "idle" } },
+        claude: { install: { state: "installed", version }, signIn: { state: "idle" } },
       },
       session: null,
       // A change that says nothing of Claude's sign-in or choices.
@@ -58,5 +58,9 @@ test("an engine's models are read once per sign-in, not again on every change to
   registry.refresh(models);
   await new Promise((turn) => setTimeout(turn, 0));
   expect(reads).toBe(asSignedIn + 1);
+  // A new program version, even under the same sign-in, offers its own models.
+  push({ type: "view", view: view(false, "2") });
+  await new Promise((turn) => setTimeout(turn, 0));
+  expect(reads).toBe(asSignedIn + 2);
   stop();
 });

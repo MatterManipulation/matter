@@ -58,7 +58,15 @@ To update the app, open a newer APK from the same page and choose **Update**. Ke
 
 ## Updates
 
-Matter downloads new versions by itself and runs the newest the next time it starts: press **Restart**, or quit and open it again. With other computers added in **Settings → Connections**, Restart first lists them, ticked where they can update now. **Update** asks each one you leave ticked to update, says how each one went (one may refuse, or not answer), and restarts this one last. A computer that didn't update can be updated from its own row there. From the Alpha release on, each update migrates your data in [Matter's folder](/docs/use/data) forward. A home in a format this Matter cannot open is refused unchanged.
+Open Matter's mark and choose **Review** to see updates grouped by computer. You can also check from **Settings → About**. Choose **Update everything**, or untick anything to leave for later. **Hide** lets you keep working. Open the mark again to see progress.
+
+Matter updates agent programs and quarks in parallel across your computers, then refreshes agent models. A program Matter can't update tells you how to update it yourself. Before restarting Matter or [updating quarks](/docs/use/quarks#update-a-quark), the sheet tells you how many agents will be interrupted. Choose **Later** to let them finish first.
+
+Running commands stop at restart. By default, interrupted chats continue automatically. If you chose **Ask first** under **Settings → Providers → Continue interrupted work**, choose **Continue** in each chat you want to resume.
+
+Matter restarts on the other computers first, then on this one. Older computers whose settings Matter can't read start unticked. If an update fails, this computer stays open. Choose **Review again** to try again, or update another computer later in **Settings → Connections**.
+
+Matter downloads new versions in the background and runs the newest when you next open it. From the Alpha release on, each update migrates your data in [Matter's folder](/docs/use/data) forward. A home in a format this Matter cannot open stays unchanged.
 
 Now and then a new version needs a new app. Matter downloads it and offers **Install**, which closes Matter and opens the new app's installer:
 

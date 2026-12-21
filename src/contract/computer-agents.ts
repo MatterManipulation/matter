@@ -2,7 +2,7 @@
 // one tool, and the follow of the helpers it started there. X is the
 // computer whose agent asks, Y the one that runs the work. X's server asks
 // Y's door with the session `computers.json` keeps, as a paired device does
-// (`docs/architecture/agent-subagents.md`, Helpers on another computer).
+// (`docs/architecture/agent-subagents.md`).
 //
 // Both are `POST`, with a JSON body, from a paired session only, and answer:
 // - 200 with the answer's JSON;

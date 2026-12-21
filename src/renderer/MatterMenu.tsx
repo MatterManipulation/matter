@@ -15,7 +15,7 @@ import { ConversationActivity, RowComputer } from "./ConversationActivity.tsx";
 import { OFFLINE, present } from "./computer-presentation.ts";
 import { connectionOf, type FramedQuark, oncePerQuark } from "./connections.ts";
 import type { OpensConversation } from "./conversation-activity.ts";
-import type { UpdateOffer } from "./MatterUpdates.tsx";
+
 import {
   type headline,
   type matterStatus,
@@ -24,7 +24,7 @@ import {
   statusColor,
 } from "./matter-status.tsx";
 import { NavIcon } from "./nav-icon.tsx";
-import { OnTheComputer } from "./on-the-computer.tsx";
+
 import {
   addedAtom,
   addsAtom,
@@ -37,7 +37,7 @@ import { activeAtom, unseenAtom } from "./shell/notices.ts";
 import { connectionsAtom, deviceAtom } from "./shell/registry.tsx";
 import { openSettingsAtom, SHOWN_NOW } from "./shell/settings.ts";
 import { useShortcutRegistry } from "./shortcuts/use-shortcuts.tsx";
-import { updatesLine } from "./UpdatesCard.tsx";
+
 import { useTrying } from "./use-trying.ts";
 import { TitleIcon } from "./WindowFrame.tsx";
 import { WINDOW_LAYOUTS, type WindowLayout } from "./window-layout.ts";
@@ -233,8 +233,7 @@ function AwayComputer({ record, close }: { record: ComputerRecord; close: () => 
 /** What the nucleus opens. A status line only while something needs the
  * person or is changing, saying what, with its fix beside it; each quark as a
  * tile, lit while its window is open, dotted while it needs something or has
- * a notification the person hasn't seen; Matter's own update, while the person
- * has something to do about it; the quarks' updates waiting, while any do;
+ * a notification the person hasn't seen, then updates waiting on any computer,
  * then one row: how windows sit (the tiled arrangements and floating), the
  * conversation, Settings, the Marketplace and Search, which opens the
  * palette, as a letter typed in the menu does. */
@@ -259,7 +258,6 @@ export function MatterMenu({
   onNotification,
   updates,
   onUpdates,
-  matterUpdates,
   close,
   onSearch,
   home,
@@ -290,12 +288,10 @@ export function MatterMenu({
   onWaiting?: () => void;
   /** Opens what the newest unseen notification is about; absent while none is unseen. */
   onNotification?: () => void;
-  /** How many quarks have an update waiting. */
-  updates: number;
+  updates: string | undefined;
   /** Opens their review. */
   onUpdates: () => void;
-  /** Matter's own update, each line with what its button does. */
-  matterUpdates: readonly UpdateOffer[];
+
   close: () => void;
   /** Opens the palette. */
   onSearch: () => void;
@@ -367,7 +363,7 @@ export function MatterMenu({
   /** The status line leads with quarks that need an update, which every
    * update waiting reviews: then it is the menu's one line of updates. */
   const updatesLead =
-    !onWaiting && !onNotification && summary.issues > 0 && summary.needUpdate > 0 && updates > 0;
+    !onWaiting && !onNotification && summary.issues > 0 && summary.needUpdate > 0 && updates;
   /** The status line says Matter's worst, and its button fixes it: nothing
    * waits for an answer or is to open, and no update leads. */
   const worstLeads = !onWaiting && !onNotification && !updatesLead && summary.issues > 0;
@@ -377,7 +373,7 @@ export function MatterMenu({
     : onNotification
       ? { text: "Open", label: "Open what it's about", run: onNotification }
       : updatesLead
-        ? { text: "Review", label: `Review ${updatesLine(updates)}`, run: onUpdates }
+        ? { text: "Review", label: `Review ${updates}`, run: onUpdates }
         : worstLeads
           ? summary.worst?.action && {
               text: summary.worst.action.label,
@@ -609,38 +605,14 @@ export function MatterMenu({
               ))}
             </div>
           )}
-          {matterUpdates.map((offer) => (
-            <div
-              key={offer.line}
-              className="nucleus-status-row nucleus-updates"
-              role="none"
-              data-menu-row=""
-            >
-              <span className="nucleus-status-line" role="status">
-                {offer.line}
-              </span>
-              {offer.label && offer.run && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="nucleus-setup"
-                  aria-label={`${offer.label}: ${offer.line}`}
-                  onClick={act(offer.run)}
-                >
-                  {offer.label}
-                </button>
-              )}
-              {offer.onTheComputer && <OnTheComputer act="Update" />}
-            </div>
-          ))}
-          {updates > 0 && !updatesLead && (
+          {updates && !updatesLead && (
             <div className="nucleus-status-row nucleus-updates" role="none" data-menu-row="">
-              <span className="nucleus-status-line">{updatesLine(updates)}</span>
+              <span className="nucleus-status-line">{updates}</span>
               <button
                 type="button"
                 role="menuitem"
                 className="nucleus-setup"
-                aria-label={`Review ${updatesLine(updates)}`}
+                aria-label={`Review ${updates}`}
                 onClick={act(onUpdates)}
               >
                 Review

@@ -624,17 +624,30 @@ export function AgentRow({
   const advisory = older && !setup && !choicesFailed && !update?.line;
   // Not here yet: said beside the program it is, as every surface says it.
   const untilUsed = firstUse?.state === "needed" && !setup && !update?.line;
-  const after = advisory
-    ? older.tooOld
-      ? "too old for this Matter"
-      : "older than Matter was tried with"
-    : untilUsed
-      ? firstUseWords(engine, firstUse)
-      : downloading && !setup && !update?.line
-        ? FIRST_USE_DETAIL.toLowerCase()
-        : undefined;
+  const release = here?.release;
+  const offered = release?.latest && !setup && !choicesFailed && !update?.line && !downloading;
+  const after = offered
+    ? release.by
+      ? `${release.latest} available`
+      : engine === "antigravity"
+        ? "Updates itself"
+        : `${release.latest} available. ${updateAdvice(false)}`
+    : advisory
+      ? older.tooOld
+        ? "too old for this Matter"
+        : "older than Matter was tried with"
+      : untilUsed
+        ? firstUseWords(engine, firstUse)
+        : downloading && !setup && !update?.line
+          ? FIRST_USE_DETAIL.toLowerCase()
+          : undefined;
   const line = `${status.line}${after ? ` · ${after}` : ""}`;
-  const detail = [line, ...(advisory ? [older.line, updateAdvice(older.update)] : [])]
+  const detail = [
+    line,
+    ...(advisory
+      ? [older.line, updateAdvice(here?.program.by === "person" && !!here.program.manager)]
+      : []),
+  ]
     .filter(Boolean)
     .join(". ");
   const setupControl = step && (
@@ -699,11 +712,18 @@ export function AgentRow({
               aria-label={`Update ${choice.name}`}
               onClick={() => {
                 const shown = here?.program;
-                if (shown?.by === "person")
+                if (shown?.by === "person" && release?.by && release.latest)
                   void request({
                     type: "update-engine",
                     engine,
-                    program: { path: shown.path, version: shown.version },
+                    program: {
+                      path: shown.path,
+                      version: shown.version,
+                      latest: release.latest,
+                      by: release.by,
+                    },
+                  }).then((problem) => {
+                    if (problem) toast.error(problemLine(problem));
                   });
               }}
             >

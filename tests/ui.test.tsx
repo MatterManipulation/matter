@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act, type ReactElement, use, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
@@ -275,6 +274,47 @@ describe("generic Matter shell", () => {
     expect(container.textContent).not.toContain("Beta documentation");
     await click(tab("Settings"));
     expect(container.textContent).toContain("Alpha preference form");
+  });
+
+  it("distinguishes saved and empty secrets and opens the right card", async () => {
+    const board = descriptor();
+    board.manifest.settingRows = [
+      {
+        key: "service",
+        kind: "secret",
+        title: "Service token",
+        help: "Read traffic.",
+        secret: "analytics",
+      },
+      {
+        key: "cost",
+        kind: "secret",
+        title: "Billing token",
+        help: "Read costs.",
+        secret: "billing",
+      },
+    ];
+    board.savedSecretRows = ["service"];
+    const requestSettingSecret = vi.fn(async () => ({ ok: true as const, set: "analytics" }));
+    await render(
+      <MatterApp
+        bridge={bridge({ quarks: [board], hostStatus: "ready" }, { requestSettingSecret })}
+        loadQuark={async () => ({ default: oneScreen({ View: () => null }) })}
+      />,
+    );
+    await openSettings();
+    await openQuarkPage("Board");
+    await click(tab("Settings"));
+    const replace = container.querySelector('[aria-label="Replace Service token"]');
+    expect(replace?.closest("fieldset")?.textContent).toContain("Saved");
+    const empty = container.querySelector('[aria-label="Set Billing token"]');
+    expect(empty?.textContent).toBe("Set…");
+    expect(empty?.closest("fieldset")?.textContent).not.toContain("Saved");
+    await click(replace);
+    expect(requestSettingSecret).toHaveBeenCalledWith(
+      { id: "board", installation: board.installation, revision: board.revision },
+      "analytics",
+    );
   });
 
   it("marks all a quark draws as its own, its dialogs included, and nothing of Matter's", async () => {
@@ -553,11 +593,9 @@ describe("generic Matter shell", () => {
       );
     expect(document.body.textContent).toContain("Look changed");
     expect(undos()).toHaveLength(2);
-    // The Undo buttons start Sonner's delayed removal. Finish those updates
-    // while the window that drew the notifications is still mounted.
-    vi.useFakeTimers({
-      toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"],
-    });
+    // Undo starts Sonner's delayed removal. Finish both callbacks before
+    // jsdom closes the window they update.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     onTestFinished(() => {
       vi.useRealTimers();
     });
@@ -566,10 +604,6 @@ describe("generic Matter shell", () => {
     expect(save).toHaveBeenLastCalledWith(lighter);
     await click(undos().at(-1) ?? null);
     expect(save).toHaveBeenLastCalledWith(start);
-    await act(async () => {
-      toast.dismiss();
-      await vi.runOnlyPendingTimersAsync();
-    });
     await act(async () => {
       await vi.runOnlyPendingTimersAsync();
     });

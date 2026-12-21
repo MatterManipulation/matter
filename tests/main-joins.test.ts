@@ -328,6 +328,8 @@ test("a secret row's value goes from the person's card to the quark alone, never
     }),
   ).toEqual({ ok: true });
   expect(await setting).toEqual({ ok: true, set: "token" });
+  // Even an optional secret shows as saved without ever sharing the value.
+  expect((await ready(runtime))[0]?.savedSecretRows).toEqual(["token"]);
   // The quark reads it, and heard it change; the page never had it.
   expect(await call(ask, quark, "getSecret", { key: "token" })).toMatchObject({
     ok: true,

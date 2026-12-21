@@ -23,7 +23,7 @@ Cut on reread:
 - Restating a heading, control or what was just shown, and summaries of what was just said.
 - Bold, bullets and headers where a sentence suffices.
 
-A page in `docs/architecture/` answers, in order: what it does for a person, the diagram, **Rules** (what a change must keep), **Why it is shaped this way** (one line and a link to `docs/decisions.md`, which owns the history), **How it fails**, then folded **Reference**. Plain words first, code names after.
+A page in `docs/architecture/` is a lean map, because code is the reference. Keep only, in order: what it does for a person, its diagram, **Rules** (true invariants a change must keep), **How it fails** (non-obvious failure modes) and **Where it lives** (a short pointer to source files). Omit `## Reference` code narration and `Turned down:` history. Plain words first, code names after.
 
 When a name changes, grep for the old one. Adapted code keeps its licence line ([effect.md](effect.md)). The website's voice lives in `.agents/skills/matter-website/voice.md`.
 

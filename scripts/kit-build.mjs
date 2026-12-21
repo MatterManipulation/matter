@@ -30,9 +30,8 @@ import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { isShared, sharedFilter } from "../src/sdk/react-modules.ts";
 import { KIT } from "./kit-paths.mjs";
 
-/** The docs under docs/ the kit carries for quark builders and their agents:
- * files, and a folder whole. */
-const KIT_DOCS = ["quark-contract.md", "building-quarks.md", "architecture.md", "architecture"];
+/** The docs under docs/ the kit carries for quark builders and their agents. */
+const KIT_DOCS = ["quark-contract.md", "building-quarks.md"];
 
 const root = resolve(import.meta.dirname, "..");
 const KIT_CLI = join(root, "src", "sdk", "dist", "matter-quark.mjs");

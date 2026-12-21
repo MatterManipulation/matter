@@ -29,6 +29,7 @@ Matter has no account and no analytics: its makers get nothing about you or what
 ### By itself
 
 - **Matter updates (`mattermanipulation.com`):** about hourly, Matter checks whether a newer release is available and downloads updates when ready.
+- **Agent updates.** At startup and about once an hour Matter checks for new versions of installed agents. It asks `registry.npmjs.org` or `formulae.brew.sh` by agent name. For Antigravity installed outside Homebrew, it asks `antigravity-cli-auto-updater-974169037036.us-central1.run.app` for the release for your operating system and processor. The checks send no sign-in or installed version.
 - **Installed Git quarks:** quarks installed from a Git address (and locally edited quarks with an upstream) are checked at startup and about hourly, using your Git sign-in where needed.
 
 Matter configures no crash uploads, auto-updater feed, or metrics uploads in Electron; DNS-over-HTTPS stays on Electron's automatic setting.
@@ -36,6 +37,7 @@ Matter configures no crash uploads, auto-updater feed, or metrics uploads in Ele
 ### When you ask
 
 - **Agent installers (`claude.ai`, `chatgpt.com`, `opencode.ai`, `antigravity.google`):** pressing **Install** for an agent downloads and runs that maker's installer, which then downloads the agent from its maker's own servers (such as `downloads.claude.ai`, `releases.openai.com` with a GitHub fallback, npm for OpenCode, or Google's download servers for Antigravity).
+- **Updating an agent.** When you choose to update, the agent's own updater, npm or Homebrew contacts its download servers under your account.
 - **What Claude needs to run (`registry.npmjs.org`):** the first time you use Claude on a computer, Matter downloads the pinned Claude runtime from npm once.
 - **Dictation speech model (`huggingface.co`):** pressing **Download** in **Settings → Dictation** downloads the speech model from Hugging Face (following its redirect to Hugging Face's CDN). Audio is transcribed locally on your computer.
 - **Quark packages and marketplaces (`mattermanipulation.com`, `registry.npmjs.org`, and addresses you add):** installing or building a quark installs its packages from wherever its own files and lockfile point (usually npm) and can run approved install scripts. Adding, browsing, or refreshing a marketplace reads its listing (`mattermanipulation.com` for the official list, or the address you added) and downloads quark archives when you open or install one.
