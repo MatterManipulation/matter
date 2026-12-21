@@ -33,7 +33,7 @@ Code paths that run only on macOS or Windows and still need real-machine verific
 | macOS camera & location entitlements in Browser | `NSCameraUsageDescription` / `NSLocationUsageDescription` are not declared yet, so macOS refuses both in web views |
 | Multi-computer updates & quark installs | Cross-computer release updates and `UpdateAllSheet` have not been exercised end-to-end between two packaged Matters on a tailnet |
 | Backpressure on input-backed live state & dictation IPC | State-with-input frames (`src/quark-host/rpc.ts`) and dictation child IPC are unbounded; high-rate quarks currently push counters and pull bounded pages |
-| `tar` 7 advisories in packaging/npm | Matter's own code uses `tar` 8; `electron-builder`, `node-gyp`, and bundled `npm` still carry `tar` 7 (listed in `pnpm-workspace.yaml` `auditConfig`) |
+| `tar` 7 in the bundled npm | The npm Matter ships to install a quark's packages carries `tar` 7.5.22, whose advisories only `tar` 8 fixes; no npm release has moved to it, and `pnpm audit` doesn't see it. It unpacks only what a quark's `package-lock.json` names |
 | Marketplace on phone | Shows "Open the Marketplace from Matter on the computer." until keyed by computer |
 | `App.tsx` per-part atom reads | `MatterWorkspace` still subscribes to shell atoms at the top level rather than per sub-component |
 | A skill that can't be linked for Claude | The Claude session starts and the failure goes to `_agent.log` alone; Settings → Skills says nothing. A same-named skill of Claude's own is said on the skill's page |
