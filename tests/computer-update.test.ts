@@ -14,7 +14,9 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
+import { workingOf } from "../src/agent/bridge.ts";
 import type { LinkedView } from "../src/agent/linked-trees.ts";
 import type { AgentView } from "../src/agent/view.ts";
 import {
@@ -31,6 +33,7 @@ import { sessionCookieName } from "../src/door/session.ts";
 import { ThisComputer } from "../src/home/computer.ts";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
+import { InstallProgress } from "../src/installer/status.ts";
 import type { ConfirmationInput } from "../src/sdk/confirmations.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import type { UpdateStatus, UpdatesView } from "../src/sdk/updates.ts";
@@ -39,7 +42,7 @@ import { agentComputers } from "../src/server/agent-computers.ts";
 import { Computers } from "../src/server/computers.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { UpdateDesk } from "../src/server/desks.ts";
-import { RemoteUpdate, workingOf } from "../src/server/remote-update.ts";
+import { RemoteUpdate } from "../src/server/remote-update.ts";
 import { registerSettingsIpc } from "../src/server/settings-handlers.ts";
 import { UpdateChanged, UpdateNotReady, UpdateOtherHome, Updates } from "../src/updates/updates.ts";
 import { doorCalls } from "./door-calls.ts";
@@ -72,7 +75,6 @@ const updatesHere = (release: string | undefined) =>
       take: () => Effect.fail(new UpdateNotReady()),
       release,
       restartsInto: () => Effect.fail(new UpdateNotReady()),
-      leaveTestBuilds: Effect.void,
     }),
   );
 
@@ -448,8 +450,10 @@ const answering = (options: {
   readonly restarts: string[];
   /** Its check, which a test may hold: one that ends at once by default. */
   readonly check?: Effect.Effect<void>;
+  readonly installing?: Effect.Effect<boolean>;
+  readonly restart?: Effect.Effect<void, unknown>;
 }) =>
-  RemoteUpdate.layerWith(Effect.succeed(2)).pipe(
+  RemoteUpdate.layerWith(Effect.succeed(2), Effect.void, Effect.void, options.installing).pipe(
     Layer.provideMerge(
       Layer.succeed(
         Updates,
@@ -464,16 +468,17 @@ const answering = (options: {
           take: () => Effect.fail(new UpdateNotReady()),
           release: OLDER,
           restartsInto: options.restartsInto,
-          leaveTestBuilds: Effect.void,
         }),
       ),
     ),
     Layer.provide(
       Layer.succeed(UpdateDesk, {
-        restart: Effect.sync(() => {
-          options.restarts.push("restart");
-          Deferred.doneUnsafe(options.restarted, Effect.void);
-        }),
+        restart:
+          options.restart ??
+          Effect.sync(() => {
+            options.restarts.push("restart");
+            Deferred.doneUnsafe(options.restarted, Effect.void);
+          }),
       } as unknown as UpdateDesk["Service"]),
     ),
   );
@@ -526,10 +531,17 @@ it.live(
       const checked: string[] = [];
       const restarts: string[] = [];
       const restarted = yield* Deferred.make<void>();
+      let installing = false;
       let into: Updates["Service"]["restartsInto"] = () => Effect.fail(new UpdateNotReady());
       const { send, device, origin } = yield* listeningWith(
         undefined,
-        answering({ restartsInto: (version) => into(version), checked, restarted, restarts }),
+        answering({
+          restartsInto: (version) => into(version),
+          checked,
+          restarted,
+          restarts,
+          installing: Effect.sync(() => installing),
+        }),
       );
       const { cookie } = yield* device;
       const asDevice = { cookie, origin, "content-type": "application/json" };
@@ -559,6 +571,12 @@ it.live(
         expect(yield* press(body)).toBe(400);
       expect(restarts).toEqual([]);
 
+      into = () => Effect.void;
+      installing = true;
+      expect(yield* asked(OLDER, HERE)).toMatchObject({ restarts: false, refusal: "busy" });
+      expect(restarts).toEqual([]);
+      installing = false;
+
       const intoAsked: string[] = [];
       into = (version) => Effect.sync(() => void intoAsked.push(version));
       expect(yield* asked(OLDER, HERE)).toEqual({ restarts: true });
@@ -570,6 +588,109 @@ it.live(
       ).toBe(503);
       expect(yield* asked(OLDER, HERE)).toEqual({ restarts: true });
       expect(restarts).toEqual(["restart"]);
+    }).pipe(Effect.scoped, Effect.provide(listenerServices)),
+);
+
+it.live(
+  "a failed desktop restart answers notReady to concurrent callers and clears restarting state",
+  () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>();
+      const finish = yield* Deferred.make<void>();
+      const secondChecked = yield* Deferred.make<void>();
+      const checked: string[] = [];
+      let restartCalls = 0;
+      const { send, device, origin } = yield* listeningWith(
+        undefined,
+        answering({
+          restartsInto: () => Effect.void,
+          checked,
+          check: Effect.sync(() => {
+            if (checked.length === 2) Deferred.doneUnsafe(secondChecked, Effect.void);
+          }),
+          restarted: yield* Deferred.make<void>(),
+          restarts: [],
+          restart: Effect.gen(function* () {
+            restartCalls++;
+            yield* Deferred.succeed(started, undefined);
+            yield* Deferred.await(finish);
+            return yield* Effect.fail(new UpdateNotReady());
+          }),
+        }),
+      );
+      const { cookie } = yield* device;
+      const asDevice = { cookie, origin, "content-type": "application/json" };
+      const body = JSON.stringify({ from: OLDER, to: HERE });
+      const first = send("POST", COMPUTER_UPDATE_PATH, asDevice, body);
+      yield* Deferred.await(started);
+      const second = send("POST", COMPUTER_UPDATE_PATH, asDevice, body);
+      yield* Deferred.await(secondChecked);
+      // Let the second request advance from checkNow onto the in-flight attempt before it fails.
+      yield* Effect.sleep("20 millis");
+      yield* Deferred.succeed(finish, undefined);
+      const [a, b] = yield* Effect.promise(() => Promise.all([first, second]));
+      expect(restartCalls).toBe(1);
+      expect(a.status).toBe(200);
+      expect(b.status).toBe(200);
+      expect(JSON.parse(a.body.toString())).toMatchObject({
+        restarts: false,
+        refusal: "notReady",
+      });
+      expect(JSON.parse(b.body.toString())).toMatchObject({
+        restarts: false,
+        refusal: "notReady",
+      });
+      expect((yield* Effect.promise(() => send("GET", COMPUTER_PATH, asDevice))).status).toBe(200);
+    }).pipe(Effect.scoped, Effect.provide(listenerServices)),
+);
+
+it.live(
+  "a caller unpaired while waiting on an in-flight restart never receives restart success",
+  () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>();
+      const finish = yield* Deferred.make<void>();
+      const secondChecked = yield* Deferred.make<void>();
+      const checked: string[] = [];
+      const { send, device, origin, devices } = yield* listeningWith(
+        undefined,
+        answering({
+          restartsInto: () => Effect.void,
+          checked,
+          check: Effect.sync(() => {
+            if (checked.length === 2) Deferred.doneUnsafe(secondChecked, Effect.void);
+          }),
+          restarted: yield* Deferred.make<void>(),
+          restarts: [],
+          restart: Effect.andThen(Deferred.succeed(started, undefined), Deferred.await(finish)),
+        }),
+      );
+      const firstDevice = yield* device;
+      const secondDevice = yield* device;
+      const body = JSON.stringify({ from: OLDER, to: HERE });
+      const first = send(
+        "POST",
+        COMPUTER_UPDATE_PATH,
+        { cookie: firstDevice.cookie, origin, "content-type": "application/json" },
+        body,
+      );
+      yield* Deferred.await(started);
+      const second = send(
+        "POST",
+        COMPUTER_UPDATE_PATH,
+        { cookie: secondDevice.cookie, origin, "content-type": "application/json" },
+        body,
+      );
+      yield* Deferred.await(secondChecked);
+      yield* Effect.sleep("20 millis");
+      yield* devices.unpair(secondDevice.device.id);
+      yield* Deferred.succeed(finish, undefined);
+      const [a, b] = yield* Effect.promise(() => Promise.all([first, second]));
+      expect(a.status).toBe(200);
+      expect(JSON.parse(a.body.toString())).toEqual({ restarts: true });
+      expect(b.status).toBe(404);
+      expect(b.headers[NOT_PAIRED_HEADER]).toBe("1");
+      expect(b.body.toString()).toBe("");
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 
@@ -916,7 +1037,6 @@ const readyHere = Layer.succeed(
     take: () => Effect.fail(new UpdateNotReady()),
     release: HERE,
     restartsInto: () => Effect.void,
-    leaveTestBuilds: Effect.void,
   }),
 );
 
@@ -1020,56 +1140,59 @@ it.effect(
       let ready: { version: string; how: "restart" | "install" } | undefined;
       /** Whether the desk refuses the restart, as with no desktop to take it. */
       let deskGone = false;
-      const layer = RemoteUpdate.layerWith(Effect.succeed(3)).pipe(
-        Layer.provideMerge(
-          Layer.mergeAll(
-            Layer.succeed(
-              Updates,
-              Updates.of({
-                view: Effect.succeed({ version: HERE, status: { kind: "upToDate" } }),
-                views: Stream.empty,
-                startedWell: Effect.void,
-                checkNow: Effect.void,
-                take: () => Effect.fail(new UpdateNotReady()),
-                release: HERE,
-                // As the service decides: that exact version, ready, and a restart.
-                restartsInto: (version) =>
-                  !ready
-                    ? Effect.fail(new UpdateNotReady())
-                    : ready.how !== "restart" || ready.version !== version
-                      ? Effect.fail(new UpdateChanged({ ready: ready.version, shown: version }))
-                      : Effect.void,
-                leaveTestBuilds: Effect.void,
-              }),
-            ),
-            Layer.succeed(UpdateDesk, {
-              restart: Effect.suspend(() =>
-                deskGone
-                  ? Effect.fail(new DeskUnavailable())
-                  : Effect.sync(() => void happened.push("restart")),
-              ),
-            } as unknown as UpdateDesk["Service"]),
-            Layer.succeed(Agent, {
-              updating: Effect.sync(() => void happened.push("updating")),
-              clearUpdating: Effect.sync(() => void happened.push("cleared")),
-            } as unknown as Agent["Service"]),
-          ),
+      const agentView = yield* SubscriptionRef.make<AgentView | null>(null);
+      const layer = Layer.mergeAll(
+        Layer.succeed(
+          Updates,
+          Updates.of({
+            view: Effect.succeed({ version: HERE, status: { kind: "upToDate" } }),
+            views: Stream.empty,
+            startedWell: Effect.void,
+            checkNow: Effect.void,
+            take: () => Effect.succeed({ how: "restart" }),
+            release: HERE,
+            // As the service decides: that exact version, ready, and a restart.
+            restartsInto: (version) =>
+              !ready
+                ? Effect.fail(new UpdateNotReady())
+                : ready.how !== "restart" || ready.version !== version
+                  ? Effect.fail(new UpdateChanged({ ready: ready.version, shown: version }))
+                  : Effect.void,
+          }),
         ),
+        Layer.succeed(UpdateDesk, {
+          restart: Effect.suspend(() =>
+            deskGone
+              ? Effect.fail(new DeskUnavailable())
+              : Effect.sync(() => void happened.push("restart")),
+          ),
+        } as unknown as UpdateDesk["Service"]),
+        InstallProgress.layer,
+        Layer.succeed(Agent, {
+          view: agentView,
+          updating: Effect.sync(() => void happened.push("updating")),
+          clearUpdating: Effect.sync(() => void happened.push("cleared")),
+        } as unknown as Agent["Service"]),
       );
       yield* Effect.gen(function* () {
-        const door = yield* doorCalls<Updates | UpdateDesk | Agent | RemoteUpdate>(() => {});
-        // Only these two are asked here: the rest of Settings' handlers never run.
+        const door = yield* doorCalls<Updates | UpdateDesk | Agent | InstallProgress>(() => {});
+        // Only the restart is asked here: the rest of Settings' handlers never run.
         registerSettingsIpc(door.answer as never, door.read as never);
         const restart = (version: string) =>
           Effect.promise(() => door.call("matter.updates.restart", version));
-        expect(yield* Effect.promise(() => door.call("matter.updates.working"))).toBe(3);
         expect(problemOf(yield* restart(NEWER)).code).toBe("UPDATE_NOT_READY");
         ready = { version: NEWER, how: "install" };
         expect(problemOf(yield* restart(NEWER)).code).toBe("UPDATE_CHANGED");
         ready = { version: NEWER, how: "restart" };
         expect(problemOf(yield* restart(OLDER)).code).toBe("UPDATE_CHANGED");
+        // While a quark builds here, a restart would cut it short.
+        const { status } = yield* InstallProgress;
+        const idle = yield* SubscriptionRef.get(status);
+        yield* SubscriptionRef.set(status, { ...idle, taking: new Set(["review"]) });
+        expect(yield* restart(NEWER)).toBe(false);
         expect(happened).toEqual([]);
-        expect(yield* restart(NEWER)).toBeUndefined();
+        yield* SubscriptionRef.set(status, idle);
+        expect(yield* restart(NEWER)).toBe(true);
         expect(happened).toEqual(["updating", "restart"]);
         // A restart the desk can't take leaves this Matter as it was.
         happened.length = 0;

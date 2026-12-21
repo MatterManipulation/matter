@@ -10,7 +10,7 @@ import {
   Tooltip,
 } from "@matter/ui";
 import * as Effect from "effect/Effect";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { DesktopBridge, InstalledQuarkSummary, QuarkBuilding } from "../sdk/desktop.ts";
 import { Icon } from "../ui/icons.tsx";
 import { QuarkIcon } from "../ui/QuarkIcon.tsx";
@@ -34,7 +34,7 @@ import {
   setQuarkEnabledAtom,
 } from "./shell/quark-requests.ts";
 import { useRequest } from "./shell/use-request.ts";
-import { UpdatesCard, updatesLine, waitingUpdates } from "./UpdatesCard.tsx";
+import { updatesLine, waitingUpdates } from "./update-plan.ts";
 
 /** One installed quark on the page: its icon and title, a line about it, and
  * what can be done with it. Its version shows only where
@@ -112,7 +112,6 @@ export function QuarksPanel({
   onAsk,
   openExternal,
   reviewUpdates,
-  onReviewingUpdates,
 }: {
   quarks: DesktopBridge["quarks"];
   /** The installed quarks with a page in Settings, where each is removed. */
@@ -123,24 +122,18 @@ export function QuarksPanel({
   /** Opens Matter's conversation, where its agent makes quarks, with `draft` to send. */
   onAsk: (draft?: string) => void;
   openExternal: (url: string) => void;
-  /** The quarks whose updates Matter's mark, the install card or a window
-   * asked to review: the card opens with those still waiting, once they're known. */
-  reviewUpdates?: readonly string[] | undefined;
-  /** The card asked for has opened, so going back here doesn't open it again. */
-  onReviewingUpdates?: () => void;
+  reviewUpdates(ids: readonly string[]): void;
 }) {
   const computer = useComputerId();
   const snapshot = useAtomValue(quarkChangesAtom(computer));
   const unread = useAtomValue(quarkChangesUnreadAtom(computer));
   const dismissed = useAtomValue(dismissedInstallsAtom).ids;
   const dismiss = useAtomSet(dismissedInstallsAtom);
-  /** The updates on the card while it is open, as they were when it opened. */
-  const [reviewing, setReviewing] = useState<InstalledQuarkSummary[]>();
   /** What the page asked and hasn't heard back, and why the last asks
    * failed: kept for the page's life, so Settings drawn again shows both. */
   const asked = useAtomValue(quarkAskedAtom);
   const refusedAt = useAtomValue(quarkRefusedAtom);
-  const sayRefused = useAtomSet(quarkRefusedAtom);
+
   const installFolder = useRequest(installFolderAtom(computer));
   const here = useOnTheComputer();
   const acceptReview = useRequest(acceptReviewAtom(computer));
@@ -156,16 +149,6 @@ export function QuarksPanel({
   const problem = refusedAt.get("panel");
   const [query, setQuery] = useState("");
   const reviews = useReview(quarks);
-
-  // Once nothing the page asked is in flight, so the card reviews what the
-  // quarks are then; with none left waiting, it has nothing to open.
-  const settled = !changing && !installing;
-  useEffect(() => {
-    if (!reviewUpdates || !snapshot || !settled) return;
-    const waiting = waitingUpdates(snapshot).filter((quark) => reviewUpdates.includes(quark.id));
-    if (waiting.length) setReviewing((open) => open ?? waiting);
-    onReviewingUpdates?.();
-  }, [reviewUpdates, snapshot, settled, onReviewingUpdates]);
 
   /** An update's review, shown by this window; one it can't show any more is discarded. */
   const open = (quark: InstalledQuarkSummary) =>
@@ -233,7 +216,7 @@ export function QuarksPanel({
             variant="primary"
             disabled={locked}
             aria-label={`Review ${updatesLine(updates.length)}`}
-            onClick={() => setReviewing(updates)}
+            onClick={() => reviewUpdates(updates.map((q) => q.id))}
           >
             Review
           </Button>
@@ -403,21 +386,6 @@ export function QuarksPanel({
           onAsk={onAsk}
           onAccept={accept}
           onCancel={reviews.close}
-        />
-      )}
-      {reviewing && (
-        <UpdatesCard
-          updates={reviewing}
-          quarks={quarks}
-          {...(snapshot.kit?.status === "failed"
-            ? { cantBuild: snapshot.kit.problem.message }
-            : snapshot.kit?.status === "preparing"
-              ? { cantBuild: `${TOOLS_WORDS} to install quarks.` }
-              : {})}
-          openExternal={openExternal}
-          onAsk={onAsk}
-          onClose={() => setReviewing(undefined)}
-          onProblem={(said) => sayRefused((before) => new Map(before).set("panel", said))}
         />
       )}
     </div>

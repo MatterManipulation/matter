@@ -134,7 +134,7 @@ export type UpdateOutcome =
   | {
       readonly kind: "refused";
       readonly version: string;
-      readonly why: Unpressable | "notReady" | "otherFormat";
+      readonly why: Unpressable | "notReady" | "otherFormat" | "busy";
     }
   | { readonly kind: "changed" };
 
@@ -185,7 +185,7 @@ export type Standing =
       readonly kind: "still";
       readonly version: string;
       readonly to: string;
-      readonly why: Unpressable | "notReady" | "otherFormat";
+      readonly why: Unpressable | "notReady" | "otherFormat" | "busy";
     };
 
 /**
@@ -237,7 +237,7 @@ export type Adds = "link" | "pairing";
  * where the release is said already (the sheet that updates several, whose
  * title names it). */
 export const unpressed = (
-  why: Unpressable | "notReady" | "otherFormat",
+  why: Unpressable | "notReady" | "otherFormat" | "busy",
   to: string | undefined,
 ): string => {
   const release = to === undefined ? "It" : `Matter ${to}`;
@@ -256,6 +256,8 @@ export const unpressed = (
       return to === undefined
         ? "It has nothing to update to yet."
         : `It has no Matter ${to} to update to yet.`;
+    case "busy":
+      return "An agent program is installing. Try again when it finishes.";
     case "otherFormat":
       return `${release} can't open its files as they are: update it at that computer.`;
   }
@@ -388,25 +390,19 @@ export const lineOf = ({ short, check }: { readonly short: string; readonly chec
 export const standingLine = (standing: Standing, name: string, adds: Adds) =>
   lineOf(standingWords(standing, name, adds));
 
-/** That what runs on a computer stops as it restarts, always (an agent may
- * start between the read and the yes), then the agents working on it now,
- * read just before, when there are any: the one wording of Update's
- * question and of each line of the sheet that updates several. */
-export const whatStops = (working: number) => `what runs there stops.${workingNow(working)}`;
-
 /** The agents working on a computer now, as one sentence after another:
  * nothing when none are. The count keeps to its noun (a no-break space), so
  * a narrow question never ends a line on the number. */
-export const workingNow = (working: number) =>
+const workingNow = (working: number) =>
   working === 0
     ? ""
     : ` ${working === 1 ? "1\u00a0agent is" : `${working}\u00a0agents are`} working on it now.`;
 
 /** What a press of Update asks first, on the page and on an agent's card:
- * what it restarts into and what stops there (`whatStops`). */
+ * what it restarts into and what stops there. */
 export const updateAsk = (name: string, to: string, working: number) => ({
   title: `Update Matter on ${name}?`,
-  line: `${name} restarts into Matter ${to}, and ${whatStops(working)}`,
+  line: `${name} restarts into Matter ${to}, and what runs there stops.${workingNow(working)}`,
 });
 
 /** What Restart in Settings → About asks first on a page that isn't that
@@ -607,9 +603,6 @@ declare module "../sdk/desktop.ts" {
       /** What a press of computer `id` to release `to` would meet there,
        * read once as the sheet that updates several computers opens. */
       pressFor(id: string, to: string): Promise<PressFor>;
-      /** How many of this computer's agents are working now, counted as
-       * another computer reads it before a press. */
-      working(): Promise<number>;
       /** Gives this computer the name the person chose: every page connected
        * to it hears it (`onComputer`), and every computer that added it takes
        * it as its window's connection hears it, else the next time it asks. */

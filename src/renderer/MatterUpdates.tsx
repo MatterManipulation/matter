@@ -2,9 +2,8 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
 import { Button } from "@matter/ui";
 import * as Atom from "effect/reactivity/Atom";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import type { PageUpdatesView } from "../contract/channels.ts";
 import { CHECK_FOR_UPDATES, checkWords, FEED_STALE } from "../contract/update-words.ts";
-import type { UpdateReady } from "../sdk/updates.ts";
+import type { UpdateReady, UpdatesView } from "../sdk/updates.ts";
 import { useShownWait } from "../ui/shown-wait.ts";
 import { OnTheComputer } from "./on-the-computer.tsx";
 import { Setting } from "./settings/Setting.tsx";
@@ -21,113 +20,36 @@ const TAKES = {
   install: { label: "Install", taking: "Matter is closing…" },
 } as const satisfies Record<UpdateReady["how"], { label: string; taking: string }>;
 
-/** One line of Matter's own update in the mark's menu, with what its button
- * does, or that it is done on the computer; `computer`, whose it is on a
- * page with none of its own. */
-export type UpdateOffer = {
-  line: string;
-  label?: string;
-  run?: () => void;
-  onTheComputer?: true;
-  computer?: string;
-};
-
-/** Matter's own update as the mark's menu offers it, beside the quarks':
- * only while the person has something to do about it, or Matter is taking
- * it. A version ready to run, and beside it a newer one's download or a full
- * disk, each on its line, as Settings → About says them under Version. */
-export function updateOffers(
-  view: PageUpdatesView | undefined,
-  applying: boolean,
-  /** No `apply` but in the computer's own window: it says to update from Matter on the computer. */
-  act: { apply?: () => void; download(): void },
-): UpdateOffer[] {
-  if (!view) return [];
-  const { ready, status } = view;
-  return [
-    ...(ready
-      ? [
-          applying
-            ? { line: TAKES[ready.how].taking }
-            : {
-                line: `Matter ${ready.version} is ready`,
-                ...(act.apply
-                  ? { label: TAKES[ready.how].label, run: act.apply }
-                  : { onTheComputer: true as const }),
-              },
-        ]
-      : []),
-    ...(status.kind === "freshDownload" || status.kind === "outOfReach"
-      ? [
-          {
-            line: checkWords(status) ?? `Matter ${status.version}`,
-            label: "Open download page",
-            run: act.download,
-          },
-        ]
-      : status.kind === "noSpace"
-        ? [{ line: noSpaceLine(status.version) }]
-        : []),
-    ...(view.feedStale
-      ? [{ line: FEED_STALE, label: "Open download page", run: act.download }]
-      : []),
-  ];
-}
-
-/** A connected computer's Matter update, ready there. */
-interface ReadyOn {
-  readonly computer: string;
-  readonly name: string;
-  readonly version: string;
-}
-
-const NONE_READY: readonly ReadyOn[] = [];
-const sameReady = (a: readonly ReadyOn[], b: readonly ReadyOn[]) =>
-  a.length === b.length &&
-  a.every(
-    (each, at) =>
-      each.computer === b[at]?.computer &&
-      each.name === b[at]?.name &&
-      each.version === b[at]?.version,
-  );
-
-/** On a page with no computer of its own (a phone's), what each computer it
- * holds says is ready, in the page's order: none of one away or under its
- * Update's press, whose own line says where it stands. A page with a
- * computer of its own says that one's alone (`updateOffers`). Unchanged
- * rows keep their value, so a download's progress there or a roster change
- * draws nothing. */
-const readyElsewhereAtom = Atom.make((get): readonly ReadyOn[] => {
+/** On a page with no computer of its own (a phone's), each computer it holds
+ * with an update ready: none of one away or under its Update's press, whose
+ * own line says where it stands. */
+const readyElsewhereAtom = Atom.make((get) => {
   const held = get(connectionsAtom);
-  if (held.here) return NONE_READY;
+  if (held.here) return [];
   const facts = get(factsAtom);
   return held.all.flatMap(({ computer, state }) => {
-    if (state.kind !== "live" || facts[computer.id]?.pressed) return [];
     const ready = get(updatesAtom(computer.id))?.ready;
-    return ready ? [{ computer: computer.id, name: computer.name, version: ready.version }] : [];
+    const says = ready && state.kind === "live" && !facts[computer.id]?.pressed;
+    return says
+      ? [{ computer: computer.id, line: `Matter ${ready.version} is ready on ${computer.name}` }]
+      : [];
   });
-}).pipe(Atom.withEquality(sameReady));
+});
 
-/** Each connected computer's ready update on a page with none, a line each,
- * whose Open shows Settings → About at that computer. */
-export function useReadyElsewhere(): UpdateOffer[] {
+/** Each of those as a line of home, whose `open` shows Settings → About there. */
+export function useReadyElsewhere() {
   const openSettings = useAtomSet(openSettingsAtom);
-  return useAtomValue(readyElsewhereAtom).map(({ computer, name, version }) => ({
-    line: `Matter ${version} is ready on ${name}`,
-    label: "Open",
-    run: () => openSettings({ target: { page: "about", setting: "version" }, on: { computer } }),
+  return useAtomValue(readyElsewhereAtom).map(({ computer, line }) => ({
     computer,
+    line,
+    open: () => openSettings({ target: { page: "about", setting: "version" }, on: { computer } }),
   }));
 }
-
-/** What the mark's menu and Settings say of an update a full disk stopped. */
-const noSpaceLine = (version: string) =>
-  checkWords({ kind: "noSpace", version }) ?? `Matter ${version}`;
 
 /** Whether the last check has a line: beside a version ready to run, only a
  * newer one's download, or a full disk, which the person frees, as nothing
  * else a check finds changes what they can do. */
-function checkShows({ status, ready }: PageUpdatesView): boolean {
+function checkShows({ status, ready }: UpdatesView): boolean {
   if (status.kind === "off") return false;
   return (
     !ready ||
@@ -139,7 +61,7 @@ function checkShows({ status, ready }: PageUpdatesView): boolean {
  * (a download) is said in its place as it comes. */
 const CHECKING = checkWords({ kind: "checking" }) ?? "";
 
-function CheckStatus({ view, away }: { view: PageUpdatesView; away: boolean }) {
+function CheckStatus({ view, away }: { view: UpdatesView; away: boolean }) {
   const { status } = view;
   const words = checkWords(status);
   const staleSuffix = away ? " · when last reached" : "";
@@ -213,22 +135,17 @@ export function MatterPanel({
   applying,
   away = false,
   onApply,
-  onLeaveTestBuilds,
   onDownload,
   onCheck,
 }: {
   /** Undefined until main first answers, a moment after Settings opens. */
-  view: PageUpdatesView | undefined;
+  view: UpdatesView | undefined;
   applying: boolean;
   /** True while viewing an away computer's last-known update state. */
   away?: boolean;
-  /** None where the update can't be taken from this page (an install, on
-   * a page that isn't that computer's window): it says "Update from Matter
-   * on computer.". */
+  /** None where this page can't take it (an install, away from that
+   * computer): it says "Update from Matter on computer.". */
   onApply?: () => void;
-  /** Stops following test builds and restarts into Stable: none in a page
-   * on another device. */
-  onLeaveTestBuilds?: () => void;
   onDownload(): void;
   /** Checks for an update now, settled once the check has ended. */
   onCheck(): Promise<void>;
@@ -342,24 +259,6 @@ export function MatterPanel({
       <div key="didntStart">
         Matter {view.didntStart} didn't start, so you're on the previous version. Matter will try
         the next update.
-      </div>,
-    );
-  }
-  if (view.testBuilds) {
-    notes.push(
-      <div key="testBuilds" className="about-update-note-row">
-        <span>
-          {applying && !view.ready
-            ? TAKES.restart.taking
-            : view.testBuilds.following
-              ? "Following test builds"
-              : "Running a test build"}
-        </span>
-        {onLeaveTestBuilds && (
-          <Button size="sm" variant="link" disabled={applying || away} onClick={onLeaveTestBuilds}>
-            Leave test builds
-          </Button>
-        )}
       </div>,
     );
   }

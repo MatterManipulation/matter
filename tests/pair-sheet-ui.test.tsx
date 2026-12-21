@@ -120,7 +120,7 @@ async function remoteAccessAt(at: typeof STUDIO) {
           backgrounds={backgroundCatalogue([], {}, new Map(), () => {})}
           askToFix={() => {}}
           askMatter={() => {}}
-          updating={{ applying: false, download: () => {} }}
+          updating={{ applying: false, check: () => {}, review: () => {}, download: () => {} }}
           showConversation={() => {}}
         />
       </ShellAtoms>,

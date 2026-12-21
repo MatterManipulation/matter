@@ -27,7 +27,8 @@ import { commandLine } from "../src/sdk/commands.ts";
 import { isVersion, versionAt } from "../src/sdk/date-version.ts";
 import { MATTER_APP_ID } from "../src/shell/app-id.ts";
 import { RELEASE_KEYS } from "../src/updates/release-keys.ts";
-import { thisMachine } from "./app-layout.mjs";
+import { builtApp, thisMachine } from "./app-layout.mjs";
+import { KIT } from "./kit-paths.mjs";
 import { macSigning, withoutSigning } from "./mac-signing.ts";
 import {
   forgetInstaller,
@@ -35,6 +36,8 @@ import {
   installerFile,
   packagingKeys,
 } from "./release-files.ts";
+import { runCancellable, signKitArchive, withCertificateFile } from "./sign-kit.ts";
+import { verifyDeveloperIdSigned } from "./sign-mac.ts";
 
 // An app built while a trusted key is missing could never be updated by it;
 // only a test build may bring throwaway keys of its own.
@@ -44,6 +47,10 @@ const root = resolve(import.meta.dirname, "..");
 const runIn = (env, command, ...args) => {
   const [file, line, options] = commandLine(command, args);
   execFileSync(file, line, { ...options, cwd: root, env, stdio: "inherit" });
+};
+const runInAsync = (env, signal, command, ...args) => {
+  const [file, line, options] = commandLine(command, args);
+  return runCancellable(file, line, { ...options, cwd: root, env, signal, firstSignal: "SIGINT" });
 };
 const run = (command, ...args) => runIn(withoutSigning(process.env), command, ...args);
 const only = process.argv.includes("--dir") ? ["--dir"] : [];
@@ -65,11 +72,7 @@ if (platform === "win32") process.env.ELECTRON_BUILDER_7Z_FILTER = "BCJ2";
 // build's and never an older one left in release/.
 const deb = `Matter-${version}${test ? "-test" : ""}-${arch}.deb`;
 forgetInstaller(join(root, "release"), version, { platform, arch }, test);
-runIn(
-  // Off a Mac the signing values go nowhere: electron-builder would take
-  // CSC_LINK for the Windows installer too.
-  signing?.env ?? withoutSigning(process.env),
-  "pnpm",
+const packageAppArgs = [
   "exec",
   "electron-builder",
   `--${layout.builder}`,
@@ -88,7 +91,28 @@ runIn(
   "--publish",
   "never",
   ...only,
-);
+];
+
+// Apple's notary service unpacks kit.tgz inside Matter.app and checks every
+// Mach-O binary it carries; resolve the certificate once and pass the protected
+// local file (and shared cancellation signal) to both the kit signer and
+// electron-builder so cleanup runs before exiting on SIGINT/SIGTERM.
+if (signing?.kind === "developer-id") {
+  await withCertificateFile(
+    signing.env.CSC_LINK ?? "",
+    async (certPath, signal) => {
+      const builderEnv = { ...signing.env, CSC_LINK: certPath };
+      await signKitArchive(KIT, builderEnv, { cwd: root, signal });
+      await runInAsync(builderEnv, signal, "pnpm", ...packageAppArgs);
+    },
+    { cwd: root },
+  );
+  await verifyDeveloperIdSigned(builtApp(join(root, "release"), { platform, arch }));
+} else {
+  // Off a Mac the signing values go nowhere: electron-builder would take
+  // CSC_LINK for the Windows installer too.
+  runIn(signing?.env ?? withoutSigning(process.env), "pnpm", ...packageAppArgs);
+}
 // What makes the .deb open with a double-click on Ubuntu 24.04+: the AppArmor
 // profile its install script loads, and the launcher entry.
 if (platform === "linux" && !only.length) {

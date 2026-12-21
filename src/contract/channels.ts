@@ -24,7 +24,7 @@ import {
   sideFromSchema,
 } from "../sdk/conversations-schema.ts";
 import { DATE_VERSION } from "../sdk/date-version.ts";
-import type { DesktopBridge } from "../sdk/desktop.ts";
+import type { DesktopBridge, QuarksSnapshot } from "../sdk/desktop.ts";
 import {
   DICTATION_MAX_SECONDS,
   DICTATION_PREVIEW_SECONDS,
@@ -80,28 +80,28 @@ export class RequestUnreadable extends matterFailure<RequestUnreadable>()("INVAL
   message: "Matter couldn't read that request",
 }) {}
 
-/** Matter's own page's view of updates: the kit's `UpdatesView`, plus the
- * hidden maintainer test-builds state, absent for everyone else. */
-export type PageUpdatesView = UpdatesView & {
-  testBuilds?: { readonly following: boolean; readonly runningTest: boolean };
-};
-
 /** Matter's window's bridge as the wire carries it: the kit's
  * `DesktopBridge`, and what only Matter's own page asks, which no quark
- * reads: Check for updates, which settles once the check has ended, Leave
- * test builds, which restarts Matter into Stable, a restart into the ready
- * update asked from a page that isn't that computer's window, with how many
- * agents work there, for its question, and
+ * reads: Check for updates, which settles once the check has ended, a
+ * restart asked from a page that isn't that computer's window, and
  * Settings → About's reads (commands on PATH, shipped open-source licences).
  * The kit is stamped, so its declarations stay as they are. */
 export type PageBridge = DesktopBridge & {
-  updates: Omit<DesktopBridge["updates"], "snapshot" | "subscribe"> & {
-    snapshot(): Promise<PageUpdatesView>;
-    subscribe(listener: (view: PageUpdatesView) => void): () => void;
-    check(): Promise<void>;
-    leaveTestBuilds(): Promise<void>;
-    restart(version: string): Promise<void>;
-    working(): Promise<number>;
+  quarks: DesktopBridge["quarks"] & {
+    /** One answer per review, in the order sent, once every build has ended.
+     * Each is null for success or the same failure line as the install card. */
+    applyUpdates(reviews: string[]): Promise<(string | null)[]>;
+  };
+  updates: DesktopBridge["updates"] & {
+    check(): Promise<{
+      matter: UpdatesView;
+      quarks: QuarksSnapshot;
+      agent: Awaited<ReturnType<AgentBridge["view"]>>;
+      problem?: string;
+    }>;
+    applyReviewed(shown: typeof updateReadySchema.Type): Promise<boolean>;
+    /** False, and nothing restarts, while an agent program or a quark installs there. */
+    restart(version: string): Promise<boolean>;
   };
   appearance: DesktopBridge["appearance"] & {
     /** The look from before each change an agent made, after the change is told. */
@@ -235,6 +235,7 @@ type TableFor<B, Skip extends PropertyKey> = { [K in Exclude<keyof B, Skip>]-?: 
 const text = Schema.String.check(Schema.isBetweenCodePoints(1, 2048));
 /** An identifier Matter gave the window: a quark's, a review's, a notification's. */
 const id = Schema.String.check(Schema.isBetweenCodePoints(1, 256));
+const reviewIds = Schema.mutable(Schema.Array(id)).check(Schema.isBetweenLength(1, 1_000));
 const computerId = Schema.String.check(Schema.isUUID());
 /** An MCP server as its engine names it, and an app's `ui://` resource. */
 /** An app document main opened, by the token it gave it. */
@@ -484,10 +485,7 @@ export const IPC = {
       startAgain: request("server", id),
       prepareUpdate: request("server", id),
       accept: request("server", id),
-      acceptUpdates: request(
-        "server",
-        Schema.mutable(Schema.Array(id)).check(Schema.isBetweenLength(1, 1_000)),
-      ),
+      applyUpdates: request("server", reviewIds),
       discard: request("server", id),
       remove: request(
         "server",
@@ -586,17 +584,13 @@ export const IPC = {
     updates: {
       snapshot: request("server"),
       subscribe: push("everyone"),
-      // Install opens an installer on that computer's screen: the desktop's alone.
       apply: request("desktop", updateReadySchema),
+      applyReviewed: request("desktop", updateReadySchema),
       download: request("device"),
       check: request("server"),
-      // Restarts Matter into Stable: only Matter's window leaves test builds.
-      leaveTestBuilds: request("desktop"),
       // A restart into exactly the version shown, from any page of the
       // person's: it acts on no screen, and takes nothing else, never an install.
       restart: request("server", Schema.String.check(Schema.isPattern(DATE_VERSION))),
-      // How many of this computer's agents are working, for that restart's question.
-      working: request("server"),
     },
     // Settings → About: this computer's terminal commands and shipped licences.
     about: {
@@ -740,8 +734,6 @@ export const IPC = {
         Schema.Literals(["unanswered", "closed"]),
         Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 })),
       ),
-      // How many of this computer's agents are working, as another reads it.
-      working: request("desktop"),
       // What a press to a release would meet there, as the sheet that
       // updates several computers opens.
       pressFor: request(

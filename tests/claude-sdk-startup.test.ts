@@ -110,6 +110,9 @@ beforeAll(() => {
   };
   vi.stubGlobal("fetch", async (input: string | URL | Request) => {
     const url = String(input instanceof Request ? input.url : input);
+    // A public CLI version read never downloads the SDK.
+    if (url === "https://registry.npmjs.org/@anthropic-ai/claude-code/latest")
+      return Response.json({ name: "@anthropic-ai/claude-code", version: "2.1.331" });
     // The stand-in's runs before it, then it.
     happened().push(url.startsWith(REGISTRY) ? "registry" : `fetch ${url}`);
     // The installer's script installs the stand-in where Claude's own puts it.

@@ -69,12 +69,13 @@ interface SettingsProps {
   askToFix(problem: string, on: OpensOn): void;
   /** Opens Matter's conversation on the computer asked, `draft` in its box. */
   askMatter(on: OpensOn, draft?: string): void;
-  /** Matter's update on the page's own computer: whether it is being taken,
-   * and how to take it. With no `apply` but in its own window. */
+  /** Matter's update: whether it is being taken, and how to take it. */
+  /** With no `apply` in a page on another device. */
   updating: {
     applying: boolean;
     apply?: () => void;
-    leaveTestBuilds?: () => void;
+    review(computer: string, ids: readonly string[]): void;
+    check(): void;
     download(): void;
   };
   /** Opens a conversation on `computer`, as a schedule's row does. */
@@ -154,20 +155,18 @@ function SettingsPages({
   const dictation = useAtomValue(dictationAtom);
   const view = useAtomValue(viewPreferencesAtom);
   const matterUpdates = useAtomValue(updatesAtom(computer));
-  // Anywhere but that computer's own window, a ready restart is asked of it there.
   const restartThere = useRestartThere({
     computer: connection?.computer,
     away: connection?.state.kind === "away",
     view: matterUpdates,
-    updates: connection ? updatesOf(connection.matter) : undefined,
+    // Matter's window restarts other computers through its Updates sheet.
+    updates: connection && !device?.inApp ? updatesOf(connection.matter) : undefined,
   });
   const settingsTarget = useAtomValue(settingsTargetAtom);
   useSeenQuark("quark" in settingsTarget ? settingsTarget.quark : undefined);
   const navigateSettings = useAtomSet(settingsTargetAtom);
   const showSettings = useAtomSet(openSettingsAtom);
   if (!device) return null;
-  /** Whether this is the computer's own window, which takes its update itself. */
-  const atIt = updating.apply !== undefined && own;
   // Never blank the Settings window while a computer's state loads or fails:
   // keep the sidebar, switcher, and device pages live, and show loading/error
   // inside computer-scoped pages that need state.
@@ -309,29 +308,21 @@ function SettingsPages({
             onOpen={showQuark}
             onAsk={askOn}
             openExternal={openExternal}
-            reviewUpdates={"page" in settingsTarget ? settingsTarget.updates : undefined}
-            onReviewingUpdates={() => navigateSettings({ page: "quarks" })}
+            reviewUpdates={(ids) => updating.review(computer, ids)}
           />
         )),
         about: ofComputer((matter) => (
           <>
             <AboutSettings
               updates={matterUpdates}
-              applying={atIt ? updating.applying : restartThere.restarting}
-              onCheck={() =>
-                updatesOf(matter)
-                  .check()
-                  .catch((cause) => void toastError(cause))
-              }
-              // Its own window takes any update; another page, only a restart.
-              {...(atIt && updating.apply
+              applying={updating.applying || restartThere.restarting}
+              onCheck={async () => updating.check()}
+              // Its own window takes any update; a page with no window, only a restart.
+              {...(updating.apply && own
                 ? { onApply: updating.apply }
                 : restartThere.restart
                   ? { onApply: restartThere.restart }
                   : {})}
-              {...(updating.leaveTestBuilds && own
-                ? { onLeaveTestBuilds: updating.leaveTestBuilds }
-                : {})}
               // Another computer's download page opens here, as any link does.
               onDownload={own ? updating.download : () => openExternal(downloadPage(MATTER_SITE))}
               about={aboutOf(matter)}

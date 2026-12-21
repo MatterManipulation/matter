@@ -22,7 +22,7 @@ Every quark [`matter-quark new`](/docs/make/first-quark#2-make-the-quark) makes 
 
 One handle runs one call at a time, and leaving the component interrupts it. Keep an action that removes its row in the list, which outlasts it.
 
-If a quark's windows lose its state, all of them stop until **Reload window** in one, or **Reload** in Matter's menu ([Live state](/docs/architecture/live-state)).
+If a quark's windows lose its state, all of them stop until **Reload window** in one, or **Reload** in Matter's menu.
 
 ## Name its parts
 

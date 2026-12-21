@@ -21,5 +21,4 @@ tests/fixtures/restore-snapshot-v1/blobs/** binary
 # Logs that every lane adds to: keep both sides of a merge. An entry one side
 # deleted or reworded can come back, so read the result.
 CHANGELOG.md merge=union
-docs/decisions.md merge=union
 src/sdk/KIT-CHANGES.md merge=union

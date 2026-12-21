@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { QuarkAgentActivity } from "../src/agent/bridge.ts";
 import {
   type AboutCommands,
   type AboutLicences,
@@ -12,9 +13,9 @@ import {
   MATTER_REPO_URL,
   MATTER_SECURITY_URL,
 } from "../src/contract/about.ts";
-import type { PageUpdatesView } from "../src/contract/channels.ts";
 import { MATTER_OUTBOUND_HOSTS } from "../src/contract/privacy.ts";
 import type { AboutBridge, UpdatesBridge } from "../src/renderer/bridges.ts";
+import { ownConnection } from "../src/renderer/connections.ts";
 import { matterEntries } from "../src/renderer/palette/entries.ts";
 import { scoreEntries, sectionsOf } from "../src/renderer/palette/rank.ts";
 import { AboutSettings } from "../src/renderer/settings/AboutSettings.tsx";
@@ -25,12 +26,14 @@ import {
   SettingsPane,
   SettingsStateContext,
 } from "../src/renderer/settings/Setting.tsx";
+import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import { SHOWN_NOW } from "../src/renderer/shell/settings.ts";
 import { RESTART_BACK_MS, useRestartThere } from "../src/renderer/Updates.tsx";
 import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
 import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
 import type { UpdatesView } from "../src/sdk/updates.ts";
 import { ComputerAwayContext } from "../src/ui/host.tsx";
+import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -150,7 +153,7 @@ function AboutThere({
   updates,
   away = false,
 }: {
-  view: PageUpdatesView;
+  view: UpdatesView;
   updates: UpdatesBridge;
   away?: boolean;
 }) {
@@ -176,12 +179,22 @@ function AboutThere({
 
 const STUDIO = { id: "studio-id", name: "studio" };
 
+/** One of studio's quarks' agents, at work. */
+const working = (key: string): QuarkAgentActivity => ({
+  owner: { kind: "quark", installation: "installation-code", key, record: `${key}-one` },
+  quark: { id: "code", title: "Code" },
+  name: key,
+  place: "Code",
+  engine: "codex",
+  activity: { state: "working", since: 1 },
+});
+
 /** What the person reads in each toast now shown. */
 const toasts = () => toast.getToasts().map((each) => ("title" in each ? String(each.title) : ""));
 
 /** studio, version `version`, with `NEXT` ready to restart into. */
 const NEXT = "2026.12.10.15";
-const readyThere: PageUpdatesView = {
+const readyThere: UpdatesView = {
   version: "2026.12.09.10",
   status: { kind: "upToDate" },
   ready: { version: NEXT, how: "restart" },
@@ -513,27 +526,42 @@ describe("Settings → About", () => {
   });
 
   test("on a page that isn't the computer's window, a ready restart is asked first with the agents working there and taken only at yes, and an install stays the computer's", async () => {
-    const restart = vi.fn(async (_version: string) => {});
-    const updates = {
-      working: vi.fn(async () => 3),
-      restart,
-    } as unknown as UpdatesBridge;
-    const ready = (how: "restart" | "install"): PageUpdatesView => ({
+    const restart = vi.fn(async (_version: string) => true);
+    const updates = { restart } as unknown as UpdatesBridge;
+    const ready = (how: "restart" | "install"): UpdatesView => ({
       version: "2026.12.09.10",
       status: { kind: "upToDate" },
       ready: { version: "2026.12.10.15", how },
     });
-    const show = (view: PageUpdatesView) =>
-      act(async () => root.render(<AboutThere view={view} updates={updates} />));
+    // Three of studio's quarks' agents work there.
+    const agent = agentBridge({
+      quarkActivity: {
+        snapshot: async () => ["fix", "docs", "tests"].map(working),
+        subscribe: () => () => {},
+      },
+    });
+    const studio = ownConnection(
+      desktopBridge({ computer: { ...STUDIO, icon: "desktop" } }),
+      agent,
+    );
+    const show = (view: UpdatesView) =>
+      act(async () =>
+        root.render(
+          <ShellAtoms bridge={desktopBridge()} elsewhere={[studio]}>
+            <AboutThere view={view} updates={updates} />
+          </ShellAtoms>,
+        ),
+      );
 
     await show(ready("install"));
-    expect(text()).toContain("Update from Matter on the computer.");
+    expect(text()).toContain("Update from Matter on computer.");
     expect(buttonByLabel("Install")).toBeNull();
 
     await show(ready("restart"));
     expect(text()).not.toContain("Update from Matter");
     await click(buttonByLabel("Restart"));
     expect(dialog()?.textContent).toContain("Restart Matter on studio?");
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain("working on it now"));
     expect(dialog()?.textContent).toContain(
       "studio restarts into Matter 2026.12.10.15, and what runs there stops. 3\u00a0agents are working on it now.",
     );
@@ -569,7 +597,7 @@ describe("Settings → About", () => {
         message: "No new Matter is ready yet",
       }),
     );
-    const updates = { working: async () => 0, restart } as unknown as UpdatesBridge;
+    const updates = { restart } as unknown as UpdatesBridge;
     await act(async () => root.render(<AboutThere view={readyThere} updates={updates} />));
     await click(buttonByLabel("Restart"));
     expect(dialog()?.textContent).toContain(
@@ -586,7 +614,6 @@ describe("Settings → About", () => {
 
   test("a restart never sent, studio known away, says so and gives the button back", async () => {
     const updates = {
-      working: async () => 0,
       restart: async () =>
         Promise.reject({
           [IPC_FAILURE]: true,
@@ -614,10 +641,9 @@ describe("Settings → About", () => {
     test(`a restart sent whose answer ends with ${ending} reads as restarting, says nothing, and ends once studio is back`, async () => {
       let fail: (cause: unknown) => void = () => {};
       const updates = {
-        working: async () => 0,
-        restart: () => new Promise<void>((_, reject) => (fail = reject)),
+        restart: () => new Promise<boolean>((_, reject) => (fail = reject)),
       } as unknown as UpdatesBridge;
-      const show = (view: PageUpdatesView, away: boolean) =>
+      const show = (view: UpdatesView, away: boolean) =>
         act(async () => root.render(<AboutThere view={view} updates={updates} away={away} />));
       await show(readyThere, false);
       await restartThere();
@@ -638,8 +664,7 @@ describe("Settings → About", () => {
 
   test("studio back with the same update still ready gives Restart back at once, with nothing said", async () => {
     const updates = {
-      working: async () => 0,
-      restart: () => new Promise<void>(() => {}),
+      restart: () => new Promise<boolean>(() => {}),
     } as unknown as UpdatesBridge;
     const show = (away: boolean) =>
       act(async () => root.render(<AboutThere view={readyThere} updates={updates} away={away} />));
@@ -658,8 +683,7 @@ describe("Settings → About", () => {
     try {
       let fail: (cause: unknown) => void = () => {};
       const updates = {
-        working: async () => 0,
-        restart: () => new Promise<void>((_, reject) => (fail = reject)),
+        restart: () => new Promise<boolean>((_, reject) => (fail = reject)),
       } as unknown as UpdatesBridge;
       const show = (away: boolean) =>
         act(async () =>
@@ -691,10 +715,9 @@ describe("Settings → About", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const updates = {
-        working: async () => 0,
-        restart: async () => {},
+        restart: async () => true,
       } as unknown as UpdatesBridge;
-      const show = (view: PageUpdatesView, away: boolean) =>
+      const show = (view: UpdatesView, away: boolean) =>
         act(async () => root.render(<AboutThere view={view} updates={updates} away={away} />));
       await show(readyThere, false);
       await restartThere();
@@ -708,26 +731,13 @@ describe("Settings → About", () => {
     }
   });
 
-  test("a press of Restart from another page asks at once, and the agents working there join its words once read", async () => {
-    let count: (working: number) => void = () => {};
-    const updates = {
-      working: () => new Promise<number>((resolve) => (count = resolve)),
-      restart: async () => {},
-    } as unknown as UpdatesBridge;
-    const view: PageUpdatesView = {
-      version: "2026.12.09.10",
-      status: { kind: "upToDate" },
-      ready: { version: "2026.12.10.15", how: "restart" },
-    };
-    await act(async () => root.render(<AboutThere view={view} updates={updates} />));
-    await click(buttonByLabel("Restart"));
-    // Its count is still out: the question is there, in what always holds.
-    expect(dialog()?.textContent).toContain(
-      "studio restarts into Matter 2026.12.10.15, and what runs there stops.",
-    );
-    expect(dialog()?.textContent).not.toContain("working on it now");
-    await act(async () => count(1));
-    expect(dialog()?.textContent).toContain("1\u00a0agent is working on it now.");
+  test("a restart studio holds back while something installs there says so and gives the button back", async () => {
+    const updates = { restart: async () => false } as unknown as UpdatesBridge;
+    await act(async () => root.render(<AboutThere view={readyThere} updates={updates} />));
+    await restartThere();
+    expect(text()).toContain("Matter 2026.12.10.15 is ready");
+    expect((buttonByLabel("Restart") as HTMLButtonElement).disabled).toBe(false);
+    expect(toasts()).toEqual(["An agent program is installing. Try again when it finishes."]);
   });
 
   test("Settings search and palette rank Version and updates (About) first for 'update' and 'version'", () => {
