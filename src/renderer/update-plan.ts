@@ -48,7 +48,13 @@ type Action =
   | { kind: "engine"; request: EngineRequest }
   | { kind: "quark"; installation: string; review: QuarkReview }
   | { kind: "matter"; ready: UpdateReady; from: string; working: number }
-  | { kind: "manual"; download?: true; needsMatter?: true; changed?: InstalledQuarkSummary };
+  | {
+      kind: "manual";
+      download?: true;
+      about?: true;
+      needsMatter?: true;
+      changed?: InstalledQuarkSummary;
+    };
 
 export interface Item {
   key: string;
@@ -267,16 +273,17 @@ async function inspect(
     }
   }
   if (view) {
-    if (view.ready && !items.length)
-      items.push(
-        manual(
+    if (view.ready && !items.length) {
+      const about = roster.kind !== "link" && view.ready.how === "restart";
+      items.push({
+        ...manual(
           "matter",
           `Matter ${view.ready.version}`,
-          roster.kind !== "link" && view.ready.how === "restart"
-            ? "Restart it in Settings → About."
-            : "Update on that computer.",
+          about ? "Restart it in Settings → About." : "Update on that computer.",
         ),
-      );
+        ...(about ? { action: { kind: "manual", about } } : {}),
+      });
+    }
     if (downloadNeeded(view))
       items.push({
         key: "download",

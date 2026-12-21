@@ -557,6 +557,16 @@ test("a phone's home counts its connected computers' ready updates on one line, 
   expect(shown.split(says)).toHaveLength(3);
   expect(shown).toContain(`Matter ${NEWER}`);
   expect(shown).toContain(`Matter ${later}`);
+
+  // Open About goes to that computer's own, where Restart is.
+  const about = [...document.querySelectorAll("button")].find(
+    (button) => button.getAttribute("aria-label") === "Open About on imac",
+  );
+  await act(async () => about?.click());
+  await settleUntil(() => document.body.textContent?.includes("Version 2026.11.19.07") ?? false);
+  const words = [...document.querySelectorAll("button")].map((button) => button.textContent);
+  expect(words).toContain("Restart");
+  expect(document.body.textContent).not.toContain(says);
 });
 
 test("Matter's window counts the ready updates on its menu for its one review", async () => {

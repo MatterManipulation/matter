@@ -85,7 +85,7 @@ A command the agent leaves running, such as a development server or a long test 
 
 - **Files**: drop them on the conversation, paste them, or choose **Attach file** in the **+** menu. Up to 32 MB each.
 - **Gluons**: choose **Add from a quark** in the same menu, or drag one in. The agent reads it with that quark's own tools, as it is now. A gluon is a live item from a quark: a terminal, a page, a device.
-- Press a gluon to see it, then **Open beside** to keep it beside the conversation while you work. **×** at its top closes it.
+- Press a gluon to see it, then **Beside** to keep it beside the conversation while you work, or **Large** to open it over it. **×** closes the one in front.
 
 ## What it may do
 

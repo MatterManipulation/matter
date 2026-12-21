@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react/Hooks";
+import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import { Button, ModalBackdrop, ModalPanel } from "@matter/ui";
 import { useContext, useEffect, useId, useRef, useState } from "react";
@@ -14,7 +14,7 @@ import { reviewRequests } from "./review-request.ts";
 import { agentViewOfAtom } from "./shell/agent.ts";
 import { quarkActivityAtom } from "./shell/facts.ts";
 import { agentPreferencesAtom } from "./shell/preferences.ts";
-import type { OpensOn } from "./shell/settings.ts";
+import { type OpensOn, openSettingsAtom } from "./shell/settings.ts";
 import {
   applyPlan,
   discardReviews,
@@ -42,6 +42,7 @@ function ComputerUpdates({
   progress,
   toggle,
   open,
+  about,
   ask,
 }: {
   group: Group;
@@ -49,6 +50,8 @@ function ComputerUpdates({
   progress: ReadonlyMap<Item, Progress> | undefined;
   toggle: (item: Item) => void;
   open: (url: string) => void;
+  /** Settings → About of this group's computer, which restarts it. */
+  about: () => void;
   ask: Ask;
 }) {
   const { id, items, name, problems } = group;
@@ -133,6 +136,13 @@ function ComputerUpdates({
                   </Button>
                 </p>
               )}
+              {action.kind === "manual" && action.about && (
+                <p className="updates-card-note">
+                  <Button variant="link" aria-label={`Open About on ${name}`} onClick={about}>
+                    Open About
+                  </Button>
+                </p>
+              )}
               {action.kind === "manual" && action.changed && !progress && (
                 <p className="updates-card-note">
                   <BringInButton quark={action.changed} onAsk={onAsk} />
@@ -202,6 +212,7 @@ export function UpdateAllSheet({
   ask: Ask;
 }) {
   const registry = useContext(RegistryContext);
+  const openSettings = useAtomSet(openSettingsAtom);
   const heading = useId();
   const [read, refresh] = useState({ pick: initial, skip: new Set<string>() });
   const [groups, setGroups] = useState<Group[]>();
@@ -338,6 +349,13 @@ export function UpdateAllSheet({
                     .openExternal(url)
                     .catch((cause: unknown) => trouble(problemOf(cause).message))
                 }
+                about={() => {
+                  close();
+                  openSettings({
+                    target: { page: "about", setting: "version" },
+                    on: { computer: g.id },
+                  });
+                }}
                 ask={(on, draft) => {
                   onHide();
                   ask(on, draft);

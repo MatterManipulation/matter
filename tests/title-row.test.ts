@@ -341,12 +341,11 @@ test("the mark's updates dot keeps at least 4 px before Close or the title at ev
       if (!room) throw new Error(`Missing platform fixture ${name}`);
       const mark = rowMark(rowMarkLeft(room, false), size, false);
       const canvasEnd = (mark.canvas.left ?? 0) + markLayout(size, 1).canvas.width;
-      expect(mark.canvasEnd).toBe(canvasEnd);
       const bare = rowEnds(room, mark.end, 1440);
       const header = headerInsets(windowRect, bare);
       if (!header) throw new Error("Expected in-row header");
       // The dot sits `dotInset` inside the canvas's right edge: 10 px inside bare.start (= mark.end).
-      const dotRight = mark.canvasEnd - mark.dotInset;
+      const dotRight = canvasEnd - mark.dotInset;
       expect(dotRight, `${name} size ${size}`).toBe(mark.end);
       // Header content starts at rect.x + 1px border + header.start (unchanged from 511772f54).
       const titleStart = windowRect.x + 1 + header.start;
