@@ -4466,6 +4466,8 @@
   content: "”";
 }
 :where(.matter-conversation, .matter-conversation *).conversation-attachment-problem {
+  /* Under the name and its Remove, which keep one line. */
+  order: 1;
   flex: 1 0 100%;
   color: var(--matter-danger);
   font-size: 11px;
