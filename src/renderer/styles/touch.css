@@ -76,12 +76,21 @@
   .settings-content :is(.matter-button, .matter-menu-button)[data-size="sm"],
   .nucleus-away-try,
   .nucleus-setup,
+  .conversation-picker-search,
+  .schedule-editor-days button,
+  .settings-tab,
+  .confirm-note-input,
   .matter-field {
     min-height: 40px;
   }
   /* A page's head is one height with an action in it or none: 40 and its padding. */
   .settings-head {
     min-height: 53px;
+  }
+  /* A slider's track stays where it is; the finger has 40 round it. */
+  .matter-range {
+    height: 40px;
+    margin-block: -11px;
   }
   /* Links side by side that may wrap, as a quark's failure notice's: each a
      whole 40 px box, so its rows grow apart and no reach lies over another. */
@@ -107,7 +116,8 @@
   .matter-search-clear {
     position: relative;
   }
-  .matter-search-clear::before {
+  .matter-search-clear::before,
+  .confirm-input-reveal::before {
     content: "";
     position: absolute;
     inset: -9px;
@@ -128,9 +138,12 @@
   .matter-menu-item,
   .matter-action,
   .palette-row,
+  .palette-filter-choice,
   .nucleus-window,
   .settings-rail-button,
+  .marketplace-rail-item,
   .conversation-picker-row,
+  .matter-gluon-option,
   .conversation-command {
     min-height: 44px;
   }
@@ -195,12 +208,20 @@
      its centre, each way it is shorter: a switch, a computer's icon tile, a
      copy beside an address, a heading that leads to its quark, a link in a
      sentence, a row's quiet way elsewhere (a quark's Tools On/Off), a count
-     in the Subagents head or foot. */
+     in the Subagents head or foot, a card's Details and Add a note. */
   :is(
     .matter-switch,
     .connections-icon-button,
     .devices-copy-button,
     .matter-settings-heading-link,
+    .settings-head-parent,
+    .settings-computer,
+    .palette-crumb,
+    .matter-gluon-tool,
+    .question-fold,
+    .confirm-add-note,
+    .confirm-details-toggle,
+    .confirm-input-source,
     .quark-link,
     .settings-quiet-link,
     .conversation-now-filter
@@ -214,6 +235,14 @@
     .connections-icon-button,
     .devices-copy-button,
     .matter-settings-heading-link,
+    .settings-head-parent,
+    .settings-computer,
+    .palette-crumb,
+    .matter-gluon-tool,
+    .question-fold,
+    .confirm-add-note,
+    .confirm-details-toggle,
+    .confirm-input-source,
     .quark-link,
     .settings-quiet-link,
     .conversation-now-filter
