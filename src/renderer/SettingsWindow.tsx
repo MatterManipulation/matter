@@ -77,7 +77,6 @@ interface SettingsProps {
     apply?: () => void;
     review(computer: string, ids: readonly string[]): void;
     check(): void;
-    leaveTestBuilds?: () => void;
     download(): void;
   };
   /** Opens a conversation on `computer`, as a schedule's row does. */
@@ -335,9 +334,6 @@ function SettingsPages({
             onCheck={async () => updating.check()}
             // Taking an update restarts Matter: only its own window does.
             {...(updating.apply && own ? { onApply: updating.apply } : {})}
-            {...(updating.leaveTestBuilds && own
-              ? { onLeaveTestBuilds: updating.leaveTestBuilds }
-              : {})}
             // Another computer's download page opens here, as any link does.
             onDownload={own ? updating.download : () => openExternal(downloadPage(MATTER_SITE))}
             about={aboutOf(matter)}

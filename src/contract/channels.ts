@@ -92,16 +92,9 @@ export class RequestUnreadable extends matterFailure<RequestUnreadable>()("INVAL
   message: "Matter couldn't read that request",
 }) {}
 
-/** Matter's own page's view of updates: the kit's `UpdatesView`, plus the
- * hidden maintainer test-builds state, absent for everyone else. */
-export type PageUpdatesView = UpdatesView & {
-  testBuilds?: { readonly following: boolean; readonly runningTest: boolean };
-};
-
 /** Matter's window's bridge as the wire carries it: the kit's
  * `DesktopBridge`, and what only Matter's own page asks, which no quark
- * reads: Check for updates, which settles once the check has ended, Leave
- * test builds, which restarts Matter into Stable, and
+ * reads: Check for updates, which settles once the check has ended, and
  * Settings → About's reads (commands on PATH, shipped open-source licences).
  * The kit is stamped, so its declarations stay as they are. */
 export type PageBridge = DesktopBridge & {
@@ -110,9 +103,7 @@ export type PageBridge = DesktopBridge & {
      * Each is null for success or the same failure line as the install card. */
     applyUpdates(reviews: string[]): Promise<(string | null)[]>;
   };
-  updates: Omit<DesktopBridge["updates"], "snapshot" | "subscribe"> & {
-    snapshot(): Promise<PageUpdatesView>;
-    subscribe(listener: (view: PageUpdatesView) => void): () => void;
+  updates: DesktopBridge["updates"] & {
     check(): Promise<{
       matter: UpdatesView;
       quarks: QuarksSnapshot;
@@ -120,7 +111,6 @@ export type PageBridge = DesktopBridge & {
       problem?: string;
     }>;
     applyReviewed(shown: typeof updateReadySchema.Type): Promise<boolean>;
-    leaveTestBuilds(): Promise<void>;
   };
   appearance: DesktopBridge["appearance"] & {
     /** The look from before each change an agent made, after the change is told. */
@@ -608,8 +598,6 @@ export const IPC = {
       applyReviewed: request("desktop", updateReadySchema),
       download: request("device"),
       check: request("server"),
-      // Restarts Matter, as apply does: the desktop's alone.
-      leaveTestBuilds: request("desktop"),
     },
     // Settings → About: this computer's terminal commands and shipped licences.
     about: {

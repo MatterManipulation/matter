@@ -12,6 +12,7 @@
         "src/dictation/engine-process.ts",
         "src/quark-host/{quark-process,command-launcher,pty-host}.ts",
         "scripts/after-pack.mjs",
+        "scripts/sign-mac.mjs",
         "scripts/package-check.mjs",
         "site/astro.config.ts",
         "site/src/content.config.ts",

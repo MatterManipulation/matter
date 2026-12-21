@@ -36,7 +36,7 @@ import {
   type SettingValues,
 } from "./settings/catalog.ts";
 import { PAGE_ICONS } from "./settings/page-icons.tsx";
-import { QuarkFacts, ReturnToMarketplace } from "./settings/QuarkOverview.tsx";
+import { QuarkFacts } from "./settings/QuarkOverview.tsx";
 import { ExtraDefaults, useQuarkSettings } from "./settings/QuarkSettings.tsx";
 import { RemoveQuark } from "./settings/RemoveQuark.tsx";
 import { PageOwnerContext, SettingsPane, SettingsStateContext } from "./settings/Setting.tsx";
@@ -396,8 +396,6 @@ export function SettingsView({
               if (!result.ok) toast.error(result.problem.message);
             }}
             remove={remove(quark.manifest.id)}
-            onAsk={onAsk}
-            onAskToFix={onAskToFix}
             onQuarks={toQuarks}
           />
         ) : quark ? (
@@ -447,15 +445,11 @@ function QuarkOff({
   quark,
   onTurnOn,
   remove,
-  onAsk,
-  onAskToFix,
   onQuarks,
 }: {
   quark: QuarkDescriptor;
   onTurnOn(): Promise<void>;
   remove: ReactNode;
-  onAsk(draft: string): void;
-  onAskToFix(problem: string): void;
   onQuarks(): void;
 }) {
   const { title } = quark.manifest;
@@ -487,7 +481,6 @@ function QuarkOff({
       )}
       <SettingsCard>
         <QuarkFacts quark={quark} />
-        <ReturnToMarketplace quark={quark} onAsk={onAsk} onAskToFix={onAskToFix} />
         {remove}
       </SettingsCard>
     </SettingsPane>
