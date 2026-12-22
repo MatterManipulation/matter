@@ -3101,6 +3101,17 @@
 :where(.matter-conversation, .matter-conversation *).conversation-asked-question {
   color: var(--matter-text-secondary);
 }
+/* How an approval was answered, as a question's answer is: the word quiet,
+   the reason given in the conversation's own ink. */
+:where(.matter-conversation, .matter-conversation *).conversation-answered {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font: 13px / 1.45 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-answered-note {
+  color: var(--matter-text);
+}
 
 /* ── What the agent asks to do ── */
 :where(.matter-conversation, .matter-conversation *).conversation-approval {

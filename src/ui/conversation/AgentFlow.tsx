@@ -140,6 +140,7 @@ function Answered({ answer, entry }: { answer: AnswerEntry; entry?: string }) {
   return (
     <p className="conversation-answered" data-entry={entry}>
       {words}
+      {words && " "}
       {answer.note && <q className="conversation-answered-note">{answer.note}</q>}
     </p>
   );
