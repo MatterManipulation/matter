@@ -11,7 +11,7 @@ import { NavIcon } from "../nav-icon.tsx";
 import { toastError } from "../QuarkPage.tsx";
 import { useOnTheComputer } from "../shell/connection.tsx";
 import { GuidePage } from "./GuidePage.tsx";
-import { canKeepHere, OnlyHere, useOnlyHereLabel } from "./OnlyHere.tsx";
+import { OnlyHere, useOnlyHereLabel } from "./OnlyHere.tsx";
 import { NOTHING_HELD, type OnlyHeld, OnlyIn, sayGiven } from "./OnlyIn.tsx";
 import { PageActions } from "./Setting.tsx";
 import { SkillForm } from "./SkillForm.tsx";
@@ -126,6 +126,10 @@ export function SkillsSettings({
 
   const [creating, setCreating] = useState(false);
   const onlyHereLabel = useOnlyHereLabel();
+  // In the list once it matters: sharing is on, or there is a computer to
+  // share with, since turning it on at either copies every other skill at once.
+  // A skill's own page always offers it.
+  const offersKeeping = others || (sharing.view?.ok === true && sharing.view.enabled);
 
   const [busy, setBusy] = useState(false);
   const away = useComputerAway();
@@ -210,7 +214,6 @@ export function SkillsSettings({
         only={opened.only}
         path={opened.path ?? SKILL_FILE}
         sharing={sharing.view}
-        others={others}
         onTheComputer={onTheComputer}
         busy={busy}
         onBusy={setBusy}
@@ -264,7 +267,7 @@ export function SkillsSettings({
           action="Create"
           asksWhen
           onClose={() => setCreating(false)}
-          onlyHereLabel={canKeepHere(sharing.view, others) ? onlyHereLabel : undefined}
+          onlyHereLabel={offersKeeping ? onlyHereLabel : undefined}
           onSubmit={async (folder, when, onlyHere) => {
             await skills.change(personalSkill({ name: folder }), {
               kind: "create",
@@ -324,13 +327,14 @@ export function SkillsSettings({
                     )}
                     {note && <span className="skills-share-note">{note}</span>}
                   </button>
-                  <OnlyHere
-                    skills={skills}
-                    sharing={sharing.view}
-                    skill={skill}
-                    others={others}
-                    onChanged={readYours}
-                  />
+                  {offersKeeping && (
+                    <OnlyHere
+                      skills={skills}
+                      sharing={sharing.view}
+                      skill={skill}
+                      onChanged={readYours}
+                    />
+                  )}
                 </div>
               );
             })}

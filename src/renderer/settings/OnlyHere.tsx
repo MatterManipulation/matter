@@ -7,45 +7,39 @@ import { useConnection, useOnTheComputer } from "../shell/connection.tsx";
 import { sharingNote } from "./SkillSharing.tsx";
 import { personalSkill } from "./skill-parts.tsx";
 
-/** "Only on this computer", or its name where Settings is at another one. */
-export function useOnlyHereLabel() {
+/** The computer these skills are on, as its own window or another says it. */
+function usePlace() {
   const here = useOnTheComputer();
   const connection = useConnection();
-  return here || !connection ? "Only on this computer" : `Only on ${connection.computer.name}`;
+  return here || !connection ? "this computer" : connection.computer.name;
 }
 
-/** Whether a skill can be set to stay on its computer: while sharing is on,
- * and before it is, with another computer to share with, since turning it on
- * there or here copies every other skill at once. */
-export const canKeepHere = (sharing: SkillsSyncView | undefined, others: boolean) =>
-  sharing?.ok === true && (sharing.enabled || others);
+export const useOnlyHereLabel = () => `Only on ${usePlace()}`;
 
-/** The switch that keeps one of the person's skills on its computer: on its
- * card and its page. None where the skill can't be shared anyway, which its
- * note says. */
+/** The switch that keeps one of the person's skills on its computer. Each way
+ * asks first: on takes it from the other computers, off sends it to them.
+ * None where the skill can't be shared anyway, which its note says. */
 export function OnlyHere({
   skills,
   sharing,
-  skill: { name, onlyHere },
-  others,
+  skill: { name, onlyHere, linked },
   onChanged,
 }: {
   skills: SkillsBridge;
   sharing: SkillsSyncView | undefined;
   skill: YourSkill;
-  /** The person has other computers. */
-  others: boolean;
   onChanged(): void;
 }) {
+  const place = usePlace();
   const label = useOnlyHereLabel();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  if (!sharing?.ok || !canKeepHere(sharing, others) || sharingNote(sharing, name)) return null;
-  const keep = (on: boolean) => {
+  if (!sharing?.ok || linked || sharingNote(sharing, name)) return null;
+  const turn = () => {
     setAsking(false);
     setBusy(true);
     skills
-      .change(personalSkill({ name }), { kind: "onlyHere", on })
+      .change(personalSkill({ name }), { kind: "onlyHere", on: !onlyHere })
       .catch(toastError)
       .finally(() => {
         setBusy(false);
@@ -61,17 +55,20 @@ export function OnlyHere({
           label={`${label}: ${title}`}
           checked={onlyHere}
           busy={busy}
-          // Not shared yet, it is on no other computer to be removed from.
-          onChange={(on) => (on && sharing.enabled ? setAsking(true) : keep(on))}
+          onChange={() => setAsking(true)}
         />
       </label>
       {asking && (
         <ConfirmModal
-          title={`Keep ${title} o${label.slice(1)}?`}
-          body="Matter removes it from your other computers when they connect. It stays here as it is."
-          confirmLabel="Keep only here"
+          title={onlyHere ? `Share ${title}?` : `Keep ${title} only on ${place}?`}
+          body={
+            onlyHere
+              ? "Your other computers get it while sharing is on."
+              : `If your other computers have it, Matter removes it there. The copy on ${place} stays.`
+          }
+          confirmLabel={onlyHere ? "Share" : "Keep"}
           onCancel={() => setAsking(false)}
-          onConfirm={() => keep(true)}
+          onConfirm={turn}
         />
       )}
     </>

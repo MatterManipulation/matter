@@ -205,7 +205,6 @@ export function YourSkillPage({
   skill,
   only,
   sharing,
-  others,
   onTheComputer,
   busy,
   onBusy,
@@ -220,8 +219,6 @@ export function YourSkillPage({
   skill: YourSkill;
   only: AgentEngine | undefined;
   sharing: SkillsSyncView | undefined;
-  /** The person has other computers. */
-  others: boolean;
   /** Show in folder acts on the computer's own desktop: only there. */
   onTheComputer: boolean;
   /** The opened file holds what isn't saved yet. */
@@ -357,13 +354,7 @@ export function YourSkillPage({
         edits={edits}
         aside={
           !only && (
-            <OnlyHere
-              skills={skills}
-              sharing={sharing}
-              skill={skill}
-              others={others}
-              onChanged={onChanged}
-            />
+            <OnlyHere skills={skills} sharing={sharing} skill={skill} onChanged={onChanged} />
           )
         }
         problem={problem}

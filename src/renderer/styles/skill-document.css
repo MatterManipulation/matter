@@ -109,6 +109,9 @@
   border-bottom: 1px solid var(--matter-border-subtle);
   overflow-wrap: anywhere;
 }
+.skill-purpose:empty {
+  display: none;
+}
 .skill-purpose > div {
   flex: 1 1 260px;
   min-width: 0;

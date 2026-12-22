@@ -94,7 +94,7 @@ export function SkillSharing({ view, busy, change, reload }: ReturnType<typeof u
       {asking && (
         <ConfirmModal
           title="Share your skills?"
-          body="Every skill here and on your other computers is copied to all of them. To keep one where it is, cancel and turn on “Only on this computer” on its card first."
+          body="Skills here and on your other computers are copied to all of them, except those set to stay on one. To set one, cancel and open the skill first."
           confirmLabel="Share skills"
           onCancel={() => setAsking(false)}
           onConfirm={() => {

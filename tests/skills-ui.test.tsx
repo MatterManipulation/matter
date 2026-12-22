@@ -468,7 +468,8 @@ test("sharing follows newer pushes, including held-back skills and computers nee
 });
 
 test("a skill is kept on this computer from its card, which stays closed, and shared again", async () => {
-  const skills = bridgeOf([READY]);
+  const ready = { ...READY, linked: false };
+  const skills = bridgeOf([ready]);
   const view = (heldBack: Extract<SkillsSyncView, { ok: true }>["heldBack"]) =>
     ({ ok: true, enabled: true, unshared: [], heldBack }) as const;
   let push!: (view: SkillsSyncView) => void;
@@ -483,15 +484,19 @@ test("a skill is kept on this computer from its card, which stays closed, and sh
   const here = () => labelled("Only on this computer: Release notes");
   const source = { kind: "personal", name: READY.name };
   await act(async () => here().click());
-  expect(document.body.textContent).toContain("Matter removes it from your other computers");
+  expect(document.body.textContent).toContain("Matter removes it there");
   expect(skills.change).not.toHaveBeenCalled();
-  await act(async () => buttonNamed(document.body, "Keep only here").click());
+  await act(async () => buttonNamed(document.body, "Keep").click());
   expect(skills.change).toHaveBeenLastCalledWith(source, { kind: "onlyHere", on: true });
-  skills.yours.mockResolvedValue([{ ...READY, onlyHere: true }]);
+  skills.yours.mockResolvedValue([{ ...ready, onlyHere: true }]);
   await act(async () => push(view([{ name: READY.name, reason: "onlyHere" }])));
   expect(here().getAttribute("aria-checked")).toBe("true");
   expect(container.textContent).not.toContain("Not shared");
   await act(async () => here().click());
+  expect(skills.change).toHaveBeenCalledOnce();
+  const ask = document.querySelector(".matter-confirm-modal");
+  if (!ask) throw new Error("no question");
+  await act(async () => buttonNamed(ask, "Share").click());
   expect(skills.change).toHaveBeenLastCalledWith(source, { kind: "onlyHere", on: false });
   expect(onOpen).not.toHaveBeenCalled();
   // One that can't be shared says why instead.
@@ -499,16 +504,21 @@ test("a skill is kept on this computer from its card, which stays closed, and sh
   expect(container.querySelector('[aria-label^="Only on"]')).toBeNull();
 });
 
-test("before sharing starts, a skill can be set to stay here, with nothing to ask", async () => {
-  const skills = bridgeOf([READY]);
+test("before sharing starts, the list offers to keep a skill here once there is another computer, and its page always", async () => {
+  const skills = bridgeOf([{ ...READY, linked: false }]);
+  const offered = () =>
+    container.querySelector('[aria-label="Only on this computer: Release notes"]');
   await render(skills);
-  expect(container.querySelector('[aria-label^="Only on"]')).toBeNull();
+  expect(offered()).toBeNull();
   await render(skills, undefined, [], true);
-  await act(async () => labelled("Only on this computer: Release notes").click());
-  expect(skills.change).toHaveBeenCalledWith(
-    { kind: "personal", name: READY.name },
-    { kind: "onlyHere", on: true },
-  );
+  expect(offered()).toBeTruthy();
+  await render(skills, { kind: "yours", name: READY.name });
+  expect(offered()).toBeTruthy();
+  // A link is never shared.
+  skills.yours.mockResolvedValue([READY]);
+  await act(async () => root.render(null));
+  await render(skills, { kind: "yours", name: READY.name });
+  expect(offered()).toBeNull();
 });
 
 test("sharing errors leave local skills available and a retry reads the current switch", async () => {
