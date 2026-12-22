@@ -414,6 +414,10 @@ button.away-chrome-badge--warn:focus-visible {
   border: 1px solid color-mix(in srgb, var(--matter-warn) 28%, var(--matter-border-subtle));
   background: color-mix(in srgb, var(--matter-warn) 6%, var(--matter-raised));
 }
+/* As far from what follows it in the menu as the tiles are from each other. */
+.nucleus-panel .nucleus-away-card {
+  margin-bottom: 4px;
+}
 .nucleus-away-card:empty {
   display: none;
 }
