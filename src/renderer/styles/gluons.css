@@ -519,8 +519,9 @@ button.matter-gluon-chip-main:focus-visible {
   margin: 0;
   padding: 0 10px 6px;
 }
+/* Its words under the card's own, its tint reaching 8 px past them. */
 .matter-gluon-card > .matter-gluon-action {
-  margin: 0 0 8px 6px;
+  margin: 0 0 8px 2px;
   padding: 2px 8px;
 }
 .matter-gluon-card-body {
