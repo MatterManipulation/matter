@@ -2797,6 +2797,9 @@
   position: absolute;
   top: max(0px, calc(env(titlebar-area-height, 0px) + var(--safe-top) - 24px));
   right: var(--safe-right);
+  /* A ground of its own: a picture that fills the view lies under it, in any colour. */
+  border-radius: var(--matter-radius-small);
+  background: color-mix(in srgb, var(--matter-shadow-color) 60%, transparent);
 }
 
 /* A held item, large, over the conversation, as a picture opens: no blur on
