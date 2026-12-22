@@ -5919,6 +5919,12 @@
   flex: none;
   white-space: nowrap;
 }
+/* Its time in the line's own words, as in every other line. */
+:where(.matter-conversation, .matter-conversation *).conversation-subagent-bar-state
+  .conversation-elapsed {
+  font: inherit;
+  color: inherit;
+}
 @container subagent-bar (max-width: 640px) {
   :where(.matter-conversation, .matter-conversation *).conversation-subagent-bar-independent {
     display: none;
