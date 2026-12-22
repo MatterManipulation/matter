@@ -59,6 +59,7 @@ const READY: YourSkill = {
   files: "/home/someone/.agents/skills/release-notes/SKILL.md",
   linked: true,
   claudeHasOwn: false,
+  onlyHere: false,
   state: "ready",
   description: "Writes the release notes",
 };
@@ -68,6 +69,7 @@ const BROKEN: YourSkill = {
   files: "/home/someone/.agents/skills/broken",
   linked: false,
   claudeHasOwn: false,
+  onlyHere: false,
   state: "unreadable",
 };
 
@@ -126,6 +128,7 @@ const render = async (
   skills: SkillsBridge,
   opened?: OpenedSkill,
   quarks: readonly QuarkDescriptor[] = [],
+  others = false,
 ) => {
   const onOpen = vi.fn();
   const onAsk = vi.fn();
@@ -138,6 +141,7 @@ const render = async (
             skills={skills}
             quarks={quarks}
             shown
+            others={others}
             opened={opened}
             onOpen={onOpen}
             onAsk={onAsk}
@@ -439,6 +443,8 @@ test("sharing follows newer pushes, including held-back skills and computers nee
   const toggle = container.querySelector<HTMLButtonElement>('[role="switch"]');
   expect(toggle?.getAttribute("aria-checked")).toBe("false");
   await act(async () => toggle?.click());
+  expect(setSync).not.toHaveBeenCalled();
+  await act(async () => buttonNamed(document.body, "Share skills").click());
   expect(setSync).toHaveBeenCalledWith(true);
   skills.yours.mockResolvedValue([READY, BROKEN]);
   await act(async () =>
@@ -481,6 +487,7 @@ test("a skill is kept on this computer from its card, which stays closed, and sh
   expect(skills.change).not.toHaveBeenCalled();
   await act(async () => buttonNamed(document.body, "Keep only here").click());
   expect(skills.change).toHaveBeenLastCalledWith(source, { kind: "onlyHere", on: true });
+  skills.yours.mockResolvedValue([{ ...READY, onlyHere: true }]);
   await act(async () => push(view([{ name: READY.name, reason: "onlyHere" }])));
   expect(here().getAttribute("aria-checked")).toBe("true");
   expect(container.textContent).not.toContain("Not shared");
@@ -490,6 +497,18 @@ test("a skill is kept on this computer from its card, which stays closed, and sh
   // One that can't be shared says why instead.
   await act(async () => push(view([{ name: READY.name, reason: "link" }])));
   expect(container.querySelector('[aria-label^="Only on"]')).toBeNull();
+});
+
+test("before sharing starts, a skill can be set to stay here, with nothing to ask", async () => {
+  const skills = bridgeOf([READY]);
+  await render(skills);
+  expect(container.querySelector('[aria-label^="Only on"]')).toBeNull();
+  await render(skills, undefined, [], true);
+  await act(async () => labelled("Only on this computer: Release notes").click());
+  expect(skills.change).toHaveBeenCalledWith(
+    { kind: "personal", name: READY.name },
+    { kind: "onlyHere", on: true },
+  );
 });
 
 test("sharing errors leave local skills available and a retry reads the current switch", async () => {

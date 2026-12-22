@@ -11,7 +11,7 @@ import { NavIcon } from "../nav-icon.tsx";
 import { toastError } from "../QuarkPage.tsx";
 import { useOnTheComputer } from "../shell/connection.tsx";
 import { GuidePage } from "./GuidePage.tsx";
-import { OnlyHere, useOnlyHereLabel } from "./OnlyHere.tsx";
+import { canKeepHere, OnlyHere, useOnlyHereLabel } from "./OnlyHere.tsx";
 import { NOTHING_HELD, type OnlyHeld, OnlyIn, sayGiven } from "./OnlyIn.tsx";
 import { PageActions } from "./Setting.tsx";
 import { SkillForm } from "./SkillForm.tsx";
@@ -68,6 +68,7 @@ export function SkillsSettings({
   skills,
   quarks,
   shown,
+  others,
   opened,
   onOpen,
   onAsk,
@@ -80,6 +81,8 @@ export function SkillsSettings({
   quarks: readonly QuarkDescriptor[];
   /** Settings is on screen. */
   shown: boolean;
+  /** The person has other computers, which could share these. */
+  others: boolean;
   opened: OpenedSkill | undefined;
   /** Opens a skill in the page, or none for the list. */
   onOpen(skill: OpenedSkill | undefined): void;
@@ -123,7 +126,6 @@ export function SkillsSettings({
 
   const [creating, setCreating] = useState(false);
   const onlyHereLabel = useOnlyHereLabel();
-  const shares = sharing.view?.ok === true && sharing.view.enabled;
 
   const [busy, setBusy] = useState(false);
   const away = useComputerAway();
@@ -208,6 +210,7 @@ export function SkillsSettings({
         only={opened.only}
         path={opened.path ?? SKILL_FILE}
         sharing={sharing.view}
+        others={others}
         onTheComputer={onTheComputer}
         busy={busy}
         onBusy={setBusy}
@@ -261,7 +264,7 @@ export function SkillsSettings({
           action="Create"
           asksWhen
           onClose={() => setCreating(false)}
-          onlyHereLabel={shares ? onlyHereLabel : undefined}
+          onlyHereLabel={canKeepHere(sharing.view, others) ? onlyHereLabel : undefined}
           onSubmit={async (folder, when, onlyHere) => {
             await skills.change(personalSkill({ name: folder }), {
               kind: "create",
@@ -321,7 +324,13 @@ export function SkillsSettings({
                     )}
                     {note && <span className="skills-share-note">{note}</span>}
                   </button>
-                  <OnlyHere skills={skills} sharing={sharing.view} name={skill.name} />
+                  <OnlyHere
+                    skills={skills}
+                    sharing={sharing.view}
+                    skill={skill}
+                    others={others}
+                    onChanged={readYours}
+                  />
                 </div>
               );
             })}

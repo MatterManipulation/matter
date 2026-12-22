@@ -1,4 +1,4 @@
-import { Button, ProblemNotice, Switch } from "@matter/ui";
+import { Button, ConfirmModal, ProblemNotice, Switch } from "@matter/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { HeldBackReason, SkillsBridge, SkillsSyncView } from "../../contract/skills.ts";
 import { problemOf } from "../../sdk/errors.ts";
@@ -68,6 +68,7 @@ export function useSkillSharing(skills: SkillsBridge, shown: boolean, readYours:
  * it can't do now below the two. */
 export function SkillSharing({ view, busy, change, reload }: ReturnType<typeof useSkillSharing>) {
   const waiting = view?.ok && view.enabled ? view.unshared : [];
+  const [asking, setAsking] = useState(false);
   return (
     <>
       <div className="skills-sharing">
@@ -78,13 +79,30 @@ export function SkillSharing({ view, busy, change, reload }: ReturnType<typeof u
         {!view ? (
           <WaitingLine>Checking…</WaitingLine>
         ) : view.ok ? (
-          <Switch label={LABEL} checked={view.enabled} busy={busy} onChange={change} />
+          <Switch
+            label={LABEL}
+            checked={view.enabled}
+            busy={busy}
+            onChange={(on) => (on ? setAsking(true) : change(false))}
+          />
         ) : (
           <Button size="sm" onClick={reload}>
             Try again
           </Button>
         )}
       </div>
+      {asking && (
+        <ConfirmModal
+          title="Share your skills?"
+          body="Every skill here and on your other computers is copied to all of them. To keep one where it is, cancel and turn on “Only on this computer” on its card first."
+          confirmLabel="Share skills"
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            change(true);
+          }}
+        />
+      )}
       {view && !view.ok && (
         <div className="skills-sharing-note">
           <ProblemNotice problem={view.problem} />

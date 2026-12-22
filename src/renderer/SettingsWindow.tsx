@@ -29,6 +29,7 @@ import { ConnectionsPage } from "./settings/connections/ConnectionsPage.tsx";
 import { GeneralSettings } from "./settings/GeneralSettings.tsx";
 import { SchedulesSettings } from "./settings/SchedulesSettings.tsx";
 import { SettingsPart } from "./settings/Setting.tsx";
+import { useSettingsHeadComputer } from "./settings/SettingsComputer.tsx";
 import { ShortcutsSettings } from "./settings/ShortcutsSettings.tsx";
 import { SkillsSettings } from "./settings/SkillsSettings.tsx";
 import { NOWHERE } from "./shell/connection.tsx";
@@ -149,6 +150,7 @@ function SettingsPages({
   );
   // What its pages ask of Matter, and the pages they open, are the computer's they are for.
   const at: OpensOn = on === null ? SHOWN_NOW : { computer: on };
+  const others = useSettingsHeadComputer() !== null;
   const askOn = (draft?: string) => askMatter(at, draft);
   const readResult = useAtomValue(shownStateAtom(computer));
   const read = AsyncResult.getOrElse(readResult, () => null);
@@ -297,6 +299,7 @@ function SettingsPages({
             skills={skillsOf(matter)}
             quarks={state.quarks}
             shown={shown}
+            others={others}
             opened={"page" in settingsTarget ? settingsTarget.skill : undefined}
             onOpen={(skill) =>
               showSettings({

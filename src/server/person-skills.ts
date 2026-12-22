@@ -237,7 +237,11 @@ const readSkill = (root: string, name: string, linked: boolean, claudeRoot?: str
         : undefined;
     const claudeHasOwn =
       claudeRoot !== undefined && (yield* claudeHasOwnOf(claudeRoot, name, folder));
-    const seen = { name, revision: revisionOf(link, text), linked, claudeHasOwn };
+    const onlyHere = yield* attempt(() => lstat(join(folder, ONLY_HERE_FILE))).pipe(
+      Effect.as(true),
+      Effect.orElseSucceed(() => false),
+    );
+    const seen = { name, revision: revisionOf(link, text), linked, claudeHasOwn, onlyHere };
     if (text === undefined) return { ...seen, files: folder, state: "unreadable" } as YourSkill;
     const parsed = splitSkillDocument(text);
     const description = readFrontField(parsed.front, "description");

@@ -20,6 +20,8 @@ export type YourSkill = {
   readonly files: string;
   readonly linked: boolean;
   readonly claudeHasOwn: boolean;
+  /** It stays on this computer when the others are shared (`ONLY_HERE_FILE`). */
+  readonly onlyHere: boolean;
 } & (
   | { readonly state: "ready"; readonly description?: string }
   /** Its `SKILL.md` can't be read: missing, or not text Matter can read. */
