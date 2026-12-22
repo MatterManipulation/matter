@@ -88,7 +88,7 @@ export interface SessionOptions {
   readonly implement: (id: string, access?: AgentAccess) => Effect.Effect<void, SessionError>;
 }
 const START_MODE_GUIDANCE =
-  "Choose its permissions below, or another way for agents to work in Settings → Agent.";
+  "Choose its permissions below, or another way for agents to work in Settings → Providers.";
 export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (
   port: Port,
 ): Effect.fn.Return<SessionOptions> {

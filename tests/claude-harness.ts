@@ -320,7 +320,7 @@ export function fakeEngine({
           output_style: "default",
           available_output_styles: [],
           models,
-          account: {},
+          account: { email: "session@example.com", organization: "Private" },
           ...(fast ? { fast_mode_state: fast } : {}),
         })),
       getContextUsage: () => usage() as never,

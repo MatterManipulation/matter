@@ -47,6 +47,7 @@ Matter has no account and no analytics. `MATTER_OUTBOUND_HOSTS` and `PRIVACY_CON
 - **`claude.ai`, `chatgpt.com`, `opencode.ai`, `antigravity.google`**: on-demand engine installers when the person presses **Install** (each vendor installer then fetches from its own servers).
 - **`registry.npmjs.org`**: on-demand download of the pinned Claude Agent SDK on first Claude use (plus npm during quark installs/builds per each quark's lockfile and registry).
 - **`huggingface.co`**: on-demand download of the local speech model when the person presses **Download** for dictation (transcription runs locally).
+- **Settings → Providers**: Claude's public connector directory (`claude.com`) and logos of the rows in view (`chatgpt.com`, `files.openai.com`, `assets.claude.com`, `www.gstatic.com`), with no cookies or redirects. The engine itself may start its MCP servers and contact its services and marketplaces.
 - **Other person-driven traffic**: background Git update checks for installed Git quarks (using local Git credentials), agents contacting their own AI providers directly, web surfaces / embedded MCP apps / web images in answers, and Tailscale peer traffic with no Matter relay. When skills sharing is on, regular files and scripts from `~/.agents/skills/<name>` (and removal records) travel directly between paired computers over Tailscale Serve with no relay. Electron's spellchecker is disabled across all sessions.
 
 ## How it fails

@@ -10,12 +10,16 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import type { Connector, ConnectorList } from "../../contract/integrations.ts";
+import { ENGINES } from "../engines.ts";
 import type { SdkCallbacks, SdkStart } from "./claude-adapter.ts";
 import { claudeGenerate } from "./claude-generate.ts";
 import { isThere, managedMcpFile } from "./claude-managed.ts";
 import { type RunCallback, sdkProcess } from "./claude-process.ts";
 import { MODES, type Sdk, type SdkSource, type SignedIn } from "./claude-sdk.ts";
-import { openClaudeSession, unreadable } from "./claude-session.ts";
+import { type AccountConnector, openClaudeSession, unreadable } from "./claude-session.ts";
+import { type ClaudeEntry, claudeCatalog } from "./connector-catalog.ts";
+import { command } from "./connector-command.ts";
 import {
   type AppTool,
   type DriverHost,
@@ -62,6 +66,55 @@ const authStatus = Schema.Struct({
   apiKeySource: Schema.optional(Schema.NullOr(Schema.String)),
   apiProvider: Schema.optional(Schema.NullOr(Schema.String)),
 });
+
+/** One line of `claude mcp list --json` (2.1.353). */
+const listedServer = Schema.Struct({
+  name: Schema.String,
+  type: Schema.String,
+  state: Schema.String,
+  displayUrl: Schema.optional(Schema.NullOr(Schema.String)),
+});
+const readListed = Schema.decodeUnknownEffect(Schema.Array(Schema.fromJsonString(listedServer)));
+
+/** The SDK's states and the CLI's. One not here, such as the CLI's
+ * `not-checked`, says only that the connector was added. */
+const CONNECTOR_STATES: ReadonlyMap<string, Connector["state"]> = new Map([
+  ["connected", "ready"],
+  ["needs-auth", "needs-auth"],
+  ["pending", "pending"],
+  ["disabled", "disabled"],
+  ["failed", "failed"],
+  ["tools-failed", "failed"],
+]);
+
+/** How long the installed list waits for its directory details. */
+const DETAILS_WITHIN = "3 seconds";
+
+/** What Settings shows of a directory entry: all but its address. */
+const shownEntry = ({ id, name, description, icon, url }: ClaudeEntry) => ({
+  id,
+  name,
+  ...(description ? { description } : {}),
+  ...(icon ? { icon } : {}),
+  url,
+});
+
+/** The account's connectors, each with its directory entry where its exact
+ * address has one: a name never picks one. */
+function installedConnectors(
+  connectors: readonly AccountConnector[],
+  entries: readonly ClaudeEntry[],
+): readonly Connector[] {
+  const byAddress = new Map(entries.map((entry) => [entry.address, entry]));
+  return connectors.map(({ name, state, address }) => {
+    const href = address && URL.parse(address)?.href;
+    const entry = href ? byAddress.get(href) : undefined;
+    return {
+      ...(entry ? shownEntry(entry) : { id: name, name: name.replace(/^claude\.ai /, "") }),
+      state: CONNECTOR_STATES.get(state) ?? "enabled",
+    };
+  });
+}
 
 /** The longest Matter waits, once a read of who is signed in is over, for
  * the Claude Code it started to exit by itself. */
@@ -120,26 +173,28 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
     yield* child.exited.pipe(Effect.timeoutOption(IDENTITY_EXIT_MS));
     return read;
   }).pipe(config.identifying.withPermit);
-  const identity = Effect.scoped(
+  const auth = Effect.scoped(
     Effect.gen(function* () {
       const bytes = yield* yield* authSaid;
       const output = Buffer.concat(Array.from(bytes)).toString("utf8");
-      const status = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(authStatus))(
-        output,
-      ).pipe(Effect.mapError(unreadable));
-      if (status.loggedIn)
-        return { signedIn: true, ...(status.email ? { label: status.email } : {}) };
-      if (status.apiKeySource) return { signedIn: true, label: "API key" };
-      if (status.apiProvider && status.apiProvider !== "firstParty")
-        return { signedIn: true, label: status.apiProvider };
-      return { signedIn: false };
+      return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(authStatus))(output).pipe(
+        Effect.mapError(unreadable),
+      );
     }),
   );
+  const identity = Effect.map(auth, (status) => {
+    if (status.loggedIn)
+      return { signedIn: true, ...(status.email ? { label: status.email } : {}) };
+    if (status.apiKeySource) return { signedIn: true, label: "API key" };
+    if (status.apiProvider && status.apiProvider !== "firstParty")
+      return { signedIn: true, label: status.apiProvider };
+    return { signedIn: false };
+  });
   const acquire = Effect.fn("Claude.acquire")(function* (
     sdk: Sdk,
     start: SessionStart | ForkStart,
     host: DriverHost,
-    catalogue?: { readonly managed: boolean },
+    catalogue?: SdkStart["catalogue"],
   ) {
     if ("from" in start && start.from.folder !== start.folder)
       return yield* new EngineRefused({
@@ -419,7 +474,7 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
           }
         : {}),
     };
-    return result;
+    return { ...result, connectors: current.connectors };
   });
   const open = Effect.fn("Claude.open")(function* (
     start: SessionStart | ForkStart,
@@ -432,6 +487,57 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
       Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void)),
     );
   });
+  /** Claude Code's own list, for a computer whose SDK the first chat has yet
+   * to bring. Only claude.ai's connectors have this type: Claude Code refuses
+   * it in any configuration, while a local server can take any name. */
+  const listed = Effect.fn("Claude.listed")(function* (folder: string) {
+    const { code, stdout } = yield* command(
+      { binary: config.executable, env: config.env, folder },
+      ["mcp", "list", "--json"],
+    ).pipe(Effect.provideService(EngineLauncher, launcher));
+    if (code !== 0) return yield* unreadable(code);
+    const rows = yield* readListed(stdout.split("\n").filter((line) => line.trim()));
+    return rows
+      .filter(({ type }) => type === "claudeai-proxy")
+      .map(
+        ({ name, state, displayUrl }): AccountConnector => ({
+          name,
+          state,
+          address: displayUrl ?? undefined,
+        }),
+      );
+  });
+  /** The signed-in account's connectors, or undefined with nobody signed in. */
+  const accountConnectors = (folder: string) =>
+    Effect.gen(function* () {
+      const sdk = Option.getOrUndefined(yield* config.sdk.here);
+      if (!sdk) {
+        const status = yield* auth;
+        if (!status.loggedIn) return undefined;
+        return { email: status.email, connectors: yield* listed(folder) };
+      }
+      const session = yield* acquire(
+        sdk,
+        {
+          folder,
+          choices: {},
+          mode: ENGINES.claude.readOnlyMode,
+          untrustedFolder: true,
+        },
+        noHost,
+        "connectors",
+      );
+      return yield* session.connectors;
+    }).pipe(
+      Effect.catchTag("ENGINE_SIGNED_OUT", () => Effect.succeed(undefined)),
+      Effect.mapError(
+        () =>
+          new EngineUnreadable({
+            message:
+              "Claude couldn't list its connectors. Check its version in Settings → Providers.",
+          }),
+      ),
+    );
   const driver: EngineDriver = {
     engine: "claude",
     modes: MODES.map((mode) => mode.id),
@@ -458,6 +564,30 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
     },
     identity,
     generate: claudeGenerate(config, launcher),
+    integrations: (folder) =>
+      Effect.gen(function* () {
+        // One account check supplies installed and available rows. A slow
+        // public directory must not hide the person's existing connectors.
+        const reading = yield* Effect.forkScoped(
+          claudeCatalog.pipe(
+            Effect.timeout(DETAILS_WITHIN),
+            Effect.orElseSucceed((): readonly ClaudeEntry[] => []),
+          ),
+        );
+        const account = yield* accountConnectors(folder);
+        if (!account) return { items: [], signedOut: true };
+        const entries = yield* Fiber.join(reading);
+        const installed = installedConnectors(account.connectors, entries);
+        const added = new Set(installed.map(({ id }) => id));
+        const available = entries
+          .filter(({ id }) => !added.has(id))
+          .map((entry) => ({ ...shownEntry(entry), state: "available" as const }));
+        return {
+          items: [...installed, ...available],
+          ...(!entries.length ? { directoryUnavailable: true } : {}),
+          ...(account.email ? { accountEmail: account.email } : {}),
+        } satisfies ConnectorList;
+      }),
     open,
     fork: open,
     // Claude's choices are read with the SDK at hand alone: readying it is

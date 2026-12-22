@@ -51,7 +51,27 @@ export const MATTER_OUTBOUND_HOSTS: readonly OutboundHost[] = [
     host: "chatgpt.com",
     when: "onAction",
     sentence:
-      "Downloads Codex's installer when you press Install for Codex; running that installer also fetches from OpenAI's release servers (with a GitHub fallback).",
+      "Loads app logos in Providers and downloads Codex’s installer when you press Install. The installer also fetches from OpenAI’s release servers or GitHub.",
+  },
+  {
+    host: "files.openai.com",
+    when: "onAction",
+    sentence: "Loads logos for Codex apps you see in Providers.",
+  },
+  {
+    host: "claude.com",
+    when: "onAction",
+    sentence: "Loads Claude’s public connector directory for Providers.",
+  },
+  {
+    host: "assets.claude.com",
+    when: "onAction",
+    sentence: "Loads logos for Claude connectors you see in Providers.",
+  },
+  {
+    host: "www.gstatic.com",
+    when: "onAction",
+    sentence: "Loads Google product logos for Antigravity plugins you see in Providers.",
   },
   {
     host: "opencode.ai",
@@ -134,6 +154,17 @@ export const PRIVACY_CONNECTIONS: readonly {
   {
     heading: "Your agents",
     items: [
+      {
+        text: "In Providers, the engine you choose may start its servers and contact connected services to check them.",
+      },
+      {
+        text: "Providers reads the public connector directory from Claude. Your engine checks its own marketplaces and installs or removes plugins you choose.",
+        hosts: ["claude.com"],
+      },
+      {
+        text: "Matter loads logos for the Codex apps, Claude connectors and Antigravity plugins you see in Providers.",
+        hosts: ["chatgpt.com", "files.openai.com", "assets.claude.com", "www.gstatic.com"],
+      },
       {
         text: "Each agent's own program talks to its maker with your sign-in to sign in, read models and limits, and handle your messages; Matter is not in between and keeps no copy on any server.",
       },

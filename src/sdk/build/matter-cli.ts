@@ -48,7 +48,7 @@ const commandHome = Effect.gen(function* () {
   const home = yield* homeOf(packages);
   if (!home)
     return yield* new NeedsHome({
-      next: "Use the matter command in Matter's home, as Settings → Agent shows it.",
+      next: "Use the matter command in Matter's home, as Settings → Providers shows it.",
     });
   return { home, packages };
 });

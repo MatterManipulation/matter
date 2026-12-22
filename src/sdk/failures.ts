@@ -111,25 +111,25 @@ export class GenerateUnavailable extends matterFailure<GenerateUnavailable>()(
 ) {
   get guidance() {
     return this.reason === "signed-out"
-      ? "Sign in to an agent in Settings → Agent."
+      ? "Sign in to an agent in Settings → Providers."
       : "Try again. If it keeps failing, Matter's log says why.";
   }
 }
 
 export class GenerateUnreadable extends matterFailure<GenerateUnreadable>()("GENERATE_UNREADABLE", {
   message: "Matter couldn't get a usable quick answer.",
-  guidance: "Try again, or choose another Quick answers model in Settings → Agent.",
+  guidance: "Try again, or choose another Quick answers model in Settings → Providers.",
   agentGuidance:
-    "Try again, or have the person choose another Quick answers model in Settings → Agent.",
+    "Try again, or have the person choose another Quick answers model in Settings → Providers.",
 }) {}
 export class GenerateLimited extends matterFailure<GenerateLimited>()("GENERATE_LIMITED", {
   fields: { resetsAt: Schema.optionalKey(Schema.Number) },
   message: "The quick answer reached the account's usage limit.",
-  guidance: "Wait for the limit to reset, or choose a fallback in Settings → Agent.",
+  guidance: "Wait for the limit to reset, or choose a fallback in Settings → Providers.",
 }) {}
 export class GenerateTimedOut extends matterFailure<GenerateTimedOut>()("GENERATE_TIMED_OUT", {
   message: `The quick answer took longer than ${QUICK_ANSWER_LIMITS.seconds} seconds.`,
-  guidance: "Try again, or choose a faster Quick answers model in Settings → Agent.",
+  guidance: "Try again, or choose a faster Quick answers model in Settings → Providers.",
 }) {}
 export class GenerateBusy extends matterFailure<GenerateBusy>()("GENERATE_BUSY", {
   message: `This quark already has ${QUICK_ANSWER_LIMITS.waiting + 1} quick answers running or waiting.`,

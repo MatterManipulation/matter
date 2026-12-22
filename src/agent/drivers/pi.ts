@@ -163,7 +163,7 @@ const readOffer = Effect.fn("Pi.readOffer")(function* (connection: PiConnection)
   if (offer.models.size === 0)
     return yield* new EngineSignedOut({
       message: "Pi has no model it can use",
-      guidance: "Sign in to Pi in Settings → Agent, then restart this conversation",
+      guidance: "Sign in to Pi in Settings → Providers, then restart this conversation",
     });
   return { offer, state: answers.state, commands: answers.commands };
 });

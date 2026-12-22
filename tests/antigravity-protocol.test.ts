@@ -21,6 +21,7 @@ import * as Stream from "effect/Stream";
 import { afterAll, describe, expect, test } from "vitest";
 import type { PermissionRequest } from "../src/agent/drivers/acp-schemas.ts";
 import { antigravityDriver } from "../src/agent/drivers/antigravity.ts";
+import { pluginsOf } from "../src/agent/drivers/antigravity-integrations.ts";
 import { madeFolders, signedOut } from "../src/agent/drivers/antigravity-launch.ts";
 import { approvalOptions, formOf } from "../src/agent/drivers/antigravity-protocol.ts";
 import { copySkills } from "../src/agent/drivers/antigravity-skills.ts";
@@ -474,6 +475,119 @@ The password of the garden shed is in references/password.md.
     }).pipe(Effect.scoped),
   );
 });
+
+it.effect("a plugin's icon is an image among its own files, and any other leaves it listed", () =>
+  Effect.gen(function* () {
+    const base = yield* Effect.acquireRelease(
+      Effect.promise(() => mkdtemp(join(tmpdir(), "matter-agy-icons-"))),
+      (path) => Effect.promise(() => rm(path, { recursive: true, force: true })),
+    );
+    const svg = '<?xml version="1.0"?><!-- made --><svg xmlns="http://www.w3.org/2000/svg"/>';
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+    const address = (type: string, bytes: string | Buffer) =>
+      `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
+    writeFileSync(join(base, "outside.svg"), svg);
+    mkdirSync(join(base, "outside"));
+    writeFileSync(join(base, "outside", "logo.svg"), svg);
+
+    const listed: { name: string; enabled: boolean; path?: unknown }[] = [];
+    const plugin = (name: string, logo: unknown, files: Record<string, string | Buffer> = {}) => {
+      const path = join(base, name);
+      mkdirSync(join(path, "assets"), { recursive: true });
+      writeFileSync(join(path, "plugin.json"), JSON.stringify({ name, logo }));
+      for (const [file, bytes] of Object.entries(files)) writeFileSync(join(path, file), bytes);
+      listed.push({ name, enabled: true, path });
+      return path;
+    };
+    plugin("svg", "assets/logo.svg", { "assets/logo.svg": svg });
+    plugin("png", "./assets/logo.png", { "assets/logo.png": png });
+    // Antigravity's own folder wins over the root.
+    const both = plugin("both", "assets/logo.svg", {
+      "assets/logo.svg": svg,
+      "assets/own.png": png,
+    });
+    mkdirSync(join(both, ".antigravity-plugin"));
+    writeFileSync(
+      join(both, ".antigravity-plugin", "plugin.json"),
+      JSON.stringify({ logo: "assets/own.png" }),
+    );
+
+    const google =
+      "https://www.gstatic.com/images/branding/productlogos/docs_2026/v2/web/192px.svg";
+    plugin("gdocs", google, {
+      "plugin.json": JSON.stringify({
+        displayName: "Google Docs",
+        description: "Edit documents.",
+        logo: google,
+      }),
+    });
+    plugin("other", "", {
+      "plugin.json": JSON.stringify({
+        displayName: "Other app",
+        description: "Take notes.",
+        logo: "../outside.svg",
+      }),
+    });
+    plugin("query", `${google}?token=private`);
+    plugin("spoof", google.replace(".com/", ".com.example/"));
+    plugin("up", "../outside.svg");
+    plugin("up-within", "assets/../../outside.svg");
+    plugin("absolute", join(base, "outside.svg"));
+    plugin("address", "https://service.test/logo.svg");
+    symlinkSync(
+      join(base, "outside.svg"),
+      join(plugin("link", "assets/logo.svg"), "assets", "logo.svg"),
+      "file",
+    );
+    symlinkSync(
+      join(base, "outside"),
+      join(plugin("folder-link", "linked/logo.svg"), "linked"),
+      "junction",
+    );
+    plugin("secret", "assets/logo.svg", { "assets/logo.svg": "TOKEN=private" });
+    plugin("entities", "assets/logo.svg", {
+      "assets/logo.svg": '<!DOCTYPE svg [<!ENTITY a "a">]><svg>&a;</svg>',
+    });
+    plugin("large", "assets/logo.svg", { "assets/logo.svg": svg + " ".repeat(256 * 1024) });
+    plugin("folder", "assets.svg");
+    mkdirSync(join(base, "folder", "assets.svg"));
+    plugin("number", 7);
+    plugin("broken", "", { "plugin.json": "{" });
+    listed.push({ name: "gone", enabled: false, path: join(base, "gone") });
+    listed.push({ name: "pathless", enabled: false });
+
+    const launcher = EngineLauncher.of({
+      launch: () =>
+        Effect.succeed({
+          write: () => Effect.void,
+          track: Effect.void,
+          output: Stream.make(Buffer.from(JSON.stringify(listed))),
+          exited: Effect.succeed({ code: 0, signal: null }),
+        }),
+    });
+    const { items } = yield* pluginsOf({
+      binary: "/agy",
+      folder: base,
+      env: {},
+    }).pipe(Effect.provideService(EngineLauncher, launcher));
+    const icons = new Map([
+      ["svg", address("image/svg+xml", svg)],
+      ["png", address("image/png", png)],
+      ["both", address("image/png", png)],
+      ["gdocs", google],
+    ]);
+    expect(items).toEqual(
+      listed.map(({ name, enabled }) => ({
+        id: name,
+        name,
+        state: enabled ? "enabled" : "disabled",
+        ...(name === "gdocs" ? { name: "Google Docs", description: "Edit documents." } : {}),
+        ...(name === "other" ? { name: "Other app", description: "Take notes." } : {}),
+        ...(icons.has(name) ? { icon: icons.get(name) } : {}),
+      })),
+    );
+  }).pipe(Effect.scoped),
+);
 
 describe("Antigravity edit diffs, question ordering, toolSummary stripping, and outliving work", () => {
   test("formOf restores numeric order for q1..q10 keys sent lexically", () => {

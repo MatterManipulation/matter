@@ -75,6 +75,7 @@ export {
   QuarkWindowContext,
   type RunNow,
 } from "./scope.tsx";
+export { SegmentedControl } from "./segmented.tsx";
 export {
   LoopbackContext,
   type LoopbackHost,

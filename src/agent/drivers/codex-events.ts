@@ -790,8 +790,7 @@ export class CodexEvents {
       ...(effort ? { effort: effortName(effort) } : {}),
     };
   }
-  /** A subagent's life as its parent's thread reports it. Its start is the
-   * call that made it; each later report is a state of that subagent. */
+  /** The call that spawned a subagent and reports from other threads about it. */
   private activity(
     owner: Owner,
     item: codex.Items["subAgentActivity"],
@@ -811,15 +810,13 @@ export class CodexEvents {
       this.readRuns(item.agentThreadId, child);
       return [...events, ...said];
     }
-    if (!this.first(item.id)) return [];
-    // A child interacting with the root thread names `this.root`, which is
-    // never a child row: the root thread's state comes from its own turns.
-    if (item.agentThreadId === this.root) return [];
+    // Messages can reach an idle subagent. Only its own turn/started reopens
+    // the row and supplies the turn ID that Stop needs.
+    if (item.kind === "interacted" || item.agentThreadId === this.root || !this.first(item.id))
+      return [];
     const child = this.state.children.get(item.agentThreadId);
     if (!child) return this.dropped(`news of subagent ${item.agentThreadId}, which never started`);
-    const state =
-      item.kind === "completed" ? "done" : item.kind === "interrupted" ? "stopped" : "running";
-    return this.subagentIs(child, state);
+    return this.subagentIs(child, item.kind === "completed" ? "done" : "stopped");
   }
   /** A late subagent completion or interruption reported on an already-ended turn. */
   private subagentEnded(

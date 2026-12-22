@@ -64,6 +64,83 @@ export const modelPage = Schema.Struct({
   data: Schema.mutable(Schema.Array(model)),
   nextCursor: Schema.NullOr(Schema.String),
 });
+const iconAssets = Schema.Struct({
+  "256_square": Schema.optionalKey(Schema.Unknown),
+  "256_circle": Schema.optionalKey(Schema.Unknown),
+  original: Schema.optionalKey(Schema.Unknown),
+});
+export const readAppIcons = Schema.decodeUnknownOption(iconAssets);
+
+/** Both plugin/installed and plugin/list report the engine's effective settings.
+ * Paths identify a local marketplace to Codex and never leave the driver. */
+const pluginText = Schema.optionalKey(Schema.NullOr(Schema.String));
+export const pluginMarkets = Schema.Struct({
+  marketplaceLoadErrors: Schema.Array(Schema.Unknown),
+  marketplaces: Schema.Array(
+    Schema.Struct({
+      name: id,
+      path: Schema.NullOr(id),
+      plugins: Schema.Array(
+        Schema.Struct({
+          id,
+          name: id,
+          installed: Schema.Boolean,
+          enabled: Schema.Boolean,
+          installPolicy: Schema.String,
+          availability: Schema.String,
+          source: Schema.Struct({ type: Schema.String }),
+          interface: Schema.NullOr(
+            Schema.Struct({
+              displayName: pluginText,
+              shortDescription: pluginText,
+              logoUrl: pluginText,
+              logoDarkUrl: pluginText,
+            }),
+          ),
+        }),
+      ),
+    }),
+  ),
+});
+
+/** `app/list` includes the public directory. Only `app/installed` reports
+ * whether a connector actually has a tool the model can call. */
+export const appPage = Schema.Struct({
+  data: Schema.Array(
+    Schema.Struct({
+      id,
+      name: Schema.NonEmptyString,
+      description: Schema.NullOr(Schema.String),
+      installUrl: Schema.NullOr(Schema.String),
+      iconAssets: Schema.optionalKey(Schema.Unknown),
+      logoUrl: Schema.optionalKey(Schema.Unknown),
+    }),
+  ),
+  nextCursor: Schema.NullOr(Schema.String),
+});
+export const installedApps = Schema.Struct({
+  apps: Schema.Array(
+    Schema.Struct({
+      id,
+      runtimeName: Schema.NullOr(Schema.String),
+      enabled: Schema.Boolean,
+      callable: Schema.Boolean,
+    }),
+  ),
+});
+/** Optional display metadata for the exact IDs returned by app/installed. */
+export const appDetails = Schema.Struct({
+  apps: Schema.Array(
+    Schema.Struct({
+      id,
+      name: Schema.String,
+      description: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      iconUrl: Schema.optionalKey(Schema.Unknown),
+      iconUrlDark: Schema.optionalKey(Schema.Unknown),
+      pluginDisplayNames: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
+    }),
+  ),
+});
 /** A page of the thread's MCP servers, each with its tools' `_meta`, where
  * an app is declared, and its plugin and web origin, when it has them. */
 export const mcpServersPage = Schema.Struct({
@@ -121,7 +198,12 @@ export const skillsList = Schema.Struct({
 /** `account/read`: no account is signed out, when the provider needs one. */
 export const accountRead = Schema.Struct({
   account: Schema.NullOr(
-    Schema.Struct({ type: Schema.String, email: Schema.optional(Schema.NullOr(Schema.String)) }),
+    Schema.Struct({
+      type: Schema.String,
+      email: Schema.optional(Schema.NullOr(Schema.String)),
+      planType: Schema.optional(Schema.NullOr(Schema.String)),
+      workspaceName: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
   ),
   requiresOpenaiAuth: Schema.Boolean,
 });

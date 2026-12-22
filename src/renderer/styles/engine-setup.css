@@ -1,5 +1,5 @@
 /* ── Choosing the agent's engine, setting it up and choosing how it works,
-   wherever that happens: the first open, the conversation and Settings → Agent ── */
+   wherever that happens: the first open, the conversation and Settings → Providers ── */
 .engine-picker {
   container: engine-picker / inline-size;
   display: grid;

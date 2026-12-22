@@ -26,6 +26,13 @@ import {
 import { parse } from "./codex-decode.ts";
 import { CodexEvents, type Taken } from "./codex-events.ts";
 import { codexGenerate } from "./codex-generate.ts";
+import {
+  codexDirectory,
+  codexIntegrations,
+  codexLogos,
+  setCodexIntegration,
+} from "./codex-integrations.ts";
+import { codexPlugins, setCodexPlugin } from "./codex-plugins.ts";
 import { askedOf } from "./codex-requests.ts";
 import * as codex from "./codex-schemas.ts";
 import { layerFolders, untrustedProjectArgs } from "./codex-trust.ts";
@@ -43,6 +50,7 @@ import {
   EngineSessionGone,
   EngineSignedOut,
   EngineStartFailed,
+  EngineUnreadable,
   endedReport,
   type ForkStart,
   type InputPart,
@@ -73,6 +81,8 @@ const UNLOAD_MS = 5_000;
 
 /** Notifications Matter never reads: whole diffs, raw reasoning and status chatter. */
 const UNREAD = [
+  // Integrations reads the final app/list reply. Interim copies include the whole directory.
+  "app/list/updated",
   "turn/diff/updated",
   "turn/moderationMetadata",
   "item/reasoning/textDelta",
@@ -778,7 +788,7 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
             );
       },
     };
-    return { session, begin, identify };
+    return { session, begin, identify, peer };
   });
   const acquire = Effect.fn("Codex.acquire")(function* (
     start: SessionStart | ForkStart,
@@ -813,6 +823,47 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
     untrustedFolders: true,
     open,
     fork: open,
+    setIntegration: (folder, action) =>
+      connect(folder, UNHEARD, true).pipe(
+        Effect.flatMap(({ peer }) =>
+          "marketplace" in action
+            ? setCodexPlugin(peer, action)
+            : setCodexIntegration(peer, action),
+        ),
+        Effect.mapError(
+          (cause) =>
+            new EngineUnreadable({
+              message: "Codex couldn’t save this change. Try again.",
+              cause,
+            }),
+        ),
+      ),
+    integrations: (folder, directory, plugins) =>
+      connect(folder, UNHEARD, true).pipe(
+        Effect.flatMap(({ peer }) =>
+          plugins
+            ? codexPlugins(peer, !!directory)
+            : directory
+              ? codexDirectory(peer)
+              : codexIntegrations(peer),
+        ),
+        Effect.mapError(
+          (cause) =>
+            new EngineUnreadable({
+              message: plugins
+                ? "Codex couldn’t load plugins. Try Refresh."
+                : "Codex couldn’t check your connectors. Try Refresh.",
+              cause,
+            }),
+        ),
+      ),
+    integrationLogos: (folder, ids) =>
+      connect(folder, UNHEARD, true).pipe(
+        Effect.flatMap(({ peer }) => codexLogos(peer, ids)),
+        Effect.mapError(
+          (cause) => new EngineUnreadable({ message: "Codex couldn’t load these logos.", cause }),
+        ),
+      ),
     identity: Effect.scoped(
       Effect.gen(function* () {
         const connection = yield* connect(tmpdir(), UNHEARD);

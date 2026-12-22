@@ -707,7 +707,7 @@ it.live(
         _tag: "ENGINE_TOO_OLD",
         message:
           "It looks like your version of Claude Code (2.0.0) needs an update.\nA newer version (2.1.0 or higher) is required to continue.",
-        guidance: "Update Claude Code in Settings → Agent, or the way you installed it.",
+        guidance: "Update Claude Code in Settings → Providers, or the way you installed it.",
       });
 
       const expired = yield* runWithResult({
