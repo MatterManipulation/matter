@@ -156,6 +156,7 @@
 }
 .integrations-elsewhere code {
   color: var(--matter-text-strong);
+  font-family: var(--matter-font-mono);
 }
 .engine-open {
   display: inline-flex;
