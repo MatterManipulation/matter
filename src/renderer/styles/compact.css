@@ -819,6 +819,13 @@
     linear-gradient(#000, #000);
 }
 
+/* "1 waits for you" stands at the very end too: the last words rest clear of that band. */
+.app-root[data-compact]
+  .conversation:has(.conversation-latest[data-waits])
+  .conversation-transcript {
+  padding-bottom: calc(var(--conversation-fade) + 52px);
+}
+
 /* The message box is a dock. A card tucked behind its top shows none of itself
    through it. */
 .app-root[data-compact] .conversation-composer {
