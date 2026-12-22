@@ -851,6 +851,20 @@ button.quarks-open:focus-visible {
   min-width: 80px;
   accent-color: var(--matter-accent);
 }
+/* What is left of a known length in Matter's own colour, not the browser's
+   grey; of no length yet, it stays the browser's moving bar. */
+.settings-row-progress[value] {
+  appearance: none;
+  height: 6px;
+  border-radius: var(--matter-radius-pill);
+  overflow: hidden;
+}
+.settings-row-progress[value]::-webkit-progress-bar {
+  background: var(--matter-border);
+}
+.settings-row-progress[value]::-webkit-progress-value {
+  background: var(--matter-accent);
+}
 .settings-row-note {
   margin: 0;
   color: var(--matter-text-secondary);

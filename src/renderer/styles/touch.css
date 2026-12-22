@@ -208,7 +208,8 @@
      its centre, each way it is shorter: a switch, a computer's icon tile, a
      copy beside an address, a heading that leads to its quark, a link in a
      sentence, a row's quiet way elsewhere (a quark's Tools On/Off), a count
-     in the Subagents head or foot, a card's Details and Add a note. */
+     in the Subagents head or foot, a card's Details and Add a note, a toast's
+     button. */
   :is(
     .matter-switch,
     .connections-icon-button,
@@ -222,7 +223,8 @@
     .confirm-details-toggle,
     .quark-link,
     .settings-quiet-link,
-    .conversation-now-filter
+    .conversation-now-filter,
+    [data-button]
   ) {
     position: relative;
     /* Over the row it sits on, which takes no press of its own. */
@@ -241,7 +243,8 @@
     .confirm-details-toggle,
     .quark-link,
     .settings-quiet-link,
-    .conversation-now-filter
+    .conversation-now-filter,
+    [data-button]
   )::before {
     content: "";
     position: absolute;

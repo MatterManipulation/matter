@@ -117,6 +117,16 @@
   flex: 0 1 300px;
   min-width: 0;
 }
+/* On a phone it has a line of its own, so its words are read whole. */
+@container integrations (width < 440px) {
+  .integrations-head {
+    flex-wrap: wrap;
+  }
+  .integrations-head .matter-search {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
 /* While it checks it turns, a few steps a second. */
 .integrations-refresh[aria-busy="true"] svg {
   animation: matter-spin 1s steps(8, end) infinite;
@@ -146,6 +156,7 @@
 }
 .integrations-elsewhere code {
   color: var(--matter-text-strong);
+  font-family: var(--matter-font-mono);
 }
 .engine-open {
   display: inline-flex;
@@ -187,6 +198,10 @@
   color: var(--matter-text-secondary);
   font: 13px / 1.45 var(--matter-font);
   overflow-wrap: anywhere;
+}
+.integrations-account > .matter-list-state {
+  padding: 0;
+  font-size: inherit;
 }
 .integrations-account bdi {
   color: var(--matter-text-strong);

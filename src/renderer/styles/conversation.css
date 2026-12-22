@@ -64,7 +64,12 @@
       to bottom,
       transparent,
       #000 var(--conversation-top),
-      #000 calc(100% - var(--conversation-dock-height) - var(--conversation-fade)),
+      #000
+        calc(
+          100% -
+          var(--conversation-dock-height) -
+          var(--conversation-fade-over, var(--conversation-fade))
+        ),
       transparent calc(100% - var(--conversation-dock-height))
     ),
     linear-gradient(#000, #000);
@@ -122,6 +127,15 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 96px;
   overflow-clip-margin: 12px;
+}
+/* But a menu open in a row, as a held item's may be, is cut neither at the
+   row's edge nor by the fade over the message box, which it ends above
+   (`dockUnder`, src/ui/menu.tsx). */
+:where(.matter-conversation, .matter-conversation *).conversation-content > :has(.matter-menu) {
+  content-visibility: visible;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-transcript:has(.matter-menu) {
+  --conversation-fade-over: 0px;
 }
 /* Room under the newest turn while a message just sent sits at the top. */
 :where(.matter-conversation, .matter-conversation *).conversation-room {
@@ -368,7 +382,7 @@
   display: inline-flex;
   padding: 3px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--matter-radius-small);
   background: none;
   cursor: pointer;
 }
@@ -560,7 +574,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-quote-in-chat {
   padding: 1px 8px;
   border: 1px solid color-mix(in srgb, var(--matter-accent) 45%, var(--matter-border));
-  border-radius: 4px;
+  border-radius: var(--matter-radius-small);
   background: color-mix(in srgb, var(--matter-accent) 10%, transparent);
   color: var(--matter-text);
   font: 500 11px var(--matter-font);
@@ -683,7 +697,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-md code {
   padding: 1px 5px;
   border: 1px solid var(--matter-border-subtle);
-  border-radius: 4px;
+  border-radius: var(--matter-radius-small);
   background: var(--matter-raised);
   font: 0.88em var(--matter-font-mono);
 }
@@ -772,7 +786,7 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--matter-radius-small);
   background: none;
   color: inherit;
   font: inherit;
@@ -1157,7 +1171,7 @@
   padding: 6px 8px;
   overflow: auto;
   border: 1px solid var(--matter-border-subtle);
-  border-radius: 4px;
+  border-radius: var(--matter-radius-small);
   background: var(--matter-sunken);
   color: var(--matter-text);
   font: 10.5px / 1.5 var(--matter-font-mono);
@@ -1607,7 +1621,7 @@
   display: block;
   width: 100%;
   border: 0;
-  border-radius: 6px;
+  border-radius: min(6px, var(--matter-radius));
   background: transparent;
   /* Unlike Matter's page, never dark of itself: a document naming no scheme
      matches it and stays see-through, where a dark theme's would paint the
@@ -1845,7 +1859,7 @@
   margin: 0;
   padding: 7px 12px;
   border: 1px solid var(--matter-glass-edge);
-  border-radius: 12px;
+  border-radius: var(--matter-radius-large);
   background: color-mix(in srgb, var(--matter-window) 88%, transparent);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
@@ -1996,7 +2010,7 @@
   overflow-y: auto;
   padding: 4px;
   border: 1px solid var(--matter-glass-edge);
-  border-radius: 12px;
+  border-radius: var(--matter-radius-large);
   background: var(--matter-window);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--matter-text-strong) 7%, transparent),
@@ -2016,7 +2030,7 @@
   column-gap: 8px;
   padding: 5px 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--matter-radius);
   background: transparent;
   color: var(--matter-text-secondary);
   font: 12px var(--matter-font-mono);
@@ -2126,7 +2140,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-compact-bypass {
   padding: 2px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: min(6px, var(--matter-radius));
   background: transparent;
   color: var(--matter-text-faint);
   font: 11.5px var(--matter-font);
@@ -2725,7 +2739,7 @@
   margin: 0;
   overflow-x: auto;
   border: 1px solid var(--matter-border-subtle);
-  border-radius: 4px;
+  border-radius: var(--matter-radius-small);
   background: var(--matter-sunken);
   font: 10.5px / 1.55 var(--matter-font-mono);
 }
@@ -3995,7 +4009,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-usage-pill {
   padding: 2px 7px;
   border: 1px solid var(--matter-border-subtle);
-  border-radius: 6px;
+  border-radius: min(6px, var(--matter-radius));
   background: transparent;
   color: var(--matter-text-secondary);
   font: 11px var(--matter-font);
@@ -4020,7 +4034,7 @@
   width: 60px;
   padding: 2px 6px;
   border: 1px solid var(--matter-accent);
-  border-radius: 6px;
+  border-radius: min(6px, var(--matter-radius));
   background: var(--matter-sunken);
   color: var(--matter-text);
   font: 11px var(--matter-font);
@@ -4209,7 +4223,7 @@
   overflow-y: auto;
   padding: 12px;
   border: 1px solid var(--matter-glass-edge);
-  border-radius: 14px;
+  border-radius: min(14px, calc(var(--matter-radius) * 2));
   /* Solid, as the switches' menu is: what it covers never reads through its fields. */
   background: var(--matter-window);
   box-shadow:
@@ -4504,7 +4518,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-attachment-image {
   width: 24px;
   height: 24px;
-  border-radius: 4px;
+  border-radius: var(--matter-radius-small);
   object-fit: cover;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-attachment-file {
@@ -4565,7 +4579,7 @@
   height: 20px;
   margin-left: auto;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--matter-radius-small);
   background: transparent;
   color: var(--matter-text-faint);
   cursor: pointer;

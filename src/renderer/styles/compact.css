@@ -805,7 +805,9 @@
 
 /* Away from a conversation's end, its words fade out higher, and "Scroll to
    end" sits in that clear band, over no words. */
-.app-root[data-compact] .conversation:has(.conversation-latest) .conversation-transcript {
+.app-root[data-compact]
+  .conversation:has(.conversation-latest)
+  .conversation-transcript:not(:has(.matter-menu)) {
   mask-image:
     linear-gradient(
       to bottom,
@@ -860,6 +862,10 @@
   overflow: hidden;
   white-space: nowrap;
   mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+}
+/* A prompt is short and fits: faded, its last word looked cut. */
+.app-root[data-compact] .conversation-composer[data-rest] .matter-field:placeholder-shown {
+  mask-image: none;
 }
 /* Why it takes no words is read whole; the line around it takes the touch. */
 .app-root[data-compact] .conversation-composer[data-rest] .matter-field:disabled {

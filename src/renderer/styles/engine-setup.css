@@ -143,6 +143,9 @@
 .engine-setup-problem p {
   margin: 0;
 }
+.engine-setup-signin {
+  font-size: 13px;
+}
 .engine-setup-code {
   display: flex;
   gap: 8px;

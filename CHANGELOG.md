@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- Settings → Dictation shows a bar while the speech model downloads, a menu in a held item low in a chat is no longer cut off, a file shown in its folder is scrolled into view, and Corners → Square reaches code, diffs and panels in conversations.
 - On a phone, small controls and list rows are easier to hit, Settings pages keep one height at the top as you move between them, and a question no longer shows number keys. A message box you can't write in yet says why in clear ink, a file that couldn't be attached keeps its × beside its name, and an install card's labels sit with what they describe.
 - Settings, Marketplace and Matter's dialogs line up: switches sit in the middle of their rows, the install and update cards show each fact beside its label, pages and tabs no longer shift sideways, Corners → Square reaches Marketplace tiles and agent cards, and quark rows, tabs and links show Matter's focus ring when you reach them with Tab.
 - A long conversation opened at its latest message no longer stops short of it as earlier messages scroll into view and take their size. It could rest with the last answer under the message box, then move as a card over the box was answered.

@@ -216,7 +216,7 @@
   width: min(232px, 100%);
   height: auto;
   aspect-ratio: 1;
-  border-radius: 8px;
+  border-radius: var(--matter-radius);
   background: #fff;
   color: #000;
 }
