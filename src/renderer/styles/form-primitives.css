@@ -1220,7 +1220,6 @@
   border-top: 1px solid var(--matter-border-subtle);
   font-size: 12px;
 }
-/* A link starts where the words over it do. */
 .confirm-rows > .confirm-facts + .matter-button[data-variant="link"] {
   margin-top: 10px;
 }
