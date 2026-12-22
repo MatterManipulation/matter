@@ -246,12 +246,6 @@
   animation-range: calc(100% - 48px) 100%;
 }
 
-/* The scrollbar's room is kept on a page that fits, so no page or tab moves
-   sideways. A compact page is never beside another: its two sides stay even. */
-.app-root:not([data-compact]) .settings-content {
-  scrollbar-gutter: stable;
-}
-
 /* A page picked comes in as itself: its parts settle where they stay, and
    what arrives on it later (a notice, a loaded list) comes in the same way. */
 .settings-content > * {
@@ -290,6 +284,11 @@ fieldset.settings-head-actions {
 }
 .settings-pane > .settings-content {
   min-height: 0;
+}
+/* The scrollbar's room is kept on a page that fits, so no page or tab moves
+   sideways. A compact page is never beside another: its two sides stay even. */
+.app-root:not([data-compact]) .settings-content {
+  scrollbar-gutter: stable;
 }
 /* Where the person is, and the page's own actions at its end, on one line
    over the page: the same place on every page. */
