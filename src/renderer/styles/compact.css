@@ -805,7 +805,9 @@
 
 /* Away from a conversation's end, its words fade out higher, and "Scroll to
    end" sits in that clear band, over no words. */
-.app-root[data-compact] .conversation:has(.conversation-latest) .conversation-transcript {
+.app-root[data-compact]
+  .conversation:has(.conversation-latest)
+  .conversation-transcript:not(:has(.matter-menu)) {
   mask-image:
     linear-gradient(
       to bottom,

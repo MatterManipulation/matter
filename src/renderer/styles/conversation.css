@@ -64,7 +64,12 @@
       to bottom,
       transparent,
       #000 var(--conversation-top),
-      #000 calc(100% - var(--conversation-dock-height) - var(--conversation-fade)),
+      #000
+        calc(
+          100% -
+          var(--conversation-dock-height) -
+          var(--conversation-fade-over, var(--conversation-fade))
+        ),
       transparent calc(100% - var(--conversation-dock-height))
     ),
     linear-gradient(#000, #000);
@@ -122,6 +127,15 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 96px;
   overflow-clip-margin: 12px;
+}
+/* But a menu open in a row, as a held item's may be, is cut neither at the
+   row's edge nor by the fade over the message box, which it ends above
+   (`dockUnder`, src/ui/menu.tsx). */
+:where(.matter-conversation, .matter-conversation *).conversation-content > :has(.matter-menu) {
+  content-visibility: visible;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-transcript:has(.matter-menu) {
+  --conversation-fade-over: 0px;
 }
 /* Room under the newest turn while a message just sent sits at the top. */
 :where(.matter-conversation, .matter-conversation *).conversation-room {
