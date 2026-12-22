@@ -135,6 +135,9 @@ export function registerSettingsIpc(
     });
   answer("matter.updates.apply", (shown) => Effect.asVoid(apply(shown)));
   answer("matter.updates.applyReviewed", (shown) => apply(shown, true));
+  // Asked from a page that isn't this computer's window: only a restart, and
+  // only into exactly the version shown, so it acts on no screen.
+  answer("matter.updates.restart", (version) => apply({ version, how: "restart" }, true));
   // One round trip even for a remote computer. Each check joins its
   // service's ongoing work and keeps its own schedule.
   answer("matter.updates.check", () =>

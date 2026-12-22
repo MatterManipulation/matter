@@ -109,6 +109,7 @@ export function FindBar({
   shown,
   quarkTools,
   waiting,
+  live,
   rest,
   onSelect,
   within,
@@ -122,6 +123,8 @@ export function FindBar({
   /** The quarks' tools the rows were drawn with, so a step is found by the title it shows. */
   quarkTools: QuarkTools | undefined;
   waiting: ReadonlySet<string>;
+  /** The row whose turn runs, by its key: its plan reads last. */
+  live: string | undefined;
   /** Earlier messages aren't searched yet: they load, or couldn't. */
   rest?: "loading" | "unread" | undefined;
   onSelect(match: ConversationMatch | undefined): void;
@@ -152,8 +155,8 @@ export function FindBar({
   // A layer of its conversation's window: Escape there, or the page's Back, closes it.
   useEscapeToClose(onClose, true, () => within.current);
   const matches = useMemo(
-    () => findRows(rows, query, shown, quarkTools, waiting),
-    [rows, query, shown, quarkTools, waiting],
+    () => findRows(rows, query, shown, quarkTools, waiting, live),
+    [rows, query, shown, quarkTools, waiting, live],
   );
   const [current, setCurrent] = useState(0);
   const field = useRef<HTMLInputElement>(null);

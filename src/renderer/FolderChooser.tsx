@@ -112,6 +112,14 @@ function FolderChooser({ choosing }: { choosing: Choosing }) {
     const field = pathField.current;
     if (at !== undefined && field) field.scrollLeft = field.scrollWidth;
   }, [at]);
+  // The entry marked as its folder opens may be far down the list.
+  const rows = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (shown)
+      rows.current
+        ?.querySelector('[aria-pressed="true"], [aria-current]')
+        ?.scrollIntoView({ block: "nearest" });
+  }, [shown]);
   const go = (event: FormEvent) => {
     event.preventDefault();
     setFilter("");
@@ -182,7 +190,7 @@ function FolderChooser({ choosing }: { choosing: Choosing }) {
           </label>
         </div>
         {problem && <ProblemNotice problem={problem} />}
-        <ul className="chooser-rows" aria-label={listing?.path ?? "Folder"}>
+        <ul ref={rows} className="chooser-rows" aria-label={listing?.path ?? "Folder"}>
           {listing?.entries.map((entry) => (
             <li key={entry.path}>
               <ChooserRow
@@ -215,8 +223,8 @@ function FolderChooser({ choosing }: { choosing: Choosing }) {
         {listing?.stopped && (
           <p className="matter-field-hint">
             {listing.stopped === "many"
-              ? "This shows the first names only. Type the start of a name in Filter."
-              : "This folder is slow to read: it shows what came in time. Use Filter."}
+              ? "This shows the first names only. Type how a name starts."
+              : "Slow to read: some names may be missing. Type how one starts."}
           </p>
         )}
         {ask.kind === "save" ? (

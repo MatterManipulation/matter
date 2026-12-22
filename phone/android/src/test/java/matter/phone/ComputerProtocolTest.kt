@@ -412,6 +412,45 @@ class ComputerProtocolTest {
         assertFalse(reopened.snapshot().getJSONArray("computers").getJSONObject(0).has("page"))
     }
 
+    @Test fun unpairingAsksWithTheRemovedSessionAndReadsTheAnswerAsAComputerDoes() {
+        val asked = mutableListOf<Asked>()
+        fun answered(reply: () -> Answer, session: String? = token) =
+            ComputerProtocol { asked.add(it); reply() }.unpair(paired.computer, session)
+        assertEquals(UnpairedThere.UNPAIRED, answered({ answer(204) }))
+        val request = asked.single()
+        assertEquals("POST", request.method)
+        assertEquals(URI("$ADDRESS/computer/unpair"), request.url)
+        assertEquals("__Host-matter-8443=$token", request.headers["Cookie"])
+        assertEquals(UnpairedThere.ALREADY, answered(::unpaired))
+        // Matter's own word comes first, as a computer reads it.
+        assertEquals(UnpairedThere.ALREADY,
+            answered({ answer(204, headers = mapOf("matter-not-paired" to listOf("1"))) }))
+        for (other in listOf(404, 200, 500, 503)) {
+            assertEquals(UnpairedThere.UNCONFIRMED, answered({ answer(other) }))
+        }
+        // Only Matter's own word says it had ended this phone's pairing.
+        assertEquals(UnpairedThere.UNCONFIRMED,
+            answered({ answer(404, headers = mapOf("matter-not-paired" to listOf("0"))) }))
+        assertEquals(UnpairedThere.UNCONFIRMED, answered({ throw IOException() }))
+        asked.clear()
+        // A record that holds no session can't say its pairing there ended: nothing is asked.
+        assertEquals(UnpairedThere.UNCONFIRMED, answered({ answer(204) }, session = null))
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test fun aComputerThatNeverAnswersAnUnpairIsUnconfirmedAtTheLimitAndItsRequestEnds() {
+        val ended = java.util.concurrent.CountDownLatch(1)
+        val protocol = ComputerProtocol { request ->
+            request.cancellation!!.attach { ended.countDown() }
+            ended.await()
+            throw IOException()
+        }
+        val started = System.nanoTime()
+        assertEquals(UnpairedThere.UNCONFIRMED, protocol.unpair(paired.computer, token, withinMs = 50))
+        assertTrue(System.nanoTime() - started < java.util.concurrent.TimeUnit.SECONDS.toNanos(2))
+        assertTrue(ended.await(2, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
     @Test fun cancellationDisconnectsTheAskAndPreventsALateApprovalFromSaving() {
         val store = MemorySessions()
         val attempt = RequestCancellation()

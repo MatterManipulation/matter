@@ -208,6 +208,10 @@
 .intro-skip:hover {
   color: var(--matter-text-strong);
 }
+.intro-skip:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 1px;
+}
 /* The intro's words are drawn in grains; this says them to a screen reader. */
 .intro-spoken {
   position: fixed;

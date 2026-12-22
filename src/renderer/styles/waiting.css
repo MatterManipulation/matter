@@ -69,7 +69,7 @@
   height: 24px;
   padding: 0 10px;
   border: 1px solid var(--matter-border-subtle);
-  border-radius: 12px;
+  border-radius: var(--matter-radius-pill);
   background: color-mix(in srgb, var(--matter-window) 70%, transparent);
   color: var(--matter-text-secondary);
   font: 12px var(--matter-font);
@@ -397,7 +397,7 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .install-notice {
   height: 24px;
   gap: 4px;
   padding: 0 4px 0 0;
-  border-radius: 12px;
+  border-radius: var(--matter-radius-pill);
   animation: none;
 }
 .waiting-line-open {
@@ -414,6 +414,15 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .install-notice {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.waiting-line-open:hover {
+  background: var(--matter-hover);
+  border-radius: inherit;
+}
+.waiting-line-open:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: -1px;
+  border-radius: inherit;
 }
 .waiting-line-open > :first-child {
   flex: none;

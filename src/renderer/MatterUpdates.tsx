@@ -111,7 +111,8 @@ export function MatterPanel({
   applying: boolean;
   /** True while viewing an away computer's last-known update state. */
   away?: boolean;
-  /** None in a page on another device: it says "Update from Matter on computer.". */
+  /** None where this page can't take it (an install, away from that
+   * computer): it says "Update from Matter on computer.". */
   onApply?: () => void;
   onDownload(): void;
   /** Checks for an update now, settled once the check has ended. */

@@ -1,13 +1,14 @@
 /** What stacks in one window's band, from its glass up: its web pages, then
- * what the window draws over them (its dialogs and resize handles). */
-export const WINDOW_BAND = { base: 100, page: 1, over: 2, size: 3 } as const;
+ * what the window draws over them (its dialogs and resize handles), then the
+ * page one of those dialogs shows (a held item opened large). */
+export const WINDOW_BAND = { base: 100, page: 1, over: 2, sheetPage: 3, size: 4 } as const;
 
 /**
  * Each window with where it stacks: those on screen in the order they are
  * drawn, the one the person is in on top. A band holds a window whole, so a
  * window in front covers the pages of those behind it by stacking alone. A
  * window not on screen draws nothing and takes no band of its own, so the
- * bands stay under the workspace's dividers (380) for the first ninety
+ * bands stay under the workspace's dividers (380) for the first seventy
  * windows on screen at once.
  */
 export function windowBands<Window extends { id: string; onScreen: boolean }>(

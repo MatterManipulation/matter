@@ -226,8 +226,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-:is(.window-pill-lead, .window-pill-title):is(:hover, [aria-expanded="true"]) {
+:is(.window-pill-lead, .window-pill-title)[aria-expanded="true"] {
   background: var(--matter-hover);
+}
+/* A finger leaves its hover where it tapped, which would read as still open. */
+@media (hover: hover) {
+  :is(.window-pill-lead, .window-pill-title):hover {
+    background: var(--matter-hover);
+  }
 }
 :is(.window-pill-lead, .window-pill-title):focus-visible {
   box-shadow: var(--matter-focus-ring);
@@ -799,7 +805,9 @@
 
 /* Away from a conversation's end, its words fade out higher, and "Scroll to
    end" sits in that clear band, over no words. */
-.app-root[data-compact] .conversation:has(.conversation-latest) .conversation-transcript {
+.app-root[data-compact]
+  .conversation:has(.conversation-latest)
+  .conversation-transcript:not(:has(.matter-menu)) {
   mask-image:
     linear-gradient(
       to bottom,
@@ -809,6 +817,13 @@
       transparent calc(100% - var(--conversation-dock-height) - 44px)
     ),
     linear-gradient(#000, #000);
+}
+
+/* "1 waits for you" stands at the very end too: the last words rest clear of that band. */
+.app-root[data-compact]
+  .conversation:has(.conversation-latest[data-waits])
+  .conversation-transcript {
+  padding-bottom: calc(var(--conversation-fade) + 52px);
 }
 
 /* The message box is a dock. A card tucked behind its top shows none of itself
@@ -854,6 +869,10 @@
   overflow: hidden;
   white-space: nowrap;
   mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+}
+/* A prompt is short and fits: faded, its last word looked cut. */
+.app-root[data-compact] .conversation-composer[data-rest] .matter-field:placeholder-shown {
+  mask-image: none;
 }
 /* Why it takes no words is read whole; the line around it takes the touch. */
 .app-root[data-compact] .conversation-composer[data-rest] .matter-field:disabled {

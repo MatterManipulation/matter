@@ -21,6 +21,9 @@
 .matter-list-state[data-tone="muted"] {
   color: var(--matter-text-secondary);
 }
+.matter-list-state[data-tone="danger"] {
+  color: var(--matter-danger);
+}
 /* A computer's name over its block of a list read everywhere (`OnEach`):
    the list's own text, a hairline to the row's end, and air above a block
    that follows another. A quark sets --matter-computer-inset to its rows'
@@ -414,6 +417,10 @@ button.away-chrome-badge--warn:focus-visible {
   border: 1px solid color-mix(in srgb, var(--matter-warn) 28%, var(--matter-border-subtle));
   background: color-mix(in srgb, var(--matter-warn) 6%, var(--matter-raised));
 }
+/* As far from what follows it in the menu as the tiles are from each other. */
+.nucleus-panel .nucleus-away-card {
+  margin-bottom: 4px;
+}
 .nucleus-away-card:empty {
   display: none;
 }
@@ -447,8 +454,10 @@ button.away-chrome-badge--warn:focus-visible {
 }
 
 /* What turns a computer that is off here on again, under its window's lines. */
-.away-window-action {
-  margin-top: 12px;
+.matter-list-state > .away-window-action {
+  display: flex;
+  width: fit-content;
+  margin: 12px auto 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -95,7 +95,8 @@ export class RequestUnreadable extends matterFailure<RequestUnreadable>()("INVAL
 
 /** Matter's window's bridge as the wire carries it: the kit's
  * `DesktopBridge`, and what only Matter's own page asks, which no quark
- * reads: Check for updates, which settles once the check has ended, and
+ * reads: Check for updates, which settles once the check has ended, a
+ * restart asked from a page that isn't that computer's window, and
  * Settings → Providers's lists and About's reads (commands on PATH, shipped
  * open-source licences).
  * The kit is stamped, so its declarations stay as they are. */
@@ -114,6 +115,8 @@ export type PageBridge = DesktopBridge & {
       problem?: string;
     }>;
     applyReviewed(shown: typeof updateReadySchema.Type): Promise<boolean>;
+    /** False, and nothing restarts, while an agent program or a quark installs there. */
+    restart(version: string): Promise<boolean>;
   };
   appearance: DesktopBridge["appearance"] & {
     /** The look from before each change an agent made, after the change is told. */
@@ -601,6 +604,9 @@ export const IPC = {
       applyReviewed: request("desktop", updateReadySchema),
       download: request("device"),
       check: request("server"),
+      // A restart into exactly the version shown, from any page of the
+      // person's: it acts on no screen, and takes nothing else, never an install.
+      restart: request("server", Schema.String.check(Schema.isPattern(DATE_VERSION))),
     },
     integrations: {
       list: request("server", integrationList),

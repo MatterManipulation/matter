@@ -7,7 +7,7 @@
   overflow: auto;
   padding: 8px 10px;
   border: 1px solid var(--matter-border-subtle);
-  border-radius: 6px;
+  border-radius: min(6px, var(--matter-radius));
   background: var(--matter-window);
   color: var(--matter-text);
   font: 13px / 1.5 var(--matter-font);
@@ -57,7 +57,7 @@
   overflow: hidden;
 }
 /* Drawn, the owner's view meets the frame's edge; a wait keeps its inset. */
-.quark-gluon[data-fill] > .quark-slot-view:not([role="status"]) {
+.quark-gluon[data-fill] > .quark-slot-view:not(:has(> .matter-list-state)) {
   padding: 0;
 }
 .quark-gluon[data-fill] > .quark-slot-view > .quark-slot-content {

@@ -480,7 +480,7 @@ export function Nucleus({
           <span
             className="nucleus-updates-dot"
             aria-hidden="true"
-            style={{ top: `calc(50% - ${hit.top}px)` }}
+            style={{ top: `calc(50% - ${hit.top}px)`, right: place.dotInset }}
           />
         )}
       </div>

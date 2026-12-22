@@ -98,5 +98,8 @@ test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
     expect(result.tabbed).toEqual({ menus: 0, focus: "Second" });
     expect(result.entered).toBe("For an hour");
     expect(result.lastLit).toEqual({ name: "Delete…", inside: true });
+    expect(result.wrapped.detailHeight).toBeGreaterThan(22);
+    expect(result.wrapped.visible).toBe(true);
+    expect(result.wrapped.chosen).toContain("Wrapped: Delete…");
   },
 );

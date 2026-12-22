@@ -758,21 +758,22 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         }
     }
 
-    private func remove(_ id: String) async throws {
+    /// Removes it here, and answers what it says of this phone's pairing there as that comes.
+    private func remove(_ id: String) async throws -> Task<UnpairedThere, Never> {
         _ = try sessions.all()
         guard let record = sessions.find(id) else { throw PhoneFailure(.notAdded) }
         try await discardAnswers(for: id, then: {
             guard sessions.find(id) != nil else { throw PhoneFailure(.notAdded) }
             try sessions.remove(id)
+            // The roster changes at once; the answer waits for what the computer says.
             update(matter, sessions.snapshot)
         })
-        if record.session != nil, let client {
-            Task { await client.unpair(record) }
-        }
+        let asking = Task { [client] in await client?.unpair(record) ?? .unconfirmed }
         if let cache {
             let fingerprints = Set(((try? sessions.all()) ?? []).compactMap(\.page) + [page?.inventory.page].compactMap { $0 })
             try? await cache.prune(keeping: fingerprints)
         }
+        return asking
     }
 
     private func refused(_ record: Paired) async throws {
@@ -946,7 +947,8 @@ private final class Shell: UIViewController, WKNavigationDelegate {
                     forgetting = true
                     Task {
                         defer { forgetting = false }
-                        do { try await remove(id); refresh() }
+                        // Not waited for: the welcome screen says nothing of what the computer answers.
+                        do { _ = try await remove(id); refresh() }
                         catch {
                             let still = sessions.find(id) != nil ? id : nil
                             present(.pair(error as? PhoneFailure ?? PhoneFailure(.writeFailed),
@@ -987,7 +989,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         case "remove":
             let id = request["computer"] as? String ?? ""
             Task {
-                do { try await remove(id); ok() }
+                do { ok(["there": await (try await remove(id)).value.rawValue]) }
                 catch { fail(error) }
             }
         case "ticket":

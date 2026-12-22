@@ -133,7 +133,7 @@
       return () => { listeners.delete(listener); };
     },
     pair: () => call("pair").then(() => undefined),
-    remove: (computer) => call("remove", { computer }).then(() => undefined),
+    remove: (computer) => call("remove", { computer }),
     ticket: (computer) => call("ticket", { computer }),
   });
   const network = Object.freeze({

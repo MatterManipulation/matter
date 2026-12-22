@@ -100,6 +100,7 @@ export function RemoveQuark({
                 <>
                   <label className="quarks-remove-data">
                     <input
+                      className="matter-checkbox"
                       type="checkbox"
                       checked={asking.data === "delete"}
                       onChange={(event) =>

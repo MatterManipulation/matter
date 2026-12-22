@@ -73,7 +73,7 @@ test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
     const line = output.split("\n").find((line) => line.startsWith("LAYOUT "));
     const runs = JSON.parse(line?.slice(7) ?? "null");
     for (const scale of [1, 3] as const) {
-      const { dpr, asked, gone, settled, flickered, down, more } = runs[scale];
+      const { dpr, asked, gone, settled, flickered, down, more, drag } = runs[scale];
       expect(dpr).toBe(scale);
       expect(asked.card).toBe(true);
       expect(gone.card).toBe(false);
@@ -100,6 +100,11 @@ test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       // The agent's next words fill the room it left and end above the box.
       expect(more.next).toBeLessThanOrEqual(more.dock);
       expect(more.next).toBeGreaterThan(more.dock - 60);
+      // Dragged up by the scrollbar's thumb, let go before the drag's scroll
+      // is reported, as a word comes: the glide stops, and the view is where
+      // the person put it in the next frame.
+      expect(drag.before - drag.top).toBeGreaterThan(200);
+      still(drag.stepped, drag.top);
     }
   },
 );

@@ -40,10 +40,11 @@
   margin-top: auto;
   padding: 8px 0 0 6px;
 }
-/* Matter's own glyphs take a mark's width, so every label starts in line. */
+/* Matter's own glyphs take a mark's room, so the rows and labels keep one line. */
 .marketplace-rail-item > .matter-nav-icon {
   width: 20px;
   height: 16px;
+  margin-block: 2px;
 }
 .marketplace-rail-label {
   overflow: hidden;
@@ -59,7 +60,7 @@
   width: 20px;
   height: 20px;
   border: 1px solid var(--matter-border);
-  border-radius: 6px;
+  border-radius: min(6px, var(--matter-radius));
   color: var(--matter-text-strong);
   font: 700 10px var(--matter-font);
 }
@@ -79,7 +80,7 @@
   place-items: center;
   width: 38px;
   height: 38px;
-  border-radius: 10px;
+  border-radius: calc(var(--matter-radius) * 1.25);
   background: color-mix(in srgb, var(--matter-accent) 13%, transparent);
   color: var(--matter-accent);
   font: 700 15px var(--matter-font-display);
@@ -91,7 +92,7 @@
 .marketplace-glyph[data-size="large"] {
   width: 56px;
   height: 56px;
-  border-radius: 15px;
+  border-radius: calc(var(--matter-radius-large) * 1.25);
   font-size: 22px;
 }
 .marketplace-glyph[data-size="large"] .matter-quark-icon {
@@ -183,7 +184,7 @@
   min-width: 0;
   padding: 16px;
   border: 1px solid var(--matter-border-subtle);
-  border-radius: 12px;
+  border-radius: var(--matter-radius-large);
   background: color-mix(in srgb, var(--matter-text) 4%, transparent);
 }
 .marketplace-tile-open {
@@ -211,9 +212,11 @@
 /* The tile shows the start of a description; the quark's page has all of it. */
 .marketplace-tile-summary {
   display: -webkit-box;
+  max-width: 100%;
   overflow: hidden;
   color: var(--matter-text-secondary);
   font: 12px / 1.45 var(--matter-font);
+  overflow-wrap: anywhere;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
@@ -246,6 +249,8 @@ button.marketplace-tile-open:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
 }
 .marketplace-actions .matter-problem,
 .marketplace-actions .quark-problem {
@@ -268,8 +273,9 @@ button.marketplace-tile-open:focus-visible {
   gap: 24px;
   min-width: 0;
 }
-.marketplace-back {
+.matter-button.marketplace-back {
   align-self: flex-start;
+  padding-inline: 0;
 }
 .marketplace-page-head {
   display: flex;
@@ -317,9 +323,10 @@ button.marketplace-tile-open:focus-visible {
 .marketplace-picture:hover {
   border-color: var(--matter-accent);
 }
+/* Inside its edge: the strip it scrolls in cuts what is outside. */
 .marketplace-picture:focus-visible {
   outline: 2px solid var(--matter-accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 .marketplace-picture img {
   display: block;

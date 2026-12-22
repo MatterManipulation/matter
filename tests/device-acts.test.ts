@@ -57,6 +57,7 @@ function paired() {
       applyReviewed: ask("applyReviewed"),
       download: ask("download"),
       check: ask("check"),
+      restart: ask("restart"),
     } satisfies UpdatesBridge as UpdatesBridge,
     dictation: {
       ...quietDictation,

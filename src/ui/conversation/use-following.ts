@@ -21,6 +21,11 @@ const still = (element: HTMLElement) =>
   element.clientHeight === 0 ||
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches !== false;
 
+/** How far apart, in CSS pixels, the view's move and the content's change in
+ * height can be and still be one move of layout's: the content's height is
+ * read in whole pixels, and the view's place rounded to a device pixel. */
+const LAYOUT_ROUNDING = 1;
+
 export function useFollowing({
   spot,
   rows,
@@ -88,13 +93,14 @@ export function useFollowing({
   /** Where following takes the view: the end, or the message just sent at its place. */
   const aim = useRef<number>(undefined);
   /** The view's glide toward `aim`, while one is under way: where it is, how
-   * fast it moves, the furthest it trails, where it last put the view, and
-   * the frame it next moves in. */
+   * fast it moves, the furthest it trails, where it last put the view and how
+   * tall the content was then, and the frame it next moves in. */
   const glide = useRef<{
     at: number;
     speed: number;
     most: number;
     wrote: number;
+    height: number;
     time?: number;
     frame?: number;
   }>(undefined);
@@ -222,6 +228,7 @@ export function useFollowing({
       const done = Math.abs(next.offset) < 0.5 && Math.abs(next.speed) < 10;
       place(element, done ? end : current.at);
       current.wrote = element.scrollTop;
+      current.height = element.scrollHeight;
       if (!done) current.frame = requestAnimationFrame(step);
       else {
         glide.current = undefined;
@@ -248,7 +255,29 @@ export function useFollowing({
         place(element, top ?? element.scrollHeight);
         return;
       }
-      glide.current ??= { at: element.scrollTop, speed: 0, most, wrote: element.scrollTop };
+      // Moved under the glide by layout, rows above coming into view at their
+      // own size (`content-visibility`) as the browser keeps what shows in
+      // place, or holding the end as the content got shorter: the position
+      // and the content's height changed by the same amount, and the glide
+      // goes on from there rather than stopping short. Any other move it did
+      // not write (the scrollbar's thumb, a key) stops it (`step`).
+      const current = glide.current;
+      if (current) {
+        const moved = element.scrollTop - current.wrote;
+        const grew = element.scrollHeight - current.height;
+        if (moved !== 0 && grew !== 0 && Math.abs(moved - grew) <= LAYOUT_ROUNDING) {
+          current.at += moved;
+          current.wrote = element.scrollTop;
+        }
+        current.height = element.scrollHeight;
+      }
+      glide.current ??= {
+        at: element.scrollTop,
+        speed: 0,
+        most,
+        wrote: element.scrollTop,
+        height: element.scrollHeight,
+      };
       glide.current.most = Math.max(glide.current.most, most);
       glide.current.frame ??= requestAnimationFrame(step);
     },

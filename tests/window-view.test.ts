@@ -180,16 +180,16 @@ const bands = (ids: string[], active: string | null, away: string[] = []) =>
 test("windows stack in the order they are drawn, the one the person is in on top, each in a band of its own", () => {
   expect(bands(["a", "b", "c"], "b")).toEqual([
     ["a", 100],
-    ["b", 106],
-    ["c", 103],
+    ["b", 108],
+    ["c", 104],
   ]);
   expect(bands(["a", "b"], null)).toEqual([
     ["a", 100],
-    ["b", 103],
+    ["b", 104],
   ]);
   // A window's page and what it draws over it stay under the next window.
   expect(100 + WINDOW_BAND.page).toBeLessThan(100 + WINDOW_BAND.over);
-  expect(100 + WINDOW_BAND.over).toBeLessThan(103);
+  expect(100 + WINDOW_BAND.over).toBeLessThan(104);
 });
 
 test("a window not on screen takes no band from those that are", () => {
@@ -197,7 +197,7 @@ test("a window not on screen takes no band from those that are", () => {
     ["a", 100],
     ["b", 100],
     ["c", 100],
-    ["d", 103],
+    ["d", 104],
   ]);
 });
 
