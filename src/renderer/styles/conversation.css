@@ -4070,6 +4070,16 @@
   width: min(360px, calc(100vw - 32px));
   overflow: hidden;
 }
+/* It holds no choices to check: Open in Settings starts where the actions do. */
+:where(.matter-conversation, .matter-conversation *).conversation-allowed-menu > .matter-menu-item {
+  display: flex;
+  padding-inline-start: 8px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-allowed-menu
+  > .matter-menu-item
+  > .matter-menu-check {
+  display: none;
+}
 :where(.matter-conversation, .matter-conversation *).conversation-allowed-list {
   display: flex;
   flex: 0 1 auto;
