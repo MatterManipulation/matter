@@ -965,6 +965,9 @@
   gap: 8px;
   min-width: 0;
   max-width: 100%;
+  /* A switch or a word takes a button's height, so a one-line row's words and
+     control meet in its middle: a grid's least height moves neither. */
+  min-height: 28px;
 }
 .matter-setting-control .matter-field {
   width: auto;

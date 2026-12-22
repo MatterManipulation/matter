@@ -4062,6 +4062,10 @@
   border-radius: var(--matter-radius);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-allowed-list
+  .matter-setting-control {
+  min-height: 0;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-allowed-list
   .matter-setting
   + .matter-setting {
   border-top: 0;
