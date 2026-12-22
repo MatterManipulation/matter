@@ -248,6 +248,8 @@ button.marketplace-tile-open:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
 }
 .marketplace-actions .matter-problem,
 .marketplace-actions .quark-problem {
