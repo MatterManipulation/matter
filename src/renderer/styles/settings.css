@@ -534,6 +534,9 @@ fieldset.settings-head-actions {
   color: var(--matter-danger);
   font-size: 12px;
 }
+.settings-notice + .settings-notice {
+  margin-top: 8px;
+}
 /* A theme as itself in its menu: its five colours on its own background. */
 .appearance-swatch {
   display: inline-flex;
