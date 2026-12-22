@@ -1295,7 +1295,6 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         // One built while it had no program never reads: the engine built
         // once it has one reads for that program's version.
         installed: () => installation.version !== undefined && service.installed,
-        program: () => service.view.program,
         needsSignIn: () => service.view.identity?.signedIn === false,
         signedOut: service.identified({ signedIn: false }),
         ready: Effect.flatMap(

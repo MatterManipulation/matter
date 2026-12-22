@@ -154,6 +154,7 @@ Switch in the message box’s picker. Matter runs the engine you have installed,
 | **Side question** | Claude, Codex, Pi |
 | **New chat from here** | Claude, Codex, OpenCode and Pi. Claude's and OpenCode's stay in the same folder. |
 | Quarks' skills | Claude, Codex, OpenCode, Pi. Other engines read them with `matter_skill`. |
+| Your own skills | All engines read `~/.agents/skills/<name>/SKILL.md`. Matter links them into Claude's skills folder at session start. |
 | Apps from MCP servers | Claude, Codex |
 | **Decides when to ask** | Pi, and some of the agents you add, ask before every command and edit. OpenCode edits in the folder and asks before commands. |
 

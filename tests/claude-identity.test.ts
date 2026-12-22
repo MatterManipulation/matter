@@ -86,6 +86,7 @@ const reading = Effect.fn(function* (processes: readonly Process[]) {
     env: {},
     identifying: yield* Semaphore.make(1),
     sdk: unusedClaudeSdk,
+    linkSkills: Effect.void,
   }).pipe(Effect.provideService(EngineLauncher, launching(processes)));
   return driver.identity;
 });

@@ -20,6 +20,10 @@ Each running quark's tools are listed beside Matter's, named `matter_<quark>_<me
 
 When a quark is installed, updated, removed or turned off, Matter tells every connected client that its tools changed. A client that lists them again, as Claude Code does, has the new tools as its own. One that doesn't reaches them with `matter_quark_operations`, which lists a quark's operations, and `matter_quark_call`, which calls one.
 
+## Your skills
+
+Put your own skills in `~/.agents/skills/<name>/SKILL.md`. Codex, OpenCode, Pi and Antigravity read them there. When a Claude session starts, Matter links each skill folder into Claude's skills folder (`$CLAUDE_CONFIG_DIR/skills` or `~/.claude/skills`) without touching existing entries.
+
 ## Matter's tools
 
 | For | Tools |

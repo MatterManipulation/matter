@@ -181,6 +181,7 @@ export function Usage({
   quota,
   engine,
   compact,
+  connected,
   compacting: backgroundCompacting = false,
   running,
 }: {
@@ -190,6 +191,7 @@ export function Usage({
   engine?: Pick<AgentEngineChoice, "id" | "name"> | undefined;
   /** Whose context the panel's Compact compacts. */
   compact?: ConversationAddress | undefined;
+  connected: boolean;
   /** Background idle or target compaction is currently running. */
   compacting?: boolean | undefined;
   running: boolean;
@@ -227,6 +229,11 @@ export function Usage({
 
   const [compacting, setCompacting] = useState(false);
   const [problem, setProblem] = useState<Problem>();
+  // The result may arrive after the agent reconnects. A failed write or
+  // other problem still needs attention even when the agent is ready.
+  useEffect(() => {
+    if (connected && problem?.code === "AGENT_NOT_READY") setProblem(undefined);
+  }, [connected, problem]);
   // Compact closes the panel: the compaction line shows how it goes, and the
   // panel opens again only to say why one failed.
   const compactNow = async (owner: ConversationAddress) => {

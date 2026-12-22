@@ -57,6 +57,13 @@ export const PAGE_BUNDLE_MAX_BYTES = 256 * 1024;
 /** The most one framed entry's JSON header in a page bundle may be. */
 export const PAGE_BUNDLE_HEADER_MAX_BYTES = 64 * 1024;
 
+/** Where a paired computer exchanges its skills sync manifest (`POST`) and
+ * fetches or sends one whole skill bundle (`GET` / `POST`). Both routes are
+ * versioned by their own protocol field so computers on different Matter
+ * releases still share skills. */
+export const COMPUTER_SKILLS_SYNC_MANIFEST_PATH = "/computer/sync/skills/manifest";
+export const COMPUTER_SKILLS_SYNC_ITEM_PATH = "/computer/sync/skills/item";
+
 /** The segment of a served address that names another computer, under each
  * of the page's three origins: `app://matter/computers/<id>/quarks/…`,
  * `app://files/computers/<id>/<path>`, `app://mcp-apps/computers/<id>/…`. */

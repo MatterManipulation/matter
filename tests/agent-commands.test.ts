@@ -4,6 +4,7 @@ import { rankPaths } from "../src/server/folder-entries.ts";
 import {
   enterSends,
   matching,
+  OFFER_MENU_MAX,
   replaced,
   triggerAt,
   withSkill,
@@ -26,8 +27,12 @@ test("an engine's commands are offered bounded, with exact repeats once and name
   expect(commands).toHaveLength(2);
   const described = boundCommands([{ name: "long", description: "y".repeat(900) }]);
   expect(described[0]?.description).toHaveLength(500);
-  const many = Array.from({ length: 250 }, (_, index) => ({ name: `c${index}`, description: "" }));
-  expect(boundCommands(many)).toHaveLength(200);
+  const many = Array.from({ length: 1_100 }, (_, index) => ({
+    name: `c${index}`,
+    description: "",
+  }));
+  expect(boundCommands(many)).toHaveLength(1_000);
+  expect(boundCommands(many.slice(0, 250))).toHaveLength(250);
 });
 
 test("what the box offers to complete is the word at the caret: a command at the message's start, a skill or a path anywhere", () => {
@@ -69,6 +74,11 @@ test("commands and skills that start with what is typed come first, in the engin
     "rename",
   ]);
   expect(matching(commands, "zzz")).toEqual([]);
+  const thousand = Array.from({ length: 1_000 }, (_, index) => ({ name: `cmd-${index}` }));
+  expect(matching(thousand, "", OFFER_MENU_MAX)).toHaveLength(OFFER_MENU_MAX);
+  expect(matching(thousand, "999", OFFER_MENU_MAX).map((command) => command.name)).toEqual([
+    "cmd-999",
+  ]);
 });
 
 test("a pick replaces the word typed of it and keeps the rest; a skill goes where its engine reads one", () => {

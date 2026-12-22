@@ -310,7 +310,6 @@ for (const engine of ["claude", "codex"] as const)
       const home = yield* Effect.promise(() => tempFolder("session-catalogue"));
       const service = yield* engineOptions(home, engine, "1", {
         installed: () => true,
-        program: () => ({ by: "person", version: "1", path: "/usr/local/bin/agent" }),
         needsSignIn: () => false,
         signedOut: Effect.void,
         ready: Effect.succeed(true),

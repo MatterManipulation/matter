@@ -25,6 +25,7 @@ import { askTools } from "./matter-tools/asks.ts";
 import { computersTools } from "./matter-tools/computers.ts";
 import { engineTools } from "./matter-tools/engines.ts";
 import { installTools } from "./matter-tools/installs.ts";
+import { AgentSkillsRoot } from "./matter-tools/personal-skills.ts";
 import { quarkTools } from "./matter-tools/quarks.ts";
 import { remoteAccessTools } from "./matter-tools/remote-access.ts";
 import { subagentTools } from "./matter-tools/subagents.ts";
@@ -168,7 +169,10 @@ export class MatterTools extends Context.Service<
     ) => Effect.Effect<CallToolResult>;
   }
 >()("@matter/MatterTools") {
-  static readonly layer: Layer.Layer<MatterTools, never, ToolServices> = Layer.effect(
+  static layer(skillsRoot: string) {
+    return MatterTools.tools.pipe(Layer.provide(Layer.succeed(AgentSkillsRoot, skillsRoot)));
+  }
+  private static readonly tools: Layer.Layer<MatterTools, never, ToolServices> = Layer.effect(
     MatterTools,
     Effect.gen(function* () {
       const { path: home } = yield* Home;

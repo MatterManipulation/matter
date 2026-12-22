@@ -107,6 +107,7 @@ export const EXAMPLES = [
   "provider",
   "settings",
   "shortcuts",
+  "skills",
   "starter",
   "stored",
   "theme",

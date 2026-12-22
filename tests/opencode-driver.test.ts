@@ -7,6 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
 import {
   type ApprovalAnswer,
@@ -592,6 +593,52 @@ const generateModel = (id: string, variants: string[]) => ({
   variants: variants.map((variant) => ({ id: variant })),
   limit: { context: 1000 },
 });
+// OpenCode 2.6 can serve an empty list until its providers have loaded.
+const connected = { event: { type: "server.connected" } };
+for (const [when, emptyReads, events] of [
+  ["immediately", 0, []],
+  ["before the event stream connects", 1, [connected]],
+  ["on model.updated", 2, [connected, { event: { type: "model.updated" } }]],
+  ["after the event stream closes", 2, [connected, { exited: "closed" }]],
+] as const)
+  it.effect(`OpenCode offers models that arrive ${when} with no default`, () =>
+    Effect.gen(function* () {
+      let reads = 0;
+      const { driver } = yield* driverOf([[...events]], ({ path }) => {
+        if (path.startsWith("/api/model/default?")) return { status: 200, body: { data: null } };
+        if (path.startsWith("/api/model?")) {
+          const data = reads++ < emptyReads ? [] : [generateModel("qwen", ["high"])];
+          return { status: 200, body: { data } };
+        }
+        if (path.startsWith("/api/mcp?")) return { status: 200, body: { data: [] } };
+        return undefined;
+      });
+      const { options } = yield* driver.catalogue({ folder: start.folder, mode: start.mode });
+      expect(options).toEqual([
+        {
+          id: "model",
+          name: "Model",
+          current: "default",
+          values: [{ value: "provider/qwen", name: "qwen" }],
+        },
+      ]);
+    }),
+  );
+
+it.effect("an OpenCode folder with no models settles even without an update", () =>
+  Effect.gen(function* () {
+    const { driver } = yield* driverOf([[connected]], ({ path }) => ({
+      status: 200,
+      body: { data: path.startsWith("/api/model/default?") ? null : [] },
+    }));
+    const read = yield* Effect.forkScoped(
+      driver.catalogue({ folder: start.folder, mode: start.mode }),
+    );
+    yield* TestClock.adjust("5 seconds");
+    expect((yield* Fiber.join(read)).options).toMatchObject([{ id: "model", values: [] }]);
+  }),
+);
+
 const generateCatalogue = (path: string) =>
   path.startsWith("/api/model/default")
     ? { data: { id: "default-model", providerID: "provider" } }

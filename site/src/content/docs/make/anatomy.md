@@ -34,7 +34,7 @@ The starter's, from `templates/quark/quark.json`:
   "id": "starter",
   "title": "Starter",
   "version": "0.1.0",
-  "kit": "2026.12.22.00",
+  "kit": "2026.12.22.01",
   "description": "Keeps a list: what you add, tick off when it's done, and remove.",
   "window": {
     "width": 560,
@@ -61,7 +61,7 @@ Write only these. The build reads the rest, such as tools and views, from your c
 
 ## What the person gets
 
-A quark has at least a backend, a UI or a theme.
+A quark has at least a backend, a UI, a theme or a skill.
 
 | It has | The person gets |
 | --- | --- |
@@ -69,6 +69,7 @@ A quark has at least a backend, a UI or a theme.
 | A UI without `window` | Settings pages, backgrounds, cards in conversations, or a [`Controller`](/docs/make/ui#name-its-parts) |
 | A backend | Tools for agents, notifications, and a **Log** tab |
 | Only themes | Themes in **Settings → Appearance**. Nothing runs. |
+| Only skills | Skills for every agent. Nothing runs. |
 
 Every quark has a page in Settings with an **Overview**. It gains **Allowed actions** once it declares permissions, and **Tools** once it has tools.
 

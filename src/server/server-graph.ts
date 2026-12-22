@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { join } from "node:path";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -7,6 +8,11 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { antigravitySkillsDir } from "../agent/drivers/antigravity-skills.ts";
+import { claudeSkillsDir } from "../agent/drivers/claude-skills.ts";
+import { codexSkillsDir } from "../agent/drivers/codex-skills.ts";
+import { opencodeSkillsDir } from "../agent/drivers/opencode-skills.ts";
+import { piSkillsDir } from "../agent/drivers/pi-skills.ts";
 import type { DeskService } from "../contract/desk.ts";
 import type { ServerStart } from "../contract/server.ts";
 import { Connections } from "../door/connections.ts";
@@ -32,6 +38,7 @@ import { matterLog, QuarkLogs } from "../quark-host/quark-log.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
 import { Tasks } from "../quark-host/tasks.ts";
 import { failureAccount } from "../sdk/errors.ts";
+import { personSkillsFolder } from "../sdk/person-skills-folder.ts";
 import { About } from "./about.ts";
 import { Agent } from "./agent.ts";
 import { agentLayer, agentNewsLayer, schedulerLayer } from "./agent-layers.ts";
@@ -58,6 +65,7 @@ import { mainRequestsLayer } from "./main-requests.ts";
 import { AppDocuments } from "./mcp-apps.ts";
 import { OwnPorts } from "./own-ports.ts";
 import { Palettes } from "./palette.ts";
+import { type OwnSkillsFolders, PersonSkills } from "./person-skills.ts";
 import { QuarkChanges } from "./quark-changes.ts";
 import { QuarkNotices } from "./quark-notifications.ts";
 import { QuarkSet } from "./quarks.ts";
@@ -65,6 +73,7 @@ import { Rebuilds } from "./rebuilds.ts";
 import { RemoteUpdate } from "./remote-update.ts";
 import { Scheduler } from "./scheduler.ts";
 import { ServedPackages } from "./served-packages.ts";
+import { SkillsSync } from "./skills-sync.ts";
 import { Looks } from "./themes.ts";
 import { ToldStates } from "./told-states.ts";
 import { WebRoutes } from "./web-routes.ts";
@@ -128,6 +137,10 @@ export interface OwnersConfig extends ServerStart {
   readonly files?: Layer.Layer<HomeFiles, never, Home>;
   /** Where another computer's origin is asked; the origin itself by default. */
   readonly reach?: Reach;
+  /** Where the person's skills live, and each agent's own (tests pass temporary
+   * folders so they never touch `~/.agents`, `~/.claude` and the like). */
+  readonly skillsRoot?: string;
+  readonly ownSkills?: OwnSkillsFolders;
   /** Called once under `home.lock`, just before a restore begins, so the shell
    * can show its notice before the server listens. */
   readonly onRestoring?: () => Effect.Effect<void>;
@@ -253,6 +266,18 @@ const startLayer = Layer.effectDiscard(
   }),
 );
 
+const skillsRootFor = (config: OwnersConfig) => config.skillsRoot ?? personSkillsFolder(homedir());
+
+/** The agent process, and so each engine, gets main's environment. */
+const ownSkillsFor = (config: OwnersConfig): OwnSkillsFolders =>
+  config.ownSkills ?? {
+    claude: claudeSkillsDir(process.env, homedir()),
+    codex: codexSkillsDir(process.env, homedir()),
+    opencode: opencodeSkillsDir(process.env, homedir()),
+    pi: piSkillsDir(process.env, homedir()),
+    antigravity: antigravitySkillsDir(homedir()),
+  };
+
 /**
  * Everything the server owns but its door and what starts once all is
  * built, as one graph: what an owner uses is built before it and released
@@ -270,14 +295,26 @@ const ownedLayer = (config: OwnersConfig) =>
   ).pipe(
     Layer.provideMerge(
       // The routes serve Matter's own tools beside quarks', and close before them.
-      endpointLayer.pipe(Layer.provideMerge(MatterTools.layer), Layer.provideMerge(Tasks.layer)),
+      endpointLayer.pipe(
+        Layer.provideMerge(MatterTools.layer(skillsRootFor(config))),
+        Layer.provideMerge(Tasks.layer),
+      ),
     ),
     Layer.provideMerge(mainRequestsLayer(config.locale, config.loader.version)),
     Layer.provideMerge(
-      config.reach ? FoundComputers.layerWith(tailscale, config.reach) : FoundComputers.layer,
+      Layer.mergeAll(
+        config.reach ? FoundComputers.layerWith(tailscale, config.reach) : FoundComputers.layer,
+        SkillsSync.layer(skillsRootFor(config)),
+      ),
     ),
     Layer.provideMerge(config.reach ? Computers.layerWith(config.reach) : Computers.layer),
-    Layer.provideMerge(Layer.mergeAll(RemoteUpdate.layer, About.layer(config.root))),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        RemoteUpdate.layer,
+        About.layer(config.root),
+        PersonSkills.layer(skillsRootFor(config), ownSkillsFor(config)),
+      ),
+    ),
     Layer.provideMerge(updatesLayer(config.loader)),
     Layer.provideMerge(installerLayer(config.node)),
     Layer.provideMerge(QuarkChanges.layer),

@@ -618,9 +618,9 @@ export function AgentRow({
         : choicesFailed
           ? { line: problemLine(discovery.problem), problem: true }
           : (setup ?? { line: program?.line ?? "Checking…", problem: false });
-  // Older programs that failed need an update before another read. Check again
-  // also discovers a version installed outside Matter.
-  const failedOlder = choicesFailed && older !== undefined;
+  // Only an actual version refusal blocks retrying the same program.
+  const tooOld =
+    choicesFailed && (discovery.problem.code === "ENGINE_TOO_OLD" || older?.tooOld === true);
   const advisory = older && !setup && !choicesFailed && !update?.line;
   // Not here yet: said beside the program it is, as every surface says it.
   const untilUsed = firstUse?.state === "needed" && !setup && !update?.line;
@@ -743,7 +743,7 @@ export function AgentRow({
             <Working label={`${downloading}…`} />
           ) : choicesFailed ? (
             <>
-              {!failedOlder && discovery.problem.code !== "ENGINE_TOO_OLD" && signsIn(choice) && (
+              {!tooOld && signsIn(choice) && (
                 <Button
                   size="sm"
                   aria-label={`Sign in to ${choice.name}`}
@@ -752,22 +752,20 @@ export function AgentRow({
                   Sign in
                 </Button>
               )}
-              {(!failedOlder || update?.control !== "update") && (
+              {(!tooOld || update?.control !== "update") && (
                 <Button
                   size="sm"
                   aria-label={
-                    failedOlder
-                      ? `Check ${choice.name} again`
-                      : `Read ${choice.name}'s choices again`
+                    tooOld ? `Check ${choice.name} again` : `Read ${choice.name}'s choices again`
                   }
                   onClick={() =>
                     agent.request({
-                      type: failedOlder ? "look-again" : "discover-options",
+                      type: tooOld ? "look-again" : "discover-options",
                       engine,
                     })
                   }
                 >
-                  {failedOlder ? "Check again" : "Try again"}
+                  {tooOld ? "Check again" : "Try again"}
                 </Button>
               )}
             </>

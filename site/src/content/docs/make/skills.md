@@ -3,7 +3,7 @@ title: Skills
 summary: Tell agents when to use your quark and how to work with it.
 ---
 
-A tool's description covers one tool. A skill covers the quark: the order of the work, which tool to call first, what to check before acting.
+A tool's description covers one tool. A skill covers the quark: the order of the work, which tool to call first, what to check before acting. A quark can also hold only `skills/`, with `quark.json` and `icon.svg`, and no backend or UI.
 
 ![The build checks and packages a SKILL.md; agents discover it natively or with matter_skill, then read its body when needed](figure:skill-reach)
 
@@ -37,11 +37,13 @@ The build refuses a skill that breaks these:
 
 | Agent | Gets the quark's skills |
 | --- | --- |
-| Claude, Codex and Pi inside Matter | Natively, beside the person's skills at session start. Restart for changes. |
+| Claude, Codex, Pi and Antigravity inside Matter | Natively, beside the person's skills at session start. Restart for changes. |
 | OpenCode inside Matter | Natively, through its configuration. It rereads changed skills during the session. |
 | Outside agents | On demand: `matter_skill` lists them all, each with when to use it, and reads any one. |
 
 Matter's instructions tell every agent to read a quark's skill before it first uses the quark's tools.
+
+Your own skills live in `~/.agents/skills/<name>/SKILL.md`. Codex, OpenCode, Pi and Antigravity read that folder directly. When a Claude session starts, Matter links each skill folder there into Claude's skills folder (`$CLAUDE_CONFIG_DIR/skills` or `~/.claude/skills`), removes dead same-named links pointing there, and leaves existing folders and other links alone.
 
 ## Where else to say it
 

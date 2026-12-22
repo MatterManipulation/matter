@@ -58,12 +58,17 @@ export const readSource = Effect.fn("readSource")(function* (
     () => readdir(join(folder, QUARK_SOURCE.themes), { withFileTypes: true }),
     [],
   ).pipe(Effect.map((entries) => entries.some((entry) => entry.isDirectory())));
+  const skills = yield* probe(
+    () => readdir(join(folder, QUARK_SOURCE.skills), { withFileTypes: true }),
+    [],
+  ).pipe(Effect.map((entries) => entries.some((entry) => entry.isDirectory())));
   problems.push(
     ...partsProblems(
       {
         backend: yield* present(QUARK_SOURCE.backend),
         renderer: yield* present(QUARK_SOURCE.renderer),
         themes,
+        skills,
       },
       {
         window: fieldsOf(raw)?.window !== undefined,
@@ -97,7 +102,12 @@ export const completeManifest = Effect.fn("completeManifest")(function* (
 ) {
   const has = (file: string) => probePresent(() => access(join(packageDirectory, file)));
   const problems = partsProblems(
-    { backend: built.backend, renderer: built.renderer, themes: Boolean(built.themes?.length) },
+    {
+      backend: built.backend,
+      renderer: built.renderer,
+      themes: Boolean(built.themes?.length),
+      skills: Boolean(built.skills?.length),
+    },
     {
       window: source.window !== undefined,
       backgrounds: source.backgrounds !== undefined,

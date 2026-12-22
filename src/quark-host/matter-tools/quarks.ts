@@ -2,6 +2,7 @@ import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { ON_FIELD, onComputerField } from "../../agent/subagents.ts";
+import { yourSkillNameSchema } from "../../contract/skills.ts";
 import { matterLogFile } from "../../home/matter-log-line.ts";
 import { type CodedFailure, matterFailure } from "../../sdk/coded-error.ts";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
@@ -19,6 +20,12 @@ import { MainRequests, type PortFailure } from "../ports.ts";
 import { quarkGuide } from "../quark-guide.ts";
 import { agentLogFile, logFile, pageOf, quarkOwnLog } from "../quark-log.ts";
 import type { QuarksStarting } from "../quark-tools.ts";
+import {
+  AgentSkillsRoot,
+  PersonalSkillUnavailable,
+  personalSkill,
+  personalSkillNames,
+} from "./personal-skills.ts";
 import { type FileUnreadable, listFolder, matterTool, publishedState, readText } from "./table.ts";
 import { askedThere, computerNamed, quarkCallThere, thereResult } from "./there.ts";
 
@@ -59,16 +66,24 @@ const quarkCallInput = Schema.Struct({
   [ON_FIELD]: onComputerField,
 });
 const skillInput = Schema.Struct({
+  personal: Schema.optionalKey(yourSkillNameSchema).annotate({
+    description: "Personal skill's folder name alone, for agents in Matter.",
+  }),
   quark: Schema.optionalKey(Schema.String.check(Schema.isMinCodePoints(1))).annotate({
-    description: "The quark's id, with skill; omit both for the list.",
+    description: "The quark's id, with skill.",
   }),
   skill: Schema.optionalKey(Schema.String.check(Schema.isMinCodePoints(1))).annotate({
     description: "The skill's name, with quark.",
   }),
 }).check(
-  Schema.makeFilter((input) => (input.quark === undefined) === (input.skill === undefined), {
-    message: "Give both quark and skill to read one, or neither for the list",
-  }),
+  Schema.makeFilter(
+    ({ personal, quark, skill }) =>
+      (quark === undefined && skill === undefined) ||
+      (personal === undefined && quark !== undefined && skill !== undefined),
+    {
+      message: "Give personal alone, quark and skill together, or no fields for the list",
+    },
+  ),
 );
 const logInput = Schema.Struct({
   quark: Schema.optionalKey(Schema.String.check(Schema.isMinCodePoints(1))).annotate({
@@ -165,6 +180,23 @@ class UnknownSkill extends matterFailure<UnknownSkill>()("UNKNOWN_SKILL", {
   message: ({ title, skill }) => `${title} has no skill ${skill}.`,
   guidance: ({ names }) => (names.length ? `Its skills: ${names.join(", ")}.` : "It has none."),
 }) {}
+
+/** What a quark's skill tells agents, its body, as `matter_skill` reads it
+ * and Settings → Skills shows it, and the folder it is in: only a skill the
+ * quark's manifest names, by its exact name, never a path the asker names. */
+export const quarkSkill = (quarks: readonly QuarkDescriptor[], quark: string, skill: string) =>
+  Effect.gen(function* () {
+    const installed = quarks.find((entry) => entry.manifest.id === quark);
+    if (!installed) return yield* Effect.fail(new UnknownQuark({ quark }));
+    const names = (installed.manifest.skills ?? []).map((entry) => entry.name);
+    if (!installed.skillsFolder || !names.includes(skill))
+      return yield* Effect.fail(
+        new UnknownSkill({ title: installed.manifest.title, skill, names }),
+      );
+    const folder = join(installed.skillsFolder, skill);
+    const body = skillFile(yield* readText(join(folder, "SKILL.md"))).body.trim();
+    return { body, folder };
+  });
 
 /** One quark's share of a search of gluons, or why it couldn't answer. */
 const searchOne = (
@@ -393,33 +425,36 @@ export const quarkTools = {
         return yield* quarks.call(quark, operation, input);
       }),
   }),
-  [MATTER_TOOLS.skill]: matterTool<UnknownQuark | UnknownSkill | FileUnreadable>()({
+  [MATTER_TOOLS.skill]: matterTool<
+    UnknownQuark | UnknownSkill | FileUnreadable | PersonalSkillUnavailable
+  >()({
     description:
-      "Read a quark's skill before using it for a matching task. Omit both fields to list the running quarks' skills and when to use them.",
+      "Read a matching skill with quark and skill, or in Matter pass personal alone with the folder name when you can't open its file. Omit all fields to list skills.",
     input: skillInput,
     annotations: { readOnlyHint: true, openWorldHint: false },
-    run: ({ quark, skill }) =>
+    run: ({ personal, quark, skill }, { caller }) =>
       Effect.gen(function* () {
+        if (personal !== undefined) {
+          if (caller.kind !== "agent") return yield* new PersonalSkillUnavailable();
+          return textContent(yield* AgentSkillsRoot.use((root) => personalSkill(root, personal)));
+        }
         const { quarks } = yield* publishedState;
         // A session's instructions list some of the skills as it began: these are all of now's.
         if (quark === undefined || skill === undefined) {
           const skills = skillLines(quarks.filter((entry) => entry.status === "ready"));
-          return textContent(
-            skills.length
-              ? `The skills, by quark and name:\n${skills.join("\n")}`
-              : "No running quark has a skill.",
+          const listed = skills.length
+            ? `The skills, by quark and name:\n${skills.join("\n")}`
+            : "No running quark has a skill.";
+          if (caller.kind !== "agent") return textContent(listed);
+          const names = yield* AgentSkillsRoot.use(personalSkillNames).pipe(
+            Effect.map((names) =>
+              names.length ? `\nPersonal skills (personal): ${JSON.stringify(names)}` : "",
+            ),
+            Effect.catch(() => Effect.succeed("\nPersonal skills couldn't be listed.")),
           );
+          return textContent(listed + names);
         }
-        const installed = quarks.find((entry) => entry.manifest.id === quark);
-        if (!installed) return yield* Effect.fail(new UnknownQuark({ quark }));
-        const names = (installed.manifest.skills ?? []).map((entry) => entry.name);
-        // Only a skill the quark's manifest names, by its exact name: never a path an agent names.
-        if (!installed.skillsFolder || !names.includes(skill))
-          return yield* Effect.fail(
-            new UnknownSkill({ title: installed.manifest.title, skill, names }),
-          );
-        const folder = join(installed.skillsFolder, skill);
-        const body = skillFile(yield* readText(join(folder, "SKILL.md"))).body.trim();
+        const { body, folder } = yield* quarkSkill(quarks, quark, skill);
         // Files beside SKILL.md are the skill's too; say where, once there are any.
         const files = (yield* listFolder(folder)).filter((name) => name !== "SKILL.md");
         return textContent(files.length ? `${body}\n\nIts files are in ${folder}.` : body);

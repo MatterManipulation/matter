@@ -15,7 +15,7 @@ import { AllowedActionsPage, quarkActions } from "./AllowedActions.tsx";
 import { AppearancePanel } from "./AppearancePanel.tsx";
 import { AwayWindow, NoComputerWindow } from "./AwayWindow.tsx";
 import type { BackgroundCatalogue } from "./backgrounds.tsx";
-import { aboutOf, integrationsOf, lookOf, updatesOf } from "./bridges.ts";
+import { aboutOf, integrationsOf, lookOf, skillsOf, updatesOf } from "./bridges.ts";
 import { commandKey } from "./command-key.ts";
 import { type Connection, connectionOf, NO_PLACED_STATE } from "./connections.ts";
 import { DictationSettings } from "./dictation/DictationSettings.tsx";
@@ -30,7 +30,9 @@ import { GeneralSettings } from "./settings/GeneralSettings.tsx";
 import { Integrations } from "./settings/Integrations.tsx";
 import { SchedulesSettings } from "./settings/SchedulesSettings.tsx";
 import { SettingsPart } from "./settings/Setting.tsx";
+import { useSettingsHeadComputer } from "./settings/SettingsComputer.tsx";
 import { ShortcutsSettings } from "./settings/ShortcutsSettings.tsx";
+import { SkillsSettings } from "./settings/SkillsSettings.tsx";
 import { NOWHERE } from "./shell/connection.tsx";
 import { dictationAtom, updatesAtom } from "./shell/facts.ts";
 import { refusal } from "./shell/main.ts";
@@ -46,6 +48,7 @@ import {
   settingsComputerAtom,
   settingsTargetAtom,
 } from "./shell/settings.ts";
+import { settingsHeldAtom } from "./shell/unsaved.ts";
 import { playSound } from "./sounds.ts";
 import { useRestartThere } from "./Updates.tsx";
 import { YouSettings } from "./YouSettings.tsx";
@@ -149,6 +152,7 @@ function SettingsPages({
   );
   // What its pages ask of Matter, and the pages they open, are the computer's they are for.
   const at: OpensOn = on === null ? SHOWN_NOW : { computer: on };
+  const others = useSettingsHeadComputer() !== null;
   const askOn = (draft?: string) => askMatter(at, draft);
   const readResult = useAtomValue(shownStateAtom(computer));
   const read = AsyncResult.getOrElse(readResult, () => null);
@@ -166,6 +170,7 @@ function SettingsPages({
   const settingsTarget = useAtomValue(settingsTargetAtom);
   useSeenQuark("quark" in settingsTarget ? settingsTarget.quark : undefined);
   const navigateSettings = useAtomSet(settingsTargetAtom);
+  const holdSettings = useAtomSet(settingsHeldAtom);
   const showSettings = useAtomSet(openSettingsAtom);
   if (!device) return null;
   // Never blank the Settings window while a computer's state loads or fails:
@@ -321,6 +326,28 @@ function SettingsPages({
             onPermission={setPermission}
             onOpenQuark={showQuark}
             onQuarks={() => navigateSettings({ page: "quarks" })}
+          />
+        )),
+        skills: ofComputer((matter) => (
+          <SkillsSettings
+            // Another computer's has nothing of this one's open or ticked.
+            key={on}
+            skills={skillsOf(matter)}
+            quarks={state.quarks}
+            shown={shown}
+            others={others}
+            opened={"page" in settingsTarget ? settingsTarget.skill : undefined}
+            onOpen={(skill) =>
+              showSettings({
+                on: at,
+                target: skill ? { page: "skills", skill } : { page: "skills" },
+              })
+            }
+            onAsk={askOn}
+            onShowFiles={(path) => matter.showInFolder(path)}
+            onOpenQuark={(id) => showQuark(id, OVERVIEW_TAB)}
+            openExternal={openExternal}
+            onUnsaved={holdSettings}
           />
         )),
         quarks: ofComputer((bridge) => (

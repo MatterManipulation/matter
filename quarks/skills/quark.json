@@ -1,0 +1,13 @@
+{
+  "id": "skills",
+  "title": "Matter's skills",
+  "version": "0.1.0",
+  "kit": "2026.12.22.01",
+  "description": "The skills Matter comes with, starting with teaching agents how you like things done.",
+  "guides": [
+    {
+      "title": "Teach a skill",
+      "body": "Tell your agent how you want a task done every time. It saves a skill that every agent in Matter uses from its next conversation."
+    }
+  ]
+}

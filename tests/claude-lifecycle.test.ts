@@ -28,6 +28,34 @@ import { EngineLauncher, usedFor } from "../src/agent/drivers/engine.ts";
 import { driverWith, fakeEngine, frame, limit } from "./claude-harness.ts";
 import { fakeHost, sdkSource } from "./fake-engine.ts";
 
+it.effect("a failed set_model at startup names the step and keeps SDK details private", () =>
+  Effect.gen(function* () {
+    const engine = fakeEngine({
+      models: [{ value: "opus", displayName: "Opus", description: "" }],
+    });
+    const query = engine.sdk.query;
+    engine.sdk.query = (input) => ({
+      ...query(input),
+      setModel: async () => {
+        throw Object.assign(new Error("private provider detail"), {
+          errorClass: "control_request_failed",
+        });
+      },
+    });
+    const failure = yield* Effect.flip(
+      driverWith(engine).engineDriver.open(
+        { folder: "/work", mode: "default", choices: { model: "opus" } },
+        fakeHost(),
+      ),
+    );
+    expect(failure).toMatchObject({
+      _tag: "ENGINE_UNREADABLE",
+      message: "Claude Code couldn't select this model",
+      cause: { request: "set_model" },
+    });
+  }),
+);
+
 it.effect("Claude keeps an explicit Haiku choice when starting in default and entering Plan", () =>
   Effect.gen(function* () {
     const engine = fakeEngine({
@@ -246,6 +274,7 @@ it.effect("the launcher's exit ends a turn even while the SDK reader is waiting"
       env: {},
       identifying: yield* Semaphore.make(1),
       sdk: sdkSource(engine.sdk),
+      linkSkills: Effect.void,
     }).pipe(Effect.provideService(EngineLauncher, launcher));
     const session = yield* driver.open(
       { folder: "/work", mode: "default", choices: {} },
@@ -308,6 +337,7 @@ it.effect("interrupting open releases a launch while the caller's scope stays op
       env: {},
       identifying: yield* Semaphore.make(1),
       sdk: sdkSource(engine.sdk),
+      linkSkills: Effect.void,
     }).pipe(Effect.provideService(EngineLauncher, launcher));
     const session = yield* driver
       .open({ folder: "/work", mode: "default", choices: {} }, fakeHost())
@@ -634,6 +664,7 @@ it.live(
               identifying: yield* Semaphore.make(1),
               // The dev dependency's own SDK, as a home's copy serves it.
               sdk: sdkSource({ query, getSessionInfo } as Sdk),
+              linkSkills: Effect.void,
             }).pipe(Effect.provideService(EngineLauncher, launcher));
             return yield* Effect.flip(
               driver.open({ folder: "/work", mode: "default", choices: {} }, fakeHost()),
@@ -714,6 +745,7 @@ for (const mode of ["answer", "limit", "interrupt"] as const)
         env: {},
         identifying: yield* Semaphore.make(1),
         sdk: sdkSource(fake.sdk),
+        linkSkills: Effect.void,
       }).pipe(
         Effect.provideService(EngineLauncher, {
           launch: () =>

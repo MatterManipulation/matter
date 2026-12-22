@@ -337,10 +337,31 @@ test("a package's parts go together: a window and settings need a UI, tools a ba
   ).rejects.toThrow();
   expect(
     partsProblems(
-      { backend: false, renderer: false, themes: false },
+      { backend: false, renderer: false, themes: false, skills: false },
       { window: true, backgrounds: true, settingsPages: true, secrets: true },
     ),
   ).toHaveLength(5);
+  expect(
+    partsProblems(
+      { backend: false, renderer: false, themes: false, skills: true },
+      { window: false, backgrounds: false, settingsPages: false, secrets: false },
+    ),
+  ).toEqual([]);
+  await expect(
+    Effect.runPromise(
+      completeManifest(
+        headless,
+        directory,
+        {
+          backend: false,
+          renderer: false,
+          skills: [{ name: "teach", description: "Teaches." }],
+        },
+        [],
+        undefined,
+      ),
+    ),
+  ).resolves.toMatchObject({ skills: [{ name: "teach", description: "Teaches." }] });
   // A UI with no view draws only its settings pages and Controller.
   await expect(
     Effect.runPromise(

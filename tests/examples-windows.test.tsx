@@ -35,8 +35,8 @@ import { EXAMPLES } from "./workshop-fixture.ts";
 const sourceOf = (name: string) =>
   name === "starter"
     ? "templates/quark"
-    : name === "appearance"
-      ? "quarks/appearance"
+    : name === "appearance" || name === "skills"
+      ? `quarks/${name}`
       : `templates/examples/${name}`;
 
 /** The examples Matter's page loads a UI of. */

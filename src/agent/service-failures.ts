@@ -67,29 +67,17 @@ export class OptionsNotReadied extends matterFailure<OptionsNotReadied>()(
   },
 ) {}
 export class OptionsFailed extends matterFailure<OptionsFailed>()("ENGINE_OPTIONS_FAILED", {
-  fields: {
-    ...words,
-    recovery: Schema.Union([
-      Schema.Struct({
-        kind: Schema.Literal("retry"),
-        delay: Schema.Number,
-        retryAt: Schema.Number,
-      }),
-      Schema.Struct({ kind: Schema.Literal("update"), advice: Schema.String }),
-    ]),
-  },
-  unsent: ["words", "recovery"],
+  fields: { ...words, delay: Schema.Number, retryAt: Schema.Number },
+  unsent: ["words", "delay", "retryAt"],
   message: ({ words }) => words,
 }) {
   get guidance() {
-    if (this.recovery.kind === "update") return undefined;
-    return this.recovery.delay < 60_000
+    return this.delay < 60_000
       ? "Try again in a minute."
-      : `Try again in ${Math.ceil(this.recovery.delay / 60_000)} minutes.`;
+      : `Try again in ${Math.ceil(this.delay / 60_000)} minutes.`;
   }
   get agentGuidance() {
-    if (this.recovery.kind === "update") return this.recovery.advice;
-    return `Read them again after ${new Date(this.recovery.retryAt).toISOString()}: until then the same failure answers. Nothing reads them again by itself.`;
+    return `Read them again after ${new Date(this.retryAt).toISOString()}: until then the same failure answers. Nothing reads them again by itself.`;
   }
 }
 /** The engine binary is older than the minimum version its driver runs. */

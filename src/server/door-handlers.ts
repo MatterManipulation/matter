@@ -43,6 +43,7 @@ import type { MatterSite } from "./installer-layers.ts";
 import { registerMarketplaceIpc } from "./marketplace-handlers.ts";
 import type { AppDocuments } from "./mcp-apps.ts";
 import type { Palettes } from "./palette.ts";
+import type { PersonSkills } from "./person-skills.ts";
 import type { QuarkChanges } from "./quark-changes.ts";
 import { registerQuarkIpc } from "./quark-handlers.ts";
 import type { QuarkNotices } from "./quark-notifications.ts";
@@ -52,6 +53,8 @@ import { receiveFile } from "./received.ts";
 import { Scheduler } from "./scheduler.ts";
 import { registerSettingsIpc } from "./settings-handlers.ts";
 import { registerShellIpc } from "./shell-handlers.ts";
+import { registerSkillsIpc } from "./skills-handlers.ts";
+import type { SkillsSync } from "./skills-sync.ts";
 import type { Looks } from "./themes.ts";
 import { ToldStates } from "./told-states.ts";
 
@@ -85,6 +88,8 @@ export type Handled =
   | Palettes
   | Permissions
   | Person
+  | PersonSkills
+  | SkillsSync
   | ViewPreferences
   | AgentPreferences
   | ProcessLedger
@@ -129,6 +134,7 @@ export const registerDoorHandlers = (door: Answers<Handled>) =>
       tasks: yield* Tasks,
     });
     registerSettingsIpc(answer, door.read);
+    registerSkillsIpc(answer);
     registerDevicesIpc(door);
     registerComputersIpc(door);
     // Where quarks run and their folders are, whichever device the page is on.

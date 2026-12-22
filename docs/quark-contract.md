@@ -1,6 +1,6 @@
 # Quark contract
 
-A quark is a small app inside Matter: a folder of source that Matter builds and runs, with a backend that owns its state, windows for the person and tools for agents. This contract says what a quark's source must do and what it can rely on. How Matter does its part is in [the architecture](architecture.md).
+A quark is a small app inside Matter: a source folder with a backend, UI, themes or skills (only themes or skills runs no process). This contract says what a quark's source must do and what it can rely on. How Matter does its part is in [the architecture](architecture.md).
 
 ```mermaid
 flowchart TB
@@ -127,7 +127,7 @@ The build derives the rest from the files present (`QUARK_SOURCE`):
 | Files | `files` | `matter/files/<name>`, reached at `new URL("./files/<name>", import.meta.url)` |
 | Contract | `public/`, a package named `@matter/<id>` | `contract` |
 
-- A package has a backend, a UI or themes. A package of only themes runs nothing.
+- A package has a backend, a UI, themes or skills. A package of only themes or skills runs nothing.
 - A window, backgrounds, settings pages, styles and cards need a UI, and views need a window.
 - Secrets, agent tools, gluons and contracts need a backend.
 

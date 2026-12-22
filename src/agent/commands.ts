@@ -4,8 +4,9 @@ import { isCommandText } from "../sdk/turn-answer.ts";
 export type { Command } from "../sdk/agent-commands.ts";
 
 /** Caps on what an engine advertises, so a faulty engine can't push an
- * unbounded list to the window (the largest seen live: 133 commands). */
-const COMMANDS_MAX = 200;
+ * unbounded list to the window (Claude with user and quark skills already
+ * exceeds 200 commands). */
+const COMMANDS_MAX = 1_000;
 const NAME_MAX = 200;
 const TEXT_MAX = 500;
 

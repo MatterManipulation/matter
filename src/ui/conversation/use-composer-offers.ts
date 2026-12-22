@@ -15,7 +15,14 @@ import { CONTEXT_ITEMS_PER_MESSAGE } from "../../sdk/context-items.ts";
 import { type Problem, problemOf } from "../../sdk/errors.ts";
 import { useEscapeToClose } from "../escape-stack.ts";
 import type { ConversationComposerProps, OwnCommand } from "./Composer.tsx";
-import { matching, replaced, type Trigger, triggerAt, withSkill } from "./composing.ts";
+import {
+  matching,
+  OFFER_MENU_MAX,
+  replaced,
+  type Trigger,
+  triggerAt,
+  withSkill,
+} from "./composing.ts";
 import { type Chip, contextOfChips } from "./message-draft.ts";
 
 type FolderFinding = Awaited<ReturnType<NonNullable<ConversationComposerProps["find"]>>>;
@@ -197,12 +204,13 @@ function offersFor(
           .filter((command) => !names.has(command.name))
           .map((command) => ({ name: command.name, offer: { kind: "command" as const, command } })),
       ];
-      return matching(offers, trigger.query).map(({ offer }) => offer);
+      return matching(offers, trigger.query, OFFER_MENU_MAX).map(({ offer }) => offer);
     }
     case "skill":
       return matching(
         from.commands.filter((command) => command.skill),
         trigger.query,
+        OFFER_MENU_MAX,
       ).map((command): Offer => ({ kind: "skill", command }));
     case "path":
       // Main found and ranked them.

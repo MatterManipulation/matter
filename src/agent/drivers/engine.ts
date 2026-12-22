@@ -138,6 +138,9 @@ export type TurnEnd =
   | {
       outcome: "failed";
       cause?: AgentFailureCause;
+      /** With `signedOut`, the provider that needs sign-in when the engine
+       * still offers models from other providers. */
+      signInProvider?: string;
       /** With `usageLimit`: when the limit that refused this turn resets, in
        * milliseconds, where the engine said; absent when it didn't. */
       resetsAt?: number;

@@ -7,6 +7,7 @@ import { makeFolder } from "../home/file.ts";
 import { ProcessLedger } from "../owned-process.ts";
 import type { Platform } from "../platforms.ts";
 import { removeTree } from "../sdk/files.ts";
+import { personSkillsFolder } from "../sdk/person-skills-folder.ts";
 import { antigravityDriver } from "./drivers/antigravity.ts";
 import { pluginsOf } from "./drivers/antigravity-integrations.ts";
 import { agyLoginEnv, agyTemps, readAgyVersion } from "./drivers/antigravity-launch.ts";
@@ -14,6 +15,7 @@ import { makeAgyLimits } from "./drivers/antigravity-limits.ts";
 import { agyBrain } from "./drivers/antigravity-subagents.ts";
 import { claudeDriver } from "./drivers/claude.ts";
 import type { SdkSource } from "./drivers/claude-sdk.ts";
+import { claudeSkillsDir, syncClaudeSkills } from "./drivers/claude-skills.ts";
 import { codexDriver } from "./drivers/codex.ts";
 import { command } from "./drivers/connector-command.ts";
 import {
@@ -21,7 +23,7 @@ import {
   type EngineLauncher,
   EngineRefused,
   EngineStartFailed,
-  EngineUnreadable,
+  type EngineUnreadable,
 } from "./drivers/engine.ts";
 import {
   installMarketplacePlugin,
@@ -42,56 +44,10 @@ import {
   programView,
   readVersion,
 } from "./engine-program.ts";
-import {
-  compareVersions,
-  ENGINES,
-  type EngineId,
-  installerCommand,
-  newerLine,
-  olderLine,
-  ownProgram,
-  updateAdvice,
-} from "./engines.ts";
+import { ENGINES, type EngineId, installerCommand, ownProgram } from "./engines.ts";
 import { bashShell, powershellShell, runInstaller } from "./installer.ts";
 import { InstallFailed } from "./service-failures.ts";
 import type { GetView } from "./view.ts";
-
-/** A failed start or read names an untried version. An older program needs
- * an update; a newer one keeps its original recovery. */
-function saidVersion(engine: EngineId, program: Extract<EngineProgram, { by: "person" }>) {
-  const older = compareVersions(program.version, ENGINES[engine].program.triedWith) < 0;
-  const line = older
-    ? `${olderLine(engine, program.version)}.`
-    : newerLine(engine, program.version);
-  const told = <E>(error: E): E => {
-    if (!(error instanceof EngineStartFailed || error instanceof EngineUnreadable)) return error;
-    const fields = {
-      message: `${error.message.replace(/\.$/, "")}. ${line}`,
-      ...(older
-        ? { guidance: updateAdvice(program.update !== undefined) }
-        : error.guidance === undefined
-          ? {}
-          : { guidance: error.guidance }),
-      ...(error.agentGuidance === undefined ? {} : { agentGuidance: error.agentGuidance }),
-      ...(error.detail === undefined ? {} : { detail: error.detail }),
-      ...(error.cause === undefined ? {} : { cause: error.cause }),
-    };
-    return (
-      error instanceof EngineStartFailed
-        ? new EngineStartFailed(fields)
-        : new EngineUnreadable(fields)
-    ) as E;
-  };
-  const said = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.mapError(effect, told);
-  return (driver: EngineDriver): EngineDriver => ({
-    ...driver,
-    identity: said(driver.identity),
-    catalogue: (start) => said(driver.catalogue(start)),
-    open: (start, host) => said(driver.open(start, host)),
-    fork: (start, host) => said(driver.fork(start, host)),
-    generate: (run) => said(driver.generate(run)),
-  });
-}
 
 /** Each engine's program, how a person without it gets it, and its driver:
  * the person's own program where their terminal would find one that says its
@@ -174,11 +130,9 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
     const passed = found && read && "line" in read ? { path: found, line: read.line } : undefined;
     if (!found || !read || !("version" in read))
       return { by: "none", ...(passed ? { passed } : {}) } as const;
-    // A launch only needs update advice for an older program.
-    const update =
-      forSettings || compareVersions(read.version, ENGINES[engine].program.triedWith) < 0
-        ? yield* ownUpdate(engine, found, options.userHome, windows, find)
-        : undefined;
+    const update = forSettings
+      ? yield* ownUpdate(engine, found, options.userHome, windows, find)
+      : undefined;
     return {
       by: "person",
       path: found,
@@ -268,32 +222,31 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
   ) {
     const { path: binary, version } = program;
     const { env } = options;
-    const made =
-      engine === "claude"
-        ? yield* claudeDriver({
-            executable: binary,
-            version,
-            env,
-            identifying,
-            sdk: options.claudeSdk,
-          })
-        : engine === "codex"
-          ? yield* codexDriver({ binary, version, env })
-          : engine === "opencode"
-            ? yield* makeOpenCodeDriver({ binary, version, env })
-            : engine === "pi"
-              ? yield* piDriver({ binary, version, env, sessions: piSessions(options.home) })
-              : yield* antigravityDriver({
-                  binary,
-                  env,
-                  temps: agyTemps(options.home),
-                  brain: agyBrain(options.userHome),
-                  limits: (when) => agyLimits(when, { binary, version }),
-                });
-    return program.by === "person" &&
-      compareVersions(program.version, ENGINES[engine].program.triedWith) !== 0
-      ? saidVersion(engine, program)(made)
-      : made;
+    return engine === "claude"
+      ? yield* claudeDriver({
+          executable: binary,
+          version,
+          env,
+          identifying,
+          sdk: options.claudeSdk,
+          linkSkills: syncClaudeSkills(
+            personSkillsFolder(options.userHome),
+            claudeSkillsDir(env, options.userHome),
+          ),
+        })
+      : engine === "codex"
+        ? yield* codexDriver({ binary, version, env })
+        : engine === "opencode"
+          ? yield* makeOpenCodeDriver({ binary, version, env })
+          : engine === "pi"
+            ? yield* piDriver({ binary, version, env, sessions: piSessions(options.home) })
+            : yield* antigravityDriver({
+                binary,
+                env,
+                temps: agyTemps(options.home),
+                brain: agyBrain(options.userHome),
+                limits: (when) => agyLimits(when, { binary, version }),
+              });
   });
   /** Each launch looks again (a few `stat`s, the version kept per file): a
    * quick answer, a helper, a fork and a side question start what a new

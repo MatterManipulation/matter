@@ -8,7 +8,8 @@ export function useComposerFocus(
   /** It stays as it is as it opens: the person touches it to type. */
   rests: boolean,
 ) {
-  // Just opened: the cursor goes where the person will type, once they can.
+  // Just opened: the cursor goes where the person will type, once they can,
+  // after what the box holds.
   const focused = useRef(0);
   useEffect(() => {
     if (focus === focused.current || !open) return;
@@ -20,6 +21,10 @@ export function useComposerFocus(
     if (active?.matches("input, textarea, [contenteditable='true']")) return;
     const own = input.current?.closest(".conversation");
     if (active?.closest(".conversation-pending") && own?.contains(active)) return;
-    input.current?.focus();
+    const box = input.current;
+    if (!box) return;
+    box.focus();
+    // After the last word: a draft that was put in ends where the person goes on.
+    box.setSelectionRange(box.value.length, box.value.length);
   }, [focus, open, input, rests]);
 }

@@ -55,8 +55,11 @@ export function agentBar(
     const result = await personAct(owner, done);
     if (!result.ok) throw failureError(result.problem);
   };
+  const key = `${targetKey(owner)}:${state.engine}`;
   const usage = (
     <Usage
+      key={key}
+      connected={state.connection === "ready"}
       usage={state.usage}
       quota={state.quota}
       engine={
@@ -83,7 +86,7 @@ export function agentBar(
       <AgentPicker
         ref={picker}
         // Another conversation's picks, and a menu open for it, never carry over.
-        key={`${targetKey(owner)}:${state.engine}`}
+        key={key}
         engines={state.engines}
         engine={{ value: state.engine, choice: state.engineChoice }}
         options={state.options.map((option) =>

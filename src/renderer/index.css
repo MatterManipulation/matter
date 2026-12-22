@@ -24,6 +24,8 @@
 @import "./styles/settings.css";
 @import "./styles/integrations.css";
 @import "./styles/schedules.css";
+@import "./styles/skills.css";
+@import "./styles/skill-document.css";
 @import "./styles/devices.css";
 @import "./styles/marketplace.css";
 @import "./styles/effects.css";

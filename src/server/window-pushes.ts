@@ -30,6 +30,7 @@ import { Palettes } from "./palette.ts";
 import { QuarkChanges } from "./quark-changes.ts";
 import { QuarkNotices } from "./quark-notifications.ts";
 import { Scheduler } from "./scheduler.ts";
+import { SkillsSync } from "./skills-sync.ts";
 import { Looks } from "./themes.ts";
 import { wireMatterState } from "./wire-state.ts";
 
@@ -207,6 +208,7 @@ export const windowPushesLayer = Layer.effectDiscard(
     yield* (yield* Onboarding).heard((progress) => push("matter.onboarding.onChange", progress));
     yield* (yield* Person).heard((person) => push("matter.person.onChange", person));
     yield* (yield* ThisComputer).heard((computer) => push("matter.onComputer", computer));
+    yield* (yield* SkillsSync).heard((view) => push("matter.skills.onSync", view));
     const devices = yield* Devices;
     yield* devices.heard((view) => push("matter.devices.onChange", view));
     yield* devices.paired(({ name }) => push("matter.devices.onPaired", name));

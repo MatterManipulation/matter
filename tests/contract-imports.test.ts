@@ -205,6 +205,7 @@ const HOME_READS = [
   "src/contract/quark-identity.ts",
   "src/contract/queued-entries.ts",
   "src/contract/secrets.ts",
+  "src/contract/synced-items.ts",
   "src/contract/window-area.ts",
   "src/job-objects.ts",
   "src/listeners.ts",
