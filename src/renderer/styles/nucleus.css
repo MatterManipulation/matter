@@ -477,7 +477,6 @@
 }
 .nucleus-conversation-quark {
   flex: 0 1 auto;
-  min-width: 3em;
 }
 .nucleus-conversation-place {
   flex: 0 1000 auto;
