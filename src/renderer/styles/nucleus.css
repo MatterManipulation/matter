@@ -259,6 +259,9 @@
   color: var(--matter-text);
   background: color-mix(in srgb, var(--matter-accent) 12%, transparent);
 }
+.nucleus-tile[data-open]:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--matter-accent) 20%, transparent);
+}
 .nucleus-tile[data-open] .matter-nav-icon {
   color: var(--matter-accent);
 }
