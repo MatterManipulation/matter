@@ -14,9 +14,12 @@ const CONTEXT_LINES = 3;
 const DIFF_EDITS_MAX = 500;
 
 /** An absent or empty side has no lines: splitting "" would make one blank line
- * and show a change that isn't there. */
-function lines(text: string | null): string[] {
-  return text === null || text === "" ? [] : text.split("\n");
+ * and show a change that isn't there. `ended`, its last line break ends its last
+ * line and starts none. */
+function lines(text: string | null, ended: boolean): string[] {
+  if (text === null || text === "") return [];
+  const split = text.split("\n");
+  return ended ? split.slice(0, -1) : split;
 }
 
 /** The lines of an edit, unchanged and changed, in order. Unchanged edges are
@@ -24,8 +27,10 @@ function lines(text: string | null): string[] {
  * middle is a line diff (Myers), or, with more than `DIFF_EDITS_MAX` changes,
  * all its old lines removed and all its new ones added. */
 export function diffLines(before: string | null, after: string): DiffLine[] {
-  const old = lines(before);
-  const next = lines(after);
+  // Where one side alone ends in a line break, that is a change, and it shows.
+  const ended = [before, after].every((text) => !text || text.endsWith("\n"));
+  const old = lines(before, ended);
+  const next = lines(after, ended);
   const shared = Math.min(old.length, next.length);
   let head = 0;
   while (head < shared && old[head] === next[head]) head += 1;
