@@ -6524,6 +6524,15 @@
   font: 13px var(--matter-font);
   outline: none;
 }
+/* The bar is the field's frame, lit as the message box is: no ring inside it. */
+:where(.matter-conversation, .matter-conversation *).conversation-find-field:focus {
+  box-shadow: none;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-find:has(
+  > .conversation-find-field:focus
+) {
+  border-color: color-mix(in srgb, var(--matter-accent) 45%, var(--matter-glass-edge));
+}
 /* Close find is its own button: the field draws no clear button of its own. */
 :where(
   .matter-conversation,
