@@ -995,6 +995,7 @@
   }
   .matter-setting-control {
     justify-content: flex-start;
+    min-height: 0;
   }
   /* Its button now leads the row, so its menu opens from the button's start,
      over the row's free end rather than over its words. */
@@ -1220,9 +1221,6 @@
   font-size: 12px;
 }
 /* A link starts where the words over it do. */
-.confirm-rows .matter-button[data-variant="link"] {
-  padding-inline: 0;
-}
 .confirm-rows > .confirm-facts + .matter-button[data-variant="link"] {
   margin-top: 10px;
 }
@@ -1292,6 +1290,9 @@
   gap: 6px;
   min-height: 0;
   overflow-y: auto;
+  /* Room for Details' focus ring, which the scroller would cut. */
+  margin: -4px;
+  padding: 4px;
 }
 .confirm-call {
   display: flex;

@@ -1,5 +1,5 @@
-/* Only the results scroll, and they span the page so their scrollbar sits at
-   its edge, as on every other page. Their rows keep the page's column. */
+/* Only the results scroll, and they span the page so their scrollbar sits
+   beside its edge. Their rows keep the page's column. */
 .settings-content:has(.integrations) {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
