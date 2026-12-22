@@ -301,5 +301,6 @@
 }
 .allowed-all {
   margin: 14px 0 0;
+  padding-inline: 14px;
   font-size: 13px;
 }

@@ -445,6 +445,10 @@
     color: var(--matter-text);
   }
 }
+/* In a dialog a link's words start where the words around them do. */
+.matter-confirm-modal .matter-button[data-variant="link"] {
+  padding-inline: 0;
+}
 /* Pressed, it gives a little under the finger. */
 .matter-button:active:not(:disabled, [aria-disabled="true"]) {
   scale: 0.97;

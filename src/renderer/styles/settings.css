@@ -1307,7 +1307,8 @@ button.quarks-open:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 4px 8px;
-  padding-inline-end: 10px;
+  /* With the link's own 10px, its icon ends where the other rows' do. */
+  padding-inline-end: 4px;
 }
 .about-disclosure-toggle {
   display: flex;
@@ -1531,6 +1532,9 @@ button.quarks-open:focus-visible {
 }
 .about-licence-source {
   margin-bottom: 6px;
+}
+.about-licence-source > .matter-button {
+  padding-inline: 0;
 }
 .about-licence-body {
   display: flex;

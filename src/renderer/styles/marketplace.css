@@ -270,8 +270,9 @@ button.marketplace-tile-open:focus-visible {
   gap: 24px;
   min-width: 0;
 }
-.marketplace-back {
+.marketplace-back.matter-button {
   align-self: flex-start;
+  padding-inline: 0;
 }
 .marketplace-page-head {
   display: flex;
