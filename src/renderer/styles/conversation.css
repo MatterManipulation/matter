@@ -4497,8 +4497,11 @@
   .conversation-attachment-name::after {
   content: "”";
 }
+/* Under the name, with Remove still beside the name. */
 :where(.matter-conversation, .matter-conversation *).conversation-attachment-problem {
   flex: 1 0 100%;
+  order: 1;
+  padding-inline: 2px;
   color: var(--matter-danger);
   font-size: 11px;
 }
