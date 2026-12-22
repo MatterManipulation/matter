@@ -1317,6 +1317,11 @@
   font-size: 12px;
   cursor: pointer;
 }
+.confirm-details-toggle:focus-visible {
+  border-radius: var(--matter-radius-small);
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
 @media (hover: hover) {
   .confirm-details-toggle:hover {
     color: var(--matter-text);

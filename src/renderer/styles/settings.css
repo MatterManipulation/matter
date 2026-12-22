@@ -472,6 +472,11 @@ fieldset.settings-head-actions {
 .settings-tab:hover {
   color: var(--matter-text);
 }
+.settings-tab:focus-visible {
+  outline: none;
+  border-radius: var(--matter-radius-small);
+  box-shadow: inset 0 0 0 1px var(--matter-accent);
+}
 .settings-tab[aria-selected="true"] {
   color: var(--matter-accent);
   border-bottom-color: var(--matter-accent);
@@ -786,6 +791,11 @@ button.quarks-open {
 }
 button.quarks-open:hover .quarks-title {
   color: var(--matter-accent);
+}
+button.quarks-open:focus-visible {
+  border-radius: var(--matter-radius-small);
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
 }
 .quarks-chevron {
   box-sizing: content-box;
