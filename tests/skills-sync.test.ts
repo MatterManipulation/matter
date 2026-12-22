@@ -1024,6 +1024,10 @@ it.live(
 
       yield* keep("client", false);
       expect(yield* there("client")).toBe(true);
+      // Its removal there is newer than this copy's files, which still go there.
+      yield* keep("work", false);
+      expect(yield* body(mac.skillsRoot)).toContain("For work.");
+      expect(yield* body(studio.skillsRoot)).toContain("For work.");
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 

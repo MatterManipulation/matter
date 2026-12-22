@@ -314,8 +314,12 @@ export class SkillsSync extends Context.Service<
                   dirty = true;
                 }
               } else {
-                // When its files changed, not when Matter saw it: it may have been closed.
-                const version = changedVersion(current.maxMtimeMs, now, computerId, prev?.version);
+                // When its files changed, not when Matter saw it: it may have been
+                // closed. One back after its removal is the person's word now.
+                const version =
+                  prev?.hash === null
+                    ? nextVersion(now, computerId, prev.version)
+                    : changedVersion(current.maxMtimeMs, now, computerId, prev?.version);
                 nextItems[name] = {
                   hash: current.hash,
                   version,
