@@ -97,7 +97,7 @@
   background: var(--matter-raised);
   color: var(--matter-text);
   font: 500 11px var(--matter-font);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--matter-text) 12%, transparent);
+  box-shadow: var(--matter-shadow-small);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-quote:hover {
   border-color: var(--matter-accent);
