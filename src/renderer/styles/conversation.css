@@ -1403,6 +1403,18 @@
   inset-inline-end: 2px;
   margin: 0;
 }
+/* Under a finger the icon is 40 px: still level with its row, and clear of the chevron. */
+@media (pointer: coarse) {
+  :where(.matter-conversation, .matter-conversation *).conversation-tool > .conversation-tool-open {
+    top: -6px;
+  }
+  :where(.matter-conversation, .matter-conversation *).conversation-tool:has(
+      > .conversation-tool-open
+    )
+    > .conversation-tool-row {
+    padding-inline-end: 44px;
+  }
+}
 /* What a step draws under it (a card, an app, pictures, what waits on it,
    how it was answered, what went in and out) starts under its icon: the
    row's 2px inset and the icon's 3px margin. */
