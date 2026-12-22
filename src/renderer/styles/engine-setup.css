@@ -55,9 +55,12 @@
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 12px;
   align-items: center;
+  /* Stretched to the tallest tile, its lines stay together in its middle. */
+  align-content: center;
 }
+/* Beside all its lines: up to four, as Claude's before its first use. */
 .engine-card > .matter-agent-icon {
-  grid-row: span 3;
+  grid-row: span 4;
 }
 .engine-card-name,
 .engine-card-account,
