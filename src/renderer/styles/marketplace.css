@@ -40,10 +40,11 @@
   margin-top: auto;
   padding: 8px 0 0 6px;
 }
-/* Matter's own glyphs take a mark's width, so every label starts in line. */
+/* Matter's own glyphs take a mark's room, so the rows and labels keep one line. */
 .marketplace-rail-item > .matter-nav-icon {
   width: 20px;
   height: 16px;
+  margin-block: 2px;
 }
 .marketplace-rail-label {
   overflow: hidden;

@@ -1223,6 +1223,9 @@
 .confirm-rows .matter-button[data-variant="link"] {
   padding-inline: 0;
 }
+.confirm-rows > .confirm-facts + .matter-button[data-variant="link"] {
+  margin-top: 10px;
+}
 .confirm-row-label,
 .confirm-details-label,
 .confirm-note-label {

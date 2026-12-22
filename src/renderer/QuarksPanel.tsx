@@ -249,8 +249,12 @@ export function QuarksPanel({
       {snapshot.failed
         .filter((failure) => failure.by === "person" && !dismissed.has(failure.id))
         .map((failure) => (
-          <section key={failure.id} aria-label={`${failure.title} installation failed`}>
-            <h3>{failure.title}</h3>
+          <section
+            key={failure.id}
+            className="settings-part"
+            aria-label={`${failure.title} installation failed`}
+          >
+            <h3 className="matter-settings-card-title">{failure.title}</h3>
             <QuarkProblem
               className="settings-notice"
               problem={failure.problem}

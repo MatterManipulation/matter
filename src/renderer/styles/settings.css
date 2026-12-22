@@ -409,6 +409,9 @@ fieldset.settings-head-actions {
   flex-direction: column;
   gap: 8px;
 }
+.settings-part > .matter-button {
+  align-self: flex-start;
+}
 /* A page or tab with nothing on it yet, as Schedules and a quark's Log: a
    quiet card where the list will be, its line in the muted colour. */
 .settings-empty {
