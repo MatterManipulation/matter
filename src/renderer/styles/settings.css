@@ -267,6 +267,7 @@ fieldset.settings-head-actions {
   border: 0;
 }
 fieldset.settings-head-actions {
+  margin-left: auto;
   padding: 0;
 }
 /* A computer's part of a page of the device's: no box of its own. */
@@ -652,9 +653,14 @@ fieldset.settings-head-actions {
 .update-all-sheet .matter-confirm-actions {
   flex-wrap: wrap;
 }
+/* Its links start and end where the words around them do. */
+.update-all-sheet .matter-button[data-variant="link"] {
+  padding-inline: 0;
+}
 @media (pointer: coarse) {
   .update-all-sheet .updates-card-row {
     min-height: 40px;
+    align-content: center;
   }
 }
 .quarks-building {
@@ -1287,7 +1293,6 @@ button.quarks-open:hover .quarks-title {
   align-items: center;
   justify-content: space-between;
   gap: 4px 8px;
-  padding-inline-end: 10px;
 }
 .about-disclosure-toggle {
   display: flex;
@@ -1312,9 +1317,10 @@ button.quarks-open:hover .quarks-title {
   outline: none;
   box-shadow: inset 0 0 0 1px var(--matter-accent);
 }
-.about-privacy-link {
+.about-disclosure-bar > .matter-button.about-privacy-link {
   flex: none;
   gap: 4px;
+  padding-inline: 14px;
 }
 .about-inline-icon {
   width: 12px;
@@ -1577,6 +1583,13 @@ button.quarks-open:hover .quarks-title {
   min-height: 28px;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+/* A finger's field has larger words: room for all of "750K or 1M". */
+@media (pointer: coarse) {
+  .settings-compact-target-custom > .matter-field.settings-compact-target-input {
+    width: 124px;
+    min-height: 40px;
+  }
 }
 .settings-compact-target-error {
   margin: 0;

@@ -226,8 +226,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-:is(.window-pill-lead, .window-pill-title):is(:hover, [aria-expanded="true"]) {
+:is(.window-pill-lead, .window-pill-title)[aria-expanded="true"] {
   background: var(--matter-hover);
+}
+/* A finger leaves its hover where it tapped, which would read as still open. */
+@media (hover: hover) {
+  :is(.window-pill-lead, .window-pill-title):hover {
+    background: var(--matter-hover);
+  }
 }
 :is(.window-pill-lead, .window-pill-title):focus-visible {
   box-shadow: var(--matter-focus-ring);
