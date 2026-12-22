@@ -2,6 +2,7 @@ import {
   chmod,
   lstat,
   mkdir,
+  readdir,
   readFile,
   rename,
   rm,
@@ -281,9 +282,12 @@ test("scanSkillsFolder holds back symlinks, oversized skills, >500 files, and no
     await writeSkill(root, "CaseOne", "Upper.");
     await writeSkill(root, "caseone", "Lower.");
   }
+  // A Mac's disk keeps the two as one folder, which clashes with nothing.
+  const clash = (await readdir(root)).includes("caseone");
 
   const scanned = await Effect.runPromise(scanSkillsFolder(root, {}));
-  expect([...scanned.present.keys()]).toEqual(["good-skill"]);
+  const alone = process.platform !== "win32" && !clash ? ["CaseOne"] : [];
+  expect([...scanned.present.keys()].sort()).toEqual([...alone, "good-skill"]);
   expect(scanned.heldBack.get("unfinished")).toBe("unreadable");
   expect(scanned.heldBack.get("linked-top")).toBe("link");
   expect(scanned.heldBack.get("nested-link")).toBe("link");
@@ -291,6 +295,8 @@ test("scanSkillsFolder holds back symlinks, oversized skills, >500 files, and no
   expect(scanned.heldBack.get("many-files")).toBe("tooManyFiles");
   if (process.platform !== "win32") {
     expect(scanned.heldBack.get("bad:name")).toBe("name");
+  }
+  if (clash) {
     expect(scanned.heldBack.get("CaseOne")).toBe("name");
     expect(scanned.heldBack.get("caseone")).toBe("name");
   }
