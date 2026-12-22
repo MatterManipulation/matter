@@ -6,6 +6,11 @@ import { QUARK_PACKAGE } from "../../sdk/build/package-manifest.ts";
 import { tryPromiseToEnd } from "../../settled-promise.ts";
 import { EngineStartFailed } from "./engine.ts";
 
+/** Antigravity's own skills folder, which no variable moves
+ * (antigravity.google/docs/skills; `agy` 1.6.1 lists what it holds). */
+export const antigravitySkillsDir = (userHome: string) =>
+  join(userHome, ".gemini", "config", "skills");
+
 const Plugin = Schema.fromJsonString(Schema.Struct({ name: Schema.String }));
 
 const failed = (cause: unknown) =>

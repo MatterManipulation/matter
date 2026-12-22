@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { EngineEnded, EngineRefused, type GeneratedAnswer, type GenerateRun } from "./engine.ts";
-import { call, located, modelRef, modelValue, refusing } from "./opencode-calls.ts";
+import { call, listedModels, located, modelRef, modelValue, refusing } from "./opencode-calls.ts";
 import type { OpenCodeServer } from "./opencode-server.ts";
 import * as Wire from "./opencode-wire.ts";
 
@@ -12,28 +12,20 @@ export const opencodeGenerate = (server: OpenCodeServer["Service"]) =>
     Effect.scoped(
       Effect.gen(function* () {
         const connection = yield* server.start(input.folder, { isolated: true });
+        const refused = refusing(
+          (cause) => new EngineRefused({ message: "OpenCode couldn't generate an answer", cause }),
+        );
         const request = <A>(
           method: "POST" | "GET",
           path: string,
           body: unknown,
           schema: Schema.Decoder<A>,
-        ) =>
-          call(connection, method, path, body, schema).pipe(
-            refusing(
-              (cause) =>
-                new EngineRefused({ message: "OpenCode couldn't generate an answer", cause }),
-            ),
-          );
+        ) => call(connection, method, path, body, schema).pipe(refused);
         // A quick answer runs at its model's lowest effort: the first variant
         // the model lists, which OpenCode lists from the lowest. With no
         // model chosen, that is OpenCode's default model, named here so its
         // variant can be.
-        const { data: models } = yield* request(
-          "GET",
-          `/api/model?${located(input.folder)}`,
-          undefined,
-          Wire.Models,
-        );
+        const { data: models } = yield* listedModels(connection, input.folder).pipe(refused);
         const chosen =
           input.model === undefined
             ? (yield* request(
@@ -43,6 +35,8 @@ export const opencodeGenerate = (server: OpenCodeServer["Service"]) =>
                 Wire.DefaultModel,
               )).data
             : modelRef(input.model);
+        if (chosen === null)
+          return yield* new EngineRefused({ message: "OpenCode has no default model" });
         const model = chosen && modelValue(chosen);
         const lowest = models.find((each) => modelValue(each) === model)?.variants[0]?.id;
         const created = yield* request(

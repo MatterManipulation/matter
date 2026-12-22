@@ -18,6 +18,9 @@ Code paths that run only on macOS or Windows and still need real-machine verific
 | Web surfaces moving between places & `outOfSight` capture on macOS/Windows | `src/renderer/web-pages-engine.ts`, `page-placement.ts`, `page-focus.ts` | `tests/web-surface-electron.test.ts` and Tab focus in packaged builds |
 | Engine installers & "Run" on shell code blocks on macOS/Windows | `src/agent/engines.ts`, `src/quark-host/matter-calls.ts` | Fresh engine installs (Claude verified on Win11 x64); shell-block Run in zsh, fish, PowerShell |
 | macOS CI quirks (`matter-start-electron.test.ts`) | `tests/matter-start-electron.test.ts` | Reopen-size and hide-before-quit checks skipped on hosted macOS runners (pass on Linux CI and local Macs) |
+| A person's skills linked for Claude by directory junction (Windows), without administrator rights | `src/agent/drivers/claude-skills.ts` | Proved on Windows 11 in an administrator session: the junctions made, read through, listed by Claude Code at start-up under the skill's name, used in a Claude turn, and a dead one removed while another name's dead link stayed. Still to verify in a session without administrator rights |
+| Engines reading `~/.agents/skills` themselves on macOS and Windows | Codex, OpenCode, Pi and Antigravity's own discovery | On Windows, Codex returned a probe word through its explicit skill input and Antigravity returned it in a CLI turn. Codex’s Windows command runner over SSH timed out on an implicit read. OpenCode and Pi on Windows and all four on macOS remain unverified |
+| Skills sync between installed Matters and under file locks | `src/server/skills-sync-files.ts`, `src/server/skills-sync.ts` | A Linux → Windows → Linux transfer over SSH with the sync file functions preserved the executable bit and verified a fresh Windows watcher and folder swap. Two unpackaged copies, macOS and Linux, synced over Tailscale Serve. Still to test between installed copies and with Windows file locks |
 
 ## Known gaps
 
@@ -30,6 +33,10 @@ Code paths that run only on macOS or Windows and still need real-machine verific
 | macOS camera & location entitlements in Browser | `NSCameraUsageDescription` / `NSLocationUsageDescription` are not declared yet, so macOS refuses both in web views |
 | Multi-computer updates & quark installs | Cross-computer release updates and `UpdateAllSheet` have not been exercised end-to-end between two packaged Matters on a tailnet |
 | Backpressure on input-backed live state & dictation IPC | State-with-input frames (`src/quark-host/rpc.ts`) and dictation child IPC are unbounded; high-rate quarks currently push counters and pull bounded pages |
-| `tar` 7 advisories in packaging/npm | Matter's own code uses `tar` 8; `electron-builder`, `node-gyp`, and bundled `npm` still carry `tar` 7 (listed in `pnpm-workspace.yaml` `auditConfig`) |
+| `tar` 7 in the bundled npm | The npm Matter ships to install a quark's packages carries `tar` 7.5.22, whose advisories only `tar` 8 fixes; no npm release has moved to it, and `pnpm audit` doesn't see it. It unpacks only what a quark's `package-lock.json` names |
 | Marketplace on phone | Shows "Open the Marketplace from Matter on the computer." until keyed by computer |
 | `App.tsx` per-part atom reads | `MatterWorkspace` still subscribes to shell atoms at the top level rather than per sub-component |
+| A skill that can't be linked for Claude | The Claude session starts and the failure goes to `_agent.log` alone; Settings → Skills says nothing. A same-named skill of Claude's own is said on the skill's page |
+| Teach a skill with Matter's skills turned off | The tile still puts its words in the message box; the agent then writes the skill without `skill-writing` |
+| Removing a skill checks its `SKILL.md` alone | The removal's revision covers the skill's link and `SKILL.md` (`src/server/person-skills.ts`); a file beside it that changes while the confirmation is open goes with the skill |
+| An engine's commands sent to every window | `AgentView.session.commands` travels to each window and paired phone on a session change, about 15 KB compressed at the bound of 1,000 (`src/agent/commands.ts`); only `scripts/agent-live-checks.ts` and a test fixture read that copy |

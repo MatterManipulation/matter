@@ -71,15 +71,35 @@ export function withSkill(
   return { text: lead + replaced(text, trigger, "").text.trimStart(), caret: lead.length };
 }
 
+/** At most this many matches are drawn in the composer's menu; filtering
+ * still runs over the engine's whole list so typing narrows to any item. */
+export const OFFER_MENU_MAX = 50;
+
 /** The commands or skills whose names hold `query`, those starting with it
  * first, each group in the engine's own order, which puts its core commands
- * first. */
-export function matching<T extends { name: string }>(items: readonly T[], query: string): T[] {
+ * first. With `limit`, returns at most that many top matches after scanning
+ * the whole list. */
+export function matching<T extends { name: string }>(
+  items: readonly T[],
+  query: string,
+  limit?: number,
+): T[] {
+  if (limit !== undefined && limit <= 0) return [];
   const typed = query.toLowerCase();
-  const starts = (item: T) => item.name.toLowerCase().startsWith(typed);
-  return items
-    .filter((item) => item.name.toLowerCase().includes(typed))
-    .sort((a, b) => Number(starts(b)) - Number(starts(a)));
+  const starts: T[] = [];
+  const contains: T[] = [];
+  for (const item of items) {
+    const name = item.name.toLowerCase();
+    if (!name.includes(typed)) continue;
+    if (name.startsWith(typed)) {
+      starts.push(item);
+      if (limit !== undefined && starts.length >= limit) break;
+    } else if (limit === undefined || contains.length < limit) {
+      contains.push(item);
+    }
+  }
+  const ranked = [...starts, ...contains];
+  return limit === undefined ? ranked : ranked.slice(0, limit);
 }
 
 /** Enter with no other key held: a one-line field's, whose keys never change what Enter does there. */

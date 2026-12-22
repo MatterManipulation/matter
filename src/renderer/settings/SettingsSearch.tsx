@@ -11,9 +11,9 @@ import {
 
 const hitKey = (hit: SettingsHit) =>
   hit.kind === "setting"
-    ? hit.setting.id
+    ? `setting:${hit.setting.id}`
     : hit.kind === "page"
-      ? hit.page
+      ? `page:${hit.page}`
       : hit.kind === "command"
         ? `command:${hit.key}`
         : hit.kind === "row"

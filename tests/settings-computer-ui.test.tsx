@@ -959,6 +959,29 @@ test("Settings asked on Studio while it sleeps opens at Studio and says where it
   expect(container.textContent).not.toContain("Board of mini");
 });
 
+test("an open skill leaves the Settings sidebar as it is, and its files are held while away", async () => {
+  const { studio, mini } = await settingsAtStudio({ page: "you" });
+  Object.assign(studio.connection.matter, {
+    skills: {
+      yours: async () => [{ name: "garden", state: "ready", body: "Herbs", revision: "1" }],
+      tree: async () =>
+        ["SKILL.md", "herbs.md"].map((path) => ({ kind: "file", path, revision: "1", size: 5 })),
+      file: async () => ({ kind: "markdown", content: "Herbs", revision: "1" }),
+      quarks: async () => [],
+      sync: async () => ({ ok: true, enabled: false, unshared: [], heldBack: [] }),
+      onSync: () => () => {},
+    },
+  });
+  await act(async () =>
+    registry.set(settingsTargetAtom, { page: "skills", skill: { kind: "yours", name: "garden" } }),
+  );
+  expect(container.querySelector('nav[aria-label="Settings sections"]')).toBeTruthy();
+  const file = container.querySelector<HTMLButtonElement>('button[data-path="herbs.md"]');
+  expect(file?.matches(":enabled")).toBe(true);
+  await studioAway(studio, mini);
+  expect(file?.matches(":disabled")).toBe(true);
+});
+
 test("Settings Connections on an away computer shows the away badge in its heading and holds Remote access and Pair a phone", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
@@ -1023,4 +1046,42 @@ test("offline roster computers stay selectable in SettingsComputer and Settings 
   });
   expect(container.querySelector('[aria-label="Settings sections"]')).not.toBeNull();
   expect(container.textContent).toContain("Appearance");
+});
+
+test("an away skill draft releases Settings, holds it again on return, and reopens unsaved", async () => {
+  const { studio, mini } = await settingsAtStudio({ page: "you" });
+  Object.assign(studio.connection.matter, {
+    skills: {
+      yours: async () => [{ name: "garden", state: "ready", revision: "1" }],
+      tree: async () => [{ kind: "file", path: "SKILL.md", revision: "1", size: 5 }],
+      file: async () => ({ kind: "markdown", content: "Herbs", revision: "1" }),
+      save: async () => {
+        throw new Error("Couldn’t save");
+      },
+      quarks: async () => [],
+      sync: async () => ({ ok: true, enabled: false, unshared: [], heldBack: [] }),
+      onSync: () => () => {},
+    },
+  });
+  const garden = { page: "skills", skill: { kind: "yours", name: "garden" } } as const;
+  const navigate = (target: SettingsTarget) =>
+    act(async () => registry.set(settingsTargetAtom, target));
+  const draft = () => container.querySelector<HTMLTextAreaElement>(".skill-draft");
+  await navigate(garden);
+  await press("Edit");
+  const editor = draft();
+  if (!editor) throw new Error("no skill draft");
+  await type(editor, "Herbs and flowers");
+  await studioAway(studio, mini);
+  await studioBack(studio, mini);
+  await navigate({ page: "skills" });
+  expect(registry.get(settingsTargetAtom)).toEqual(garden);
+  await studioAway(studio, mini);
+  expect(registry.get(settingsTargetAtom)).toEqual({ page: "skills" });
+  await studioBack(studio, mini);
+  await navigate({ page: "you" });
+  expect(registry.get(settingsTargetAtom)).toEqual({ page: "you" });
+  await navigate(garden);
+  expect(draft()?.value).toBe("Herbs and flowers");
+  expect(container.textContent).toContain("Unsaved");
 });

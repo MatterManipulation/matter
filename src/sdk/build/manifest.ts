@@ -352,7 +352,7 @@ export const manifestObject = Schema.Struct({
     Schema.String.check(Schema.isMinCodePoints(1)).check(Schema.isMaxCodePoints(500)),
   ),
   /** Its native ESM backend. Absent: nothing of it runs, as for a
-   * package of themes, or of a UI alone. */
+   * package of themes, skills, or of a UI alone. */
   backend: Schema.optional(
     Schema.Struct({ entry: relativeFile }).mapFields(Struct.map(Schema.mutableKey)),
   ),
@@ -612,8 +612,8 @@ export const manifestObject = Schema.Struct({
 }).mapFields(Struct.map(Schema.mutableKey));
 /** A package's parts go together: settings pages and windows need the UI that
  * draws them, views the windows they are places in, and agent tools and
- * interfaces the backend that serves them. A package has a backend, a UI or
- * themes, or any of them together. Its
+ * interfaces the backend that serves them. A package has a backend, a UI,
+ * themes or skills, or any of them together. Its
  * tools carry its own prefix and ask only under permissions it declares, once
  * each; what it exports is in its own namespace, and what it uses in its
  * provider's. A build and an install refuse the same packages. */
@@ -719,8 +719,8 @@ export const manifestSchema = stripObject(manifestObject).check(
       issue("A package with interfaces records the kit that built it, builtWith");
     if (manifest.secrets && !manifest.backend)
       issue("Secrets are kept by a backend, and it has none");
-    if (!manifest.backend && !manifest.renderer && !manifest.themes)
-      issue("A quark has a backend, a UI or themes");
+    if (!manifest.backend && !manifest.renderer && !manifest.themes && !manifest.skills?.length)
+      issue("A quark has a backend, a UI, themes or skills");
     if (manifest.views && !manifest.window)
       issue("Views are places in its windows, and it has none");
     if (manifest.cards && !manifest.renderer) issue("Cards are drawn by a UI, and it has none");

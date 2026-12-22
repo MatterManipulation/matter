@@ -1,0 +1,477 @@
+/* One header for the skill and the document.
+   The title, notes, description, text and code all start at its left edge, so
+   nothing moves sideways between files or between reading and editing. */
+.settings-head:has(.skill-document-actions) {
+  container: skill-heading / inline-size;
+  gap: 6px;
+  padding-inline: clamp(16px, 2.4%, 22px);
+  min-height: 50px;
+}
+.skill-heading {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.settings-head-parent:has(> svg) {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 32px;
+  margin-inline-start: -8px;
+}
+.settings-head-parent > svg {
+  width: 17px;
+  height: 17px;
+}
+.settings-head-actions:has(.skill-document-actions) {
+  margin-inline-start: auto;
+  gap: 4px;
+}
+.settings-head:has(.skill-document-actions) .settings-head-separator {
+  opacity: 0.6;
+  margin-inline: 2px;
+}
+.settings-head-actions:has(.skill-document-actions) .matter-button[data-icon-only] {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--matter-radius);
+}
+.skill-document-actions {
+  order: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-inline-start: 8px;
+}
+:is(.skill-document-actions .matter-button, .settings-head-actions > .skill-use-with-all) {
+  padding: 5px 13px;
+  border-radius: var(--matter-radius);
+  min-height: 28px;
+}
+/* Where the skill's name has room beside it; its menu always has it. */
+@container skill-heading (max-width: 600px) {
+  .settings-head-actions > .skill-use-with-all {
+    display: none;
+  }
+}
+.skill-document-actions [role="status"] {
+  min-width: 7ch;
+  text-align: end;
+}
+.skill-document-actions > span {
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+}
+.skill-document-actions [data-unsaved] {
+  color: var(--matter-danger);
+}
+
+@container skill-heading (max-width: 460px) {
+  .skill-document-actions {
+    margin-inline-start: 2px;
+  }
+  .skill-document-actions [role="status"]:not([data-unsaved]) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    min-width: 0;
+  }
+}
+.skill-document,
+.skill-editor {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.skill-document {
+  container: skill-document / inline-size;
+  color: var(--matter-text);
+  font: 13px / 1.5 var(--matter-font);
+}
+.skill-reader,
+.skill-editor {
+  --edge: clamp(16px, 2.4cqi, 22px);
+  --measure: 760px;
+}
+.skill-reader {
+  min-width: 0;
+  user-select: text;
+}
+/* Where the editor has its own description, at the same size. */
+.skill-purpose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  padding: 10px var(--edge) 14px;
+  border-bottom: 1px solid var(--matter-border-subtle);
+  overflow-wrap: anywhere;
+}
+.skill-purpose:empty {
+  display: none;
+}
+.skill-purpose > div {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.skill-purpose strong {
+  font: 600 12px / 1.5 var(--matter-font);
+  color: var(--matter-text-secondary);
+}
+.skill-purpose p {
+  max-width: var(--measure);
+  margin: 4px 0 0;
+  font: 13px / 1.5 var(--matter-font);
+}
+.skill-reading {
+  max-width: var(--measure);
+  padding: 28px var(--edge) 54px;
+}
+.skill-document .skill-body {
+  font: 15px / 1.7 var(--matter-font);
+}
+.skill-document .conversation-md h1 {
+  font-size: 1.65em;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  margin-bottom: 14px;
+}
+.skill-document .conversation-md h2 {
+  font-size: 1.24em;
+  letter-spacing: -0.015em;
+  margin-block: 1.5em 0.5em;
+}
+.skill-document .conversation-md h3 {
+  font-size: 1.08em;
+}
+.skill-document .conversation-md > :first-child {
+  margin-top: 0;
+}
+.skill-document .conversation-md li::marker {
+  color: var(--matter-text-secondary);
+}
+/* A checklist's boxes take the place of its bullets. */
+.skill-document .conversation-md li:has(> input[type="checkbox"], > p > input[type="checkbox"]) {
+  list-style: none;
+}
+.skill-document .conversation-md li input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0 8px 0 -22px;
+  accent-color: var(--matter-accent);
+  vertical-align: -2px;
+}
+/* An empty box, here and in the list of skills, in the theme's colours: the
+   browser's own is a grey of no theme. Ticked, it is the browser's. */
+:is(.skill-document .conversation-md li, .skills-only-tick)
+  > input[type="checkbox"]:not(:checked, :indeterminate),
+.skill-document .conversation-md li > p > input[type="checkbox"]:not(:checked) {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--matter-text) 55%, var(--matter-border));
+  border-radius: min(var(--matter-radius-small), 3px);
+  background: var(--matter-sunken);
+}
+.skill-document .conversation-table table {
+  font-size: 0.93em;
+}
+.skill-document .conversation-table :is(td, th) {
+  padding-block: 9px;
+}
+.skill-document .conversation-table th {
+  color: var(--matter-text-strong);
+}
+.skill-document .skill-script {
+  border: none;
+  margin: 0;
+  border-radius: 0;
+}
+.skill-plain,
+.skill-script pre {
+  padding: 22px var(--edge);
+  font: 13px / 1.7 var(--matter-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.skill-picture {
+  display: block;
+  max-width: 94%;
+  max-height: 68dvh;
+  margin: 24px var(--edge);
+  object-fit: contain;
+}
+.skill-pdf {
+  display: block;
+  border: 0;
+  width: 100%;
+  height: 68dvh;
+}
+
+/* Reserve room for Markdown help even in Preview so the layout controls stay put. */
+.skill-editor-bar {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto 112px;
+  padding: 10px var(--edge);
+  gap: 10px;
+  border-bottom: 1px solid var(--matter-border-subtle);
+}
+/* A file without a description has the bar to its controls. */
+.skill-modes:first-child {
+  grid-column: 2;
+}
+.skill-editor-bar .matter-button[data-variant="ghost"] {
+  border-color: transparent;
+  color: var(--matter-text-secondary);
+}
+.skill-modes {
+  margin: 0;
+  min-width: 0;
+  border: none;
+  display: flex;
+  align-items: stretch;
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-text) 6%, transparent);
+  padding: 3px;
+  gap: 2px;
+}
+.skill-modes .matter-button[data-size="sm"] {
+  padding: 3px 14px;
+  min-height: 24px;
+  border-radius: calc(var(--matter-radius) * 0.75);
+}
+.skill-modes .matter-button[data-variant="ghost"][aria-pressed="true"] {
+  background: var(--matter-raised);
+  color: var(--matter-text-strong);
+  box-shadow:
+    var(--matter-edge-light),
+    0 1px 3px color-mix(in srgb, var(--matter-shadow-color) 20%, transparent);
+}
+.skill-save-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 14px clamp(16px, 2.4%, 22px);
+  border-bottom: 1px solid var(--matter-border-subtle);
+  font: 500 12px / 1.5 var(--matter-font);
+}
+.skill-save-error > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.skill-description {
+  display: block;
+  min-width: 0;
+  font: 600 12px / 1.5 var(--matter-font);
+  color: var(--matter-text-secondary);
+  cursor: text;
+}
+.skill-description > svg {
+  width: 12px;
+  height: 12px;
+  margin-inline-start: 2px;
+  vertical-align: -2px;
+}
+.skill-description:focus-within > svg {
+  color: var(--matter-accent);
+}
+.skill-description textarea {
+  display: block;
+  field-sizing: content;
+  max-height: calc(5lh + 8px);
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  padding: 3px 7px;
+  font: 13px / 1.5 var(--matter-font);
+  border-color: transparent;
+  background: transparent;
+}
+.skill-description:hover textarea {
+  background: var(--matter-hover);
+}
+.skill-description textarea:focus {
+  background: var(--matter-sunken);
+  border-color: var(--matter-accent);
+}
+.skill-help {
+  justify-self: end;
+  position: relative;
+}
+.skill-help-sheet {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 2;
+  padding: 6px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-large);
+  background: var(--matter-raised);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--matter-shadow-color) 36%, transparent);
+  width: min(340px, 100cqi - 28px);
+  max-height: min(54dvh, 480px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.skill-help-sheet h4 {
+  margin: 6px 10px;
+  color: var(--matter-text-secondary);
+  font: 500 11.5px / 1.5 var(--matter-font);
+}
+.skill-help-sheet section:not(:first-child) {
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.skill-help-sheet button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--matter-radius);
+  background: transparent;
+  width: 100%;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.skill-help-sheet button small {
+  display: block;
+  margin-top: 2px;
+  max-width: 17ch;
+  font: 11px / 1.4 var(--matter-font);
+  color: var(--matter-text-secondary);
+}
+.skill-help-sheet button:hover,
+.skill-help-sheet button:focus-visible {
+  background: var(--matter-hover);
+}
+.skill-help-sheet code {
+  font: 12px / 1.4 var(--matter-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--matter-text-secondary);
+}
+.skill-help-sheet [data-style="Heading"],
+.skill-help-sheet [data-style="Bold"] {
+  font-weight: 650;
+}
+.skill-help-sheet [data-style="Italic"] {
+  font-style: italic;
+}
+.skill-help-sheet [data-style="Strikethrough"] {
+  text-decoration: line-through;
+}
+.skill-help-sheet [data-style="Link"] {
+  text-decoration: underline;
+  color: var(--matter-accent);
+}
+
+.skill-panes {
+  display: grid;
+  /* Only the two panes scroll. A long preview must not grow the
+     workspace and take the controls out of reach. */
+  contain: size;
+  flex: 1 0 170px;
+  grid-template-rows: minmax(0, 1fr);
+}
+.skill-draft,
+.skill-output {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 24px var(--edge) 40px;
+  overflow: auto;
+  user-select: text;
+  overscroll-behavior: contain;
+}
+.skill-draft {
+  resize: none;
+  background: color-mix(in srgb, var(--matter-sunken) 45%, transparent);
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  color: var(--matter-text);
+  tab-size: 2;
+  font: 13.5px / 1.78 var(--matter-font-mono);
+  caret-color: var(--matter-accent);
+}
+/* The caret says the keyboard is here; a ring would box half the page. */
+.skill-draft:focus-visible {
+  box-shadow: none;
+}
+.skill-editor:not([data-view="both"]) :is(.skill-draft, .skill-output) {
+  padding-inline-end: max(var(--edge), 100cqi - var(--measure));
+}
+.skill-divider {
+  position: relative;
+  margin: 0;
+  appearance: none;
+  height: 100%;
+  width: 12px;
+  padding: 0;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+  background: linear-gradient(var(--matter-border), var(--matter-border)) left / 1px 100% no-repeat;
+}
+.skill-divider::-webkit-slider-thumb {
+  appearance: none;
+  width: 0;
+  height: 0;
+}
+.skill-divider:hover,
+.skill-divider:focus-visible {
+  background: linear-gradient(var(--matter-accent), var(--matter-accent)) left / 2px 100% no-repeat;
+}
+.skill-editor[data-view="preview"] .skill-draft,
+.skill-editor[data-view="write"] .skill-output {
+  display: none;
+}
+@container skill-document (max-width: 740px) {
+  .skill-editor-bar {
+    gap: 6px;
+  }
+  .skill-description {
+    grid-column: 1 / -1;
+  }
+  .skill-modes {
+    grid-column: 2;
+  }
+  .skill-editor-bar:has(.skill-description) {
+    grid-template-columns: 1fr auto 1fr;
+  }
+}
+@container skill-document (max-width: 529px) {
+  .skill-editor-bar {
+    grid-template-columns: minmax(0, 1fr) auto 40px;
+  }
+  .skill-help .matter-button > span:not(.matter-button-icon) {
+    display: none;
+  }
+  .skill-modes .matter-button[data-size="sm"] {
+    padding-inline: 9px;
+  }
+}
+@media (pointer: coarse) {
+  .skill-files .matter-button[data-icon-only],
+  .settings-head-parent:has(> svg),
+  .skill-editor-bar .matter-button[data-size="sm"],
+  .skill-document-actions .matter-button[data-size="sm"],
+  .settings-head-actions:has(.skill-document-actions) .matter-button[data-icon-only],
+  .skill-help-sheet button {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .skill-draft,
+  .skill-description textarea {
+    font-size: 16px;
+  }
+}

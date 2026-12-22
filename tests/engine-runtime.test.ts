@@ -11,6 +11,19 @@ import { fakeHost } from "./fake-engine.ts";
 const posix = process.platform !== "win32";
 
 it.effect.runIf(posix)(
+  "a failed start keeps its own diagnosis on both newer and older programs",
+  () =>
+    Effect.gen(function* () {
+      for (const version of ["99.0.0", "0.173.0"]) {
+        const { open } = yield* computer({ programs: { codex: `echo "codex-cli ${version}"` } });
+        const failure = yield* open("codex");
+        expect(failure.message).toBe("The agent didn't start");
+        expect(failure.guidance).toBeUndefined();
+      }
+    }).pipe(Effect.scoped),
+);
+
+it.effect.runIf(posix)(
   "the person's own program on their PATH is the one started, never one in Matter's home",
   () =>
     Effect.gen(function* () {

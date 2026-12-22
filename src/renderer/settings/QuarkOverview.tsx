@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
 import { SettingRow, SettingsCard, StatusDot, Switch } from "@matter/ui";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
@@ -9,7 +9,6 @@ import { OFFICIAL_MARKETPLACE } from "../../sdk/marketplace.ts";
 import { downLine, quarkStanding, standingWords } from "../../sdk/quark-standing.ts";
 import { placeOf, quarkNeeds } from "../../sdk/setup.ts";
 import { holdFocus } from "../../ui/focus-back.ts";
-import { Icon } from "../../ui/icons.tsx";
 import { changedLine } from "../changed-quark.tsx";
 import { canAskToFix } from "../QuarkProblem.tsx";
 import { startsAgain, uiFailureWords } from "../quark-runtime.tsx";
@@ -17,6 +16,7 @@ import { sentence } from "../SetupCard.tsx";
 import { useComputerId } from "../shell/connection.tsx";
 import { notificationsAtom } from "../shell/facts.ts";
 import { quarkAtom } from "../shell/matter-state.ts";
+import { GuideRow } from "./GuideRow.tsx";
 
 /** A Git address as people know a repository, without its scheme, account
  * or `.git`: "github.com/acme/quarks". */
@@ -50,32 +50,16 @@ export function QuarkFacts({ quark }: { quark: QuarkDescriptor }) {
 
 /** One of the quark's guides, as its quark.json writes it: its title as a row
  * that opens its words in place. Opening one only shows it. */
-function GuideRow({ title, body }: { title: string; body: string }) {
-  const [open, setOpen] = useState(false);
-  const panel = useId();
+function QuarkGuide({ title, body }: { title: string; body: string }) {
   return (
-    <div className="quark-guide">
-      <button
-        type="button"
-        className="quark-guide-toggle"
-        aria-expanded={open}
-        aria-controls={panel}
-        onClick={() => setOpen(!open)}
+    <GuideRow title={title}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{ p: ({ children }) => <p className="quark-text">{children}</p> }}
       >
-        <span className="quark-guide-title">{title}</span>
-        <Icon name="chevronRight" className="quark-guide-chevron" />
-      </button>
-      <div id={panel} className="quark-guide-body" hidden={!open}>
-        {open && (
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            components={{ p: ({ children }) => <p className="quark-text">{children}</p> }}
-          >
-            {body}
-          </ReactMarkdown>
-        )}
-      </div>
-    </div>
+        {body}
+      </ReactMarkdown>
+    </GuideRow>
   );
 }
 
@@ -194,7 +178,7 @@ export function QuarkOverview({
       {guides?.length ? (
         <SettingsCard title="Guides">
           {guides.map((guide) => (
-            <GuideRow key={guide.title} title={guide.title} body={guide.body} />
+            <QuarkGuide key={guide.title} title={guide.title} body={guide.body} />
           ))}
         </SettingsCard>
       ) : null}

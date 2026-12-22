@@ -39,4 +39,7 @@ export interface SdkDependencies {
   sdk: Sdk;
   spawn(options: SpawnOptions): SpawnedProcess & { look(): Promise<void>; end(): Promise<void> };
   readonly identity: Effect.Effect<{ signedIn: boolean; label?: string }, StartFailure>;
+  /** Links the person's skills into Claude's skills folder before starting a
+   * session; logs failures and never blocks startup. */
+  readonly linkSkills: Effect.Effect<void>;
 }

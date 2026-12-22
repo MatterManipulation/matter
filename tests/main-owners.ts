@@ -7,6 +7,7 @@ import type { ServerStart } from "../src/contract/server.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
 import type { Reach } from "../src/server/computers.ts";
 import { ownersLayer, serverLayer } from "../src/server/server-graph.ts";
+import { ownSkillsIn } from "./own-skills.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 /** What a test sees of the home's one writer: each file read and written, in
@@ -84,7 +85,13 @@ export const testStart = (home: string, root: string): ServerStart => ({
  * (`testRoot`); no desk is connected unless a test connects one, so what only a desktop
  * does fails `DESK_UNAVAILABLE`; what the home writes is `watched`.
  */
-export async function owners(home: string, options: TestRootOptions & { reach?: Reach } = {}) {
+export async function owners(
+  home: string,
+  options: TestRootOptions & {
+    reach?: Reach;
+    skillsRoot?: string;
+  } = {},
+) {
   const root = await testRoot(options);
   const watched = {
     built: false,
@@ -95,6 +102,8 @@ export async function owners(home: string, options: TestRootOptions & { reach?: 
   const config = {
     ...testStart(home, root),
     files: watchedFiles(watched),
+    skillsRoot: options.skillsRoot ?? join(root, "person-skills"),
+    ownSkills: ownSkillsIn(root),
     ...(options.reach ? { reach: options.reach } : {}),
   };
   return {

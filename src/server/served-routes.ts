@@ -20,6 +20,8 @@ import {
   COMPUTER_PAGE_BUNDLE_PATH,
   COMPUTER_PAGE_PATH,
   COMPUTER_PATH,
+  COMPUTER_SKILLS_SYNC_ITEM_PATH,
+  COMPUTER_SKILLS_SYNC_MANIFEST_PATH,
   COMPUTER_TICKET_PATH,
   COMPUTER_UNPAIR_PATH,
   COMPUTER_UPDATE_PATH,
@@ -50,6 +52,11 @@ import {
   servedFile,
   spannedOf,
 } from "../contract/served-file.ts";
+import {
+  SKILLS_SYNC_LIMITS,
+  SKILLS_SYNC_PROTOCOL,
+  syncManifestRequestSchema,
+} from "../contract/skills-sync.ts";
 import { abandoned } from "../door/abandoned.ts";
 import type { DeviceTickets, Ticketed } from "../door/device-tickets.ts";
 import { type ApprovesKnock, type Device, Devices } from "../door/devices.ts";
@@ -69,6 +76,7 @@ import { diskFile } from "./disk-file.ts";
 import { AppDocuments } from "./mcp-apps.ts";
 import { RemoteUpdate } from "./remote-update.ts";
 import { ServedPackages } from "./served-packages.ts";
+import { SkillsSync } from "./skills-sync.ts";
 
 /** What answers one request, at the path it asks inside the origin it came
  * to, under the origins it came from. */
@@ -211,9 +219,9 @@ const decodeHelpersAsked = Schema.decodeUnknownOption(
   { onExcessProperty: "error" },
 );
 
-/** A request's body, read whole up to `most` bytes: none past it, or cut
+/** A request's raw bytes, read whole up to `most` bytes: none past it or cut
  * short, which changes nothing. */
-const bodyWithin = (request: Request, most: number) =>
+const bytesWithin = (request: Request, most: number) =>
   Effect.promise(async () => {
     if (!request.body) return undefined;
     const reader = request.body.getReader();
@@ -228,13 +236,17 @@ const bodyWithin = (request: Request, most: number) =>
         parts.push(value);
       }
     } catch {
-      // A body cut short is no body: nothing of it is applied.
       return undefined;
     } finally {
       reader.releaseLock();
     }
-    return Buffer.concat(parts).toString("utf8");
+    return Buffer.concat(parts);
   });
+
+/** A request's body, read whole up to `most` bytes: none past it, or cut
+ * short, which changes nothing. */
+const bodyWithin = (request: Request, most: number) =>
+  Effect.map(bytesWithin(request, most), (bytes) => bytes?.toString("utf8"));
 
 /** The build a body says it was asked from, read before the rest of it:
  * another build's request may differ in every other field. */
@@ -389,6 +401,140 @@ const servePageBundle = (
     );
   });
 
+const decodeSkillsSyncManifest = Schema.decodeUnknownOption(
+  Schema.fromJsonString(syncManifestRequestSchema),
+);
+
+/** Reads a sync manifest's `protocol` field before decoding the rest, so a
+ * newer release's manifest answers 409 (needs update) rather than 400. */
+const syncProtocolOf = (text: string): number | undefined => {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed &&
+      typeof parsed === "object" &&
+      "protocol" in parsed &&
+      typeof parsed.protocol === "number" &&
+      Number.isInteger(parsed.protocol)
+      ? parsed.protocol
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Paired-computer-only gate for skills sync routes: phones and browsers are
+ * refused 403, unpaired sessions 404 (`NOT_PAIRED_HEADER`), Remote access off 503. */
+const stillPairedComputer = (
+  request: Request,
+  paired: Ticketed,
+  devices: Devices["Service"],
+): Response | undefined => {
+  if (paired.device.computer === undefined) return new Response(null, { status: 403 });
+  const at = pairedBy(request.headers, devices);
+  if (at === CLOSED) return closedAnswer();
+  if (at?.device.id !== paired.device.id) return notPaired();
+  return undefined;
+};
+
+const serveSkillsSyncManifest = (
+  request: Request,
+  paired: Ticketed,
+  devices: Devices["Service"],
+  skillsSync: SkillsSync["Service"],
+) =>
+  Effect.gen(function* () {
+    const refused = stillPairedComputer(request, paired, devices);
+    if (refused) return refused;
+    const text = yield* bodyWithin(request, SKILLS_SYNC_LIMITS.maxManifestBodyBytes);
+    const afterRead = stillPairedComputer(request, paired, devices);
+    if (afterRead) return afterRead;
+    if (text === undefined) return new Response(null, { status: 400 });
+    const protocol = syncProtocolOf(text);
+    if (protocol !== undefined && protocol !== SKILLS_SYNC_PROTOCOL) {
+      return new Response(null, { status: 409 });
+    }
+    const asked = decodeSkillsSyncManifest(text);
+    if (
+      Option.isNone(asked) ||
+      Object.keys(asked.value.items).length > SKILLS_SYNC_LIMITS.maxManifestItems
+    ) {
+      return new Response(null, { status: 400 });
+    }
+    const answer = yield* skillsSync.handleManifest(asked.value);
+    const afterHandle = stillPairedComputer(request, paired, devices);
+    if (afterHandle) return afterHandle;
+    if (answer.kind === "unsupported") return new Response(null, { status: 409 });
+    if (answer.kind === "unavailable") return new Response(null, { status: 503 });
+    return json(answer.response);
+  });
+
+const serveSkillsSyncGetItem = (
+  request: Request,
+  url: URL,
+  paired: Ticketed,
+  devices: Devices["Service"],
+  skillsSync: SkillsSync["Service"],
+) =>
+  Effect.gen(function* () {
+    const refused = stillPairedComputer(request, paired, devices);
+    if (refused) return refused;
+    const name = url.searchParams.get("name") ?? "";
+    const answer = yield* skillsSync.handleGetItem(name);
+    const afterHandle = stillPairedComputer(request, paired, devices);
+    if (afterHandle) return afterHandle;
+    switch (answer.kind) {
+      case "badRequest":
+        return new Response(null, { status: 400 });
+      case "notFound":
+        return notFound();
+      case "off":
+      case "heldBack":
+        return new Response(null, { status: 409 });
+      case "unavailable":
+        return new Response(null, { status: 503 });
+      case "ok":
+        return new Response(new Uint8Array(answer.gzipped), {
+          status: 200,
+          headers: {
+            "content-type": "application/octet-stream",
+            "content-encoding": "gzip",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff",
+          },
+        });
+    }
+  });
+
+const serveSkillsSyncPushItem = (
+  request: Request,
+  paired: Ticketed,
+  devices: Devices["Service"],
+  skillsSync: SkillsSync["Service"],
+) =>
+  Effect.gen(function* () {
+    const refused = stillPairedComputer(request, paired, devices);
+    if (refused) return refused;
+    const bytes = yield* bytesWithin(request, SKILLS_SYNC_LIMITS.maxWireItemBytes);
+    const afterRead = stillPairedComputer(request, paired, devices);
+    if (afterRead) return afterRead;
+    if (bytes === undefined || bytes.byteLength === 0) return new Response(null, { status: 400 });
+    const encoding = (request.headers.get("content-encoding") ?? "").toLowerCase();
+    if (encoding !== "" && encoding !== "gzip") return new Response(null, { status: 400 });
+    const answer = yield* skillsSync.handlePushItem(bytes, encoding === "gzip");
+    const afterHandle = stillPairedComputer(request, paired, devices);
+    if (afterHandle) return afterHandle;
+    switch (answer.kind) {
+      case "badRequest":
+        return new Response(null, { status: 400 });
+      case "unavailable":
+        return new Response(null, { status: 503 });
+      case "failed":
+        return new Response(null, { status: 500 });
+      case "ok":
+        return json(answer.response);
+    }
+  });
+
 /** What a paired device asks as another computer's Matter or the phone's
  * app does, before its socket: who this computer is and what Matter it runs
  * (`GET COMPUTER_PATH`), answered 503 while a press restarts it; a one-use
@@ -413,6 +559,7 @@ const askedAsComputer = (
   devices: Devices["Service"],
   agents: ComputerAgents["Service"],
   computers: Computers["Service"],
+  skillsSync: SkillsSync["Service"] | undefined,
 ): Effect.Effect<Response> | undefined => {
   const computerSaid = () =>
     Effect.zipWith(
@@ -478,6 +625,31 @@ const askedAsComputer = (
     );
   if (url.pathname === COMPUTER_PAGE_BUNDLE_PATH && request.method === "POST")
     return servePageBundle(request, paired, uiRoot, listing, devices);
+  if (
+    skillsSync !== undefined &&
+    (url.pathname === COMPUTER_SKILLS_SYNC_MANIFEST_PATH ||
+      url.pathname === COMPUTER_SKILLS_SYNC_ITEM_PATH) &&
+    remote.restarting()
+  )
+    return Effect.succeed(new Response(null, { status: 503 }));
+  if (
+    skillsSync !== undefined &&
+    url.pathname === COMPUTER_SKILLS_SYNC_MANIFEST_PATH &&
+    request.method === "POST"
+  )
+    return serveSkillsSyncManifest(request, paired, devices, skillsSync);
+  if (
+    skillsSync !== undefined &&
+    url.pathname === COMPUTER_SKILLS_SYNC_ITEM_PATH &&
+    request.method === "GET"
+  )
+    return serveSkillsSyncGetItem(request, url, paired, devices, skillsSync);
+  if (
+    skillsSync !== undefined &&
+    url.pathname === COMPUTER_SKILLS_SYNC_ITEM_PATH &&
+    request.method === "POST"
+  )
+    return serveSkillsSyncPushItem(request, paired, devices, skillsSync);
   return undefined;
 };
 
@@ -509,6 +681,7 @@ export const listenedRoutes = (
     const updates = yield* Updates;
     const remote = yield* RemoteUpdate;
     const agents = yield* ComputerAgents;
+    const skillsSync = yield* Effect.serviceOption(SkillsSync);
     const served = yield* servedRoutes(uiRoot);
     const listing = yield* pageListings(uiRoot);
     const run = yield* FiberSet.makeRuntimePromise<never>();
@@ -551,6 +724,7 @@ export const listenedRoutes = (
             devices,
             agents,
             computers,
+            Option.getOrUndefined(skillsSync),
           );
           if (program) return run(program);
           const at = atOf(url);

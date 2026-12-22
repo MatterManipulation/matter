@@ -58,6 +58,18 @@ import type { AboutCommands, AboutLicences } from "./about.ts";
 import type {} from "./computers.ts";
 import type { Shape } from "./frames.ts";
 import { connectorAction, type IntegrationsBridge, integrationList } from "./integrations.ts";
+import {
+  givenSkillsSchema,
+  personalSkillSchema,
+  type SkillsBridge,
+  shownSkillSchema,
+  skillChangeSchema,
+  skillDescriptionSchema,
+  skillPathSchema,
+  skillRevisionSchema,
+  skillSourceSchema,
+  skillTextSchema,
+} from "./skills.ts";
 
 /** What the page asks to keep, parsed where it arrives: a file's bytes. */
 const attachSourceSchema = Schema.Struct({
@@ -114,6 +126,7 @@ export type PageBridge = DesktopBridge & {
     licences(): Promise<AboutLicences>;
     licenceText(id: string): Promise<string>;
   };
+  skills: SkillsBridge;
 };
 
 /** The bridges Matter's window gets, each under its global's name. */
@@ -599,6 +612,30 @@ export const IPC = {
       commands: request("server"),
       licences: request("server"),
       licenceText: request("server", id),
+    },
+    // Settings → Skills. Importing opens the desktop's folder chooser.
+    skills: {
+      yours: request("server"),
+      quarks: request("server"),
+      guide: request("server"),
+      read: request("server", shownSkillSchema),
+      remove: request("server", personalSkillSchema, id),
+      giveToAll: request("server", AgentEngine, givenSkillsSchema),
+      importFolder: request("desktop"),
+      sync: request("server"),
+      setSync: request("server", Schema.Boolean),
+      onSync: push("everyone"),
+      tree: request("server", skillSourceSchema),
+      file: request("server", skillSourceSchema, skillPathSchema),
+      save: request(
+        "server",
+        personalSkillSchema,
+        skillPathSchema,
+        skillRevisionSchema,
+        skillTextSchema,
+        Schema.optional(skillDescriptionSchema),
+      ),
+      change: request("server", personalSkillSchema, skillChangeSchema),
     },
     // The palette's index; a run names an entry, never what it does.
     palette: {

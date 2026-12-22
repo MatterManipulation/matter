@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer, type IncomingMessage } from "node:http";
 import { type AddressInfo, createServer } from "node:net";
 import { join } from "node:path";
@@ -27,6 +27,7 @@ import { commandLine } from "../src/sdk/commands.ts";
 import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
 import { MATTER_TOOL_NAMES, MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { failureContent } from "../src/sdk/mcp-results.ts";
+import { personSkillsFolder } from "../src/sdk/person-skills-folder.ts";
 import { type AnyMethodRef, SERVICE } from "../src/sdk/service.ts";
 import { OWN_TOOLS_HEADER, TOOL_NAME_HEADER, TOOL_NAME_META } from "../src/sdk/tool-names.ts";
 import { fixture, sourceMcpTools } from "./fixture.ts";
@@ -1130,6 +1131,64 @@ it.live(
       });
       expect(viaMatter.isError).not.toBe(true);
       expect(data(viaMatter)).not.toMatchObject({ ok: false });
+    }),
+);
+
+it.live(
+  "Matter agents can read personal skills by exact name without opening arbitrary files",
+  () =>
+    Effect.promise(async () => {
+      const home = await root();
+      const skills = personSkillsFolder(home);
+      for (const name of ["count", ".hidden", "linked-file", "hard-link"])
+        await mkdir(join(skills, name), { recursive: true });
+      const file = join(skills, "count", "SKILL.md");
+      await writeFile(file, "---\nname: count\n---\nMy counting rule.");
+      await writeFile(join(skills, ".hidden", "SKILL.md"), "private");
+      const outside = join(home, "SKILL.md");
+      await writeFile(outside, "private");
+      await link(outside, join(skills, "hard-link", "SKILL.md"));
+      await symlink(home, join(skills, "alias"), "junction");
+      if (process.platform !== "win32")
+        await symlink(outside, join(skills, "linked-file", "SKILL.md"));
+      const { supervisor, rpc } = await matter([], home);
+      const { agentToken } = await supervisor.mcpEndpoint();
+      const read = (args: object, agent = true) =>
+        rpc(
+          "tools/call",
+          { name: MATTER_TOOLS.skill, arguments: args },
+          agent ? { authorization: `Bearer ${agentToken}` } : {},
+        );
+      const listed = (await read({})).content[0].text;
+      expect(listed).toContain("count");
+      for (const hidden of [".hidden", "alias", "linked-file", "hard-link"])
+        expect(listed).not.toContain(hidden);
+      expect((await read({}, false)).content[0].text).not.toContain("count");
+      expect(data(await read({ personal: "count" }, false)).code).toBe(
+        "PERSONAL_SKILL_UNAVAILABLE",
+      );
+      for (const personal of [
+        "..",
+        "../count",
+        "..\\count",
+        "count/SKILL.md",
+        ".hidden",
+        "alias",
+        "linked-file",
+        "hard-link",
+        "missing",
+        "COUNT",
+      ]) {
+        const answer = await read({ personal });
+        expect(data(answer).ok).toBe(false);
+        expect(JSON.stringify(answer)).not.toContain("private");
+      }
+      expect(data(await read({ quark: "x", skill: "count", personal: "count" })).code).toBe(
+        "INVALID_INPUT",
+      );
+      expect((await read({ personal: "count" })).content[0].text).toBe("My counting rule.");
+      await writeFile(file, "New rule.");
+      expect((await read({ personal: "count" })).content[0].text).toBe("New rule.");
     }),
 );
 

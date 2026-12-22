@@ -17,7 +17,7 @@ import { claudeGenerate } from "./claude-generate.ts";
 import { isThere, managedMcpFile } from "./claude-managed.ts";
 import { type RunCallback, sdkProcess } from "./claude-process.ts";
 import { MODES, type Sdk, type SdkSource, type SignedIn } from "./claude-sdk.ts";
-import { type AccountConnector, openClaudeSession } from "./claude-session.ts";
+import { type AccountConnector, openClaudeSession, unreadable } from "./claude-session.ts";
 import { type ClaudeEntry, claudeCatalog } from "./connector-catalog.ts";
 import { command } from "./connector-command.ts";
 import {
@@ -56,6 +56,8 @@ export interface ClaudeDriverDeps {
   /** Where an organisation's MCP policy would be: Claude Code's own path
    * for this platform unless given. */
   managedMcp?: string;
+  /** Links the person's skills into Claude's skills folder before each session. */
+  linkSkills: Effect.Effect<void>;
 }
 
 const authStatus = Schema.Struct({
@@ -118,8 +120,6 @@ function installedConnectors(
  * the Claude Code it started to exit by itself. */
 const IDENTITY_EXIT_MS = 15_000;
 
-const unreadable = (cause: unknown) =>
-  new EngineUnreadable({ message: "Claude Code didn't answer this request", cause });
 const noHost: DriverHost = {
   approve: () => Effect.succeed({ cancelled: true }),
   ask: () => Effect.succeed({ action: "cancel" }),
@@ -357,6 +357,7 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
         env: config.env,
         sdk,
         identity,
+        linkSkills: config.linkSkills,
         spawn: (options) =>
           sdkProcess(
             launcher,

@@ -73,6 +73,7 @@ function withoutSdk(output: string, { loggedIn = true, code = 0 } = {}) {
       env: {},
       identifying: Semaphore.makeUnsafe(1),
       sdk: { here: Effect.succeed(Option.none()), download: () => Effect.die("not this read's") },
+      linkSkills: Effect.void,
     }).pipe(
       Effect.provideService(EngineLauncher, {
         launch: ({ args, cwd }) =>

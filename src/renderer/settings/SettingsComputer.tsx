@@ -39,9 +39,9 @@ export function SettingsComputer() {
   if (named === null) return null;
   const { on, name, choices, connectedIds, here } = named;
   const pick = (id: string) => {
-    if (id === on) return;
     choose(id);
-    if ("quark" in target) navigate({ page: "quarks" });
+    if (id !== on && "page" in target && target.skill) navigate({ page: "skills" });
+    if (id !== on && "quark" in target) navigate({ page: "quarks" });
   };
   return (
     <>

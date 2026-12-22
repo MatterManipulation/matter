@@ -14,7 +14,9 @@ test("the workshop holds the starter and the examples, which type-check there", 
   // Every example with code, against Matter's packages and the example provider's
   // contract. Not the quark Matter ships: its own tests run where it lives.
   // Run in small batches so a 4-vCPU runner isn't saturated by 13 concurrent tsc processes.
-  const typed = EXAMPLES.filter((name) => name !== "theme" && name !== "appearance");
+  const typed = EXAMPLES.filter(
+    (name) => name !== "theme" && name !== "appearance" && name !== "skills",
+  );
   for (let i = 0; i < typed.length; i += 4)
     await Promise.all(
       typed.slice(i, i + 4).map((name) => tool(folder, "tsc", ["-p", join("examples", name)])),

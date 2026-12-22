@@ -43,6 +43,8 @@ function show(
     send?: SendKey;
     /** Its computer is away (`ComputerAwayContext`). */
     away?: boolean;
+    /** What the box holds as it is first drawn. */
+    draft?: string;
   } = {},
 ) {
   const sent: Sent[] = [];
@@ -50,9 +52,16 @@ function show(
   let held: readonly GluonRef[] = [];
   const host: {
     attach?: (name: string) => void;
+    /** Opens the box again, as its conversation is opened: words go in first. */
+    open?: (words?: string) => void;
   } = {};
   function Host() {
-    const [draft, setDraft] = useState(drafted(""));
+    const [draft, setDraft] = useState(drafted(options.draft ?? ""));
+    const [focus, setFocus] = useState(0);
+    host.open = (words) => {
+      if (words !== undefined) setDraft((now) => drafted(now.text + words));
+      setFocus((now) => now + 1);
+    };
     const [gluons, setGluons] = useState<readonly GluonRef[]>(options.gluons ?? []);
     held = gluons;
     const [files, setFiles] = useState<ConversationAttachment[]>([]);
@@ -76,6 +85,7 @@ function show(
               }}
               conversation="c"
               draft={draft}
+              focus={focus}
               onDraftChange={setDraft}
               availability={{ kind: "ready" }}
               running={false}
@@ -104,6 +114,8 @@ function show(
     sent,
     held: () => held,
     handle,
+    /** Opens the box, `words` after what it holds. */
+    open: (words?: string) => act(async () => host.open?.(words)),
     render: async () => {
       await act(async () => root.render(<Host />));
       return messageBox(container, "Message");
@@ -292,4 +304,20 @@ test("with its computer away, every box keeps what is typed and sends nothing si
   await act(async () => send?.click());
   expect(box.sent).toEqual([]);
   expect(field.value).toBe("Half a thought");
+});
+
+test("opened with a draft, the box takes the keys with the caret after the draft's last word", async () => {
+  // As Settings → Skills' Teach a skill opens it: drawn with the draft.
+  const first = show({ draft: "Teach a skill: " });
+  const box = await first.render();
+  await first.open();
+  expect(document.activeElement).toBe(box);
+  expect([box.selectionStart, box.selectionEnd]).toEqual([15, 15]);
+
+  // Opened again with more after what the person had typed, their caret elsewhere.
+  box.setSelectionRange(0, 0);
+  box.blur();
+  await first.open("Change my skill “Notes”: ");
+  expect(document.activeElement).toBe(box);
+  expect(box.selectionStart).toBe(boxText(box).length);
 });

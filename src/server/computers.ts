@@ -435,6 +435,93 @@ interface Exchanged {
   readonly body: Buffer;
 }
 
+/** One bounded HTTP request sent to a paired computer over its session,
+ * independent of Matter's build hash (used by cross-release versioned routes
+ * such as skills sync). */
+export interface PeerExchange {
+  readonly method: "GET" | "POST";
+  readonly pathname: string;
+  readonly search?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly body?: Buffer | string;
+  readonly maxBytes: number;
+  readonly timeoutMs: number;
+}
+
+export type PeerExchangeOutcome =
+  | {
+      readonly kind: "answered";
+      readonly status: number;
+      readonly headers: IncomingHttpHeaders;
+      readonly body: Buffer;
+    }
+  | { readonly kind: "unpaired" }
+  | { readonly kind: "unreachable" }
+  | { readonly kind: "tooLarge" };
+
+/** Sends one bounded, repeatable HTTP request to `target`, retrying once on a
+ * kept connection closed unseen before any response headers arrived. */
+const exchangedBounded = (
+  target: Target,
+  method: "GET" | "POST",
+  headers: Readonly<Record<string, string>>,
+  body: Buffer | string | undefined,
+  maxBytes: number,
+) =>
+  Effect.tryPromise({
+    try: (signal) =>
+      new Promise<Exchanged>((answered, failed) => {
+        const send = (fresh: boolean) => {
+          let answering = false;
+          const sent = asked(
+            target,
+            method,
+            { ...headers },
+            (response) => {
+              answering = true;
+              const parts: Buffer[] = [];
+              let size = 0;
+              let exceeded = false;
+              response.on("data", (part: Buffer) => {
+                if (exceeded) return;
+                size += part.byteLength;
+                if (size > maxBytes) {
+                  exceeded = true;
+                  parts.length = 0;
+                  response.destroy();
+                  failed(new AnswerTooLarge());
+                  return;
+                }
+                parts.push(part);
+              });
+              response.on("error", (error) => {
+                if (!exceeded) failed(error);
+              });
+              response.on("end", () => {
+                if (!exceeded)
+                  answered({
+                    status: response.statusCode ?? 0,
+                    headers: response.headers,
+                    body: Buffer.concat(parts),
+                  });
+              });
+            },
+            signal,
+            fresh,
+          );
+          sent.on("error", (error: NodeJS.ErrnoException) => {
+            const closedUnseen =
+              !fresh && sent.reusedSocket && !answering && CLOSED_THERE.has(error.code);
+            if (!closedUnseen || signal.aborted) return failed(error);
+            send(true);
+          });
+          sent.end(body);
+        };
+        send(false);
+      }),
+    catch: (cause) => ({ tooLarge: cause instanceof AnswerTooLarge }),
+  });
+
 /** What a follow's answer may take past its own `waitMs`: the way there
  * and back over the tailnet, and that computer's own reading. */
 const FOLLOW_HEADROOM = Duration.seconds(15);
@@ -861,6 +948,18 @@ export class Computers extends Context.Service<
     /** Hears a computer's ID as this one learns it is away: the window's
      * connection to it ended (`lost`), or its ticket was refused. */
     readonly wentAway: Listeners<string>["heard"];
+    /** Hears a computer's ID when it connects or returns after being away. */
+    readonly cameBack: Listeners<string>["heard"];
+    /** Sends a bounded HTTP request to paired computer `id` using its kept
+     * session, without requiring `sameMatter`. */
+    readonly peerExchange: (
+      id: string,
+      request: PeerExchange,
+    ) => Effect.Effect<PeerExchangeOutcome>;
+    /** Whether paired computer `id` currently answers `GET /computer` as that
+     * same computer (regardless of Matter release). Used to tell an older
+     * Matter lacking a route (bare 404) from an unreachable gateway. */
+    readonly isReachableMatter: (id: string) => Effect.Effect<boolean>;
     /** The ID computer `id` knows this one by (its device's there), as it
      * said it, asked when it never has; refused as an ask of it is where it
      * can't say now. */
@@ -905,6 +1004,7 @@ export class Computers extends Context.Service<
         const held = yield* Ref.make<readonly ReachedRecord[]>(value.computers);
         const changed = listeners<ComputersView>();
         const awayTo = listeners<string>();
+        const backTo = listeners<string>();
         /** What each computer last said it runs, by its ID: this Matter or another. */
         const alike = new Map<string, { readonly same: boolean; readonly at: number }>();
         /** The ID each computer knows this one by (its device's there), as it said. */
@@ -956,8 +1056,10 @@ export class Computers extends Context.Service<
             const was = boughtLast.get(id);
             boughtLast.set(id, failed === undefined);
             if (failed !== undefined) awayTo.tellNow(id);
-            if (failed === undefined)
+            if (failed === undefined) {
+              if (was !== true) backTo.tellNow(id);
               return was === false ? Effect.log(`${name} is back`) : Effect.void;
+            }
             return was === false ? Effect.void : Effect.log(`${name} went away: ${failed}`);
           });
 
@@ -1903,6 +2005,55 @@ export class Computers extends Context.Service<
             }).then((answer) => asThisPage(answer, originsAt(found.origin), computerOrigins(id)));
           },
           wentAway: awayTo.heard,
+          cameBack: backTo.heard,
+          peerExchange: (id, req) =>
+            Effect.gen(function* () {
+              const record = yield* askable(id).pipe(Effect.option);
+              if (Option.isNone(record)) return { kind: "unreachable" as const };
+              const { origin, session } = record.value;
+              const target = at(
+                origin,
+                { pathname: req.pathname, search: req.search ?? "" },
+                session,
+              );
+              const answered = yield* exchangedBounded(
+                target,
+                req.method,
+                req.headers ?? {},
+                req.body,
+                req.maxBytes,
+              ).pipe(
+                Effect.timeoutOrElse({
+                  duration: Duration.millis(req.timeoutMs),
+                  orElse: () => Effect.fail({ tooLarge: false }),
+                }),
+                Effect.result,
+              );
+              if (answered._tag === "Failure") {
+                return answered.failure.tooLarge
+                  ? ({ kind: "tooLarge" } as const)
+                  : ({ kind: "unreachable" } as const);
+              }
+              const response = answered.success;
+              if (saysNotPaired(response.headers)) return { kind: "unpaired" as const };
+              if (response.status === 502 || response.status === 503 || response.status === 504) {
+                return { kind: "unreachable" as const };
+              }
+              return {
+                kind: "answered" as const,
+                status: response.status,
+                headers: response.headers,
+                body: response.body,
+              };
+            }),
+          isReachableMatter: (id) =>
+            Effect.gen(function* () {
+              const record = yield* askable(id).pipe(Effect.option);
+              if (Option.isNone(record)) return false;
+              const { origin, session, name } = record.value;
+              const said = yield* whoIs(origin, session, name, id).pipe(Effect.option);
+              return Option.isSome(said) && said.value.id === id;
+            }),
           loopback: (id, port, installation) => {
             const found = Ref.getUnsafe(held).find((each) => each.id === id);
             if (!found || found.off) return undefined;

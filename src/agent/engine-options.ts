@@ -27,7 +27,7 @@ import {
   type Use,
 } from "./drivers/engine.ts";
 import { loggedAccount } from "./engine-failures.ts";
-import { type EngineId, engineSpec, updateAdvice } from "./engines.ts";
+import { type EngineId, engineSpec } from "./engines.ts";
 import {
   OptionsClosed,
   OptionsFailed,
@@ -36,7 +36,7 @@ import {
   OptionsTooOld,
   OptionsUntilUsed,
 } from "./service-failures.ts";
-import type { EngineView, ProgramView } from "./view.ts";
+import type { EngineView } from "./view.ts";
 
 /** The refusals a catalogue read already answers. */
 export type OptionsReadFailure =
@@ -70,7 +70,6 @@ type Status =
   | { kind: "closed" };
 interface Deps<E> {
   installed(): boolean;
-  program(): ProgramView;
   /** Whether what the engine needs before its first use is here, as for
    * every engine that needs nothing: a listing reads its choices only then. */
   ready: Effect.Effect<boolean>;
@@ -132,19 +131,15 @@ export const engineOptions = Effect.fn("EngineOptions.make")(function* <E>(
     const retryAt = (yield* Clock.currentTimeMillis) + delay;
     const report = failureAccount(error);
     deps.log(`its options couldn't be read: ${loggedAccount(error)}`);
-    const program = deps.program();
-    const older = program.by === "person" ? program.older : undefined;
-    const advice = updateAdvice(program.by === "person" && program.manager !== undefined);
     set({
       kind: "failed",
       attempts: attempts + 1,
       retryAt,
       failure: new OptionsFailed({
-        words: older
-          ? `${advice} ${older.line}. Its choices couldn't be read.`
-          : `${engineSpec(engine).title}'s choices couldn't be read.`,
+        words: `${engineSpec(engine).title}'s choices couldn't be read.`,
         report,
-        recovery: older ? { kind: "update", advice } : { kind: "retry", delay, retryAt },
+        delay,
+        retryAt,
         cause: error,
       }),
     });

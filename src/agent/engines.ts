@@ -332,11 +332,6 @@ export const tooOldNotice = (engine: EngineId, version: string): string | undefi
 export const olderLine = (engine: EngineId, version: string): string =>
   `${ENGINES[engine].title} ${version} is older than this Matter was tried with (${ENGINES[engine].program.triedWith})`;
 
-/** What a failure to read or start a person's own program newer than the one
- * this Matter was tried with adds to its words. */
-export const newerLine = (engine: EngineId, version: string): string =>
-  `${ENGINES[engine].title} ${version} is newer than this Matter has been tried with (${ENGINES[engine].program.triedWith}).`;
-
 export const ENGINE_IDS = AGENT_ENGINES;
 
 export function isEngineId(value: unknown): value is EngineId {

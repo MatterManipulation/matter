@@ -6,6 +6,20 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- **Settings → Skills** opens the files in a skill. Create your own skills, add files to them and edit Markdown with a live preview and a quick reference. Changes save automatically. Scripts and skills from Matter and your quarks open for reading.
+
+- **Settings → Skills** shows the skills only one agent has, such as **Only in Claude**. Read and edit them there, or choose **Use with all agents** to move them into your skills.
+
+- Agents in Matter can read a personal skill through Matter when their own file access fails, including in read-only conversations.
+
+- When one Pi provider needs you to sign in again, you can still choose models from other providers.
+
+- Matter waits for OpenCode to finish loading its models. You can choose one even when the folder has no default.
+
+- Matter keeps version notices separate from unrelated agent errors. It explains when Claude Code refuses subscription access or fails to select a model. The Compact panel clears its connection warning when the agent reconnects.
+
+- Settings → Skills lists the skills agents get: your own, the ones Matter comes with and the ones your quarks bring. **Same on all my computers** shares your skills across paired computers, including edits and removals. The newest change wins. Turning it off leaves each copy in place. A skill removed while sharing is off can come back when sharing turns on again. **Only on this computer** keeps a skill off the others. **Teach a skill** opens Matter's agent to write one from what you say; **Import** copies a skill folder in; a skill of yours opens with **Change with an agent**, **Show in folder** and **Remove**. Your skills live in `~/.agents/skills`, the Agent Skills standard's folder, which Codex, OpenCode, Pi and Antigravity read themselves; Matter links each one into Claude's skills folder as a Claude session starts, so every engine has them. Matter now comes with **Matter's skills**, a quark holding `skill-writing`, and a quark may hold only skills (kit 2026.12.22.00). The command menu takes up to 1,000 of an engine's commands, where it stopped at 200, and draws 50 at a time.
+
 - A message to a finished Codex subagent no longer leaves it stuck on "Thinking" with a Stop button that reports an error.
 
 - **Settings → Providers** replaces the Agent page. Each agent has a tab with its sign-in, connectors and plugins, and **All agents** holds what applies to all of them. Your installed items show first and available ones load automatically. Search and account controls stay in view as you scroll. Codex’s available connectors, which can take a minute to load, are saved on that computer and shown at once the next time. Search Codex and Claude connectors, switch Codex connectors on or off, and install, disable or uninstall supported plugins for Codex and Claude. Antigravity’s tab shows its installed plugins and opens Antigravity in your terminal, where you add, sign in to and remove them. Each engine keeps its own sign-ins.
@@ -34,7 +48,7 @@ Matter's first public Alpha. Changes are recorded here from this release on.
 - Matter's agent's window gets Claude ready as it opens, as a new conversation's box does: it says "Getting Claude ready" during the one-time download, then shows Claude's models before your first message, which goes on the model you pick, also when another conversation started the download.
 - A quark's tool may say its pictures are for the agent (`picturesFor: "agent"`), as a tool the agent checks its own work by: they reach the model as before and no longer show large in the conversation (kit 2026.12.06.08).
 - An item open beside a conversation goes to the newer one its quark says supersedes it, a newer version or round, by itself and again for the one after: a gluon's `describe` may answer `newer` (kit 2026.12.06.08).
-- Matter reads a quark's files and Claude's SDK, unpacks its update and packs a release with tar 8.1.3, which fixes nineteen advisories against tar 7; tar 7 is left only in packaging's electron-builder and node-gyp and in the npm Matter ships.
+- Matter reads a quark's files and Claude's SDK, unpacks its update and packs a release with tar 8.1.3, and so do the tools that package it. Tar 7 and its advisories are left only in the npm Matter ships.
 - Open on a call's card or a held item brings the quark's window you were in last to that item, rather than opening a second window beside it. After an approval, the newest task's card shows open, with its items' previews; an older card in a conversation shows its preview at a press on its chevron. On a narrow page the window's title pill ends with a chevron that says it opens the window's actions, and no longer has a hairline after it. In a light theme a tiled window keeps at least 80% of its colour under thin glass, so its title and words read over a dark background. With Solid glass a window no longer pays for a backdrop filter, which cost about a core per maximized window under software drawing. The kit has a `redo` glyph, Undo's pair.
 - A new conversation's box gets its agent ready as it opens, so Claude's models show before the first message, which goes on the model picked. Before, Claude's one-time download waited for that message, which ran on the default model.
 - Matter's agent uses an installed quark that fits a plain ask before building a new one.

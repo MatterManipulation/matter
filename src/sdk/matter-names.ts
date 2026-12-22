@@ -86,7 +86,7 @@ export const MATTER_TOOL_TITLES: Readonly<Record<MatterToolName, string>> = {
   [MATTER_TOOLS.quarkUpstream]: "Get a changed quark's update",
   [MATTER_TOOLS.quarkOperations]: "List a quark's operations",
   [MATTER_TOOLS.quarkCall]: "Call a quark's operation",
-  [MATTER_TOOLS.skill]: "Read a quark's skill",
+  [MATTER_TOOLS.skill]: "Read a skill",
   [MATTER_TOOLS.task]: "Check a task",
   [MATTER_TOOLS.taskCancel]: "Cancel a task",
   [MATTER_TOOLS.gluons]: "Find gluons",

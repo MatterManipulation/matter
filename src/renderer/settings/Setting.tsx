@@ -1,4 +1,4 @@
-import { SettingRow, SettingsAdvanced } from "@matter/ui";
+import { Icon, SettingRow, SettingsAdvanced } from "@matter/ui";
 import { ComputerAwayContext } from "@matter/ui/host";
 import {
   createContext,
@@ -171,7 +171,7 @@ export function SettingsPane({
   children,
 }: {
   heading: ReactNode;
-  parent?: { label: string; onOpen(): void };
+  parent?: { label: string; backOnly?: boolean; onOpen(): void };
   /** After the title, on a page of one computer's: which, and the control
    * that changes it (`SettingsComputer`). */
   computer?: ReactNode;
@@ -190,12 +190,19 @@ export function SettingsPane({
     <header className="settings-head">
       {parent && (
         <>
-          <button type="button" className="settings-head-parent" onClick={parent.onOpen}>
-            {parent.label}
+          <button
+            type="button"
+            className="settings-head-parent"
+            onClick={parent.onOpen}
+            aria-label={parent.backOnly ? parent.label : undefined}
+          >
+            {parent.backOnly ? <Icon name="chevronLeft" /> : parent.label}
           </button>
-          <span className="settings-head-separator" aria-hidden="true">
-            /
-          </span>
+          {!parent.backOnly && (
+            <span className="settings-head-separator" aria-hidden="true">
+              /
+            </span>
+          )}
         </>
       )}
       {/* Focused when a pick in the sidebar, lying over the page, shows it. */}
@@ -217,11 +224,16 @@ export function SettingsPane({
     <div className="settings-pane">
       {head}
       <PageActionsContext.Provider value={actions}>
-        {/* Wheel input belongs to a normal scroll box. Keep the fieldset
-            that disables an away computer's controls inside it. */}
-        <div className="settings-content">
-          {ofComputer ? <HeldWhileAway>{children}</HeldWhileAway> : children}
-        </div>
+        {/* The fieldset holds a computer's page while it is away. It wraps
+            the scrolling page rather than being it: Chromium doesn't scroll a
+            fieldset under a wheel over its empty sides. */}
+        {ofComputer ? (
+          <fieldset className="settings-held" disabled={away}>
+            <div className="settings-content">{children}</div>
+          </fieldset>
+        ) : (
+          <div className="settings-content">{children}</div>
+        )}
       </PageActionsContext.Provider>
     </div>
   );

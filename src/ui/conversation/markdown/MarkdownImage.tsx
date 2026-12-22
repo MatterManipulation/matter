@@ -14,6 +14,11 @@ import { LargeView } from "./LargeView.tsx";
 /** Inside a link, an image is the link's face: a click follows the link. */
 export const InLink = createContext(false);
 
+/** A document can supply its own local images, keyed by file revision. */
+export const DocumentImage = createContext<
+  ((src: string) => { key: string; read(): Promise<string | undefined> } | undefined) | undefined
+>(undefined);
+
 /** An image that doesn't show, as its words and address. */
 function Words({ alt, src }: { alt: string; src: string }) {
   return (
@@ -30,7 +35,7 @@ function Words({ alt, src }: { alt: string; src: string }) {
  * changes, never when the host or `read` is made again. */
 export function useHostImage(
   key: string,
-  read: (() => Promise<Blob | undefined>) | undefined,
+  read: (() => Promise<Blob | string | undefined>) | undefined,
 ): string | null | undefined {
   // The reader as it is now: a host drawn again doesn't read the picture again.
   const reader = useEffectEvent(() => read);
@@ -44,6 +49,10 @@ export function useHostImage(
     load().then(
       (blob) => {
         if (!current) return;
+        if (typeof blob === "string") {
+          setShown({ key, url: blob });
+          return;
+        }
         url = blob ? URL.createObjectURL(blob) : undefined;
         setShown({ key, url: url ?? null });
       },
@@ -126,11 +135,13 @@ export function MarkdownImage({ src, alt }: { src: string; alt: string }) {
   const host = useContext(ConversationHostContext);
   const owner = useContext(AnswerOwner);
   const source = imageSource(src);
-  const read = host?.image;
+  const documentImage = useContext(DocumentImage);
+  const localFile = source === "local" ? documentImage?.(src) : undefined;
+  const read = documentImage ? undefined : host?.image;
   // The owner by its value: the same conversation drawn again reads nothing again.
   const local = useHostImage(
-    `${JSON.stringify(owner ?? null)} ${src}`,
-    source === "local" && read ? () => read(src, owner) : undefined,
+    localFile?.key ?? `${JSON.stringify(owner ?? null)} ${src}`,
+    localFile?.read ?? (source === "local" && read ? () => read(src, owner) : undefined),
   );
   return (
     <Picture

@@ -1,0 +1,745 @@
+/* The library header and the scrolling list share their margins, including
+   the space reserved for scrollbars. The open editor uses the full width. */
+.settings-pane:has(.settings-content > .skills-page) {
+  & > .settings-head,
+  & .settings-content {
+    padding-inline: max(clamp(16px, 5%, 24px), (100% - 980px) / 2);
+    scrollbar-gutter: stable both-edges;
+  }
+  & > .settings-head {
+    overflow: hidden;
+  }
+  /* A quiet button's words, not its padding, end where the tiles do. */
+  & .settings-head-actions {
+    margin-inline: auto -11px;
+  }
+  & .settings-content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.settings-content:has(> .skill-page) {
+  grid-template-columns: minmax(0, 980px);
+}
+
+.skills-page {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  min-width: 0;
+  container: skills-list / inline-size;
+}
+.skills-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.skills-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+}
+/* Its words wrap beside the sharing switch, at the tiles' far edge. */
+.skills-section-head > div:first-child {
+  flex: 1 1 320px;
+}
+.skills-sharing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font: 12px / 1.45 var(--matter-font);
+}
+.skills-sharing-name,
+.skills-sharing-hint {
+  display: block;
+}
+.skills-sharing-name {
+  color: var(--matter-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.skills-sharing-hint,
+.skills-sharing-note {
+  color: var(--matter-text-secondary);
+}
+.skills-sharing-note {
+  flex-basis: 100%;
+  margin: 0;
+  font: 12px / 1.45 var(--matter-font);
+}
+/* Under the heading, the switch keeps to the tiles' far edge. */
+@container skills-list (max-width: 640px) {
+  .skills-sharing {
+    flex-basis: 100%;
+  }
+}
+.skills-section-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--matter-text);
+  font: 600 15px var(--matter-font);
+}
+.skills-section-intro {
+  margin: 3px 0 0;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+  text-wrap: pretty;
+}
+
+/* Every section fills the same columns, even with just one or two skills. */
+.skills-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+}
+/* A soft surface, not an outline: the raised surface let through a little,
+   its top edge catching light, a small shadow under it. Its border stays,
+   unseen, so a forced-colours screen still draws one. */
+.skills-tile {
+  --skills-tile-fill: color-mix(in srgb, var(--matter-raised) 62%, transparent);
+  --skills-tile-rest: var(--matter-edge-light), var(--matter-shadow-small);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  min-height: 100px;
+  padding: 14px 14px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--matter-radius-large);
+  background: var(--skills-tile-fill);
+  box-shadow: var(--skills-tile-rest);
+  color: var(--matter-text);
+  font-family: var(--matter-font);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--matter-motion-quick) var(--matter-ease-out),
+    box-shadow var(--matter-motion-quick) var(--matter-ease-out),
+    transform var(--matter-motion-quick) var(--matter-ease-out);
+}
+/* One to a row (narrower than two 220px tiles and their gap): each hugs
+   its words, so the quarks' skills stay near the top. */
+@container skills-list (max-width: 451px) {
+  .skills-tile {
+    min-height: 0;
+  }
+}
+/* Pointed at, it comes up to meet the pointer: solid, a little higher, and
+   still where it was under reduced motion. */
+@media (hover: hover) {
+  .skills-tile:hover {
+    --skills-tile-fill: var(--matter-raised);
+    --skills-tile-rest:
+      var(--matter-edge-light),
+      0 6px 18px color-mix(in srgb, var(--matter-shadow-color) 35%, transparent);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .skills-tile:hover {
+    transform: translateY(-2px);
+  }
+}
+.skills-tile:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring), var(--skills-tile-rest);
+}
+/* Pressed, it sits back down, flat and a shade darker. */
+.skills-tile:active {
+  --skills-tile-rest: var(--matter-edge-light);
+  background: color-mix(in srgb, var(--matter-text) 5%, var(--skills-tile-fill));
+  transform: none;
+}
+/* A skill's card is a button; the switch that keeps it here lies over its
+   foot, beside it to a keyboard and a screen reader, and lifts with it. */
+.skills-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  transition: transform var(--matter-motion-quick) var(--matter-ease-out);
+}
+.skills-card:has(> .skill-only-here) > .skills-tile {
+  padding-bottom: 46px;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .skills-card:hover {
+    transform: translateY(-2px);
+  }
+  .skills-card > .skills-tile:hover {
+    transform: none;
+  }
+}
+.skill-only-here {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+  cursor: pointer;
+}
+.skill-only-here > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.skill-only-here:has([aria-checked="true"]) {
+  color: var(--matter-text);
+}
+.skills-card > .skill-only-here {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  left: 15px;
+}
+.skills-tile-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--matter-text-strong);
+  font: 600 15px / 1.3 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.skills-tile-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.skills-share-note {
+  margin-top: auto;
+  color: var(--matter-text);
+  font: 500 12px / 1.45 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.skills-tile-text[data-tone="danger"] {
+  color: var(--matter-danger);
+}
+/* The one card with colour: the accent mixed lightly into the surface. */
+.skills-teach {
+  --skills-tile-fill: color-mix(in srgb, var(--matter-accent) 14%, var(--matter-raised));
+}
+@media (hover: hover) {
+  .skills-teach:hover {
+    --skills-tile-fill: color-mix(in srgb, var(--matter-accent) 20%, var(--matter-raised));
+  }
+}
+
+.skills-tile-title > :is(.matter-nav-icon, .matter-quark-icon, .matter-pill) {
+  flex: none;
+}
+.skills-tile-title > :is(.matter-nav-icon, .matter-quark-icon) {
+  width: 16px;
+  height: 16px;
+  color: var(--matter-accent);
+}
+
+/* The document gets the whole page. Its files are in the panel on the right. */
+.settings-content:has(> .skill-workspace) {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 0;
+  gap: 0;
+  mask-image: none;
+}
+.skill-workspace {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.skill-notes {
+  padding: 12px clamp(16px, 2.4%, 22px);
+  border-bottom: 1px solid var(--matter-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.skill-notes-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.skill-note-link {
+  padding: 0;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: var(--matter-text);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--matter-border);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.skill-note-link:hover {
+  text-decoration-color: currentColor;
+}
+.skill-note-link:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+
+/* ── A skill's files, as a tree. A folder's rows sit inside it, beside the
+   line that drops from its arrow. ── */
+.skill-files {
+  --skill-row: 28px;
+  min-width: 0;
+  padding: 8px 8px 16px;
+}
+.skill-files-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 34px;
+  padding-inline-start: 8px;
+  border-radius: var(--matter-radius);
+}
+.skill-files-title {
+  flex: 1;
+  margin: 0;
+  color: var(--matter-text);
+  font: 600 13px / 1.4 var(--matter-font);
+}
+.skill-files-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.skill-files-rows .skill-files-rows {
+  margin-inline-start: 14px;
+  padding-inline-start: 5px;
+  border-inline-start: 1px solid var(--matter-border-subtle);
+}
+.skill-files-rows .skill-files-rows:hover {
+  border-color: var(--matter-border);
+}
+.skill-file {
+  display: flex;
+  align-items: center;
+  min-height: var(--skill-row);
+  border-radius: var(--matter-radius-small);
+}
+.skill-file:is(:hover, [data-menu-open]) {
+  background: var(--matter-hover);
+}
+.skill-file:has(> [aria-current="page"]) {
+  background: var(--matter-accent-glow);
+}
+.skill-files-rows > li[data-dragged] {
+  opacity: 0.45;
+}
+/* Where a dragged row would go. */
+.skill-files-rows > li[data-over] {
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-accent-glow);
+}
+.skill-file-name,
+.skill-file-field {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 4px;
+}
+.skill-file-name {
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font: 13px / 1.4 var(--matter-font);
+  text-align: start;
+  cursor: pointer;
+}
+.skill-file:hover > .skill-file-name,
+.skill-file-name:is([aria-expanded], [aria-current="page"]) {
+  color: var(--matter-text);
+}
+.skill-file-name:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.skill-file-turn > svg {
+  width: 12px;
+  height: 12px;
+}
+:is(.skill-file-name, .skill-file-field) > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--matter-text-faint);
+}
+.skill-file-name:is([aria-expanded], [aria-current="page"]) > svg {
+  color: var(--matter-accent);
+}
+/* The arrow's place, kept on a file so every icon of a level lines up. */
+.skill-file-turn {
+  display: grid;
+  flex: none;
+  width: 14px;
+  place-items: center;
+  color: var(--matter-text-faint);
+  transition: rotate var(--matter-motion-quick) var(--matter-ease-out);
+}
+[aria-expanded="true"] > .skill-file-turn {
+  rotate: 90deg;
+}
+.skill-file-label {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.skill-file-field > .matter-field {
+  flex: 1;
+  min-width: 0;
+}
+/* Its room is always kept, so showing it moves no name. */
+.skill-file-more {
+  flex: none;
+  margin-inline-end: 2px;
+  opacity: 0;
+}
+.skill-file:is(:hover, :focus-within, [data-menu-open]) > .skill-file-more {
+  opacity: 1;
+}
+@media (hover: none) {
+  .skill-file-more {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skill-file-turn {
+    transition: none;
+  }
+}
+
+/* ── The skills only one agent has: rows under a title that opens them. The
+   tick boxes start where the tiles do, so what a press can hit around them,
+   and a row's tint, reach out past that edge. ── */
+.skills-only-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  padding: 0;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+/* The agent's logo, as a card's icon: its size, and its 6px to the title. */
+.skills-only-toggle > .matter-agent-icon {
+  width: 16px;
+  height: 16px;
+  margin-inline-end: -2px;
+}
+.skills-only-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.skills-only-count {
+  color: var(--matter-text-secondary);
+  font: 12px var(--matter-font);
+}
+.skills-only-turn {
+  width: 14px;
+  height: 14px;
+  color: var(--matter-text-faint);
+  transition: rotate var(--matter-motion-quick) var(--matter-ease-out);
+}
+[aria-expanded="true"] > .skills-only-turn {
+  rotate: 90deg;
+}
+/* In reach however far the rows scroll, right under the page's head (past
+   the page's own 20px). Over the rows it is solid, as what floats over glass is. */
+.skills-only-bar {
+  position: sticky;
+  z-index: 1;
+  top: -20px;
+  margin-inline: -12px;
+  container-type: scroll-state;
+}
+/* Its room is the same with or without its button. */
+.skills-only-picks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding-inline: 12px;
+  background: var(--matter-raised);
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+}
+@container not scroll-state(stuck: top) {
+  .skills-only-picks {
+    background: none;
+  }
+}
+.skills-only-tick {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: stretch;
+  gap: 12px;
+  margin-inline-start: -12px;
+  padding-inline: 12px;
+  user-select: none;
+  cursor: pointer;
+}
+.skills-only-tick > input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--matter-accent);
+  cursor: inherit;
+}
+.skills-only-tick > input:focus-visible {
+  border-radius: 3px;
+}
+/* The ring is for the keyboard: a press shows its tick. */
+.skills-only-tick > input:focus:not(:focus-visible) {
+  box-shadow: none;
+}
+.skills-only-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.skills-only-row {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 44px;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+.skills-only-row::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0 -12px;
+  border-radius: var(--matter-radius-small);
+  content: "";
+}
+/* The keyboard reaches a row clear of the bar over it. */
+.skills-only-row :is(label, input, button) {
+  scroll-margin-block: 56px;
+}
+.skills-only-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--matter-font);
+  text-align: start;
+  cursor: pointer;
+}
+.skills-only-row:hover::before {
+  background: var(--matter-hover);
+}
+.skills-only-row:has(> .skills-only-open:active)::before {
+  background: var(--matter-press);
+}
+.skills-only-open:focus-visible {
+  outline: none;
+  border-radius: var(--matter-radius-small);
+  box-shadow: var(--matter-focus-ring);
+}
+.skills-only-name {
+  flex: none;
+  width: 200px;
+  overflow: hidden;
+  color: var(--matter-text);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.skills-only-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--matter-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.skills-only-text[data-tone="danger"] {
+  color: var(--matter-danger);
+}
+/* Why one couldn't move is read whole. */
+.skills-only-text[data-tone="warn"] {
+  color: var(--matter-warn);
+  white-space: normal;
+}
+@container skills-list (max-width: 560px) {
+  .skills-only-open {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 2px;
+  }
+  .skills-only-name {
+    width: auto;
+  }
+  .skills-only-text {
+    flex: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skills-only-turn {
+    transition: none;
+  }
+}
+
+/* Naming a skill. */
+.skill-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* Room for a field's focus ring, which the scrolling body would cut. */
+  margin-inline: -4px;
+  padding-inline: 4px;
+}
+
+/* Where the person asked to go waits for the open file's change: said over
+   the page's foot, once a save has had its time, so most say nothing. */
+.settings-content > .settings-leaving {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  justify-self: center;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius);
+  background: var(--matter-raised);
+  color: var(--matter-text);
+  font: 13px / 1.4 var(--matter-font);
+  animation: fade-in var(--matter-motion-quick) 1s backwards;
+}
+
+/* ── The guide's topics beside when agents read it; stacked when narrow,
+   when first ── */
+.skill-page {
+  container: skill-page / inline-size;
+  min-width: 0;
+}
+.skill-page-grid {
+  display: grid;
+  grid-template-areas: "when" "body";
+  gap: 18px;
+  align-items: start;
+}
+@container skill-page (min-width: 660px) {
+  .skill-page-grid {
+    grid-template-columns: minmax(380px, 2fr) minmax(260px, 1fr);
+    grid-template-areas: "body when";
+  }
+}
+.skill-page-when {
+  grid-area: when;
+  min-width: 0;
+}
+.skill-page-body {
+  grid-area: body;
+  min-width: 0;
+}
+.skill-when {
+  margin: 0;
+  padding: 12px 14px 14px;
+  color: var(--matter-text);
+  font: 13px / 1.5 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.skill-body {
+  padding: 14px 16px 18px;
+  color: var(--matter-text);
+  font: 14px / 1.6 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.skill-body .conversation-md {
+  font: inherit;
+}
+.skill-body .conversation-md p {
+  margin: 0 0 12px;
+  line-height: inherit;
+}
+.skill-body .conversation-md :is(h1, h2, h3, h4) {
+  margin: 20px 0 8px;
+  color: var(--matter-text-strong);
+  font: 600 15px / 1.4 var(--matter-font);
+}
+.skill-body .conversation-md > :first-child {
+  margin-top: 0;
+}
+.skill-body .conversation-md > :last-child {
+  margin-bottom: 0;
+}
+.skill-body .conversation-md :is(ul, ol) {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}
+.skill-body .conversation-md li {
+  margin: 4px 0;
+}
+.skill-body > .matter-list-state {
+  padding: 0;
+}
+.skill-quiet {
+  margin: 0;
+  color: var(--matter-text-secondary);
+}
+.skill-note {
+  margin: 0;
+  text-wrap: pretty;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+}
+
+@media (pointer: coarse) {
+  .skill-files {
+    --skill-row: 44px;
+  }
+}
+
+/* Building quarks: a topic's row, its name and when agents read it. */
+.skill-topic {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.skill-topic-name {
+  color: var(--matter-text-strong);
+  font: 500 13px var(--matter-font);
+}
+.skill-topic-when {
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+}
+/* An opened topic's text sits under its row, inside the row's own padding. */
+.quark-guide-body > .skill-body {
+  padding: 0;
+}

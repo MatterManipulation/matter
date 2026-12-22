@@ -3,7 +3,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import { problemLine } from "../../sdk/errors.ts";
 import { Icon } from "../icons.tsx";
 import { usePopover } from "../popover.ts";
-import type { Trigger } from "./composing.ts";
+import { OFFER_MENU_MAX, type Trigger } from "./composing.ts";
 import { PathGlyph } from "./draft-attachments.tsx";
 import type { Listing, Offer } from "./use-composer-offers.ts";
 
@@ -120,6 +120,7 @@ export function OfferMenu({
             ? undefined
             : "No file or folder here fits that"
           : "Finding files…";
+  const visible = offers.length > OFFER_MENU_MAX ? offers.slice(0, OFFER_MENU_MAX) : offers;
   return (
     <div ref={list} id={id} role="listbox" aria-label={name} className="conversation-commands">
       {said && (
@@ -132,7 +133,7 @@ export function OfferMenu({
           This folder is too large to search through.
         </p>
       )}
-      {offers.map((offer, index) => (
+      {visible.map((offer, index) => (
         <button
           key={offer.kind === "path" ? offer.entry.path : `${offer.kind}:${offer.command.name}`}
           type="button"
