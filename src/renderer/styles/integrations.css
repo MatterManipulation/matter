@@ -199,6 +199,10 @@
   font: 13px / 1.45 var(--matter-font);
   overflow-wrap: anywhere;
 }
+.integrations-account > .matter-list-state {
+  padding: 0;
+  font-size: inherit;
+}
 .integrations-account bdi {
   color: var(--matter-text-strong);
 }
