@@ -592,6 +592,11 @@
   animation: conversation-blink 1s steps(1, end) infinite;
 }
 
+/* With "Thinking" right under the words, its sign says more is coming, and the bar would lie over it. */
+:where(.matter-conversation .conversation-prose:has(+ .conversation-live)) > .conversation-cursor {
+  display: none;
+}
+
 /* The answer in the strongest ink, its bold in the same ink at its own
    weight and its list markers quieter: the accent is kept for what acts, as
    a link does. Thinking keeps its own quieter ink. */
