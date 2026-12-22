@@ -87,7 +87,7 @@
   z-index: 409;
   pointer-events: none;
   border: 2px solid var(--matter-danger);
-  border-radius: calc(var(--matter-radius) + 3px);
+  border-radius: min(calc(var(--matter-radius) + 3px), calc(var(--matter-radius) * 2));
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--matter-danger) 18%, transparent);
 }
 .dictation-field-ring[data-writing] {

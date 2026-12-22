@@ -7,7 +7,7 @@
   overflow: auto;
   padding: 8px 10px;
   border: 1px solid var(--matter-border-subtle);
-  border-radius: 6px;
+  border-radius: min(6px, var(--matter-radius));
   background: var(--matter-window);
   color: var(--matter-text);
   font: 13px / 1.5 var(--matter-font);
