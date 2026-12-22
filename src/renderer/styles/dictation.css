@@ -120,9 +120,11 @@
 }
 .dictation-progress-track {
   flex: 1;
+  /* A Settings row gives it no room of its own. */
+  min-width: 120px;
   height: 4px;
   border-radius: var(--matter-radius-pill);
-  background: var(--matter-sunken);
+  background: var(--matter-border);
   overflow: hidden;
 }
 .dictation-progress-fill {
