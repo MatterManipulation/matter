@@ -822,7 +822,7 @@ static readonly run = <S extends Wire>(request: {
 }): Effect.Effect<S["Type"], GenerateFailure, Generate> =>
 ```
 
-`Generate.run` answers one value of `output`'s shape from the person's quick answers model, with no tools or conversation. `purpose` says why, for the person. Settings → Agent chooses the model and a fallback, used only after `GENERATE_UNAVAILABLE` or `GENERATE_LIMITED`. Left on Automatic, the model is the engine's own small one where it names one (Claude's Haiku), else the engine's default model at its lowest effort: never another provider's.
+`Generate.run` answers one value of `output`'s shape from the person's quick answers model, with no tools or conversation. `purpose` says why, for the person. Settings → Providers chooses the model and a fallback, used only after `GENERATE_UNAVAILABLE` or `GENERATE_LIMITED`. Left on Automatic, the model is the engine's own small one where it names one (Claude's Haiku), else the engine's default model at its lowest effort: never another provider's.
 
 It fails only as `GenerateFailure`, each failure its own class: a method that passes its failure on declares `errors: [...GenerateFailure.members]`. A request past a bound is refused before it leaves the quark.
 
@@ -838,7 +838,7 @@ It fails only as `GenerateFailure`, each failure its own class: a method that pa
 
 | `reason` | When | Its guidance |
 | --- | --- | --- |
-| `signed-out` | No agent is chosen, or the one asked is signed out | Sign in to an agent in Settings → Agent |
+| `signed-out` | No agent is chosen, or the one asked is signed out | Sign in to an agent in Settings → Providers |
 | `failed` | It couldn't start or be asked; Matter's log says why | Try again |
 
 An answer that doesn't decode is `GENERATE_UNREADABLE`. `GENERATE_LIMITED` carries `resetsAt`, when the account's limit resets, where the upstream says (`src/sdk/failures.ts`).
@@ -1714,7 +1714,7 @@ How the conversation is drawn, its box, controls and folds: [How a conversation 
 
 A remembered model or effort no longer offered holds Send for another pick. A catalogue read that fails also holds Send when a remembered choice exists.
 
-An engine that needs its install or sign-in shows the same setup step and button as an existing conversation, through `ConversationHost.engineSetup`. In a conversation, `ConversationHost.engineReadiness` says whether that step asks anything of the person: an install under way keeps the box open with Send off and its reason on Send's tooltip (`waiting`); what an engine downloads before its first use keeps Send open, says so in a line of the conversation's own, and what is sent waits in the conversation, saying why under it, until the engine is ready (`readying`); its failed download is said with **Try again** (`failed`); a sign-in blocks it with words that name the act (`blocked`); a conversation resting until the person's send readies its engine keeps Send open and says so in the box (`note`, "Claude gets ready when you send"). A read that fails for another reason keeps its alert. The picker's own agent, like another looked at in its rail, says what setup it needs and offers **Set up <agent>**, opening Settings → Agent with that engine's row in view.
+An engine that needs its install or sign-in shows the same setup step and button as an existing conversation, through `ConversationHost.engineSetup`. In a conversation, `ConversationHost.engineReadiness` says whether that step asks anything of the person: an install under way keeps the box open with Send off and its reason on Send's tooltip (`waiting`); what an engine downloads before its first use keeps Send open, says so in a line of the conversation's own, and what is sent waits in the conversation, saying why under it, until the engine is ready (`readying`); its failed download is said with **Try again** (`failed`); a sign-in blocks it with words that name the act (`blocked`); a conversation resting until the person's send readies its engine keeps Send open and says so in the box (`note`, "Claude gets ready when you send"). A read that fails for another reason keeps its alert. The picker's own agent, like another looked at in its rail, says what setup it needs and offers **Set up <agent>**, opening Settings → Providers with that engine's row in view.
 
 The engine a box is open on, followed or picked, is the person's to use, and its choices are read with `ConversationHost.engineOptions(engine, { chosen: true })`: Matter readies what that engine needs before its first use, as Claude's SDK downloaded from npm, while the box says so in a line of its own ("Getting Claude ready…", "A one-time download") with Send open, then shows its choices, so the first message goes on the model the person picks; a download that fails says why in the box, with **Try again**. One looked at in the picker is read without `chosen`, a listing that never downloads: one that needs its first use says "Claude's choices appear once a conversation on it starts." with **Use Claude**. `@matter/ui/host` is unversioned, so `chosen` changes no kit version.
 

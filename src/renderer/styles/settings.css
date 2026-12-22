@@ -217,7 +217,8 @@
 }
 /* One narrow column, a name and its control one glance apart, centred in a
    wider pane so a wide window sits balanced. */
-.settings-content > * {
+.settings-content > *,
+.settings-content > :where(.settings-held) > * {
   min-width: 0;
 }
 .settings-content {
@@ -231,6 +232,9 @@
   /* Narrow, the sides give a row's words their room: 16px at 360. */
   padding: 20px clamp(16px, 5%, 24px) 40px;
   overflow-y: auto;
+}
+.settings-content,
+.integrations-results {
   mask-image:
     linear-gradient(to bottom, #000 calc(100% - var(--settings-more)), transparent),
     linear-gradient(#000, #000);
@@ -248,7 +252,8 @@
 
 /* A page picked comes in as itself: its parts settle where they stay, and
    what arrives on it later (a notice, a loaded list) comes in the same way. */
-.settings-content > * {
+.settings-content > *,
+.settings-content > :where(.settings-held) > * {
   animation: settings-page-in var(--matter-motion-arrive) var(--matter-ease-out) backwards;
 }
 @keyframes settings-page-in {
@@ -258,19 +263,14 @@
   }
 }
 
-/* A computer's page holds its controls in a fieldset (disabled while that
-   computer is away): it draws as the page and the head's actions do. */
-fieldset.settings-content,
+/* A computer's actions are disabled while that computer is away. */
 fieldset.settings-head-actions {
   min-inline-size: 0;
-  margin: 0;
+  margin: 0 0 0 auto;
   border: 0;
-}
-fieldset.settings-head-actions {
-  margin-left: auto;
   padding: 0;
 }
-/* A computer's part of a page of the device's: no box of its own. */
+/* Keep the computer's controls in the page grid. */
 .settings-held {
   display: contents;
 }
@@ -993,7 +993,7 @@ button.quarks-open:focus-visible {
   font-size: 12px;
   font-weight: 500;
 }
-/* A model's menu on the Agent page holds one width whatever models have
+/* A model's menu on the Providers page holds one width whatever models have
    arrived, so the page doesn't move when they do, and never more than its row. */
 .settings-fallback {
   display: flex;
@@ -1561,7 +1561,7 @@ button.quarks-open:focus-visible {
 .about-show-all {
   padding-inline: 0;
 }
-/* Per-engine auto-compact targets on Settings → Agent. */
+/* Per-engine auto-compact targets on Settings → Providers. */
 .settings-compact-targets {
   display: flex;
   flex-direction: column;

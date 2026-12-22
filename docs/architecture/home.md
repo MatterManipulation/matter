@@ -22,7 +22,7 @@ Everything Matter keeps lives in one folder, its [home](../glossary.md#home) (`~
 ├── app/                      downloaded Matter versions (<version>/) and sibling installer-<version>/ dirs
 ├── claude-sdk/<version>/     Claude SDK cache (outside HOME_FORMAT)
 ├── processes.json            ledger of owned child processes
-├── logs/  cache/             runtime logs and rebuildable scratch cache
+├── logs/  cache/             runtime logs and rebuildable cache (scratch, Codex directory)
 └── electron/                 Chromium browser data (window areas, drafts, outbox) & matter-window.json
 ```
 

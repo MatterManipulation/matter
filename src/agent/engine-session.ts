@@ -166,7 +166,7 @@ export interface SessionDeps {
   declinePlans?: string;
   /** Matter may move its conversation to another engine between turns. */
   beforeTurn?(): Effect.Effect<boolean, SessionError>;
-  /** How a turn cut off by Matter or its quark carries on (Settings → Agent),
+  /** How a turn cut off by Matter or its quark carries on (Settings → Providers),
    * read when the conversation first opens; none for a conversation that never does. */
   continues?(): Effect.Effect<ResumeMode, SessionError>;
   /** Waits for running helpers of this conversation to resume on open and

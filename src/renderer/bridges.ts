@@ -22,6 +22,10 @@ type ComputersBridge = DesktopBridge["computers"];
 export type UpdatesBridge = PageBridge["updates"];
 export const updatesOf = (matter: DesktopBridge): UpdatesBridge => matter.updates as UpdatesBridge;
 
+/** A paired computer may still run a version from before connectors and plugins. */
+export const integrationsOf = (matter: DesktopBridge): PageBridge["integrations"] | undefined =>
+  (matter as Partial<PageBridge>).integrations;
+
 /** Settings → About's reads on a computer's bridge (`PageBridge`). */
 export type AboutBridge = PageBridge["about"];
 export const aboutOf = (matter: DesktopBridge): AboutBridge => (matter as PageBridge).about;

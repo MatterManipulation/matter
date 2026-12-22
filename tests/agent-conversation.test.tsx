@@ -775,7 +775,7 @@ test("a start its engine refused as too old says how to update it, with no Try a
               engine: "claude",
               connection: "failed",
               problem:
-                "This Claude Code version is too old Update Claude Code in Settings → Agent, or the way you installed it.",
+                "This Claude Code version is too old Update Claude Code in Settings → Providers, or the way you installed it.",
             },
             entries: [],
           },
@@ -784,7 +784,7 @@ test("a start its engine refused as too old says how to update it, with no Try a
   );
   await drawInMatter("guide", conversationHost({ tooOld: (engine) => engine === "claude" }));
   const alert = container.querySelector('[role="alert"]');
-  expect(alert?.textContent).toContain("Update Claude Code in Settings → Agent");
+  expect(alert?.textContent).toContain("Update Claude Code in Settings → Providers");
   expect([...(alert?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([]);
 });
 
@@ -1341,7 +1341,7 @@ test("as the SDK's one state goes from resting through downloading, failed, down
     await act(async () => {});
     const inBox = container.textContent ?? "";
     await act(async () => root.render(null));
-    // Settings → Agent's row for Claude, drawn on Matter's page.
+    // Settings → Providers's row for Claude, drawn on Matter's page.
     const AgentSettings = onPage(AgentSettingsReader, "agent");
     const view: AgentView = {
       engines: {

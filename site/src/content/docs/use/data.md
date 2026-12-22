@@ -48,6 +48,8 @@ Matter configures no crash uploads, auto-updater feed, or metrics uploads in Ele
 
 ### Your agents
 
+- In **Settings → Providers**, the engine you choose may start its configured programs and contact their services to check connections. Matter reads the public connector directory from Claude (`claude.com`). Your engine can contact its marketplaces and install or remove plugins you choose. Plugins can run code on the selected computer. Matter loads visible logos from OpenAI (`chatgpt.com`, `files.openai.com`), Claude (`assets.claude.com`) and Google (`www.gstatic.com`). Antigravity plugins can also supply local logos. Matter remembers recent lists and the account email reported by Codex or Claude in memory for each connected computer. It also saves the connectors your Codex account can add in a file on that computer, with the account email. This can include your workspace’s private apps. The file doesn’t say which ones you connected. Matter deletes it when Providers next finds you signed out of Codex or using another account. The engine keeps your sign-in. If an agent uses a connector, the result can become part of your conversation.
+
 - Each agent's own program talks directly to its maker with your sign-in—to sign in, check your account, read models and limits, and handle your messages and files under that maker's terms (Anthropic for Claude, OpenAI for Codex, and so on). A subagent talks to its own agent's maker. Matter is not in between and keeps no copy on any server.
 
 ### Your own devices

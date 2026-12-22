@@ -1,13 +1,38 @@
+import { SettingsCard } from "@matter/ui";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { AgentSettings } from "../../../src/renderer/AgentSettings.tsx";
+import { ENGINE_CHOICES } from "../../../src/agent/engines.ts";
+import { AgentRow, PathUnread } from "../../../src/renderer/AgentSettings.tsx";
 import { AgentCard } from "../../../src/renderer/onboarding/AgentCard.tsx";
+import { useAgent } from "../../../src/renderer/shell/agent.ts";
 import { ABSENT, INSTALLED, onPage, sessionOn, viewOf } from "../../agent-store-fixture.tsx";
 import "../../../src/renderer/index.css";
 
 declare const __PI_FAILURE__: import("../../../src/agent/view.ts").EngineView["optionsDiscovery"];
 
-const Settings = onPage(AgentSettings, "agent");
+/** Every engine's whole row at once, to measure them against each other. */
+function Rows() {
+  const agent = useAgent();
+  const { view } = agent;
+  if (!view) return null;
+  return (
+    <>
+      <PathUnread agent={agent} view={view} />
+      <SettingsCard>
+        {ENGINE_CHOICES.map((choice) => (
+          <AgentRow
+            key={choice.id}
+            agent={agent}
+            view={view}
+            choice={choice}
+            openExternal={() => {}}
+          />
+        ))}
+      </SettingsCard>
+    </>
+  );
+}
+const Settings = onPage(Rows, "agent");
 const Card = onPage(AgentCard, "store");
 let view = viewOf();
 const store = {
@@ -105,7 +130,7 @@ Object.assign(window, {
           </section>
         ) : (
           <section aria-label="Agent settings" className="settings-content" style={{ width }}>
-            <Settings agent={store} openExternal={() => {}} connectCommands={async () => []} />
+            <Settings agent={store} />
           </section>
         ),
       ),

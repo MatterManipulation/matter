@@ -1,21 +1,33 @@
+import { join } from "node:path";
 import * as Effect from "effect/Effect";
+import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
+import type { ConnectorList, IntegrationRequest } from "../contract/integrations.ts";
+import { makeFolder } from "../home/file.ts";
 import { ProcessLedger } from "../owned-process.ts";
 import type { Platform } from "../platforms.ts";
 import { removeTree } from "../sdk/files.ts";
 import { antigravityDriver } from "./drivers/antigravity.ts";
+import { pluginsOf } from "./drivers/antigravity-integrations.ts";
 import { agyLoginEnv, agyTemps, readAgyVersion } from "./drivers/antigravity-launch.ts";
 import { makeAgyLimits } from "./drivers/antigravity-limits.ts";
 import { agyBrain } from "./drivers/antigravity-subagents.ts";
 import { claudeDriver } from "./drivers/claude.ts";
 import type { SdkSource } from "./drivers/claude-sdk.ts";
 import { codexDriver } from "./drivers/codex.ts";
+import { command } from "./drivers/connector-command.ts";
 import {
   type EngineDriver,
   type EngineLauncher,
+  EngineRefused,
   EngineStartFailed,
   EngineUnreadable,
 } from "./drivers/engine.ts";
+import {
+  installMarketplacePlugin,
+  marketplacePlugins,
+  uninstallMarketplacePlugin,
+} from "./drivers/marketplace-plugins.ts";
 import { makeOpenCodeDriver } from "./drivers/opencode.ts";
 import { piDriver } from "./drivers/pi.ts";
 import { piSessions } from "./drivers/pi-launch.ts";
@@ -320,7 +332,92 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
     engine === "antigravity"
       ? agyLoginEnv(options.env, agyTemps(options.home))
       : Effect.succeed(options.launch.env);
+  /** The selected engine alone, in a folder independent of any project.
+   * Each read or change owns every program it starts until it returns. */
+  const integrations = Effect.fn("EngineRuntime.integrations")(function* (
+    request: IntegrationRequest,
+  ): Effect.fn.Return<
+    ConnectorList | Readonly<Record<string, string>> | undefined,
+    EngineRefused | EngineUnreadable,
+    EngineLauncher | Scope.Scope
+  > {
+    const { engine } = request;
+    const title = ENGINES[engine].title;
+    const program = yield* lookFor(engine);
+    if (program.by === "none") {
+      if (!program.passed && request.kind === "list") return { missing: true, items: [] };
+      return yield* new EngineRefused({
+        message: `${title} isn't available. Check it in Settings → Providers.`,
+      });
+    }
+    const folder = join(options.home, "agent", engine, "catalogue");
+    yield* makeFolder(folder).pipe(
+      Effect.mapError(
+        () => new EngineRefused({ message: `Matter couldn't prepare a folder for ${title}.` }),
+      ),
+    );
+    if (request.engine === "antigravity") {
+      const env = yield* agyLoginEnv(options.env, agyTemps(options.home)).pipe(
+        Effect.mapError(
+          () => new EngineRefused({ message: "Matter couldn't prepare Antigravity's folder." }),
+        ),
+      );
+      return yield* pluginsOf({ binary: program.path, folder, env });
+    }
+    if (request.engine === "claude") {
+      const cli = { binary: program.path, folder, env: options.env };
+      if (request.kind === "list" && request.plugins)
+        return { items: yield* marketplacePlugins(cli, !!request.directory) };
+      if (request.kind === "install") {
+        yield* installMarketplacePlugin(cli, request.name, request.marketplace);
+        return undefined;
+      }
+      if (request.kind === "uninstall") {
+        yield* uninstallMarketplacePlugin(cli, request.name, request.marketplace);
+        return undefined;
+      }
+      if ("marketplace" in request) {
+        const matches = (yield* marketplacePlugins(cli, false)).filter(
+          (item) => item.id === request.name && item.marketplace === request.marketplace,
+        );
+        if (
+          matches.length !== 1 ||
+          !matches[0]?.switchable ||
+          matches[0].state !== (request.kind === "enable" ? "disabled" : "enabled")
+        )
+          return yield* new EngineRefused({
+            message: "The plugin list changed. Refresh and try again.",
+          });
+        const result = yield* command(cli, [
+          "plugin",
+          request.kind,
+          `${request.name}@${request.marketplace}`,
+          "--scope",
+          "user",
+          "--json",
+        ]);
+        if (result.code !== 0)
+          return yield* new EngineRefused({
+            message: "Claude couldn’t change this plugin. Check its settings.",
+          });
+        return undefined;
+      }
+    }
+    const driver = yield* build(engine, program);
+    if (request.kind === "list") {
+      if (!driver.integrations)
+        return yield* new EngineRefused({ message: `${title} can't list connectors.` });
+      return yield* driver.integrations(folder, request.directory, request.plugins);
+    }
+    if (request.kind === "logos")
+      return yield* driver.integrationLogos?.(folder, request.ids) ?? Effect.succeed({});
+    if (!driver.setIntegration)
+      return yield* new EngineRefused({ message: `${title} can’t change this setting.` });
+    yield* driver.setIntegration(folder, request);
+    return undefined;
+  });
   return {
+    integrations,
     installation,
     driver,
     signInEnv,

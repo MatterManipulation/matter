@@ -52,13 +52,13 @@ overrides:
   # memory (GHSA-37g9-w4hg-h9qr); Effect's Node platform and Wrangler's
   # Miniflare still allow 8.22.
   ws@>=8.0.0 <8.23.0: 8.23.1
-  # plist before 5.0.1 recurses without bound on a crafted binary property
-  # list (GHSA-rwwr-mcmf-whxp); electron-builder, which reads and writes the
-  # Mac app's own Info.plist with it, still allows 3.
-  plist@<5.0.1: 5.0.1
-  # parse5 before 8.1.1 can be stalled by crafted text (GHSA-wp8c-jm64-5g84);
-  # jsdom allows 8.1.0 and Astro's Markdown, which builds the site, 7.
+  # parse5 before 8.1.1 can stall on a broken surrogate pair
+  # (GHSA-wp8c-jm64-5g84); Astro's Markdown and jsdom still allow older.
   parse5@>=7.0.0 <8.1.1: 8.1.1
+  # plist before 5.0.1 recurses without bound in its binary parser
+  # (GHSA-rwwr-mcmf-whxp); electron-builder and its signing tools, which read
+  # and write XML ones through parse and build, still allow 3.
+  plist@<5.0.1: 5.1.3
 auditConfig:
   ignoreGhsas:
     # sprintf-js, through @electron/get's proxy support when packaging: no

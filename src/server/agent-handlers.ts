@@ -33,6 +33,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { type AppCallAnswer, type AppDocument, PICK_OUTCOMES } from "../agent/protocol.ts";
+import { connectorList, connectorLogos, type IntegrationSource } from "../contract/integrations.ts";
 import type { Answers } from "../door/dispatch.ts";
 import { AppServers } from "../home/app-servers.ts";
 import { Home } from "../home/home.ts";
@@ -55,6 +56,8 @@ import type { ResetRule } from "../sdk/schedules.ts";
 import { isThrown } from "../unmoved.ts";
 import type { Agent } from "./agent.ts";
 import { Attachments } from "./attachments.ts";
+import { codexDirectory } from "./codex-directory.ts";
+import { connectorIcons } from "./connector-icons.ts";
 import { OpenDesk, WindowDesk } from "./desks.ts";
 import type { ForksInProgress } from "./forks-in-progress.ts";
 import { turnNow } from "./main-requests.ts";
@@ -62,6 +65,9 @@ import { AppDocuments, appPage } from "./mcp-apps.ts";
 import type { Scheduler } from "./scheduler.ts";
 import type { ToldStates } from "./told-states.ts";
 
+class ConnectorsUnreadable extends matterFailure<ConnectorsUnreadable>()("CONNECTORS_UNREADABLE", {
+  message: "Matter couldn't read these connectors. Refresh to try again.",
+}) {}
 class QuarkNotInstalled extends matterFailure<QuarkNotInstalled>()("QUARK_NOT_INSTALLED", {
   message: "This quark isn't installed.",
   guidance: "Open its window again once it is.",
@@ -93,8 +99,32 @@ const replied = <A, E, R>(work: Effect.Effect<A, E, R>) =>
     Effect.catch((error) => Effect.succeed(failed(error))),
   );
 
+/** One engine's connectors or plugins, as it answers now. */
+const connectorsOf = (agent: Agent["Service"], source: IntegrationSource) =>
+  agent
+    .integrations({
+      kind: "list",
+      engine: source.startsWith("codex")
+        ? "codex"
+        : source.startsWith("claude")
+          ? "claude"
+          : "antigravity",
+      ...(source.includes("-plugins") ? { plugins: true } : {}),
+      ...(source.endsWith("-directory") || source.endsWith("-plugins") ? { directory: true } : {}),
+    })
+    .pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(connectorList)),
+      Effect.catchTag("SchemaError", () => Effect.fail(new ConnectorsUnreadable())),
+    );
+
+/** Codex's directory as this computer keeps it, for the scope it is made in. */
+export const makeCodexDirectory = (agent: Agent["Service"], home: string) =>
+  codexDirectory(home, connectorsOf(agent, "codex-directory"));
+type CodexDirectory = Effect.Success<ReturnType<typeof makeCodexDirectory>>;
+
 export interface AgentIpc {
   readonly agent: Agent["Service"];
+  readonly directory: CodexDirectory;
   readonly forks: ForksInProgress["Service"];
   readonly home: string;
   /** The quarks installed now, as the host's states hold them. */
@@ -112,7 +142,7 @@ export function registerAgentIpc(
   answer: Answers<
     AppServers | AppDocuments | HomeFiles | Attachments | OpenDesk | WindowDesk | Home
   >["answer"],
-  { agent, forks, home, quarks, askFork, schedules, toldStates, tasks }: AgentIpc,
+  { agent, directory, forks, home, quarks, askFork, schedules, toldStates, tasks }: AgentIpc,
 ) {
   /** `stop`, the person's stop of the turn `to` runs now: what that turn
    * put to the person and still waits on them ends with it, as cancelling
@@ -138,6 +168,29 @@ export function registerAgentIpc(
       ),
       restart,
     );
+  const icons = connectorIcons((ids) =>
+    agent
+      .integrations({ kind: "logos", engine: "codex", ids })
+      .pipe(Effect.flatMap(Schema.decodeUnknownEffect(connectorLogos))),
+  );
+  answer("matter.integrations.icon", (key) => icons.read(key));
+  answer("matter.integrations.list", (source) =>
+    Effect.gen(function* () {
+      if (source === "codex-directory" || source === "codex-directory-again") {
+        const list = yield* directory.list(source === "codex-directory-again");
+        return list.signedOut || list.missing ? list : icons.codexDirectory(list);
+      }
+      const list = yield* connectorsOf(agent, source);
+      if (source === "codex") yield* directory.seen(list);
+      if (source.startsWith("claude-plugins")) return list;
+      const engine = source.startsWith("claude") ? "claude" : "antigravity";
+      return icons.list(
+        source === "codex" ? "codex" : source.startsWith("codex") ? "codex-plugins" : engine,
+        list,
+      );
+    }),
+  );
+  answer("matter.integrations.change", (action) => Effect.asVoid(agent.integrations(action)));
   answer("matterAgent.request", (request) => agent.request(request));
   answer("matterAgent.options", (engine, read) =>
     agent.engineOptions(engine, undefined, read?.chosen === true).pipe(

@@ -152,7 +152,7 @@ export const agentDescriptorSchema = Schema.Struct({
   /** `read` starts it in its engine's read-only mode (each engine's plan
    * mode), saved on creation only, as if the person chose it:
    * the person may change it. Without it, it starts as the person chose
-   * agents work in Settings → Agent; a quark can only ask for less. The mode
+   * agents work in Settings → Providers; a quark can only ask for less. The mode
    * covers the engine's own edits and commands and the person's other MCP
    * servers; Matter's tools, the quark's own among them, still run unasked. */
   access: Schema.optional(Schema.Literal("read")),

@@ -27,7 +27,7 @@ Choose when it asks you:
 
 If the card shows **Sign in to Claude** or **Sign in to Codex**, choose it and sign in on the page that opens. If that page shows a code, paste it into the card and choose **Send code**. If you go on first, Matter's window asks you to sign in.
 
-Change the engine and **Permissions** later in the message box’s picker. **Settings → Agent** installs and signs in to agents.
+Change the engine and **Permissions** later in the message box’s picker. **Settings → Providers** installs and signs in to agents.
 
 ## Your first quark
 

@@ -38,7 +38,7 @@ const MATTERS_OWN = { kind: "matter" } as const;
 
 /** What an engine needs before it can talk, with the one thing to do next:
  * install it, sign in, or try again after what failed. The conversation,
- * the first open and Settings → Agent all draw it. In a row that names the
+ * the first open and Settings → Providers all draw it. In a row that names the
  * engine beside it (`row`), its buttons are quiet and don't name it again. */
 export function EngineSetup({
   agent,
@@ -59,8 +59,6 @@ export function EngineSetup({
   const { request } = agent;
   const [checking, setChecking] = useState(false);
   const [details, setDetails] = useState(false);
-  const [runProblem, setRunProblem] = useState<Problem>();
-  const runShell = useContext(ConversationHostContext)?.runShell;
   const title = engineSpec(engine).title;
   const get = agent.view?.engines[engine]?.get;
   /** Looks again, the person's Check again, waiting in its own button. */
@@ -162,32 +160,9 @@ export function EngineSetup({
       case "signIn": {
         const how = engineSpec(engine).signIn;
         if (signsIn({ signIn: how.kind })) break;
-        const command = agent.view?.engines[engine]?.signInCommand;
         return (
           <>
-            {command && <CopyCommand title={title} command={command.code} opens iconOnly />}
-            {command && runShell && (
-              <Button
-                size="sm"
-                onClick={async () => {
-                  try {
-                    await runShell(command.code, MATTERS_OWN);
-                  } catch (error) {
-                    setRunProblem(problemOf(error));
-                  }
-                }}
-              >
-                Run
-              </Button>
-            )}
-            {runProblem && (
-              <ModalBackdrop onClose={() => setRunProblem(undefined)}>
-                <ModalPanel width="narrow" aria-label={`Couldn't open ${title}`}>
-                  <ProblemNotice problem={runProblem} />
-                  <Button onClick={() => setRunProblem(undefined)}>Close</Button>
-                </ModalPanel>
-              </ModalBackdrop>
-            )}
+            <OpenProgram engine={engine} />
             {checkAgain({ type: "discover-options", engine })}
           </>
         );
@@ -307,7 +282,7 @@ export function EngineSetup({
         return (
           <p className="engine-setup-elsewhere">
             {elsewhere.kind === "external"
-              ? `Sign in to ${title} in Settings → Agent.`
+              ? `Sign in to ${title} in Settings → Providers.`
               : `Sign in to a provider in ${title} first.`}
           </p>
         );
@@ -361,6 +336,45 @@ export function EngineSetup({
       );
     }
   }
+}
+
+/** Opens the engine's own program in the terminal of the computer it is on,
+ * where a quark there runs one; with none, only its command to copy. */
+export function OpenProgram({ engine, onOpen }: { engine: EngineId; onOpen?(): void }) {
+  const { view } = useAgent();
+  const runShell = useContext(ConversationHostContext)?.runShell;
+  const [problem, setProblem] = useState<Problem>();
+  const { title } = engineSpec(engine);
+  const code = view?.engines[engine]?.openCommand?.code;
+  if (!code) return null;
+  return (
+    <span className="engine-open">
+      <CopyCommand title={title} command={code} opens iconOnly={!!runShell} />
+      {runShell && (
+        <Button
+          size="sm"
+          onClick={async () => {
+            try {
+              await runShell(code, MATTERS_OWN);
+              onOpen?.();
+            } catch (error) {
+              setProblem(problemOf(error));
+            }
+          }}
+        >
+          Open {title}
+        </Button>
+      )}
+      {problem && (
+        <ModalBackdrop onClose={() => setProblem(undefined)}>
+          <ModalPanel width="narrow" aria-label={`Couldn't open ${title}`}>
+            <ProblemNotice problem={problem} />
+            <Button onClick={() => setProblem(undefined)}>Close</Button>
+          </ModalPanel>
+        </ModalBackdrop>
+      )}
+    </span>
+  );
 }
 
 /** A terminal command stays behind its small Copy command control. */

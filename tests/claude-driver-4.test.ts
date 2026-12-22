@@ -2,9 +2,23 @@ import { randomUUID } from "node:crypto";
 import type { McpServerStatus } from "@anthropic-ai/claude-agent-sdk";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import { expect, test } from "vitest";
+import * as Option from "effect/Option";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
+import { beforeEach, expect, test, vi } from "vitest";
+import { claudeDriver } from "../src/agent/drivers/claude.ts";
 import { claudeServerIdentity } from "../src/agent/drivers/claude-tools.ts";
-import type { ApprovalAnswer, AppTool, EngineEvent } from "../src/agent/drivers/engine.ts";
+import type { ClaudeEntry } from "../src/agent/drivers/connector-catalog.ts";
+import {
+  type ApprovalAnswer,
+  type AppTool,
+  type EngineDriver,
+  type EngineEvent,
+  EngineLauncher,
+  EngineRefused,
+} from "../src/agent/drivers/engine.ts";
+import type { ConnectorList } from "../src/contract/integrations.ts";
 import { effectTest, run } from "./claude-effect.ts";
 import {
   asked,
@@ -17,6 +31,175 @@ import {
   opened,
   START,
 } from "./claude-harness.ts";
+
+const MIRO = {
+  id: "0d7cbd5c-6a1d-4d2d-9c62-1f6a0c9f3a11",
+  name: "Miro",
+  description: "Find boards and add content to them.",
+  icon: "https://assets.claude.com/miro.svg",
+  url: "https://claude.ai/directory/0d7cbd5c-6a1d-4d2d-9c62-1f6a0c9f3a11",
+};
+const GMAIL = {
+  id: "2701e52f-b826-4aaf-8b25-11f2a97c98b0",
+  name: "Gmail",
+  url: "https://claude.ai/directory/2701e52f-b826-4aaf-8b25-11f2a97c98b0",
+};
+const LISTED = [
+  { ...MIRO, address: "https://mcp.miro.com/" },
+  { ...GMAIL, address: "https://gmailmcp.googleapis.com/mcp/v1" },
+];
+const catalog = vi.hoisted(() => ({ read: undefined as unknown }));
+vi.mock("../src/agent/drivers/connector-catalog.ts", async () => {
+  const { suspend } = await import("effect/Effect");
+  return { claudeCatalog: suspend(() => catalog.read as Effect.Effect<readonly ClaudeEntry[]>) };
+});
+beforeEach(() => {
+  catalog.read = Effect.succeed(LISTED);
+});
+
+const connectorsOf = (driver: EngineDriver) => {
+  if (!driver.integrations) throw new Error("Claude driver didn't provide connector discovery");
+  return run(Effect.scoped(driver.integrations("/settings")));
+};
+
+/** A signed-in Claude Code on a computer with no SDK yet, saying `output` to
+ * `claude mcp list --json`. */
+function withoutSdk(output: string, { loggedIn = true, code = 0 } = {}) {
+  const launched: { args: readonly string[]; cwd: string }[] = [];
+  const driver = Effect.runSync(
+    claudeDriver({
+      executable: "/claude",
+      version: "2.1.353",
+      env: {},
+      identifying: Semaphore.makeUnsafe(1),
+      sdk: { here: Effect.succeed(Option.none()), download: () => Effect.die("not this read's") },
+    }).pipe(
+      Effect.provideService(EngineLauncher, {
+        launch: ({ args, cwd }) =>
+          Effect.sync(() => {
+            launched.push({ args, cwd });
+            const auth = args[0] === "auth";
+            const said = auth ? JSON.stringify({ loggedIn, email: "person@example.com" }) : output;
+            return {
+              output: Stream.make(Buffer.from(said)),
+              write: () => Effect.void,
+              exited: Effect.succeed({ code: auth ? 0 : code, signal: null }),
+              track: Effect.void,
+            };
+          }),
+      }),
+    ),
+  );
+  return { driver, launched };
+}
+
+effectTest(
+  "connectors are Claude's own servers alone, with no headers, addresses, settings or tool data",
+  async () => {
+    const engine = fakeEngine({
+      servers: [
+        { name: "claude.ai Local", source: "user", scope: "claudeai", status: "connected" },
+        {
+          name: "claude.ai Issues",
+          source: "claudeai",
+          status: "connected",
+          config: {
+            type: "http",
+            url: "https://issues.example",
+            headers: { Authorization: "private" },
+          },
+        },
+        { name: "claude.ai Events", scope: "claudeai", status: "needs-auth", error: "private" },
+        {
+          name: "claude.ai Boards",
+          source: "claudeai",
+          status: "connected",
+          config: { type: "claudeai-proxy", id: "personal", url: "https://mcp.miro.com" },
+        },
+        {
+          name: "claude.ai Gmail",
+          source: "claudeai",
+          status: "connected",
+          config: { type: "claudeai-proxy", id: "other", url: "https://mcp.miro.com/another" },
+        },
+      ],
+    });
+    const { engineDriver } = driverWith(engine);
+    const installed = [
+      { id: "claude.ai Issues", name: "Issues", state: "ready" },
+      { id: "claude.ai Events", name: "Events", state: "needs-auth" },
+      { ...MIRO, state: "ready" },
+      // Another service's name is no match for its directory entry.
+      { id: "claude.ai Gmail", name: "Gmail", state: "ready" },
+    ];
+    expect(await connectorsOf(engineDriver)).toEqual({
+      accountEmail: "session@example.com",
+      items: [...installed, { ...GMAIL, state: "available" }],
+    });
+    expect(engine.options).toMatchObject({
+      settingSources: ["user"],
+      persistSession: false,
+      settings: { disableAllHooks: true },
+    });
+    expect(engine.written).toEqual([]);
+  },
+);
+
+// Rows as Claude Code 2.1.353 prints them.
+const ROWS = [
+  '{"name":"claude.ai Local","type":"http","displayUrl":"https://mcp.miro.com/?key=private","state":"failed"}',
+  '{"name":"loc","type":"stdio","state":"not-checked"}',
+  '{"name":"claude.ai Miro","type":"claudeai-proxy","displayUrl":"https://mcp.miro.com","state":"connected"}',
+  '{"name":"claude.ai Work","type":"claudeai-proxy","displayUrl":"https://work.example/private","state":"needs-auth"}',
+  '{"name":"claude.ai Plain","type":"claudeai-proxy","state":"not-checked"}',
+  "",
+].join("\n");
+
+effectTest("connectors show before the first chat, from Claude Code's own list", async () => {
+  const { driver, launched } = withoutSdk(ROWS);
+  const installed = [
+    { ...MIRO, state: "ready" },
+    { id: "claude.ai Work", name: "Work", state: "needs-auth" },
+    { id: "claude.ai Plain", name: "Plain", state: "enabled" },
+  ];
+  expect(await connectorsOf(driver)).toEqual({
+    accountEmail: "person@example.com",
+    items: [...installed, { ...GMAIL, state: "available" }],
+  });
+
+  expect(launched.filter(({ args }) => args[0] === "mcp")).toEqual([
+    { args: ["mcp", "list", "--json"], cwd: "/settings" },
+  ]);
+  const signedOut = withoutSdk(ROWS, { loggedIn: false });
+  expect(await connectorsOf(signedOut.driver)).toEqual({ items: [], signedOut: true });
+  expect(signedOut.launched).toHaveLength(1);
+});
+
+effectTest("a list Claude Code can't give is a failure, never no connectors", async () => {
+  for (const { driver } of [
+    withoutSdk("", { code: 1 }),
+    withoutSdk("No MCP servers configured: private"),
+  ])
+    await expect(connectorsOf(driver)).rejects.toMatchObject({
+      _tag: "ENGINE_UNREADABLE",
+      message: expect.not.stringContaining("private"),
+    });
+});
+
+effectTest("a directory that is slow or down leaves installed connectors visible", async () => {
+  const { driver } = withoutSdk(ROWS);
+  const own = ["Miro", "Work", "Plain"];
+  const names = ({ items }: ConnectorList) => items.map(({ name }) => name);
+  catalog.read = Effect.never;
+  const slow = connectorsOf(driver);
+  await run(TestClock.adjust("3 seconds"));
+  expect(names(await slow)).toEqual(own);
+
+  catalog.read = Effect.fail(new EngineRefused({ message: "The directory is away." }));
+  const offline = await connectorsOf(driver);
+  expect(names(offline)).toEqual(own);
+  expect(offline.directoryUnavailable).toBe(true);
+});
 
 effectTest(
   "a tool's permission names the MCP server whose tool it is, and Matter's no from the mode isn't the person's",

@@ -57,6 +57,7 @@ import type { AboutCommands, AboutLicences } from "./about.ts";
 // Adds Matter's own members to `window.matter`'s type, outside the kit.
 import type {} from "./computers.ts";
 import type { Shape } from "./frames.ts";
+import { connectorAction, type IntegrationsBridge, integrationList } from "./integrations.ts";
 
 /** What the page asks to keep, parsed where it arrives: a file's bytes. */
 const attachSourceSchema = Schema.Struct({
@@ -84,9 +85,11 @@ export class RequestUnreadable extends matterFailure<RequestUnreadable>()("INVAL
  * `DesktopBridge`, and what only Matter's own page asks, which no quark
  * reads: Check for updates, which settles once the check has ended, a
  * restart asked from a page that isn't that computer's window, and
- * Settings → About's reads (commands on PATH, shipped open-source licences).
+ * Settings → Providers's lists and About's reads (commands on PATH, shipped
+ * open-source licences).
  * The kit is stamped, so its declarations stay as they are. */
 export type PageBridge = DesktopBridge & {
+  integrations: IntegrationsBridge;
   quarks: DesktopBridge["quarks"] & {
     /** One answer per review, in the order sent, once every build has ended.
      * Each is null for success or the same failure line as the install card. */
@@ -592,6 +595,11 @@ export const IPC = {
       // person's: it acts on no screen, and takes nothing else, never an install.
       restart: request("server", Schema.String.check(Schema.isPattern(DATE_VERSION))),
     },
+    integrations: {
+      list: request("server", integrationList),
+      icon: request("server", id),
+      change: request("server", connectorAction),
+    },
     // Settings → About: this computer's terminal commands and shipped licences.
     about: {
       commands: request("server"),
@@ -757,7 +765,7 @@ export const IPC = {
   },
   matterAgent: {
     request: request("server", agentRequestSchema),
-    // An engine's choices as its catalogue reads them: Settings → Agent's
+    // An engine's choices as its catalogue reads them: Settings → Providers's
     // models, and a new conversation's picker before its agent exists.
     // `chosen`: the person uses the engine for a conversation, a new box
     // open on it, which readies what it needs first
