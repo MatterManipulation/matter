@@ -91,8 +91,8 @@ export function useReview(quarks: Pick<DesktopBridge["quarks"], "discard">) {
 function Row({ label, warn, children }: { label: string; warn?: true; children: ReactNode }) {
   return (
     <div className="confirm-row" data-warn={warn}>
-      <span className="confirm-row-label">{label}</span>
-      <span className="confirm-row-value">{children}</span>
+      <dt className="confirm-row-label">{label}</dt>
+      <dd className="confirm-row-value">{children}</dd>
     </div>
   );
 }
@@ -134,17 +134,19 @@ export function ReviewCard({
       body={
         <div className="confirm-rows">
           <p className="confirm-rows-summary">{review.quark.summary}</p>
-          {reviewRows(review).map(({ label, value, link, warn }) => (
-            <Row key={label} label={label} {...(warn ? { warn } : {})}>
-              {link ? (
-                <Button variant="link" onClick={() => openExternal(link)}>
-                  {value}
-                </Button>
-              ) : (
-                value
-              )}
-            </Row>
-          ))}
+          <dl className="confirm-facts">
+            {reviewRows(review).map(({ label, value, link, warn }) => (
+              <Row key={label} label={label} {...(warn ? { warn } : {})}>
+                {link ? (
+                  <Button variant="link" onClick={() => openExternal(link)}>
+                    {value}
+                  </Button>
+                ) : (
+                  value
+                )}
+              </Row>
+            ))}
+          </dl>
           {/* An update's quark is installed, and trusted, already. */}
           {review.kind === "install" && (
             <p className="confirm-rows-summary quarks-trust">{LIKE_ANY_APP}</p>
