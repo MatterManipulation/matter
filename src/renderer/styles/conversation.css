@@ -5615,6 +5615,11 @@
   .conversation-subagent-row {
   padding-inline-end: 8px;
 }
+/* A command's time is in its row: it ends where a subagent's, beside its row, does. */
+:where(.matter-conversation, .matter-conversation *).conversation-subagent[data-dense]
+  .conversation-command-row {
+  padding-inline-end: 6px;
+}
 /* Its machine and time stand beside the row's button, the machine being a
    control of its own; the row's press and its tints lie under them both, so
    a press on the time opens the row as it did. */
