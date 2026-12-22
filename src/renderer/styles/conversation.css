@@ -2641,7 +2641,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-plan li > .matter-icon {
   width: 12px;
   height: 12px;
-  margin-top: 0.3lh;
+  margin-top: calc((1lh - 12px) / 2);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-plan li[data-status="completed"] {
   color: var(--matter-text-faint);
