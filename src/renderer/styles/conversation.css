@@ -2367,10 +2367,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-picker-search::placeholder {
   color: var(--matter-text-faint);
 }
-:where(.matter-conversation, .matter-conversation *).conversation-picker-search:focus-visible {
-  outline: 1px solid var(--matter-accent);
-  outline-offset: 0;
-}
+
 :where(.matter-conversation, .matter-conversation *).conversation-picker-columns {
   /* The models take the room; an effort's column only what its words need. */
   display: grid;
@@ -3994,10 +3991,7 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-usage-custom:focus-visible {
-  outline: 1px solid var(--matter-accent);
-  outline-offset: 1px;
-}
+
 :where(.matter-conversation, .matter-conversation *).conversation-bar-wrap {
   position: relative;
   display: inline-flex;
