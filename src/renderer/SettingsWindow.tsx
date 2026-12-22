@@ -33,6 +33,7 @@ import { SettingsPart } from "./settings/Setting.tsx";
 import { useSettingsHeadComputer } from "./settings/SettingsComputer.tsx";
 import { ShortcutsSettings } from "./settings/ShortcutsSettings.tsx";
 import { SkillsSettings } from "./settings/SkillsSettings.tsx";
+import { factsAtom } from "./shell/computers.ts";
 import { NOWHERE } from "./shell/connection.tsx";
 import { dictationAtom, updatesAtom } from "./shell/facts.ts";
 import { refusal } from "./shell/main.ts";
@@ -160,9 +161,11 @@ function SettingsPages({
   const dictation = useAtomValue(dictationAtom);
   const view = useAtomValue(viewPreferencesAtom);
   const matterUpdates = useAtomValue(updatesAtom(computer));
+  const reach = useAtomValue(factsAtom)[computer]?.reach;
   const restartThere = useRestartThere({
     computer: connection?.computer,
-    away: connection?.state.kind === "away",
+    // Back on a version this page can't talk to, it has restarted.
+    away: connection?.state.kind === "away" && reach?.kind !== "outdated",
     view: matterUpdates,
     // Matter's window restarts other computers through its Updates sheet.
     updates: connection && !device?.inApp ? updatesOf(connection.matter) : undefined,

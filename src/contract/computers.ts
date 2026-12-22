@@ -257,7 +257,7 @@ export const unpressed = (
         ? "It has nothing to update to yet."
         : `It has no Matter ${to} to update to yet.`;
     case "busy":
-      return "An agent program is installing. Try again when it finishes.";
+      return "An agent program or a quark is installing. Try again when it finishes.";
     case "otherFormat":
       return `${release} can't open its files as they are: update it at that computer.`;
   }

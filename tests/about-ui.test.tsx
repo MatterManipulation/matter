@@ -737,7 +737,9 @@ describe("Settings → About", () => {
     await restartThere();
     expect(text()).toContain("Matter 2026.12.10.15 is ready");
     expect((buttonByLabel("Restart") as HTMLButtonElement).disabled).toBe(false);
-    expect(toasts()).toEqual(["An agent program is installing. Try again when it finishes."]);
+    expect(toasts()).toEqual([
+      "An agent program or a quark is installing. Try again when it finishes.",
+    ]);
   });
 
   test("Settings search and palette rank Version and updates (About) first for 'update' and 'version'", () => {

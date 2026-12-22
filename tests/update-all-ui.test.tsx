@@ -161,7 +161,7 @@ test("a remote refusal leaves this computer running and says why", async () => {
   await sheet({ bridge, others: peers.slice(0, 1) });
   await press("Update everything");
   expect(actions).toEqual([]);
-  expect(dialog()?.textContent).toContain("An agent program is installing");
+  expect(dialog()?.textContent).toContain("An agent program or a quark is installing");
 });
 test("only a press applies an update, and a changed release cannot restart", async () => {
   const { bridge, actions } = restart();
