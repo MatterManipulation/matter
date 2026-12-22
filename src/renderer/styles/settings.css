@@ -680,6 +680,10 @@ fieldset.settings-head-actions {
   border: 1px solid var(--matter-border-subtle);
   border-radius: var(--matter-radius);
 }
+/* In a card of its own, as on Appearance, the card's border is the list's. */
+.matter-settings-rows > .quarks-list {
+  border: 0;
+}
 .quarks-row {
   display: flex;
   align-items: center;
