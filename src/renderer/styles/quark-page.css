@@ -234,11 +234,13 @@
 }
 .quark-log-filters {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
+/* On a phone the levels go below it, so its words are read whole. */
 .quark-log-filters .matter-search {
-  flex: 1;
+  flex: 1 1 10rem;
   min-width: 0;
 }
 .quark-log-lines {

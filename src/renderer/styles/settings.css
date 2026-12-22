@@ -701,8 +701,10 @@ fieldset.settings-head-actions {
 .matter-settings-rows > .quarks-list {
   border: 0;
 }
+/* Where its words would have no room beside its controls, the controls take a line below. */
 .quarks-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
@@ -750,6 +752,7 @@ fieldset.settings-head-actions {
   flex: none;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
 }
 /* The list's head: its search, then making a quark and installing one from a folder. */
 .quarks-head {
@@ -793,7 +796,7 @@ fieldset.settings-head-actions {
   color: inherit;
   text-align: left;
   display: flex;
-  flex: 1;
+  flex: 1 1 10rem;
   align-items: center;
   gap: 10px;
   min-width: 0;
