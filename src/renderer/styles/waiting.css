@@ -415,6 +415,10 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .install-notice {
   text-align: left;
   cursor: pointer;
 }
+.waiting-line-open:hover {
+  background: var(--matter-hover);
+  border-radius: inherit;
+}
 .waiting-line-open:focus-visible {
   outline: 1px solid var(--matter-accent);
   outline-offset: -1px;
