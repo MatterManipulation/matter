@@ -108,6 +108,10 @@
   color: var(--matter-text-secondary);
   font-size: 13px;
 }
+/* Its dots lead the words, so their room is after them. */
+.engine-status > .matter-working {
+  margin: 0 6px 0 0;
+}
 .engine-status[data-ready] {
   color: var(--matter-ok);
 }
