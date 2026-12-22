@@ -4553,7 +4553,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-attach:hover:not(:disabled),
 :where(.matter-conversation, .matter-conversation *).conversation-attach[aria-expanded="true"] {
   color: var(--matter-text);
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-attach:disabled {
   opacity: 0.4;
@@ -4583,7 +4583,7 @@
 }
 :where(.matter-conversation, .matter-conversation *).conversation-dictate:hover:not(:disabled) {
   color: var(--matter-text);
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-dictate[data-listening] {
   background: var(--matter-danger);
@@ -5029,7 +5029,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-subagent-stop:hover:not(
   :disabled
 ) {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
   color: var(--matter-text);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-subagent-stop:disabled {
@@ -5098,7 +5098,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-now-subagents[data-open]
   > .conversation-starter-row:hover {
   border-color: transparent;
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-starter-icon {
   flex: none;
@@ -5474,7 +5474,7 @@
   color: var(--matter-text-faint);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-ended:hover {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-stop {
   flex: none;
@@ -5489,7 +5489,7 @@
   cursor: pointer;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-stop:hover:not(:disabled) {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-stop:focus-visible {
   outline: 1px solid var(--matter-accent);
@@ -5536,7 +5536,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-now-named-stop:hover:not(
   :disabled
 ) {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-named-stop:focus-visible {
   outline: 1px solid var(--matter-accent);
@@ -5573,7 +5573,7 @@
   cursor: pointer;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-fold:hover {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
   color: var(--matter-text);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-fold:focus-visible {
@@ -5649,14 +5649,14 @@
 }
 :where(.matter-conversation, .matter-conversation *).conversation-subagent-press
   > .conversation-subagent-row:is(:hover:not(:disabled), [aria-pressed="true"])::before {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 /* Under the pointer its machine is the row's too, tinted with it. */
 :where(.matter-conversation, .matter-conversation *).conversation-subagent-press:has(
     .matter-computer-mark:hover
   )
   > .conversation-subagent-row:not(:disabled)::before {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-subagent-press
   > .conversation-subagent-row:focus-visible {
@@ -5809,7 +5809,7 @@
   padding: 2px 6px;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-subagents-more:hover {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
   color: var(--matter-text);
 }
 /* With those of now in their rings above them, an ended one's mark keeps
@@ -6296,7 +6296,7 @@
   height: 12px;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-side-close:hover {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
   color: var(--matter-text);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-side
