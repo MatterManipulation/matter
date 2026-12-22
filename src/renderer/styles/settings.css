@@ -594,11 +594,7 @@ fieldset.settings-head-actions {
 .updates-card-row:last-child {
   border-bottom: 0;
 }
-.update-all-sheet input[type="checkbox"] {
-  width: 15px;
-  height: 15px;
-  margin: 0;
-  accent-color: var(--matter-accent);
+.update-all-sheet .matter-checkbox {
   align-self: center;
 }
 .updates-card-pick {
