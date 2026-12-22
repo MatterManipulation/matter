@@ -708,6 +708,7 @@
 }
 .matter-menu-check {
   display: grid;
+  align-self: center;
   place-items: center;
   color: var(--matter-accent);
 }
@@ -726,7 +727,7 @@
   display: inline-flex;
   gap: 2px;
   margin-right: 8px;
-  vertical-align: -1px;
+  vertical-align: 1px;
 }
 /* A group of options, each as wide as the menu, as options outside one are. */
 .matter-menu > [role="group"] {
