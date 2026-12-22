@@ -676,9 +676,7 @@ export function AwayHeaderBadge({
                     size="sm"
                     style={{ "--matter-status-color": statusColor("warn") } as CSSProperties}
                   />
-                  <span className="away-chrome-label" data-holds={holds}>
-                    {label}
-                  </span>
+                  <span className="away-chrome-label">{label}</span>
                 </span>
               </Tooltip>
             )}

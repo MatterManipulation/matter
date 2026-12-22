@@ -97,7 +97,7 @@
   background: var(--matter-raised);
   color: var(--matter-text);
   font: 500 11px var(--matter-font);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--matter-text) 12%, transparent);
+  box-shadow: var(--matter-shadow-small);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-quote:hover {
   border-color: var(--matter-accent);
@@ -277,9 +277,29 @@
 :where(.matter-conversation, .matter-conversation *).conversation-user-more:hover {
   color: var(--matter-text);
 }
+/* Not yet read (a message waiting), or never done (a step stopped or
+   declined): its words in the quietest ink, which still reads in every theme,
+   where a fade of the whole doesn't. */
+:where(.matter-conversation, .matter-conversation *).conversation-user[data-waiting]
+  .conversation-user-text,
+:where(.matter-conversation, .matter-conversation *):is(
+  .conversation-matter,
+  .conversation-agent-message,
+  .conversation-quark
+)[data-waiting],
+:where(.matter-conversation, .matter-conversation *).conversation-tool:is(
+  [data-status="cancelled"],
+  [data-status="interrupted"],
+  [data-status="declined"]
+) {
+  --matter-text-strong: var(--matter-text-faint);
+  --matter-text: var(--matter-text-faint);
+  --matter-text-secondary: var(--matter-text-faint);
+}
+/* Its bubble unfilled until it is read, as one waiting for its computer is. */
 :where(.matter-conversation, .matter-conversation *).conversation-user[data-waiting]
   .conversation-user-text {
-  opacity: 0.6;
+  background: transparent;
 }
 /* Under a message: when, and that it was delivered, as the person points at
    it; what went wrong with it always. */
@@ -572,6 +592,11 @@
   animation: conversation-blink 1s steps(1, end) infinite;
 }
 
+/* With "Thinking" right under the words, its sign says more is coming, and the bar would lie over it. */
+:where(.matter-conversation .conversation-prose:has(+ .conversation-live)) > .conversation-cursor {
+  display: none;
+}
+
 /* The answer in the strongest ink, its bold in the same ink at its own
    weight and its list markers quieter: the accent is kept for what acts, as
    a link does. Thinking keeps its own quieter ink. */
@@ -830,6 +855,9 @@
   background: var(--matter-sunken);
   cursor: default;
 }
+:where(.matter-conversation, .matter-conversation *).conversation-image > .matter-working {
+  margin-left: 0;
+}
 :where(.matter-conversation, .matter-conversation *).conversation-image-words {
   color: var(--matter-text-secondary);
 }
@@ -999,11 +1027,7 @@
   font: 13.5px / 1.6 var(--matter-font);
   color: var(--matter-text-secondary);
 }
-:where(.matter-conversation, .matter-conversation *).conversation-tool[data-status="cancelled"],
-:where(.matter-conversation, .matter-conversation *).conversation-tool[data-status="interrupted"],
-:where(.matter-conversation, .matter-conversation *).conversation-tool[data-status="declined"] {
-  opacity: 0.6;
-}
+
 :where(.matter-conversation, .matter-conversation *).conversation-tool-row {
   display: flex;
   align-items: center;
@@ -1381,6 +1405,18 @@
   top: 3px;
   inset-inline-end: 2px;
   margin: 0;
+}
+/* Under a finger the icon is 40 px: still level with its row, and clear of the chevron. */
+@media (pointer: coarse) {
+  :where(.matter-conversation, .matter-conversation *).conversation-tool > .conversation-tool-open {
+    top: -6px;
+  }
+  :where(.matter-conversation, .matter-conversation *).conversation-tool:has(
+      > .conversation-tool-open
+    )
+    > .conversation-tool-row {
+    padding-inline-end: 44px;
+  }
 }
 /* What a step draws under it (a card, an app, pictures, what waits on it,
    how it was answered, what went in and out) starts under its icon: the
@@ -2346,9 +2382,11 @@
 :where(.matter-conversation, .matter-conversation *).conversation-picker-search::placeholder {
   color: var(--matter-text-faint);
 }
+/* Lit at its own border: the pane it fills would clip a ring's two ends. */
 :where(.matter-conversation, .matter-conversation *).conversation-picker-search:focus-visible {
-  outline: 1px solid var(--matter-accent);
-  outline-offset: 0;
+  border-color: var(--matter-accent);
+  outline: none;
+  box-shadow: none;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-picker-columns {
   /* The models take the room; an effort's column only what its words need. */
@@ -2558,6 +2596,29 @@
   height: 12px;
 }
 
+/* The quiet buttons and links that say no ring of their own take the
+   conversation's one ring, never the browser's. */
+:where(.matter-conversation, .matter-conversation *):is(
+  .conversation-quote,
+  .conversation-user-more,
+  .conversation-more,
+  .conversation-quote-in-chat,
+  .conversation-details,
+  .conversation-plan-fold,
+  .conversation-plan-summary,
+  .conversation-path-open,
+  .conversation-attachment-remove,
+  .conversation-subagent-stop,
+  .conversation-subagents-more,
+  .conversation-side-close,
+  .conversation-find-button
+):focus-visible,
+:where(.matter-conversation, .matter-conversation *).conversation-user-attachments
+  .conversation-attachment:focus-visible,
+:where(.matter-conversation, .matter-conversation *).conversation-md a:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 1px;
+}
 @keyframes conversation-blink {
   50% {
     opacity: 0;
@@ -2602,7 +2663,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-plan li > .matter-icon {
   width: 12px;
   height: 12px;
-  margin-top: 0.3lh;
+  margin-top: calc((1lh - 12px) / 2);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-plan li[data-status="completed"] {
   color: var(--matter-text-faint);
@@ -2753,6 +2814,9 @@
   position: absolute;
   top: max(0px, calc(env(titlebar-area-height, 0px) + var(--safe-top) - 24px));
   right: var(--safe-right);
+  /* A ground of its own: a picture that fills the view lies under it, in any colour. */
+  border-radius: var(--matter-radius-small);
+  background: color-mix(in srgb, var(--matter-shadow-color) 60%, transparent);
 }
 
 /* A held item, large, over the conversation, as a picture opens: no blur on
@@ -2988,8 +3052,14 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  width: 92vw;
+  box-sizing: border-box;
+  max-width: 92vw;
   min-width: 0;
+  padding: 2px 4px 2px 10px;
+  /* On a ground of its own, as a large picture's close is: the dim alone lets
+     a light page through under its light words. */
+  border-radius: var(--matter-radius-small);
+  background: color-mix(in srgb, var(--matter-shadow-color) 60%, transparent);
   font: 12.5px var(--matter-font);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-page-title {
@@ -2997,7 +3067,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.85;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-page-zoom {
   display: flex;
@@ -3056,6 +3125,17 @@
 }
 :where(.matter-conversation, .matter-conversation *).conversation-asked-question {
   color: var(--matter-text-secondary);
+}
+/* How an approval was answered, as a question's answer is: the word quiet,
+   the reason given in the conversation's own ink. */
+:where(.matter-conversation, .matter-conversation *).conversation-answered {
+  margin: 0;
+  color: var(--matter-text-secondary);
+  font: 13px / 1.45 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-answered-note {
+  color: var(--matter-text);
 }
 
 /* ── What the agent asks to do ── */
@@ -3337,9 +3417,8 @@
 :where(.matter-conversation, .matter-conversation *).question-row-name {
   font-weight: 500;
 }
-/* Quieter than the name in every theme, whatever its secondary ink is. */
 :where(.matter-conversation, .matter-conversation *).question-row-about {
-  color: color-mix(in srgb, currentColor 66%, transparent);
+  color: var(--matter-text-faint);
   font: 12px / 1.4 var(--matter-font);
 }
 :where(.matter-conversation, .matter-conversation *).question-key {
@@ -3948,10 +4027,7 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-usage-custom:focus-visible {
-  outline: 1px solid var(--matter-accent);
-  outline-offset: 1px;
-}
+
 :where(.matter-conversation, .matter-conversation *).conversation-bar-wrap {
   position: relative;
   display: inline-flex;
@@ -4023,6 +4099,16 @@
   left: auto;
   width: min(360px, calc(100vw - 32px));
   overflow: hidden;
+}
+/* It holds no choices to check: Open in Settings starts where the actions do. */
+:where(.matter-conversation, .matter-conversation *).conversation-allowed-menu > .matter-menu-item {
+  display: flex;
+  padding-inline-start: 8px;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-allowed-menu
+  > .matter-menu-item
+  > .matter-menu-check {
+  display: none;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-allowed-list {
   display: flex;
@@ -4170,9 +4256,7 @@
   gap: 4px;
   animation: conversation-enter 0.2s ease-out;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-matter[data-waiting] {
-  opacity: 0.6;
-}
+
 /* A task that ended: one quiet line on the answers' edge, in the faint ink
    as a fold's is, and in the warning ink when it failed. */
 :where(.matter-conversation, .matter-conversation *).conversation-task-line {
@@ -4258,9 +4342,7 @@
   gap: 6px;
   animation: conversation-enter 0.2s ease-out;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-agent-message[data-waiting] {
-  opacity: 0.6;
-}
+
 /* Who wrote to whom, and while closed the message's first line: one line
    that opens the message in place. */
 :where(.matter-conversation, .matter-conversation *).conversation-agent-message-who {
@@ -4317,9 +4399,7 @@
   margin-block: 4px;
   animation: conversation-enter 0.2s ease-out;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-quark[data-waiting] {
-  opacity: 0.6;
-}
+
 :where(.matter-conversation, .matter-conversation *).conversation-quark header {
   display: flex;
   align-items: center;
@@ -4469,10 +4549,11 @@
   .conversation-attachment-name::after {
   content: "”";
 }
+/* Under the name, with Remove still beside the name. */
 :where(.matter-conversation, .matter-conversation *).conversation-attachment-problem {
-  /* Under the name and its Remove, which keep one line. */
   order: 1;
   flex: 1 0 100%;
+  padding-inline: 2px;
   color: var(--matter-danger);
   font-size: 11px;
 }
@@ -4512,7 +4593,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-attach:hover:not(:disabled),
 :where(.matter-conversation, .matter-conversation *).conversation-attach[aria-expanded="true"] {
   color: var(--matter-text);
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-attach:disabled {
   opacity: 0.4;
@@ -4542,7 +4623,7 @@
 }
 :where(.matter-conversation, .matter-conversation *).conversation-dictate:hover:not(:disabled) {
   color: var(--matter-text);
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-dictate[data-listening] {
   background: var(--matter-danger);
@@ -4988,7 +5069,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-subagent-stop:hover:not(
   :disabled
 ) {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
   color: var(--matter-text);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-subagent-stop:disabled {
@@ -5057,7 +5138,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-now-subagents[data-open]
   > .conversation-starter-row:hover {
   border-color: transparent;
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-starter-icon {
   flex: none;
@@ -5433,7 +5514,7 @@
   color: var(--matter-text-faint);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-ended:hover {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-stop {
   flex: none;
@@ -5448,7 +5529,7 @@
   cursor: pointer;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-stop:hover:not(:disabled) {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-stop:focus-visible {
   outline: 1px solid var(--matter-accent);
@@ -5495,7 +5576,7 @@
 :where(.matter-conversation, .matter-conversation *).conversation-now-named-stop:hover:not(
   :disabled
 ) {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-named-stop:focus-visible {
   outline: 1px solid var(--matter-accent);
@@ -5532,7 +5613,7 @@
   cursor: pointer;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-fold:hover {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
   color: var(--matter-text);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-fold:focus-visible {
@@ -5578,6 +5659,11 @@
   .conversation-subagent-row {
   padding-inline-end: 8px;
 }
+/* A command's time is in its row: it ends where a subagent's, beside its row, does. */
+:where(.matter-conversation, .matter-conversation *).conversation-subagent[data-dense]
+  .conversation-command-row {
+  padding-inline-end: 6px;
+}
 /* Its machine and time stand beside the row's button, the machine being a
    control of its own; the row's press and its tints lie under them both, so
    a press on the time opens the row as it did. */
@@ -5603,14 +5689,14 @@
 }
 :where(.matter-conversation, .matter-conversation *).conversation-subagent-press
   > .conversation-subagent-row:is(:hover:not(:disabled), [aria-pressed="true"])::before {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 /* Under the pointer its machine is the row's too, tinted with it. */
 :where(.matter-conversation, .matter-conversation *).conversation-subagent-press:has(
     .matter-computer-mark:hover
   )
   > .conversation-subagent-row:not(:disabled)::before {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-subagent-press
   > .conversation-subagent-row:focus-visible {
@@ -5763,7 +5849,7 @@
   padding: 2px 6px;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-subagents-more:hover {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
   color: var(--matter-text);
 }
 /* With those of now in their rings above them, an ended one's mark keeps
@@ -5876,6 +5962,12 @@
   > :not(strong) {
   flex: none;
   white-space: nowrap;
+}
+/* Its time in the line's own words, as in every other line. */
+:where(.matter-conversation, .matter-conversation *).conversation-subagent-bar-state
+  .conversation-elapsed {
+  font: inherit;
+  color: inherit;
 }
 @container subagent-bar (max-width: 640px) {
   :where(.matter-conversation, .matter-conversation *).conversation-subagent-bar-independent {
@@ -6155,6 +6247,9 @@
   cursor: col-resize;
   touch-action: none;
 }
+.conversation-side-divider:focus-visible {
+  outline: 1px solid var(--matter-accent);
+}
 /* The grip: a short bar on the edge, as a window divider's. */
 .conversation-side-divider::after {
   content: "";
@@ -6241,7 +6336,7 @@
   height: 12px;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-side-close:hover {
-  background: var(--matter-raised);
+  background: var(--matter-hover);
   color: var(--matter-text);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-side
@@ -6472,6 +6567,15 @@
   color: var(--matter-text-strong);
   font: 13px var(--matter-font);
   outline: none;
+}
+/* The bar is the field's frame, lit as the message box is: no ring inside it. */
+:where(.matter-conversation, .matter-conversation *).conversation-find-field:focus {
+  box-shadow: none;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-find:has(
+  > .conversation-find-field:focus
+) {
+  border-color: color-mix(in srgb, var(--matter-accent) 45%, var(--matter-glass-edge));
 }
 /* Close find is its own button: the field draws no clear button of its own. */
 :where(

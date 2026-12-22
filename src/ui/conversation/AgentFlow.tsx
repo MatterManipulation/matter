@@ -115,7 +115,11 @@ function Asked({ asked }: { asked: AskedEntry }) {
   const who = questionAsker(asked, original ?? journal);
   return (
     <div className="conversation-asked" data-entry={asked.id}>
-      {who && <p>{who} asked</p>}
+      {who && (
+        <p>
+          <span className="conversation-asked-question">{who} asked</span>
+        </p>
+      )}
       {keyed(askedLines(asked), (line) => line.asked).map(({ key, item }) => (
         <p key={key}>
           <Icon name="question" className="conversation-asked-icon" />
@@ -136,6 +140,7 @@ function Answered({ answer, entry }: { answer: AnswerEntry; entry?: string }) {
   return (
     <p className="conversation-answered" data-entry={entry}>
       {words}
+      {words && " "}
       {answer.note && <q className="conversation-answered-note">{answer.note}</q>}
     </p>
   );

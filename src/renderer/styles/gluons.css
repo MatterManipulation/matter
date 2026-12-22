@@ -194,6 +194,10 @@
 .matter-gluon-action:focus-visible {
   background: var(--matter-raised);
 }
+.matter-gluon-action:focus-visible,
+.matter-gluon-tool:focus-visible {
+  outline: 1px solid var(--matter-accent);
+}
 .matter-gluon-action:disabled {
   color: var(--matter-text-secondary);
   cursor: default;
@@ -515,8 +519,9 @@ button.matter-gluon-chip-main:focus-visible {
   margin: 0;
   padding: 0 10px 6px;
 }
+/* Its words under the card's own, its tint reaching 8 px past them. */
 .matter-gluon-card > .matter-gluon-action {
-  margin: 0 0 8px 6px;
+  margin: 0 0 8px 2px;
   padding: 2px 8px;
 }
 .matter-gluon-card-body {

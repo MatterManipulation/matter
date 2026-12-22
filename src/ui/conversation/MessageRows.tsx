@@ -433,10 +433,7 @@ export const QuarkMessage = memo(function QuarkMessage({
           <GluonRows gluons={gluons} label="Gluons" />
         </div>
       )}
-      {delivery?.state === "unknown" && (
-        <span data-tone="warn">May not have reached the agent</span>
-      )}
-      <Undelivered delivery={delivery} />
+      <Reach delivery={delivery} />
     </section>
   );
 });
@@ -493,16 +490,7 @@ export const AgentMessage = memo(function AgentMessage({
       <FindFold foldKey={key} open={open} className="conversation-agent-message-text">
         <MarkdownText text={text} record={id} />
       </FindFold>
-      {(delivery?.state === "unknown" ||
-        delivery?.state === "rejected" ||
-        delivery?.state === "dropped") && (
-        <div className="conversation-user-meta">
-          {delivery.state === "unknown" && (
-            <span data-tone="warn">May not have reached the agent</span>
-          )}
-          <Undelivered delivery={delivery} />
-        </div>
-      )}
+      <Reach delivery={delivery} />
     </section>
   );
 });
@@ -606,12 +594,7 @@ export const MatterMessage = memo(function MatterMessage({
             <GluonRows gluons={task.gluons} label="Gluons" previews={newest} />
           </div>
         )}
-        {delivery?.state === "unknown" && (
-          <span className="conversation-user-meta" data-tone="warn">
-            May not have reached the agent
-          </span>
-        )}
-        <Undelivered delivery={delivery} />
+        <Reach delivery={delivery} />
       </div>
     );
   return (
@@ -633,6 +616,17 @@ export const MatterMessage = memo(function MatterMessage({
 function Undelivered({ delivery }: { delivery: Delivery | undefined }) {
   if (delivery?.state !== "dropped") return null;
   return <span data-tone="danger">Not delivered</span>;
+}
+
+/** The meta line under a message whose time stands elsewhere: only what went wrong with it. */
+function Reach({ delivery }: { delivery: Delivery | undefined }) {
+  if (delivery?.state !== "unknown" && delivery?.state !== "dropped") return null;
+  return (
+    <div className="conversation-user-meta">
+      {delivery.state === "unknown" && <span data-tone="warn">May not have reached the agent</span>}
+      <Undelivered delivery={delivery} />
+    </div>
+  );
 }
 
 /** Words written to the agent that the person reads in passing, as Matter's

@@ -80,10 +80,11 @@
   --normal-bg: var(--matter-raised);
   --normal-border: var(--matter-border);
   --normal-text: var(--matter-text);
-  --success-bg: color-mix(in srgb, var(--matter-ok) 10%, transparent);
+  /* Solid, as the plain toast is: they lie over the page's words and buttons. */
+  --success-bg: color-mix(in srgb, var(--matter-ok) 10%, var(--matter-raised));
   --success-border: color-mix(in srgb, var(--matter-ok) 30%, transparent);
   --success-text: var(--matter-ok);
-  --error-bg: color-mix(in srgb, var(--matter-danger) 10%, transparent);
+  --error-bg: color-mix(in srgb, var(--matter-danger) 10%, var(--matter-raised));
   --error-border: color-mix(in srgb, var(--matter-danger) 30%, transparent);
   --error-text: var(--matter-danger);
   font-family: var(--matter-font);
