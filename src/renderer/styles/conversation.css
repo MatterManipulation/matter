@@ -277,9 +277,29 @@
 :where(.matter-conversation, .matter-conversation *).conversation-user-more:hover {
   color: var(--matter-text);
 }
+/* Not yet read (a message waiting), or never done (a step stopped or
+   declined): its words in the quietest ink, which still reads in every theme,
+   where a fade of the whole doesn't. */
+:where(.matter-conversation, .matter-conversation *).conversation-user[data-waiting]
+  .conversation-user-text,
+:where(.matter-conversation, .matter-conversation *):is(
+  .conversation-matter,
+  .conversation-agent-message,
+  .conversation-quark
+)[data-waiting],
+:where(.matter-conversation, .matter-conversation *).conversation-tool:is(
+  [data-status="cancelled"],
+  [data-status="interrupted"],
+  [data-status="declined"]
+) {
+  --matter-text-strong: var(--matter-text-faint);
+  --matter-text: var(--matter-text-faint);
+  --matter-text-secondary: var(--matter-text-faint);
+}
+/* Its bubble unfilled until it is read, as one waiting for its computer is. */
 :where(.matter-conversation, .matter-conversation *).conversation-user[data-waiting]
   .conversation-user-text {
-  opacity: 0.6;
+  background: transparent;
 }
 /* Under a message: when, and that it was delivered, as the person points at
    it; what went wrong with it always. */
@@ -999,11 +1019,7 @@
   font: 13.5px / 1.6 var(--matter-font);
   color: var(--matter-text-secondary);
 }
-:where(.matter-conversation, .matter-conversation *).conversation-tool[data-status="cancelled"],
-:where(.matter-conversation, .matter-conversation *).conversation-tool[data-status="interrupted"],
-:where(.matter-conversation, .matter-conversation *).conversation-tool[data-status="declined"] {
-  opacity: 0.6;
-}
+
 :where(.matter-conversation, .matter-conversation *).conversation-tool-row {
   display: flex;
   align-items: center;
@@ -1912,6 +1928,11 @@
 :where(.matter-conversation, .matter-conversation *).conversation-composer[data-blocked]
   .matter-field::placeholder {
   color: var(--matter-warn);
+}
+/* Blocked and empty, it says what to do, unfaded; words already in it fade with the field. */
+:where(.matter-conversation, .matter-conversation *).conversation-composer[data-blocked]
+  .matter-field:placeholder-shown {
+  opacity: 1;
 }
 /* The box's row, which never wraps: + and the agent's chip at the start;
    the clock and the key when they have something to say, usage, the mic and
@@ -3355,9 +3376,8 @@
 :where(.matter-conversation, .matter-conversation *).question-row-name {
   font-weight: 500;
 }
-/* Quieter than the name in every theme, whatever its secondary ink is. */
 :where(.matter-conversation, .matter-conversation *).question-row-about {
-  color: color-mix(in srgb, currentColor 66%, transparent);
+  color: var(--matter-text-faint);
   font: 12px / 1.4 var(--matter-font);
 }
 :where(.matter-conversation, .matter-conversation *).question-key {
@@ -4184,9 +4204,7 @@
   gap: 4px;
   animation: conversation-enter 0.2s ease-out;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-matter[data-waiting] {
-  opacity: 0.6;
-}
+
 /* A task that ended: one quiet line on the answers' edge, in the faint ink
    as a fold's is, and in the warning ink when it failed. */
 :where(.matter-conversation, .matter-conversation *).conversation-task-line {
@@ -4272,9 +4290,7 @@
   gap: 6px;
   animation: conversation-enter 0.2s ease-out;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-agent-message[data-waiting] {
-  opacity: 0.6;
-}
+
 /* Who wrote to whom, and while closed the message's first line: one line
    that opens the message in place. */
 :where(.matter-conversation, .matter-conversation *).conversation-agent-message-who {
@@ -4331,9 +4347,7 @@
   margin-block: 4px;
   animation: conversation-enter 0.2s ease-out;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-quark[data-waiting] {
-  opacity: 0.6;
-}
+
 :where(.matter-conversation, .matter-conversation *).conversation-quark header {
   display: flex;
   align-items: center;
