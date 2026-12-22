@@ -451,8 +451,10 @@ button.away-chrome-badge--warn:focus-visible {
 }
 
 /* What turns a computer that is off here on again, under its window's lines. */
-.away-window-action {
-  margin-top: 12px;
+.matter-list-state > .away-window-action {
+  display: flex;
+  width: fit-content;
+  margin: 12px auto 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
