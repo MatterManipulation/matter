@@ -855,6 +855,9 @@
   background: var(--matter-sunken);
   cursor: default;
 }
+:where(.matter-conversation, .matter-conversation *).conversation-image > .matter-working {
+  margin-left: 0;
+}
 :where(.matter-conversation, .matter-conversation *).conversation-image-words {
   color: var(--matter-text-secondary);
 }
