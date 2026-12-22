@@ -81,6 +81,9 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  /* A focused field's ring stays inside the scroll. */
+  margin: -4px;
+  padding: 4px;
   color: var(--matter-text-secondary);
   font-family: var(--matter-font);
   font-size: 13px;
@@ -442,6 +445,10 @@
     color: var(--matter-text);
   }
 }
+/* In a dialog a link's words start where the words around them do. */
+.matter-confirm-modal .matter-button[data-variant="link"] {
+  padding-inline: 0;
+}
 /* Pressed, it gives a little under the finger. */
 .matter-button:active:not(:disabled, [aria-disabled="true"]) {
   scale: 0.97;
@@ -705,6 +712,7 @@
 }
 .matter-menu-check {
   display: grid;
+  align-self: center;
   place-items: center;
   color: var(--matter-accent);
 }
@@ -723,7 +731,7 @@
   display: inline-flex;
   gap: 2px;
   margin-right: 8px;
-  vertical-align: -1px;
+  vertical-align: 1px;
 }
 /* A group of options, each as wide as the menu, as options outside one are. */
 .matter-menu > [role="group"] {
@@ -965,6 +973,9 @@
   gap: 8px;
   min-width: 0;
   max-width: 100%;
+  /* A switch or a word takes a button's height, so a one-line row's words and
+     control meet in its middle: a grid's least height moves neither. */
+  min-height: 28px;
 }
 .matter-setting-control .matter-field {
   width: auto;
@@ -1208,11 +1219,7 @@
   border-top: 1px solid var(--matter-border-subtle);
   font-size: 12px;
 }
-/* On an install's card a row is its label over its value, close as one, and a
-   link starts where the words over it do. */
-.confirm-rows > .confirm-row {
-  row-gap: 2px;
-}
+/* A link starts where the words over it do. */
 .confirm-rows .matter-button[data-variant="link"] {
   padding-inline: 0;
 }
@@ -1321,6 +1328,11 @@
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+}
+.confirm-details-toggle:focus-visible {
+  border-radius: var(--matter-radius-small);
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
 }
 @media (hover: hover) {
   .confirm-details-toggle:hover {
@@ -1521,6 +1533,7 @@
   width: 100%;
   height: 18px;
   margin: 0;
+  border-radius: var(--matter-radius-small);
   accent-color: var(--matter-accent);
   background: transparent;
   cursor: pointer;

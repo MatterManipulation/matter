@@ -286,6 +286,11 @@ fieldset.settings-head-actions {
 .settings-pane > .settings-content {
   min-height: 0;
 }
+/* The scrollbar's room is kept on a page that fits, so no page or tab moves
+   sideways. A compact page is never beside another: its two sides stay even. */
+.app-root:not([data-compact]) .settings-content {
+  scrollbar-gutter: stable;
+}
 /* Where the person is, and the page's own actions at its end, on one line
    over the page: the same place on every page. */
 .settings-head {
@@ -473,6 +478,11 @@ fieldset.settings-head-actions {
 .settings-tab:hover {
   color: var(--matter-text);
 }
+.settings-tab:focus-visible {
+  outline: none;
+  border-radius: var(--matter-radius-small);
+  box-shadow: inset 0 0 0 1px var(--matter-accent);
+}
 .settings-tab[aria-selected="true"] {
   color: var(--matter-accent);
   border-bottom-color: var(--matter-accent);
@@ -523,6 +533,9 @@ fieldset.settings-head-actions {
   border-radius: var(--matter-radius-small);
   color: var(--matter-danger);
   font-size: 12px;
+}
+.settings-notice + .settings-notice {
+  margin-top: 8px;
 }
 /* A theme as itself in its menu: its five colours on its own background. */
 .appearance-swatch {
@@ -584,11 +597,7 @@ fieldset.settings-head-actions {
 .updates-card-row:last-child {
   border-bottom: 0;
 }
-.update-all-sheet input[type="checkbox"] {
-  width: 15px;
-  height: 15px;
-  margin: 0;
-  accent-color: var(--matter-accent);
+.update-all-sheet .matter-checkbox {
   align-self: center;
 }
 .updates-card-pick {
@@ -653,10 +662,6 @@ fieldset.settings-head-actions {
 .update-all-sheet .matter-confirm-actions {
   flex-wrap: wrap;
 }
-/* Its links start and end where the words around them do. */
-.update-all-sheet .matter-button[data-variant="link"] {
-  padding-inline: 0;
-}
 @media (pointer: coarse) {
   .update-all-sheet .updates-card-row {
     min-height: 40px;
@@ -685,6 +690,10 @@ fieldset.settings-head-actions {
   list-style: none;
   border: 1px solid var(--matter-border-subtle);
   border-radius: var(--matter-radius);
+}
+/* In a card of its own, as on Appearance, the card's border is the list's. */
+.matter-settings-rows > .quarks-list {
+  border: 0;
 }
 .quarks-row {
   display: flex;
@@ -788,6 +797,11 @@ button.quarks-open {
 }
 button.quarks-open:hover .quarks-title {
   color: var(--matter-accent);
+}
+button.quarks-open:focus-visible {
+  border-radius: var(--matter-radius-small);
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
 }
 .quarks-chevron {
   box-sizing: content-box;
@@ -1517,6 +1531,9 @@ button.quarks-open:hover .quarks-title {
 }
 .about-licence-source {
   margin-bottom: 6px;
+}
+.about-licence-source > .matter-button {
+  padding-inline: 0;
 }
 .about-licence-body {
   display: flex;

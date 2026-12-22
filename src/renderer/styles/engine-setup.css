@@ -38,7 +38,7 @@
 .access-card {
   padding: 14px;
   border: 1px solid var(--matter-border-subtle);
-  border-radius: calc(var(--matter-radius) + 6px);
+  border-radius: calc(var(--matter-radius) * 1.75);
   background: color-mix(in srgb, var(--matter-text) 3%, transparent);
   color: var(--matter-text-strong);
   font: 600 15px var(--matter-font-display);
@@ -55,9 +55,12 @@
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 12px;
   align-items: center;
+  /* Stretched to the tallest tile, its lines stay together in its middle. */
+  align-content: center;
 }
+/* Beside all its lines: up to four, as Claude's before its first use. */
 .engine-card > .matter-agent-icon {
-  grid-row: span 3;
+  grid-row: span 4;
 }
 .engine-card-name,
 .engine-card-account,
@@ -104,6 +107,10 @@
   margin: 0;
   color: var(--matter-text-secondary);
   font-size: 13px;
+}
+/* Its dots lead the words, so their room is after them. */
+.engine-status > .matter-working {
+  margin: 0 6px 0 0;
 }
 .engine-status[data-ready] {
   color: var(--matter-ok);

@@ -53,6 +53,11 @@
 .quark-link:hover {
   text-decoration: underline;
 }
+.quark-link:focus-visible {
+  border-radius: var(--matter-radius-small);
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
 .quark-text {
   margin: 0 0 8px;
   font-size: 12.5px;
@@ -296,5 +301,6 @@
 }
 .allowed-all {
   margin: 14px 0 0;
+  padding-inline: 14px;
   font-size: 13px;
 }
