@@ -967,6 +967,67 @@ it.live(
 );
 
 it.live(
+  "a skill kept on one computer leaves the others, never comes from them, and is shared again on request",
+  () =>
+    Effect.gen(function* () {
+      const ports = new Map<string, number>();
+      const reach: Reach = (origin) => {
+        const port = ports.get(new URL(origin).hostname);
+        return port === undefined ? new URL(origin) : new URL(`http://127.0.0.1:${port}`);
+      };
+      const studio = yield* startPeer({ id: ID_B, name: "studio", reach });
+      ports.set("studio.example.ts.net", studio.port);
+      const mac = yield* startPeer({ id: ID_A, name: "mac", reach });
+      yield* pairPeers(mac, studio);
+      const macSync = mac.sync;
+      if (!macSync || !studio.sync) throw new Error("missing SkillsSync");
+      const there = (name: string) =>
+        Effect.promise(() => exists(join(studio.skillsRoot, name, "SKILL.md")));
+      const keep = (name: string, on: boolean) =>
+        Effect.orDie(mac.personSkills.change(name, { kind: "onlyHere", on })).pipe(
+          Effect.andThen(macSync.syncNow),
+        );
+
+      yield* Effect.promise(() => writeSkill(mac.skillsRoot, "work", "For work."));
+      yield* Effect.promise(() => writeSkill(mac.skillsRoot, "home", "For home."));
+      yield* Effect.orDie(macSync.setEnabled(true));
+      // Made to stay here, it never leaves.
+      yield* Effect.orDie(
+        mac.personSkills.change("client", { kind: "create", description: "One", onlyHere: true }),
+      );
+      yield* macSync.syncNow;
+      expect([yield* there("work"), yield* there("home"), yield* there("client")]).toEqual([
+        true,
+        true,
+        false,
+      ]);
+
+      yield* keep("work", true);
+      expect(yield* macSync.view).toMatchObject({
+        heldBack: [
+          { name: "client", reason: "onlyHere" },
+          { name: "work", reason: "onlyHere" },
+        ],
+      });
+      expect([yield* there("work"), yield* there("home")]).toEqual([false, true]);
+
+      // One of the same name made there later leaves this one alone.
+      yield* Effect.promise(() => writeSkill(studio.skillsRoot, "work", "Another."));
+      yield* studio.sync.onActivity;
+      yield* macSync.syncNow;
+      const body = (root: string) =>
+        Effect.promise(() => readFile(join(root, "work", "SKILL.md"), "utf8"));
+      expect(yield* body(mac.skillsRoot)).toContain("For work.");
+      expect(yield* body(studio.skillsRoot)).toContain("Another.");
+      yield* Effect.promise(() => rm(join(studio.skillsRoot, "work"), { recursive: true }));
+      yield* studio.sync.onActivity;
+
+      yield* keep("client", false);
+      expect(yield* there("client")).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(listenerServices)),
+);
+
+it.live(
   "three computers A-B-C converge without relaying: changes and removals pass from A through B to C and back",
   () =>
     Effect.gen(function* () {

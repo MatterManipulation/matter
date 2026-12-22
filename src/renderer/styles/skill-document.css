@@ -100,9 +100,18 @@
 }
 /* Where the editor has its own description, at the same size. */
 .skill-purpose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
   padding: 10px var(--edge) 14px;
   border-bottom: 1px solid var(--matter-border-subtle);
   overflow-wrap: anywhere;
+}
+.skill-purpose > div {
+  flex: 1 1 260px;
+  min-width: 0;
 }
 .skill-purpose strong {
   font: 600 12px / 1.5 var(--matter-font);

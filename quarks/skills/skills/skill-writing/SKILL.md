@@ -23,7 +23,9 @@ The person reads the description and body in Matter. Write both in plain languag
 
 Keep the body short. Save only preferences, required steps and traps another agent couldn’t infer. Cut one-off details. Describe actions without naming engine tools.
 
-Matter may copy the skill to other computers. Leave out passwords and other secrets. Copy the needed text from a local file instead of saving its path. If a file or program is essential, say the skill won’t work on computers without it.
+To keep a skill on this computer, as they may want for work, first make an empty file named `.only-on-this-computer` in its folder, then write `SKILL.md`. Don’t remove that file unless asked.
+
+Matter may copy the other skills to their other computers. Leave out passwords and other secrets. Copy the needed text from a local file instead of saving its path. If a file or program is essential, say the skill won’t work on computers without it.
 
 Add a reference beside `SKILL.md` only for material most uses can skip. Say when to read it. Keep file links relative and inside the skill.
 

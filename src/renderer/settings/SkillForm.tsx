@@ -4,6 +4,7 @@ import {
   ModalBackdrop,
   ModalPanel,
   ProblemNotice,
+  Switch,
   TextAreaField,
   TextField,
 } from "@matter/ui";
@@ -24,6 +25,7 @@ export function SkillForm({
   name = "",
   asksWhen = false,
   ofFile = false,
+  onlyHereLabel,
   onSubmit,
   onClose,
 }: {
@@ -34,13 +36,16 @@ export function SkillForm({
   asksWhen?: boolean;
   /** It names a file, by its path in the skill. */
   ofFile?: boolean;
+  /** Offers to keep the skill on its computer, in these words. */
+  onlyHereLabel?: string | undefined;
   /** `to` is the name its folder takes, or the file's path as typed. */
-  onSubmit(to: string, when: string): Promise<void>;
+  onSubmit(to: string, when: string, onlyHere: boolean): Promise<void>;
   onClose(): void;
 }) {
   const heading = useId();
   const [typed, setTyped] = useState(name);
   const [when, setWhen] = useState("");
+  const [onlyHere, setOnlyHere] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem>();
   const complete = typed.trim() !== "" && (!asksWhen || when.trim() !== "");
@@ -50,7 +55,8 @@ export function SkillForm({
     if (typed.trim() === name) return onClose();
     setBusy(true);
     setProblem(undefined);
-    onSubmit(ofFile ? typed.trim() : folderNameOf(typed), when.trim()).then(onClose, (cause) => {
+    const to = ofFile ? typed.trim() : folderNameOf(typed);
+    onSubmit(to, when.trim(), onlyHere).then(onClose, (cause) => {
       setProblem(problemOf(cause));
       setBusy(false);
     });
@@ -93,6 +99,17 @@ export function SkillForm({
                 onChange={(event) => setWhen(event.target.value)}
               />
             </FieldRow>
+          )}
+          {onlyHereLabel && (
+            <label className="skill-only-here">
+              <span>{onlyHereLabel}</span>
+              <Switch
+                label={onlyHereLabel}
+                checked={onlyHere}
+                disabled={busy}
+                onChange={setOnlyHere}
+              />
+            </label>
           )}
           <ProblemNotice problem={problem} />
         </div>

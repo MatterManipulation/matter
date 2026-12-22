@@ -11,6 +11,7 @@ import { NavIcon } from "../nav-icon.tsx";
 import { toastError } from "../QuarkPage.tsx";
 import { useOnTheComputer } from "../shell/connection.tsx";
 import { GuidePage } from "./GuidePage.tsx";
+import { OnlyHere, useOnlyHereLabel } from "./OnlyHere.tsx";
 import { NOTHING_HELD, type OnlyHeld, OnlyIn, sayGiven } from "./OnlyIn.tsx";
 import { PageActions } from "./Setting.tsx";
 import { SkillForm } from "./SkillForm.tsx";
@@ -121,6 +122,8 @@ export function SkillsSettings({
   };
 
   const [creating, setCreating] = useState(false);
+  const onlyHereLabel = useOnlyHereLabel();
+  const shares = sharing.view?.ok === true && sharing.view.enabled;
 
   const [busy, setBusy] = useState(false);
   const away = useComputerAway();
@@ -258,10 +261,12 @@ export function SkillsSettings({
           action="Create"
           asksWhen
           onClose={() => setCreating(false)}
-          onSubmit={async (folder, when) => {
+          onlyHereLabel={shares ? onlyHereLabel : undefined}
+          onSubmit={async (folder, when, onlyHere) => {
             await skills.change(personalSkill({ name: folder }), {
               kind: "create",
               description: when,
+              ...(onlyHere ? { onlyHere } : {}),
             });
             readYours();
             onOpen({ kind: "yours", name: folder });
@@ -296,26 +301,28 @@ export function SkillsSettings({
               if (skill.only) return null;
               const note = sharingNote(sharing.view, skill.name);
               return (
-                <button
-                  key={skill.name}
-                  type="button"
-                  className="skills-tile"
-                  onClick={() => open({ kind: "yours", name: skill.name })}
-                >
-                  <span className="skills-tile-title">{skillTitle(skill.name)}</span>
-                  {skill.state === "unreadable" ? (
-                    <span className="skills-tile-text" data-tone="danger">
-                      Matter can't read this skill.
-                    </span>
-                  ) : (
-                    skill.description && (
-                      <span className="skills-tile-text" title={skill.description}>
-                        {skill.description}
+                <div key={skill.name} className="skills-card">
+                  <button
+                    type="button"
+                    className="skills-tile"
+                    onClick={() => open({ kind: "yours", name: skill.name })}
+                  >
+                    <span className="skills-tile-title">{skillTitle(skill.name)}</span>
+                    {skill.state === "unreadable" ? (
+                      <span className="skills-tile-text" data-tone="danger">
+                        Matter can't read this skill.
                       </span>
-                    )
-                  )}
-                  {note && <span className="skills-share-note">{note}</span>}
-                </button>
+                    ) : (
+                      skill.description && (
+                        <span className="skills-tile-text" title={skill.description}>
+                          {skill.description}
+                        </span>
+                      )
+                    )}
+                    {note && <span className="skills-share-note">{note}</span>}
+                  </button>
+                  <OnlyHere skills={skills} sharing={sharing.view} name={skill.name} />
+                </div>
               );
             })}
         </div>

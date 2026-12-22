@@ -31,6 +31,7 @@ import type { QuarkDescriptor } from "../../sdk/contracts.ts";
 import { type Problem, problemOf } from "../../sdk/errors.ts";
 import { skillTitle } from "../../sdk/skill-file.ts";
 import { WaitingLine } from "../../ui/waiting.tsx";
+import { OnlyHere } from "./OnlyHere.tsx";
 import { HeldWhileAway, PageActions } from "./Setting.tsx";
 import { SkillDocumentView } from "./SkillDocumentView.tsx";
 import { type SkillFileEdits, SkillFiles } from "./SkillFiles.tsx";
@@ -58,6 +59,7 @@ function SkillWorkspace({
   path,
   edits,
   notes,
+  aside,
   problem,
   actions,
   onOpen,
@@ -70,6 +72,8 @@ function SkillWorkspace({
   seen: unknown;
   edits?: SkillFileEdits;
   notes?: ReactNode;
+  /** Beside when agents use the skill, on its instructions. */
+  aside?: ReactNode;
   problem?: Problem | undefined;
   actions?: ReactNode;
   onSaved(): void;
@@ -148,6 +152,7 @@ function SkillWorkspace({
         path={path}
         revision={entries.find((entry) => entry.path === path)?.revision}
         entries={entries}
+        aside={path === SKILL_FILE && aside}
         onOpen={onOpen}
         openExternal={openExternal}
         onSaved={onSaved}
@@ -276,7 +281,11 @@ export function YourSkillPage({
   const title = skillTitle(skill.name);
   // One agent's own takes no part in sharing.
   const note = only ? undefined : sharingNote(sharing, skill.name);
-  const shared = !only && sharing?.ok === true && sharing.enabled && note === undefined;
+  const shared =
+    !only &&
+    sharing?.ok === true &&
+    sharing.enabled &&
+    !sharing.heldBack.some((held) => held.name === skill.name);
   const edits: SkillFileEdits = {
     working,
     unsaved: busy,
@@ -343,6 +352,7 @@ export function YourSkillPage({
         source={source}
         seen={skill}
         edits={edits}
+        aside={!only && <OnlyHere skills={skills} sharing={sharing} name={skill.name} />}
         problem={problem}
         notes={
           (only || note || skill.claudeHasOwn) && (

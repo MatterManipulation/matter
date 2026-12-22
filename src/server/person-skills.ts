@@ -21,13 +21,14 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { linkClaudeSkill } from "../agent/drivers/claude-skills.ts";
-import type {
-  GivenSkills,
-  SkillChange,
-  SkillDocument,
-  SkillEntry,
-  SkillNotGiven,
-  YourSkill,
+import {
+  type GivenSkills,
+  ONLY_HERE_FILE,
+  type SkillChange,
+  type SkillDocument,
+  type SkillEntry,
+  type SkillNotGiven,
+  type YourSkill,
 } from "../contract/skills.ts";
 import { isPortableSkillName, isPortableSkillPath } from "../contract/skills-sync.ts";
 import { AGENT_ENGINES, type AgentEngine } from "../sdk/agents.ts";
@@ -543,7 +544,16 @@ const saveIn = (
     });
   });
 
-const createSkillIn = (root: string, name: string, description: string) =>
+/** Keeps the skill in `folder` on this computer, or shares it again. */
+const keepHereIn = (folder: string, on: boolean) => {
+  const mark = join(folder, ONLY_HERE_FILE);
+  return attempt(() => (on ? writeFile(mark, "", { flag: "wx" }) : unlink(mark))).pipe(
+    Effect.catchIf(on ? refusedAs("EEXIST") : absent, () => Effect.void),
+    Effect.mapError(({ cause }) => writeFailed(cause)),
+  );
+};
+
+const createSkillIn = (root: string, name: string, description: string, onlyHere: boolean) =>
   Effect.gen(function* () {
     if (!isStandardSkillName(name)) return yield* new SkillNameUnusable({ skill: name });
     const target = skillFolder(root, name);
@@ -564,6 +574,7 @@ const createSkillIn = (root: string, name: string, description: string) =>
       attempt(() => mkdir(building)).pipe(Effect.mapError(({ cause }) => writeFailed(cause))),
       () =>
         Effect.gen(function* () {
+          if (onlyHere) yield* keepHereIn(building, true);
           yield* attempt(() =>
             writeFile(join(building, SKILL_FILE), createSkillMarkdown(name, description), "utf8"),
           ).pipe(
@@ -892,7 +903,11 @@ const changeIn = (
 ): Effect.Effect<void, SkillChangeFailure> => {
   switch (action.kind) {
     case "create":
-      return createSkillIn(root, name, action.description);
+      return createSkillIn(root, name, action.description, action.onlyHere === true);
+    case "onlyHere":
+      return Effect.flatMap(resolvePersonalSkillDir(root, name), ({ folder }) =>
+        keepHereIn(folder, action.on),
+      );
     case "file":
     case "folder":
       return createEntryIn(root, name, action.kind, action.path);

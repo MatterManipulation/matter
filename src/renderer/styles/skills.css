@@ -155,6 +155,49 @@
   background: color-mix(in srgb, var(--matter-text) 5%, var(--skills-tile-fill));
   transform: none;
 }
+/* A skill's card is a button; the switch that keeps it here lies over its
+   foot, beside it to a keyboard and a screen reader, and lifts with it. */
+.skills-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  transition: transform var(--matter-motion-quick) var(--matter-ease-out);
+}
+.skills-card:has(> .skill-only-here) > .skills-tile {
+  padding-bottom: 46px;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .skills-card:hover {
+    transform: translateY(-2px);
+  }
+  .skills-card > .skills-tile:hover {
+    transform: none;
+  }
+}
+.skill-only-here {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  color: var(--matter-text-secondary);
+  font: 12px / 1.45 var(--matter-font);
+  cursor: pointer;
+}
+.skill-only-here > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.skill-only-here:has([aria-checked="true"]) {
+  color: var(--matter-text);
+}
+.skills-card > .skill-only-here {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  left: 15px;
+}
 .skills-tile-title {
   display: flex;
   align-items: center;

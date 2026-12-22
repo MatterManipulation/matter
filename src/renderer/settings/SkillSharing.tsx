@@ -6,7 +6,7 @@ import { WaitingLine } from "../../ui/waiting.tsx";
 
 const LABEL = "Same on all my computers";
 
-const reasons: Record<HeldBackReason, string> = {
+const reasons: Record<Exclude<HeldBackReason, "onlyHere">, string> = {
   link: "Contains a link to a file or folder.",
   tooLarge: "Larger than 10 MB.",
   tooManyFiles: "More than 500 files.",
@@ -14,10 +14,11 @@ const reasons: Record<HeldBackReason, string> = {
   unreadable: "Matter couldn’t read its files.",
 };
 
+/** Why a skill can't be shared. One kept here says so at its own switch. */
 export function sharingNote(view: SkillsSyncView | undefined, name: string) {
   if (!view?.ok || !view.enabled) return;
   const held = view.heldBack.find((skill) => skill.name === name);
-  if (held) return `Not shared. ${reasons[held.reason]}`;
+  if (held && held.reason !== "onlyHere") return `Not shared. ${reasons[held.reason]}`;
 }
 
 /** A push can overtake a read or a switch response, including one from

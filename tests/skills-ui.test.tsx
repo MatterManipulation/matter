@@ -461,6 +461,37 @@ test("sharing follows newer pushes, including held-back skills and computers nee
   expect(stop).toHaveBeenCalledOnce();
 });
 
+test("a skill is kept on this computer from its card, which stays closed, and shared again", async () => {
+  const skills = bridgeOf([READY]);
+  const view = (heldBack: Extract<SkillsSyncView, { ok: true }>["heldBack"]) =>
+    ({ ok: true, enabled: true, unshared: [], heldBack }) as const;
+  let push!: (view: SkillsSyncView) => void;
+  const { onOpen } = await render({
+    ...skills,
+    sync: async () => view([]),
+    onSync(listener) {
+      push = listener;
+      return () => {};
+    },
+  });
+  const here = () => labelled("Only on this computer: Release notes");
+  const source = { kind: "personal", name: READY.name };
+  await act(async () => here().click());
+  expect(document.body.textContent).toContain("Matter removes it from your other computers");
+  expect(skills.change).not.toHaveBeenCalled();
+  await act(async () => buttonNamed(document.body, "Keep only here").click());
+  expect(skills.change).toHaveBeenLastCalledWith(source, { kind: "onlyHere", on: true });
+  await act(async () => push(view([{ name: READY.name, reason: "onlyHere" }])));
+  expect(here().getAttribute("aria-checked")).toBe("true");
+  expect(container.textContent).not.toContain("Not shared");
+  await act(async () => here().click());
+  expect(skills.change).toHaveBeenLastCalledWith(source, { kind: "onlyHere", on: false });
+  expect(onOpen).not.toHaveBeenCalled();
+  // One that can't be shared says why instead.
+  await act(async () => push(view([{ name: READY.name, reason: "link" }])));
+  expect(container.querySelector('[aria-label^="Only on"]')).toBeNull();
+});
+
 test("sharing errors leave local skills available and a retry reads the current switch", async () => {
   const skills = bridgeOf([READY]);
   skills.sync.mockRejectedValueOnce(new Error("Sharing unavailable"));

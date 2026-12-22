@@ -121,15 +121,16 @@ const pruneTombstones = (
   return next;
 };
 
-/** Converts stored records into the wire manifest, excluding locally held-back skills. */
+/** Converts stored records into the wire manifest: no copy of a locally
+ * held-back skill, but its removal, which one kept here leaves for the others. */
 const manifestOf = (
   items: Readonly<Record<string, StoredSkill>>,
   heldBack: ReadonlyMap<string, HeldBackReason>,
 ): Record<string, SyncedItemHead> => {
   const out: Record<string, SyncedItemHead> = {};
   for (const [name, entry] of Object.entries(items)) {
-    if (heldBack.has(name) || (entry.hash !== null && entry.held) || !isPortableSkillName(name))
-      continue;
+    if (entry.hash !== null && (heldBack.has(name) || entry.held)) continue;
+    if (!isPortableSkillName(name)) continue;
     out[name] = { hash: entry.hash, version: entry.version };
   }
   return out;
@@ -338,16 +339,18 @@ export class SkillsSync extends Context.Service<
             for (const [name, prev] of tracked) {
               if (prev.hash === null) continue;
               if (scanned.present.has(name)) continue;
+              // Kept here at the person's word: the other computers let go of it.
+              const onlyHere = scanned.heldBack.get(name) === "onlyHere";
               // Preserve the last shared version across temporary read failures.
               // If this local-only copy is removed, a peer can send its copy back.
-              if (scanned.heldBack.has(name)) {
+              if (scanned.heldBack.has(name) && !onlyHere) {
                 if (!prev.held) {
                   nextItems[name] = { ...prev, held: true };
                   dirty = true;
                 }
                 continue;
               }
-              if (prev.held || forgetMissing || scanOptions.switchedOn) {
+              if (!onlyHere && (prev.held || forgetMissing || scanOptions.switchedOn)) {
                 delete nextItems[name];
                 dirty = true;
                 continue;

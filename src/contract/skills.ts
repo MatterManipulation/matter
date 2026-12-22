@@ -161,12 +161,15 @@ export interface SkillDocument {
 
 /** A structural change on a personal skill (`skills.change`). `move` and
  * `remove` carry the entry's revision from `tree`; `rename` carries the
- * skill's `YourSkill.revision`. */
+ * skill's `YourSkill.revision`. `onlyHere` keeps it off the person's other
+ * computers (`ONLY_HERE_FILE`). */
 export const skillChangeSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("create"),
     description: skillDescriptionSchema,
+    onlyHere: Schema.optionalKey(Schema.Boolean),
   }),
+  Schema.Struct({ kind: Schema.Literal("onlyHere"), on: Schema.Boolean }),
   Schema.Struct({
     kind: Schema.Literals(["file", "folder"]),
     path: skillPathSchema,
@@ -190,8 +193,19 @@ export const skillChangeSchema = Schema.Union([
 ]);
 export type SkillChange = typeof skillChangeSchema.Type;
 
-/** Why a skill on this computer isn't shared with the person's other computers. */
-export type HeldBackReason = "link" | "tooLarge" | "tooManyFiles" | "name" | "unreadable";
+/** An empty file with this name in a skill's folder keeps the skill on this
+ * computer. An agent can write it too (`skill-writing`). */
+export const ONLY_HERE_FILE = ".only-on-this-computer";
+
+/** Why a skill on this computer isn't shared with the person's other
+ * computers. `onlyHere` is the person's own choice. */
+export type HeldBackReason =
+  | "onlyHere"
+  | "link"
+  | "tooLarge"
+  | "tooManyFiles"
+  | "name"
+  | "unreadable";
 
 /** A skill on this computer that sharing leaves alone, by its folder name. */
 export interface HeldBackSkill {

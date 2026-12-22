@@ -1,6 +1,13 @@
 import { Button, ConfirmModal, Icon, ProblemNotice } from "@matter/ui";
 import { ConversationMarkdown, DocumentImage, HighlightedCode, OpenPath } from "@matter/ui/host";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type {
   SkillDocument,
   SkillEntry,
@@ -21,6 +28,8 @@ interface Props {
   source: SkillSource;
   revision: string | undefined;
   entries: readonly SkillEntry[];
+  /** Beside when agents use the skill. */
+  aside?: ReactNode;
   onOpen(path: string): void;
   path: string;
   openExternal(url: string): void;
@@ -171,6 +180,7 @@ function Opened({
   skills,
   path,
   source,
+  aside,
   openExternal,
   onSaved,
   onBusy,
@@ -296,10 +306,15 @@ function Opened({
         />
       ) : (
         <div className="skill-reader">
-          {document.description && (
+          {(document.description || aside) && (
             <div className="skill-purpose">
-              <strong>When to use</strong>
-              <p>{document.description}</p>
+              {document.description && (
+                <div>
+                  <strong>When to use</strong>
+                  <p>{document.description}</p>
+                </div>
+              )}
+              {aside}
             </div>
           )}
           <Contents doc={document} path={path} openExternal={openExternal} />

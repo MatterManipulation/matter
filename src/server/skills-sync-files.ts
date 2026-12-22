@@ -7,7 +7,7 @@ import { createGunzip, gzip } from "node:zlib";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import type { HeldBackReason } from "../contract/skills.ts";
+import { type HeldBackReason, ONLY_HERE_FILE } from "../contract/skills.ts";
 import {
   type BundleFile,
   isPortableSegment,
@@ -163,6 +163,10 @@ const walkSkillFolder = (
           }),
         );
         if (held !== undefined) return;
+        if (depth === 0 && entries.some((entry) => entry.name === ONLY_HERE_FILE)) {
+          held = "onlyHere";
+          return;
+        }
         for (const entry of entries) {
           if (held !== undefined) return;
           if (isOsJunk(entry.name)) continue;
