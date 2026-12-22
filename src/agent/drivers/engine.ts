@@ -4,6 +4,7 @@ import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
+import type { ConnectorAction, ConnectorList } from "../../contract/integrations.ts";
 import type { ReportedImage } from "../../home/tool-images.ts";
 import type { ToolEntry } from "../../home/transcript.ts";
 import type { Command } from "../../sdk/agent-commands.ts";
@@ -700,6 +701,22 @@ export interface EngineDriver {
   /** What it needs before its first use, readied before any deadline that
    * waits for its catalogue or a conversation's start begins. */
   readonly firstUse?: EngineFirstUse;
+  /** The person's connectors, without opening a conversation. */
+  readonly integrations?: (
+    folder: string,
+    directory?: boolean,
+    plugins?: boolean,
+  ) => Effect.Effect<ConnectorList, EngineUnreadable, Scope.Scope>;
+  /** Fresh logo links for these connectors, by ID. */
+  readonly integrationLogos?: (
+    folder: string,
+    ids: readonly string[],
+  ) => Effect.Effect<Readonly<Record<string, string>>, EngineUnreadable, Scope.Scope>;
+  /** Codex writes its own app and plugin switches through the app server. */
+  readonly setIntegration?: (
+    folder: string,
+    action: ConnectorAction,
+  ) => Effect.Effect<void, EngineRefused | EngineUnreadable, Scope.Scope>;
   /** Who is signed in, read without taking any session up. */
   readonly identity: Effect.Effect<
     { signedIn: boolean; label?: string },

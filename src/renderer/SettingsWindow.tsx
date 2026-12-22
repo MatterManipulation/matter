@@ -15,7 +15,7 @@ import { AllowedActionsPage, quarkActions } from "./AllowedActions.tsx";
 import { AppearancePanel } from "./AppearancePanel.tsx";
 import { AwayWindow, NoComputerWindow } from "./AwayWindow.tsx";
 import type { BackgroundCatalogue } from "./backgrounds.tsx";
-import { aboutOf, lookOf } from "./bridges.ts";
+import { aboutOf, integrationsOf, lookOf } from "./bridges.ts";
 import { commandKey } from "./command-key.ts";
 import { type Connection, connectionOf, NO_PLACED_STATE } from "./connections.ts";
 import { DictationSettings } from "./dictation/DictationSettings.tsx";
@@ -27,6 +27,7 @@ import { AboutSettings } from "./settings/AboutSettings.tsx";
 import { ChatSettings } from "./settings/ChatSettings.tsx";
 import { ConnectionsPage } from "./settings/connections/ConnectionsPage.tsx";
 import { GeneralSettings } from "./settings/GeneralSettings.tsx";
+import { Integrations } from "./settings/Integrations.tsx";
 import { SchedulesSettings } from "./settings/SchedulesSettings.tsx";
 import { SettingsPart } from "./settings/Setting.tsx";
 import { ShortcutsSettings } from "./settings/ShortcutsSettings.tsx";
@@ -254,9 +255,36 @@ function SettingsPages({
             {...(replayOnboarding ? { onReplay: replayOnboarding } : {})}
           />
         ),
-        agent: ofComputer((bridge) => (
-          <AgentSettings openExternal={openExternal} connectCommands={bridge.connectCommands} />
-        )),
+        agent: ofComputer((bridge) => {
+          const lists = integrationsOf(bridge);
+          return (
+            <AgentSettings
+              openExternal={openExternal}
+              connectCommands={bridge.connectCommands}
+              integrations={(engine, ready, status) =>
+                lists ? (
+                  <Integrations
+                    engine={engine}
+                    bridge={lists}
+                    computer={connection?.computer.name ?? "this computer"}
+                    openExternal={(url) => device.openExternal(url)}
+                    shown={shown}
+                    ready={ready}
+                    status={status}
+                  />
+                ) : (
+                  <div className="integrations-results">
+                    {status(undefined, null)}
+                    <ListState>
+                      Update Matter on {connection?.computer.name ?? "this computer"} to see its
+                      connectors here.
+                    </ListState>
+                  </div>
+                )
+              }
+            />
+          );
+        }),
         dictation: here ? (
           <DictationSettings
             bridge={here.matter.dictation}

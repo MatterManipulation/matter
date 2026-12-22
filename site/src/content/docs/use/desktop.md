@@ -63,7 +63,7 @@ A quark's item opens in the window of that quark you used last. A quark with a s
 ⌘, (Ctrl+, on Windows and Linux) opens **Settings**.
 
 - **Settings → You** holds what you tell your agents about yourself: your name, what you do and whether you write code.
-- **Settings → Agent** lists each agent with its next step; **Advanced** at the end holds the less-used choices.
+- **Settings → Providers** has a tab for each agent, with its sign-in, connectors and plugins. Its **All agents** tab holds what applies to all of them, with the less-used choices under **Advanced**.
 - **Search settings** finds a row by its name or by what it does: "24-hour" finds **Time format**.
 - **Restore defaults**, at the top of **Settings → General**, puts back every setting you changed, after listing them. It shows only once you've changed one.
 - Rarely changed rows fold under **Advanced**. Search finds them too.

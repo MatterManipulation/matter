@@ -135,7 +135,7 @@ interface UsageView {
   autoCompactThreshold?: number;
 }
 
-/** The program an engine runs on, as Settings → Agent says it: the
+/** The program an engine runs on, as Settings → Providers says it: the
  * person's own, by its version and where it is (the home folder as ~); or
  * none. `passed` is a program of the person's that didn't start, with what
  * it last said. */
@@ -193,9 +193,9 @@ export interface EngineView {
   /** How a person without its program gets it. */
   get: GetView;
   signIn: SignInView;
-  /** For an engine a person signs in to in its own program: the command that
-   * opens their program, by its full path, in this platform's shell. */
-  signInCommand?: import("./sign-in-command.ts").ShellCommand;
+  /** The command that opens the person's program, by its full path, in this
+   * platform's shell: Pi signs in there, and Antigravity's plugins change there. */
+  openCommand?: import("./sign-in-command.ts").ShellCommand;
   /** How reading its choices stands: what the catalogue said alone. */
   optionsDiscovery?: { state: "loading" } | { state: "failed"; problem: Problem };
 }

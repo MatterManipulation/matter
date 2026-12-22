@@ -128,16 +128,16 @@ export interface ConversationHost {
   allowedActions(close: () => void): ReactNode;
   /** Opens the allowed actions in Settings, where the key's list leads. */
   openAllowed(): void;
-  /** Opens Settings → Agent, where the person adds an agent and sets each
+  /** Opens Settings → Providers, where the person adds an agent and sets each
    * one up: the picker under every conversation leads there. */
   openAgents(engine?: AgentEngine): void;
-  /** Opens Settings → Agent scrolled to a compaction setting. */
+  /** Opens Settings → Providers scrolled to a compaction setting. */
   openCompactionSettings?(setting: "idleCompaction" | "autoCompactTargets"): void;
-  /** Opens Settings → Agent scrolled to Continue interrupted work. */
+  /** Opens Settings → Providers scrolled to Continue interrupted work. */
   openResumeSettings?(): void;
   /** How Matter handles agents interrupted by a restart, update, or crash. */
   resumeMode?: ResumeMode;
-  /** How Matter handles long idle conversations (Settings → Agent). */
+  /** How Matter handles long idle conversations (Settings → Providers). */
   idleCompaction?: IdleCompactionMode;
   /** Optional per-engine auto-compact token target, read and saved in place. */
   autoCompactTarget?: {
@@ -240,7 +240,7 @@ export interface ConversationHost {
   };
   /** Choosing how agents work, where a conversation waits for it. */
   accessChoice(): ReactNode;
-  /** How agents work as Settings → Agent says now, named, which a read-only
+  /** How agents work as Settings → Providers says now, named, which a read-only
    * agent's Implement leaves read-only for once the person confirms it;
    * none before they choose. */
   access?(): Access | undefined;

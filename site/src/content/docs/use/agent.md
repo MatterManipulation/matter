@@ -28,6 +28,22 @@ Add Thursday's visit to Elm Street to my site visits.
 
 Drafts survive restarts for the latest 100 conversations, including messages Matter refused. Older drafts are discarded. Closing a side question discards its draft. Reattach files after a restart.
 
+## Connect your services
+
+Open **Settings → Providers** and choose a computer, then the tab of **Claude**, **Codex** or **Antigravity**. Each tab starts with the account the engine uses. Your chat keeps its current engine.
+
+A **connector** lets the agent use one app, such as Gmail. A **skill** tells it how to do a kind of task. A **plugin** is a package of skills, connectors or both. The same app can appear in both lists.
+
+Search by name or description. The engine tabs, account and search field stay in view as you scroll. Your current items appear first, with ready ones at the top. Available items load underneath automatically, a few at first. Point at a description to read all of it and see where the item comes from. You can search installed items while the rest load. Codex’s available connectors can take about a minute the first time. After that Matter shows its saved list at once and refreshes it when it is more than a day old, or when you click **Refresh**. Press **Cancel** below the list to stop loading the directory. If the available items can’t load, press **Try again** there. You can also flip several switches in a row. Each switch moves immediately and shows dots while it saves. If a change fails, that row shows the error and you can try again.
+
+- In **Connectors**, press **Connect** and approve access in your browser. Matter checks again when you return. A Codex switch turns a connector on or off on this computer. To disconnect an account, use **Manage in ChatGPT** or **Manage in claude.ai**.
+- In **Plugins**, review the plugin and its marketplace before you press **Install**. Plugins can run code on the selected computer. Only install plugins you trust. If Codex will install one on your account, the confirmation explains that it can affect your other devices. Use the switch to turn a plugin on or off. Where the engine allows local removal, press the trash icon and confirm **Uninstall**. Check the computer name before you confirm. Removing a plugin can delete its settings.
+- **Antigravity** shows the plugins you have installed. You add, sign in to and remove them in Antigravity itself: press **Open Antigravity**, which starts it in your terminal, and type `/plugin`. Then start a new chat, because one already open keeps the tools it started with.
+
+Codex and Claude show the email they use on the selected computer when they provide it. Matter remembers recent lists on this device while you switch tabs or close Settings. If you switch accounts outside Matter, click **Refresh** to see the new address and connectors. Initials appear when a logo is unavailable.
+
+If a chat already open doesn’t see the new tools, start a new one with that engine. Changes apply to the engine on this computer, including when you use it outside Matter.
+
 ## When it asks you something
 
 The agent’s question shows as a card with choice rows. For one nonsecret question that takes your own words, type them in the empty message box, labelled **Or answer in your own words**. A message you had begun stays a message. Several questions, secrets and views without a message box keep their own-words field in the card.
@@ -117,14 +133,14 @@ Your last model and effort choice for each agent starts its new conversations. I
 
 ## Switch engines
 
-Switch in the message box’s picker. Matter runs the engine you have installed, the first on your terminal's PATH. Where you have none, **Install** in **Settings → Agent** runs the engine's own installer; Pi's row gives the command to run. The row shows which program runs, with its version, and signs you in. The new engine catches up on the conversation, and a line marks where it took over.
+Switch in the message box’s picker. Matter runs the engine you have installed, the first on your terminal's PATH. Where you have none, **Install** in **Settings → Providers** runs the engine's own installer; Pi's row gives the command to run. The row shows which program runs, with its version, and signs you in. The new engine catches up on the conversation, and a line marks where it took over.
 
 | Engine | You need |
 | --- | --- |
 | **Claude** | A Claude account, or the API key Claude Code already uses. Matter does not ship Anthropic's SDK in its installer, so it downloads it from npm the first time you use Claude: "Getting Claude ready…", a one-time download, and a message you send meanwhile waits and goes once Claude is ready. |
 | **Codex** | A ChatGPT account, or a provider Codex is already set up for. |
 | **OpenCode** | The providers you connected in OpenCode: Matter runs it on your own OpenCode configuration and sign-ins. |
-| **Pi** | A provider you sign in to in Pi. In **Settings → Agent**, Pi's row shows the command that opens Matter's own Pi: run it, then type `/login` and choose a provider. Return to **Settings → Agent**, or choose **Check again** beside that command. Matter's Pi doesn't run a project's own `.pi` files. |
+| **Pi** | A provider you sign in to in Pi. In **Settings → Providers**, Pi's tab shows the command that opens Matter's own Pi: run it, then type `/login` and choose a provider. Return to **Settings → Providers**, or choose **Check again** beside that command. Matter's Pi doesn't run a project's own `.pi` files. |
 | **Antigravity** | A Google account. **Sign in** opens Google's sign-in page: paste the code it shows. Matter runs it on your own `agy` settings and sign-in, the ones `agy` uses in your terminal. Matter runs `agy` 1.5 or newer. |
 
 ### Where engines differ
@@ -161,14 +177,14 @@ Writing to a conversation over 200,000 tokens that has been idle an hour, Matter
 
 The conversation says **Limit reached**, with the time it resets when the engine says, and goes on by itself then. **Cancel**, writing to it or switching engines stops that. With no reset time, it waits for you.
 
-To have another model try to take over at once, choose it beforehand in **Settings → Agent → Fallback model**.
+To have another model try to take over at once, choose it beforehand in **Settings → Providers → All agents → Fallback model**.
 
 ## Settings for the agent
 
 | Setting | Does |
 | --- | --- |
-| **Settings → Agent → Continue interrupted work** | Chooses whether active chats pick up automatically after Matter or a quark quits, updates, restarts, or crashes (**Always**, **Updates & restarts**, or **Ask first**). Repeat crashes and work over a day old always offer **Continue** instead. |
-| **Settings → Agent → Quick answers** | The quick model quarks use for titles and commit messages. |
+| **Settings → Providers → All agents → Continue interrupted work** | Chooses whether active chats pick up automatically after Matter or a quark quits, updates, restarts, or crashes (**Always**, **Updates & restarts**, or **Ask first**). Repeat crashes and work over a day old always offer **Continue** instead. |
+| **Settings → Providers → All agents → Quick answers** | The quick model quarks use for titles and commit messages. |
 | **Settings → Dictation** | The key to hold, or off, and the speech model. |
 
 ## Ask on the side, or branch off

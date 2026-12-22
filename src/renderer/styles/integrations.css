@@ -1,0 +1,296 @@
+/* Only the results scroll, and they span the page so their scrollbar sits at
+   its edge, as on every other page. Their rows keep the page's column. */
+.settings-content:has(.integrations) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  padding-inline: 0;
+  padding-bottom: 0;
+}
+.integrations {
+  --integrations-side: max(clamp(16px, 5%, 24px), (100% - 680px) / 2);
+  container: integrations / inline-size;
+}
+.integrations-tabs,
+.integrations-panel > :not(.integrations-results) {
+  margin-inline: var(--integrations-side);
+}
+.integrations,
+.integrations-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 24px;
+}
+.integrations-panel {
+  flex: 1;
+}
+.integrations-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 32px;
+  flex: 1;
+  min-height: 96px;
+  overflow-y: auto;
+  padding: 0 var(--integrations-side) 40px;
+  scrollbar-gutter: stable;
+  padding-inline-end: calc(var(--integrations-side) - var(--matter-scrollbar));
+}
+.integrations-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-block: -8px 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--matter-border-subtle);
+}
+.integrations-tabs .settings-tabs {
+  flex: 1;
+  gap: 4px;
+  border: 0;
+}
+.integrations-tabs .settings-tab {
+  gap: 8px;
+  padding: 0 12px;
+  min-height: 40px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.integrations-tabs .settings-tab[aria-selected="true"] {
+  color: var(--matter-text-strong);
+}
+/* Six tabs on a phone: the open one keeps its name beside its mark. */
+@container integrations (width < 588px) {
+  .integrations-version {
+    display: none;
+  }
+  .integrations-tabs .settings-tabs {
+    gap: 0;
+  }
+  .integrations-tabs .settings-tab {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  .integrations-tabs .settings-tab[aria-selected="false"] .integrations-tab-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.integrations-account {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+.integrations-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.integrations-version {
+  color: var(--matter-text-faint);
+  font-size: 12px;
+}
+/* The list's name, and what acts on the whole list. */
+.integrations-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: -8px;
+}
+.integrations-head .matter-settings-card-title {
+  flex: 1 0 auto;
+  margin: 0;
+}
+.integrations-head .matter-search {
+  flex: 0 1 300px;
+  min-width: 0;
+}
+/* While it checks it turns, a few steps a second. */
+.integrations-refresh[aria-busy="true"] svg {
+  animation: matter-spin 1s steps(8, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .integrations-refresh[aria-busy="true"] svg {
+    animation: none;
+  }
+}
+.integrations-note {
+  margin: 0 0 -16px;
+  color: var(--matter-text-secondary);
+  font: 12.5px / 1.45 var(--matter-font);
+}
+/* What to do in the engine's own program, and the button that opens it. */
+.integrations-elsewhere {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: -16px;
+  color: var(--matter-text-secondary);
+  font: 13px / 1.45 var(--matter-font);
+}
+.integrations-elsewhere p {
+  margin: 0;
+}
+.integrations-elsewhere code {
+  color: var(--matter-text-strong);
+}
+.engine-open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+@container integrations (width < 588px) {
+  .integrations-elsewhere {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+.integrations-kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: none;
+  gap: 12px;
+}
+.integrations-kinds label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: var(--matter-radius-small);
+  padding: 12px 6px;
+}
+.integrations-kinds strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.integrations-kinds label:has(:checked) strong {
+  color: var(--matter-accent);
+}
+.integrations-account {
+  color: var(--matter-text-secondary);
+  font: 13px / 1.45 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.integrations-account bdi {
+  color: var(--matter-text-strong);
+}
+/* Some services send their whole instructions as a description. */
+.integration-description {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.integration-description[aria-expanded="true"] {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.integration-description:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+.integrations .matter-setting:has(.integration-icon) {
+  min-height: 64px;
+  padding: 14px 16px;
+}
+@container integrations (width < 588px) {
+  .integrations-kinds label {
+    flex-direction: column;
+    gap: 3px;
+    padding-block: 7px;
+    text-align: center;
+  }
+}
+.integrations .matter-settings-card-title {
+  padding: 0;
+}
+.integrations .matter-settings-card-head {
+  flex-wrap: wrap;
+}
+.integrations .matter-setting-label:has(.integration-icon) {
+  position: relative;
+  padding-inline-start: 40px;
+}
+.integration-icon {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+img.integration-icon {
+  border-radius: 4px;
+  background: white;
+  padding: 1px;
+}
+.integration-initials {
+  --tint: oklch(from var(--matter-accent) l c calc(h + var(--integration-turn)));
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: color-mix(in oklch, var(--tint) 20%, transparent);
+  color: color-mix(in oklch, var(--tint) 75%, var(--matter-text-strong));
+  font: 650 10px / 1 var(--matter-font);
+  overflow: hidden;
+}
+/* These controls are short, so they stay beside the name on a phone, too. */
+@container settings-rows (width < 22rem) {
+  .integrations .matter-setting:has(.integration-icon) {
+    grid-template-columns: minmax(min(8.5rem, 100%), 1fr) minmax(0, auto);
+    column-gap: 10px;
+  }
+  .integrations .matter-setting:has(.integration-icon) .matter-setting-control {
+    justify-content: flex-end;
+  }
+}
+.integrations .matter-button,
+.integrations .matter-setting-description,
+.integrations .matter-setting-control {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.integrations .matter-setting-control {
+  font: 12.5px / 1.45 var(--matter-font);
+  color: var(--matter-text-secondary);
+}
+.integrations-out {
+  transform: rotate(-45deg);
+  margin-right: 3px;
+}
+.integrations-ready {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.integrations-ready .matter-icon {
+  color: var(--matter-ok);
+}

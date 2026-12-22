@@ -153,7 +153,7 @@ it.effect(
         expect(failure).toMatchObject({
           _tag: "ENGINE_TOO_OLD",
           message: "OpenCode 1.2.27 is older than 2.0.0, the oldest Matter runs",
-          guidance: "Update it in Settings → Agent.",
+          guidance: "Update it in Settings → Providers.",
         });
       }
       expect(launched).toEqual([]);

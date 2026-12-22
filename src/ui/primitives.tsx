@@ -5,6 +5,7 @@ import { ComputerLogContext } from "./computer-log.ts";
 import { useEscapeToClose } from "./escape-stack.ts";
 import { Icon } from "./icons.tsx";
 import { QuarkScopeContext } from "./scope.tsx";
+import { SegmentedControl } from "./segmented.tsx";
 import { Tooltip } from "./Tooltip.tsx";
 import { useCompact } from "./use-compact.ts";
 import { WaitingLine } from "./waiting.tsx";
@@ -304,26 +305,15 @@ export function Segmented<const Value extends string>({
   className?: string;
   onChange(value: Value): void;
 }) {
-  const name = useId();
   return (
-    <fieldset
-      className={className ? `matter-segmented ${className}` : "matter-segmented"}
-      aria-label={label}
+    <SegmentedControl
+      label={label}
+      value={value}
+      options={options}
       disabled={disabled}
-    >
-      {options.map((option) => (
-        <label key={option.value}>
-          <input
-            type="radio"
-            name={name}
-            value={option.value}
-            checked={option.value === value}
-            onChange={() => onChange(option.value)}
-          />
-          {option.label}
-        </label>
-      ))}
-    </fieldset>
+      className={className}
+      onChange={onChange}
+    />
   );
 }
 

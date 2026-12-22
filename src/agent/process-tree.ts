@@ -6,7 +6,7 @@ import { isRecorded, procProcess, type Seen, seen, startTime } from "../home/pro
 import { endProcess } from "../job-objects.ts";
 import { hasExited, procStatFields } from "../proc-stat.ts";
 import { waitForExit } from "../process-exit.ts";
-import { type ProcessGroup, waitForGroupExit } from "../process-group.ts";
+import { idTaken, type ProcessGroup, waitForGroupExit } from "../process-group.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 
 /** Engine processes (`ids`, their PIDs) whose first look failed. */
@@ -296,8 +296,23 @@ export async function endTree(
       ending(each, false),
     ),
   ];
-  for (const each of all) await signal(each, "SIGTERM");
-  await new Promise((resolve) => setTimeout(resolve, graceMs));
+  // A connector command normally exits by itself. Only a group or process
+  // actually asked to stop needs the grace period, as in endRecorded.
+  let asked = false;
+  for (const each of all) if (await signal(each, "SIGTERM")) asked = true;
+  if (asked && graceMs > 0) {
+    // Short-lived app servers normally exit at once. Keep the full grace
+    // period for any surviving group member or recorded escapee.
+    try {
+      await waitForExit(
+        "engine process tree",
+        () => !idTaken(-leader.pid) && all.every(({ identity }) => !idTaken(identity.pid)),
+        graceMs,
+      );
+    } catch {
+      // The grace expired. Force and verify the exit below as usual.
+    }
+  }
   for (const each of all) await signal(each, "SIGKILL");
   // The registry keeps every identity until it is gone or awaits reaping.
   const unknown = all.filter((each) => each.standing === "unknown");

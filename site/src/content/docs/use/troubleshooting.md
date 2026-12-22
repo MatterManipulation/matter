@@ -38,7 +38,7 @@ If you declined, turn on **Let … notify you** on the quark's **Overview** in S
 | What you see | What to do |
 | --- | --- |
 | The engine's install failed | Read its last line, then choose **Try again**, or copy its command beside it and run it in a terminal. |
-| In **Settings → Agent**: "… didn't start" | Your copy of it didn't say its version. Mend it in your terminal, then choose **Check again**. |
+| In **Settings → Providers**: "… didn't start" | Your copy of it didn't say its version. Mend it in your terminal, then choose **Check again**. |
 | "Matter couldn't read your terminal's PATH…" | Quit Matter and open it again, or choose **Check again**. |
 | Signing in failed | Choose **Try again**. |
 | No sign-in page opened | Choose **Open sign-in page**. |

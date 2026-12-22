@@ -38,8 +38,8 @@ export class OptionsNeedSetup extends matterFailure<OptionsNeedSetup>()(
 ) {
   get guidance() {
     return this.needs === "install"
-      ? "Install it in Settings → Agent."
-      : "Sign in to it in Settings → Agent.";
+      ? "Install it in Settings → Providers."
+      : "Sign in to it in Settings → Providers.";
   }
 }
 /** A listing of engines asked for the choices of one that downloads what it

@@ -249,7 +249,7 @@ it.effect(
       const { engine, state } = yield* counted();
       for (let read = 0; read < 4; read++) yield* engine.checkBehind;
       expect(state.reads).toBe(1);
-      // The person's own look (Settings → Agent, Check again) is never paced.
+      // The person's own look (Settings → Providers, Check again) is never paced.
       yield* engine.identify;
       expect(state.reads).toBe(2);
       yield* TestClock.adjust(CHECK_GAP_MS - 1);

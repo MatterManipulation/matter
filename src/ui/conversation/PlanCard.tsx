@@ -77,7 +77,7 @@ export function Plan({ plan, live }: { plan: PlanEntry; live: boolean }) {
 
 /** A plan the agent proposes in plan mode: Implement starts the work, and
  * the person's reply changes it; a side question offers none. A read-only agent's Implement leaves read-only
- * for how agents work as Settings → Agent says, so it asks first, naming that
+ * for how agents work as Settings → Providers says, so it asks first, naming that
  * way, which goes with the Implement. A plan a newer one replaced folds to a line. */
 export function PlanCard({ proposal, readOnly }: { proposal: ProposalEntry; readOnly: boolean }) {
   const owner = useContext(AnswerOwner);
