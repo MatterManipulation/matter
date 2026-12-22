@@ -2379,7 +2379,12 @@
 :where(.matter-conversation, .matter-conversation *).conversation-picker-search::placeholder {
   color: var(--matter-text-faint);
 }
-
+/* Lit at its own border: the pane it fills would clip a ring's two ends. */
+:where(.matter-conversation, .matter-conversation *).conversation-picker-search:focus-visible {
+  border-color: var(--matter-accent);
+  outline: none;
+  box-shadow: none;
+}
 :where(.matter-conversation, .matter-conversation *).conversation-picker-columns {
   /* The models take the room; an effort's column only what its words need. */
   display: grid;
