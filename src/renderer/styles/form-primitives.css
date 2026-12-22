@@ -81,6 +81,9 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  /* A focused field's ring stays inside the scroll. */
+  margin: -4px;
+  padding: 4px;
   color: var(--matter-text-secondary);
   font-family: var(--matter-font);
   font-size: 13px;
