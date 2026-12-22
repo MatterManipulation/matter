@@ -33,8 +33,8 @@ export interface GluonPeekProps {
  * A held item's peek, where the person is: the owner's box, small and
  * frameless, over one row of quiet ways (Beside, Large, In <quark>), or the
  * item's words, guidance and Try again / Turn on when it is not live. Drawn
- * in the window's body (or `document.body` outside a window), outside any
- * scroller or message form, and kept inside its window by `keepPlaced`.
+ * over the window's body and its web pages, as its dialogs are (or in
+ * `document.body` outside a window), outside any scroller or message form, and kept inside its window by `keepPlaced`.
  */
 export function GluonPeek({ gluon, item, anchor, onClose }: GluonPeekProps) {
   const host = useContext(GluonHostContext);
@@ -42,7 +42,7 @@ export function GluonPeek({ gluon, item, anchor, onClose }: GluonPeekProps) {
   const large = useContext(LargeContext);
   const frame = useContext(WindowFrameContext);
   const peek = useRef<HTMLDivElement>(null);
-  const into = frame?.dialogs?.body ?? document.body;
+  const into = frame?.dialogs?.layer ?? document.body;
   const fixed = into === document.body;
   const returnFocus = () =>
     focusBack(anchor.current?.querySelector(".matter-gluon-chip-main") ?? anchor.current, {

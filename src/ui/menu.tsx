@@ -116,8 +116,8 @@ export function usePopoverMenu(disabled = false, drawn = true) {
   return { open, setOpen, wrap, trigger, close, onKeyDown };
 }
 
-/** What a menu stays inside: its window's body, else the window. */
-const WINDOW_BODY = ".floating-window-body, .floating-window";
+/** What a menu stays inside: its window's body, or the layer over it, else the window. */
+const WINDOW_BODY = ".floating-window-body, .floating-window-sheets, .floating-window";
 
 /** The top of the docks under `menu`, at the feet of its side, its window's
  * body and its conversation: one it is drawn in is none of them. */

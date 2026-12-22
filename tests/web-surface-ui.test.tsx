@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { WebPages } from "../src/renderer/WebPages.tsx";
 import { webPages } from "../src/renderer/web-pages-engine.ts";
 import type { WindowId } from "../src/renderer/window-area.ts";
+import { WINDOW_BAND } from "../src/renderer/window-bands.ts";
 import { WebSurface, type WebSurfaceRef } from "../src/sdk/web-surface.tsx";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -132,6 +133,16 @@ test("a page whose guest ended is gone from every place, and only a new place as
   await draw(place(1));
   expect(guest("Crashed")).not.toBe(ended);
   expect(shown.at(-1)).toBe(true);
+});
+
+test("a page in a window's dialog, as a held tab opened large, stacks over that dialog", async () => {
+  const surface = <WebSurface handle={HANDLE} label="Held" />;
+  const layer = () =>
+    Number(guest("Held")?.closest<HTMLElement>("[style*='z-index']")?.style.zIndex);
+  await draw(windowOf(CODE, surface));
+  expect(layer()).toBe(100 + WINDOW_BAND.page);
+  await draw(windowOf(CODE, <div className="matter-modal-backdrop">{surface}</div>));
+  expect(layer()).toBeGreaterThan(100 + WINDOW_BAND.over);
 });
 
 test("the focus an uncovered page takes raises its window; a covered one gives it back where the person was, raising nothing", async () => {

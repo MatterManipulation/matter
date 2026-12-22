@@ -211,13 +211,14 @@ export function webPages(web: DesktopBridge["web"]) {
     dressSlots(page, showing(page));
     reach(page);
   };
-  /** Over the place it is drawn at, just above that window; resting with none. */
+  /** Over the place it is drawn at, just above that window or its dialog; resting with none. */
   const place = (page: Page) => {
     const at = drawn(page);
+    const over = at?.ask.slot.closest(".matter-modal-backdrop") ? "sheetPage" : "page";
     page.placement.put(
       at && {
         slot: at.ask.slot,
-        layer: (windowAt(at.ask.slot)?.band ?? WINDOW_BAND.base) + WINDOW_BAND.page,
+        layer: (windowAt(at.ask.slot)?.band ?? WINDOW_BAND.base) + WINDOW_BAND[over],
         outOfSight: !at.seen,
       },
     );
