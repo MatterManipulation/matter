@@ -78,6 +78,9 @@
   cursor: col-resize;
   touch-action: none;
 }
+.matter-sidebar-edge:focus-visible {
+  outline: 1px solid var(--matter-accent);
+}
 .matter-sidebar-edge[data-side="end"] {
   left: auto;
   right: calc(var(--matter-end-panel-width) - 3px);

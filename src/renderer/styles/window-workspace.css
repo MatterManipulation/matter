@@ -11,6 +11,9 @@
 .window-divider[data-axis="y"] {
   cursor: row-resize;
 }
+.window-divider:focus-visible {
+  outline: 1px solid var(--matter-accent);
+}
 /* The grip: a short bar centred on the divider. */
 .window-divider::after {
   content: "";

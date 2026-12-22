@@ -415,6 +415,11 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .install-notice {
   text-align: left;
   cursor: pointer;
 }
+.waiting-line-open:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: -1px;
+  border-radius: inherit;
+}
 .waiting-line-open > :first-child {
   flex: none;
 }

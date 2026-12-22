@@ -1314,6 +1314,10 @@
   font-size: 12px;
   cursor: pointer;
 }
+.confirm-details-toggle:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 1px;
+}
 @media (hover: hover) {
   .confirm-details-toggle:hover {
     color: var(--matter-text);

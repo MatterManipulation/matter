@@ -194,6 +194,10 @@
 .matter-gluon-action:focus-visible {
   background: var(--matter-raised);
 }
+.matter-gluon-action:focus-visible,
+.matter-gluon-tool:focus-visible {
+  outline: 1px solid var(--matter-accent);
+}
 .matter-gluon-action:disabled {
   color: var(--matter-text-secondary);
   cursor: default;

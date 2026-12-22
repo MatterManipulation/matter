@@ -391,9 +391,14 @@
 .floating-window-control:focus-visible {
   box-shadow: var(--matter-focus-ring);
 }
+/* Round its words: round the whole strip, the window's edge would clip it. */
 .floating-window-drag:focus-visible {
+  outline: none;
+}
+.floating-window-drag:focus-visible > .floating-window-title {
+  border-radius: 1px;
   outline: 1px solid var(--matter-accent);
-  outline-offset: 1px;
+  outline-offset: 3px;
 }
 .floating-window-control:is(:disabled, [aria-disabled="true"]) {
   cursor: default;

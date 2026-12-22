@@ -2553,6 +2553,29 @@
   height: 12px;
 }
 
+/* The quiet buttons and links that say no ring of their own take the
+   conversation's one ring, never the browser's. */
+:where(.matter-conversation, .matter-conversation *):is(
+  .conversation-quote,
+  .conversation-user-more,
+  .conversation-more,
+  .conversation-quote-in-chat,
+  .conversation-details,
+  .conversation-plan-fold,
+  .conversation-plan-summary,
+  .conversation-path-open,
+  .conversation-attachment-remove,
+  .conversation-subagent-stop,
+  .conversation-subagents-more,
+  .conversation-side-close,
+  .conversation-find-button
+):focus-visible,
+:where(.matter-conversation, .matter-conversation *).conversation-user-attachments
+  .conversation-attachment:focus-visible,
+:where(.matter-conversation, .matter-conversation *).conversation-md a:focus-visible {
+  outline: 1px solid var(--matter-accent);
+  outline-offset: 1px;
+}
 @keyframes conversation-blink {
   50% {
     opacity: 0;
@@ -6143,6 +6166,9 @@
   outline-offset: -1px;
   cursor: col-resize;
   touch-action: none;
+}
+.conversation-side-divider:focus-visible {
+  outline: 1px solid var(--matter-accent);
 }
 /* The grip: a short bar on the edge, as a window divider's. */
 .conversation-side-divider::after {
