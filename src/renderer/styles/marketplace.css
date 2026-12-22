@@ -322,9 +322,10 @@ button.marketplace-tile-open:focus-visible {
 .marketplace-picture:hover {
   border-color: var(--matter-accent);
 }
+/* Inside its edge: the strip it scrolls in cuts what is outside. */
 .marketplace-picture:focus-visible {
   outline: 2px solid var(--matter-accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 .marketplace-picture img {
   display: block;
