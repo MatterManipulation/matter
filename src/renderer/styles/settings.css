@@ -49,10 +49,10 @@
   overflow-y: auto;
   margin: 0;
   padding: 4px;
-  border: 1px solid color-mix(in srgb, var(--matter-accent) 35%, transparent);
-  border-radius: var(--matter-radius);
+  border: 1px solid var(--matter-glass-edge);
+  border-radius: var(--matter-radius-large);
   background: var(--matter-raised);
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--matter-shadow-color) 40%, transparent);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
 }
 .settings-hit {
   display: flex;
@@ -62,7 +62,7 @@
   width: 100%;
   padding: 6px 8px;
   border: 0;
-  border-radius: var(--matter-radius-small);
+  border-radius: var(--matter-radius);
   background: transparent;
   color: var(--matter-text);
   font: 12px var(--matter-font);

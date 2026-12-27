@@ -306,10 +306,10 @@
   top: calc(100% + 6px);
   z-index: 2;
   padding: 6px;
-  border: 1px solid var(--matter-border);
+  border: 1px solid var(--matter-glass-edge);
   border-radius: var(--matter-radius-large);
   background: var(--matter-raised);
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--matter-shadow-color) 36%, transparent);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
   width: min(340px, 100cqi - 28px);
   max-height: min(54dvh, 480px);
   overflow: auto;

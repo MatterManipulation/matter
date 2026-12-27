@@ -4223,12 +4223,10 @@
   overflow-y: auto;
   padding: 12px;
   border: 1px solid var(--matter-glass-edge);
-  border-radius: min(14px, calc(var(--matter-radius) * 2));
+  border-radius: var(--matter-radius-large);
   /* Solid, as the switches' menu is: what it covers never reads through its fields. */
   background: var(--matter-window);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--matter-text-strong) 7%, transparent),
-    0 12px 32px color-mix(in srgb, var(--matter-shadow-color) 40%, transparent);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
   color: var(--matter-text);
   font: 13px / 1.45 var(--matter-font);
 }
@@ -4705,7 +4703,9 @@
 }
 :where(.matter-conversation, .matter-conversation *).conversation-gluon-picker
   > .matter-gluon-picker {
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--matter-shadow-color) 45%, transparent);
+  border-color: var(--matter-glass-edge);
+  border-radius: var(--matter-radius-large);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
 }
 /* What a sent message carried, its files: tiles under its words, past a
    hairline, in the same bubble. */
