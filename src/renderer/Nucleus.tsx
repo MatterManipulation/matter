@@ -565,7 +565,7 @@ export function Nucleus({
             className="bar matter-glass"
             role="dialog"
             aria-modal="true"
-            aria-label="Matter"
+            aria-label="Open or ask Matter"
             onKeyDown={onMenuKey}
             onBlur={onMenuBlur}
           >
