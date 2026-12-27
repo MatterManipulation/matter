@@ -383,7 +383,7 @@ button.marketplace-tile-open:focus-visible {
 }
 .marketplace-picture-dialog h3 {
   margin: 0;
-  font: 600 14px / 1.4 var(--matter-font);
+  font: 600 15px / 1.4 var(--matter-font);
 }
 .marketplace-picture-full {
   display: grid;

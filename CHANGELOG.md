@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- Matter's dialogs have one title size and the same room round what they hold: Pair a phone, a schedule and a quark's picture in Marketplace now match the rest.
 - The row you are on in Settings and Marketplace, and in quarks' own lists, has one look: a soft tint of your theme's accent, with no bar at its edge.
 - Settings → Dictation shows a bar while the speech model downloads, a menu in a held item low in a chat is no longer cut off, a file shown in its folder is scrolled into view, and Corners → Square reaches code, diffs and panels in conversations.
 - On a phone, small controls and list rows are easier to hit, Settings pages keep one height at the top as you move between them, and a question no longer shows number keys. A message box you can't write in yet says why in clear ink, a file that couldn't be attached keeps its × beside its name, and an install card's labels sit with what they describe.

@@ -37,10 +37,8 @@
   max-width: 400px;
 }
 .matter-modal-content--medium {
-  gap: 10px;
   max-width: 460px;
   max-height: 85dvh;
-  padding: 16px;
   overflow-y: auto;
 }
 /* A quark's dialog is a sheet: it covers its own window's body alone. */
