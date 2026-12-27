@@ -1,6 +1,9 @@
 import { keepsShellKeys } from "../palette/entries.ts";
 import { type Bound, type Command, resolve } from "./registry.ts";
 
+/** A modal dialog, by ARIA or native (`showModal`, as a full-size conversation page's). */
+const MODAL = '[aria-modal="true"], dialog:modal';
+
 /** A dialog holds the keys pressed in it, and one over all of Matter holds
  * every key; with `bar`, the mark's bar (`data-matter-bar`) holds none, so
  * the keys that open it close it again, and open it over nothing else. */
@@ -11,8 +14,8 @@ export const heldByDialog = (
   const holds = (modal: Element | null | undefined) =>
     modal != null && !(bar && modal.hasAttribute("data-matter-bar"));
   return (
-    holds(target?.closest('[aria-modal="true"]')) ||
-    [...document.querySelectorAll('[aria-modal="true"]')].some(
+    holds(target?.closest(MODAL)) ||
+    [...document.querySelectorAll(MODAL)].some(
       (modal) => !modal.closest("[data-window-id]") && holds(modal),
     )
   );
