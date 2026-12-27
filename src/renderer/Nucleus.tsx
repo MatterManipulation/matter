@@ -232,10 +232,13 @@ function useGlideToBar(
  * them (a spiral galaxy at rest, a black hole while the agent works, a pulsar
  * while something waits for the person, a star flaring with the voice while
  * dictation listens) and whether it needs the person colours them; the
- * pointer on it, or its menu open, makes it larger. Click opens `children` as
- * a menu below it; with no window or card up, the menu opens by itself
- * and can be closed as usual. It moves up to MARK_FPS frames a second,
- * only while it is shown; under reduced motion it holds each shape still.
+ * pointer on it, or its menu open, makes it larger. Click opens `children`:
+ * on a desktop the bar, centred over the windows, which a scrim dims, the
+ * mark's art gliding to over it (`useGlideToBar`) while its button and what
+ * hangs from it stay in the row; filling a compact page, home. With no window
+ * or card up, it opens by itself, the bar without its scrim, and can be
+ * closed as usual. It moves up to MARK_FPS frames a second, only while it is
+ * shown; under reduced motion it holds each shape still.
  */
 export function Nucleus({
   palette,
