@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- One bar in place of the mark's menu and the search box: press the mark, Cmd+K (Ctrl+K off a Mac) or Cmd twice (Ctrl twice), now from inside a web page too, and type to find anything in Matter and your quarks. Tab sends what you typed to Matter, and the right arrow opens a row's other actions.
 - The same act has the same word: Try again where an agent's connection commands or a model's refusal said Retry, and Search for looking up a plugin, a connector or quarks in the Marketplace.
 - In a wide Settings window, a page's title and its actions sit over the page's column instead of at the window's edges.
 - Settings' search results, a skill's quick reference, hover cards and the pickers in a conversation have a menu's round corners, edge and shadow.
