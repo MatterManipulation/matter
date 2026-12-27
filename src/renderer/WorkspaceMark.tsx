@@ -12,6 +12,7 @@ import { MatterMenu } from "./MatterMenu.tsx";
 import { headline, markHeading, matterStatus, setupNeeds } from "./matter-status.tsx";
 import { Nucleus, type NucleusControl } from "./Nucleus.tsx";
 import type { useFirstOpen } from "./onboarding/use-first-open.ts";
+import type { PaletteTarget } from "./palette/entries.ts";
 import { PublishedPaletteView } from "./palette/Palette.tsx";
 import type { useQuarkRuntimes } from "./QuarkLoaders.tsx";
 import type { OpensOn } from "./shell/settings.ts";
@@ -28,6 +29,15 @@ import type { useWaitingAsks } from "./WaitingCard.tsx";
 import { farAskOf, type WaitingItem } from "./waiting.ts";
 import { rearranged, type WindowId } from "./window-area.ts";
 import { planOneAtATime } from "./window-requests.ts";
+
+/** What a row of the bar does that opens no window: a look, how windows
+ * sit, a quark's operation. */
+const OPENS_NOTHING: ReadonlySet<PaletteTarget["kind"]> = new Set([
+  "theme",
+  "background",
+  "layout",
+  "operation",
+]);
 
 /**
  * Matter's mark and its bar: the galaxy that says what Matter is doing
@@ -295,7 +305,9 @@ export function WorkspaceMark({
               },
             }}
             onRun={(entry, action) => {
-              handOver();
+              // What opens nothing leaves the focus where it was before the bar.
+              if (OPENS_NOTHING.has(action.target.kind)) close();
+              else handOver();
               runFound(entry, action);
             }}
             onClose={close}
