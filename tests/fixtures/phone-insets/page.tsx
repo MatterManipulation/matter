@@ -93,7 +93,6 @@ flushSync(() =>
               entries={found}
               uses={new Map()}
               iconOf={() => undefined}
-              initial="s"
               dock={{ onAsk: noop }}
               onRun={noop}
               onClose={noop}
@@ -140,3 +139,10 @@ flushSync(() =>
     </>,
   ),
 );
+// Home's search with something typed, its list over home.
+const dockField = document.querySelector<HTMLInputElement>(".nucleus-home-dock input");
+if (!dockField) throw new Error("No dock field");
+flushSync(() => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(dockField, "s");
+  dockField.dispatchEvent(new Event("input", { bubbles: true }));
+});

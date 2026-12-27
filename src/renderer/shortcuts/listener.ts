@@ -1,12 +1,25 @@
 import { keepsShellKeys } from "../palette/entries.ts";
 import { type Bound, type Command, resolve } from "./registry.ts";
 
-/** A dialog holds the keys pressed in it, and one over all of Matter holds every key. */
-export const heldByDialog = (target: Element | null): boolean =>
-  target?.closest('[aria-modal="true"]') != null ||
-  [...document.querySelectorAll('[aria-modal="true"]')].some(
-    (modal) => !modal.closest("[data-window-id]"),
+/** A dialog holds the keys pressed in it, and one over all of Matter holds
+ * every key; with `bar`, the mark's bar (`data-matter-bar`) holds none, so
+ * the keys that open it close it again, and open it over nothing else. */
+export const heldByDialog = (
+  target: Element | null,
+  { bar = false }: { bar?: boolean } = {},
+): boolean => {
+  const holds = (modal: Element | null | undefined) =>
+    modal != null && !(bar && modal.hasAttribute("data-matter-bar"));
+  return (
+    holds(target?.closest('[aria-modal="true"]')) ||
+    [...document.querySelectorAll('[aria-modal="true"]')].some(
+      (modal) => !modal.closest("[data-window-id]") && holds(modal),
+    )
   );
+};
+
+/** The command that opens and closes the mark's bar. */
+const opensBar = (command: Command) => command.owner.kind === "matter" && command.key === "palette";
 
 /** Bubble phase lets the focused control keep a press before the shell sees it. */
 export function listenForShortcuts(
@@ -16,7 +29,6 @@ export function listenForShortcuts(
   const key = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
     const target = event.target instanceof Element ? event.target : null;
-    if (heldByDialog(target)) return;
     const { candidates, mac } = read();
     const command = resolve(
       event,
@@ -30,7 +42,7 @@ export function listenForShortcuts(
       },
       mac,
     );
-    if (!command) return;
+    if (!command || heldByDialog(target, { bar: opensBar(command) })) return;
     event.preventDefault();
     if (!event.repeat) run(command, event.target);
   };

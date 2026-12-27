@@ -2,6 +2,7 @@
 import { act, type ReactElement, use, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { AgentView } from "../src/agent/view.ts";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { started } from "../src/renderer/window-area.ts";
@@ -14,8 +15,8 @@ import { defineUi } from "../src/sdk/ui.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { ConfirmModal } from "../src/ui/index.tsx";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
-import { layoutStubs } from "./message-box-fixture.ts";
+import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
+import { boxText, layoutStubs, messageBox } from "./message-box-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { quarkWindow } from "./window-fixture.ts";
 
@@ -676,6 +677,123 @@ describe("generic Matter shell", () => {
     ]);
     expect(container.textContent).toContain("Board view");
     expect(container.textContent).toContain("Board in the background");
+  });
+
+  it("Tab in the bar with words sends them to Matter, its window opens and its box has the focus, empty", async () => {
+    const conversation = matterConversation();
+    const view = {
+      engines: {},
+      session: {
+        engine: "claude",
+        auth: { state: "signedIn", label: "Claude" },
+        connection: { state: "ready" },
+        options: [],
+        running: false,
+        queued: [],
+        approvals: [],
+        questions: [],
+        commands: [],
+      },
+    } as unknown as AgentView;
+    conversation.view(view);
+    const agent = agentBridge({ conversation: conversation.group, view: async () => view });
+    window.matterAgent = agent;
+    // Opened from a field in a quark's window, which must not get the focus back.
+    leftOpen("board");
+    await render(
+      <MatterApp
+        bridge={{ ...bridge({ quarks: [descriptor()], hostStatus: "ready" }), platform: "linux" }}
+        agentBridge={agent}
+        loadQuark={async () => ({
+          default: oneScreen({ View: () => <input aria-label="Note" /> }),
+        })}
+      />,
+    );
+    const note = await vi.waitFor(() => {
+      const found = container.querySelector<HTMLInputElement>('input[aria-label="Note"]');
+      if (!found) throw new Error("No note yet");
+      return found;
+    });
+    note.focus();
+    await act(async () => {
+      note.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
+    });
+    const field = paletteField();
+    if (!field) throw new Error("No bar");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        field,
+        "Why did the build fail?",
+      );
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    });
+    await vi.waitFor(() =>
+      expect(conversation.asked).toEqual([
+        { op: "send", id: expect.any(String), text: "Why did the build fail?" },
+      ]),
+    );
+    const box = await vi.waitFor(() => messageBox(container, "Message Matter"));
+    await vi.waitFor(() => expect(document.activeElement).toBe(box));
+    expect(boxText(box)).toBe("");
+  });
+
+  it("Command K opens the bar and closes it again, the focus back where it was", async () => {
+    leftOpen("board");
+    await render(
+      <MatterApp
+        bridge={{ ...bridge({ quarks: [descriptor()], hostStatus: "ready" }), platform: "linux" }}
+        loadQuark={async () => ({
+          default: oneScreen({ View: () => <input aria-label="Note" /> }),
+        })}
+      />,
+    );
+    const note = await vi.waitFor(() => {
+      const found = container.querySelector<HTMLInputElement>('input[aria-label="Note"]');
+      if (!found) throw new Error("No note yet");
+      return found;
+    });
+    note.focus();
+    const ctrlK = () =>
+      act(async () => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
+        );
+      });
+    await ctrlK();
+    expect(document.activeElement).toBe(paletteField());
+    await ctrlK();
+    expect(paletteField()).toBeNull();
+    expect(document.activeElement).toBe(note);
+  });
+
+  it("neither Command K nor the command key twice opens the bar behind another dialog over Matter", async () => {
+    leftOpen("board");
+    await render(
+      <MatterApp
+        bridge={{ ...bridge({ quarks: [descriptor()], hostStatus: "ready" }), platform: "linux" }}
+      />,
+    );
+    const over = document.createElement("div");
+    over.setAttribute("role", "dialog");
+    over.setAttribute("aria-modal", "true");
+    const inside = document.createElement("button");
+    over.append(inside);
+    document.body.append(over);
+    onTestFinished(() => over.remove());
+    inside.focus();
+    const key = (init: KeyboardEventInit, type = "keydown") =>
+      act(async () => {
+        inside.dispatchEvent(new KeyboardEvent(type, { bubbles: true, ...init }));
+      });
+    await key({ key: "k", ctrlKey: true });
+    for (const _ of [1, 2]) {
+      await key({ key: "Control", ctrlKey: true });
+      await key({ key: "Control" }, "keyup");
+    }
+    expect(paletteField()).toBeNull();
   });
 
   it("Tab in the bar with nothing typed opens Matter's window, and the bar closes", async () => {

@@ -240,13 +240,16 @@ function AwayComputer({ record, close }: { record: ComputerRecord; close: () => 
   );
 }
 
-/** What the nucleus opens. A status line only while something needs the
- * person or is changing, saying what, with its fix beside it; each quark as a
- * tile, lit while its window is open, dotted while it needs something or has
- * a notification the person hasn't seen, then updates waiting on any computer,
- * then one row: how windows sit (the tiled arrangements and floating), the
- * conversation, Settings, the Marketplace and Search, which opens the
- * palette, as a letter typed in the menu does. */
+/** What the nucleus opens: on a desktop under the bar's field while nothing
+ * is typed, on a phone as home. On a desktop each quark as a tile, six
+ * across, lit while its window is open, dotted while it needs something or
+ * has a notification the person hasn't seen; a status line only while
+ * something needs the person or is changing, saying what, with its fix
+ * beside it; the conversations that work or wait; then one row: how windows
+ * sit (the tiled arrangements and floating), and updates while some wait,
+ * Matter, the Marketplace and Settings. Home has its status, conversations,
+ * windows and tiles, updates in words, Settings and the Marketplace as rows,
+ * and its own search at its foot. A letter typed in it goes to the search field. */
 export function MatterMenu({
   summary,
   heading,

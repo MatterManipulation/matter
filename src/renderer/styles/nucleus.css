@@ -409,6 +409,9 @@
 .bar {
   position: fixed;
   z-index: 414;
+  /* Solid (glass.css): nothing behind reads through, so nothing is filtered. */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   top: var(--matter-bar-top);
   left: calc(50% + (var(--safe-left) - var(--safe-right)) / 2);
   width: min(640px, calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
@@ -416,7 +419,8 @@
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* What scrolls in it scrolls itself; the kind filter's menu may reach past it. */
+  overflow: visible;
   color: var(--matter-text);
   font-size: 13px;
   animation: bar-in var(--matter-motion-arrive) var(--matter-ease-out);

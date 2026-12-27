@@ -186,7 +186,7 @@ export function WorkspaceMark({
       }
       voice={voice}
     >
-      {(close) => {
+      {(close, handOver) => {
         const menu = (
           <MatterMenu
             summary={summary}
@@ -236,7 +236,8 @@ export function WorkspaceMark({
               : {})}
             updates={label}
             onUpdates={showUpdates}
-            close={close}
+            // What the menu opens takes the focus: on a phone home's close is the same.
+            close={handOver}
             home={
               compact
                 ? {
@@ -288,13 +289,13 @@ export function WorkspaceMark({
               rest: menu,
               // Words go to Matter at once; with none, its window, the cursor in its box.
               onAsk: (words) => {
-                close();
+                handOver();
                 if (words) sendToMatter(SHOWN_NOW, words);
                 else askMatter(SHOWN_NOW);
               },
             }}
             onRun={(entry, action) => {
-              close();
+              handOver();
               runFound(entry, action);
             }}
             onClose={close}
