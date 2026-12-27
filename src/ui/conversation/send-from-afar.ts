@@ -28,8 +28,10 @@ export async function sendFromAfar(
   const read = await agent.conversation.snapshot(conversation).catch(() => undefined);
   const snapshot = read?.ok ? read.snapshot : undefined;
   const state = snapshot?.state;
+  // As the box: its Send open (`boxAvailability`) and no journal it can't write (Composer's `open`).
   const takes =
     state &&
+    !state.journalProblem &&
     boxAvailability({
       runsOn: state.engine,
       connection: state.connection,

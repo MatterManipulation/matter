@@ -165,7 +165,7 @@ test("waitingBack returns waiting, resending, and unknown messages to draft with
 
 /** Matter's conversation on a computer as the bar reaches it: its state's
  * `connection`, and every request sent to it. */
-function farAgent(connection: string) {
+function farAgent(connection: string, more: Record<string, unknown> = {}) {
   const sent: unknown[] = [];
   const agent = {
     conversation: {
@@ -173,7 +173,12 @@ function farAgent(connection: string) {
         ok: true,
         address: { kind: "matter" },
         asks: {},
-        snapshot: { seq: 1, state: { engine: "claude", connection }, entries: [], last: 0 },
+        snapshot: {
+          seq: 1,
+          state: { engine: "claude", connection, ...more },
+          entries: [],
+          last: 0,
+        },
       }),
       request: async (_to: unknown, request: unknown) => {
         sent.push(request);
@@ -197,16 +202,18 @@ test("words from the bar are sent as their own message, the box's unfinished dra
 
 test("words from the bar stay in the box, after its draft, none sent, wherever the box would take no message", async () => {
   // Its engine to set up, as its state says; its engine's download under
-  // way, as the conversation's host says (the box holds Send then too).
+  // way, as the conversation's host says; its journal unwritable (the box
+  // holds Send then too).
   const installing = () => ({ kind: "waiting", why: "Claude is downloading" }) as const;
-  for (const [n, connection, readiness] of [
-    [1, "needsSetup", undefined],
-    [2, "stopped", installing],
+  for (const [n, connection, readiness, more] of [
+    [1, "needsSetup", undefined, {}],
+    [2, "stopped", installing, {}],
+    [3, "ready", undefined, { journalProblem: "Matter can't write this conversation." }],
   ] as const) {
     const computer = `00000000-0000-4000-8000-0000000000b${n}`;
     const box = outboxOf(computer, { kind: "matter" });
     box.setDraft({ ...box.held.draft, text: "half a thought" });
-    const { agent, sent } = farAgent(connection);
+    const { agent, sent } = farAgent(connection, more);
     await sendFromAfar(agent, computer, { kind: "matter" }, "Why did the build fail?", readiness);
     expect(sent).toEqual([]);
     expect(box.held.draft.text).toContain("half a thought");
