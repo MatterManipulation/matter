@@ -1108,8 +1108,10 @@ button.quarks-open:focus-visible {
   flex-direction: column;
   gap: 16px;
 }
+/* On the line of the page's title and its sections' titles. */
 .you-read {
   margin: 0;
+  padding-inline: 14px;
   color: var(--matter-text-secondary);
   font: 12px / 1.5 var(--matter-font);
 }
