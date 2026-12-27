@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import type { DesktopBridge, ShownConversation } from "../sdk/desktop.ts";
 import type { Device } from "./bridges.ts";
 import { connectionOf, type PlacedQuark } from "./connections.ts";
+import { engineReadinessOn } from "./conversation-host.tsx";
 import { useDrawnConversations } from "./drawn-conversations.ts";
 import { fixRequest } from "./QuarkProblem.tsx";
 import { connectionsAtom } from "./shell/registry.tsx";
@@ -122,7 +123,7 @@ export function useAskMatter({
         : connectionOf(registry.get(connectionsAtom), computer)?.agent;
     if (computer === undefined || !agent) return askMatter(on, words);
     openConversation({ computer });
-    void sendFromAfar(agent, computer, MATTER, words);
+    void sendFromAfar(agent, computer, MATTER, words, engineReadinessOn(registry, computer));
   };
   // The windows' views stay the same objects across renders: they ask through this.
   const askMatterRef = useRef(askMatter);

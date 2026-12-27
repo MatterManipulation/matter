@@ -173,7 +173,7 @@ function farAgent(connection: string) {
         ok: true,
         address: { kind: "matter" },
         asks: {},
-        snapshot: { seq: 1, state: { connection }, entries: [], last: 0 },
+        snapshot: { seq: 1, state: { engine: "claude", connection }, entries: [], last: 0 },
       }),
       request: async (_to: unknown, request: unknown) => {
         sent.push(request);
@@ -189,20 +189,28 @@ test("words from the bar are sent as their own message, the box's unfinished dra
   const box = outboxOf(computer, { kind: "matter" });
   box.setDraft({ ...box.held.draft, text: "half a thought" });
   const { agent, sent } = farAgent("ready");
-  await sendFromAfar(agent, computer, { kind: "matter" }, "Why did the build fail?");
+  await sendFromAfar(agent, computer, { kind: "matter" }, "Why did the build fail?", undefined);
   expect(sent).toEqual([{ op: "send", id: expect.any(String), text: "Why did the build fail?" }]);
   expect(box.held.draft.text).toBe("half a thought");
   expect(box.held.outgoing.map((each) => each.message.text)).toEqual(["Why did the build fail?"]);
 });
 
-test("words from the bar for a conversation whose engine waits to be set up stay in its box, after its draft, none sent", async () => {
-  const computer = "00000000-0000-4000-8000-0000000000a2";
-  const box = outboxOf(computer, { kind: "matter" });
-  box.setDraft({ ...box.held.draft, text: "half a thought" });
-  const { agent, sent } = farAgent("needsSetup");
-  await sendFromAfar(agent, computer, { kind: "matter" }, "Why did the build fail?");
-  expect(sent).toEqual([]);
-  expect(box.held.draft.text).toContain("half a thought");
-  expect(box.held.draft.text).toContain("Why did the build fail?");
-  expect(box.held.outgoing).toEqual([]);
+test("words from the bar stay in the box, after its draft, none sent, wherever the box would take no message", async () => {
+  // Its engine to set up, as its state says; its engine's download under
+  // way, as the conversation's host says (the box holds Send then too).
+  const installing = () => ({ kind: "waiting", why: "Claude is downloading" }) as const;
+  for (const [n, connection, readiness] of [
+    [1, "needsSetup", undefined],
+    [2, "stopped", installing],
+  ] as const) {
+    const computer = `00000000-0000-4000-8000-0000000000b${n}`;
+    const box = outboxOf(computer, { kind: "matter" });
+    box.setDraft({ ...box.held.draft, text: "half a thought" });
+    const { agent, sent } = farAgent(connection);
+    await sendFromAfar(agent, computer, { kind: "matter" }, "Why did the build fail?", readiness);
+    expect(sent).toEqual([]);
+    expect(box.held.draft.text).toContain("half a thought");
+    expect(box.held.draft.text).toContain("Why did the build fail?");
+    expect(box.held.outgoing).toEqual([]);
+  }
 });

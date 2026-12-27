@@ -30,7 +30,7 @@ import { WaitingWords } from "../waiting.tsx";
 import { AgentConversationView } from "./AgentConversationView.tsx";
 import { AgentNotices } from "./AgentNotices.tsx";
 import type { AgentPickerHandle } from "./AgentPicker.tsx";
-import { agentBar, availabilityOf } from "./agent-bar.tsx";
+import { agentBar, boxAvailability } from "./agent-bar.tsx";
 import { useAttachments } from "./attaching.ts";
 import { useComputerAway } from "./away.ts";
 import type { ConversationComposerProps } from "./Composer.tsx";
@@ -443,15 +443,22 @@ export function ConversationAt({
     : `${name} isn't open`;
   const availability = useMemo<ConversationComposerProps["availability"]>(
     () =>
-      closed !== undefined
-        ? { kind: "blocked", placeholder: closed }
-        : runsOn && connection && !journalFailed
-          ? waitsFor !== undefined
+      boxAvailability({
+        closed,
+        runsOn,
+        connection,
+        needed: state?.needed,
+        journalFailed,
+        // Its two kinds that hold Send, by their words: a new answer each
+        // draw draws no box again.
+        readiness:
+          waitsFor !== undefined
             ? { kind: "waiting", why: waitsFor }
             : asksFor !== undefined
               ? { kind: "blocked", placeholder: asksFor }
-              : availabilityOf(connection, runsOn, state?.needed)
-          : { kind: "blocked", placeholder: unread },
+              : undefined,
+        unread,
+      }),
     [closed, runsOn, connection, state?.needed, journalFailed, unread, waitsFor, asksFor],
   );
 

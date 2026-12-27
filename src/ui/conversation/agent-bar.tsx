@@ -10,6 +10,7 @@ import { type ConversationAddress, targetKey } from "../../sdk/conversations.ts"
 import { failureError } from "../../sdk/errors.ts";
 import { AgentPicker, type AgentPickerHandle } from "./AgentPicker.tsx";
 import type { ConversationComposerProps } from "./Composer.tsx";
+import type { ConversationHost } from "./host.ts";
 import { Usage } from "./Usage.tsx";
 
 /** A conversation's agent's controls in its box's row, from its state: at
@@ -133,11 +134,44 @@ export function agentBar(
   };
 }
 
+/** What its engine needs before a box takes a message (`ConversationHost.engineReadiness`). */
+type Readiness = ReturnType<NonNullable<ConversationHost["engineReadiness"]>>;
+
+/** Whether a conversation's box takes the person's message now, and if not
+ * what it says: closed, unread (`unread` says why), its engine's download
+ * holding Send (`waiting`), the person's act asked for, else as its state
+ * says (`availabilityOf`). The one condition for its box and for what sends
+ * as its box does (`sendFromAfar`). */
+export function boxAvailability({
+  closed,
+  runsOn,
+  connection,
+  needed,
+  journalFailed,
+  readiness,
+  unread,
+}: {
+  closed?: string | undefined;
+  /** Its engine's name, none until it has one. */
+  runsOn: string | undefined;
+  connection: AgentState["connection"] | undefined;
+  needed?: string | undefined;
+  journalFailed: boolean;
+  readiness: Readiness;
+  unread: string;
+}): ConversationComposerProps["availability"] {
+  if (closed !== undefined) return { kind: "blocked", placeholder: closed };
+  if (!runsOn || !connection || journalFailed) return { kind: "blocked", placeholder: unread };
+  if (readiness?.kind === "waiting") return { kind: "waiting", why: readiness.why };
+  if (readiness?.kind === "blocked") return { kind: "blocked", placeholder: readiness.placeholder };
+  return availabilityOf(connection, runsOn, needed);
+}
+
 /** Whether a conversation takes the person's message: it does while its engine
  * rests, connects or failed, and the message wakes it; none goes while it waits
  * on the person to set its engine up, choose its permissions, or choose again,
  * and its box names what to do. */
-export function availabilityOf(
+function availabilityOf(
   connection: AgentState["connection"],
   engine: string,
   needed?: string,
