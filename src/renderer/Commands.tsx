@@ -154,7 +154,9 @@ export function paletteActs({
 }) {
   /** What a palette row does, on the window area as it is when it runs;
    * `label` names it to the person. */
-  const perform = (target: PaletteTarget, label: string) => {
+  /** `fromBar`: run from the mark's bar, which gives the focus back where it
+   * was when what runs opens nothing (`WorkspaceMark`). */
+  const perform = (target: PaletteTarget, label: string, fromBar = false) => {
     switch (target.kind) {
       case "command":
         return shortcuts.search(target.command);
@@ -211,7 +213,13 @@ export function paletteActs({
         );
       case "layout":
         changeArea((current) => rearranged(current, target.layout));
-        return focusFront();
+        if (!fromBar) return focusFront();
+        // From the bar the focus goes back where it was, unless the window
+        // that had it is out of sight now: then the one in front takes it.
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body) focusFront();
+        });
+        return;
       case "conversation":
         return openConversation(SHOWN_NOW);
       case "marketplace":
@@ -228,10 +236,10 @@ export function paletteActs({
     uses: paletteUses.uses,
     iconOf: (quarkId: string) => everyQuark.find((quark) => quark.manifest.id === quarkId)?.iconUrl,
   };
-  const runFound = (entry: PaletteEntry, action: PaletteAction) => {
+  const runFound = (entry: PaletteEntry, action: PaletteAction, fromBar = false) => {
     paletteUses.pick(entry.id);
     // An entry's own action is the entry; another names what it does to it.
-    perform(action.target, action.id ? `${action.title} “${entry.title}”` : entry.title);
+    perform(action.target, action.id ? `${action.title} “${entry.title}”` : entry.title, fromBar);
   };
   return { perform, searchBox, runFound };
 }

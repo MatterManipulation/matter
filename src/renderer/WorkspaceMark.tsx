@@ -31,12 +31,13 @@ import { rearranged, type WindowId } from "./window-area.ts";
 import { planOneAtATime } from "./window-requests.ts";
 
 /** What a row of the bar does that opens no window: a look, how windows
- * sit, a quark's operation. */
+ * sit, a quark's operation or its command run. */
 const OPENS_NOTHING: ReadonlySet<PaletteTarget["kind"]> = new Set([
   "theme",
   "background",
   "layout",
   "operation",
+  "commandRun",
 ]);
 
 /**
@@ -308,7 +309,7 @@ export function WorkspaceMark({
               // What opens nothing leaves the focus where it was before the bar.
               if (OPENS_NOTHING.has(action.target.kind)) close();
               else handOver();
-              runFound(entry, action);
+              runFound(entry, action, true);
             }}
             onClose={close}
           />
