@@ -1,6 +1,7 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { toast } from "sonner";
 import {
   type Adds,
   type Behind,
@@ -12,7 +13,7 @@ import {
   UPDATING_MS,
   type UpdateOutcome,
 } from "../../contract/computers.ts";
-import type { Problem } from "../../sdk/errors.ts";
+import { type Problem, problemLine } from "../../sdk/errors.ts";
 import { isIpcFailure } from "../../sdk/ipc-failure.ts";
 import type { Reaches } from "../bridges.ts";
 import { type Connection, connectionOf, connections } from "../connections.ts";
@@ -46,6 +47,20 @@ export const addAskedAtom = Atom.keepAlive(Atom.make<AddAsked | undefined>(undef
  * for the page's life: their rows say so and offer nothing, whoever looks,
  * the page left and come back to included. */
 export const removingAtom = Atom.keepAlive(Atom.make<Readonly<Record<string, true>>>({}));
+
+/** Raises what Remove ended with once as a toast, kept nowhere: warning and
+ * failure alike stay until the person dismisses them (by OK or swipe). */
+export function sayRemoved(notice: Problem, kind: "notice" | "error" = "notice"): void {
+  const options = {
+    duration: Number.POSITIVE_INFINITY,
+    action: { label: "OK", onClick: () => {} },
+  };
+  if (kind === "error") {
+    toast.error(problemLine(notice), options);
+  } else {
+    toast(problemLine(notice), options);
+  }
+}
 
 /** Whether the device has a network now: a computer's window always has. */
 export const onlineAtom = started((get) => {

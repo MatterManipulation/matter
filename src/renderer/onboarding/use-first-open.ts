@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { problemLine } from "../../sdk/errors.ts";
 import { stepOf } from "../engine-standing.ts";
@@ -36,6 +36,13 @@ export function useFirstOpen({
   // under it, on screen to no one (the person, agents, the conversation's
   // cards, notifications) until it ends.
   const workspaceShows = onboarding.step === "done";
+  // Once the workspace has shown, the toast host stays mounted across Replay
+  // so live toasts aren't drawn again and new ones don't wait for Replay to end.
+  const [shownOnce, setShownOnce] = useState(workspaceShows);
+  useEffect(() => {
+    if (workspaceShows) setShownOnce(true);
+  }, [workspaceShows]);
+  const toastsMounted = workspaceShows || shownOnce;
   const markHidden = firstOpen.markHidden;
   const person = useAtomValue(personAtom(ownId));
   const keepPerson = useRequest(keepPersonAtom(ownId));
@@ -81,6 +88,7 @@ export function useFirstOpen({
     firstOpen,
     onboarding,
     workspaceShows,
+    toastsMounted,
     markHidden,
     person,
     keepPerson,

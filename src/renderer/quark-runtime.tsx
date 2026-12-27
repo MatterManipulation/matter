@@ -238,7 +238,7 @@ export class ContributionBoundary extends Component<
             {(this.props.retry || this.props.onAskToFix) && (
               <div className="matter-unavailable-actions">
                 {this.props.retry && (
-                  <Button size="xs" onClick={() => this.setState({ error: undefined })}>
+                  <Button size="sm" onClick={() => this.setState({ error: undefined })}>
                     Try again
                   </Button>
                 )}

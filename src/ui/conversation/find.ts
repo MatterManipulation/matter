@@ -3,7 +3,7 @@ import { contextTitle } from "../../sdk/context-items.ts";
 import { attachmentName } from "./attachments.tsx";
 import { editPreview } from "./diff-lines.ts";
 import type { Part, Row } from "./flow-types.ts";
-import { shownParts, stepsSummary, thoughtsTogether } from "./folding.ts";
+import { planAt, shownParts, stepsSummary, thoughtsTogether } from "./folding.ts";
 import { markdownWords } from "./markdown/words.ts";
 import { answeredWords, askedLines } from "./requests.ts";
 import { subagentLine, subagentWordsKey } from "./subagent-reading.ts";
@@ -72,13 +72,16 @@ export interface ConversationMatch {
 /** Search the full words, never a folded note's repeated one-line preview.
  * Terminal control sequences are read as the terminal displays them, and a
  * quark's steps by the titles its rows draw them under (`quarkTools`). A
- * subagent is found by what its row says: its title and its line. */
+ * subagent is found by what its row says: its title and its line. A turn's
+ * plan is found where it is drawn (`planAt`), which depends on whether its
+ * row is the one whose turn runs (`live`, its key). */
 export function findRows(
   rows: readonly Row[],
   query: string,
   shown: ToolCalls = "showAll",
   quarkTools?: QuarkTools,
   waiting: ReadonlySet<string> = new Set(),
+  live?: string,
 ): ConversationMatch[] {
   if (!query.trim()) return [];
   const matches: ConversationMatch[] = [];
@@ -189,11 +192,14 @@ export function findRows(
         parts(row.key, thoughtsTogether(shownParts(row.fold.steps, shown, waiting)), [
           `turn:${row.key}`,
         ]);
-      parts(row.key, shownParts(row.parts, shown, waiting), []);
+      const drawn = shownParts(row.parts, shown, waiting);
+      const at = planAt(drawn, row.plan, row.key === live) ?? drawn.length;
+      parts(row.key, drawn.slice(0, at), []);
       if (row.plan)
         add(row.key, row.plan.id, row.plan.steps.map((step) => step.content).join("\n"), [
           `plan:${row.plan.id}`,
         ]);
+      parts(row.key, drawn.slice(at), []);
     } else if (row.kind === "subagent-ended") {
       // As its row shows it; its words show whole while a match is in them.
       const under = [subagentWordsKey(row.key)];

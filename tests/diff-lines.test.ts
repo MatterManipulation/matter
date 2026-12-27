@@ -10,6 +10,9 @@ test("an edit reads as its changed lines between the unchanged ones", () => {
   // A new file is all additions; an empty side is no lines, not one blank one.
   expect(signs(diffLines(null, "x\ny"))).toEqual(["+x", "+y"]);
   expect(signs(diffLines("", "x"))).toEqual(["+x"]);
+  // The line break a file ends with starts no line, unless one side alone has it.
+  expect(signs(diffLines("a\nb\n", "a\nB\n"))).toEqual([" a", "-b", "+B"]);
+  expect(signs(diffLines("a", "a\n"))).toEqual([" a", "+"]);
 });
 
 test("a small edit deep in a large file stays in the preview, with what was left out", () => {

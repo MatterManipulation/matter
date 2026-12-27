@@ -15,7 +15,7 @@ import { AllowedActionsPage, quarkActions } from "./AllowedActions.tsx";
 import { AppearancePanel } from "./AppearancePanel.tsx";
 import { AwayWindow, NoComputerWindow } from "./AwayWindow.tsx";
 import type { BackgroundCatalogue } from "./backgrounds.tsx";
-import { aboutOf, integrationsOf, lookOf, skillsOf } from "./bridges.ts";
+import { aboutOf, integrationsOf, lookOf, skillsOf, updatesOf } from "./bridges.ts";
 import { commandKey } from "./command-key.ts";
 import { type Connection, connectionOf, NO_PLACED_STATE } from "./connections.ts";
 import { DictationSettings } from "./dictation/DictationSettings.tsx";
@@ -33,6 +33,7 @@ import { SettingsPart } from "./settings/Setting.tsx";
 import { useSettingsHeadComputer } from "./settings/SettingsComputer.tsx";
 import { ShortcutsSettings } from "./settings/ShortcutsSettings.tsx";
 import { SkillsSettings } from "./settings/SkillsSettings.tsx";
+import { factsAtom } from "./shell/computers.ts";
 import { NOWHERE } from "./shell/connection.tsx";
 import { dictationAtom, updatesAtom } from "./shell/facts.ts";
 import { refusal } from "./shell/main.ts";
@@ -50,6 +51,7 @@ import {
 } from "./shell/settings.ts";
 import { settingsHeldAtom } from "./shell/unsaved.ts";
 import { playSound } from "./sounds.ts";
+import { useRestartThere } from "./Updates.tsx";
 import { YouSettings } from "./YouSettings.tsx";
 
 /** What a computer's act refuses while Settings has no computer. */
@@ -142,7 +144,7 @@ function SettingsPages({
   const computer = on ?? NOWHERE;
   const person = useAtomValue(personAtom(computer));
   const here = useAtomValue(connectionsAtom).here;
-  /** Whether these are the page's own computer's pages, which alone take its update. */
+  /** Whether these are the page's own computer's pages, whose update its own window takes. */
   const own = here === connection;
   // Appearance is the device's: on a computer, its own quarks bring its themes.
   const hereState = AsyncResult.getOrElse(
@@ -159,6 +161,15 @@ function SettingsPages({
   const dictation = useAtomValue(dictationAtom);
   const view = useAtomValue(viewPreferencesAtom);
   const matterUpdates = useAtomValue(updatesAtom(computer));
+  const reach = useAtomValue(factsAtom)[computer]?.reach;
+  const restartThere = useRestartThere({
+    computer: connection?.computer,
+    // Back on a version this page can't talk to, it has restarted.
+    away: connection?.state.kind === "away" && reach?.kind !== "outdated",
+    view: matterUpdates,
+    // Matter's window restarts other computers through its Updates sheet.
+    updates: connection && !device?.inApp ? updatesOf(connection.matter) : undefined,
+  });
   const settingsTarget = useAtomValue(settingsTargetAtom);
   useSeenQuark("quark" in settingsTarget ? settingsTarget.quark : undefined);
   const navigateSettings = useAtomSet(settingsTargetAtom);
@@ -359,21 +370,28 @@ function SettingsPages({
           />
         )),
         about: ofComputer((matter) => (
-          <AboutSettings
-            updates={matterUpdates}
-            applying={updating.applying}
-            onCheck={async () => updating.check()}
-            // Taking an update restarts Matter: only its own window does.
-            {...(updating.apply && own ? { onApply: updating.apply } : {})}
-            // Another computer's download page opens here, as any link does.
-            onDownload={own ? updating.download : () => openExternal(downloadPage(MATTER_SITE))}
-            about={aboutOf(matter)}
-            inApp={device.inApp}
-            own={own}
-            computerName={connection?.computer.name}
-            openExternal={openExternal}
-            onAsk={askOn}
-          />
+          <>
+            <AboutSettings
+              updates={matterUpdates}
+              applying={updating.applying || restartThere.restarting}
+              onCheck={async () => updating.check()}
+              // Its own window takes any update; a page with no window, only a restart.
+              {...(updating.apply && own
+                ? { onApply: updating.apply }
+                : restartThere.restart
+                  ? { onApply: restartThere.restart }
+                  : {})}
+              // Another computer's download page opens here, as any link does.
+              onDownload={own ? updating.download : () => openExternal(downloadPage(MATTER_SITE))}
+              about={aboutOf(matter)}
+              inApp={device.inApp}
+              own={own}
+              computerName={connection?.computer.name}
+              openExternal={openExternal}
+              onAsk={askOn}
+            />
+            {restartThere.modal}
+          </>
         )),
       }}
     />

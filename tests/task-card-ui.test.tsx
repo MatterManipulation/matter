@@ -88,13 +88,6 @@ async function show(entries: AgentEntry[]) {
   );
 }
 const shown = () => container.textContent ?? "";
-const press = async (name: string) => {
-  const found = [...container.querySelectorAll("button")].find(
-    (each) => each.getAttribute("aria-label") === name,
-  );
-  if (!found) throw new Error(`No ${name} button`);
-  await act(async () => found.click());
-};
 
 test("after an approval, the newest task's card shows open with its pictures' previews; an older one's stays a line each", async () => {
   await show([
@@ -108,22 +101,22 @@ test("after an approval, the newest task's card shows open with its pictures' pr
   expect(shown()).not.toContain("Preview of Crop picture");
 });
 
-test("an older card's preview shows at the person's press, and hides again", async () => {
+test("an older task's picture is a chip whose peek shows its box; the newest's is open already", async () => {
   await show([
     done("m1", "Crop", 1),
     { kind: "reply", id: "r1", at: 2, turn: "t1", text: "Cropped.", agent: claude },
     done("m2", "Brighten", 3),
   ]);
-  await press("Show the preview of Crop picture");
-  expect(shown()).toContain("Preview of Crop picture");
-  await press("Hide the preview of Crop picture");
-  expect(shown()).not.toContain("Preview of Crop picture");
-  // The newest's preview shows already, with no way to show it again.
+  const chip = (title: string) =>
+    [...container.querySelectorAll("button")].find(
+      (each) => each.getAttribute("aria-expanded") !== null && each.textContent === title,
+    );
+  await act(async () => chip("Crop picture")?.click());
   expect(
-    [...container.querySelectorAll("button")].some(
-      (each) => each.getAttribute("aria-label") === "Show the preview of Brighten picture",
-    ),
-  ).toBe(false);
+    document.querySelector('[role="dialog"][aria-label="Crop picture"]')?.textContent,
+  ).toContain("Preview of Crop picture");
+  // The newest's shows already, its chip a label with nothing to press.
+  expect(chip("Brighten picture")).toBeUndefined();
 });
 
 test("in a transcript left open, the older card folds as a newer task ends, as a fresh one draws it, and still opens at a press", async () => {

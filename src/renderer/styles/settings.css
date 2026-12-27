@@ -267,7 +267,7 @@
    is away): it draws as a plain row would. */
 fieldset.settings-head-actions {
   min-inline-size: 0;
-  margin: 0;
+  margin: 0 0 0 auto;
   padding: 0;
   border: 0;
 }
@@ -288,6 +288,11 @@ fieldset.settings-head-actions {
 .settings-pane > .settings-content,
 .settings-pane > .settings-held > .settings-content {
   min-height: 0;
+}
+/* The scrollbar's room is kept on a page that fits, so no page or tab moves
+   sideways. A compact page is never beside another: its two sides stay even. */
+.app-root:not([data-compact]) .settings-content {
+  scrollbar-gutter: stable;
 }
 /* Where the person is, and the page's own actions at its end, on one line
    over the page: the same place on every page. */
@@ -404,6 +409,9 @@ fieldset.settings-head-actions {
   flex-direction: column;
   gap: 8px;
 }
+.settings-part > .matter-button {
+  align-self: flex-start;
+}
 /* A page or tab with nothing on it yet, as Schedules and a quark's Log: a
    quiet card where the list will be, its line in the muted colour. */
 .settings-empty {
@@ -476,6 +484,11 @@ fieldset.settings-head-actions {
 .settings-tab:hover {
   color: var(--matter-text);
 }
+.settings-tab:focus-visible {
+  outline: none;
+  border-radius: var(--matter-radius-small);
+  box-shadow: inset 0 0 0 1px var(--matter-accent);
+}
 .settings-tab[aria-selected="true"] {
   color: var(--matter-accent);
   border-bottom-color: var(--matter-accent);
@@ -526,6 +539,9 @@ fieldset.settings-head-actions {
   border-radius: var(--matter-radius-small);
   color: var(--matter-danger);
   font-size: 12px;
+}
+.settings-notice + .settings-notice {
+  margin-top: 8px;
 }
 /* A theme as itself in its menu: its five colours on its own background. */
 .appearance-swatch {
@@ -587,11 +603,7 @@ fieldset.settings-head-actions {
 .updates-card-row:last-child {
   border-bottom: 0;
 }
-.update-all-sheet input[type="checkbox"] {
-  width: 15px;
-  height: 15px;
-  margin: 0;
-  accent-color: var(--matter-accent);
+.update-all-sheet .matter-checkbox {
   align-self: center;
 }
 .updates-card-pick {
@@ -659,6 +671,7 @@ fieldset.settings-head-actions {
 @media (pointer: coarse) {
   .update-all-sheet .updates-card-row {
     min-height: 40px;
+    align-content: center;
   }
 }
 .quarks-building {
@@ -684,8 +697,14 @@ fieldset.settings-head-actions {
   border: 1px solid var(--matter-border-subtle);
   border-radius: var(--matter-radius);
 }
+/* In a card of its own, as on Appearance, the card's border is the list's. */
+.matter-settings-rows > .quarks-list {
+  border: 0;
+}
+/* Where its words would have no room beside its controls, the controls take a line below. */
 .quarks-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
@@ -733,6 +752,7 @@ fieldset.settings-head-actions {
   flex: none;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
 }
 /* The list's head: its search, then making a quark and installing one from a folder. */
 .quarks-head {
@@ -776,7 +796,7 @@ fieldset.settings-head-actions {
   color: inherit;
   text-align: left;
   display: flex;
-  flex: 1;
+  flex: 1 1 10rem;
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -786,6 +806,11 @@ button.quarks-open {
 }
 button.quarks-open:hover .quarks-title {
   color: var(--matter-accent);
+}
+button.quarks-open:focus-visible {
+  border-radius: var(--matter-radius-small);
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
 }
 .quarks-chevron {
   box-sizing: content-box;
@@ -831,6 +856,20 @@ button.quarks-open:hover .quarks-title {
   flex: 0 1 160px;
   min-width: 80px;
   accent-color: var(--matter-accent);
+}
+/* What is left of a known length in Matter's own colour, not the browser's
+   grey; of no length yet, it stays the browser's moving bar. */
+.settings-row-progress[value] {
+  appearance: none;
+  height: 6px;
+  border-radius: var(--matter-radius-pill);
+  overflow: hidden;
+}
+.settings-row-progress[value]::-webkit-progress-bar {
+  background: var(--matter-border);
+}
+.settings-row-progress[value]::-webkit-progress-value {
+  background: var(--matter-accent);
 }
 .settings-row-note {
   margin: 0;
@@ -1291,7 +1330,6 @@ button.quarks-open:hover .quarks-title {
   align-items: center;
   justify-content: space-between;
   gap: 4px 8px;
-  padding-inline-end: 10px;
 }
 .about-disclosure-toggle {
   display: flex;
@@ -1316,9 +1354,10 @@ button.quarks-open:hover .quarks-title {
   outline: none;
   box-shadow: inset 0 0 0 1px var(--matter-accent);
 }
-.about-privacy-link {
+.about-disclosure-bar > .matter-button.about-privacy-link {
   flex: none;
   gap: 4px;
+  padding-inline: 14px;
 }
 .about-inline-icon {
   width: 12px;
@@ -1516,6 +1555,9 @@ button.quarks-open:hover .quarks-title {
 .about-licence-source {
   margin-bottom: 6px;
 }
+.about-licence-source > .matter-button {
+  padding-inline: 0;
+}
 .about-licence-body {
   display: flex;
   flex-direction: column;
@@ -1581,6 +1623,13 @@ button.quarks-open:hover .quarks-title {
   min-height: 28px;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+/* A finger's field has larger words: room for all of "750K or 1M". */
+@media (pointer: coarse) {
+  .settings-compact-target-custom > .matter-field.settings-compact-target-input {
+    width: 124px;
+    min-height: 40px;
+  }
 }
 .settings-compact-target-error {
   margin: 0;

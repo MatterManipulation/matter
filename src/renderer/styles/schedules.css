@@ -171,6 +171,8 @@
 }
 .schedule-editor input[type="date"].matter-field {
   width: 150px;
+  /* As tall as Time beside it: the browser's own calendar sign made it 35. */
+  height: 33px;
 }
 .schedule-editor-days {
   display: grid;

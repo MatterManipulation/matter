@@ -77,8 +77,8 @@ const renameReplySchema: Schema.Codec<ComputerRenameReply> = Schema.Union([
 
 /** The computer the person's card named is no longer reached from here,
  * and what that computer said of its own pairing with this one (`there`):
- * `unpaired` or `already` (it no longer lists this one), `unconfirmed` (no
- * answer in time: it may still), `notAsked` (it was off here, so nothing
+ * `unpaired` or `already` (it no longer lists this one), `unconfirmed` (it
+ * didn't confirm: it may still), `notAsked` (it was off here, so nothing
  * reached it: it still does). */
 export type ComputerRemoveReply =
   | { ok: true; removed: true; there: Removed["there"] }

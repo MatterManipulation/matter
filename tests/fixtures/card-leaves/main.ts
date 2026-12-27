@@ -20,6 +20,22 @@ const MEASURE = `(() => {
   };
 })()`;
 
+// A press in the conversation let go, then the view moved up by what the
+// page did not write, as the scrollbar's thumb takes it, then a word on the
+// answer's last line; where the view is in the next frame, after the glide's
+// step in it.
+const DRAG = `(async () => {
+  const view = document.querySelector(".conversation-transcript");
+  view.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+  view.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0 }));
+  const before = view.scrollTop;
+  view.scrollTop = before - 300;
+  const top = view.scrollTop;
+  [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Word").click();
+  const stepped = await new Promise((done) => requestAnimationFrame(() => done(view.scrollTop)));
+  return { before, top, stepped };
+})()`;
+
 async function main() {
   app.setPath("userData", join(dirname(process.argv.at(-1) ?? ""), "profile"));
   await app.whenReady();
@@ -76,7 +92,13 @@ async function main() {
       await press("More");
       await frames(60);
       const more = await page.executeJavaScript(MEASURE);
-      return { dpr, asked, gone, settled, flickered, down, more };
+      // The person drags the scrollbar's thumb up quickly as words come: the
+      // press lets go before the drag's scroll is reported, and a word is
+      // drawn before the next frame.
+      await press("Word");
+      await frames(30);
+      const drag = await page.executeJavaScript(DRAG);
+      return { dpr, asked, gone, settled, flickered, down, more, drag };
     };
     const runs = { 1: await measureAt(1), 3: await measureAt(3) };
     process.stdout.write(`LAYOUT ${JSON.stringify(runs)}\n`);

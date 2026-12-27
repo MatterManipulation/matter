@@ -27,6 +27,10 @@ function themeVariables(variables: Record<string, string>) {
     noteBkgColor: token("--matter-raised"),
     noteTextColor: token("--matter-text"),
     noteBorderColor: token("--matter-border"),
+    // Mermaid's own shadow is a light grey in every theme, a glow on a dark one,
+    // and its borders fade out toward one side.
+    dropShadow: "none",
+    useGradient: false,
   };
 }
 

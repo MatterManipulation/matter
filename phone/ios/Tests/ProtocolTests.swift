@@ -305,6 +305,57 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(saved, [expected])
     }
 
+    func testUnpairingAsksWithTheRemovedSessionAndReadsTheAnswerAsAComputerDoes() async throws {
+        let pair = try record()
+        let asked = OSAllocatedUnfairLock(initialState: [URLRequest]())
+        func answered(_ reply: @escaping () throws -> HTTPAnswer, _ record: Paired? = nil) async throws -> UnpairedThere {
+            await ComputerProtocol { request in
+                asked.withLock { $0.append(request) }
+                return try reply()
+            }.unpair(record ?? pair)
+        }
+        let unpaired = try await answered { HTTPAnswer(status: 204) }
+        XCTAssertEqual(unpaired, .unpaired)
+        let request = try XCTUnwrap(asked.withLock { $0 }.first)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.url?.absoluteString, "\(address)/computer/unpair")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Cookie"), "__Host-matter-8443=\(session)")
+        let already = try await answered { HTTPAnswer(status: 404, headers: ["Matter-Not-Paired": "1"]) }
+        XCTAssertEqual(already, .already)
+        // Matter's own word comes first, as a computer reads it.
+        let marked = try await answered { HTTPAnswer(status: 204, headers: ["Matter-Not-Paired": "1"]) }
+        XCTAssertEqual(marked, .already)
+        for status in [404, 200, 500, 503] {
+            let other = try await answered { HTTPAnswer(status: status) }
+            XCTAssertEqual(other, .unconfirmed, "\(status)")
+        }
+        // Only Matter's own word says it had ended this phone's pairing.
+        let notOurs = try await answered { HTTPAnswer(status: 404, headers: ["Matter-Not-Paired": "0"]) }
+        XCTAssertEqual(notOurs, .unconfirmed)
+        let lost = try await answered { throw URLError(.networkConnectionLost) }
+        XCTAssertEqual(lost, .unconfirmed)
+        // A record that holds no session can't say its pairing there ended: nothing is asked.
+        asked.withLock { $0.removeAll() }
+        let sessionless = Paired(computer: pair.computer, session: nil)
+        let none = try await answered({ HTTPAnswer(status: 204) }, sessionless)
+        XCTAssertEqual(none, .unconfirmed)
+        XCTAssertTrue(asked.withLock { $0 }.isEmpty)
+    }
+
+    func testAComputerThatNeverAnswersAnUnpairIsUnconfirmedAtTheLimitAndItsRequestEnds() async throws {
+        let pair = try record()
+        let ended = expectation(description: "The request ends")
+        let client = ComputerProtocol { _ in
+            do { try await Task.sleep(for: .seconds(30)) } catch { ended.fulfill() }
+            throw URLError(.cancelled)
+        }
+        let started = ContinuousClock.now
+        let there = await client.unpair(pair, within: .milliseconds(50))
+        XCTAssertEqual(there, .unconfirmed)
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(2))
+        await fulfillment(of: [ended], timeout: 2)
+    }
+
     func testTicketUsesOneTenSecondRequestWithInlineIdentityAndFallsBackForOlderMatters() async throws {
         let pair = try record()
         let oneRtt = ComputerProtocol { request in

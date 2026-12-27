@@ -9,6 +9,7 @@ import { Tooltip } from "../Tooltip.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { usePersonAct } from "./controls.ts";
 import { keyed } from "./Diff.tsx";
+import { planDone } from "./folding.ts";
 import { type Access, AnswerOwner, ConversationHostContext } from "./host.ts";
 import { MarkdownText } from "./markdown/MarkdownText.tsx";
 import { Chevron } from "./marks.tsx";
@@ -23,7 +24,7 @@ const STEP_MARK = { completed: "check", in_progress: "current", pending: "pendin
  * one line, which opens again. A step still in progress blinks only while its
  * turn runs: one a stopped turn left behind holds still. */
 export function Plan({ plan, live }: { plan: PlanEntry; live: boolean }) {
-  const done = plan.steps.every((step) => step.status === "completed");
+  const done = planDone(plan);
   const key = `plan:${plan.id}`;
   const [open, setOpen] = useOpen(key, () => false);
   return (
@@ -31,7 +32,7 @@ export function Plan({ plan, live }: { plan: PlanEntry; live: boolean }) {
       {done && !open && (
         <button
           type="button"
-          className="conversation-plan-summary"
+          className="conversation-plan-summary conversation-plan-done"
           aria-expanded={false}
           onClick={() => setOpen(true)}
         >

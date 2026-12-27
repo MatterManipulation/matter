@@ -46,6 +46,31 @@ function Row({ name }: { name: string }) {
   );
 }
 
+function WrappedRow() {
+  const menu = useActionMenu();
+  const pick = (what: string) => () => chosen.push(`Wrapped: ${what}`);
+  const groups: MenuGroups = [
+    [
+      {
+        label: "Pause",
+        icon: "stop",
+        detail: "Runs again once resumed by you",
+        onSelect: pick("Pause"),
+      },
+      { label: "Rename…", icon: "pencil", onSelect: pick("Rename…") },
+      { label: "Delete…", icon: "delete", danger: true, onSelect: pick("Delete…") },
+    ],
+  ];
+  return (
+    <li {...menu.target} className="proof-row">
+      <button type="button" className="proof-link">
+        Wrapped
+      </button>
+      <ActionMenu menu={menu} label="More for Wrapped" groups={groups} />
+    </li>
+  );
+}
+
 function Page() {
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const [layer, setLayer] = useState<HTMLDivElement | null>(null);
@@ -66,6 +91,7 @@ function Page() {
         <ul className="proof-top">
           <Row name="First" />
           <Row name="Second" />
+          <WrappedRow />
         </ul>
         <ul className="proof-corner">
           <Row name="Corner" />

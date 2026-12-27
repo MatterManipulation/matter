@@ -33,6 +33,7 @@ sequenceDiagram
 - **No `<home>/app/` mutation before good start or during migration.** Pruning and update checks start only after the good start. While `migrating.json` is pending or unreadable, all `<home>/app/` mutations stop (`src/updates/app-files.ts`, guarded by `tests/app-folder-changes.test.ts`).
 - **Checked bytes are the unpacked/opened bytes.** Archives and installers must match the exact platform/version URL (`releaseUrl`), size, and SHA-256; downloads fail after 30 s of silence (`STALL_MS`) and keep `.partial` to resume. Installers pin the shown file (`Updates.take`) and re-verify after server exit 0 before `shell.openPath`.
 - **Paired-computer updates stay explicit and self-verified.** Two Matters connect only on the same release (`GET /computer`). Remote update sends `{ from, to }`; the target checks pairing and `from`, runs its own signed check, and restarts only if `restartsInto(to)` holds under the loader's rule.
+- **A page with no Matter window restarts a computer from its Settings → About.** A phone or paired browser asks first, then sends only the version shown (`matter.updates.restart`), refused while an agent program or a quark installs there; installs stay that computer's own (`useRestartThere`, `src/renderer/Updates.tsx`).
 - **The computer showing Updates restarts last.** The shared sheet updates computers, reviewed quarks (in provider-first dependency order), and independent CLI lanes in parallel (serializing shared package managers like Homebrew or npm per computer), awaits all installations, restarts selected remote computers in parallel, then re-verifies and restarts the local release (`Updates.restartsInto`). Any failure or missing reply holds the restart and leaves the sheet open; quarks needing a newer Matter stay installed and re-open for fresh review after restart. Older computers lacking settings start unticked and warn before restarting.
 ## Frozen from the first public release
 
@@ -64,6 +65,7 @@ See [Releasing Matter](../releasing.md#the-first-releases-update-and-restore) fo
 - **30 s stall or disk full:** Keeps `.partial` to resume next check; tampered archives delete silently.
 - **Incompatible home / installer tampered (`UPDATE_CHANGED`, `UPDATE_UNTRUSTED`):** Downloads nothing or refuses to open; corrupted installers delete on next start.
 - **Peer refuses or times out (5 min):** Peer never auto-retries.
+- **A restart asked from a phone or browser ends unanswered:** Reads as restarting, since going quiet is what a restart looks like; after 2 minutes still away (`RESTART_BACK_MS`) the page says that computer isn't reachable.
 
 ## Where it lives
 

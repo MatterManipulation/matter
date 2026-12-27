@@ -44,6 +44,7 @@ export {
 export { useFinger } from "./conversation/use-finger.ts";
 export { WindowDock } from "./dock.tsx";
 export { useEscapeToClose } from "./escape-stack.ts";
+export type { Beside } from "./gluons/beside.ts";
 export { GluonBox, type GluonBoxProps } from "./gluons/GluonBox.tsx";
 export { GluonList, type GluonListProps } from "./gluons/GluonList.tsx";
 export { Icon, IconFrame, type IconName } from "./icons.tsx";

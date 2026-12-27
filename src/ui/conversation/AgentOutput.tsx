@@ -8,7 +8,7 @@ import { Tooltip } from "../Tooltip.tsx";
 import { AgentFlow, Thought } from "./AgentFlow.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import type { Fold, Part } from "./flow-types.ts";
-import { shownParts } from "./folding.ts";
+import { planAt, shownParts } from "./folding.ts";
 import { ConversationHostContext } from "./host.ts";
 import { authorStyle, opening, Time } from "./MessageRows.tsx";
 import { ActionIcon, Sign, Working } from "./marks.tsx";
@@ -143,6 +143,9 @@ export const AgentOutput = memo(function AgentOutput({
   );
   // In Zen, a turn at work shows one line of what it does, and its words once it ends.
   const drawn = zen && live ? visible.filter((part) => part.kind !== "text") : visible;
+  // A finished turn's done plan sits with the work above its closing words
+  // instead of after them, and opens there.
+  const planIndex = planAt(drawn, plan, live);
   return (
     <section
       className="conversation-agent"
@@ -164,6 +167,9 @@ export const AgentOutput = memo(function AgentOutput({
           />
         )}
         <LiveStep.Provider value={onStep}>
+          {/* One keyed list whether or not the plan's line is among it: when
+              the turn ends, only that line is put in, and nothing drawn is
+              drawn anew or moved. */}
           <AgentFlow
             parts={drawn}
             opened
@@ -171,6 +177,14 @@ export const AgentOutput = memo(function AgentOutput({
             streaming={streaming}
             thinking={live && !waiting && lastPart?.kind === "thought" ? lastPart.key : undefined}
             readOnly={readOnly}
+            plan={
+              plan && planIndex !== undefined
+                ? {
+                    at: planIndex,
+                    element: <Plan key={`plan:${plan.id}`} plan={plan} live={false} />,
+                  }
+                : undefined
+            }
           />
         </LiveStep.Provider>
         {live &&
@@ -195,7 +209,9 @@ export const AgentOutput = memo(function AgentOutput({
               />
             )
           ))}
-        {plan && plan.steps.length > 0 && <Plan plan={plan} live={live} />}
+        {plan && plan.steps.length > 0 && planIndex === undefined && (
+          <Plan plan={plan} live={live} />
+        )}
       </div>
       {!live && (text || end) && (
         <footer className="conversation-answer-meta">

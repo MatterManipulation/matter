@@ -116,15 +116,17 @@ export function usePopoverMenu(disabled = false, drawn = true) {
   return { open, setOpen, wrap, trigger, close, onKeyDown };
 }
 
-/** What a menu stays inside: its window's body, else the window. */
-const WINDOW_BODY = ".floating-window-body, .floating-window";
+/** What a menu stays inside: its window's body, or the layer over it, else the window. */
+const WINDOW_BODY = ".floating-window-body, .floating-window-sheets, .floating-window";
 
-/** The top of the docks under `menu`, at the feet of its side and its window's
- * body: one it is drawn in is none of them. */
+/** The top of the docks under `menu`, at the feet of its side, its window's
+ * body and its conversation: one it is drawn in is none of them. */
 function dockUnder(menu: HTMLElement): number {
   let top = Number.POSITIVE_INFINITY;
   for (let at = menu.parentElement; at && !at.matches(".floating-window"); at = at.parentElement) {
-    const foot = at.querySelector(":scope > .matter-dock-foot > .matter-dock")?.parentElement;
+    const foot =
+      at.querySelector(":scope > .matter-dock-foot > .matter-dock")?.parentElement ??
+      at.querySelector(":scope > .conversation-dock");
     if (foot && !foot.contains(menu)) top = Math.min(top, foot.getBoundingClientRect().top);
   }
   return top;

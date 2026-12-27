@@ -347,6 +347,7 @@ export function desktopBridge({
       apply: async () => {},
       applyReviewed: async () => true,
       download: async () => {},
+      restart: async () => true,
       check: async () => ({
         matter: { version: "2026.11.01.10", status: { kind: "off" } },
         quarks: { installed: [], building: [], failed: [] },

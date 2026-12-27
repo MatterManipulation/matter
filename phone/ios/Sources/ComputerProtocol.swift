@@ -542,6 +542,11 @@ extension HTTPURLResponse {
 }
 
 let controlTimeout: TimeInterval = 10
+/// UNPAIR_THERE_MS in src/contract/computers.ts.
+let unpairLimit: Duration = .seconds(5)
+
+/// What a computer removed here said of this phone's pairing there (`Removed` in src/contract/computers.ts).
+enum UnpairedThere: String { case unpaired, already, unconfirmed }
 let approvalTimeout: TimeInterval = 130
 
 struct ComputerProtocol {
@@ -668,14 +673,34 @@ struct ComputerProtocol {
         return ["door": address, "ticket": answer.ticket]
     }
 
-    /// Best-effort unpair notification to the desktop when removing a computer
-    /// from this phone; never blocks or fails local removal if unreachable.
-    func unpair(_ record: Paired) async {
-        guard let session = record.session,
-              let request = try? ask(record.computer.origin, "/computer/unpair", session: session,
-                                     method: "POST", timeout: controlTimeout)
-        else { return }
-        _ = try? await contacting(record.computer.name, request)
+    /// Asks a computer just removed here to end this phone's pairing there, with the session it held,
+    /// and says what it answered by `limit`, read as a computer reads it (`unpairThere`,
+    /// src/server/computers.ts): Matter's own word first, then 204; anything else is unconfirmed. A record
+    /// holding no session asks nothing and is unconfirmed: its computer may have refused it, or its address
+    /// answered as another computer, which may still list this phone. Its request ends at the limit.
+    func unpair(_ record: Paired, within limit: Duration = unpairLimit) async -> UnpairedThere {
+        guard let session = record.session else { return .unconfirmed }
+        guard let request = try? ask(record.computer.origin, "/computer/unpair", session: session,
+                                     method: "POST", timeout: controlTimeout) else { return .unconfirmed }
+        let (said, say) = AsyncStream.makeStream(of: UnpairedThere.self)
+        let asking = Task {
+            let answer = try? await contacting(record.computer.name, request)
+            _ = say.yield(answer?.saysNotPaired == true ? .already : answer?.status == 204 ? .unpaired : .unconfirmed)
+        }
+        // Not a child task: one that hangs past the limit can't hold the answer.
+        let timer = Task {
+            try? await Task.sleep(for: limit)
+            _ = say.yield(.unconfirmed)
+        }
+        var there = UnpairedThere.unconfirmed
+        for await first in said {
+            there = first
+            break
+        }
+        say.finish()
+        asking.cancel()
+        timer.cancel()
+        return there
     }
 
     func availablePage(_ record: Paired) async throws -> (list: PageList, name: String) {

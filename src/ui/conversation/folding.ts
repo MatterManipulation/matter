@@ -4,8 +4,29 @@ import type { ToolCalls } from "../../sdk/agents.ts";
 import type { Fold, Part, ToolPart, WorkPart } from "./flow-types.ts";
 import { sameParts } from "./parts.ts";
 import { outcomeOf, type QuarkTools } from "./tool-steps.ts";
-import type { ConversationTool as ToolEntry } from "./types.ts";
+import type { ConversationPlan as PlanEntry, ConversationTool as ToolEntry } from "./types.ts";
 import { workGroups } from "./work-sentences.ts";
+
+/** Whether the plan has steps and every one of them is completed. */
+export const planDone = (plan: PlanEntry): boolean =>
+  plan.steps.length > 0 && plan.steps.every((step) => step.status === "completed");
+
+/**
+ * Where a turn's plan is drawn among the parts it draws: before its closing
+ * run of words once the turn has ended with every step done, so the answer
+ * ends the turn. Nothing while it runs, a step is open or it ends on anything
+ * but words: the plan reads last then. Find walks the same order.
+ */
+export function planAt(
+  parts: readonly Part[],
+  plan: PlanEntry | undefined,
+  live: boolean,
+): number | undefined {
+  if (live || !plan || !planDone(plan) || parts.at(-1)?.kind !== "text") return undefined;
+  let at = parts.length;
+  while (at > 0 && parts[at - 1]?.kind === "text") at -= 1;
+  return at;
+}
 
 /** Work folds once two steps or thoughts follow one another; a call alone stays itself. */
 const FOLD_FROM = 2;

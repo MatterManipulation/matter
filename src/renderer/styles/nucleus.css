@@ -200,11 +200,13 @@
   white-space: nowrap;
 }
 /* An update's line is read whole, on two lines beside its button where one
-   is too narrow. */
+   is too narrow, breaking inside a word (a long computer name) only where
+   the word alone is wider than the line. */
 .nucleus-updates .nucleus-status-line {
   padding: 4px 0;
   line-height: 1.35;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 .nucleus-setup {
   flex-shrink: 0;
@@ -256,6 +258,9 @@
 .nucleus-tile[data-open] {
   color: var(--matter-text);
   background: color-mix(in srgb, var(--matter-accent) 12%, transparent);
+}
+.nucleus-tile[data-open]:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--matter-accent) 20%, transparent);
 }
 .nucleus-tile[data-open] .matter-nav-icon {
   color: var(--matter-accent);
@@ -472,7 +477,6 @@
 }
 .nucleus-conversation-quark {
   flex: 0 1 auto;
-  min-width: 3em;
 }
 .nucleus-conversation-place {
   flex: 0 1000 auto;

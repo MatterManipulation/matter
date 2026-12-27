@@ -19,6 +19,7 @@ function bridge(platform, initiallyOnline, startup = false) {
   };
   const requests = [];
   let initialRequest;
+  const removeAnswer = { there: "unpaired" };
   const port = {
     postMessage(json) {
       const request = JSON.parse(json);
@@ -36,6 +37,7 @@ function bridge(platform, initiallyOnline, startup = false) {
           requests.push(request);
           if (request.op === "network") return initial;
           if (request.op === "refreshPage") return refresh.promise;
+          if (request.op === "remove") return Promise.resolve({ value: removeAnswer });
           return Promise.resolve({ value: null });
         },
       },
@@ -86,6 +88,12 @@ function bridge(platform, initiallyOnline, startup = false) {
     throwUnrelatedError() {
       window.dispatchEvent(new Event("error"));
     },
+    removeAnswer,
+    answerRemove() {
+      if (!android) return;
+      const request = requests.findLast((each) => each.op === "remove");
+      port.onmessage({ data: JSON.stringify({ id: request.id, value: removeAnswer }) });
+    },
     finishRefresh() {
       const request = requests.at(-1);
       if (android) port.onmessage({ data: JSON.stringify({ id: request.id, value: null }) });
@@ -129,6 +137,17 @@ for (const platform of ["android", "ios"]) {
     await answerInitial(false);
     assert.equal(network.online(), false);
     assert.deepEqual(changes, [false]);
+  });
+}
+
+for (const platform of ["android", "ios"]) {
+  test(`${platform} resolves Remove with exactly what the app answered`, async () => {
+    const { computers, requests, removeAnswer, answerRemove } = bridge(platform, true);
+    const removed = computers.remove("studio");
+    answerRemove();
+    // The bridge runs in its own context, whose objects aren't this one's: compared as said.
+    assert.equal(JSON.stringify(await removed), JSON.stringify(removeAnswer));
+    assert.equal(requests.findLast((each) => each.op === "remove").computer, "studio");
   });
 }
 

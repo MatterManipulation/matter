@@ -145,11 +145,52 @@ async function main() {
     })()`);
     await key("Escape");
 
+    // In a narrow window where capping maxWidth wraps a row's detail to two lines,
+    // the menu grows with it so the final row stays visible and clickable.
+    await run(`(() => {
+      const b = document.querySelector('.proof-body');
+      b.style.width = '210px';
+      b.style.height = '320px';
+      document.querySelector('.proof-top').style.width = '180px';
+    })()`);
+    await frame();
+    const wrappedTrigger = await centre(".proof-link", "Wrapped");
+    await press(wrappedTrigger, "right");
+    await wait(220);
+    await frame();
+    const wrappedState = await run<{
+      detailHeight: number;
+      visible: boolean;
+      point: { x: number; y: number };
+    }>(`(() => {
+      const menu = document.querySelector('[role="menu"]');
+      const detail = menu.querySelector('.matter-action-detail');
+      const rows = [...menu.querySelectorAll('.matter-action')];
+      const last = rows.at(-1);
+      const m = menu.getBoundingClientRect();
+      const r = last.getBoundingClientRect();
+      const point = { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      const hit = document.elementFromPoint(point.x, point.y)?.closest('.matter-action') === last;
+      return {
+        detailHeight: detail.getBoundingClientRect().height,
+        visible: hit && r.top >= m.top - 1 && r.bottom <= m.bottom + 1 && menu.scrollHeight <= menu.clientHeight + 1,
+        point,
+      };
+    })()`);
+    await press(wrappedState.point, "left");
+    const wrappedChosen = await run<string[]>("window.chosen.slice()");
+    const wrapped = {
+      detailHeight: wrappedState.detailHeight,
+      visible: wrappedState.visible,
+      chosen: wrappedChosen,
+    };
+
     process.stdout.write(
       `MENU ${JSON.stringify({
         tabbed,
         entered,
         lastLit,
+        wrapped,
         body,
         at,
         edge,

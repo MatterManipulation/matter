@@ -23,6 +23,7 @@ import {
   onlineAtom,
   recordsAtom,
   removingAtom,
+  sayRemoved,
 } from "../../shell/computers.ts";
 import { devicesAtom, linkAtom } from "../../shell/devices.ts";
 import { refusal } from "../../shell/main.ts";
@@ -285,9 +286,9 @@ function Connections({
           // What the person may still have to do there, in Remove's last words.
           const words =
             removed && removedWords(removed, name, added?.kind === "link" ? "computer" : "device");
-          if (words) onProblem({ message: words });
+          if (words) sayRemoved({ message: words });
         },
-        (cause: unknown) => onProblem(problemOf(cause)),
+        (cause: unknown) => sayRemoved(problemOf(cause), "error"),
       );
   };
   const unpair = (entry: ComputerEntry) => {

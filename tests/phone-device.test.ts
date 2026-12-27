@@ -1,9 +1,17 @@
 import { expect, test } from "vitest";
+import { removedWords } from "../src/contract/computers.ts";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
 import { copiedLook } from "../src/renderer/phone-kept.ts";
 import { type Appearance, DEFAULT_APPEARANCE, resolveTheme } from "../src/sdk/appearance.ts";
 import { isIpcFailure } from "../src/sdk/ipc-failure.ts";
-import { computerNamed, DUSK, pageStorage, refusing, scriptedPhone } from "./phone-fixture.ts";
+import {
+  answering,
+  computerNamed,
+  DUSK,
+  pageStorage,
+  refusing,
+  scriptedPhone,
+} from "./phone-fixture.ts";
 
 const STUDIO = computerNamed("studio", 1);
 const COMPUTERS_LOOK: Appearance = {
@@ -65,6 +73,38 @@ test("a bridge's code becomes the page's own failure and words, naming the compu
     code: "COMPUTER_UNREACHABLE",
     message: "Matter couldn't reach Studio Mac.",
   });
+});
+
+test("Remove says what the computer answered the app, and anything else, an older app's nothing too, as unconfirmed", async () => {
+  const phone = scriptedPhone([answering(STUDIO)]);
+  let answer: unknown;
+  const device = phoneDevice(
+    { ...phone.bridge, computers: { ...phone.bridge.computers, remove: async () => answer } },
+    pageStorage(),
+  );
+  if (device.computers.kind !== "pairing") throw new Error("A phone pairs");
+  const { computers } = device;
+  const words = async (said: unknown) => {
+    answer = said;
+    return removedWords(await computers.remove(STUDIO.id), STUDIO.name, "device");
+  };
+  expect(await words({ there: "unpaired" })).toBeUndefined();
+  expect(await words({ there: "already" })).toBeUndefined();
+  const unknown = removedWords({ there: "unconfirmed" }, STUDIO.name, "device");
+  expect(unknown).toBe(
+    "studio didn't confirm, so whether it still lists this device in its Settings → Connections isn't known: look there.",
+  );
+  expect(await words({ there: "unconfirmed" })).toBe(unknown);
+  for (const nonsense of [
+    undefined,
+    null,
+    "unpaired",
+    {},
+    { there: "notAsked" },
+    { there: "gone" },
+  ]) {
+    expect(await words(nonsense)).toBe(unknown);
+  }
 });
 
 test("a link the app won't open is said, not dropped", async () => {

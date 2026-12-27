@@ -40,7 +40,7 @@ flowchart LR
     Q -.->|"none, or several"| F["a coded failure, shown in the block"]
 ```
 
-- **Subagents, side questions, Find, and scroll.** [Helpers](agent-subagents.md) and native subagents open in-column while keeping parent scroll and folds; at most one side question runs per window (kept per computer in Matter's conversation) and closes with it. Find searches cached parsed records, pulls earlier parts and hydrates trimmed entries incrementally, and opens matching folds (`find.ts`). Scroll/fold state persists per conversation life (`matter:ui:place:v1:`), and hidden conversations retain follow-tail state (`use-following.ts`).
+- **Subagents, side questions, Find, and scroll.** [Helpers](agent-subagents.md) and native subagents open in-column while keeping parent scroll and folds; at most one side question runs per window (kept per computer in Matter's conversation) and closes with it. Find searches cached parsed records, pulls earlier parts and hydrates trimmed entries incrementally, and opens matching folds (`find.ts`). Scroll/fold state persists per conversation life (`matter:ui:place:v1:`), and hidden conversations retain follow-tail state (`use-following.ts`). The glide to the end carries on over a move it didn't write only when the view and the content's height changed by the same amount: a rule of thumb, since two separate moves can add up the same and layout's own can fail to match (`follow`, `use-following.ts`).
 
 ## How it fails
 

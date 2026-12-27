@@ -257,7 +257,7 @@ export const unpressed = (
         ? "It has nothing to update to yet."
         : `It has no Matter ${to} to update to yet.`;
     case "busy":
-      return "An agent program is installing. Try again when it finishes.";
+      return "An agent program or a quark is installing. Try again when it finishes.";
     case "otherFormat":
       return `${release} can't open its files as they are: update it at that computer.`;
   }
@@ -391,11 +391,12 @@ export const standingLine = (standing: Standing, name: string, adds: Adds) =>
   lineOf(standingWords(standing, name, adds));
 
 /** The agents working on a computer now, as one sentence after another:
- * nothing when none are. */
+ * nothing when none are. The count keeps to its noun (a no-break space), so
+ * a narrow question never ends a line on the number. */
 const workingNow = (working: number) =>
   working === 0
     ? ""
-    : ` ${working === 1 ? "1 agent is" : `${working} agents are`} working on it now.`;
+    : ` ${working === 1 ? "1\u00a0agent is" : `${working}\u00a0agents are`} working on it now.`;
 
 /** What a press of Update asks first, on the page and on an agent's card:
  * what it restarts into and what stops there. */
@@ -404,16 +405,24 @@ export const updateAsk = (name: string, to: string, working: number) => ({
   line: `${name} restarts into Matter ${to}, and what runs there stops.${workingNow(working)}`,
 });
 
+/** What Restart in Settings → About asks first on a page that isn't that
+ * computer's own window: Update's line (`updateAsk`). */
+export const restartAsk = (name: string, to: string, working: number) => ({
+  title: `Restart Matter on ${name}?`,
+  line: updateAsk(name, to, working).line,
+});
+
 /** What Remove asks first, on the page and on an agent's card: with the
  * subagents this computer's agents have at work there (`helpers`), which
  * are asked to stop first where that computer answers (it may go away before
  * the yes), and may keep working there where it doesn't (Remove still asks);
  * where that isn't known (an agent's card), both. */
 /** What Remove did there: this computer's pairing there ended now, or had
- * ended already (its not-paired answer); no answer in time, so whether it
- * still lists this one isn't known; or nothing was asked there (the
- * computer is off here, as off means, or this is a device that ends no
- * pairing of its own there). */
+ * ended already (its not-paired answer); `unconfirmed` (any answer but the two
+ * that confirm, no answer in time, or a phone that held no session to ask
+ * with), so whether it still lists this one isn't known; or nothing was asked
+ * there (the computer is off here, as off means, or this is a device that ends
+ * no pairing of its own there). */
 export type Removed = {
   readonly there: "unpaired" | "already" | "unconfirmed" | "notAsked";
 };
@@ -430,7 +439,7 @@ export function removedWords(
     case "already":
       return undefined;
     case "unconfirmed":
-      return `${name} didn't answer, so whether it still lists this ${what} in its Settings → Connections isn't known: look there.`;
+      return `${name} didn't confirm, so whether it still lists this ${what} in its Settings → Connections isn't known: look there.`;
     case "notAsked":
       return `${name} wasn't asked, so it still lists this ${what} in its Settings → Connections: unpair it there.`;
   }

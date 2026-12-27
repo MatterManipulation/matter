@@ -160,7 +160,7 @@ export const UserMessage = memo(function UserMessage({
         </UserBubble>
       )}
       {/* The live items it carried, under the bubble and outside its fold:
-          a card of one line each, opening beside at a press. */}
+          a chip each, whose peek opens at a press. */}
       {gluons && (
         <div className="conversation-user-held">
           <GluonRows gluons={gluons} label="Gluons" />
@@ -433,10 +433,7 @@ export const QuarkMessage = memo(function QuarkMessage({
           <GluonRows gluons={gluons} label="Gluons" />
         </div>
       )}
-      {delivery?.state === "unknown" && (
-        <span data-tone="warn">May not have reached the agent</span>
-      )}
-      <Undelivered delivery={delivery} />
+      <Reach delivery={delivery} />
     </section>
   );
 });
@@ -493,16 +490,7 @@ export const AgentMessage = memo(function AgentMessage({
       <FindFold foldKey={key} open={open} className="conversation-agent-message-text">
         <MarkdownText text={text} record={id} />
       </FindFold>
-      {(delivery?.state === "unknown" ||
-        delivery?.state === "rejected" ||
-        delivery?.state === "dropped") && (
-        <div className="conversation-user-meta">
-          {delivery.state === "unknown" && (
-            <span data-tone="warn">May not have reached the agent</span>
-          )}
-          <Undelivered delivery={delivery} />
-        </div>
-      )}
+      <Reach delivery={delivery} />
     </section>
   );
 });
@@ -558,9 +546,9 @@ function TaskCard({
  * brought, opened on request. A task that ended reads instead as one quiet
  * line on the answers' edge, whose tool and how it ended, in plain words;
  * the agent reads Matter's own. The newest task's card starts open and its
- * gluons show their previews, as the newest answer's do; an older one's is
- * one line each until opened. Quiet, apart from the person's words and the
- * agent's. */
+ * gluons open as cards, as the newest answer's do; an older task's card is
+ * one line until opened and its gluons are chips. Quiet, apart from the
+ * person's words and the agent's. */
 export const MatterMessage = memo(function MatterMessage({
   id,
   text,
@@ -603,15 +591,10 @@ export const MatterMessage = memo(function MatterMessage({
         )}
         {task.status === "done" && task.gluons && (
           <div className="conversation-held">
-            <GluonRows gluons={task.gluons} label="Gluons" previews={newest} previewOnAsk />
+            <GluonRows gluons={task.gluons} label="Gluons" previews={newest} />
           </div>
         )}
-        {delivery?.state === "unknown" && (
-          <span className="conversation-user-meta" data-tone="warn">
-            May not have reached the agent
-          </span>
-        )}
-        <Undelivered delivery={delivery} />
+        <Reach delivery={delivery} />
       </div>
     );
   return (
@@ -633,6 +616,17 @@ export const MatterMessage = memo(function MatterMessage({
 function Undelivered({ delivery }: { delivery: Delivery | undefined }) {
   if (delivery?.state !== "dropped") return null;
   return <span data-tone="danger">Not delivered</span>;
+}
+
+/** The meta line under a message whose time stands elsewhere: only what went wrong with it. */
+function Reach({ delivery }: { delivery: Delivery | undefined }) {
+  if (delivery?.state !== "unknown" && delivery?.state !== "dropped") return null;
+  return (
+    <div className="conversation-user-meta">
+      {delivery.state === "unknown" && <span data-tone="warn">May not have reached the agent</span>}
+      <Undelivered delivery={delivery} />
+    </div>
+  );
 }
 
 /** Words written to the agent that the person reads in passing, as Matter's

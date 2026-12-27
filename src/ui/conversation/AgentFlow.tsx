@@ -1,4 +1,4 @@
-import { useContext, useEffect } from "react";
+import { type ReactElement, useContext, useEffect } from "react";
 import { firstLine } from "../../sdk/turn-answer.ts";
 import { Icon } from "../icons.tsx";
 import { keyed } from "./Diff.tsx";
@@ -15,7 +15,11 @@ import { EntryDetailsContext, FindFold, SubagentJournal, useOpen } from "./trans
 
 /** Parts as they read in order, one under another. Thinking reads only where
  * it is asked for (`opened`), inside its counted work line while a turn runs. What the person chose not to see of the work stays out
- * (`shownParts`). `streaming` is the part whose words are still arriving. */
+ * (`shownParts`). `streaming` is the part whose words are still arriving.
+ * `plan` is the turn's plan, keyed, drawn before the part at its index
+ * (`planAt`): every part keeps its element and place among its siblings
+ * whether or not it is there, so words being selected as a turn ends stay
+ * selected. */
 export function AgentFlow({
   parts,
   opened = false,
@@ -23,6 +27,7 @@ export function AgentFlow({
   thinking,
   readOnly = false,
   live = false,
+  plan,
 }: {
   parts: readonly Part[];
   /** The person opened what it draws, a fold's steps: its thinking reads. */
@@ -32,8 +37,9 @@ export function AgentFlow({
   /** The agent is read-only: its plans' Implement says so first. */
   readOnly?: boolean;
   live?: boolean;
+  plan?: { at: number; element: ReactElement } | undefined;
 }) {
-  return parts.map((part, index) =>
+  const drawn = parts.map((part, index) =>
     part.kind === "thought" && !opened ? null : (
       <PartView
         key={part.key}
@@ -45,6 +51,7 @@ export function AgentFlow({
       />
     ),
   );
+  return plan ? [...drawn.slice(0, plan.at), plan.element, ...drawn.slice(plan.at)] : drawn;
 }
 
 function PartView({
@@ -63,7 +70,7 @@ function PartView({
   switch (part.kind) {
     case "text":
       return (
-        <div data-entry={part.key}>
+        <div className="conversation-prose" data-entry={part.key}>
           <MarkdownText text={part.text} record={part.key} streaming={streaming} />
           {streaming && <span className="conversation-cursor" />}
         </div>
@@ -108,7 +115,11 @@ function Asked({ asked }: { asked: AskedEntry }) {
   const who = questionAsker(asked, original ?? journal);
   return (
     <div className="conversation-asked" data-entry={asked.id}>
-      {who && <p>{who} asked</p>}
+      {who && (
+        <p>
+          <span className="conversation-asked-question">{who} asked</span>
+        </p>
+      )}
       {keyed(askedLines(asked), (line) => line.asked).map(({ key, item }) => (
         <p key={key}>
           <Icon name="question" className="conversation-asked-icon" />
@@ -129,6 +140,7 @@ function Answered({ answer, entry }: { answer: AnswerEntry; entry?: string }) {
   return (
     <p className="conversation-answered" data-entry={entry}>
       {words}
+      {words && " "}
       {answer.note && <q className="conversation-answered-note">{answer.note}</q>}
     </p>
   );

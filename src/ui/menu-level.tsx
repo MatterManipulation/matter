@@ -132,7 +132,17 @@ export function MenuLevel({
     element.style.maxWidth = "";
     // Where a box at 0, 0 lands: what holds fixed boxes here, if not the screen.
     const origin = element.getBoundingClientRect();
-    const at = where.place({ width: origin.width, height: origin.height });
+    let at = where.place({ width: origin.width, height: origin.height });
+    element.style.maxWidth = `${at.maxWidth}px`;
+    // Narrowing to fit may wrap a row's detail line, growing its height (and
+    // changing where it lands above its button). Measure that final box.
+    const wrapped = element.getBoundingClientRect();
+    if (
+      Math.abs(wrapped.width - origin.width) > 0.5 ||
+      Math.abs(wrapped.height - origin.height) > 0.5
+    ) {
+      at = where.place({ width: wrapped.width, height: wrapped.height });
+    }
     element.style.left = `${at.left - origin.left}px`;
     element.style.top = `${at.top - origin.top}px`;
     element.style.maxHeight = `${at.maxHeight}px`;

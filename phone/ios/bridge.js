@@ -103,7 +103,7 @@
       return () => { listeners.delete(listener); };
     },
     pair: async () => { await call("pair"); },
-    remove: async (computer) => { await call("remove", { computer }); },
+    remove: (computer) => call("remove", { computer }),
     ticket: (computer) => call("ticket", { computer }),
   });
   Object.defineProperty(window, "matterDevice", {

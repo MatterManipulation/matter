@@ -81,6 +81,9 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  /* A focused field's ring stays inside the scroll. */
+  margin: -4px;
+  padding: 4px;
   color: var(--matter-text-secondary);
   font-family: var(--matter-font);
   font-size: 13px;
@@ -160,6 +163,9 @@
   font-family: var(--matter-font);
   font-size: 12px;
 }
+.matter-field::placeholder {
+  color: var(--matter-text-faint);
+}
 .matter-field[data-size="sm"] {
   padding: 5px 8px;
   border-radius: var(--matter-radius-small);
@@ -204,8 +210,10 @@
   border-color: transparent;
   background: none;
 }
-.matter-search[data-variant="quiet"]:hover:not(:focus-within, [data-filled]) {
-  background: var(--matter-hover);
+@media (hover: hover) {
+  .matter-search[data-variant="quiet"]:hover:not(:focus-within, [data-filled]) {
+    background: var(--matter-hover);
+  }
 }
 .matter-search > svg {
   flex: none;
@@ -250,9 +258,11 @@
   width: 12px;
   height: 12px;
 }
-.matter-search-clear:hover {
-  background: var(--matter-hover);
-  color: var(--matter-text);
+@media (hover: hover) {
+  .matter-search-clear:hover {
+    background: var(--matter-hover);
+    color: var(--matter-text);
+  }
 }
 .matter-search-clear:focus-visible {
   outline: none;
@@ -364,13 +374,15 @@
   background: transparent;
   color: var(--matter-text-secondary);
 }
-.matter-button[data-icon-only]:not(
-  [data-variant="primary"],
-  [data-variant="danger"],
-  [data-active]
-):hover:not(:disabled, [aria-disabled="true"]) {
-  background: var(--matter-hover);
-  color: var(--matter-text);
+@media (hover: hover) {
+  .matter-button[data-icon-only]:not(
+    [data-variant="primary"],
+    [data-variant="danger"],
+    [data-active]
+  ):hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--matter-hover);
+    color: var(--matter-text);
+  }
 }
 .matter-button[data-icon-only][data-size="sm"] {
   width: 24px;
@@ -393,35 +405,49 @@
   height: 12px;
 }
 /* Under the pointer each look takes a step toward the text: the quiet one
-   lifts its words and edge, a filled one deepens, ghost and danger tint. */
-.matter-button:not([data-variant], [data-active], [data-icon-only]):hover:not(
-  :disabled,
-  [aria-disabled="true"]
-) {
-  border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
-  background: color-mix(in srgb, var(--matter-text) 5%, var(--matter-raised));
-  color: var(--matter-text);
+   lifts its words and edge, a filled one deepens, ghost and danger tint.
+   Only where a pointer actually hovers, so a tap on touch never leaves a tint. */
+@media (hover: hover) {
+  .matter-button:not([data-variant], [data-active], [data-icon-only]):hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+    background: color-mix(in srgb, var(--matter-text) 5%, var(--matter-raised));
+    color: var(--matter-text);
+  }
+  .matter-button:is([data-variant="primary"], [data-active]):not([data-variant="ghost"]):hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    border-color: color-mix(in srgb, var(--matter-accent) 86%, var(--matter-text-strong));
+    background: color-mix(in srgb, var(--matter-accent) 86%, var(--matter-text-strong));
+  }
+  .matter-button[data-variant="ghost"]:not([data-active], [data-icon-only]):hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    background: var(--matter-hover);
+    color: var(--matter-text);
+  }
+  .matter-button[data-variant="danger"]:hover:not(:disabled, [aria-disabled="true"]) {
+    border-color: color-mix(in srgb, var(--matter-danger) 55%, transparent);
+    background: color-mix(in srgb, var(--matter-danger) 10%, transparent);
+  }
+  .matter-button.matter-confirm-action[data-destructive]:hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    border-color: color-mix(in srgb, var(--matter-danger) 86%, var(--matter-text-strong));
+    background: color-mix(in srgb, var(--matter-danger) 86%, var(--matter-text-strong));
+  }
+  .matter-button[data-variant="link"]:hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--matter-text);
+  }
 }
-.matter-button:is([data-variant="primary"], [data-active]):not([data-variant="ghost"]):hover:not(
-  :disabled,
-  [aria-disabled="true"]
-) {
-  border-color: color-mix(in srgb, var(--matter-accent) 86%, var(--matter-text-strong));
-  background: color-mix(in srgb, var(--matter-accent) 86%, var(--matter-text-strong));
-}
-.matter-button[data-variant="ghost"]:not([data-active], [data-icon-only]):hover:not(
-  :disabled,
-  [aria-disabled="true"]
-) {
-  background: var(--matter-hover);
-  color: var(--matter-text);
-}
-.matter-button[data-variant="danger"]:hover:not(:disabled, [aria-disabled="true"]) {
-  border-color: color-mix(in srgb, var(--matter-danger) 55%, transparent);
-  background: color-mix(in srgb, var(--matter-danger) 10%, transparent);
-}
-.matter-button[data-variant="link"]:hover:not(:disabled, [aria-disabled="true"]) {
-  color: var(--matter-text);
+/* In a dialog a link's words start where the words around them do. */
+.matter-confirm-modal .matter-button[data-variant="link"] {
+  padding-inline: 0;
 }
 /* Pressed, it gives a little under the finger. */
 .matter-button:active:not(:disabled, [aria-disabled="true"]) {
@@ -594,9 +620,11 @@
   position: absolute;
   opacity: 0;
 }
-.matter-segmented label:hover {
-  border-color: var(--matter-text-faint);
-  color: var(--matter-text);
+@media (hover: hover) {
+  .matter-segmented label:hover {
+    border-color: var(--matter-text-faint);
+    color: var(--matter-text);
+  }
 }
 .matter-segmented label:has(:checked) {
   border-color: var(--matter-accent);
@@ -663,11 +691,17 @@
   text-align: left;
   cursor: pointer;
 }
-.matter-menu-item:hover,
 .matter-menu-item:focus-visible {
   outline: none;
   background: var(--matter-hover);
   color: var(--matter-text);
+}
+@media (hover: hover) {
+  .matter-menu-item:hover {
+    outline: none;
+    background: var(--matter-hover);
+    color: var(--matter-text);
+  }
 }
 .matter-menu-item:is([aria-selected="true"], [aria-checked="true"]) {
   color: var(--matter-text);
@@ -678,6 +712,7 @@
 }
 .matter-menu-check {
   display: grid;
+  align-self: center;
   place-items: center;
   color: var(--matter-accent);
 }
@@ -696,7 +731,7 @@
   display: inline-flex;
   gap: 2px;
   margin-right: 8px;
-  vertical-align: -1px;
+  vertical-align: 1px;
 }
 /* A group of options, each as wide as the menu, as options outside one are. */
 .matter-menu > [role="group"] {
@@ -744,8 +779,10 @@
   outline: none;
   box-shadow: var(--matter-focus-ring);
 }
-.matter-menu-button:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+@media (hover: hover) {
+  .matter-menu-button:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+  }
 }
 .matter-menu-button:disabled {
   cursor: not-allowed;
@@ -762,8 +799,10 @@
   height: 12px;
   color: var(--matter-text-faint);
 }
-.matter-menu-button:hover:not(:disabled) .matter-menu-chevron {
-  color: var(--matter-text-secondary);
+@media (hover: hover) {
+  .matter-menu-button:hover:not(:disabled) .matter-menu-chevron {
+    color: var(--matter-text-secondary);
+  }
 }
 /* Fixed, it is placed in the window (whose glass contains it) rather than
    clipped by the page that scrolls; the anchor keeps it by its button. Where
@@ -837,8 +876,10 @@
   text-align: start;
   cursor: pointer;
 }
-.matter-settings-heading-link:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .matter-settings-heading-link:hover {
+    text-decoration: underline;
+  }
 }
 .matter-settings-heading-link:focus-visible {
   border-radius: var(--matter-radius-small);
@@ -932,6 +973,9 @@
   gap: 8px;
   min-width: 0;
   max-width: 100%;
+  /* A switch or a word takes a button's height, so a one-line row's words and
+     control meet in its middle: a grid's least height moves neither. */
+  min-height: 28px;
 }
 .matter-setting-control .matter-field {
   width: auto;
@@ -951,6 +995,7 @@
   }
   .matter-setting-control {
     justify-content: flex-start;
+    min-height: 0;
   }
   /* Its button now leads the row, so its menu opens from the button's start,
      over the row's free end rather than over its words. */
@@ -1022,8 +1067,10 @@
   text-align: left;
   cursor: pointer;
 }
-.matter-settings-advanced-toggle:hover {
-  color: var(--matter-text);
+@media (hover: hover) {
+  .matter-settings-advanced-toggle:hover {
+    color: var(--matter-text);
+  }
 }
 .matter-settings-advanced-toggle:focus-visible {
   outline: 1px solid var(--matter-accent);
@@ -1070,8 +1117,10 @@
     scale 100ms var(--matter-ease-out),
     background-color var(--matter-motion-quick) var(--matter-ease-out);
 }
-.matter-switch:hover:not(:disabled, [aria-disabled="true"], [aria-checked="true"]) {
-  background: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+@media (hover: hover) {
+  .matter-switch:hover:not(:disabled, [aria-disabled="true"], [aria-checked="true"]) {
+    background: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+  }
 }
 .matter-switch[aria-checked="true"] {
   background: var(--matter-accent);
@@ -1171,6 +1220,9 @@
   border-top: 1px solid var(--matter-border-subtle);
   font-size: 12px;
 }
+.confirm-rows > .confirm-facts + .matter-button[data-variant="link"] {
+  margin-top: 10px;
+}
 .confirm-row-label,
 .confirm-details-label,
 .confirm-note-label {
@@ -1237,6 +1289,9 @@
   gap: 6px;
   min-height: 0;
   overflow-y: auto;
+  /* Room for Details' focus ring, which the scroller would cut. */
+  margin: -4px;
+  padding: 4px;
 }
 .confirm-call {
   display: flex;
@@ -1277,8 +1332,15 @@
   font-size: 12px;
   cursor: pointer;
 }
-.confirm-details-toggle:hover {
-  color: var(--matter-text);
+.confirm-details-toggle:focus-visible {
+  border-radius: var(--matter-radius-small);
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+@media (hover: hover) {
+  .confirm-details-toggle:hover {
+    color: var(--matter-text);
+  }
 }
 .confirm-asks-first {
   margin: 0;
@@ -1402,6 +1464,9 @@
   font-family: inherit;
   font-size: 12px;
 }
+.confirm-note-input::placeholder {
+  color: var(--matter-text-faint);
+}
 .confirm-note-input:focus {
   border-color: var(--matter-accent);
   outline: none;
@@ -1417,11 +1482,61 @@
   color: var(--matter-warn);
 }
 
+/* ━━ Checkbox: Matter's own tick box for native <input type="checkbox"> ━━ */
+.matter-checkbox {
+  appearance: none;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-small);
+  background: var(--matter-sunken);
+  vertical-align: -2px;
+  cursor: pointer;
+  transition:
+    background-color var(--matter-motion-quick) var(--matter-ease-out),
+    border-color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.matter-checkbox:checked {
+  border-color: var(--matter-accent);
+  background: var(--matter-accent);
+}
+.matter-checkbox:checked::after {
+  content: "";
+  box-sizing: border-box;
+  width: 5px;
+  height: 8px;
+  margin-bottom: 1.5px;
+  border: 0 solid var(--matter-on-accent);
+  border-right-width: 1.75px;
+  border-bottom-width: 1.75px;
+  transform: rotate(45deg);
+}
+@media (hover: hover) {
+  .matter-checkbox:hover:not(:disabled, :checked) {
+    border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+  }
+}
+.matter-checkbox:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+  box-shadow: var(--matter-focus-ring);
+}
+.matter-checkbox:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* ━━ Range ━━ */
 .matter-range {
   width: 100%;
   height: 18px;
   margin: 0;
+  border-radius: var(--matter-radius-small);
   accent-color: var(--matter-accent);
   background: transparent;
   cursor: pointer;

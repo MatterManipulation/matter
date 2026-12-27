@@ -34,6 +34,8 @@ export function finished(call: ToolEntry): boolean {
 export interface QuarkTool {
   title: string;
   quark: string;
+  /** The installation of the quark serving this tool, when known. */
+  installation?: string;
   icon: string | undefined;
   picturesFor?: "agent";
 }
@@ -46,7 +48,7 @@ export type QuarkTools = (name: string) => QuarkTool | undefined;
 export type StepOwner =
   | { kind: "engine" }
   | { kind: "matter" }
-  | { kind: "quark"; quark: string; icon: string | undefined }
+  | { kind: "quark"; quark: string; installation?: string; icon: string | undefined }
   | { kind: "server"; server: string };
 
 /** What a call reads as, and whose tool it is, from the MCP tool its engine
@@ -68,7 +70,12 @@ export function stepOf(
   if (quark)
     return {
       label: said ?? quark.title,
-      owner: { kind: "quark", quark: quark.quark, icon: quark.icon },
+      owner: {
+        kind: "quark",
+        quark: quark.quark,
+        ...(quark.installation ? { installation: quark.installation } : {}),
+        icon: quark.icon,
+      },
     };
   // Matter's own, or one no quark serves now, such as a removed quark's: Matter served it.
   return { label, owner: { kind: "matter" } };

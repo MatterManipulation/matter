@@ -1,5 +1,10 @@
 import type { Shared, Touch } from "@matter/ui/host";
-import type { ComputersView, ComputerTicket, ReachedComputer } from "../contract/computers.ts";
+import type {
+  ComputersView,
+  ComputerTicket,
+  ReachedComputer,
+  Removed,
+} from "../contract/computers.ts";
 import type { Served } from "../sdk/desktop.ts";
 import { problemOf } from "../sdk/errors.ts";
 import { IPC_FAILURE, type IpcFailure } from "../sdk/ipc-failure.ts";
@@ -23,7 +28,9 @@ export interface MatterDevice {
   readonly computers: {
     snapshot(): Promise<ComputersView>;
     onChange(listener: (snapshot: ComputersView) => void): () => void;
-    remove(id: string): Promise<void>;
+    /** Removes it here at once, then answers what it said of this phone's
+     * pairing there (`{ there }`); an app older than that answers nothing. */
+    remove(id: string): Promise<unknown>;
     ticket(id: string): Promise<ComputerTicket>;
     /** Opens the app's own pairing screen over the page; answers as it closes. */
     pair(): Promise<void>;
@@ -113,6 +120,14 @@ function phoneFailure(
   return { [IPC_FAILURE]: true, code, ...words };
 }
 
+/** What the app says Remove's computer answered; anything else, an older
+ * app's nothing too, is unconfirmed: never a word it can't have heard. */
+const removedThere = (said: unknown): Removed => {
+  const there =
+    typeof said === "object" && said !== null ? (said as { there?: unknown }).there : undefined;
+  return there === "unpaired" || there === "already" ? { there } : { there: "unconfirmed" };
+};
+
 /**
  * The device of a phone's page: what its app's native half gives (`bridge`),
  * and the look and the view's preferences kept in the page's own `storage`.
@@ -158,9 +173,7 @@ export function phoneDevice(
       kind: "pairing",
       snapshot: () => computers.snapshot().then(read, failed),
       onChange: (listener) => computers.onChange((view) => listener(read(view))),
-      // The phone sends a best-effort unpair asynchronously after local removal,
-      // so whether the computer finished removing this device isn't confirmed here.
-      remove: (id) => computers.remove(id).then(() => ({ there: "unconfirmed" }) as const, failed),
+      remove: (id) => computers.remove(id).then(removedThere, failed),
       ticket: (id) => computers.ticket(id).catch(failed),
       pair: () => computers.pair().catch(failed),
       refresh: () => computers.refresh().catch(failed),

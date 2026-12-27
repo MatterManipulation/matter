@@ -74,7 +74,7 @@
   width: 6px;
   margin: 0;
   border: 0;
-  outline-offset: -1px;
+  outline: none;
   cursor: col-resize;
   touch-action: none;
 }

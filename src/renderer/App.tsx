@@ -285,7 +285,7 @@ export function MatterWorkspace({
     opens,
   });
   const first = useFirstOpen({ ownId, conversation, windows });
-  const { workspaceShows } = first;
+  const { workspaceShows, toastsMounted } = first;
   const { viewport, coarse, hand, compact, titleRow, pours, pour, pourHome, poured } = useFrame({
     device,
     workspaceShows,
@@ -532,12 +532,12 @@ export function MatterWorkspace({
       {device.inApp && <DictationLayer recording={recording} />}
       <FolderChooserSheet />
       <FileSheet />
-      {workspaceShows && (
+      {toastsMounted && (
         <Toaster
           theme={theme.palette.mode}
-          // Compact, notices hang under the title row, over nothing the person reads (compact.css).
+          // Compact, notices hang under the title row, expanded so stacked toasts read without hover (compact.css).
           {...(compact
-            ? { position: "top-center", offset: NOTICE_TOP, mobileOffset: NOTICE_TOP }
+            ? { position: "top-center", offset: NOTICE_TOP, mobileOffset: NOTICE_TOP, expand: true }
             : { position: "bottom-right" })}
           richColors
         />
