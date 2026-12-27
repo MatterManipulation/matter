@@ -231,9 +231,9 @@ function useGlideToBar(
  * their web pages give up the focus too (web-pages-engine.ts); and where the
  * focus was before it opened (`noteFocus`, called as it opens, before
  * anything of it takes the focus), given back as it closes when the person
- * put it away (`focusBack`) and nothing else took the focus meanwhile.
+ * put it away (`focusBack`) and nothing but the mark took the focus meanwhile.
  */
-function useBarHolds(open: boolean) {
+function useBarHolds(open: boolean, mark: RefObject<HTMLButtonElement | null>) {
   const before = useRef<HTMLElement | null>(null);
   const focusBack = useRef(false);
   const workspace = useRef<HTMLElement | null>(null);
@@ -256,10 +256,17 @@ function useBarHolds(open: boolean) {
       const back = focusBack.current;
       before.current = null;
       focusBack.current = false;
-      const held = document.activeElement;
-      if (back && was?.isConnected && (!held || held === document.body)) was.focus();
+      if (!back) return;
+      // After the commit, which gives the focus back to what held it as the
+      // commit began, the mark pressed to close it among them; the mark's
+      // focus is still the bar's to give.
+      queueMicrotask(() => {
+        const held = document.activeElement;
+        const free = !held || held === document.body || held === mark.current;
+        if (was?.isConnected && free) was.focus();
+      });
     };
-  }, [open, releaseWorkspace]);
+  }, [open, releaseWorkspace, mark]);
   return { noteFocus, focusBack, releaseWorkspace };
 }
 
@@ -352,7 +359,8 @@ export function Nucleus({
   // Not filling the page, its menu is the bar: centred over the windows, the
   // art over it while it is open and until it is home again.
   const barred = !fills;
-  const { noteFocus, focusBack, releaseWorkspace } = useBarHolds(barred && shown);
+  const button = useRef<HTMLButtonElement>(null);
+  const { noteFocus, focusBack, releaseWorkspace } = useBarHolds(barred && shown, button);
   // As the page starts, home kept showing shows whatever is open behind it.
   const starting = useRef(kept?.shown ?? false);
   useEffect(() => {
@@ -377,7 +385,6 @@ export function Nucleus({
     if (fills) keep(opened);
   }, [opened, fills]);
   const [hovering, setHovering] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const [inBar, setInBar] = useState(false);
   if (barred && shown && !inBar) setInBar(true);
@@ -472,11 +479,19 @@ export function Nucleus({
     if (!open || fills) return;
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (!panel.current?.contains(target) && !button.current?.contains(target)) close();
+      if (panel.current?.contains(target) || button.current?.contains(target)) return;
+      // The bar is gone before this press's mousedown, which would move the
+      // focus to what lay under it: it goes back where it was instead.
+      if (barred) {
+        const keep = (press: MouseEvent) => press.preventDefault();
+        document.addEventListener("mousedown", keep, { capture: true, once: true });
+        setTimeout(() => document.removeEventListener("mousedown", keep, true));
+      }
+      close();
     };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
-  }, [open, fills, close]);
+  }, [open, fills, close, barred]);
   // Opened, its first item takes the focus; shown for an empty screen, only
   // a focus nothing holds, so one a card gave back to the mark stays there.
   useEffect(() => {
