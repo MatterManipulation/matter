@@ -200,6 +200,20 @@ test("words from the bar are sent as their own message, the box's unfinished dra
   expect(box.held.outgoing.map((each) => each.message.text)).toEqual(["Why did the build fail?"]);
 });
 
+test("words from the bar show on their way at once, before their conversation is read", async () => {
+  const computer = "00000000-0000-4000-8000-0000000000c1";
+  const box = outboxOf(computer, { kind: "matter" });
+  const going = sendFromAfar(
+    farAgent("ready").agent,
+    computer,
+    { kind: "matter" },
+    "Still there?",
+    undefined,
+  );
+  expect(box.held.outgoing.map((each) => each.message.text)).toEqual(["Still there?"]);
+  await going;
+});
+
 test("words from the bar stay in the box, after its draft, none sent, wherever the box would take no message", async () => {
   // Its engine to set up, as its state says; its engine's download under
   // way, as the conversation's host says; its journal unwritable (the box
