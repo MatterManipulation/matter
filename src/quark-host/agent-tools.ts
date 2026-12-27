@@ -52,6 +52,13 @@ class NoSuchTool extends matterFailure<NoSuchTool>()("UNKNOWN_OPERATION", {
   agentGuidance: ({ tool }) =>
     `${MATTER_TOOLS.quarks} lists the quarks, and ${MATTER_TOOLS.quarkOperations} each one's tools.\nNo running quark has a tool ${tool}.`,
 }) {}
+/** A script's call can't wait on the person, who doesn't know of it. */
+class AsksThePerson extends matterFailure<AsksThePerson>()("SCRIPT_TOOL_ASKS", {
+  fields: { tool: Schema.String },
+  unsent: ["tool"],
+  message: "It needs the person's answer.",
+  agentGuidance: ({ tool }) => `${tool} asks the person: call it yourself.`,
+}) {}
 export const noSuchTool = (tool: string) => new NoSuchTool({ tool });
 
 /** A quark's tool as an agent reaches it, resolved before anything runs: the
@@ -322,6 +329,8 @@ export class AgentTools extends Context.Service<
               false,
               {
                 ...(yield* behindCall(agent, chosen)),
+                // A card its handler raises ends the call: nobody is asked.
+                asker: Effect.fail(new AsksThePerson({ tool: operation.name })),
                 ...(operation.effect ? { agent: operation.effect } : {}),
               },
             );

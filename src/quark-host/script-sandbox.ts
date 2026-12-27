@@ -106,19 +106,23 @@ const running = Effect.fnUntraced(function* (
   let spent = 0;
   let began = 0;
   const overran = () => spent + performance.now() - began > SCRIPT_LIMITS.cpuMs;
+  /** It ended: what it still computes is stopped. */
+  let over = false;
   const vm = yield* Effect.acquireRelease(
     Effect.promise(() =>
       QuickJS.create({
         wasm,
         memoryLimit: SCRIPT_LIMITS.memoryBytes,
-        interruptHandler: overran,
+        interruptHandler: () => over || overran(),
       }),
     ),
     (vm) => Effect.sync(() => vm.dispose()),
   );
   const ended = yield* Deferred.make<JsonValue | undefined, ScriptFailed>();
-  const end = (exit: Exit.Exit<JsonValue | undefined, ScriptFailed>) =>
-    void Deferred.doneUnsafe(ended, exit);
+  const end = (exit: Exit.Exit<JsonValue | undefined, ScriptFailed>) => {
+    over = true;
+    Deferred.doneUnsafe(ended, exit);
+  };
   /** Calls under way: with none, a script that hasn't ended never will. */
   let asked = 0;
   let waiting = 0;
@@ -132,9 +136,9 @@ const running = Effect.fnUntraced(function* (
     } catch (error) {
       threw = error instanceof Error ? accountOf(error) : String(error);
     }
-    const over = overran();
+    const late = overran();
     spent += performance.now() - began;
-    if (over) end(Exit.fail(failed(`It computed for more than ${SCRIPT_LIMITS.cpuMs} ms.`)));
+    if (late) end(Exit.fail(failed(`It computed for more than ${SCRIPT_LIMITS.cpuMs} ms.`)));
     else if (threw !== undefined) end(Exit.fail(failed(threw)));
     else if (waiting === 0)
       end(Exit.fail(failed("It waits on something that never comes: only call() answers.")));

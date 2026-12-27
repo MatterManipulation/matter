@@ -126,8 +126,8 @@
     flex: 0 1 52%;
   }
 }
-/* On a phone the conversation has a line of its own, under the words. */
-@container settings-rows (width < 34rem) {
+/* Where it is narrow the conversation has a line of its own, under the words. */
+@container settings-rows (width < 40rem) {
   .schedule-row:has(.schedule-row-conversation) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;

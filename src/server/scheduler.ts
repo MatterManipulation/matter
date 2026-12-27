@@ -253,6 +253,8 @@ export class Scheduler extends Context.Service<
     /** Hears a conversation's records, which say when a turn a run started
      * begins and ends. */
     readonly heard: (entries: readonly Entry[]) => Effect.Effect<void>;
+    /** The agent process ended, and with it every turn. */
+    readonly agentEnded: Effect.Effect<void>;
     /** Runs begin: what is due goes now, what was missed is skipped, and the
      * scheduler sleeps to the rest. Nothing runs before. Checks run over the
      * quarks' tools (`scripts`), which are built after this. */
@@ -332,7 +334,11 @@ const make = Effect.gen(function* () {
     return { schedules: yield* views, ...(failed ? { unsaved: true as const } : {}) };
   });
   const published = yield* SubscriptionRef.make<ScheduleBook>(yield* book);
-  const publish = Effect.flatMap(book, (now) => SubscriptionRef.set(published, now));
+  /** One at a time, so what is shown last is what is so last. */
+  const publishing = yield* Semaphore.make(1);
+  const publish = publishing.withPermit(
+    Effect.flatMap(book, (now) => SubscriptionRef.set(published, now)),
+  );
 
   /** Writes a change, in this turn of the lane, then shows it and wakes the
    * scheduler. With `id`, the schedule must be there. A write that failed
@@ -462,9 +468,22 @@ const make = Effect.gen(function* () {
       ),
     );
   /** What a check's run did, written once with what it remembers: only while
-   * the check is still the one that ran. A stopped one is off. */
-  const noteCheck = (id: string, ran: Check, last: ScheduleLast, remember?: JsonValue) =>
-    change(
+   * the check is still the one that ran. A stopped one is off. One that found
+   * nothing again, and remembers the same, writes nothing. */
+  const noteCheck = Effect.fnUntraced(function* (
+    id: string,
+    ran: Check,
+    last: ScheduleLast,
+    remember: JsonValue = ran.last,
+  ) {
+    const was = (yield* store.current).find((each) => each.id === id);
+    if (
+      last.outcome === "checked" &&
+      was?.last?.outcome === "checked" &&
+      isDeepStrictEqual(was.check?.last, remember)
+    )
+      return;
+    yield* change(
       pure((kept) =>
         kept.map((schedule) =>
           schedule.id !== id || !schedule.check
@@ -475,12 +494,12 @@ const make = Effect.gen(function* () {
                   ...schedule,
                   last,
                   ...(last.outcome === "stopped" ? { on: false } : {}),
-                  check:
-                    remember === undefined ? schedule.check : { ...schedule.check, last: remember },
+                  check: { ...schedule.check, last: remember },
                 },
         ),
       ),
     );
+  });
   /** Follows what a run started, from before it goes. */
   const following = (occurrence: string, schedule: string) =>
     Ref.update(atWork, (all) => new Map(all).set(occurrence, { schedule }));
@@ -901,6 +920,9 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.`,
       yield* Ref.set(atWork, after);
       yield* publish;
     }),
+    agentEnded: Effect.flatMap(Ref.getAndSet(atWork, new Map()), (were) =>
+      were.size === 0 ? Effect.void : publish,
+    ),
     start: (over) =>
       Effect.gen(function* () {
         yield* Deferred.succeed(scripts, over);

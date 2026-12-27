@@ -126,11 +126,10 @@ export function repeatText(repeat: ScheduleRule, style: ClockStyle): string {
   return `Every ${repeat.days.map((day) => dayName(day, "short", locale)).join(", ")} at ${at}`;
 }
 
-/** When a schedule runs next, from `now`, as its row says it: "in under a
- * minute", "in 12m", "in 2h", "in 3d". */
+/** When a schedule runs next, from `now`, as its row says it: "in 1m",
+ * "in 12m", "in 2h", "in 3d". */
 export function nextRunText(next: number, now: number): string {
-  const minutes = Math.ceil((next - now) / 60_000);
-  if (minutes <= 1) return "in under a minute";
+  const minutes = Math.max(1, Math.ceil((next - now) / 60_000));
   if (minutes < 60) return `in ${minutes}m`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `in ${hours}h`;

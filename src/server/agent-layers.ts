@@ -356,7 +356,10 @@ export const agentNewsLayer = Layer.effectDiscard(
       // A mode switched: the quarks an agent called hear how it works now.
       if (event.type === "view") news.agentsChanged.tellNow(false);
       if (event.type === "view") run(notice.agent(event.view));
-      if (event.type === "ended") run(notice.agent(null));
+      if (event.type === "ended") {
+        run(notice.agent(null));
+        run(scheduler.agentEnded);
+      }
     });
     yield* continuesAtReset(agent.limited);
     yield* agent.quarkNews.heard((event) => {
@@ -375,6 +378,7 @@ export const agentNewsLayer = Layer.effectDiscard(
           snapshot: opened,
         });
         const address = { kind: "quark" as const, ...owner, record: snapshot.record };
+        run(scheduler.heard(snapshot.entries));
         toldStates.forget(address);
         toldStates.read(address, opened.seq, opened.state);
         told({

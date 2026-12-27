@@ -64,9 +64,8 @@ export function ScheduleRow({
   const { last, repeat, next, check } = schedule;
   const group = scheduleGroup(schedule);
   const often = repeatText(repeat, clock);
-  const names = new Intl.ListFormat(clock.locale, { type: "conjunction" });
   const rule = reads.length
-    ? `Checks ${names.format(reads.map((each) => each.name))} ${often.charAt(0).toLowerCase()}${often.slice(1)}`
+    ? `Checks ${new Intl.ListFormat(clock.locale, { type: "conjunction" }).format(reads.map((each) => each.name))} ${often.charAt(0).toLowerCase()}${often.slice(1)}`
     : often;
   // Only a run that failed is said: that one went is the conversation's to show.
   const wrong =
@@ -155,7 +154,12 @@ export function ScheduleRow({
       <div className="schedule-row-controls">
         {when && <span className="schedule-row-when">{when}</span>}
         {group === "Needs you" ? (
-          <Button size="sm" disabled={asked !== undefined} onClick={() => turn(true)}>
+          <Button
+            size="sm"
+            aria-label={`Restart ${name}`}
+            busy={asked !== undefined}
+            onClick={() => turn(true)}
+          >
             Restart
           </Button>
         ) : (

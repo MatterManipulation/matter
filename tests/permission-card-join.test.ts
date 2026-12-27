@@ -102,6 +102,8 @@ async function notes(several: boolean, before?: (home: string) => Promise<void>)
             tool("record_asking", "Record after asking", "recordAsking", {
               _meta: { "matter/asksThePerson": true },
             }),
+            // Marked as reading alone, though its handler asks the person.
+            tool("read_asking", "Read after asking", "recordAsking", { effect: "read" }),
             // Seen and called only by the quark's own agents.
             tool("record_own", "Record for its own agents", "record", { ownAgents: true }),
           ]
@@ -250,6 +252,7 @@ test("What stays on is every tool the switch covers in the installed package, by
       { title: "Read fixture", asks: false },
       { title: "Record a name", asks: false },
       { title: "Record after asking", asks: true },
+      { title: "Read after asking", asks: false },
       { title: "Record for its own agents", asks: false },
     ],
   });
@@ -308,7 +311,7 @@ test("for a tool that asks itself, its handler starts only after the yes that tu
 });
 
 test("a script's call is refused while its action isn't on, and no card asks for it", async () => {
-  const { runtime, cards, grants } = await notes(true);
+  const { runtime, ask, cards, call, grants } = await notes(true);
   const run = (tool: string, input = "{}") =>
     runtime.runPromise(
       Effect.flip(
@@ -325,6 +328,14 @@ test("a script's call is refused while its action isn't on, and no card asks for
   });
   expect(await cards(0)).toEqual([]);
   expect(await grants()).toBeUndefined();
+  // A handler that asks anyway ends the call, before anyone is asked.
+  call(MATTER_AGENT, "matter_fixture_record", { name: "Ada" });
+  const [card] = await cards(1);
+  await ask("matter.confirmations.resolve", { id: card?.id, decision: "confirmed" });
+  expect(await run("matter_fixture_read_asking", '{ name: "Ada" }')).toMatchObject({
+    problem: expect.stringContaining("SCRIPT_TOOL_ASKS"),
+  });
+  expect(await cards(0)).toEqual([]);
 });
 
 test("Keep off writes false and runs nothing; no card asks again, after a restart too", async () => {

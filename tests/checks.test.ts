@@ -272,6 +272,9 @@ test("a check reads through the tools it names alone, and only every few minutes
       repeat: { kind: "minutes", every: 10 },
     }),
   ).toMatchObject({ ok: false, code: "SCHEDULE_TOO_OFTEN" });
+  expect(await refused({ repeat: { kind: "once", at: "2026-10-27T09:00" } })).toMatchObject({
+    code: "INVALID_INPUT",
+  });
   expect(bench.cards()).toEqual([]);
   expect(bench.calls()).toBe(0);
 });

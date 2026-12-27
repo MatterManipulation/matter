@@ -82,6 +82,9 @@ const scheduleSetInput = Schema.Struct({
         "Without id, give text and repeat to add one; with id, give what changes; script and uses go together, and start it",
     },
   ),
+  Schema.makeFilter(({ repeat, script }) => script === undefined || repeat?.kind !== "once", {
+    message: "A script repeats: for one time, schedule a message to yourself",
+  }),
   // The person reads it whole, on the card and in lists.
   Schema.makeFilter(
     ({ text, script }) =>
