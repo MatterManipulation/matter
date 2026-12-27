@@ -12,11 +12,11 @@ const NOTHING_CARRIED: Carry = () => ({ files: [], gluons: [], missing: [] });
  * The person's words, typed outside a conversation's box (the mark's bar),
  * sent to it on `computer` through `agent` as its box sends them: under their
  * own ID, by the one way every message goes (`deliver`), the draft in the box
- * untouched. They show on their way at once, kept as the box's messages are
- * through a reload, until the journal holds them. Only when the box itself
- * would take them (`boxAvailability`, with its engine's `readiness` as the
- * conversation's host answers it); else, or where the conversation can't be
- * read (its computer away), they go into the box's draft instead, never lost.
+ * untouched, shown on their way until the journal holds them. Only when the
+ * box itself would take them (`boxAvailability`, with its engine's
+ * `readiness` as the conversation's host answers it); else, or where the
+ * conversation can't be read (its computer away), they go into the box's
+ * draft instead, never lost.
  */
 export async function sendFromAfar(
   agent: AgentControlsBridge,
@@ -25,9 +25,6 @@ export async function sendFromAfar(
   text: string,
   readiness: ConversationHost["engineReadiness"],
 ): Promise<void> {
-  const outbox = outboxOf(computer, conversation);
-  const id = messageId();
-  outbox.add({ message: { id, text }, at: Date.now(), standing: { state: "waiting" } });
   const read = await agent.conversation.snapshot(conversation).catch(() => undefined);
   const snapshot = read?.ok ? read.snapshot : undefined;
   const state = snapshot?.state;
@@ -44,18 +41,15 @@ export async function sendFromAfar(
         state.connection !== "ready" ? readiness?.(state.engine, state.connection) : undefined,
       unread: "",
     }).kind === "ready";
-  if (!read?.ok || !snapshot || !takes) {
-    outbox.remove(id);
-    return intoDraft(computer, conversation, text);
-  }
+  if (!read?.ok || !snapshot || !takes) return intoDraft(computer, conversation, text);
+  const outbox = outboxOf(computer, conversation);
+  const id = messageId();
   const last = snapshot.entries.at(-1)?.id;
-  // Measured from the journal as read, as the box's own are.
-  if (last)
-    outbox.set(id, (each) =>
-      each.standing.state === "waiting"
-        ? { ...each, standing: { state: "waiting", after: last } }
-        : each,
-    );
+  outbox.add({
+    message: { id, text },
+    at: Date.now(),
+    standing: { state: "waiting", ...(last ? { after: last } : {}) },
+  });
   await outbox.deliver(
     id,
     () => agent.conversation.request(read.address, { op: "send", id, text }),
