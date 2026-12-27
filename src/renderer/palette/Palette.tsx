@@ -414,7 +414,7 @@ export function Palette({
         aria-expanded={listed}
         aria-controls={listId}
         aria-autocomplete="list"
-        {...(bar ? { "aria-describedby": `${ids}-tab` } : {})}
+        {...(bar && !owner ? { "aria-describedby": `${ids}-tab` } : {})}
         {...(listed && selected ? { "aria-activedescendant": optionId(ids, selected) } : {})}
         placeholder={owner ? "" : name}
         spellCheck={false}
@@ -516,16 +516,19 @@ export function Palette({
             }}
           />
         )}
-        <button
-          type="button"
-          className="bar-ask"
-          aria-keyshortcuts="Tab"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => bar?.onAsk(query.trim())}
-        >
-          Ask Matter
-          <kbd>Tab</kbd>
-        </button>
+        {/* Over a row's actions the words are hidden: nothing asks Matter them. */}
+        {!owner && (
+          <button
+            type="button"
+            className="bar-ask"
+            aria-keyshortcuts="Tab"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => bar?.onAsk(query.trim())}
+          >
+            Ask Matter
+            <kbd>Tab</kbd>
+          </button>
+        )}
         <span id={`${ids}-tab`} hidden>
           Tab asks Matter
         </span>

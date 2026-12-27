@@ -17,6 +17,7 @@ import { scopeSelector } from "../src/sdk/quark-scope.ts";
 import { defineUi } from "../src/sdk/ui.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { ConfirmModal } from "../src/ui/index.tsx";
+import { tabStops } from "../src/ui/tab-stops.ts";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
 import { boxText, layoutStubs, messageBox } from "./message-box-fixture.ts";
@@ -816,6 +817,15 @@ describe("generic Matter shell", () => {
     await render(<MatterApp bridge={bridge({ quarks: [], hostStatus: "ready" })} />);
     const field = paletteField();
     if (!field) throw new Error("No bar");
+    // Shift+Tab from the empty field goes round to the bar's last stop, not out of it.
+    await act(async () => {
+      field.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }),
+      );
+    });
+    const bar = document.querySelector("[data-matter-bar]");
+    expect(document.activeElement).toBe(tabStops(bar as HTMLElement).at(-1));
+    field.focus();
     await act(async () => change(field, "zzqx"));
     await act(async () => {
       field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));

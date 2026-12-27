@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { type ThemePalette, themeVariables } from "../sdk/appearance.ts";
+import { tabStops } from "../ui/tab-stops.ts";
 import { markNow, onFrames } from "./clock.ts";
 import type { CommandKey } from "./command-key.ts";
 import { listenForDoubleTap } from "./double-tap.ts";
@@ -507,6 +508,16 @@ export function Nucleus({
   // Every arrow moves: the menu is rows, an item alone or the items a
   // `data-menu-row` holds side by side.
   const onMenuKey = (event: KeyboardEvent<HTMLElement>) => {
+    // Tab goes round inside the bar, which holds the keys while it is open;
+    // what the field took itself (Tab asking Matter) is the field's.
+    if (barred && event.key === "Tab" && !event.isDefaultPrevented()) {
+      const stops = tabStops(event.currentTarget);
+      if (document.activeElement === (event.shiftKey ? stops[0] : stops.at(-1))) {
+        event.preventDefault();
+        (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
+      }
+      return;
+    }
     // The search field, home's or the bar's, has its own keys.
     if (event.target instanceof HTMLInputElement) return;
     // A letter typed anywhere in the menu goes to the search field, home's or
