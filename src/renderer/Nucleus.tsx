@@ -301,9 +301,12 @@ export function Nucleus({
   voice: () => number;
 }) {
   const [opened, setOpen] = useState(() => kept?.shown ?? false);
-  const open = menu && opened;
-  const shown = open;
   const automatic = useRef(false);
+  // The bar the empty stage opened goes in the same draw the stage stops
+  // being empty (a window or a card came), so what came finds no field
+  // holding the focus.
+  const open = menu && opened && (fills || empty || !automatic.current);
+  const shown = open;
   // As the page starts, home kept showing shows whatever is open behind it.
   const starting = useRef(kept?.shown ?? false);
   useEffect(() => {

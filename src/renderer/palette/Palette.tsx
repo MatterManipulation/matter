@@ -222,7 +222,10 @@ export function Palette({
     before.current = null;
     if (!was) return;
     if (was.workspace) was.workspace.inert = false;
-    if (was.focus?.isConnected) was.focus.focus();
+    // Only a focus still the bar's: a card that arrived and took it keeps it.
+    const held = document.activeElement;
+    const ours = !held || held === document.body || panel.current?.contains(held);
+    if (ours && was.focus?.isConnected) was.focus.focus();
   }, []);
   useLayoutEffect(() => {
     if (docked) return;
