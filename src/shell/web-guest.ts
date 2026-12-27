@@ -3,6 +3,8 @@ import * as Exit from "effect/Exit";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import type { Input, WebContents } from "electron";
+import { commandKey } from "../renderer/command-key.ts";
+import { doubleTap } from "../renderer/double-tap.ts";
 import { WEB_INPUT_KINDS, WEB_LIMITS, type WebInputKind } from "../sdk/web.ts";
 import { heardInspector } from "./web-devtools.ts";
 import { guard, type World, withoutBoxes } from "./web-guard.ts";
@@ -180,7 +182,31 @@ const keyVerdict = (
 /** A shortcut its quark takes is the person's, before the page has it:
  * Electron reports no key a command sends here. */
 function heardKeys(world: World, surface: Surface, guest: WebContents, page: WebPage) {
+  // The command key tapped twice in the page, which Matter's page never hears
+  // there: told to it as that key alone, its own double tap (`Nucleus`). The
+  // page keeps the taps.
+  const command = commandKey(process.platform).key;
+  const tapped = doubleTap(command, () =>
+    world.said({
+      type: "window",
+      push: "matter.web.onShortcut",
+      args: [
+        surface.handle,
+        {
+          key: command,
+          code: `${command}Left`,
+          metaKey: command === "Meta",
+          ctrlKey: command === "Control",
+          altKey: false,
+          shiftKey: false,
+        },
+      ],
+    }),
+  );
   guest.on("before-input-event", (event, input) => {
+    const key = { key: input.key, repeat: input.isAutoRepeat, timeStamp: performance.now() };
+    if (input.type === "keyDown") tapped.keydown(key);
+    else if (input.type === "keyUp") tapped.keyup(key);
     const verdict = world.now(keyVerdict(world, surface, page, input));
     if (verdict.kind === "page") return;
     event.preventDefault();
