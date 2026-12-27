@@ -30,15 +30,12 @@ import { farAskOf, type WaitingItem } from "./waiting.ts";
 import { rearranged, type WindowId } from "./window-area.ts";
 import { planOneAtATime } from "./window-requests.ts";
 
-/** What a row of the bar does that opens no window: a look, how windows
- * sit, a quark's operation or its command run. */
-const OPENS_NOTHING: ReadonlySet<PaletteTarget["kind"]> = new Set([
-  "theme",
-  "background",
-  "layout",
-  "operation",
-  "commandRun",
-]);
+/** Whether a row of the bar opens no window: a look, how windows sit, a
+ * quark's operation, or a quark's command that runs something, found by
+ * search or run as such. */
+const opensNothing = (target: PaletteTarget): boolean =>
+  ["theme", "background", "layout", "operation", "commandRun"].includes(target.kind) ||
+  (target.kind === "command" && target.command.action.kind === "run");
 
 /**
  * Matter's mark and its bar: the galaxy that says what Matter is doing
@@ -307,7 +304,7 @@ export function WorkspaceMark({
             }}
             onRun={(entry, action) => {
               // What opens nothing leaves the focus where it was before the bar.
-              if (OPENS_NOTHING.has(action.target.kind)) close();
+              if (opensNothing(action.target)) close();
               else handOver();
               runFound(entry, action, true);
             }}
