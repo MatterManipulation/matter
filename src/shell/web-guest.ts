@@ -203,9 +203,17 @@ function heardKeys(world: World, surface: Surface, guest: WebContents, page: Web
       ],
     }),
   );
+  // As Matter's own window has it: a press, the wheel or the page losing the
+  // keyboard between the taps (a Ctrl-click) make them none; so do the keys a
+  // command sends, never the person's.
+  guest.on("before-mouse-event", (_event, mouse) => {
+    if (mouse.type === "mouseDown" || mouse.type === "mouseWheel") tapped.reset();
+  });
+  guest.on("blur", tapped.reset);
   guest.on("before-input-event", (event, input) => {
     const key = { key: input.key, repeat: input.isAutoRepeat, timeStamp: performance.now() };
-    if (input.type === "keyDown") tapped.keydown(key);
+    if (world.now(page.typing)) tapped.reset();
+    else if (input.type === "keyDown") tapped.keydown(key);
     else if (input.type === "keyUp") tapped.keyup(key);
     const verdict = world.now(keyVerdict(world, surface, page, input));
     if (verdict.kind === "page") return;

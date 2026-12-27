@@ -219,6 +219,8 @@ describe.skipIf(!drawable)("a web surface in Electron", () => {
     expect(run.released).toEqual(["k", "a", "k"]);
     // Its command key tapped twice, which opens Matter's bar: that key alone.
     expect(run.tapped.press.key).toBe(process.platform === "darwin" ? "Meta" : "Control");
+    // Not two Ctrl-clicks.
+    expect(run.untapped).toBe(0);
   });
 
   test("shown is independent of attachment and parking keeps the guest's revision and commands", async () => {

@@ -525,12 +525,23 @@ app
           page.sendInputEvent({ type: "keyUp", keyCode: command });
         }
         await until(() => shellKeys.length === shell.length + 1, "command key twice");
+        const tapped = shellKeys.at(-1);
+        // Two Ctrl-clicks on the page: no double tap.
+        const modifiers = [command === "Meta" ? ("meta" as const) : ("control" as const)];
+        for (const _ of [1, 2]) {
+          page.sendInputEvent({ type: "keyDown", keyCode: command });
+          for (const type of ["mouseDown", "mouseUp"] as const)
+            page.sendInputEvent({ type, x: 20, y: 20, button: "left", clickCount: 1, modifiers });
+          page.sendInputEvent({ type: "keyUp", keyCode: command });
+        }
+        await new Promise((done) => setTimeout(done, 500));
         return {
           own,
           shell,
           keys,
           released: heard,
-          tapped: shellKeys.at(-1),
+          tapped,
+          untapped: shellKeys.length - shell.length - 1,
         };
       },
       async shown() {
