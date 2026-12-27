@@ -4,7 +4,7 @@
   padding: 24px;
   color: var(--matter-text-faint);
   font-family: var(--matter-font);
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
 }
 /* Matter waiting (`WaitingLine`): its words and the dots, quiet. Through the
