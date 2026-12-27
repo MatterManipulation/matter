@@ -149,7 +149,7 @@
   background: transparent;
   color: var(--matter-text-secondary);
   font-family: var(--matter-font);
-  font-size: 12px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
