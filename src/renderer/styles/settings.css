@@ -312,6 +312,10 @@ fieldset.settings-head-actions {
   padding-inline: calc(max(clamp(16px, 5%, 24px), var(--settings-aside)) + 14px)
     calc(max(clamp(16px, 5%, 24px), var(--settings-aside)) + var(--matter-scrollbar));
 }
+/* On a phone too, the title starts where its sections' titles do. */
+:where(.app-root[data-compact]) .settings-head {
+  padding-inline-start: calc(clamp(16px, 5%, 24px) + 14px);
+}
 /* The computer a computer's page is drawn for, after its title, as a
    window's title names its computer: quiet, and a button. Where the head is
    short, it gives way first, its name keeping its first letters, while the
