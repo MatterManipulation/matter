@@ -161,12 +161,10 @@
 .settings-rail-button[data-off]:not(:hover, [data-active]) {
   color: var(--matter-text-faint);
 }
-/* Selection has a fill and an edge even when the theme uses its text as its accent. */
 .settings-rail-button[data-active],
 .settings-rail-button[data-active]:hover {
   background: var(--matter-selection);
   color: var(--matter-text-strong);
-  box-shadow: inset 2px 0 var(--matter-accent);
 }
 .settings-rail-button:focus-visible {
   outline: none;

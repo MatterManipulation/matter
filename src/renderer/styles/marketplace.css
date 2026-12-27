@@ -27,7 +27,7 @@
   color: var(--matter-text-strong);
 }
 .marketplace-rail-item[data-active] {
-  background: color-mix(in srgb, var(--matter-text) 11%, transparent);
+  background: var(--matter-selection);
   color: var(--matter-text-strong);
 }
 .marketplace-rail-item:focus-visible {
