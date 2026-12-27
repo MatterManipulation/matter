@@ -678,6 +678,19 @@ describe("generic Matter shell", () => {
     expect(container.textContent).toContain("Board in the background");
   });
 
+  it("Tab in the bar with nothing typed opens Matter's window, and the bar closes", async () => {
+    await render(<MatterApp bridge={bridge({ quarks: [], hostStatus: "ready" })} />);
+    // The empty stage's bar is open by itself, its field holding the focus.
+    const field = paletteField();
+    expect(field).not.toBeNull();
+    expect(container.querySelector('[role="dialog"][aria-label="Matter"]')).toBeNull();
+    await act(async () => {
+      field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    });
+    expect(paletteField()).toBeNull();
+    expect(container.querySelector('[role="dialog"][aria-label="Matter"]')).not.toBeNull();
+  });
+
   it.each([
     ["data-matter-keeps-keys", true],
     // The name before, which no quark sets any more.

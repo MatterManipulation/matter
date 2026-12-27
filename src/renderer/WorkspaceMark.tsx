@@ -66,7 +66,7 @@ export function WorkspaceMark({
   names: { title, titleParts },
   opens: { openedForPerson, showQuark, openSettings, openForPerson },
   conversation: { openConversation, showConversation, conversations },
-  asking: { askMatter, askToFix },
+  asking: { askMatter, sendToMatter, askToFix },
   commands: { command },
   searchBox,
   runFound,
@@ -286,9 +286,11 @@ export function WorkspaceMark({
             {...searchBox}
             bar={{
               rest: menu,
+              // Words go to Matter at once; with none, its window, the cursor in its box.
               onAsk: (words) => {
                 close();
-                askMatter(SHOWN_NOW, words || undefined);
+                if (words) sendToMatter(SHOWN_NOW, words);
+                else askMatter(SHOWN_NOW);
               },
             }}
             onRun={(entry, action) => {

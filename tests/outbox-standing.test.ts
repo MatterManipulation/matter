@@ -1,6 +1,7 @@
 // Where one of the person's messages stands until the journal holds it, and
 // when one that waited goes by itself: the rules alone, apart from any window.
 import { expect, test } from "vitest";
+import type { AgentControlsBridge } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import { failureError } from "../src/sdk/errors.ts";
 import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
@@ -12,6 +13,7 @@ import {
   waitingBack,
   wentOn,
 } from "../src/ui/conversation/outbox.ts";
+import { sendFromAfar } from "../src/ui/conversation/send-from-afar.ts";
 
 const message = { id: "m1", text: "Ship it" };
 const refused = { [IPC_FAILURE]: true, code: "COMPUTER_AWAY", message: "studio is away" };
@@ -159,4 +161,48 @@ test("waitingBack returns waiting, resending, and unknown messages to draft with
   expect(box.held.draft.text).toContain("Unknown one");
   expect(box.held.outgoing).toEqual([]);
   expect(waitingBack(computer)).toBe(0);
+});
+
+/** Matter's conversation on a computer as the bar reaches it: its state's
+ * `connection`, and every request sent to it. */
+function farAgent(connection: string) {
+  const sent: unknown[] = [];
+  const agent = {
+    conversation: {
+      snapshot: async () => ({
+        ok: true,
+        address: { kind: "matter" },
+        asks: {},
+        snapshot: { seq: 1, state: { connection }, entries: [], last: 0 },
+      }),
+      request: async (_to: unknown, request: unknown) => {
+        sent.push(request);
+        return { ok: true };
+      },
+    },
+  } as unknown as AgentControlsBridge;
+  return { agent, sent };
+}
+
+test("words from the bar are sent as their own message, the box's unfinished draft left as it was", async () => {
+  const computer = "00000000-0000-4000-8000-0000000000a1";
+  const box = outboxOf(computer, { kind: "matter" });
+  box.setDraft({ ...box.held.draft, text: "half a thought" });
+  const { agent, sent } = farAgent("ready");
+  await sendFromAfar(agent, computer, { kind: "matter" }, "Why did the build fail?");
+  expect(sent).toEqual([{ op: "send", id: expect.any(String), text: "Why did the build fail?" }]);
+  expect(box.held.draft.text).toBe("half a thought");
+  expect(box.held.outgoing.map((each) => each.message.text)).toEqual(["Why did the build fail?"]);
+});
+
+test("words from the bar for a conversation whose engine waits to be set up stay in its box, after its draft, none sent", async () => {
+  const computer = "00000000-0000-4000-8000-0000000000a2";
+  const box = outboxOf(computer, { kind: "matter" });
+  box.setDraft({ ...box.held.draft, text: "half a thought" });
+  const { agent, sent } = farAgent("needsSetup");
+  await sendFromAfar(agent, computer, { kind: "matter" }, "Why did the build fail?");
+  expect(sent).toEqual([]);
+  expect(box.held.draft.text).toContain("half a thought");
+  expect(box.held.draft.text).toContain("Why did the build fail?");
+  expect(box.held.outgoing).toEqual([]);
 });

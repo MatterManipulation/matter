@@ -1,13 +1,14 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
-import { intoDraft } from "@matter/ui/host";
+import { intoDraft, sendFromAfar } from "@matter/ui/host";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { DesktopBridge, ShownConversation } from "../sdk/desktop.ts";
 import type { Device } from "./bridges.ts";
-import type { PlacedQuark } from "./connections.ts";
+import { connectionOf, type PlacedQuark } from "./connections.ts";
 import { useDrawnConversations } from "./drawn-conversations.ts";
 import { fixRequest } from "./QuarkProblem.tsx";
+import { connectionsAtom } from "./shell/registry.tsx";
 import {
   conversationOn,
   conversationOpensAtom,
@@ -102,11 +103,26 @@ export function useAskMatter({
 }) {
   /** Opens Matter's conversation on the computer asked, with `draft` in its
    * message box for the person to send or change, after what they had typed
-   * there: Matter never sends one for them, nor drops their words. */
+   * there: Matter never sends one for them (but the words they typed in the
+   * bar, `sendToMatter`), nor drops their words. */
   const askMatter = (on: OpensOn, draft?: string) => {
     const computer = conversationOn(registry, on);
     if (draft && computer !== undefined) intoDraft(computer, MATTER, draft);
     openConversation(computer === undefined ? SHOWN_NOW : { computer });
+  };
+  /** The person's own words, typed in the mark's bar, sent to Matter at once
+   * on the computer `askMatter` would open, its window opened or brought
+   * forward: the one place Matter sends for them, as their own box would.
+   * What its box holds stays; where they can't go now they wait there. */
+  const sendToMatter = (on: OpensOn, words: string) => {
+    const computer = conversationOn(registry, on);
+    const agent =
+      computer === undefined
+        ? undefined
+        : connectionOf(registry.get(connectionsAtom), computer)?.agent;
+    if (computer === undefined || !agent) return askMatter(on, words);
+    openConversation({ computer });
+    void sendFromAfar(agent, computer, MATTER, words);
   };
   // The windows' views stay the same objects across renders: they ask through this.
   const askMatterRef = useRef(askMatter);
@@ -141,5 +157,5 @@ export function useAskMatter({
   useEffect(() => {
     if (!conversationInFront) setAskedMatter(false);
   }, [conversationInFront]);
-  return { askMatter, askedMatter, askToFix, fixOn, conversationInFront };
+  return { askMatter, sendToMatter, askedMatter, askToFix, fixOn, conversationInFront };
 }

@@ -38,6 +38,7 @@ export {
 export { conversationPlace } from "./conversation/place.ts";
 export { Choice as ConversationChoice } from "./conversation/Switches.tsx";
 export { useScheduleBook } from "./conversation/schedules.ts";
+export { sendFromAfar } from "./conversation/send-from-afar.ts";
 export { ConversationMarkdown, ConversationTranscript } from "./conversation/Transcript.tsx";
 export { formatCompactTarget, parseCompactTarget } from "./conversation/Usage.tsx";
 export { DockSide } from "./dock-foot.tsx";
