@@ -277,7 +277,7 @@ export function ConversationAt({
       attaching.giveBack,
     );
   }, [outbox, view, takeBack, attaching.giveBack]);
-  /** What acts on the turn shown (Stop, Send now, Retry, Reconnect): held
+  /** What acts on the turn shown (Stop, Send now, Try again, Reconnect): held
    * until the conversation is read over the connection its window has now.
    * After its computer was away the view shown is the one before, and its
    * turn may have ended there, another device's running in its place. */

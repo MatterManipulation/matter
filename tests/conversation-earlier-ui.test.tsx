@@ -407,7 +407,7 @@ test("expanding trimmed tool calls and grouped thoughts fetches full payloads in
   expect(page.entryCalls()).toEqual([["call-1"]]);
   expect(log()).toContain("Temporary network error");
 
-  // Retry succeeds and hydrates full output in place.
+  // Try again succeeds and hydrates full output in place.
   page.setEntryFailure(undefined);
   const retryBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
     (btn) => btn.textContent?.trim() === "Try again",

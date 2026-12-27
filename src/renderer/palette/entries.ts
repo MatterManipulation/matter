@@ -181,7 +181,7 @@ export function matterEntries(
     {
       id: "matter:marketplace",
       section: "actions",
-      title: "Find quarks in the Marketplace",
+      title: "Search quarks in the Marketplace",
       kind: "Action",
       keywords: ["install", "add"],
       actions: one("open", "Open", { kind: "marketplace" }),
