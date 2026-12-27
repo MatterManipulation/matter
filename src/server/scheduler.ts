@@ -652,11 +652,11 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.`,
       }),
     );
   });
-  /** A run missed at its time is skipped, saying why. */
+  /** A run missed at its time is skipped, with why where that matters. */
   const skip = Effect.fn("Scheduler.skip")(function* (
     schedule: Schedule,
     due: Due,
-    last: ScheduleLast,
+    last: ScheduleLast | undefined,
   ) {
     yield* forget(schedule.id);
     yield* change(ranEdit(schedule, due, yield* now, yield* ports.zone, last));
@@ -686,10 +686,11 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.`,
       const due = next(schedule, zone);
       if (!due || due.at > at || (yield* FiberMap.has(runs, schedule.id))) continue;
       const held = (yield* Ref.get(waiting)).get(schedule.id) === due.slot;
+      // A check looks again at its next slot, and finds what this one would have.
       const skipped = (reason: string) =>
         go(
           schedule.id,
-          skip(schedule, due, { outcome: "skipped", at, reason }),
+          skip(schedule, due, schedule.check ? undefined : { outcome: "skipped", at, reason }),
           "A schedule's missed run",
         );
       // Due before Matter started its runs, it was missed however recent.
@@ -807,8 +808,11 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.`,
                     const afresh =
                       draft.on !== schedule.on ||
                       JSON.stringify(schedule.repeat) !== JSON.stringify(draft.repeat);
+                    // Started again, why it stopped is over.
+                    const { last, ...rest } = schedule;
                     return {
-                      ...schedule,
+                      ...rest,
+                      ...(last && !(draft.on && last.outcome === "stopped") ? { last } : {}),
                       text: draft.text,
                       repeat: draft.repeat,
                       // What it remembered since stays, unless a new script came.

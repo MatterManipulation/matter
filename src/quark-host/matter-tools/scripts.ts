@@ -22,7 +22,7 @@ export const scriptTools = {
         description: `An async function's body: \`await call("matter_code_list_threads", {})\` answers a tool's value, ${SCRIPT_LIMITS.calls} calls at most. No files, network, timers or imports.`,
       }),
       last: Schema.optionalKey(Schema.Json).annotate({
-        description: "Its `last`; else null.",
+        description: "What it reads as `last`, else null.",
       }),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },

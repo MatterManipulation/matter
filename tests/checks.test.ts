@@ -196,7 +196,7 @@ test("a check whose tool changed doesn't run: it stops, and its agent is told on
   const bench = await checkBench();
   const { answer } = await bench.set({});
   // Other words for the same tool stop nothing.
-  const reworded = codeTool(LIST, "read", { type: "object" });
+  const reworded = codeTool(LIST, "read", { type: "object", description: "Reworded" });
   bench.tools.set(LIST, {
     ...reworded,
     operation: { ...reworded.operation, description: "Reworded" },
@@ -224,6 +224,9 @@ test("a check whose tool changed doesn't run: it stops, and its agent is told on
 
   const again = await bench.set({ id: answer.added });
   expect(again.card).toMatchObject({ title: `Restart “${TEXT}”?`, confirmLabel: "Restart" });
+  // Why it stopped is over at once, not at its next run.
+  expect(bench.shown()[0]).toMatchObject({ on: true });
+  expect(bench.shown()[0]?.last).toBeUndefined();
   await bench.pass(10);
   expect(bench.shown()[0]).toMatchObject({ on: true, last: { outcome: "checked" } });
 });
@@ -240,6 +243,9 @@ test("a check that fails stops with its reason, and one that fails as it is set 
   });
   expect(bench.told).toHaveLength(1);
 
+  // A script that swallows the failure would call it nothing new.
+  const swallows = await bench.set({ script: `try { ${SCRIPT} } catch { return {} }` });
+  expect(swallows.answer).toMatchObject({ code: "SCRIPT_FAILED" });
   const refused = await bench.set({});
   expect(refused.card).toBeUndefined();
   expect(refused.answer).toMatchObject({ ok: false, code: "SCRIPT_FAILED" });

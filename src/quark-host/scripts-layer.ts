@@ -4,13 +4,14 @@ import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { CHECK_LIMITS, type Check, type CheckTool } from "../home/schedules.ts";
+import { mapJsonSchema } from "../sdk/build/json-schema-walk.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { issuesText } from "../sdk/errors.ts";
 import type { JsonValue } from "../sdk/json.ts";
 import { type AgentTool, AgentTools } from "./agent-tools.ts";
 import { jsonBytes } from "./answer-size.ts";
 import { type Caller, callerViewer } from "./callers.ts";
-import { runScript, ScriptFailed } from "./script-sandbox.ts";
+import { callProblem, runScript, ScriptFailed } from "./script-sandbox.ts";
 import { foundSchema, Scripts } from "./scripts.ts";
 
 /** A script reads and nothing else: a tool its quark doesn't mark
@@ -18,7 +19,7 @@ import { foundSchema, Scripts } from "./scripts.ts";
 class ToolNotRead extends matterFailure<ToolNotRead>()("SCRIPT_TOOL_WRITES", {
   fields: { tool: Schema.String },
   unsent: ["tool"],
-  message: "A check can only read.",
+  message: "It can only read.",
   agentGuidance: ({ tool }) =>
     `${tool} isn't marked read-only: leave it out of the script and call it yourself.`,
 }) {}
@@ -28,6 +29,13 @@ class ToolNotNamed extends matterFailure<ToolNotNamed>()("SCRIPT_TOOL_NOT_NAMED"
   message: "It asked for something it wasn't set up to use.",
   agentGuidance: ({ tool }) => `Name ${tool} in uses.`,
 }) {}
+/** A schema without its words, which may change and mean the same. */
+const unworded = (schema: unknown) =>
+  mapJsonSchema(
+    schema,
+    ({ title: _title, description: _description, ...rest }) => rest,
+  ) as JsonValue;
+
 /** The tools a check uses aren't as they were when it was set. */
 class CheckToolsChanged extends matterFailure<CheckToolsChanged>()("CHECK_TOOLS_CHANGED", {
   fields: { quark: Schema.String, tools: Schema.Array(Schema.String) },
@@ -50,8 +58,8 @@ export const scriptsLayer = Layer.effect(
     const asUsed = ({ quark, operation }: AgentTool): CheckTool => ({
       name: operation.name,
       quark: quark.manifest.id,
-      takes: operation.inputSchema as JsonValue,
-      ...(operation.outputSchema ? { gives: operation.outputSchema as JsonValue } : {}),
+      takes: unworded(operation.inputSchema),
+      ...(operation.outputSchema ? { gives: unworded(operation.outputSchema) } : {}),
     });
     return Scripts.of({
       run: (script, last, caller) =>
@@ -71,12 +79,24 @@ export const scriptsLayer = Layer.effect(
             });
           tools.set(used.name, tool);
         }
+        // A script may catch a failed call and go on, which would read as
+        // nothing found: the check fails with it all the same.
+        let missed: string | undefined;
         const returned = yield* runScript(check.script, check.last, (name, input) => {
           const tool = tools.get(name);
-          return tool
-            ? agentTools.value(tool, input, caller)
-            : Effect.fail(new ToolNotNamed({ tool: name }));
+          return (
+            tool
+              ? agentTools.value(tool, input, caller)
+              : Effect.fail(new ToolNotNamed({ tool: name }))
+          ).pipe(
+            Effect.tapError((error) =>
+              Effect.sync(() => {
+                missed ??= `${name}: ${callProblem(error)}`;
+              }),
+            ),
+          );
         });
+        if (missed !== undefined) return yield* new ScriptFailed({ problem: missed });
         const found = Schema.decodeUnknownResult(foundSchema)(returned ?? {}, {
           onExcessProperty: "error",
         });

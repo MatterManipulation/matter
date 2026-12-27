@@ -25,6 +25,8 @@ export const SCRIPT_LIMITS = {
   memoryBytes: 64 * 1024 * 1024,
   /** Calls of tools in one run, and at once: each may ask an upstream. */
   calls: 50,
+  /** Of what went wrong, in characters: a script may throw a whole answer. */
+  problem: 2_000,
   atOnce: 4,
 } as const;
 
@@ -33,9 +35,11 @@ export class ScriptFailed extends matterFailure<ScriptFailed>()("SCRIPT_FAILED",
   fields: { problem: Schema.String },
   unsent: ["problem"],
   message: "It ran into a problem.",
-  agentGuidance: ({ problem }) => `Fix the script and try it again.\n${problem}`,
+  agentGuidance: ({ problem }) =>
+    `Fix the script, or only try it again if what it reads was down.\n${problem}`,
 }) {}
-const failed = (problem: string) => new ScriptFailed({ problem });
+const failed = (problem: string) =>
+  new ScriptFailed({ problem: problem.slice(0, SCRIPT_LIMITS.problem) });
 
 /** The engine, loaded and compiled on the first run and kept: quarks' tests
  * carry this module without it. */
@@ -47,9 +51,15 @@ const loaded = async () => {
   return { QuickJS, wasm: await WebAssembly.compile(bytes) };
 };
 let kept: ReturnType<typeof loaded> | undefined;
-const engine = Effect.promise(() => {
-  kept ??= loaded();
-  return kept;
+const engine = Effect.tryPromise({
+  try: () => {
+    kept ??= loaded();
+    return kept;
+  },
+  catch: (error) => {
+    kept = undefined;
+    return failed(`Matter's script engine didn't load. ${problemOf(error).message}`);
+  },
 });
 
 /** Runs a script's function and hands its end out as JSON: values cross as
@@ -154,7 +164,7 @@ const running = Effect.fnUntraced(function* (
           onSuccess: (value) =>
             answered(() => answer.resolve(vm.newString(JSON.stringify(value ?? null)))),
           onFailure: (error) =>
-            answered(() => answer.reject(vm.newError(`${name}: ${saidOf(error)}`))),
+            answered(() => answer.reject(vm.newError(`${name}: ${callProblem(error)}`))),
         }),
       ),
     );
@@ -199,7 +209,7 @@ function accountOf({ name, message, stack }: Pick<Error, "name" | "message" | "s
 
 /** A tool's failure as the script's error says it: its words, then the
  * agent's next step. */
-function saidOf(error: Error): string {
+export function callProblem(error: Error): string {
   const { message, guidance, code } = problemOf(error);
   return [code ? `${message} (${code})` : message, guidance].filter(Boolean).join(" ");
 }

@@ -32,6 +32,7 @@ import {
 import { quarkDataDir } from "../src/quark-host/data-folder.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
+import { Scripts } from "../src/quark-host/scripts.ts";
 import { Tasks } from "../src/quark-host/tasks.ts";
 import type { ConfirmationRequest } from "../src/sdk/confirmations.ts";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
@@ -304,6 +305,26 @@ test("for a tool that asks itself, its handler starts only after the yes that tu
   await ask("matter.confirmations.resolve", { id: own?.id, decision: "confirmed" });
   expect(await outcome(asking)).toMatchObject({ value: { content: [{ text: "Ada" }] } });
   expect(await ran()).toBe('started Ada\nran {"name":"Ada"}\n');
+});
+
+test("a script's call is refused while its action isn't on, and no card asks for it", async () => {
+  const { runtime, cards, grants } = await notes(true);
+  const run = (tool: string, input = "{}") =>
+    runtime.runPromise(
+      Effect.flip(
+        Scripts.use((scripts) =>
+          scripts.run(`return await call("${tool}", ${input})`, null, MATTER_AGENT),
+        ),
+      ),
+    );
+  expect(await run("matter_fixture_get")).toMatchObject({
+    problem: expect.stringContaining("PERMISSION_OFF"),
+  });
+  expect(await run("matter_fixture_record")).toMatchObject({
+    problem: expect.stringContaining("SCRIPT_TOOL_WRITES"),
+  });
+  expect(await cards(0)).toEqual([]);
+  expect(await grants()).toBeUndefined();
 });
 
 test("Keep off writes false and runs nothing; no card asks again, after a restart too", async () => {

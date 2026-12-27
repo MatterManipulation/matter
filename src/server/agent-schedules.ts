@@ -65,15 +65,15 @@ function checkCard(
   { text, repeat }: Pick<ScheduleDraft, "text" | "repeat">,
   reads: readonly string[],
   clock: ClockStyle,
-  restart: boolean,
+  act: "Start" | "Restart" | "Change",
 ): ConfirmationInput {
   const often = repeatText(repeat, clock);
   const from = new Intl.ListFormat(clock.locale ?? "en", { type: "conjunction" }).format(reads);
   return {
-    title: `${restart ? "Restart" : "Start"} “${scheduleName(text)}”?`,
+    title: `${act} “${scheduleName(text)}”?`,
     summary: `Checks ${from} ${often.charAt(0).toLowerCase()}${often.slice(1)} and tells you here when there's something new. It can't change anything.`,
     rows: [],
-    confirmLabel: restart ? "Restart" : "Start",
+    confirmLabel: act,
   };
 }
 
@@ -212,7 +212,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
       const tried = request.check && (yield* triedCheck(request.check, null, request));
       const refusal = yield* personDecides(
         tried
-          ? checkCard({ text, repeat }, yield* titlesOf(tried.check), context.clock, false)
+          ? checkCard({ text, repeat }, yield* titlesOf(tried.check), context.clock, "Start")
           : scheduleCard("add", { text, repeat, on }, context.clock),
         "this schedule",
         MATTER_REQUESTER,
@@ -251,7 +251,12 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
       const refusal = yield* personDecides(
         // A pause reads as any schedule's.
         check && next.on
-          ? checkCard(next, yield* titlesOf(check), context.clock, true)
+          ? checkCard(
+              next,
+              yield* titlesOf(check),
+              context.clock,
+              schedule.on ? "Change" : "Restart",
+            )
           : scheduleChangeCard({ ...schedule, ...shown }, next, context.clock),
         "this change",
         MATTER_REQUESTER,
