@@ -504,6 +504,40 @@
   padding: 0 12px 0 16px;
   border-top: 1px solid var(--matter-glass-edge);
 }
+/* How windows sit, as the drawing has them: bare glyphs 16 × 12, the chosen
+   one in the accent, each in a room the pointer finds easily. */
+.bar .nucleus-arrangement-choice {
+  width: 26px;
+  height: 28px;
+  padding: 8px 5px;
+  border: 0;
+  background: transparent;
+}
+.bar .nucleus-arrangement-choice i {
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--matter-text-secondary) 55%, transparent);
+}
+.bar .nucleus-arrangement-choice:hover {
+  background: color-mix(in srgb, var(--matter-text) 6%, transparent);
+}
+.bar .nucleus-arrangement-choice:hover i {
+  background: var(--matter-text-secondary);
+}
+.bar .nucleus-arrangement-choice[aria-checked="true"] {
+  background: transparent;
+}
+.bar .nucleus-arrangement-choice[aria-checked="true"] i {
+  background: var(--matter-accent);
+}
+.bar .nucleus-arrangement-choice:hover[aria-checked="true"] {
+  background: color-mix(in srgb, var(--matter-accent) 10%, transparent);
+}
+.bar .nucleus-foot {
+  gap: 0;
+}
+.bar .nucleus-foot > .nucleus-tool + .nucleus-tool {
+  margin-left: 6px;
+}
 .nucleus-foot-room {
   flex: 1;
 }
