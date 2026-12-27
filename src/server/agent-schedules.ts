@@ -1,15 +1,20 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import type { Check } from "../home/schedules.ts";
 import type { Caller } from "../quark-host/callers.ts";
-import { scheduleIdInput } from "../quark-host/matter-tools/asks.ts";
+import { type ScriptAsk, scheduleIdInput } from "../quark-host/matter-tools/asks.ts";
 import type { ScheduleAsk, ScheduleAskReply } from "../quark-host/matter-tools.ts";
+import { QuarkStates } from "../quark-host/quark-states.ts";
+import { Scripts } from "../quark-host/scripts.ts";
 import { type ClockStyle, clockText } from "../sdk/clock.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { type ConfirmationInput, MATTER_REQUESTER } from "../sdk/confirmations.ts";
 import { sameConversation } from "../sdk/conversations.ts";
 import { callLine } from "../sdk/described-call.ts";
 import { problemOf } from "../sdk/errors.ts";
+import type { JsonValue } from "../sdk/json.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { repeatText, type ScheduleView, scheduleName } from "../sdk/schedules.ts";
 import type { ScheduleDraft, ScheduleRepeat } from "../sdk/schedules-schema.ts";
@@ -17,14 +22,21 @@ import { isThrown } from "../unmoved.ts";
 import { type AskContext, personDecides } from "./agent-asks.ts";
 import { envelopeOf } from "./agent-envelope.ts";
 import { clockReading } from "./schedule-times.ts";
-import { Scheduler, SchedulerPorts } from "./scheduler.ts";
-import { ScheduleFixed } from "./scheduler-failures.ts";
+import { callerOf, Scheduler, SchedulerPorts } from "./scheduler.ts";
+import { ScheduleFixed, ScheduleTooOften } from "./scheduler-failures.ts";
 
 /** Matter's card for an agent's schedule: exactly the message it sends and
  * when, in the words the person's own form uses. */
 export function scheduleCard(
   ask: "add" | "remove",
-  { text, repeat, on = true }: Pick<ScheduleView, "text" | "repeat"> & { on?: boolean },
+  {
+    text,
+    repeat,
+    on = true,
+    check,
+  }: Pick<ScheduleView, "text" | "repeat" | "check"> & {
+    on?: boolean;
+  },
   clock: ClockStyle,
 ): ConfirmationInput {
   // One added paused says so: it runs nothing until the person turns it on.
@@ -42,8 +54,26 @@ export function scheduleCard(
       { label: "When", value: repeatText(repeat, clock) },
       ...(paused ? [{ label: "Starts", value: "Paused, until you turn it on" }] : []),
     ],
-    details: { label: "Message", items: [{ body: text }] },
+    details: { label: check ? "Checks" : "Message", items: [{ body: text }] },
     confirmLabel: ask === "add" ? "Add" : "Remove",
+  };
+}
+
+/** Matter's card for a check: the name its agent gave it, and what Matter
+ * itself knows of it, never that it is a script. */
+function checkCard(
+  { text, repeat }: Pick<ScheduleDraft, "text" | "repeat">,
+  reads: readonly string[],
+  clock: ClockStyle,
+  restart: boolean,
+): ConfirmationInput {
+  const often = repeatText(repeat, clock);
+  const from = new Intl.ListFormat(clock.locale ?? "en", { type: "conjunction" }).format(reads);
+  return {
+    title: `${restart ? "Restart" : "Start"} “${scheduleName(text)}”?`,
+    summary: `Checks ${from} ${often.charAt(0).toLowerCase()}${often.slice(1)} and tells you here when there's something new. It can't change anything.`,
+    rows: [],
+    confirmLabel: restart ? "Restart" : "Start",
   };
 }
 
@@ -55,7 +85,7 @@ const sameDraft = (a: ScheduleDraft, b: ScheduleDraft) =>
  * what it was, in the words the person's own form uses. Only the switch
  * changing reads as a pause or a resume. */
 function scheduleChangeCard(
-  was: Pick<ScheduleView, "text" | "on"> & { repeat: ScheduleRepeat },
+  was: Pick<ScheduleView, "text" | "on" | "check"> & { repeat: ScheduleRepeat },
   next: ScheduleDraft,
   clock: ClockStyle,
 ): ConfirmationInput {
@@ -87,7 +117,7 @@ function scheduleChangeCard(
         : []),
     ],
     details: {
-      label: "Message",
+      label: was.check ? "Checks" : "Message",
       items: reworded
         ? [
             { title: "Now", body: next.text },
@@ -148,9 +178,13 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
   switch (request.action) {
     case "list": {
       const zone = yield* SchedulerPorts.use((ports) => ports.zone);
+      const own = yield* ownOf(request);
+      const asked = own.filter(({ id }) => request.id === undefined || id === request.id);
+      if (request.id !== undefined && !asked.length) return yield* new NoSuchSchedule({});
+      const whole = request.id === undefined ? undefined : yield* scheduler.checkOf(request.id);
       return {
         ok: true as const,
-        schedules: (yield* ownOf(request)).map(({ id, text, repeat, on, next, last }) => ({
+        schedules: asked.map(({ id, text, repeat, on, next, last, check }) => ({
           name: scheduleName(text),
           id,
           text,
@@ -158,21 +192,41 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
           on,
           ...(next !== undefined ? { next: clockReading(next, zone) } : {}),
           ...(last?.outcome === "skipped" ? { skipped: last.reason } : {}),
+          ...(last?.outcome === "stopped" ? { stopped: last.detail } : {}),
+          ...(whole
+            ? {
+                check: {
+                  script: whole.script,
+                  uses: whole.uses.map(({ quark: _quark, ...tool }) => tool),
+                },
+              }
+            : check
+              ? { check: true as const }
+              : {}),
         })),
       };
     }
     case "add": {
       const { text, repeat, on = true } = request;
+      if (repeat.kind === "minutes" && !request.check) return yield* new ScheduleTooOften({});
+      const tried = request.check && (yield* triedCheck(request.check, null, request));
       const refusal = yield* personDecides(
-        scheduleCard("add", { text, repeat, on }, context.clock),
+        tried
+          ? checkCard({ text, repeat }, yield* titlesOf(tried.check), context.clock, false)
+          : scheduleCard("add", { text, repeat, on }, context.clock),
         "this schedule",
         MATTER_REQUESTER,
         context,
       );
       if (refusal) return refusal;
       // Exactly the message and repeat the card showed.
-      const id = yield* scheduler.add(request.conversation, { text, repeat, on });
-      return { ok: true as const, name: scheduleName(text), added: id };
+      const id = yield* scheduler.add(request.conversation, { text, repeat, on }, tried?.check);
+      return {
+        ok: true as const,
+        name: scheduleName(text),
+        added: id,
+        ...(tried?.wake === undefined ? {} : { found: tried.wake }),
+      };
     }
     case "change": {
       // Only a schedule of the agent's own conversation, refused before the person is asked.
@@ -182,31 +236,54 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
       const next: ScheduleDraft = {
         text: request.text ?? schedule.text,
         repeat: request.repeat ?? schedule.repeat,
-        on: request.on ?? schedule.on,
+        // A check set again starts again.
+        on: request.on ?? (request.check !== undefined || schedule.on),
       };
       const shown = { text: schedule.text, repeat: schedule.repeat, on: schedule.on };
       // Nothing changes: nothing to ask.
-      if (sameDraft(next, shown))
+      if (sameDraft(next, shown) && !request.check)
         return { ok: true as const, name: scheduleName(next.text), changed: schedule.id };
+      const was = yield* scheduler.checkOf(schedule.id);
+      if (next.repeat.kind === "minutes" && !request.check && !was)
+        return yield* new ScheduleTooOften({});
+      const tried = request.check && (yield* triedCheck(request.check, was?.last ?? null, request));
+      const check = tried?.check ?? was;
       const refusal = yield* personDecides(
-        scheduleChangeCard(shown, next, context.clock),
+        // A pause reads as any schedule's.
+        check && next.on
+          ? checkCard(next, yield* titlesOf(check), context.clock, true)
+          : scheduleChangeCard({ ...schedule, ...shown }, next, context.clock),
         "this change",
         MATTER_REQUESTER,
         context,
       );
       if (refusal) return refusal;
       // Exactly what the card showed, over exactly what it showed it was.
-      yield* scheduler.update(schedule.id, next, shown);
-      return { ok: true as const, name: scheduleName(next.text), changed: schedule.id };
+      yield* scheduler.update(schedule.id, next, shown, tried?.check);
+      return {
+        ok: true as const,
+        name: scheduleName(next.text),
+        changed: schedule.id,
+        ...(tried?.wake === undefined ? {} : { found: tried.wake }),
+      };
     }
     case "run": {
       // Unasked: its message is one the person approved, and no schedule changes.
       const schedule = (yield* ownOf(request)).find((view) => view.id === request.id);
       if (!schedule) return yield* new NoSuchSchedule({});
       const last = yield* scheduler.runNow(schedule.id);
-      return last.outcome === "sent"
-        ? { ok: true as const, name: scheduleName(schedule.text), sent: schedule.id }
-        : { ok: true as const, skipped: last.reason };
+      const name = scheduleName(schedule.text);
+      switch (last.outcome) {
+        case "sent":
+          return { ok: true as const, name, sent: schedule.id };
+        case "checked":
+          return { ok: true as const, name, checked: schedule.id };
+        case "stopped":
+          return { ok: true as const, skipped: last.detail };
+        case "skipped":
+          return { ok: true as const, skipped: last.reason };
+      }
+      return last satisfies never;
     }
     case "remove": {
       // Only a schedule of the agent's own conversation, refused before the person is asked.
@@ -224,6 +301,32 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
     }
   }
 });
+
+/** A check run once before the person is asked, so none that fails ever
+ * reaches them: what it finds is its agent's to say, and what it remembers
+ * is where its runs start. */
+const triedCheck = Effect.fnUntraced(function* (
+  { script, uses: names }: ScriptAsk,
+  last: JsonValue,
+  { conversation }: ScheduleAsk,
+) {
+  const caller = callerOf(conversation);
+  if (!caller) return yield* new NoSuchSchedule({});
+  const scripts = yield* Scripts;
+  const uses = yield* scripts.tools(names, caller);
+  const { wake, remember } = yield* scripts.check({ script, uses, last }, caller);
+  return { check: { script, uses, last: remember ?? last }, wake };
+});
+
+/** The quarks a check reads from, as the person knows them. */
+const titlesOf = ({ uses }: Check) =>
+  Effect.map(
+    QuarkStates.use((states) => SubscriptionRef.get(states.state)),
+    ({ quarks }) =>
+      quarks.flatMap(({ manifest }) =>
+        uses.some(({ quark }) => quark === manifest.id) ? [manifest.title] : [],
+      ),
+  );
 
 /** A run-now approval names only a schedule of the stamped caller's own conversation. */
 export function scheduleRunLine(

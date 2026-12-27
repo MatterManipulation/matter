@@ -35,8 +35,8 @@ afterEach(async () => {
 const OLDER = "2026.01.01.00";
 /** The kit's public declarations (`kitDeclarations`) as `KIT` was last set for them. */
 const DECLARED = {
-  kit: "2026.12.22.01",
-  declarations: "925b0457e6a6c86afb94bdf2f2d79f6f67d18bdeee2162619403a8a0e0ff71f8",
+  kit: "2026.12.27.23",
+  declarations: "2063760e9182f988dec553fbec5572fcd38d320476056ac4d3c98a1ecbe6daa2",
 };
 const NEWER = "2999.01.01.00";
 

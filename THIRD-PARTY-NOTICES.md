@@ -174,3 +174,4 @@ These take their licence text from `third-party-licences/`, which the app carrie
 | `spdx-exceptions` 2.5.0 | inside `npm` | CC-BY-3.0 | `third-party-licences/spdx-exceptions@2.5.0.txt` |
 | `spdx-license-ids` 3.0.23 | inside `npm` | CC0-1.0 | `third-party-licences/spdx-license-ids@3.0.23.txt` |
 | `saxes` 6.0.0 | under `jsdom` | ISC | `third-party-licences/saxes@6.0.0.txt` |
+| QuickJS (quickjs-ng) | inside `quickjs-wasi`'s `quickjs.wasm`, whose own licence is `node_modules/quickjs-wasi/LICENSE` | MIT | `third-party-licences/quickjs-ng.txt` |

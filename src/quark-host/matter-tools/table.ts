@@ -16,6 +16,7 @@ import type { AskContext, MainRequests, Windows } from "../ports.ts";
 import type { quarkGuide } from "../quark-guide.ts";
 import { QuarkStates } from "../quark-states.ts";
 import type { QuarksStarting } from "../quark-tools.ts";
+import type { Scripts } from "../scripts.ts";
 import type { Tasks } from "../tasks.ts";
 import type { AgentSkillsRoot } from "./personal-skills.ts";
 
@@ -71,6 +72,7 @@ export type ToolServices =
   | Gluons
   | QuarkStates
   | Tasks
+  | Scripts
   | Home
   | AgentSkillsRoot;
 

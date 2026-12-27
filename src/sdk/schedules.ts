@@ -42,7 +42,12 @@ import type { ScheduleRepeat } from "./schedules-schema.ts";
 export type ScheduleLast =
   | { outcome: "sent"; at: number }
   /** `reason`: a sentence that stands alone, saying what happened. */
-  | { outcome: "skipped"; at: number; reason: string };
+  | { outcome: "skipped"; at: number; reason: string }
+  /** A check ran and found nothing new. */
+  | { outcome: "checked"; at: number }
+  /** A check failed, or a tool it uses changed: it is off until someone
+   * restarts it. `detail` is its agent's to read, never the person's. */
+  | { outcome: "stopped"; at: number; reason: string; detail: string };
 
 /** Continue at reset's one run: "continue" at the instant (milliseconds)
  * the usage limit that failed `turn` resets, whatever the clock's zone,
@@ -65,6 +70,12 @@ export interface ScheduleView {
   on: boolean;
   /** The conversation it writes to: one life of a quark's agent never gets another's. */
   conversation: ConversationAddress;
+  /** What its conversation's agent is called, for a quark's agent. */
+  agent?: string;
+  /** It is a check: the quarks whose tools it reads, by ID. */
+  check?: { quarks: string[] };
+  /** The turn its last run started is still at work. */
+  running?: true;
   /** When it runs next, while it is on. */
   next?: number;
   last?: ScheduleLast;
@@ -106,6 +117,7 @@ export function repeatText(repeat: ScheduleRule, style: ClockStyle): string {
   }
   if (repeat.kind === "hours")
     return repeat.every === 1 ? "Every hour" : `Every ${repeat.every} hours`;
+  if (repeat.kind === "minutes") return `Every ${repeat.every} minutes`;
   const at = clockTime(repeat.hour, repeat.minute, style);
   const days = repeat.days.join();
   if (days === WEEKDAYS.join()) return `Every day at ${at}`;

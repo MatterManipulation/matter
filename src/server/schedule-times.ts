@@ -11,7 +11,7 @@ export const computerZone = () => Intl.DateTimeFormat().resolvedOptions().timeZo
  * A schedule's runs are slots. A day's slot, and a one-off's, is a day and
  * time on the clock, written as the UTC instant that reads the same, with no
  * zone in it: the same slot wherever the computer is, which its run's ID
- * names. Every few hours, a slot is an instant on the schedule's grid, and
+ * names. Every few hours or minutes, a slot is an instant on the schedule's grid, and
  * a reset's one slot is its instant. A schedule keeps `after`, of the
  * same kind: its runs are the slots after it.
  */
@@ -19,8 +19,12 @@ export const computerZone = () => Intl.DateTimeFormat().resolvedOptions().timeZo
 /** Whether a rule's slots are readings of the clock rather than instants. */
 const onClock = (
   repeat: ScheduleRule,
-): repeat is Exclude<ScheduleRule, { kind: "hours" | "reset" }> =>
-  repeat.kind !== "hours" && repeat.kind !== "reset";
+): repeat is Exclude<ScheduleRule, { kind: "hours" | "minutes" | "reset" }> =>
+  repeat.kind !== "hours" && repeat.kind !== "minutes" && repeat.kind !== "reset";
+
+/** How far apart the runs of a rule on a grid are. */
+const gapOf = ({ kind, every }: Extract<ScheduleRule, { kind: "hours" | "minutes" }>) =>
+  every * (kind === "hours" ? HOUR : MINUTE);
 
 /** Where the runs of a rule that takes effect at `now` start: its slots
  * after the clock's reading now, or, every few hours, its grid from now. */
@@ -35,7 +39,7 @@ export type Repeating = Exclude<ScheduleRule, { kind: "once" | "reset" }>;
 export function nextSlot(repeat: Repeating, after: number): number;
 export function nextSlot(repeat: ScheduleRule, after: number): number | undefined;
 export function nextSlot(repeat: ScheduleRule, after: number): number | undefined {
-  if (repeat.kind === "hours") return after + repeat.every * HOUR;
+  if (repeat.kind === "hours" || repeat.kind === "minutes") return after + gapOf(repeat);
   if (repeat.kind === "reset") return repeat.at > after ? repeat.at : undefined;
   if (repeat.kind === "once") {
     const slot = onceSlot(repeat.at);
@@ -77,7 +81,7 @@ export function passed(repeat: ScheduleRule, now: number, zone: string): boolean
 export function handled(repeat: ScheduleRule, slot: number, now: number, zone: string): number {
   if (onClock(repeat)) return Math.max(slot, wallAt(now, zone));
   if (repeat.kind === "reset") return Math.max(slot, now);
-  const every = repeat.every * HOUR;
+  const every = gapOf(repeat);
   return slot + Math.floor(Math.max(0, now - slot) / every) * every;
 }
 

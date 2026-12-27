@@ -910,7 +910,7 @@ test("input that doesn't fit one of Matter's tools is refused, coded, naming wha
     inputSchema: schemaOf("matter_quark_call"),
   });
   // A tool that takes nothing says so, where dropping the input would read as having used it.
-  for (const name of ["matter_windows", "matter_schedules"])
+  for (const name of ["matter_windows", "matter_computers"])
     expect(await tool(name, { quark: "pages" }), name).toMatchObject({
       code: "INVALID_INPUT",
       message: "The tool could not use those details.",

@@ -6,9 +6,14 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 
 ## Unreleased
 
-## Kit 2026.12.22.01
+## Kit 2026.12.27.23
 
-The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.19.19:
+The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.22.01:
+
+- `ScheduleRepeat` may be `{ kind: "minutes", every }`, for a check: a schedule whose script Matter runs in the agent's place. `ScheduleView` carries optional `check`, `agent` and `running`, and its `last` may be `checked` or `stopped`. Nothing for a quark to change.
+- A quark's `read: true` tools can be called by an agent's script again and again with no agent at work, so a tool marked so must only read.
+
+Since 2026.12.19.19:
 
 - `AgentConversation` takes `beside` (`Beside`, now exported): a window with a place of its own beside the conversation gives it, and every held item's Beside opens there in place of the conversation's own pane.
 - A step and an item of the same quark show its icon once in a conversation: under its own quark's step a held item's chip and its open card's head draw without their icon tile, matched by the quark's installation. Nothing for a quark to change.

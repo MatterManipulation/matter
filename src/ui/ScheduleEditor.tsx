@@ -93,8 +93,9 @@ function formOf(editing: ScheduleEditing): Form {
       };
     case "hours":
       return { ...kept, kind: "hours", every: String(repeat.every) };
+    case "minutes":
     case "reset":
-      // Continue at reset's isn't edited: no row offers it.
+      // A check's agent changes it, and Continue at reset's isn't edited: no row offers it.
       return kept;
   }
 }

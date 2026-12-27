@@ -1,10 +1,10 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { CHECK_LIMITS } from "../../home/schedules.ts";
 import { matterFailure } from "../../sdk/coded-error.ts";
 import type { ConversationAddress } from "../../sdk/conversations.ts";
 import type { CodedEnvelope } from "../../sdk/errors.ts";
 import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
-import { noFields } from "../../sdk/no-fields.ts";
 import { codedFailureSchema } from "../../sdk/problems-schema.ts";
 import {
   type ScheduleRepeat,
@@ -21,6 +21,7 @@ import {
   asTask,
   type MainSilent,
 } from "./main-requests.ts";
+import { scriptField } from "./scripts.ts";
 import { type McpRequest, matterTool, type ToolKit } from "./table.ts";
 
 const secretAskInput = Schema.Struct({
@@ -51,22 +52,41 @@ const scheduleSetInput = Schema.Struct({
   }),
   text: Schema.optionalKey(scheduleText).annotate({
     description:
-      "The person's message to you at each run, as they would write it: \"Ask me what I'm working on today\", not the question itself.",
+      'With script, a title of a few words: "New tickets". Else the person\'s message to you at each run, as they would write it: "Ask me what I\'m working on today", not the question itself.',
   }),
   repeat: Schema.optionalKey(scheduleRepeatSchema).annotate({
     description:
-      "`once` `at` a day and time, on `days` at `hour`:`minute`, both by the computer's clock, or `every` few hours from when it is saved. A run missed while Matter was closed or the computer slept is skipped, never sent late.",
+      "`once` `at` a day and time, on `days` at `hour`:`minute`, both by the computer's clock, or `every` few hours, or 5 to 59 minutes with script, from when it is saved. A run missed while Matter was closed or the computer slept is skipped, never sent late.",
   }),
   on: Schema.optionalKey(Schema.Boolean).annotate({
     description: "false pauses it, true resumes it; a new one starts on.",
   }),
+  script: Schema.optionalKey(scriptField).annotate({
+    description: `As ${MATTER_TOOLS.script}'s, run in your place. Returns { wake?, remember? }: wake, a string, wakes you with what is new; remember is the next run's \`last\`. Throw on an answer you don't expect.`,
+  }),
+  uses: Schema.optionalKey(
+    Schema.Array(Schema.String.check(Schema.isMinCodePoints(1))).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(CHECK_LIMITS.uses),
+    ),
+  ).annotate({ description: "With script: each tool it calls." }),
 }).check(
   Schema.makeFilter(
-    ({ id, text, repeat, on }) =>
-      id === undefined
+    ({ id, text, repeat, on, script, uses }) =>
+      (script === undefined ? uses === undefined : uses !== undefined && on !== false) &&
+      (id === undefined
         ? text !== undefined && repeat !== undefined
-        : text !== undefined || repeat !== undefined || on !== undefined,
-    { message: "Without id, give text and repeat to add one; with id, give what changes" },
+        : text !== undefined || repeat !== undefined || on !== undefined || script !== undefined),
+    {
+      message:
+        "Without id, give text and repeat to add one; with id, give what changes; script and uses go together, and start it",
+    },
+  ),
+  // The person reads it whole, on the card and in lists.
+  Schema.makeFilter(
+    ({ text, script }) =>
+      script === undefined || text === undefined || Array.from(text).length <= CHECK_LIMITS.title,
+    { message: `With script, text is a title of at most ${CHECK_LIMITS.title} characters` },
   ),
 );
 export const scheduleIdInput = Schema.Struct({
@@ -74,11 +94,25 @@ export const scheduleIdInput = Schema.Struct({
     description: `The schedule's id, from ${MATTER_TOOLS.schedules}.`,
   }),
 });
+const schedulesInput = Schema.Struct({
+  id: Schema.optionalKey(Schema.String.check(Schema.isUUID())).annotate({
+    description: "One whole, with its script.",
+  }),
+});
+/** A check's script, and the full names of the tools it calls. */
+export type ScriptAsk = { script: string; uses: readonly string[] };
 /** What an agent asks of its own conversation's schedules, and that conversation. */
 export type ScheduleAsk = { conversation: ConversationAddress } & (
-  | { action: "list" }
-  | { action: "add"; text: string; repeat: ScheduleRepeat; on?: boolean }
-  | { action: "change"; id: string; text?: string; repeat?: ScheduleRepeat; on?: boolean }
+  | { action: "list"; id?: string }
+  | { action: "add"; text: string; repeat: ScheduleRepeat; on?: boolean; check?: ScriptAsk }
+  | {
+      action: "change";
+      id: string;
+      text?: string;
+      repeat?: ScheduleRepeat;
+      on?: boolean;
+      check?: ScriptAsk;
+    }
   | ({ action: "remove" } & typeof scheduleIdInput.Type)
   | ({ action: "run" } & typeof scheduleIdInput.Type)
 );
@@ -92,15 +126,35 @@ const listedScheduleSchema = Schema.Struct({
   on: Schema.Boolean,
   next: Schema.optionalKey(Schema.String),
   skipped: Schema.optionalKey(Schema.String),
+  /** Why a check stopped, in full. */
+  stopped: Schema.optionalKey(Schema.String),
+  /** A check's, for the one asked by id; in the list, only that it is one. */
+  check: Schema.optionalKey(
+    Schema.Union([
+      Schema.Literal(true),
+      Schema.Struct({
+        script: Schema.String,
+        uses: Schema.Array(
+          Schema.Struct({
+            name: Schema.String,
+            takes: Schema.Json,
+            gives: Schema.optionalKey(Schema.Json),
+          }),
+        ),
+      }),
+    ]),
+  ),
 });
 type ListedSchedule = typeof listedScheduleSchema.Type;
-/** Run now answers `sent`, or why its run was `skipped`. */
+/** Run now answers `sent`, a check's that found nothing `checked`, or why its
+ * run was `skipped`. A check set answers what it finds now, which wakes nobody. */
 export type ScheduleAskReply =
   | { ok: true; schedules: ListedSchedule[] }
-  | { ok: true; name: string; added: string }
-  | { ok: true; name: string; changed: string }
+  | { ok: true; name: string; added: string; found?: string }
+  | { ok: true; name: string; changed: string; found?: string }
   | { ok: true; name: string; removed: string }
   | { ok: true; name: string; sent: string }
+  | { ok: true; name: string; checked: string }
   | { ok: true; skipped: string }
   | CodedEnvelope;
 const scheduleAskReplySchema: Schema.Codec<ScheduleAskReply> = Schema.Union([
@@ -108,10 +162,21 @@ const scheduleAskReplySchema: Schema.Codec<ScheduleAskReply> = Schema.Union([
     ok: Schema.Literal(true),
     schedules: Schema.mutable(Schema.Array(listedScheduleSchema)),
   }),
-  Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, added: Schema.String }),
-  Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, changed: Schema.String }),
+  Schema.Struct({
+    ok: Schema.Literal(true),
+    name: Schema.String,
+    added: Schema.String,
+    found: Schema.optionalKey(Schema.String),
+  }),
+  Schema.Struct({
+    ok: Schema.Literal(true),
+    name: Schema.String,
+    changed: Schema.String,
+    found: Schema.optionalKey(Schema.String),
+  }),
   Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, removed: Schema.String }),
   Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, sent: Schema.String }),
+  Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, checked: Schema.String }),
   Schema.Struct({ ok: Schema.Literal(true), skipped: Schema.String }),
   codedFailureSchema,
 ]);
@@ -177,12 +242,16 @@ export const askTools = {
     ScheduleNoConversation | PortFailure | MainSilent | Schema.SchemaError
   >()({
     description: `This conversation's schedules: name, text, repeat, on, next run and last skip. Names for people; ids for calls.`,
-    input: noFields,
+    input: schedulesInput,
     annotations: { readOnlyHint: true, openWorldHint: false },
-    run: (_input, { caller }, kit) =>
+    run: ({ id }, { caller }, kit) =>
       Effect.gen(function* () {
         const reply = yield* scheduleNow(
-          { action: "list", conversation: yield* scheduling(caller) },
+          {
+            action: "list",
+            conversation: yield* scheduling(caller),
+            ...(id === undefined ? {} : { id }),
+          },
           kit,
         );
         if (reply.ok && !("schedules" in reply))
@@ -193,7 +262,7 @@ export const askTools = {
   // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.scheduleSet]: matterTool<ScheduleNoConversation>()({
     description:
-      "Ask the person to schedule a message to you while Matter is open, or change or pause one by id. Answers with a task while they decide; its result names the schedule; ids are for calls.",
+      "Set a schedule once the person agrees: a message to you at set times, or to watch something for them, a script that wakes you only for news. Changes one by id; answers with a task while they decide.",
     input: scheduleSetInput,
     // Checked: `src/server/agent-schedules.ts` "add" and "change" save
     // only after `personDecides` returns no refusal, and a change refuses a
@@ -206,13 +275,14 @@ export const askTools = {
       openWorldHint: false,
     },
     deadlineMs: SCHEDULE_ASK_MS,
-    run: ({ id, text, repeat, on }, request, kit) =>
+    run: ({ id, text, repeat, on, script, uses }, request, kit) =>
       // Bound to the caller's life as it calls: one made again meanwhile doesn't get it.
       Effect.flatMap(scheduling(request.caller), (conversation) => {
         const given = {
           ...(text === undefined ? {} : { text }),
           ...(repeat === undefined ? {} : { repeat }),
           ...(on === undefined ? {} : { on }),
+          ...(script === undefined || uses === undefined ? {} : { check: { script, uses } }),
         };
         const ask: ScheduleAsk | undefined =
           id !== undefined
@@ -270,7 +340,7 @@ export const askTools = {
           { action: "run", conversation: yield* scheduling(caller), id },
           kit,
         );
-        if (reply.ok && !("sent" in reply) && !("skipped" in reply))
+        if (reply.ok && !("sent" in reply) && !("checked" in reply) && !("skipped" in reply))
           return yield* answeredOtherwise("Matter answered a run with something else");
         return answeredMain(reply);
       }),

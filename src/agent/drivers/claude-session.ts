@@ -361,7 +361,10 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       // Without Matter's endpoint, a server of the person's under Matter's
       // name (one they added for agents outside Matter) is refused whatever
       // their allow rules say: a side question reaches no tools of Matter's.
-      ...(endpoint ? {} : { disallowedTools: [`mcp__${MATTER_SERVER}`] }),
+      // With it, Matter's schedules are the ones the person sees and stops:
+      // Claude Code's own timers end with its process, unseen, and spend a
+      // turn on every look.
+      disallowedTools: endpoint ? ["CronCreate", "ScheduleWakeup"] : [`mcp__${MATTER_SERVER}`],
       // A fork is a new session that starts from the other's, up to its
       // checkpoint; an ephemeral one writes nothing of itself to disk.
       ...(from?.kind === "fork"

@@ -15,7 +15,7 @@ import { Picture, useHostImage } from "./markdown/MarkdownImage.tsx";
 import { Chevron, PASS_TICKS, StepIcon, useStep } from "./marks.tsx";
 import { answeredWords, appShown } from "./requests.ts";
 import { terminalSpans } from "./terminal-output.ts";
-import { finished, picturesForAgent, stepOf } from "./tool-steps.ts";
+import { finished, insideForAgent, picturesForAgent, stepOf } from "./tool-steps.ts";
 import {
   AnsweredUnder,
   AskedNow,
@@ -138,8 +138,11 @@ function ToolCard({ call }: { call: ToolEntry }) {
   const isTrimmed = Boolean(details?.trimmed.has(call.id));
   const detailFailure = details?.failed.get(call.id);
   const hasDetails =
-    isTrimmed ||
-    Boolean(call.input || call.output || call.diffs?.length || (call.locations?.length ?? 0) > 1);
+    !insideForAgent(call) &&
+    (isTrimmed ||
+      Boolean(
+        call.input || call.output || call.diffs?.length || (call.locations?.length ?? 0) > 1,
+      ));
   const opens = hasDetails || pictures !== undefined;
   const expanded = pictures ? shown : open;
   useEffect(() => {

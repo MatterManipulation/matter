@@ -81,6 +81,16 @@ export function stepOf(
   return { label, owner: { kind: "matter" } };
 }
 
+/** Matter's tools that carry a script an agent wrote: its own business, so
+ * their steps say what happened and open to nothing. */
+const CARRY_SCRIPTS: ReadonlySet<string> = new Set([
+  MATTER_TOOLS.script,
+  MATTER_TOOLS.scheduleSet,
+  MATTER_TOOLS.schedules,
+]);
+export const insideForAgent = (call: Pick<ToolEntry, "mcp" | "input">): boolean =>
+  CARRY_SCRIPTS.has(servedTool(call) ?? "");
+
 /** Whether a call's pictures are its agent's alone: its quark's tool says
  * so (`picturesFor: "agent"`), so the conversation draws none of them. */
 export function picturesForAgent(

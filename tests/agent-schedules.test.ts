@@ -12,6 +12,8 @@ import {
   quarkCaller,
   requestCallerFor,
 } from "../src/quark-host/callers.ts";
+import { QuarkStates } from "../src/quark-host/quark-states.ts";
+import { Scripts } from "../src/quark-host/scripts.ts";
 import { askedIn, MATTER_REQUESTER } from "../src/sdk/confirmations.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import type { ScheduleRepeat } from "../src/sdk/schedules.ts";
@@ -63,8 +65,14 @@ async function scheduleBench() {
                 Effect.sync(() => {
                   submitted.push({ text, occurrence: schedule.occurrence });
                 }),
+              tell: () => Effect.void,
+              quarksReady: () => Effect.succeed({ kind: "ready" as const }),
+              nameOf: () => Effect.succeed(undefined),
               log: () => Effect.void,
             }),
+            // No schedule here is a check: checks.test.ts has those.
+            Layer.succeed(Scripts, {} as Scripts["Service"]),
+            Layer.succeed(QuarkStates, {} as QuarkStates["Service"]),
             Layer.succeed(Confirmations, queue.service),
           ),
         ),

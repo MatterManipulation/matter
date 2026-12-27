@@ -19,6 +19,7 @@ import {
   Schedules,
 } from "../src/home/schedules.ts";
 import { listeners } from "../src/listeners.ts";
+import type { Scripts } from "../src/quark-host/scripts.ts";
 import type { CodedFailure } from "../src/sdk/coded-error.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import type { MatterState } from "../src/sdk/contracts.ts";
@@ -155,6 +156,9 @@ async function mainOn(
             Effect.sync(() => queue.take(message)),
             bump(sent),
           ),
+    tell: () => Effect.void,
+    quarksReady: () => Effect.succeed({ kind: "ready" as const }),
+    nameOf: () => Effect.succeed(undefined),
     log: (text) => Effect.sync(() => void logs.push(text)),
   });
   /** The test's clock: timers on a `TestClock`, and the wall clock ahead of
@@ -194,7 +198,9 @@ async function mainOn(
       return yield* Scheduler;
     }),
   );
-  if (options.started !== false) await run(scheduler.start);
+  // No schedule here is a check: checks.test.ts has those.
+  const starting = scheduler.start({} as Scripts["Service"]);
+  if (options.started !== false) await run(starting);
   /** Settles once `count` reaches `at`, as it comes, not looked for again and again. */
   const reaches = (count: SubscriptionRef.SubscriptionRef<number>, at: number) =>
     run(
@@ -213,7 +219,7 @@ async function mainOn(
         run(scheduler.continueAt(conversation, reset)),
       collect: () => run(scheduler.collect),
       check: () => run(scheduler.check),
-      start: () => run(scheduler.start),
+      start: () => run(starting),
       views: () => runtime.runSync(scheduler.views),
       /** Matter quits: its scope's end ends what is on its way. */
       close: () => runtime.dispose(),

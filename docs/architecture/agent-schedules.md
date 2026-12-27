@@ -1,6 +1,6 @@
 # Schedules
 
-A [conversation](../glossary.md#conversation) can send itself a message once, on chosen weekdays at a time, every interval of hours, or at a usage-limit reset. The person manages schedules per conversation or in Settings → Schedules; agents propose changes through a confirmation card.
+A [conversation](../glossary.md#conversation) can send itself a message once, on chosen weekdays at a time, every interval of hours, or at a usage-limit reset. A **check** is a schedule whose script Matter runs in the agent's place, with no turn, waking the agent only for news. The person manages schedules per conversation or in Settings → Schedules; agents propose changes through a confirmation card.
 
 ```mermaid
 stateDiagram-v2
@@ -26,6 +26,11 @@ stateDiagram-v2
 - **Local-clock rules, no stored timezone.** Schedules store their rule (`once`, `days`, `hours`, or fixed `reset`) and an `after` cursor rather than a next-due timestamp (DST spring-forward runs immediately after; fall-back runs once). One fiber wakes at least every minute (`LOOK_MS`) to catch sleep wakes and clock shifts.
 - **Bound to one exact conversation record.** A [quark's agent](../glossary.md#matters-agent-a-quarks-agent-an-outside-agent) schedule binds to that agent life (`AGENT_REPLACED` if recreated; deleted with the agent). Side questions have no schedules.
 - **Agent edits wait on a card; Run now does not.** Agents access only their own conversation (`matter_schedules`, `matter_schedule_set`, `matter_schedule_remove`, `matter_schedule_run`; outside agents fail `SCHEDULE_NO_CONVERSATION`). Adds, edits, and removals wait on a trusted [card](../glossary.md#card) and fail `SCHEDULE_CHANGED` on drift. Run now (`matter_schedule_run`) needs no card (message already approved), uses a fresh UUID without moving `after`, and runs while paused.
+- **A check is an agent's script, run by Matter.** The agent gives `matter_schedule_set` a `script` (an async function's body over `call(tool, input)` and `last`) and the tools it `uses`; it answers `{ wake?, remember? }`. `wake` reaches the agent as Matter's own report, never as the person's message, and `remember` is the next run's `last`, saved with the outcome after the wake went: a crash between them tells the news again rather than never. Checks may also repeat every 5–59 minutes; messages may not (`SCHEDULE_TOO_OFTEN`).
+- **A script only reads, on any engine.** Scripts run in QuickJS (`runScript`), a WebAssembly engine made for each run on the server's thread, with no files, network, timers or modules, and `SCRIPT_LIMITS` on computing, memory, time and calls. Values cross as JSON text. Every call goes through the one [gate](agent-tools.md) as the script's agent: a tool not marked `read: true` is refused, and an allowed action that is off refuses the call without a card. `matter_script` runs the same script once, in chat.
+- **A check stops rather than guesses.** It runs once before the card, so one that fails never reaches the person. Before each run its tools' inputs, declared outputs and read marks are compared with those kept when it was set or last switched on (wording isn't). A tool that changed, or any failure in a run, turns the check off, says why in `last`, and tells its agent once; the agent fixes it on a card, or the person presses Restart.
+- **One place for schedules.** Claude Code's own timers (`CronCreate`, `ScheduleWakeup`) are off in Matter's sessions: they end with its process, no one sees them, and each look spends a turn.
+- **The person never sees a script.** The card, the rows and the agent's steps say what is checked, how often and for whom; only `matter_schedules({ id })` answers a script, to its own conversation's agent.
 - **Fixed reset schedules, standalone turns.** Continue-at-reset (`reset`) schedules are immutable (`SCHEDULE_FIXED`, delete only, one per turn), read reset time/engine solely from the failed turn record, and skip if the conversation moved on (`CONVERSATION_MOVED_ON`, [Turns](agent-turns.md)). Scheduled runs always start a turn of their own headed **Scheduled**.
 
 ## How it fails
@@ -36,6 +41,8 @@ stateDiagram-v2
 | Quark off, stopped, or unreachable | Skips (waits while the quark is starting/stopping with host running). |
 | Agent process dies or Matter quits mid-send | Never resends; records skipped or may not have gone. |
 | `schedules.json` unwritable | Sends nothing (refuses Run now `SCHEDULES_UNSAVED`), retrying every minute (`LOOK_MS`). |
+| Check's tool changed (`CHECK_TOOLS_CHANGED`) or its run failed, a short outage of its service included | Stops the check and tells its agent once. |
+| Matter quits during a check | Remembers nothing; the next run finds the same news. |
 | Past one-off, drifted card, or replaced agent | Fails `SCHEDULE_PAST`, `SCHEDULE_CHANGED`, or `AGENT_REPLACED`. |
 
 ## Where it lives
@@ -43,4 +50,5 @@ stateDiagram-v2
 | Responsibility | Owning files |
 | --- | --- |
 | Scheduler fiber, time calculation, agent tools | `src/server/{scheduler,schedule-times,agent-schedules}.ts`, `src/quark-host/matter-tools/asks.ts` |
-| Persistence, schemas, UI | `src/home/schedules.ts`, `src/sdk/{schedules,schedules-schema}.ts`, `src/renderer/settings/SchedulesSettings.tsx`, `src/ui/conversation/SchedulesPanel.tsx`, `src/ui/ScheduleEditor.tsx` |
+| Scripts: the engine, the tools they reach, `matter_script` | `src/quark-host/{script-sandbox,scripts,scripts-layer}.ts`, `src/quark-host/matter-tools/scripts.ts` |
+| Persistence, schemas, UI | `src/home/schedules.ts`, `src/sdk/{schedules,schedules-schema}.ts`, `src/renderer/settings/SchedulesSettings.tsx`, `src/ui/conversation/SchedulesPanel.tsx`, `src/ui/{ScheduleRow,ScheduleEditor}.tsx` |

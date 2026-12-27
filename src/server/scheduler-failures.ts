@@ -36,6 +36,11 @@ export class ScheduleNotFound extends matterFailure<ScheduleNotFound>()("SCHEDUL
   guidance: "Open the schedules again to see them as they are.",
 }) {}
 
+export class ScheduleTooOften extends matterFailure<ScheduleTooOften>()("SCHEDULE_TOO_OFTEN", {
+  message: "A message can go every hour at most.",
+  agentGuidance: "Every few minutes is for a check: give script and uses.",
+}) {}
+
 /** Run now while no run can be recorded first. */
 export class SchedulesUnsaved extends matterFailure<SchedulesUnsaved>()("SCHEDULES_UNSAVED", {
   message: "Matter couldn't save its schedules, so it sent nothing.",

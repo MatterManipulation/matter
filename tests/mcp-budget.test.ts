@@ -28,14 +28,14 @@ it("what connecting costs an agent: the host's list, the instructions and the gu
     guideIndex: bytes(quarkGuide({ home: "/home" }).read()),
   });
   // The ordinary listing carries no transport identity annotations.
-  // Measured 33,090 (2026-12-06), past the old ceiling of 33,000, with Matter's
-  // look read and changed (matter_appearance, +916: its `on` and a
-  // background's quark and name are most of it).
-  expect(bytes({ tools: host })).toBeLessThanOrEqual(34_000);
-  // 638 bytes, with an installed quark that fits before a new one (625
-  // before; 585 with Remote access's line alone, 1,613 before, 2,234 with
+  // Measured 34,682 (2026-12-27), past the old ceiling of 34,000, with scripts
+  // over quarks' tools (matter_script, and matter_schedule_set's `script`
+  // and `uses`; 33,090 before).
+  expect(bytes({ tools: host })).toBeLessThanOrEqual(35_000);
+  // 642 bytes, with watching something sent to schedules (638 before; 625
+  // before an installed quark that fits came before a new one; 585 with Remote access's line alone, 1,613 before, 2,234 with
   // Appearance's skill listed).
-  expect(bytes(MATTER_INSTRUCTIONS)).toBeLessThanOrEqual(640);
+  expect(bytes(MATTER_INSTRUCTIONS)).toBeLessThanOrEqual(645);
   // 1,648 bytes (2026-12-05), the index, with the design topic's line
   // (1,612 before, with the subagents topic's line; 1,557 before that;
   // 7,171 before that, the starter's tutorial first).
