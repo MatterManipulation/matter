@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- In a wide Settings window, a page's title and its actions sit over the page's column instead of at the window's edges.
 - Settings' search results, a skill's quick reference, hover cards and the pickers in a conversation have a menu's round corners, edge and shadow.
 - The words of an empty list and of a waiting line ("Reading the changes…") are a little larger, so they read more easily.
 - An empty tick box has a clearer edge, so it can be seen in light themes.

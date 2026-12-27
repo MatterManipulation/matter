@@ -160,7 +160,8 @@ export function HeldWhileAway({ children }: { children: ReactNode }) {
 
 /**
  * A page of Settings: a head that says where the person is and holds the
- * page's own actions at its end, over the page, which scrolls under it.
+ * page's own actions, standing over the page's column, and the page, which
+ * scrolls under it.
  * `parent` is the page this one is part of, as Quarks is of a quark's page:
  * named before it in the head, a press away.
  */
