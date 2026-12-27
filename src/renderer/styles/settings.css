@@ -295,8 +295,8 @@ fieldset.settings-head-actions {
 /* Where the person is, and the page's own actions, on one line over the page's
    column: its words start where a section's title does, its actions end where
    the column does, and its hairline runs the pane's width. The column is
-   centred in what the scrollbar's room leaves; no wider, the head keeps the
-   page's own sides. */
+   centred in what the scrollbar's room leaves, and never nearer the pane's
+   edge than the page's own sides. */
 .settings-head {
   display: flex;
   flex: none;
@@ -309,8 +309,8 @@ fieldset.settings-head-actions {
 }
 :where(.app-root:not([data-compact])) .settings-head {
   --settings-aside: calc((100% - var(--matter-scrollbar) - var(--settings-column, 680px)) / 2);
-  padding-inline: max(clamp(16px, 5%, 24px), var(--settings-aside) + 14px)
-    max(clamp(16px, 5%, 24px), var(--settings-aside) + var(--matter-scrollbar));
+  padding-inline: calc(max(clamp(16px, 5%, 24px), var(--settings-aside)) + 14px)
+    calc(max(clamp(16px, 5%, 24px), var(--settings-aside)) + var(--matter-scrollbar));
 }
 /* The computer a computer's page is drawn for, after its title, as a
    window's title names its computer: quiet, and a button. Where the head is

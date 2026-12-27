@@ -1,7 +1,9 @@
 /* One header for the skill and the document.
    The title, notes, description, text and code all start at its left edge, so
-   nothing moves sideways between files or between reading and editing. */
-.settings-head:has(.skill-document-actions) {
+   nothing moves sideways between files or between reading and editing. Its
+   place is the opened skill's, so it holds while the skill is read and when
+   it fails. */
+.settings-head:has(.skill-heading) {
   container: skill-heading / inline-size;
   gap: 6px;
   padding-inline: clamp(16px, 2.4%, 22px);
