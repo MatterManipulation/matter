@@ -88,7 +88,7 @@ export function PublishedPaletteView({
   const published = useAtomValue(everyPaletteAtom);
   const own = useAtomValue(connectionsAtom).here?.computer.id;
   const isElsewhere = useAtomValue(isElsewhereAtom);
-  // Themes and backgrounds come last, so what quarks publish leads the items at rest.
+  // Themes and backgrounds come last, so what quarks publish leads among equal matches.
   const entries = useMemo(() => {
     const on: OpensOn = own === undefined ? SHOWN_NOW : { computer: own };
     return [
@@ -98,7 +98,6 @@ export function PublishedPaletteView({
       ...commands.map(
         ({ command, chords }): PaletteEntry => ({
           id: `command:${command.id}`,
-          section: "actions",
           title: command.title,
           kind: "Command",
           ...(chords.length
@@ -142,7 +141,7 @@ const ASK_ROW = "ask";
 
 /**
  * Matter's palette: one field over everything Matter and its quarks offer,
- * in sections that keep their order, each match's characters lit. The arrows
+ * listing what the words typed match, each match's characters lit. The arrows
  * move, Enter runs a row's first action, → at the end of the words shows its
  * others when it has some, and Escape goes back or closes. The selection
  * stays on its row while the index changes under it.
@@ -240,7 +239,7 @@ export function Palette({
     return next;
   }, [entries, query, kind, uses, now]);
   const sections = useMemo(() => {
-    const ranked = sectionsOf(scored, query, { ...(kind ? { filter: kind } : {}), uses });
+    const ranked = sectionsOf(scored);
     if (!query.trim() || kind !== undefined || searches.length === 0) return ranked;
     // What a quark's index leaves out, its own search finds: last in the list.
     const rows = searches.map((search) => {
@@ -251,7 +250,7 @@ export function Palette({
     return [
       { id: "matches" as const, label: "Matches", rows: [...(matches?.rows ?? []), ...rows] },
     ];
-  }, [scored, searches, query, kind, uses]);
+  }, [scored, searches, query, kind]);
   const owner = opened ? entries.find((entry) => entry.id === opened) : undefined;
   const shown: RankedSection[] = owner
     ? [
@@ -279,7 +278,16 @@ export function Palette({
   // The row selected: by its ID, for the query it was chosen in.
   const [chosen, setChosen] = useState<{ id: string; index: number; query: string }>();
   const scope = owner ? `\n${owner.id}` : `${query}\n${kind ?? ""}`;
-  const selected = keptSelection(rows, chosen?.query === scope ? chosen : undefined);
+  // Ask Matter is never selected by itself, only by the person: nothing
+  // matching, Return does nothing.
+  const before = chosen?.query === scope ? chosen : undefined;
+  const selected =
+    before?.id === ASK_ROW
+      ? ASK_ROW
+      : keptSelection(
+          rows.filter((row) => row.id !== ASK_ROW),
+          before,
+        );
   const at = rows.findIndex((row) => row.id === selected);
   const select = (row: PaletteRow | undefined) =>
     row && setChosen({ id: row.id, index: rows.indexOf(row), query: scope });
@@ -325,6 +333,8 @@ export function Palette({
       const filter = panel.current?.querySelector<HTMLElement>(".palette-filter-button");
       if (event.shiftKey && !filter) return;
       event.preventDefault();
+      // A row's actions hide the words: Tab doesn't send them unseen.
+      if (owner) return;
       if (event.shiftKey) filter?.focus();
       else bar.onAsk(query.trim());
       return;
@@ -529,7 +539,6 @@ export function Palette({
 function askEntry(words: string): PaletteEntry {
   return {
     id: ASK_ROW,
-    section: "actions",
     title: `Ask Matter “${words}”`,
     kind: "Matter",
     shortcut: "Tab",

@@ -1,21 +1,8 @@
 import { fold, matchWord, queryWords } from "../../text-match.ts";
-import type { PaletteEntry, PaletteSection } from "./entries.ts";
+import type { PaletteEntry } from "./entries.ts";
 
-/** The sections, in the one order they show in while nothing is typed. */
-const SECTIONS: readonly { id: PaletteSection; label: string }[] = [
-  { id: "recent", label: "Recent" },
-  { id: "actions", label: "Actions" },
-  { id: "items", label: "Items" },
-  { id: "quarks", label: "Quarks" },
-  { id: "settings", label: "Settings" },
-];
-
-/** The most rows a section shows: what a person reads before typing more. */
-const SECTION_ROWS = 60;
-/** With nothing typed or filtered, the items shown: the most used. */
-export const RESTING_ITEMS = 8;
-/** With nothing typed, the recent picks shown first. */
-const RECENT_ROWS = 5;
+/** The most rows the list shows: what a person reads before typing more. */
+const MATCH_ROWS = 60;
 
 /** How the person used an entry before: how often, and when last. */
 export interface Use {
@@ -52,9 +39,9 @@ export interface PaletteRow {
 }
 
 export interface RankedSection {
-  /** `matches`: everything a typed word found, in one list. */
-  /** `ask`: the bar's last line, which asks Matter what is typed. */
-  id: PaletteSection | "matches" | "ask";
+  /** `matches`: everything a typed word found, in one list. `actions`: a
+   * row's actions. `ask`: the bar's last line, which asks Matter what is typed. */
+  id: "matches" | "actions" | "ask";
   label: string;
   rows: PaletteRow[];
 }
@@ -117,9 +104,10 @@ export interface Scored {
 
 /**
  * The entries of kind `filter` (every kind without one) that match `query`,
- * scored. Typing on narrows: given what an earlier query matched (`from`), a
- * query that only adds to it is matched against those alone, as adding a
- * letter or a word never matches more.
+ * scored; none while nothing is typed, which lists nothing. Typing on
+ * narrows: given what an earlier query matched (`from`), a query that only
+ * adds to it is matched against those alone, as adding a letter or a word
+ * never matches more.
  */
 export function scoreEntries(
   entries: readonly PaletteEntry[],
@@ -127,13 +115,13 @@ export function scoreEntries(
   { filter, uses, now }: { filter?: string; uses: ReadonlyMap<string, Use>; now: number },
   from?: readonly Scored[],
 ): Scored[] {
-  const typed = query.trim() !== "";
+  if (query.trim() === "") return [];
   const pool: readonly { entry: PaletteEntry; order: number }[] =
     from ?? entries.map((entry, order) => ({ entry, order }));
   const scored: Scored[] = [];
   for (const { entry, order } of pool) {
     if (filter !== undefined && entry.kind !== filter) continue;
-    const match = typed ? matchOf(entry, query) : UNMATCHED;
+    const match = matchOf(entry, query);
     if (match) scored.push({ entry, order, match, used: frecency(uses.get(entry.id), now) });
   }
   return scored;
@@ -144,46 +132,17 @@ export const narrows = (before: string, query: string) =>
   before.trim() !== "" && query.trimStart().startsWith(before.trimStart());
 
 /**
- * The palette's sections `scored` reads as, for `query` and the kind `filter`
- * chosen (none for every kind). While a word is typed, everything it found
- * is one list, the best match first, then the more used, then the order they
- * came in, so what the person meant is under their hand. With nothing typed,
- * the sections show, each in that order: the recent picks lead in a section
- * of their own and leave theirs, and the items show only their most used.
- * What a keystroke costs on a full index is in the tranche 3 spec, Measured.
+ * What a typed word found, as one list: the best match first, then the more
+ * used, then the order they came in, so what the person meant is under their
+ * hand. What a keystroke costs on a full index is in the tranche 3 spec,
+ * Measured.
  */
-export function sectionsOf(
-  scored: readonly Scored[],
-  query: string,
-  { filter, uses }: { filter?: string; uses: ReadonlyMap<string, Use> },
-): RankedSection[] {
-  const typed = query.trim() !== "";
-  const ranked = (a: Scored, b: Scored) =>
-    byMatch(a.match, b.match) || b.used - a.used || a.order - b.order;
-  const row = ({ entry, match }: Scored): PaletteRow => ({ entry, id: entry.id, match });
-  if (typed) {
-    const rows = [...scored].sort(ranked).slice(0, SECTION_ROWS).map(row);
-    return rows.length ? [{ id: "matches", label: "Matches", rows }] : [];
-  }
-  const recent =
-    filter !== undefined
-      ? []
-      : scored
-          .filter(({ entry }) => uses.has(entry.id))
-          .sort((a, b) => (uses.get(b.entry.id)?.last ?? 0) - (uses.get(a.entry.id)?.last ?? 0))
-          .slice(0, RECENT_ROWS);
-  const leading = new Set(recent.map(({ entry }) => entry.id));
-  return SECTIONS.flatMap(({ id, label }) => {
-    const rows =
-      id === "recent"
-        ? recent.map(row)
-        : scored
-            .filter(({ entry }) => entry.section === id && !leading.has(entry.id))
-            .sort(ranked)
-            .slice(0, id === "items" && filter === undefined ? RESTING_ITEMS : SECTION_ROWS)
-            .map(row);
-    return rows.length ? [{ id, label, rows }] : [];
-  });
+export function sectionsOf(scored: readonly Scored[]): RankedSection[] {
+  const rows = [...scored]
+    .sort((a, b) => byMatch(a.match, b.match) || b.used - a.used || a.order - b.order)
+    .slice(0, MATCH_ROWS)
+    .map(({ entry, match }): PaletteRow => ({ entry, id: entry.id, match }));
+  return rows.length ? [{ id: "matches", label: "Matches", rows }] : [];
 }
 
 /** The rows of the sections, top to bottom, as the arrows move through them. */

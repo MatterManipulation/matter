@@ -27,7 +27,6 @@ const entries: AgentEntry[] = [
 const noop = () => {};
 const found = Array.from({ length: 12 }, (_, at) => ({
   id: `${at}`,
-  section: "items" as const,
   title: `Session ${at}`,
   kind: "Session",
   actions: [

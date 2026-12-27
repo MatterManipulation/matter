@@ -350,10 +350,12 @@ export function Nucleus({
   voice: () => number;
 }) {
   const [opened, setOpen] = useState(() => kept?.shown ?? false);
+  // Whether the bar showing is the empty stage's, untouched: the first word
+  // typed in it makes it the person's.
   const automatic = useRef(false);
-  // The bar the empty stage opened goes in the same draw the stage stops
-  // being empty (a window or a card came), so what came finds no field
-  // holding the focus.
+  // That bar goes in the same draw the stage stops being empty (a window or a
+  // card came), so what came finds no field holding the focus; the person's
+  // stays.
   const open = menu && opened && (fills || empty || !automatic.current);
   const shown = open;
   // Not filling the page, its menu is the bar: centred over the windows, the
@@ -363,18 +365,19 @@ export function Nucleus({
   const { noteFocus, focusBack, releaseWorkspace } = useBarHolds(barred && shown, button);
   // As the page starts, home kept showing shows whatever is open behind it.
   const starting = useRef(kept?.shown ?? false);
+  const filled = useRef(fills);
   useEffect(() => {
     const keptShowing = starting.current;
+    const wasHome = filled.current;
     starting.current = false;
+    filled.current = fills;
     if (keptShowing) return;
     if (empty && menu) {
       automatic.current = true;
       noteFocus();
       setOpen(true);
-    } else if (!menu) {
-      automatic.current = false;
-      setOpen(false);
-    } else if (!fills) {
+    } else if (!menu || (!fills && (automatic.current || wasHome))) {
+      // Home, as the page widens, goes too.
       automatic.current = false;
       setOpen(false);
     }
@@ -549,13 +552,16 @@ export function Nucleus({
     );
     rows[to.row]?.[to.col]?.focus();
   };
-  // Tabbing out of the menu closes it, as a press elsewhere does; focus going
-  // to the mark leaves that to the mark's own click, which closes it.
-  const onMenuBlur = (event: FocusEvent<HTMLElement>) => {
-    const to = event.relatedTarget as Node | null;
-    // Home is the page: a card that takes the focus, or a keyboard put away, leaves it.
-    if (fills) return;
-    if (!panel.current?.contains(to) && to !== button.current) setOpen(false);
+  // The bar closes only as it is put away: a press on what takes no focus in
+  // it (its padding, a heading) gives the focus back to its field, and
+  // another app taking the keyboard leaves it as it was.
+  const onBarBlur = (event: FocusEvent<HTMLElement>) => {
+    if (event.relatedTarget) return;
+    const bar = panel.current;
+    setTimeout(() => {
+      if (bar?.isConnected && document.activeElement === document.body)
+        bar.querySelector<HTMLElement>("input")?.focus();
+    });
   };
 
   return (
@@ -653,7 +659,10 @@ export function Nucleus({
             aria-label="Open or ask Matter"
             data-matter-bar=""
             onKeyDown={onMenuKey}
-            onBlur={onMenuBlur}
+            onBlur={onBarBlur}
+            onInput={() => {
+              automatic.current = false;
+            }}
           >
             {children(close, handOver)}
           </div>
@@ -667,7 +676,6 @@ export function Nucleus({
           className="nucleus-panel matter-glass"
           data-fills=""
           onKeyDown={onMenuKey}
-          onBlur={onMenuBlur}
         >
           {children(close, handOver)}
         </fieldset>

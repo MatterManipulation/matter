@@ -36,13 +36,11 @@ test("each installed theme and background is an item that uses it, with the quar
     bringing("skies", "Skies", [{ name: "starfield", title: "Starfield" }]),
   ]);
   const entries = appearanceEntries([tokyo, brought], backgrounds);
-  expect(
-    entries.map(({ id, section, title, kind, detail }) => [id, section, title, kind, detail]),
-  ).toEqual([
-    ["theme:tokyo-night", "items", "Tokyo Night", "Theme", undefined],
-    ["theme:skies/dusk", "items", "Dusk", "Theme", "Skies"],
-    ["background:skies/starfield", "items", "Starfield", "Background", "Skies"],
-    ["background:none", "items", "No background", "Background", undefined],
+  expect(entries.map(({ id, title, kind, detail }) => [id, title, kind, detail])).toEqual([
+    ["theme:tokyo-night", "Tokyo Night", "Theme", undefined],
+    ["theme:skies/dusk", "Dusk", "Theme", "Skies"],
+    ["background:skies/starfield", "Starfield", "Background", "Skies"],
+    ["background:none", "No background", "Background", undefined],
   ]);
   expect(entries[1]?.actions).toEqual([
     { id: "use", title: "Use", target: { kind: "theme", theme: "skies/dusk" } },

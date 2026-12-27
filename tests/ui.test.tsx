@@ -5,8 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type { AgentView } from "../src/agent/view.ts";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
+import { commandKey } from "../src/renderer/command-key.ts";
+import { stageMark } from "../src/renderer/mark-place.ts";
+import { Nucleus } from "../src/renderer/Nucleus.tsx";
 import { started } from "../src/renderer/window-area.ts";
-import type { Appearance } from "../src/sdk/appearance.ts";
+import type { Appearance, ThemePalette } from "../src/sdk/appearance.ts";
 import type { BackgroundRef } from "../src/sdk/backgrounds.ts";
 import type { MatterState, QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
@@ -807,6 +810,59 @@ describe("generic Matter shell", () => {
     });
     expect(paletteField()).toBeNull();
     expect(container.querySelector('[role="dialog"][aria-label="Matter"]')).not.toBeNull();
+  });
+
+  it("with nothing matching, Return in the bar sends nothing, and a press on what takes no focus in it leaves it open", async () => {
+    await render(<MatterApp bridge={bridge({ quarks: [], hostStatus: "ready" })} />);
+    const field = paletteField();
+    if (!field) throw new Error("No bar");
+    await act(async () => change(field, "zzqx"));
+    await act(async () => {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(container.querySelector('[role="dialog"][aria-label="Matter"]')).toBeNull();
+    // The focus goes nowhere, as a press on the bar's padding sends it.
+    await act(async () => field.blur());
+    expect(paletteField()?.value).toBe("zzqx");
+    await vi.waitFor(() => expect(document.activeElement).toBe(paletteField()));
+  });
+
+  it("the empty stage's bar goes as a window comes while untouched, and stays once typed in or opened by hand", async () => {
+    const mark = (empty: boolean) => (
+      <Nucleus
+        fills={false}
+        palette={appearanceSnapshot().themes[0]?.palette as ThemePalette}
+        label="Matter"
+        working={false}
+        waiting={false}
+        notified={false}
+        trouble={undefined}
+        place={stageMark()}
+        empty={empty}
+        command={commandKey("linux")}
+        dictation={undefined}
+        voice={() => 0}
+      >
+        {() => <input aria-label="Words" />}
+      </Nucleus>
+    );
+    const words = () => document.querySelector<HTMLInputElement>('input[aria-label="Words"]');
+    await render(mark(true));
+    await render(mark(false));
+    expect(words()).toBeNull();
+    await render(mark(true));
+    const typed = words();
+    if (!typed) throw new Error("No bar");
+    await act(async () => change(typed, "half a thought"));
+    await render(mark(false));
+    expect(words()?.value).toBe("half a thought");
+    // Put away, then opened by hand: a window coming leaves it too.
+    await click(container.querySelector(MARK));
+    await render(mark(true));
+    if (words()) await click(container.querySelector(MARK));
+    await click(container.querySelector(MARK));
+    await render(mark(false));
+    expect(words()).not.toBeNull();
   });
 
   it.each([
