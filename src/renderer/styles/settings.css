@@ -354,7 +354,7 @@ fieldset.settings-head-actions {
   overflow: hidden;
   outline: none;
   color: var(--matter-text-strong);
-  font: 600 14px var(--matter-font);
+  font: 600 15px var(--matter-font);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -373,7 +373,7 @@ fieldset.settings-head-actions {
   border-radius: var(--matter-radius-small);
   background: transparent;
   color: var(--matter-text-secondary);
-  font: 14px var(--matter-font);
+  font: 15px var(--matter-font);
   cursor: pointer;
 }
 .settings-head-parent:hover {
@@ -387,7 +387,7 @@ fieldset.settings-head-actions {
 .settings-head-separator {
   flex: none;
   color: var(--matter-text-faint);
-  font: 14px var(--matter-font);
+  font: 15px var(--matter-font);
 }
 .settings-head-actions {
   display: flex;

@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- A Settings page's title is never smaller than the titles of its sections.
 - Settings' sidebar is set at the same size as Marketplace's, and Marketplace's sidebar rows have the same corners as the rest.
 - Matter's dialogs have one title size and the same room round what they hold: Pair a phone, a schedule and a quark's picture in Marketplace now match the rest.
 - The row you are on in Settings and Marketplace, and in quarks' own lists, has one look: a soft tint of your theme's accent, with no bar at its edge.

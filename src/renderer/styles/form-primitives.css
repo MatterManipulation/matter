@@ -845,7 +845,7 @@
   padding: 0 14px;
   outline: none;
   color: var(--matter-text);
-  font: 600 15px var(--matter-font);
+  font: 600 14px var(--matter-font);
 }
 .matter-settings-card-title .matter-quark-icon {
   flex: none;
