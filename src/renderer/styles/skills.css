@@ -79,19 +79,16 @@
     flex-basis: 100%;
   }
 }
-/* A section's title and its words start on the line of the page's title. */
 .skills-section-title {
   display: flex;
   align-items: baseline;
   gap: 8px;
   margin: 0;
-  padding-inline: 14px;
   color: var(--matter-text);
   font: 600 15px var(--matter-font);
 }
 .skills-section-intro {
   margin: 3px 0 0;
-  padding-inline: 14px;
   color: var(--matter-text-secondary);
   font: 12px / 1.45 var(--matter-font);
   text-wrap: pretty;
