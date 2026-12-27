@@ -137,14 +137,24 @@ export function PublishedPaletteView({
   return <Palette entries={entries} searches={searches} {...rest} />;
 }
 
+/** The bar's last line while something is typed: Matter asked the words. */
+const ASK_ROW = "ask";
+
 /**
  * Matter's palette: one field over everything Matter and its quarks offer,
  * in sections that keep their order, each match's characters lit. The arrows
- * move, Enter runs a row's first action, Tab or → shows its others when it
- * has some, and Escape goes back or closes. The selection stays on its row
- * while the index changes under it; what had the focus before gets it back
- * when it closes. In home's dock (`dock`) it neither opens nor closes: Escape
- * empties the field, and Back or a press beside it puts its list away.
+ * move, Enter runs a row's first action, → at the end of the words shows its
+ * others when it has some, and Escape goes back or closes. The selection
+ * stays on its row while the index changes under it.
+ *
+ * In the mark's bar (`bar`) it is the bar's field: nothing typed, the bar's
+ * menu shows under it; typed, what matches, then a line that asks Matter the
+ * words, as Tab does at any time. The windows behind take no keys while it
+ * is open, and what had the focus before gets it back when it closes.
+ *
+ * In home's dock (`dock`) it neither opens nor closes: Tab also shows a row's
+ * actions, Escape empties the field, and Back or a press beside it puts its
+ * list away.
  */
 export function Palette({
   entries,
@@ -153,6 +163,7 @@ export function Palette({
   iconOf,
   initial = "",
   dock,
+  bar,
   onRun,
   onClose,
 }: {
@@ -162,11 +173,14 @@ export function Palette({
   uses: ReadonlyMap<string, Use>;
   /** A quark's glyph, by its ID. */
   iconOf(quark: string): string | undefined;
-  /** What was typed to open it, as the menu passes a letter on. */
+  /** What is typed as it opens. */
   initial?: string;
   /** Home's, in its dock: there as home is, its list over it while something
    * is typed, and an arrow that asks Matter what is typed. */
   dock?: { onAsk(words: string): void } | undefined;
+  /** The mark's bar: `rest` shows while nothing is typed; `onAsk` takes
+   * Matter what is typed, or nothing. */
+  bar?: { readonly rest: ReactNode; onAsk(words: string): void } | undefined;
   onRun(entry: PaletteEntry, action: PaletteAction): void;
   onClose(): void;
 }) {
@@ -175,37 +189,46 @@ export function Palette({
   /** The row whose actions show, by its entry's ID. */
   const [opened, setOpened] = useState<string>();
   const panel = useRef<HTMLElement>(null);
-  const name = dock ? "Search or ask Matter" : "Search Matter";
+  const name = dock ? "Search or ask Matter" : "Open or find anything";
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const ids = useId();
   const now = useMemo(() => Date.now(), []);
   // The dock's list, put away with its words kept, until it is typed in again.
   const [away, setAway] = useState(false);
-  const listed = !dock || (!away && query.trim() !== "");
+  const typed = query.trim() !== "";
+  const listed = dock ? !away && typed : typed || opened !== undefined;
   const close = () => (dock ? setAway(true) : onClose());
-  // Escape goes back from a row's actions, then closes; a press elsewhere closes.
-  useEscapeToClose(() => (opened ? back() : close()), listed);
+  // Escape goes back from a row's actions, then closes the bar or puts the dock's list away.
+  useEscapeToClose(() => (opened ? back() : close()), !dock || listed);
+  // The dock's list goes away at a press beside it; the bar's mark sees to the bar's.
+  const docked = dock !== undefined;
   const pressed = useEffectEvent((target: Node) => {
     if (!panel.current?.contains(target)) close();
   });
   useEffect(() => {
+    if (!docked) return;
     const away = (event: PointerEvent) => pressed(event.target as Node);
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
-  }, []);
-  // What had the focus gets it back, if it is still there, before a row's
-  // action runs: a window that action opens takes it from there.
-  const before = useRef<HTMLElement | null>(null);
+  }, [docked]);
+  // The bar's: what had the focus gets it back, if it is still there, before
+  // a row's action runs (a window that action opens takes it from there) or
+  // as the bar closes. Till then the windows take no keys, and their web
+  // pages, which would keep the focus, give it up (web-pages-engine.ts).
+  const before = useRef<{ focus: HTMLElement | null; workspace: HTMLElement | null }>(null);
   const giveBack = useCallback(() => {
     const was = before.current;
     before.current = null;
-    if (was?.isConnected) was.focus();
+    if (!was) return;
+    if (was.workspace) was.workspace.inert = false;
+    if (was.focus?.isConnected) was.focus.focus();
   }, []);
-  const docked = dock !== undefined;
   useLayoutEffect(() => {
     if (docked) return;
-    before.current = document.activeElement as HTMLElement | null;
+    const workspace = document.querySelector<HTMLElement>(".matter-workspace");
+    before.current = { focus: document.activeElement as HTMLElement | null, workspace };
+    if (workspace) workspace.inert = true;
     field.current?.focus();
     return giveBack;
   }, [giveBack, docked]);
@@ -262,7 +285,16 @@ export function Palette({
           })),
         },
       ]
-    : sections;
+    : bar && typed
+      ? [
+          ...sections,
+          {
+            id: "ask",
+            label: "Ask Matter",
+            rows: [{ entry: askEntry(query.trim()), id: ASK_ROW, match: UNMATCHED }],
+          },
+        ]
+      : sections;
   const rows = rowsOf(shown);
   // The row selected: by its ID, for the query it was chosen in.
   const [chosen, setChosen] = useState<{ id: string; index: number; query: string }>();
@@ -289,7 +321,8 @@ export function Palette({
   const run = (row: PaletteRow | undefined) => {
     if (!row) return;
     giveBack();
-    onRun(row.entry, actionOf(row));
+    if (bar && row.id === ASK_ROW) bar.onAsk(query.trim());
+    else onRun(row.entry, actionOf(row));
   };
   const open = (row: PaletteRow | undefined) => {
     if (!row || owner || row.entry.actions.length < 2) return false;
@@ -307,6 +340,20 @@ export function Palette({
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     const row = rows[at];
+    // Tab asks Matter what is typed, or opens Matter with nothing typed.
+    if (bar && event.key === "Tab" && !event.shiftKey) {
+      event.preventDefault();
+      giveBack();
+      bar.onAsk(query.trim());
+      return;
+    }
+    // Nothing typed, down goes into the bar's menu.
+    if (bar && !listed && /^(Arrow(Up|Down)|Enter)$/.test(event.key)) {
+      event.preventDefault();
+      if (event.key === "ArrowDown")
+        panel.current?.querySelector<HTMLElement>('.nucleus-menu [role^="menuitem"]')?.focus();
+      return;
+    }
     if (!listed && /^(Arrow(Up|Down)|Enter)$/.test(event.key)) {
       event.preventDefault();
       if (query.trim()) setAway(false);
@@ -333,6 +380,7 @@ export function Palette({
         else run(row);
         return;
       case "Tab":
+        // The dock's: the bar's Tab asks Matter, above.
         if (!event.shiftKey && open(row)) event.preventDefault();
         return;
       case "ArrowRight": {
@@ -412,7 +460,7 @@ export function Palette({
                 id={`${ids}-${section.id}`}
                 className="palette-section-label"
                 role="presentation"
-                hidden={shown.length === 1}
+                hidden={section.id === "ask" || shown.filter(({ id }) => id !== "ask").length === 1}
               >
                 {owner ? "Actions" : section.label}
               </div>
@@ -440,7 +488,7 @@ export function Palette({
         </div>
       </div>
       <span id={`${ids}-more`} hidden>
-        More actions with Tab
+        {dock ? "More actions with Tab" : "More actions with Right Arrow"}
       </span>
     </>
   );
@@ -461,17 +509,12 @@ export function Palette({
         {listed && results}
       </search>
     );
+  // The bar's dialog is the mark's: this is what is in it.
   return (
-    <div
-      ref={panel as RefObject<HTMLDivElement | null>}
-      className="palette matter-glass"
-      role="dialog"
-      aria-label={name}
-      data-matter-overlay=""
-    >
+    <div ref={panel as RefObject<HTMLDivElement | null>} className="palette bar-body">
       <div className="palette-head">
         {input}
-        {!owner && kinds.length > 1 && (
+        {typed && !owner && kinds.length > 1 && (
           <KindFilter
             kinds={kinds}
             kind={kind}
@@ -481,10 +524,35 @@ export function Palette({
             }}
           />
         )}
+        <button
+          type="button"
+          className="bar-ask"
+          aria-keyshortcuts="Tab"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            giveBack();
+            bar?.onAsk(query.trim());
+          }}
+        >
+          Ask Matter
+          <kbd>Tab</kbd>
+        </button>
       </div>
-      {results}
+      {listed ? results : bar?.rest}
     </div>
   );
+}
+
+/** The bar's last line while something is typed: Matter asked the words. */
+function askEntry(words: string): PaletteEntry {
+  return {
+    id: ASK_ROW,
+    section: "actions",
+    title: `Ask Matter “${words}”`,
+    kind: "Matter",
+    shortcut: "Tab",
+    actions: [{ id: "", title: "Ask", target: { kind: "conversation" } }],
+  };
 }
 
 /**

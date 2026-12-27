@@ -535,9 +535,7 @@ export async function rowFocus() {
   // Tab's default focus move finishes before key-up. Its arrival, not the
   // sendInputEvent call, establishes keyboard focus and its visible ring.
   await focusKey;
-  const element = host?.querySelector<HTMLElement>(
-    'button[aria-label="Matter"][aria-haspopup="menu"]',
-  );
+  const element = host?.querySelector<HTMLElement>('button[aria-label="Matter"][aria-haspopup]');
   if (!element) throw new Error("No mark");
   element.focus();
   await drawn(() => (element.matches(":focus-visible") ? true : undefined));

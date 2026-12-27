@@ -1,5 +1,5 @@
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo } from "react";
 import { toast } from "sonner";
 import type { DesktopBridge } from "../sdk/desktop.ts";
 import { PAGES_PARTITION } from "../sdk/pages.ts";
@@ -17,7 +17,6 @@ import {
   type PaletteEntry,
   type PaletteTarget,
 } from "./palette/entries.ts";
-import { PublishedPaletteView } from "./palette/Palette.tsx";
 import { everyPaletteAtom } from "./palette/published.ts";
 import { usePaletteUses } from "./palette/uses.ts";
 import { themeCatalogueAtom } from "./shell/appearance.ts";
@@ -52,6 +51,7 @@ export function useCommands({
   workspaceShows,
   compact,
   opens: { openSettings },
+  onBar,
   perform,
 }: {
   registry: AtomRegistry.AtomRegistry;
@@ -67,6 +67,8 @@ export function useCommands({
   workspaceShows: boolean;
   compact: boolean;
   opens: ReturnType<typeof usePersonOpens>;
+  /** The palette command: opens the mark's bar, and closes it again. */
+  onBar(): void;
   /** What a palette row does (`paletteActs`). */
   perform(target: PaletteTarget, title: string): void;
 }) {
@@ -81,8 +83,6 @@ export function useCommands({
   );
   // The platform modifier also opens the mark's menu when tapped twice.
   const command = useMemo(() => commandKey(device.platform), [device.platform]);
-  // The palette command opens the palette and closes it again.
-  const [finding, setFinding] = useState<{ initial: string } | null>(null);
   const paletteUses = usePaletteUses();
   // Every computer's index is heard for the page's life, ready as the palette opens.
   useEffect(() => registry.mount(everyPaletteAtom), [registry]);
@@ -103,7 +103,7 @@ export function useCommands({
     shows: workspaceShows,
     compact,
     matter: {
-      palette: () => setFinding((open) => (open ? null : { initial: "" })),
+      palette: onBar,
       settings: openSettings,
       away: toggleAway,
     },
@@ -124,7 +124,7 @@ export function useCommands({
       }),
     [own],
   );
-  return { pickRuns, command, finding, setFinding, paletteUses, shortcuts };
+  return { pickRuns, command, paletteUses, shortcuts };
 }
 
 type Commands = ReturnType<typeof useCommands>;
@@ -234,29 +234,4 @@ export function paletteActs({
     perform(action.target, action.id ? `${action.title} “${entry.title}”` : entry.title);
   };
   return { perform, searchBox, runFound };
-}
-
-/** The palette, open while the person is finding something. */
-export function FindingPalette({
-  commands: { finding, setFinding },
-  workspaceShows,
-  searchBox,
-  runFound,
-}: {
-  commands: Commands;
-  workspaceShows: boolean;
-  searchBox: ReturnType<typeof paletteActs>["searchBox"];
-  runFound: ReturnType<typeof paletteActs>["runFound"];
-}) {
-  return finding && workspaceShows ? (
-    <PublishedPaletteView
-      {...searchBox}
-      initial={finding.initial}
-      onRun={(entry, action) => {
-        setFinding(null);
-        runFound(entry, action);
-      }}
-      onClose={() => setFinding(null)}
-    />
-  ) : null;
 }

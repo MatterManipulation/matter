@@ -53,7 +53,8 @@ export interface PaletteRow {
 
 export interface RankedSection {
   /** `matches`: everything a typed word found, in one list. */
-  id: PaletteSection | "matches";
+  /** `ask`: the bar's last line, which asks Matter what is typed. */
+  id: PaletteSection | "matches" | "ask";
   label: string;
   rows: PaletteRow[];
 }

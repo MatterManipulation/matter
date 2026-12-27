@@ -1,28 +1,12 @@
 /* ── The palette (palette/Palette.tsx) ──
-   Glass over the middle of the window, high enough to read without moving the
-   eyes far from the mark. Its top stays put: the list grows and shrinks below
-   the field with what it holds, up to its most, so no row moves under the
-   cursor as results change. */
+   The field over everything, in the mark's bar (nucleus.css) and home's
+   dock. The bar's top stays put: the list grows and shrinks below the field
+   with what it holds, up to its most, so no row moves under the cursor as
+   results change. */
 .palette {
-  position: fixed;
-  z-index: 420;
-  top: max(calc(64px + var(--safe-top)), 14dvh);
-  left: calc(50% + (var(--safe-left) - var(--safe-right)) / 2);
-  width: min(640px, calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
-  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  color: var(--matter-text);
-  font-size: 13px;
-  -webkit-app-region: no-drag;
-  animation: palette-in var(--matter-motion-arrive) var(--matter-ease-out);
-}
-@keyframes palette-in {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) translateY(-6px) scale(0.985);
-  }
+  min-height: 0;
 }
 
 .palette-head {
@@ -368,10 +352,4 @@
 }
 .palette-dock .palette-list-content {
   padding: 4px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .palette {
-    animation: none;
-  }
 }

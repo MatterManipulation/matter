@@ -13,7 +13,7 @@ import { type Problem, problemOf } from "../sdk/errors.ts";
 import { WITHOUT_QUARK_WINDOWS } from "../sdk/windows.ts";
 import { WaitingLine } from "../ui/waiting.tsx";
 import type { Device } from "./bridges.ts";
-import { FindingPalette, paletteActs, useCommands } from "./Commands.tsx";
+import { paletteActs, useCommands } from "./Commands.tsx";
 import { type Connection, type Connections, NO_PLACED_STATE } from "./connections.ts";
 import { DictationLayer, useRecording } from "./dictation/DictationLayer.tsx";
 import { FileSheet } from "./FileSheet.tsx";
@@ -317,6 +317,11 @@ export function MatterWorkspace({
     workspaceShows,
     compact,
     opens,
+    onBar: () => {
+      const mark = backNav.nucleusControl.current;
+      if (mark?.shown()) mark.close();
+      else mark?.show();
+    },
     // What a palette row does is made as the page draws (below).
     perform: (target, title) => perform(target, title),
   });
@@ -521,12 +526,6 @@ export function MatterWorkspace({
         reviewUpdates={updates.reviewUpdates}
         showConversation={conversation.showConversation}
         closeHome={() => backNav.nucleusControl.current?.close()}
-      />
-      <FindingPalette
-        commands={commands}
-        workspaceShows={workspaceShows}
-        searchBox={searchBox}
-        runFound={runFound}
       />
       <UpdateAllWhenAsked device={device} ask={matterAsks.askMatter} updates={updates} />
       {device.inApp && <DictationLayer recording={recording} />}

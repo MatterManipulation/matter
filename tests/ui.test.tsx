@@ -73,7 +73,7 @@ function exactButton(label: string) {
 }
 
 /** Matter's mark, the nucleus's button; a conversation has menu buttons of its own. */
-const MARK = 'button[aria-haspopup="menu"][aria-label^="Matter"]';
+const MARK = 'button[aria-haspopup="dialog"][aria-label^="Matter"]';
 /** Opens the nucleus's menu, where Settings, the quarks and Matter's status are. */
 async function openMenu() {
   const mark = container.querySelector(MARK);
@@ -91,7 +91,7 @@ async function openSettings() {
   );
 }
 
-/** The palette's field, while it is open. */
+/** The bar's field, while it is open. */
 const paletteField = () =>
   document.querySelector<HTMLInputElement>('.palette input[role="combobox"]');
 
@@ -690,6 +690,8 @@ describe("generic Matter shell", () => {
           bridge={{ ...bridge({ quarks: [], hostStatus: "ready" }), platform: "linux" }}
         />,
       );
+      // The empty stage's bar, open by itself, is put away first.
+      if (paletteField()) await click(container.querySelector(MARK));
       const terminal = document.createElement("div");
       terminal.setAttribute(mark, "");
       terminal.tabIndex = 0;
