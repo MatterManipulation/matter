@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- An empty tick box has a clearer edge, so it can be seen in light themes.
 - A Settings page's title is never smaller than the titles of its sections.
 - Settings' sidebar is set at the same size as Marketplace's, and Marketplace's sidebar rows have the same corners as the rest.
 - Matter's dialogs have one title size and the same room round what they hold: Pair a phone, a schedule and a quark's picture in Marketplace now match the rest.

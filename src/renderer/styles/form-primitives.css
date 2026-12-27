@@ -1490,7 +1490,7 @@
   width: 14px;
   height: 14px;
   margin: 0;
-  border: 1px solid var(--matter-border);
+  border: 1px solid color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
   border-radius: var(--matter-radius-small);
   background: var(--matter-sunken);
   vertical-align: -2px;
@@ -1516,7 +1516,7 @@
 }
 @media (hover: hover) {
   .matter-checkbox:hover:not(:disabled, :checked) {
-    border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
+    border-color: var(--matter-text-faint);
   }
 }
 .matter-checkbox:focus-visible {
