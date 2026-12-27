@@ -100,30 +100,6 @@ flushSync(() =>
             />
           </div>
         </fieldset>
-        <div className="palette matter-glass" hidden>
-          <div className="palette-head">
-            <input className="palette-field" placeholder="Search Matter" readOnly />
-            <button type="button" className="palette-filter-button">
-              <span>All</span>
-            </button>
-          </div>
-          <div className="palette-list" role="listbox">
-            <div className="palette-list-content">
-              <div className="palette-section">
-                <div className="palette-section-label">Actions</div>
-                <button type="button" className="palette-row" role="option">
-                  <span className="palette-title">Ask Matter</span>
-                </button>
-                <button type="button" className="palette-row" role="option">
-                  <span className="palette-title">Open Settings</span>
-                </button>
-                <button type="button" className="palette-row" role="option">
-                  <span className="palette-title">Find in the conversation</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
       <div
         className="waiting-card matter-glass"

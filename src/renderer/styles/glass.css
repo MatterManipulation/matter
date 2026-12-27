@@ -94,7 +94,7 @@
     transparent
   );
 }
-/* What opens over the windows (the mark's menu, the palette, the cards that
+/* What opens over the windows (the mark's bar, the cards that
    wait, notifications, dictation) has text behind it, not the sky: it is
    solid whatever the glass, so no word behind shows through its own. */
 .matter-glass:is(.nucleus-panel, .bar, .waiting-card, .notification-card, .dictation-card) {
