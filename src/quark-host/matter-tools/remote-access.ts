@@ -91,11 +91,8 @@ const remoteAccessReadSchema: Schema.Codec<RemoteAccessRead> = Schema.Union([
 
 /** What became of the link an agent asked the person to pair with: the
  * device they let in, by its name, or why none got in. Nothing of the link. */
-export type PairAskReply =
-  | { ok: true; paired: string }
-  | { ok: true; paired: false; why: string }
-  | CodedEnvelope;
-const pairAskReplySchema: Schema.Codec<PairAskReply> = Schema.Union([
+export type PairAskReply = typeof pairAskReplySchema.Type;
+const pairAskReplySchema = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), paired: Schema.String }),
   Schema.Struct({ ok: Schema.Literal(true), paired: Schema.Literal(false), why: Schema.String }),
   codedFailureSchema,

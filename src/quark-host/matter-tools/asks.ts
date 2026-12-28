@@ -3,7 +3,6 @@ import * as Schema from "effect/Schema";
 import { CHECK_LIMITS } from "../../home/schedules.ts";
 import { matterFailure } from "../../sdk/coded-error.ts";
 import type { ConversationAddress } from "../../sdk/conversations.ts";
-import type { CodedEnvelope } from "../../sdk/errors.ts";
 import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
 import { codedFailureSchema } from "../../sdk/problems-schema.ts";
 import {
@@ -154,21 +153,10 @@ const listedScheduleSchema = Schema.Struct({
     ]),
   ),
 });
-type ListedSchedule = typeof listedScheduleSchema.Type;
 /** Run now answers `sent`, a check's that found nothing `checked`, or why it
  * `stopped` or its run was `skipped`. A check set answers what it finds now, which wakes nobody. */
-export type ScheduleAskReply =
-  | { ok: true; schedules: ListedSchedule[] }
-  | { ok: true; name: string; added: string; next?: string; found?: string }
-  /** `restarted`: a check its agent mended runs again with no card, in words for the agent. */
-  | { ok: true; name: string; changed: string; next?: string; restarted?: string; found?: string }
-  | { ok: true; name: string; removed: string }
-  | { ok: true; name: string; sent: string }
-  | { ok: true; name: string; checked: string }
-  | { ok: true; name: string; stopped: string }
-  | { ok: true; skipped: string }
-  | CodedEnvelope;
-const scheduleAskReplySchema: Schema.Codec<ScheduleAskReply> = Schema.Union([
+export type ScheduleAskReply = typeof scheduleAskReplySchema.Type;
+const scheduleAskReplySchema = Schema.Union([
   Schema.Struct({
     ok: Schema.Literal(true),
     schedules: Schema.mutable(Schema.Array(listedScheduleSchema)),
@@ -185,6 +173,7 @@ const scheduleAskReplySchema: Schema.Codec<ScheduleAskReply> = Schema.Union([
     name: Schema.String,
     changed: Schema.String,
     next: Schema.optionalKey(Schema.String),
+    /** A check its agent mended runs again with no card, in words for the agent. */
     restarted: Schema.optionalKey(Schema.String),
     found: Schema.optionalKey(Schema.String),
   }),

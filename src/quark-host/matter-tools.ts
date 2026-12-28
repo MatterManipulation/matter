@@ -43,57 +43,19 @@ import { hopRefused } from "./one-hop.ts";
 import { quarkGuide } from "./quark-guide.ts";
 
 /** Matter's own tools, one entry each, listed beside the quarks' on the MCP
- * endpoint, in the order agents have always seen them. */
+ * endpoint, in `MATTER_TOOLS`' order, as agents have always seen them. */
 const TOOLS = {
-  [MATTER_TOOLS.windows]: windowTools[MATTER_TOOLS.windows],
-  [MATTER_TOOLS.open]: windowTools[MATTER_TOOLS.open],
-  [MATTER_TOOLS.close]: windowTools[MATTER_TOOLS.close],
-  [MATTER_TOOLS.screenshot]: windowTools[MATTER_TOOLS.screenshot],
-  [MATTER_TOOLS.record]: windowTools[MATTER_TOOLS.record],
-  [MATTER_TOOLS.windowRead]: windowTools[MATTER_TOOLS.windowRead],
-  [MATTER_TOOLS.quarkGuide]: quarkTools[MATTER_TOOLS.quarkGuide],
-  [MATTER_TOOLS.quarks]: quarkTools[MATTER_TOOLS.quarks],
-  [MATTER_TOOLS.log]: quarkTools[MATTER_TOOLS.log],
-  [MATTER_TOOLS.marketplaces]: installTools[MATTER_TOOLS.marketplaces],
-  [MATTER_TOOLS.marketplaceAdd]: installTools[MATTER_TOOLS.marketplaceAdd],
-  [MATTER_TOOLS.marketplaceRemove]: installTools[MATTER_TOOLS.marketplaceRemove],
-  [MATTER_TOOLS.quarkInstall]: installTools[MATTER_TOOLS.quarkInstall],
-  [MATTER_TOOLS.quarkInstallFolder]: installTools[MATTER_TOOLS.quarkInstallFolder],
-  [MATTER_TOOLS.quarkRemove]: installTools[MATTER_TOOLS.quarkRemove],
-  [MATTER_TOOLS.quarkSwitch]: installTools[MATTER_TOOLS.quarkSwitch],
-  [MATTER_TOOLS.quarkRestart]: installTools[MATTER_TOOLS.quarkRestart],
-  [MATTER_TOOLS.quarkSource]: installTools[MATTER_TOOLS.quarkSource],
-  [MATTER_TOOLS.quarkUpstream]: installTools[MATTER_TOOLS.quarkUpstream],
-  [MATTER_TOOLS.quarkOperations]: quarkTools[MATTER_TOOLS.quarkOperations],
-  [MATTER_TOOLS.quarkCall]: quarkTools[MATTER_TOOLS.quarkCall],
-  [MATTER_TOOLS.skill]: quarkTools[MATTER_TOOLS.skill],
-  [MATTER_TOOLS.task]: taskAndPageTools[MATTER_TOOLS.task],
-  [MATTER_TOOLS.taskCancel]: taskAndPageTools[MATTER_TOOLS.taskCancel],
-  [MATTER_TOOLS.gluons]: quarkTools[MATTER_TOOLS.gluons],
-  [MATTER_TOOLS.secretRequest]: askTools[MATTER_TOOLS.secretRequest],
-  [MATTER_TOOLS.schedules]: askTools[MATTER_TOOLS.schedules],
-  [MATTER_TOOLS.scheduleSet]: askTools[MATTER_TOOLS.scheduleSet],
-  [MATTER_TOOLS.scheduleRemove]: askTools[MATTER_TOOLS.scheduleRemove],
-  [MATTER_TOOLS.scheduleRun]: askTools[MATTER_TOOLS.scheduleRun],
-  [MATTER_TOOLS.script]: scriptTools[MATTER_TOOLS.script],
-  [MATTER_TOOLS.htmlPreview]: taskAndPageTools[MATTER_TOOLS.htmlPreview],
-  [MATTER_TOOLS.htmlRender]: taskAndPageTools[MATTER_TOOLS.htmlRender],
-  [MATTER_TOOLS.engines]: engineTools[MATTER_TOOLS.engines],
-  [MATTER_TOOLS.subagentStart]: subagentTools[MATTER_TOOLS.subagentStart],
-  [MATTER_TOOLS.subagentSend]: subagentTools[MATTER_TOOLS.subagentSend],
-  [MATTER_TOOLS.subagentStop]: subagentTools[MATTER_TOOLS.subagentStop],
-  [MATTER_TOOLS.subagentAnswer]: subagentTools[MATTER_TOOLS.subagentAnswer],
-  [MATTER_TOOLS.subagentRead]: subagentTools[MATTER_TOOLS.subagentRead],
-  [MATTER_TOOLS.subagentWait]: subagentTools[MATTER_TOOLS.subagentWait],
-  [MATTER_TOOLS.remoteAccess]: remoteAccessTools[MATTER_TOOLS.remoteAccess],
-  [MATTER_TOOLS.remoteAccessSet]: remoteAccessTools[MATTER_TOOLS.remoteAccessSet],
-  [MATTER_TOOLS.remoteAccessPair]: remoteAccessTools[MATTER_TOOLS.remoteAccessPair],
-  [MATTER_TOOLS.computers]: computersTools[MATTER_TOOLS.computers],
-  [MATTER_TOOLS.computerAdd]: computersTools[MATTER_TOOLS.computerAdd],
-  [MATTER_TOOLS.computerRename]: computersTools[MATTER_TOOLS.computerRename],
-  [MATTER_TOOLS.computerRemove]: computersTools[MATTER_TOOLS.computerRemove],
-  [MATTER_TOOLS.computerUpdate]: computersTools[MATTER_TOOLS.computerUpdate],
-  [MATTER_TOOLS.appearance]: appearanceTools[MATTER_TOOLS.appearance],
+  ...windowTools,
+  ...quarkTools,
+  ...installTools,
+  ...taskAndPageTools,
+  ...askTools,
+  ...scriptTools,
+  ...engineTools,
+  ...subagentTools,
+  ...remoteAccessTools,
+  ...computersTools,
+  ...appearanceTools,
 } satisfies Record<MatterToolName, { readonly description: string }>;
 
 /** Any tool of the table, as the one way in reads it. */
@@ -114,9 +76,10 @@ const TAKES_ON: ReadonlySet<string> = new Set(
 export const takesOn = (name: string) => TAKES_ON.has(name);
 
 /** Matter's tools, as every session lists them. */
-export const MATTER_TOOL_DEFINITIONS: Tool[] = Object.entries(TOOLS).map(
+export const MATTER_TOOL_DEFINITIONS: Tool[] = Object.values(MATTER_TOOLS).map(
   // A deadline is the endpoint's to keep (`deadlineOf`), never a client's.
-  ([name, { input, run: _run, asksThePerson, deadlineMs: _deadline, ...tool }]) => {
+  (name) => {
+    const { input, run: _run, asksThePerson, deadlineMs: _deadline, ...tool } = toolNamed(name);
     const alwaysLoad = ALWAYS_LOADED_TOOLS.includes(name);
     const inputSchema = toolSchema(input, name);
     const problem = toolSchemaProblem(inputSchema, "input");

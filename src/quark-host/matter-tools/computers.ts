@@ -1,8 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { REMOVE_WITHIN_MS, type Removed, UPDATING_MS } from "../../contract/computers.ts";
-import { type ComputerIcon, ComputerIconSchema } from "../../sdk/computer-icons.ts";
-import type { CodedEnvelope } from "../../sdk/errors.ts";
+import { REMOVE_WITHIN_MS, UPDATING_MS } from "../../contract/computers.ts";
+import { ComputerIconSchema } from "../../sdk/computer-icons.ts";
 import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
 import { noFields } from "../../sdk/no-fields.ts";
 import { codedFailureSchema } from "../../sdk/problems-schema.ts";
@@ -15,30 +14,13 @@ import { matterTool } from "./table.ts";
  * it said one, its address's host and where it stands now in Settings →
  * Connections' words (`state`). `next` is what acts on them, adding being
  * the person's. */
-export type ComputersReply =
-  | {
-      ok: true;
-      here: string;
-      icon: ComputerIcon;
-      /** Where this computer's own update stands, in Settings → General's words. */
-      updates: string;
-      computers: readonly {
-        id: string;
-        name: string;
-        icon?: ComputerIcon;
-        host: string;
-        version?: string;
-        system?: string;
-        state: string;
-      }[];
-      next: string;
-    }
-  | CodedEnvelope;
-const computersReplySchema: Schema.Codec<ComputersReply> = Schema.Union([
+export type ComputersReply = typeof computersReplySchema.Type;
+const computersReplySchema = Schema.Union([
   Schema.Struct({
     ok: Schema.Literal(true),
     here: Schema.String,
     icon: ComputerIconSchema,
+    /** Where this computer's own update stands, in Settings → General's words. */
     updates: Schema.String,
     computers: Schema.Array(
       Schema.Struct({
@@ -58,19 +40,16 @@ const computersReplySchema: Schema.Codec<ComputersReply> = Schema.Union([
 
 /** What became of the Add a computer sheet an agent asked the person to
  * use: the computer added, by its name, or why none was. Nothing of its link. */
-export type ComputerAddReply =
-  | { ok: true; added: string }
-  | { ok: true; added: false; why: string }
-  | CodedEnvelope;
-const addReplySchema: Schema.Codec<ComputerAddReply> = Schema.Union([
+export type ComputerAddReply = typeof addReplySchema.Type;
+const addReplySchema = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), added: Schema.String }),
   Schema.Struct({ ok: Schema.Literal(true), added: Schema.Literal(false), why: Schema.String }),
   codedFailureSchema,
 ]);
 
 /** This computer's name and icon as they were kept. */
-export type ComputerRenameReply = { ok: true; name: string; icon: ComputerIcon } | CodedEnvelope;
-const renameReplySchema: Schema.Codec<ComputerRenameReply> = Schema.Union([
+export type ComputerRenameReply = typeof renameReplySchema.Type;
+const renameReplySchema = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, icon: ComputerIconSchema }),
   codedFailureSchema,
 ]);
@@ -80,10 +59,8 @@ const renameReplySchema: Schema.Codec<ComputerRenameReply> = Schema.Union([
  * `unpaired` or `already` (it no longer lists this one), `unconfirmed` (it
  * didn't confirm: it may still), `notAsked` (it was off here, so nothing
  * reached it: it still does). */
-export type ComputerRemoveReply =
-  | { ok: true; removed: true; there: Removed["there"] }
-  | CodedEnvelope;
-const removeReplySchema: Schema.Codec<ComputerRemoveReply> = Schema.Union([
+export type ComputerRemoveReply = typeof removeReplySchema.Type;
+const removeReplySchema = Schema.Union([
   Schema.Struct({
     ok: Schema.Literal(true),
     removed: Schema.Literal(true),
@@ -95,8 +72,8 @@ const removeReplySchema: Schema.Codec<ComputerRemoveReply> = Schema.Union([
 /** What a press of a computer's Update became, once the person said yes:
  * it restarts into this one's release (`restarting`); a refusal, or no
  * answer, is a coded failure. */
-export type ComputerUpdateReply = { ok: true; restarting: string; next: string } | CodedEnvelope;
-const updateReplySchema: Schema.Codec<ComputerUpdateReply> = Schema.Union([
+export type ComputerUpdateReply = typeof updateReplySchema.Type;
+const updateReplySchema = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), restarting: Schema.String, next: Schema.String }),
   codedFailureSchema,
 ]);
