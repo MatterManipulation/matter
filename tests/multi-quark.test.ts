@@ -3,13 +3,12 @@ import { createConnection } from "node:net";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
-import type { MatterState } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { MATTER_TOOL_NAMES } from "../src/sdk/matter-names.ts";
 import { bridgeForSupervisor, fixture } from "./fixture.ts";
 import { bindFixture } from "./fixture-client.ts";
 import { loadInstalledQuarks } from "./home.ts";
-import { launch, testSupervisor } from "./host-fixture.ts";
+import { launch, testSupervisor, untilHost } from "./host-fixture.ts";
 import { outsideSession } from "./outside-session.ts";
 import { callNowOn } from "./page-call.ts";
 import { pidOf } from "./pids.ts";
@@ -158,28 +157,12 @@ test("Start again starts only the failed quark it names; another that failed sta
   expect(supervisor.state.quarks.map((quark) => quark.status)).toEqual(["ready", "failed"]);
 });
 
-/** Alpha's run once Matter on `home` has started and alpha is ready,
- * heard from the host's own state as it changes, never polled. */
+/** Alpha's run once Matter on `home` has started and alpha is ready. */
 async function alphaReady(home: string) {
-  const supervisor = testSupervisor(await loadInstalledQuarks(home), {
-    launch,
-    home,
-    processes: processRecords(home),
-  });
-  onTestFinished(() => supervisor.close());
-  const ready = (state: MatterState) =>
-    state.hostStatus === "ready" &&
-    state.quarks.find((quark) => quark.manifest.id === "alpha")?.status === "ready";
-  const heard = new Promise<MatterState>((done) => {
-    const stop = supervisor.subscribe((state) => {
-      if (!ready(state)) return;
-      stop();
-      done(state);
-    });
-  });
-  supervisor.start();
-  const state = await heard;
-  return { supervisor, run: state.quarks.find((quark) => quark.manifest.id === "alpha")?.run };
+  const supervisor = await start(home);
+  const alpha = () => supervisor.state.quarks.find((quark) => quark.manifest.id === "alpha");
+  await untilHost(supervisor.host, () => alpha()?.status === "ready");
+  return { supervisor, run: alpha()?.run };
 }
 
 test("a run's number is never met again after Matter itself starts again", async () => {

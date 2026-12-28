@@ -9,6 +9,13 @@ import { testEndpoint } from "./endpoint-on.ts";
 import { outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
 
+/** A ready Matter with no quarks, whose windows agents may see. */
+const READY: MatterState = {
+  hostStatus: "ready",
+  quarks: [],
+  permissions: { installations: {}, seeWindows: true },
+};
+
 // Windows keeps no such folder permission; the rule is the same code there.
 it.live.skipIf(process.platform === "win32")(
   "an endpoint whose address can't be written listens no longer",
@@ -54,12 +61,11 @@ async function neverAnswering(name: string) {
       }),
     );
   };
-  const state: MatterState = {
-    hostStatus: "ready",
-    quarks: [],
-    permissions: { installations: {}, seeWindows: true },
-  };
-  const endpoint = await testEndpoint(undefined, home, { matter: true, state, main: { windows } });
+  const endpoint = await testEndpoint(undefined, home, {
+    matter: true,
+    state: READY,
+    main: { windows },
+  });
   const send = (token: string, session: Record<string, string>, message: object) =>
     fetch(endpoint.url, {
       method: "POST",
@@ -166,14 +172,9 @@ it.live("a token revoked while its request's body is still arriving opens nothin
       ran = true;
       return { ok: true, windows: [], layout: { name: "tiles", placements: [] } };
     };
-    const state: MatterState = {
-      hostStatus: "ready",
-      quarks: [],
-      permissions: { installations: {}, seeWindows: true },
-    };
     const endpoint = await testEndpoint(undefined, home, {
       matter: true,
-      state,
+      state: READY,
       main: { windows },
     });
     try {
