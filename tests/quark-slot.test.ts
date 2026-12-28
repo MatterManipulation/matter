@@ -240,7 +240,6 @@ it.effect("an unverified stop stays failed and owned, and refuses a replacement"
       process: fake.process,
     };
     expect(yield* test.phase).toEqual(failed);
-    expect(yield* test.phase).not.toMatchObject({ reason: "Writer still alive" });
     expect(yield* test.host.heldInstallations).toEqual([quark.installation]);
     // Its replacement doesn't start beside it.
     yield* test.host.apply([{ ...quark, revision: "two" }]);
