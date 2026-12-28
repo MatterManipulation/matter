@@ -66,7 +66,8 @@ export const onOwnEngine = Effect.fnUntraced(function* <A, E, R>(
     });
   const engine = connectorEngine(yield* runsOn);
   if (!engine || (wanted && wanted !== engine)) return yield* moved();
-  const answer = yield* work(engine);
+  // A failure too is held back: it may quote what the provider said.
+  const answer = yield* Effect.result(work(engine));
   if ((yield* runsOn) !== engine) return yield* moved();
-  return answer;
+  return yield* Effect.fromResult(answer);
 });

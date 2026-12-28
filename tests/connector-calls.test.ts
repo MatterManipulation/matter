@@ -137,6 +137,7 @@ test("Codex's apps still starting are waited for, not read as gone", async () =>
 test("an agent gets an answer only from the engine it runs on, before the call and after it", async () => {
   let runs: "claude" | "codex" | "pi" = "claude";
   const worked: string[] = [];
+  let fails = false;
   const ask = (wanted: "claude" | "codex" | false, meanwhile = () => {}) =>
     Effect.runPromise(
       Effect.result(
@@ -144,10 +145,10 @@ test("an agent gets an answer only from the engine it runs on, before the call a
           Effect.sync(() => runs),
           wanted,
           (engine) =>
-            Effect.sync(() => {
+            Effect.suspend(() => {
               worked.push(engine);
               meanwhile();
-              return "mail";
+              return fails ? Effect.fail(new Error("Quoted mail")) : Effect.succeed("mail");
             }),
         ),
       ),
@@ -160,8 +161,15 @@ test("an agent gets an answer only from the engine it runs on, before the call a
   expect(worked).toEqual(["claude", "claude"]);
   // It moves while its engine answers: the answer isn't the next one's to see.
   runs = "claude";
-  const moved = await ask("claude", () => {
+  const leaves = () => {
     runs = "codex";
+  };
+  expect(await ask("claude", leaves)).toMatchObject({ _tag: "Failure" });
+  // Nor is what a failure quotes.
+  fails = true;
+  runs = "claude";
+  expect(await ask("claude")).toMatchObject({ failure: { message: "Quoted mail" } });
+  expect(await ask("claude", leaves)).toMatchObject({
+    failure: { message: expect.stringContaining("another engine") },
   });
-  expect(moved).toMatchObject({ _tag: "Failure" });
 });
