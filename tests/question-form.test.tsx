@@ -33,22 +33,15 @@ const quark: QuestionField = {
   own: true,
 };
 
-/** A message box as a conversation lends it: what the card offers it, and
- * where the keys went. */
-function lentBox(answers = true) {
-  const box = {
-    slot: undefined as AnswerSlot | undefined,
-    focused: 0,
-    port: {} as AnswerBox,
-  };
+/** A message box as a conversation lends it, and what the card offers it. */
+function lentBox() {
+  const box = { slot: undefined as AnswerSlot | undefined, port: {} as AnswerBox };
   box.port = {
-    answers,
+    answers: true,
     offer: (slot) => {
       box.slot = slot;
     },
-    focus: () => {
-      box.focused += 1;
-    },
+    focus: () => {},
   };
   return box;
 }
@@ -56,20 +49,10 @@ function lentBox(answers = true) {
 /** Each card drawn is a new one. */
 let drawn = 0;
 
-/** Draws the card and keeps each reply it sends; `reaches` false is a reply
- * that didn't reach the agent, and "never" one still on its way. */
+/** Draws the card and keeps each reply it sends. */
 async function draw(
   fields: QuestionField[],
-  {
-    armed = true,
-    reaches = true as boolean | "never",
-    message = undefined as string | undefined,
-    box = undefined as AnswerBox | undefined,
-    settled = false,
-    takesFocus = false,
-    whose = undefined as string | undefined,
-    count = 1,
-  } = {},
+  { armed = true, box = undefined as AnswerBox | undefined } = {},
 ) {
   const sent: QuestionReply[] = [];
   drawn += 1;
@@ -77,16 +60,12 @@ async function draw(
     root.render(
       <QuestionForm
         key={drawn}
-        question={{ id: "q", askedAt: 1, fields, ...(message ? { message } : {}) }}
+        question={{ id: "q", askedAt: 1, fields }}
         armed={armed}
         box={box}
-        settled={settled}
-        takesFocus={takesFocus}
-        whose={whose}
-        count={count}
         reply={(reply) => {
           sent.push(reply);
-          return reaches === "never" ? new Promise<boolean>(() => {}) : Promise.resolve(reaches);
+          return Promise.resolve(true);
         }}
       />,
     ),
