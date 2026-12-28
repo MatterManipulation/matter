@@ -42,7 +42,6 @@ import { claudeServerIdentity, claudeToolName, mcpToolOf } from "./claude-tools.
 import { MATTER_TOOL_TIMEOUT_S } from "./codex-config.ts";
 import type {
   ApprovalAnswer,
-  AppTool,
   Catalogue,
   EngineEvent,
   InputPart,
@@ -785,17 +784,6 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     if (status.status === "connected") return "started";
     return status.status === "pending" ? "starting" : { stopped: status.error ?? status.status };
   });
-  function serverIdentity(server: string) {
-    return apps.identity(server);
-  }
-  function authorize<E, R>(
-    server: string,
-    digest: string,
-    name: string,
-    allow: (tool: AppTool) => Effect.Effect<void, E, R>,
-  ) {
-    return apps.authorize(server, digest, name, allow);
-  }
   const callTool = Effect.fn("ClaudeSession.callTool")(function* (
     tool: string,
     args: Record<string, unknown>,
@@ -1066,8 +1054,8 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       );
     }),
     readResource,
-    serverIdentity,
-    authorize,
+    serverIdentity: apps.identity,
+    authorize: apps.authorize,
     callTool,
     ...(start.endpoint ? { matterTools: { read: matterTools, reconnect: reconnectMatter } } : {}),
     unexpected,

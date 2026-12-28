@@ -1035,47 +1035,45 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         return yield* greet();
       case "quark-agent": {
         const { owner, request } = message;
-        return yield* Effect.gen(function* () {
-          switch (request.op) {
-            case "get":
-              return yield* quarks.get(owner, request.descriptor, request.token);
-            case "fork": {
-              const { record } = yield* quarks.snapshotOf(owner);
-              const from = {
-                kind: "quark" as const,
-                installation: owner.installation,
-                key: owner.key,
-                record,
-              };
-              const parent = yield* quarks.parentOf(from);
-              yield* quarks.fork(from, parent, request.turn, request.into, false);
-              return;
-            }
-            case "send":
-              return yield* quarks.send(owner, request.message);
-            case "snapshot":
-              return yield* quarks.snapshotOf(owner);
-            case "stop":
-              return yield* quarks.stop(owner);
-            case "retry":
-              return yield* quarks.retry(owner);
-            case "answer-question":
-              return yield* quarks.answerQuestion(
-                owner,
-                request.question,
-                request.answers,
-                request.by,
-              );
-            case "set-option":
-              return yield* quarks.setOption(owner, request.option, request.value);
-            case "switch-engine":
-              return yield* quarks.switchEngine(owner, request.engine, request.model);
-            case "delete":
-              return yield* quarks.delete(owner);
-            default:
-              return request satisfies never;
+        switch (request.op) {
+          case "get":
+            return yield* quarks.get(owner, request.descriptor, request.token);
+          case "fork": {
+            const { record } = yield* quarks.snapshotOf(owner);
+            const from = {
+              kind: "quark" as const,
+              installation: owner.installation,
+              key: owner.key,
+              record,
+            };
+            const parent = yield* quarks.parentOf(from);
+            yield* quarks.fork(from, parent, request.turn, request.into, false);
+            return;
           }
-        });
+          case "send":
+            return yield* quarks.send(owner, request.message);
+          case "snapshot":
+            return yield* quarks.snapshotOf(owner);
+          case "stop":
+            return yield* quarks.stop(owner);
+          case "retry":
+            return yield* quarks.retry(owner);
+          case "answer-question":
+            return yield* quarks.answerQuestion(
+              owner,
+              request.question,
+              request.answers,
+              request.by,
+            );
+          case "set-option":
+            return yield* quarks.setOption(owner, request.option, request.value);
+          case "switch-engine":
+            return yield* quarks.switchEngine(owner, request.engine, request.model);
+          case "delete":
+            return yield* quarks.delete(owner);
+          default:
+            return request satisfies never;
+        }
       }
       case "generate":
         return yield* generate(message.installation, message.title, message.request);
@@ -1172,14 +1170,12 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       // Everything main addresses to one conversation: that conversation alone takes it.
       case "conversation": {
         const { to, item } = message;
-        return yield* Effect.gen(function* () {
-          if (to.kind === "quark") return yield* quarks.deliver(to, item);
-          if (to.kind === "side" || to.kind === "helper") return yield* own.deliver(to, item);
-          const session = yield* matter.chosen();
-          return item.kind === "window"
-            ? yield* windowRequest(item.request, { conversation: matter, feed: feed })
-            : yield* deliver(session, item);
-        });
+        if (to.kind === "quark") return yield* quarks.deliver(to, item);
+        if (to.kind === "side" || to.kind === "helper") return yield* own.deliver(to, item);
+        const session = yield* matter.chosen();
+        return item.kind === "window"
+          ? yield* windowRequest(item.request, { conversation: matter, feed: feed })
+          : yield* deliver(session, item);
       }
       case "quark-skills":
         return yield* skillsAsked.answer(message.id, message.folders);
@@ -1217,23 +1213,21 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         return yield* SubscriptionRef.set(tasksWorking, message.conversations);
       case "tools-moved":
         return yield* Ref.update(toolsMoved, (moves) => moves + 1);
-      case "fork":
-        return yield* Effect.gen(function* () {
-          const parent = yield* parentOf(message.from);
-          return yield* quarks.fork(
-            message.from,
-            parent,
-            message.turn,
-            message.into,
-            message.summary,
-          );
-        });
+      case "fork": {
+        const parent = yield* parentOf(message.from);
+        return yield* quarks.fork(
+          message.from,
+          parent,
+          message.turn,
+          message.into,
+          message.summary,
+        );
+      }
       // With the folder it works in, as its parent's was then.
-      case "side-open":
-        return yield* Effect.gen(function* () {
-          const parent = yield* parentOf(message.from);
-          return { side: yield* own.side(parent), folder: parent.folder };
-        });
+      case "side-open": {
+        const parent = yield* parentOf(message.from);
+        return { side: yield* own.side(parent), folder: parent.folder };
+      }
       case "side-close":
         return yield* own.closeSide(message.side);
       case "helper-token":

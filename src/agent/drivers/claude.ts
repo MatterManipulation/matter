@@ -400,9 +400,8 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
           : unreadable(cause),
       ),
     );
-    const session = yield* opening.pipe(Effect.raceFirst(Deferred.await(processFailed)));
+    const current = yield* opening.pipe(Effect.raceFirst(Deferred.await(processFailed)));
     yield* Deferred.await(processReady).pipe(Effect.raceFirst(Deferred.await(processFailed)));
-    const current = session;
     yield* Deferred.await(processFailed).pipe(
       Effect.catchTag("ENGINE_ENDED", (error) => current.unexpected(String(error.detail?.report))),
       Effect.catchTag("ENGINE_START_FAILED", (error) => current.unexpected(error.message)),

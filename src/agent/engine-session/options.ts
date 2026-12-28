@@ -311,11 +311,7 @@ export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (po
         ? (yield* port.view).options.find((entry) => entry.id === target.id)
         : undefined;
     const option = target.kind === "mode" ? (yield* port.view).mode : offeredOption;
-    return yield* port.lane(
-      Effect.gen(function* () {
-        return yield* choose(target, value, option, offeredOption);
-      }),
-    );
+    return yield* port.lane(choose(target, value, option, offeredOption));
   });
   /** A choice the person made on what the switches showed them (`option`), in the lane. */
   const choose = Effect.fn("SessionOptions.choose")(function* (
@@ -657,9 +653,8 @@ export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (po
           problem: notOffered(),
         },
       );
-      const holding = gone;
       const live = yield* port.live;
-      if (live) yield* port.gate(live, choosing(holding.option, holding.saved));
+      if (live) yield* port.gate(live, choosing(gone.option, gone.saved));
     }
   });
   /** Asks the engine for the value; what its catalogue says the option is now. */
@@ -738,22 +733,13 @@ export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (po
         }),
       );
     yield* Ref.update(implementing, (ids) => new Set(ids).add(id));
-    yield* Effect.gen(function* () {
-      yield* port.lane(
-        Effect.gen(function* () {
-          return yield* implementNow(proposal, access);
-        }),
+    yield* port
+      .lane(implementNow(proposal, access))
+      .pipe(
+        Effect.ensuring(
+          Ref.update(implementing, (ids) => new Set([...ids].filter((entry) => entry !== id))),
+        ),
       );
-    }).pipe(
-      Effect.ensuring(
-        Effect.gen(function* () {
-          yield* Ref.update(
-            implementing,
-            (ids) => new Set([...ids].filter((entry) => entry !== id)),
-          );
-        }),
-      ),
-    );
     yield* port.drain();
   });
   const implementNow = Effect.fn("SessionOptions.implementNow")(function* (

@@ -211,13 +211,7 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
    * person's preference. */
   const initCutOffHold = Effect.fn("SessionMessages.initCutOffHold")(function* () {
     if (!port.deps.continues) return;
-    const queued = yield* waiting();
-    const found = cutOffTurn(
-      port.deps.transcript.list(),
-      queued.length,
-      yield* Clock.currentTimeMillis,
-      "ask",
-    );
+    const found = yield* cutOff("ask");
     if (found?.kind === "held") yield* port.holdForCutOff(found.turn);
   });
 
@@ -327,18 +321,16 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
   });
 
   /** The cut-off state now (`cutOffTurn`), while no turn runs. */
-  const cutOff = Effect.fn("SessionMessages.cutOff")((mode: ResumeMode) =>
-    Effect.gen(function* () {
-      const view = yield* port.view;
-      if (view.running) return undefined;
-      return cutOffTurn(
-        port.deps.transcript.list(),
-        view.queued.length,
-        yield* Clock.currentTimeMillis,
-        mode,
-      );
-    }),
-  );
+  const cutOff = Effect.fn("SessionMessages.cutOff")(function* (mode: ResumeMode) {
+    const view = yield* port.view;
+    if (view.running) return undefined;
+    return cutOffTurn(
+      port.deps.transcript.list(),
+      view.queued.length,
+      yield* Clock.currentTimeMillis,
+      mode,
+    );
+  });
 
   /** A schedule starts a turn of its own, after any running turn. A run
    * requested by that turn must not steer back into it. Main records it

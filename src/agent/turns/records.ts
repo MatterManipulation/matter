@@ -105,9 +105,7 @@ export function makeTurnRecords(
       event: EngineEvent,
       port: TurnPort,
     ): Effect.fn.Return<void> {
-      const sourceEngine = engine;
       const session = yield* sessionId;
-      const from: UpdateSource = port;
       switch (event.kind) {
         case "turn-started":
           return yield* turns.started(event.turn, event.message, port);
@@ -132,7 +130,7 @@ export function makeTurnRecords(
                   turn: event.turn,
                   ...(parent ? { parent } : {}),
                   text: "",
-                  engine: sourceEngine,
+                  engine,
                 }
               : {
                   kind: "thought",
@@ -141,7 +139,7 @@ export function makeTurnRecords(
                   turn: event.turn,
                   ...(parent ? { parent } : {}),
                   text: "",
-                  engine: sourceEngine,
+                  engine,
                 },
           );
           const open = (yield* Ref.get(state.refs.streams)).get(`${event.kind}:${parent ?? ""}`);
@@ -213,7 +211,7 @@ export function makeTurnRecords(
               turn: event.turn,
               ...(parent ? { parent } : {}),
               at: Date.now(),
-              engine: sourceEngine,
+              engine,
               session,
             },
           );
@@ -245,7 +243,7 @@ export function makeTurnRecords(
           } else
             yield* Ref.set(
               state.refs.tools,
-              new Map(yield* Ref.get(state.refs.tools)).set(key, { call: reported, from }),
+              new Map(yield* Ref.get(state.refs.tools)).set(key, { call: reported, from: port }),
             );
           // Written when it starts and when it ends, shown at every step between.
           yield* sink.record(reported, !previous || final(reported.status));
@@ -268,7 +266,7 @@ export function makeTurnRecords(
           if (!final(next.status))
             yield* Ref.set(
               state.refs.tools,
-              new Map(yield* Ref.get(state.refs.tools)).set(key, { call: next, from }),
+              new Map(yield* Ref.get(state.refs.tools)).set(key, { call: next, from: port }),
             );
           yield* sink.record(next, false);
           return;
@@ -337,7 +335,7 @@ export function makeTurnRecords(
           if ((yield* Ref.get(state.refs.tools)).has(key))
             yield* Ref.set(
               state.refs.tools,
-              new Map(yield* Ref.get(state.refs.tools)).set(key, { call: next, from }),
+              new Map(yield* Ref.get(state.refs.tools)).set(key, { call: next, from: port }),
             );
           // Its words end with it.
           if (life !== "running") yield* records.endStreams(key);
@@ -364,7 +362,7 @@ export function makeTurnRecords(
             at: previous?.id === id ? previous.at : Date.now(),
             turn,
             steps: event.steps.map(({ content, status }) => ({ content, status })),
-            engine: sourceEngine,
+            engine,
           };
           yield* Ref.set(state.refs.plan, plan);
           yield* sink.record(plan, true);
@@ -389,7 +387,7 @@ export function makeTurnRecords(
               turn,
               text: event.text,
               state: "open",
-              engine: sourceEngine,
+              engine,
             },
             true,
           );
@@ -410,7 +408,7 @@ export function makeTurnRecords(
               ? { before: event.before ?? running?.before }
               : {}),
             ...(event.after !== undefined ? { after: event.after } : {}),
-            engine: sourceEngine,
+            engine,
           };
           yield* Ref.set(state.refs.compaction, event.state === "running" ? entry : undefined);
           yield* sink.record(entry, true);
@@ -548,13 +546,12 @@ export function makeTurnRecords(
       id: string,
       shows: CallShows,
     ): Effect.fn.Return<void> {
-      if ("card" in shows && shows.card?.phase === "running") {
-        yield* Ref.set(state.refs.cardCalls, withoutKey(yield* Ref.get(state.refs.cardCalls), id));
+      if ("card" in shows && shows.card?.phase === "running")
         yield* Ref.set(
           state.refs.cardCalls,
           new Map(yield* Ref.get(state.refs.cardCalls)).set(id, key),
         );
-      } else
+      else
         yield* Ref.set(state.refs.cardCalls, withoutKey(yield* Ref.get(state.refs.cardCalls), id));
       const recorded = yield* records.toolRecord(key);
       if (!recorded) return;

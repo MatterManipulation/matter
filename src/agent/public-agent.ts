@@ -5,7 +5,6 @@ import { questionTitle } from "../sdk/agent-questions.ts";
 import type { AgentChoice, AgentState } from "../sdk/agent-state.ts";
 import { publicAttachment } from "../sdk/attachments.ts";
 import { continuedTurn } from "../sdk/cut-off.ts";
-import type { Problem } from "../sdk/errors.ts";
 import { problemLine } from "../sdk/problems.ts";
 import { silentTurns } from "../sdk/turn-answer.ts";
 import {
@@ -88,11 +87,11 @@ export function publicState(
     ...(view.engines ? { engines: view.engines } : {}),
     ...(engineChoice ? { engineChoice } : {}),
     connection: connection.state,
-    ...(connection.state === "failed" ? { problem: said(connection.problem) } : {}),
+    ...(connection.state === "failed" ? { problem: problemLine(connection.problem) } : {}),
     ...(connection.state === "needsChoice"
       ? { needed: connection.option, saved: connection.saved }
       : {}),
-    ...(view.transcriptProblem ? { journalProblem: said(view.transcriptProblem) } : {}),
+    ...(view.transcriptProblem ? { journalProblem: problemLine(view.transcriptProblem) } : {}),
     ...(view.toolsLost ? { toolsProblem: TOOLS_LOST } : {}),
     ...(view.toolsReconnecting ? { toolsReconnecting: true as const } : {}),
     running: view.running,
@@ -107,7 +106,7 @@ export function publicState(
     ...(view.planReady ? { planReady: true as const } : {}),
     ...(view.readOnly ? { readOnly: true as const } : {}),
     ...publicOptions(view, view.engine),
-    ...(view.optionsProblem ? { optionsProblem: said(view.optionsProblem) } : {}),
+    ...(view.optionsProblem ? { optionsProblem: problemLine(view.optionsProblem) } : {}),
     ...(view.usage ? { usage: view.usage } : {}),
     ...(view.compacting ? { compacting: true as const } : {}),
     ...(view.cacheExpiresAt !== undefined ? { cacheExpiresAt: view.cacheExpiresAt } : {}),
@@ -141,10 +140,6 @@ export function publicState(
 
 /** The line in a conversation whose engine Matter's tools don't reach. */
 const TOOLS_LOST = "Matter's tools aren't reaching this conversation.";
-
-/** A failure as the person reads it: why, and what to do. */
-/** A problem as the person reads it, joined the one way (`problemLine`). */
-const said = (problem: Problem) => problemLine(problem);
 
 type AgentStateOptions = Pick<AgentState, "options" | "mode">;
 

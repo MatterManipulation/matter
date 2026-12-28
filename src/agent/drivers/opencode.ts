@@ -682,9 +682,6 @@ export const driverFromServer = Effect.gen(function* () {
         Effect.forkScoped,
       );
 
-      const sessionCall = <A, E>(effect: Effect.Effect<A, E | Failure>, message: string) =>
-        effect.pipe(refusedAs(message));
-
       const prompt: DriverSession["prompt"] = (input) =>
         Effect.gen(function* () {
           const inbox = inboxId();
@@ -695,7 +692,7 @@ export const driverFromServer = Effect.gen(function* () {
           const before = yield* Ref.get(table);
           const idle = before.turn.kind === "idle" && before.compaction === undefined;
           yield* Ref.update(table, (now) => sent(now, inbox, input.turn));
-          const taken = yield* call(
+          yield* call(
             connection,
             "POST",
             `/api/session/${root}/prompt`,
@@ -716,9 +713,7 @@ export const driverFromServer = Effect.gen(function* () {
                 });
               }),
             ),
-            Effect.exit,
           );
-          if (Exit.isFailure(taken)) return yield* taken;
           return yield* Deferred.await(done);
         });
 
@@ -826,9 +821,8 @@ export const driverFromServer = Effect.gen(function* () {
             Effect.flatMap(() => perform({ kind: "dropped", inbox })),
             Effect.catchTag("Refused", () => Effect.void),
           );
-        yield* sessionCall(
-          call(connection, "POST", `/api/session/${root}/interrupt`, undefined, Done),
-          "OpenCode didn't stop",
+        yield* call(connection, "POST", `/api/session/${root}/interrupt`, undefined, Done).pipe(
+          refusedAs("OpenCode didn't stop"),
         );
         // Then each subagent running, read again after every stop: one that
         // started meanwhile, a subagent's own too, is stopped as well.
@@ -931,9 +925,8 @@ export const driverFromServer = Effect.gen(function* () {
           const child = [...now.subagents].find(([, of]) => of === callId)?.[0];
           if (child === undefined || !now.running.has(child))
             return yield* new SubagentNotStoppable({ message: "That subagent isn't running" });
-          yield* sessionCall(
-            call(connection, "POST", `/api/session/${child}/interrupt`, undefined, Done),
-            "OpenCode didn't stop the subagent",
+          yield* call(connection, "POST", `/api/session/${child}/interrupt`, undefined, Done).pipe(
+            refusedAs("OpenCode didn't stop the subagent"),
           );
           return { told: false };
         });
