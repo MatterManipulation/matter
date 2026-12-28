@@ -58,7 +58,7 @@ From `templates/examples/settings/quark.json`:
   "id": "example-settings",
   "title": "Keyed service",
   "version": "0.1.0",
-  "kit": "2026.11.30.05",
+  "kit": "2026.12.28.22",
   "description": "Calls a service with a key Matter keeps; Matter draws its settings.",
   "window": {
     "width": 420,

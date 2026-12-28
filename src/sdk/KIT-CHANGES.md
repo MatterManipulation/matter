@@ -12,6 +12,7 @@ The kit as Matter's first release has it. Nothing to change from: a quark is wri
 
 - `window.matter.updates.apply` is gone: a quark that calls it no longer type-checks, and one already built fails at that call. A quark has nothing to call in its place. The person takes Matter's update from **Updates** in Matter's menu; `window.matter.updates.snapshot` and `subscribe` still say when one is ready.
 - `window.matter.devices.unpairOthers` is gone the same way: call `window.matter.devices.unpair(id)` for each device but the one its page is on (`window.matter.devices.here`).
+- A tool in a quark's manifest, as `window.matter.state()` gives it, no longer has `icons`, `execution`, `annotations.title` or `annotations.idempotentHint`. No build ever wrote them, so they were always absent: take out what reads them.
 - `TestGluonShowing` (`@matter/testing`) is now the type a held item's row draws, so a `live` one a test gives may carry `newer`.
 
 Since 2026.12.22.01:
