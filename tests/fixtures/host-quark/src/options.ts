@@ -2,11 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 
 export interface FixtureOptions {
   id?: string;
-  operationName?: string;
   /** Declares createProject as a second tool, preserving its derived wire name. */
   twoWordTool?: boolean;
-  /** What its one tool declares it does, as its manifest says; `get`'s own (a read) by default. */
-  operationEffect?: "read" | "write";
   /** How its start goes: it throws, throws a coded failure with guidance
    * for agents alone (`coded`), never ends, takes 300 ms, or waits until a
    * test writes `release` into its data folder. */
@@ -63,9 +60,8 @@ export interface FixtureOptions {
   thisRuntime?: boolean;
   /** Where the journal is, when quarks share one: each notes in order. */
   journalAt?: string;
-  /** A skill in its package, with a file beside its SKILL.md when `file` names one,
-   * its lines ending in CRLF when `crlf`, as a Windows checkout leaves them. */
-  skill?: { name: string; description: string; body: string; file?: string; crlf?: boolean };
+  /** A skill in its package, with a file beside its SKILL.md when `file` names one. */
+  skill?: { name: string; description: string; body: string; file?: string };
   /** Checks on a pace, counting each check in `paced`, which waits for a
    * later off-screen pace to check before answering; `awaitPaced` waits
    * for this pace to check once. */
