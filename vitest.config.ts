@@ -32,6 +32,17 @@ const BUILDS = [
   .map((name) => `tests/${name}.test.ts`)
   // A window's bundles drawn in the page: built quarks, through React.
   .concat("tests/held-built.test.tsx", "tests/examples-windows.test.tsx");
+/** Source the fast tests run as processes and command lines built from it
+ * (`tests/global-setup.ts`), which no test file's imports name: a change here
+ * runs every test under `--changed`, which would otherwise pass over them. */
+const BUILT_FOR_TESTS = [
+  "**/src/quark-host/**",
+  "**/src/sdk/**",
+  "**/src/testing/**",
+  "**/src/**/*-process.ts",
+  "**/scripts/**",
+  "**/tests/global-setup.ts",
+];
 /** Files that launch Electron: one launch a test, or one a file running
  * every fixture (a minute alone, two on a loaded machine). Each draws on a
  * display of its own (`tests/electron-display.ts`). */
@@ -70,6 +81,7 @@ export default defineConfig({
     // loaded machine slows past expect.poll's own second.
     expect: { poll: { timeout: 10_000 } },
     globalSetup: ["tests/global-setup.ts"],
+    forceRerunTriggers: [...configDefaults.forceRerunTriggers, ...BUILT_FOR_TESTS],
     // `pnpm test` runs `matter` alone: the run made while developing.
     // `builds` and `electron` take minutes and load the machine, and
     // Electron's windows show on macOS. They run in `pnpm test:all`.

@@ -15,6 +15,7 @@
     "start": "electron .",
     "dev": "node scripts/dev.mjs",
     "test": "node --test phone/network.test.mjs && vitest run --project matter",
+    "test:changed": "vitest run --project matter --changed",
     "test:all": "node --test phone/network.test.mjs && vitest run",
     "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
     "check": "biome check .",
