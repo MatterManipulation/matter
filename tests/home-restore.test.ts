@@ -40,6 +40,7 @@ import {
 import { ownHome } from "../src/sdk/build/own-home.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
+import { startingPage } from "../src/shell/electron-desks.ts";
 import { openingHome } from "../src/shell/home-opening.ts";
 import { refusalBox } from "../src/shell/refusal.ts";
 import { failedStart } from "../src/shell/server-child.ts";
@@ -1102,6 +1103,16 @@ test("restore refusal box names both paths and offers Get Matter beside Quit, an
       getMatter: "https://mattermanipulation.com/#get",
     },
   ]);
+});
+
+test("the restoring notice carries the exact text in the starting page HTML", () => {
+  expect(RESTORING_NOTICE).toBe(
+    "Matter is putting your files back as they were. This can take a few minutes.",
+  );
+  const html = startingPage(RESTORING_NOTICE);
+  expect(html).toContain(
+    `<span role="status">Matter is putting your files back as they were. This can take a few minutes.</span>`,
+  );
 });
 
 it.effect(
