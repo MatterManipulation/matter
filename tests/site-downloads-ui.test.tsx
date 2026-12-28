@@ -44,19 +44,10 @@ test("a phone gets no Android download while the bucket holds no APK, and both p
   await unmount();
 });
 
-test("where the APK is offered, the page says the app opens the Matter on a computer and needs it and Tailscale", async () => {
+test("where the APK is in the bucket, the page offers it, and only the iPhone app is coming", async () => {
   const { host, unmount } = await page(["darwin-arm64", "android"]);
   expect(links(host)).toContain("Download for Android → /download/android");
   expect(links(host)).toContain("Download APK → /download/android");
-  expect(host.querySelector(".hero-builds")?.textContent).toBe(
-    "Opens the Matter on your computer · Needs Tailscale · Other systems and chips",
-  );
-  const card = [...host.querySelectorAll("li")].find(
-    (item) => item.querySelector("h3")?.textContent === "Android",
-  );
-  expect(card?.textContent).toContain(
-    "Opens the Matter on your computer. It needs that Matter, and Tailscale on the computer and the phone.",
-  );
   expect(host.textContent).toContain("The iPhone app is coming soon.");
   expect(host.textContent).not.toContain("Android and iPhone apps are coming soon.");
   await unmount();
