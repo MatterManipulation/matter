@@ -37,6 +37,24 @@ import { testSigner, trustedKeys } from "./release-signers.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
 
+/** A page's socket, opened with everything the app's own page starts with. */
+const pageAt = (port: number, ticket: string) =>
+  holdSocket(
+    doorAddress(
+      {
+        kind: "app",
+        door: `ws://127.0.0.1:${port}`,
+        ticket,
+        windowState: { fullScreen: false },
+        preload: __MATTER_BUILD__,
+        platform: "linux",
+        pathOf: () => null,
+        served: APP_SERVED,
+      },
+      __MATTER_BUILD__,
+    ),
+  );
+
 /** What attention and quarks' notices were told of the person's focus, in
  * order, and whether the person was looking at Matter, as the server held
  * it, as each was. */
@@ -176,28 +194,12 @@ test("a ticket the desk asked for admits one page, once, and the one before it n
   const { door, connect } = await server();
   const { client } = await connect();
   const ticket = () => Effect.runPromise(client.raise.ticket());
-  const page = (given: string) =>
-    holdSocket(
-      doorAddress(
-        {
-          kind: "app",
-          door: `ws://127.0.0.1:${door.port}`,
-          ticket: given,
-          windowState: { fullScreen: false },
-          preload: __MATTER_BUILD__,
-          platform: "linux",
-          pathOf: () => null,
-          served: APP_SERVED,
-        },
-        __MATTER_BUILD__,
-      ),
-    );
   const older = await ticket();
   const newer = await ticket();
-  expect(await page(older).closed).toMatchObject({ code: 1006 });
-  const admitted = doorClient(page(newer), async () => undefined);
+  expect(await pageAt(door.port, older).closed).toMatchObject({ code: 1006 });
+  const admitted = doorClient(pageAt(door.port, newer), async () => undefined);
   await admitted.snapshot;
-  expect(await page(newer).closed).toMatchObject({ code: 1006 });
+  expect(await pageAt(door.port, newer).closed).toMatchObject({ code: 1006 });
 });
 
 test("an app document's frames are allowed on the desk before its address is given, and forgotten as it closes and as its connection ends", async () => {
@@ -369,21 +371,7 @@ test("as Matter quits, the pages' connections close first, and the desk still an
   const desk = await connect();
   await desk.next();
   await desk.next();
-  const page = holdSocket(
-    doorAddress(
-      {
-        kind: "app",
-        door: `ws://127.0.0.1:${door.port}`,
-        ticket: await Effect.runPromise(desk.client.raise.ticket()),
-        windowState: { fullScreen: false },
-        preload: __MATTER_BUILD__,
-        platform: "linux",
-        pathOf: () => null,
-        served: APP_SERVED,
-      },
-      __MATTER_BUILD__,
-    ),
-  );
+  const page = pageAt(door.port, await Effect.runPromise(desk.client.raise.ticket()));
   await doorClient(page, async () => undefined).snapshot;
   const live = () =>
     run(

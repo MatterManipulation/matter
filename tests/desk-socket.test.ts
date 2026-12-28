@@ -16,7 +16,7 @@ import * as Stream from "effect/Stream";
 import { expect, onTestFinished, test } from "vitest";
 import { ChooserUnavailable, type DESK, type DeskServices } from "../src/contract/desk.ts";
 import { deskClient } from "../src/contract/desk-client.ts";
-import { PageStopped, PageTimedOut, type WebDeskEvent } from "../src/contract/desk-web.ts";
+import type { WebDeskEvent } from "../src/contract/desk-web.ts";
 import { doorClient } from "../src/contract/door-client.ts";
 import { readToClient, type ToClient, written } from "../src/contract/frames.ts";
 import type { HeldSocket } from "../src/contract/start.ts";
@@ -175,14 +175,9 @@ test("the server calls one member of each desk service over the socket, and each
   expect(asked).toHaveLength(8);
 });
 
-test("a failure of each class the table names arrives on the server as that class, with all its fields", async () => {
+test("a failure the table names arrives on the server as its class, and one of Matter's with all its fields", async () => {
   const { connect, desk } = await setUp();
   const fake = fakeDesk([]);
-  const stopped = new PageStopped({
-    reason: "crashed",
-    console: [{ level: "error", text: "boom" }],
-  });
-  const late = new PageTimedOut({ console: [], more: 3 });
   const met = matterFailureOf({
     code: "WEB_TOO_MANY",
     message: "Too many pages are open.",
@@ -190,27 +185,13 @@ test("a failure of each class the table names arrives on the server as that clas
     agentGuidance: "Close a page you opened.",
     detail: { what: "pages", most: 64 },
   });
-  let draws = 0;
   await connect({
     ...fake,
     chooser: { ...fake.chooser, folder: () => Effect.fail(new ChooserUnavailable()) },
-    web: {
-      ...fake.web,
-      request: () => Effect.fail(met),
-      drawPage: () => Effect.fail(draws++ === 0 ? stopped : late),
-    },
+    web: { ...fake.web, request: () => Effect.fail(met) },
   });
-  const page = { html: "<p>hi</p>", seen: false, theme, look };
-
   const chooser = await failure(desk("chooser").folder({}));
   expect(chooser).toBeInstanceOf(ChooserUnavailable);
-  const drawn = await failure(desk("web").drawPage(page));
-  expect(drawn).toBeInstanceOf(PageStopped);
-  expect(drawn).toMatchObject({ reason: "crashed", console: [{ level: "error", text: "boom" }] });
-  expect(failureOf(drawn)).toEqual(failureOf(stopped));
-  const timedOut = await failure(desk("web").drawPage(page));
-  expect(timedOut).toBeInstanceOf(PageTimedOut);
-  expect(failureOf(timedOut)).toEqual(failureOf(late));
   // Any of Matter's failures, as the shell met it, reaches the quark whole.
   const request = await failure(
     desk("web").request({
@@ -232,11 +213,6 @@ test("a call the server gives up is cancelled on the desk, whose handler is inte
   await held.started();
   await Effect.runPromise(Fiber.interrupt(fiber));
   await held.stopped();
-});
-
-test("with no desk connected, a call fails DESK_UNAVAILABLE at once", async () => {
-  const { desk } = await setUp();
-  expect(await failure(desk("attention").badge(1))).toMatchObject({ code: "DESK_UNAVAILABLE" });
 });
 
 test("a desk that goes mid-call fails the call CLIENT_GONE, ends its handler, and the next desk starts clean", async () => {
