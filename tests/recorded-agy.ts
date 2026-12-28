@@ -53,8 +53,6 @@ export function recordedAgy(names: readonly (string | Item[])[], places: Places)
   const queue = [...names];
   const launched: Launch[] = [];
   const remainders: (() => Item[])[] = [];
-  /** How often the driver had the launcher look for what `agy` started. */
-  let tracked = 0;
   // Into JSON text, so a Windows path's backslashes are escaped.
   const inJson = (value: string) => JSON.stringify(value).slice(1, -1);
   const fill = (text: string, start: Launch) =>
@@ -131,15 +129,12 @@ export function recordedAgy(names: readonly (string | Item[])[], places: Places)
             return Effect.void;
           }),
         exited: Deferred.await(exited),
-        track: Effect.sync(() => {
-          tracked += 1;
-        }),
+        track: Effect.void,
       };
     });
   return {
     launch,
     launched,
-    tracked: () => tracked,
     unmade: Effect.sync(() => remainders.flatMap((read) => read())),
   };
 }

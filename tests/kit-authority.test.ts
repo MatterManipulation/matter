@@ -2,24 +2,20 @@ import { execFileSync } from "node:child_process";
 import { chmod, cp, mkdir, readFile, realpath, rename, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { fillKit } from "../src/sdk/build/fill-kit.ts";
 import { KIT_PACKAGES } from "../src/sdk/build/kit-packages.ts";
 import { linkKit } from "../src/sdk/build/links.ts";
 import { commandLine } from "../src/sdk/commands.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { KIT } from "../src/sdk/kit-version.ts";
+import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import type { QuarkHost } from "./host-fixture.ts";
 import { buildEnvironment, testHost } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
 import { callNow } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 async function write(folder: string, files: Record<string, string>) {
   for (const [file, text] of Object.entries(files)) {
@@ -121,7 +117,7 @@ export default defineQuark({ services: [service], start: Effect.succeed([
     home,
     installed: () => loadInstalledQuarks(home),
   });
-  cleanups.push(() => installer.leave());
+  onTestFinished(() => installer.leave());
   return { root, folder, home, installer };
 }
 
@@ -143,14 +139,7 @@ test.each(["folder", "linked scope", "git"])(
       await w.installer.installFolder(w.folder, { by: "person" });
     } else if (source === "folder") await w.installer.installFolder(w.folder, { by: "person" });
     else {
-      const git = (...args: string[]) =>
-        execFileSync(
-          "git",
-          ["-C", w.folder, "-c", "user.name=t", "-c", "user.email=t@t", ...args],
-          {
-            stdio: "pipe",
-          },
-        );
+      const git = (...args: string[]) => gitIn(w.folder, ...args);
       git("init", "-q", "-b", "main");
       git("add", "--force", ".");
       git("commit", "-qm", "Old kit");
@@ -165,7 +154,7 @@ test.each(["folder", "linked scope", "git"])(
       "STALE_KIT",
     );
     const host: QuarkHost = testHost(installed, w.home);
-    cleanups.push(() => host.dispose());
+    onTestFinished(() => host.dispose());
     await host.start();
     expect(host.state.quarks[0], host.state.quarks[0]?.error).toMatchObject({ status: "ready" });
     await expect(
@@ -265,7 +254,7 @@ export default function Markdown(props: {
       home,
       installed: () => loadInstalledQuarks(home),
     });
-    cleanups.push(() => installer.leave());
+    onTestFinished(() => installer.leave());
     expect((await installer.installFolder(folder, { by: "person" })).id).toBe("kit-react");
     const refreshedReact = join(folder, "node_modules/@types/react/.kit");
     const currentReact = await realpath(join(buildEnvironment.packages, "@types/react"));
@@ -316,7 +305,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
       home,
       installed: () => loadInstalledQuarks(home),
     });
-    cleanups.push(() => installer.leave());
+    onTestFinished(() => installer.leave());
     await chmod(modules, 0o555);
     try {
       await expect(installer.installFolder(folder, { by: "person" })).rejects.toMatchObject({

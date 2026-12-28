@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { identityOf } from "../src/contract/quark-identity.ts";
 import { Permissions } from "../src/home/permissions.ts";
 import { reachNew } from "../src/quark-host/matter-tools/installs.ts";
@@ -23,16 +23,12 @@ import { Confirmations } from "../src/server/confirmations.ts";
 import { askOf, confirmationsOf } from "./confirmations-of.ts";
 import { type Answer, agentRequest, testTools } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
+import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks, removeQuark, setQuarkEnabled } from "./home.ts";
 import { buildEnvironment, testHost } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
 import { loadedOn, snapshotOn } from "./quarks-snapshot.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** Matter's install path without Electron: the installer, a running host with
  * one other quark, and Matter's tools answering as they do on the MCP endpoint. */
@@ -55,7 +51,7 @@ async function workbench(afterMs?: number, { keptBuilds }: { keptBuilds?: true }
   const runPermissionsSync = Effect.runSyncWith(await run(Effect.context<Permissions>()));
   let running = await loadInstalledQuarks(home);
   const host = testHost(running, home);
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
   // A restart of the other quark would show as another status.
   const seen = new Set<string | undefined>();
@@ -127,7 +123,7 @@ async function workbench(afterMs?: number, { keptBuilds }: { keptBuilds?: true }
     ...(afterMs === undefined ? {} : { afterMs }),
     main: { installs: install, removals: remove, marketplaces: market },
   });
-  cleanups.push(() => tools.dispose());
+  onTestFinished(() => tools.dispose());
   const { tasks } = tools;
   // An agent outside Matter calls, as the endpoint names it.
   const request = { ...agentRequest(), asker: Effect.succeed({ kind: "outside" as const }) };
@@ -338,10 +334,7 @@ describe("an agent builds a quark", () => {
     await writeFile(join(work, "watch", "README.md"), "# Watch\n");
     await mkdir(join(work, "watch", "screenshots"));
     await writeFile(join(work, "watch", "screenshots", "1.png"), "png bytes");
-    const git = (...args: string[]) =>
-      execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-        encoding: "utf8",
-      }).trim();
+    const git = (...args: string[]) => gitIn(work, ...args);
     git("add", "-A");
     git("commit", "-q", "-m", "Watch");
     git("push", "-q", url, "HEAD:refs/heads/main");

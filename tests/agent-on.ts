@@ -14,7 +14,6 @@ import type {
   ConversationItem,
   QuarkAgentKey,
   QuarkAgentRequest,
-  ResetLimit,
 } from "../src/agent/protocol.ts";
 import type { QuarkAgentOwner } from "../src/agent/quark-sessions.ts";
 import { matterLine } from "../src/home/matter-log-line.ts";
@@ -24,7 +23,6 @@ import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
 import { agentLogFile, logWriter } from "../src/quark-host/quark-log.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
-import type { QuickAnswerRequest } from "../src/sdk/quick-answer.ts";
 import { Agent, AgentPorts, type QuarkAgentEvent } from "../src/server/agent.ts";
 import { Attachments } from "../src/server/attachments.ts";
 import { ForksInProgress } from "../src/server/forks-in-progress.ts";
@@ -35,8 +33,6 @@ export interface AgentOptions {
   readonly home: string;
   /** The agent process: the fake one unless a test builds the real one. */
   readonly entry?: string;
-  readonly mcp?: () => Promise<{ url: string; token: string }>;
-  readonly limited?: (owner: ConversationAddress, reset: ResetLimit) => void;
   /** The ports main holds as Matter's own now (`AgentPorts.hold`). */
   readonly held?: Set<number>;
 }
@@ -63,9 +59,7 @@ function agentLayer(options: AgentOptions) {
         Layer.succeed(
           EndpointAccess,
           endpointAccessOf({
-            address: Effect.promise(
-              options.mcp ?? (async () => ({ url: "http://127.0.0.1:1/mcp", token: "a" })),
-            ).pipe(Effect.map(({ url, token }) => ({ url, token, agentToken: token }))),
+            address: Effect.succeed({ url: "http://127.0.0.1:1/mcp", token: "a", agentToken: "a" }),
           }),
         ),
         Layer.succeed(AgentPorts, {
@@ -108,20 +102,6 @@ export async function agentOn(options: AgentOptions) {
     runtime.runSync(Scope.provide(heard, scope));
     return () => void runtime.runPromise(Scope.close(scope, Exit.void));
   };
-  const changes = <A>(ref: SubscriptionRef.SubscriptionRef<A>, listener: (value: A) => void) =>
-    hearing(
-      Effect.asVoid(
-        Effect.forkScoped(
-          Stream.runForEach(Stream.drop(SubscriptionRef.changes(ref), 1), (value) =>
-            Effect.sync(() => listener(value)),
-          ),
-        ),
-      ),
-    );
-  if (options.limited) {
-    const told = options.limited;
-    hearing(agent.limited.heard(({ owner, reset }) => told(owner, reset)));
-  }
   return {
     service: agent,
     run,
@@ -140,19 +120,9 @@ export async function agentOn(options: AgentOptions) {
     },
     subscribeQuarkAgents: (listener: (event: QuarkAgentEvent) => void) =>
       hearing(agent.quarkNews.heard(listener)),
-    subscribeQuarkWorking: (listener: (working: QuarkAgentActivity[]) => void) =>
-      changes(agent.activity, (activity) =>
-        listener(activity.filter((each) => each.activity?.state === "working")),
-      ),
     quarkAgent: (owner: QuarkAgentOwner, request: QuarkAgentRequest) =>
       run(agent.quarkAgent(owner, request)),
     closeQuarkAgents: (installation: string) => run(agent.closeQuarkAgents(installation)),
-    generate: (
-      installation: string,
-      title: string,
-      request: QuickAnswerRequest,
-      signal: AbortSignal,
-    ) => run(agent.generate(installation, title, request), signal),
     tell: (report: MatterReport) => run(agent.tell(report)),
     toConversation: (to: ConversationAddress, item: ConversationItem) =>
       run(agent.toConversation(to, item)),

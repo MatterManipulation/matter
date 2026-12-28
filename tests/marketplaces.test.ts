@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { chmod, cp, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { Marketplaces } from "../src/installer/marketplaces.ts";
 import type { ConfirmationDecision } from "../src/sdk/confirmations.ts";
 import { listedSource, type MarketplaceView } from "../src/sdk/marketplace.ts";
@@ -14,10 +14,6 @@ import { installerOn, marketplacesOn } from "./installer-services.ts";
 import { sourceOnly, tempFolder } from "./temp-folder.ts";
 
 const FIXTURE = resolve("tests/fixtures/greeter");
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** A marketplace: a bare repository holding the Greeter at `greeter/` beside
  * tooling, a clone to publish from, and a Matter home reading it. */
@@ -53,7 +49,7 @@ async function world({ keptBuilds }: { keptBuilds?: true } = {}) {
   });
   // The installer and the marketplaces share Matter's copies of each repository.
   const { marketplaces } = installer;
-  cleanups.push(() => installer.stop());
+  onTestFinished(() => installer.stop());
   const write = async (path: string, text: string) => {
     await mkdir(join(work, path, ".."), { recursive: true });
     await writeFile(join(work, path), text);

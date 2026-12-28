@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { Permissions } from "../src/home/permissions.ts";
 import { InstalledQuarks } from "../src/home/registry.ts";
 import { collectUpstream } from "../src/installer/changed-quarks.ts";
@@ -17,6 +17,7 @@ import { OFFICIAL_MARKETPLACE, officialRepositoryUrl } from "../src/sdk/marketpl
 import { LISTING_PATH } from "../src/sdk/marketplace-site.ts";
 import { agentInstalls } from "../src/server/agent-installs.ts";
 import { askOf } from "./confirmations-of.ts";
+import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
@@ -27,10 +28,6 @@ import { sourceOnly, tempFolder } from "./temp-folder.ts";
 const FIXTURE = resolve("tests/fixtures/greeter");
 /** The Greeter's own repository, which Matter's marketplace lists. */
 const OFFICIAL = officialRepositoryUrl("quark-greeter");
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** Matter's marketplace through a stand-in for Matter's site: the Greeter's
  * own repository, the listing that pins its head, and a Matter home
@@ -104,7 +101,7 @@ async function world() {
     ...buildEnvironment,
     installed: () => loadInstalledQuarks(home),
   });
-  cleanups.push(() => installer.stop());
+  onTestFinished(() => installer.stop());
   const edit = async (folder: string, file: string, change: (text: string) => string) =>
     writeFile(join(folder, file), change(await readFile(join(folder, file), "utf8")));
   const greeter = async () => {
@@ -287,10 +284,6 @@ describe("a quark the person changed from Matter's marketplace", () => {
       const quarkUrl = join(w.root, "third-party-greeter.git");
       const listWork = join(w.root, "third-party-list");
       const listUrl = join(w.root, "third-party-list.git");
-      const gitIn = (cwd: string, ...args: string[]) =>
-        execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-          encoding: "utf8",
-        }).trim();
       execFileSync("git", ["init", "-q", "-b", "main", quarkWork]);
       execFileSync("git", ["init", "-q", "--bare", "-b", "main", quarkUrl]);
       execFileSync("git", ["init", "-q", "-b", "main", listWork]);
@@ -673,7 +666,7 @@ async function bringingIn(w: Awaited<ReturnType<typeof world>>, yours: string) {
     ...buildEnvironment,
     installed: () => loadInstalledQuarks(w.home),
   });
-  cleanups.push(() => installer.stop());
+  onTestFinished(() => installer.stop());
   await installer.refresh();
   const upstream = await installer.writeUpstream("greeter");
   await merge(w, upstream.latest, yours);

@@ -3,8 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterAll, afterEach, beforeEach, expect, test } from "vitest";
+import { afterAll, expect, test } from "vitest";
 import { publicEntries } from "../src/agent/public-agent.ts";
 import { Transcript, type TranscriptFile } from "../src/home/transcript.ts";
 import type { Runtime } from "../src/renderer/quark-runtime.tsx";
@@ -27,21 +26,11 @@ import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { ConversationTranscript } from "../src/ui/conversation/Transcript.tsx";
 import { conversationHost, desktopBridge } from "./bridge-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
+import { quarkOf, WITH_WINDOW } from "./window-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-let container: HTMLDivElement;
-let root: Root;
 const port = windowPort(desktopBridge(), "graph", 1, () => {});
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 afterAll(() => port.dispose());
 
 const ignore = () => {};
@@ -96,29 +85,16 @@ const ready = (url = "graph-ui"): Runtime => ({
     port,
   },
 });
-const graph: QuarkDescriptor = {
-  manifest: {
-    id: "graph",
+const graph = quarkOf(
+  "graph",
+  {
+    ...WITH_WINDOW,
     title: "Graph",
-    version: "1",
-    kit: "2026.11.30.05",
-    icon: "icon.svg",
-    description: "Charts builds",
-    window: { width: 600, height: 400 },
     views: viewsManifest(views),
-    cards: {
-      chart: { title: "Build chart" },
-    },
-    operations: [],
+    cards: { chart: { title: "Build chart" } },
   },
-  installation: "graph-1",
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: "none",
-  source: { kind: "folder", path: "/graph" },
-  rendererUrl: "graph-ui",
-};
+  { installation: "graph-1", rendererUrl: "graph-ui" },
+);
 const client = {} as QuarkClient;
 const card = toolCard(
   {

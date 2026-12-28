@@ -1,6 +1,3 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -18,6 +15,7 @@ import { fixture, replay } from "./opencode-replay.ts";
 import { type Item, recordedPi, recording } from "./recorded-pi.ts";
 import { sessionHarness } from "./session-harness.ts";
 import { approval, catalogue, gate } from "./session-scenarios.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 const table = (["claude", "codex", "opencode", "pi"] as const).flatMap((helper) =>
   (["own", "decides", "asks", "read"] as const).map((access) => ({
@@ -174,10 +172,7 @@ it.effect.each(["form", "confirmation"] as const)(
     }),
 );
 
-const folder = Effect.acquireRelease(
-  Effect.promise(() => mkdtemp(join(tmpdir(), "subagent-engines-"))),
-  (root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
-);
+const folder = Effect.promise(() => tempFolder("subagent-engines"));
 /** Each helper's recorded run: its driver on that traffic, the task it was
  * given, the choices it ran with, and checks that every recorded step was made. */
 const recorded = {

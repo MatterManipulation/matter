@@ -132,7 +132,7 @@ app.whenReady().then(async () => {
         await window.webContents.executeJavaScript(`window.atSize(${width / zoom}, ${700 / zoom})`);
         for (const waiting of width === 980 && !floating ? [false] : [false, true]) {
           const scene = await window.webContents.executeJavaScript(
-            `window.drawRowWorkspace(${JSON.stringify(palettes[0])}, ${mac}, ${floating}, ${waiting}, "${density}", true, "${layout}")`,
+            `window.drawRowWorkspace(${JSON.stringify(palettes[0])}, ${mac}, ${floating}, ${waiting}, "${density}", "${layout}")`,
           );
           await painted(window.webContents);
           const controls = await window.webContents.executeJavaScript("window.rowControls()");

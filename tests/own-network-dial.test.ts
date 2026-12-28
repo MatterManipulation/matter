@@ -2,20 +2,10 @@
 // brackets are the URL's, never part of the host Node connects to or the
 // name TLS checks.
 import { createServer as createHttpServer } from "node:http";
-import { createServer } from "node:net";
 import { brotliCompressSync } from "node:zlib";
 import { expect, onTestFinished, test } from "vitest";
 import { asked, dialOf, forwarded, OutsideNetwork, upgraded } from "../src/contract/forwarded.ts";
-
-/** A loopback port no one listens on now: one listened on and closed. */
-const closedPort = () =>
-  new Promise<number>((found) => {
-    const server = createServer();
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => found(port));
-    });
-  });
+import { closedPort } from "./loopback-fixture.ts";
 
 test("an IPv6 address is connected to as the address, not looked up as a name", async () => {
   const port = await closedPort();

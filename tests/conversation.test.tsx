@@ -8,7 +8,6 @@ import {
   intoDraft,
 } from "@matter/ui/host";
 import { act, useContext, useLayoutEffect, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentBridge, AgentEvent, AgentRequest } from "../src/agent/bridge.ts";
 import { turnFailure } from "../src/agent/engine-failures.ts";
@@ -69,36 +68,22 @@ import {
   noSchedules,
   noTakeBack,
 } from "./bridge-fixture.ts";
-import {
-  boxText,
-  layoutStubs,
-  messageBox,
-  press as pressIn,
-  writeIn,
-} from "./message-box-fixture.ts";
+import { boxText, messageBox, press as pressIn, writeIn } from "./message-box-fixture.ts";
 import { useOwnHost } from "./own-host.ts";
+import { pressKey, typeInto } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE } from "./window-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  layoutStubs();
   // Only the waits: dates stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   delete window.matterAgent;
   forgetConversations();
   vi.useRealTimers();
 });
+rootPerTest();
 /** The moment a card's answers wait after it appears. */
 const armed = () => act(async () => vi.advanceTimersByTime(700));
 
@@ -148,9 +133,8 @@ function fakeBridge() {
   let listener: ((event: AgentEvent) => void) | undefined;
   /** The view main would answer with: the last one pushed. */
   let current: AgentView | null = null;
-  /** What the window asked main to keep, and the copies main opened. */
+  /** What the window asked main to keep. */
   const kept: AttachSource[] = [];
-  const openedCopies: Pick<Attachment, "id" | "name">[] = [];
   const bridge: AgentBridge = {
     takeBack: noTakeBack,
     copyBack: noCopyBack,
@@ -185,10 +169,7 @@ function fakeBridge() {
         },
       };
     },
-    openAttachment: async (attachment) => {
-      openedCopies.push(attachment);
-      return { ok: true };
-    },
+    openAttachment: async () => ({ ok: true }),
     quarkAgents: { snapshot: async () => [], subscribe: () => () => {} },
     quarkActivity: { snapshot: async () => [], subscribe: () => () => {} },
     act: async (owner, done) => {
@@ -236,8 +217,6 @@ function fakeBridge() {
     conversation,
     acts,
     main,
-    kept,
-    openedCopies,
     push: (event: AgentEvent | { type: "entries"; entries: Entry[]; reset: boolean }) =>
       act(async () => {
         if (event.type === "entries") return conversation.entries(event.entries, event.reset);
@@ -266,9 +245,6 @@ function fakeBridge() {
   };
 }
 
-/** Links the window asked the browser to open. */
-let opened: string[] = [];
-
 /** Dictation off: these conversations have no mic. */
 const DICTATION_OFF: DictationState = {
   card: { kind: "none" },
@@ -291,16 +267,13 @@ function WindowedBody({
 }) {
   const host = useOwnHost({
     bridge: {
-      openExternal: async (url: string) => void opened.push(url),
+      openExternal: async () => {},
     } as unknown as DesktopBridge,
     allowed: false,
   });
   return (
     <ConversationHostContext.Provider value={host}>
-      <ConversationReader
-        openExternal={(url) => void opened.push(url)}
-        {...(focus !== undefined ? { focus } : {})}
-      />
+      <ConversationReader openExternal={() => {}} {...(focus !== undefined ? { focus } : {})} />
     </ConversationHostContext.Provider>
   );
 }
@@ -346,13 +319,11 @@ function Harness({
 
 /** The conversation, its computer's requests waiting being `confirmations`. */
 async function show(bridge: AgentBridge, confirmations?: DesktopBridge["confirmations"]) {
-  opened = [];
   await act(async () =>
     root.render(<Harness bridge={bridge} {...(confirmations ? { confirmations } : {})} />),
   );
 }
 
-/** A button by what a person reads on it, or hears: its text or its label. */
 /** What the person sees: nothing inside a hidden element. */
 const shown = <T extends Element>(items: Iterable<T>) =>
   [...items].filter((item) => !item.closest("[hidden]"));
@@ -586,10 +557,7 @@ test("first run: install, then sign in, with the sign-in page and a pasted code"
   const code = container.querySelector<HTMLInputElement>(
     'input[aria-label="Code from the sign-in page"]',
   );
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(code, " abc ");
-    code?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(code, " abc ");
   await act(async () => button("Send code")?.click());
   expect(agent.asked.at(-1)).toEqual({ type: "sign-in-code", engine: "claude", code: "abc" });
 });
@@ -602,10 +570,7 @@ test("a sign-in code shows as sent until main answers, and one main can't take s
   });
   const code = () =>
     container.querySelector<HTMLInputElement>('input[aria-label="Code from the sign-in page"]');
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(code(), "abc");
-    code()?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(code(), "abc");
   const alerts = () => [...container.querySelectorAll('[role="alert"]')].map((a) => a.textContent);
   agent.main.refusing = true;
   await click(button("Send code"));
@@ -1010,7 +975,6 @@ const turn = (n: number, answer = `answer ${n}.`): Entry[] => [
   },
   { kind: "agent", id: `a${n}`, at: 1, turn: `t${n}`, text: answer, engine: "claude" },
 ];
-/** The person's messages drawn, first to last. */
 test("Escape closes only what is on top: a dialog that came up over an open menu, then the menu", async () => {
   const agent = fakeBridge();
   let ask = () => {};
@@ -1037,18 +1001,12 @@ test("Escape closes only what is on top: a dialog that came up over an open menu
   });
   await click(picker());
   await act(async () => ask());
-  const pressEscape = () =>
-    act(async () => {
-      (document.activeElement ?? document.body).dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      );
-    });
   const dialog = () => document.querySelector('[role="dialog"][aria-label="Asked"]');
   const menu = () => container.querySelector('[role="dialog"][aria-label="Agent and model"]');
   expect([dialog(), menu()].map(Boolean)).toEqual([true, true]);
-  await pressEscape();
+  await pressKey("Escape");
   expect([dialog(), menu()].map(Boolean)).toEqual([false, true]);
-  await pressEscape();
+  await pressKey("Escape");
   expect(menu()).toBeNull();
 });
 
@@ -1244,11 +1202,6 @@ const fieldLabelled = (scope: Element | undefined, text: string) => {
   if (!(field instanceof HTMLInputElement)) throw new Error(`No field labelled ${text}`);
   return field;
 };
-const typeIn = (field: HTMLInputElement | HTMLTextAreaElement, text: string) =>
-  act(async () => {
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set?.call(field, text);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
 /** A quark's agent, whose requests draw in its own conversation, not Matter's. */
 const ADA: RequestCaller = {
   kind: "quark-agent",
@@ -1292,7 +1245,7 @@ test("a quark's secret Matter's agent asked for shows in its conversation, and t
   expect(field.type).toBe("password");
   await armed();
   expect(button(card.confirmLabel)?.disabled).toBe(true);
-  await typeIn(field, "ghp_typed");
+  await typeInto(field, "ghp_typed");
   await click(button(card.confirmLabel));
   expect(held.answers).toEqual([{ id: "mine", decision: "confirmed", inputValue: "ghp_typed" }]);
   // Main takes it out of what waits, whichever card answered: it leaves here too.

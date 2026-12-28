@@ -5,24 +5,21 @@
 // the computer leaves the device's roster.
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, onTestFinished, test } from "vitest";
+import { beforeEach, expect, onTestFinished, test } from "vitest";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
-import { type Connection, connections, type PlacedQuark } from "../src/renderer/connections.ts";
+import { connections, type PlacedQuark } from "../src/renderer/connections.ts";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
 import { factsAtom } from "../src/renderer/shell/computers.ts";
 import { keepingQuarksAtom } from "../src/renderer/shell/keep-quarks.ts";
 import { keepQuarks, keptQuarksAtom } from "../src/renderer/shell/kept-quarks.ts";
 import { connectionsAtom, deviceAtom } from "../src/renderer/shell/registry.tsx";
 import { started } from "../src/renderer/window-area.ts";
-import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
+import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
+import { desktopBridge, heldAs } from "./bridge-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
-import { HERE, quarkWindow } from "./window-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
+import { HERE, quarkWindow, stateOf } from "./window-fixture.ts";
 
 const STUDIO = computerNamed("studio", 2);
 const KEY = `matter:ui:quarks:v1:${STUDIO.id}`;
@@ -56,36 +53,18 @@ const board: QuarkDescriptor = {
 const ICON = `/computers/${STUDIO.id}/quarks/board/icon.svg?revision=r1`;
 const RENDERER = `/computers/${STUDIO.id}/quarks/board/ui.js?revision=r1`;
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 /** The Studio held live, telling the page `quarks` as its state. */
 function heldStudio(
   quarks: QuarkDescriptor[],
   device = phoneDevice(scriptedPhone([answering(STUDIO)]).bridge, pageStorage()),
 ) {
-  const state: MatterState = {
-    quarks,
-    permissions: { installations: {}, seeWindows: true },
-    hostStatus: "ready",
-  };
-  const studio: Connection = {
-    computer: STUDIO,
-    matter: desktopBridge({ computer: STUDIO, state: async () => state }),
-    agent: undefined,
-    base: `/computers/${STUDIO.id}`,
-    state: { kind: "live" },
-  };
+  const state = stateOf(...quarks);
+  const studio = heldAs(desktopBridge({ computer: STUDIO, state: async () => state }));
   const registry = AtomRegistry.make({
     initialValues: [
       [deviceAtom, device],
@@ -184,13 +163,7 @@ test("a kept quark loads nothing: with its computer up before its state answers,
     },
   });
   // Connected, its state not answered yet.
-  const studio: Connection = {
-    computer: STUDIO,
-    matter: desktopBridge({ computer: STUDIO, state: () => new Promise(() => {}) }),
-    agent: undefined,
-    base: `/computers/${STUDIO.id}`,
-    state: { kind: "live" },
-  };
+  const studio = heldAs(desktopBridge({ computer: STUDIO, state: () => new Promise(() => {}) }));
   const loaded: string[] = [];
   await act(async () =>
     root.render(

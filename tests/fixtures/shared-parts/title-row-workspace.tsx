@@ -53,7 +53,7 @@ const installs: UnwatchedInstalls = {
     },
   ],
 };
-export function Contents() {
+function Contents() {
   return (
     <>
       <WindowActions
@@ -75,7 +75,7 @@ const box = (element: Element) => {
 };
 let root: Root | undefined;
 let host: HTMLElement | undefined;
-export function clearRowWorkspace() {
+function clearRowWorkspace() {
   root?.unmount();
   host?.remove();
   root = undefined;
@@ -87,13 +87,11 @@ export async function drawRowWorkspace(
   floating: boolean,
   waiting: boolean,
   density: Appearance["density"] = "comfortable",
-  pointer = false,
   layout: WindowLayout = floating ? "floating" : "threeColumns",
 ) {
   clearRowWorkspace();
-  const ids: WindowId[] = !pointer
-    ? ["quark:a", "quark:b", "quark:c"]
-    : floating || !mac || innerWidth < 500
+  const ids: WindowId[] =
+    floating || !mac || innerWidth < 500
       ? ["quark:a"]
       : layout === "grid"
         ? ["quark:a", "quark:b", "quark:c", "quark:d", "quark:e"]
@@ -166,7 +164,7 @@ export async function drawRowWorkspace(
       compact: false,
       row: title.bare,
       workspaceShows: true,
-      sizeOf: () => (floating && pointer ? [1180, 820] : [600, 400]),
+      sizeOf: () => (floating ? [1180, 820] : [600, 400]),
       describe: (id) => ({ title: id, quark: "atlas", view: null, params: null }),
     });
     last = view;
@@ -214,12 +212,8 @@ export async function drawRowWorkspace(
           </div>
         </main>
         {/* The first open's passive artwork may cover the stage, but must pass the pointer. */}
-        {pointer && (
-          <>
-            <div className="intro-canvas" />
-            <div className="intro-dim" />
-          </>
-        )}
+        <div className="intro-canvas" />
+        <div className="intro-dim" />
         <Nucleus
           fills={false}
           palette={palette}
@@ -302,99 +296,11 @@ export async function drawRowWorkspace(
       ) ?? null,
   );
   if (!last) throw new Error("No workspace drawn");
-  const panes = [...host.querySelectorAll<HTMLElement>('[role="dialog"]')]
-    .filter((pane) => !pane.hidden && pane.getAttribute("aria-label")?.startsWith("Atlas "))
-    .map((pane) => ({
-      box: box(pane),
-      corner: getComputedStyle(pane).borderTopRightRadius,
-      // A header's own room at its sides, and whether it is in the title row.
-      header: (() => {
-        const header = pane.querySelector("header");
-        if (!header) return null;
-        const style = getComputedStyle(header);
-        return {
-          inRow: header.hasAttribute("data-title-row"),
-          start: parseFloat(style.paddingInlineStart),
-          end: parseFloat(style.paddingInlineEnd),
-        };
-      })(),
-      line: (() => {
-        const header = pane.querySelector("header");
-        if (!header) return null;
-        const style = getComputedStyle(header, "::after");
-        if (style.content === "none") return null;
-        const b = box(header),
-          width =
-            parseFloat(style.width) +
-            parseFloat(style.borderLeftWidth) +
-            parseFloat(style.borderRightWidth),
-          height = parseFloat(style.height);
-        const left = b.right - parseFloat(style.right) - width,
-          top = b.top + parseFloat(style.top);
-        return {
-          left,
-          right: left + width,
-          top,
-          bottom: top + height,
-          width,
-          height,
-          colour: style.borderRightColor,
-          border: getComputedStyle(pane).borderTopColor,
-        };
-      })(),
-      strip: pane.querySelector('[role="tablist"]')
-        ? box(pane.querySelector('[role="tablist"]') as Element)
-        : null,
-      tabs: [
-        ...(pane.querySelector("header")?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []),
-      ].map((tab) => {
-        const words = tab.querySelector<HTMLElement>(".window-group-tab-label");
-        const icon = tab.querySelector("svg, img");
-        const close = tab.parentElement?.querySelector(".window-group-tab-close");
-        return {
-          selected: tab.getAttribute("aria-selected") === "true",
-          words: words ? box(words) : null,
-          icon: icon ? box(icon) : null,
-          close: close ? box(close) : null,
-        };
-      }),
-      buttons: [...(pane.querySelector("header")?.querySelectorAll("button") ?? [])]
-        // Tabs scroll within their strip; these are the controls outside that strip.
-        .filter((button) => !button.closest('[role="tablist"]'))
-        .map((button) => ({
-          label: button.getAttribute("aria-label") ?? button.textContent,
-          box: box(button),
-        })),
-    }));
-  const words = chip.querySelector<HTMLElement>(waiting ? ".waiting-line-text" : "span:last-child");
-  const result = {
-    width: innerWidth,
-    height: innerHeight,
-    density,
-    mac,
-    floating,
-    waiting,
-    fit: last.titleRow,
-    panes,
-    chip: {
-      box: box(chip),
-      title: chip.title,
-      wordsShown: !!words && box(words).width > 1,
-      signShown:
-        (chip.querySelector('[role="img"][aria-label="Waiting for you"]')?.getBoundingClientRect()
-          .width ?? 0) > 0,
-    },
-    opened: false,
-  };
-  if (pointer) prepareRowControls(host, chip, waiting, () => opened);
-  else if (waiting) chip.click();
-  else if (!pointer) {
-    chip.focus();
-    result.opened =
-      (document.querySelector(".install-card")?.getBoundingClientRect().width ?? 0) > 0;
-    chip.blur();
-  }
-  if (waiting) result.opened = opened;
+  const panes = [...host.querySelectorAll<HTMLElement>('[role="dialog"]')].filter(
+    (pane) => !pane.hidden && pane.getAttribute("aria-label")?.startsWith("Atlas "),
+  );
+  const result = { fit: last.titleRow, panes: panes.length };
+  prepareRowControls(host, chip, waiting, () => opened);
   if (overlay) Object.defineProperty(navigator, "windowControlsOverlay", overlay);
   else Reflect.deleteProperty(navigator, "windowControlsOverlay");
   return result;
@@ -450,10 +356,9 @@ function prepareRowControls(
   controls.push({ element: mark, label: "Matter", expected: "menu" });
 }
 export function rowControls() {
-  return controls.map(({ label, expected, element }) => ({
+  return controls.map(({ label, expected }) => ({
     label,
     expected,
-    tab: element.getAttribute("role") === "tab",
   }));
 }
 export function rowPoint(index: number) {
@@ -491,7 +396,7 @@ export function rowPoint(index: number) {
   reachable = element.contains(document.elementFromPoint(x, y));
   return { x, y, hit: reachable };
 }
-export async function rowHover(index: number) {
+async function rowHover(index: number) {
   const control = controls[index];
   if (!control) throw new Error("No control");
   return reachable ? drawn(() => (control.element.matches(":hover") ? true : undefined)) : false;
@@ -519,37 +424,6 @@ export async function rowPress(index: number) {
   return { clicked, effects };
 }
 
-let focusKey: Promise<void>;
-export function rowFocusReady() {
-  focusKey = new Promise((done) => {
-    const key = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || !event.isTrusted) return;
-      document.removeEventListener("keyup", key, true);
-      done();
-    };
-    document.addEventListener("keyup", key, true);
-  });
-}
-
-export async function rowFocus() {
-  // Tab's default focus move finishes before key-up. Its arrival, not the
-  // sendInputEvent call, establishes keyboard focus and its visible ring.
-  await focusKey;
-  const element = host?.querySelector<HTMLElement>('button[aria-label="Matter"][aria-haspopup]');
-  if (!element) throw new Error("No mark");
-  element.focus();
-  await drawn(() => (element.matches(":focus-visible") ? true : undefined));
-  const b = box(element),
-    style = getComputedStyle(element);
-  const outside = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
-  return {
-    left: b.left - outside,
-    right: b.right + outside,
-    top: b.top - outside,
-    bottom: b.bottom + outside,
-  };
-}
-
 Object.assign(window, {
   drawRowWorkspace,
   clearRowWorkspace,
@@ -557,14 +431,12 @@ Object.assign(window, {
   rowPoint,
   rowHover,
   rowPress,
-  rowFocus,
-  rowFocusReady,
 });
 
 // This button is under the native buttons horizontally, just below the CSS row.
 // DOM hit-testing alone cannot see a native overlay swallowing the press.
 let belowPressed: Promise<{ clicked: boolean; hover: boolean }>;
-export async function belowNativePoint() {
+async function belowNativePoint() {
   clearRowWorkspace();
   const button = document.body.appendChild(document.createElement("button"));
   button.textContent = "Below the row";
@@ -579,5 +451,5 @@ export async function belowNativePoint() {
     y = (b.top + b.bottom) / 2;
   return { x, y, hit: button.contains(document.elementFromPoint(x, y)) };
 }
-export const belowNativePress = () => belowPressed;
+const belowNativePress = () => belowPressed;
 Object.assign(window, { belowNativePoint, belowNativePress });

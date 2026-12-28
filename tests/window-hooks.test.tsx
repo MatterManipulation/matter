@@ -13,7 +13,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { QuarkContribution } from "../src/renderer/quark-runtime.tsx";
 import { type RunPort, windowPort } from "../src/renderer/window-port.ts";
 import { CodedError } from "../src/sdk/coded-error.ts";
-import type { QuarkClient, QuarkDescriptor } from "../src/sdk/contracts.ts";
+import type { QuarkClient } from "../src/sdk/contracts.ts";
 import type { WireFailure } from "../src/sdk/errors.ts";
 import type { LiveFrame, LiveUpdate } from "../src/sdk/live-frame.ts";
 import { defineService } from "../src/sdk/service.ts";
@@ -22,6 +22,7 @@ import { useRead as useKeyedRead, useLive } from "../src/sdk/window/hooks.ts";
 import { WAIT_SHOWN_AFTER_MS } from "../src/ui/shown-wait.ts";
 import { oneScreen } from "./one-screen.ts";
 import { waitingLines } from "./waiting-lines.ts";
+import { quarkOf, WITH_WINDOW } from "./window-fixture.ts";
 
 const Marks = defineService("marks", {
   state: Schema.Struct({
@@ -48,7 +49,6 @@ test.each([
     { _tag: "Failure", waiting: false, "~effect/reactivity/AsyncResult": true },
   ],
 ])("a state that carries %s is drawn as the state it is", async (_, value) => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const View = bound(function View() {
     const { _tag } = useLive(Marks.state);
     return <output>{_tag}</output>;
@@ -172,25 +172,11 @@ function main() {
   return { port, asked, ended, calls, reloads, events, send };
 }
 
-const descriptor: QuarkDescriptor = {
-  manifest: {
-    id: "counter",
-    title: "Counter",
-    version: "1",
-    kit: "2026.11.30.05",
-    icon: "icon.svg",
-    description: "Counts",
-    operations: [],
-    window: { width: 400, height: 300 },
-  },
-  installation: "one",
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: 1,
-  source: { kind: "folder", path: "/counter" },
-  rendererUrl: "counter.js",
-};
+const descriptor = quarkOf(
+  "counter",
+  { ...WITH_WINDOW, title: "Counter" },
+  { installation: "one", run: 1, rendererUrl: "counter.js" },
+);
 
 /** The Counter's window on `port`, drawing `View`, as Matter's page draws a
  * quark's window once its UI is bound to its run. */

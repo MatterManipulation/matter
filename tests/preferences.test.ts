@@ -7,7 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { afterEach, test, vi } from "vitest";
+import { test, vi } from "vitest";
 import { STRICT } from "../src/home/file.ts";
 import { claimHome, startHome } from "../src/home/home-format.ts";
 import { AgentPreferences, ViewPreferences } from "../src/home/preferences.ts";
@@ -24,18 +24,13 @@ import {
   withPreference,
 } from "../src/sdk/preferences.ts";
 import { agentPreferencesSchema, viewPreferencesSchema } from "../src/sdk/preferences-schema.ts";
-import { holdRename, renames } from "./held-rename.ts";
+import { holdRename } from "./held-rename.ts";
 import { onHome } from "./home.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 vi.mock("node:fs/promises", async (original) =>
   (await import("./held-rename.ts")).renaming(await original()),
 );
-afterEach(() => {
-  renames.before = undefined;
-  renames.removing = undefined;
-});
-
 /** Each half of the preferences: its store, its file's schema and its file. */
 const VIEW = {
   store: ViewPreferences,

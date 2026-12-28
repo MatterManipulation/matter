@@ -1,15 +1,11 @@
 import { execFileSync, spawn } from "node:child_process";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { endRecorded } from "../src/agent/process-tree.ts";
 import { startTime } from "../src/home/processes.ts";
 import { groupLeader, groupOf } from "../src/process-group.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import { pidIn, pidOf } from "./pids.ts";
 
-const cleanups: (() => unknown)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 /** Whether a process has ended: gone, or ended and not yet reaped. */
 const ended = (pid: number) => {
   try {
@@ -38,7 +34,7 @@ test.skipIf(process.platform === "win32")(
       { ...groupLeader, stdio: ["ignore", "pipe", "ignore"] },
     );
     const group = groupOf(leader);
-    cleanups.push(() => group.kill());
+    onTestFinished(() => group.kill());
     const member = await new Promise<number>((resolve) =>
       leader.stdout.once("data", (data: Buffer) => resolve(pidIn(data.toString()))),
     );

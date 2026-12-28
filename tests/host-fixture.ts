@@ -34,7 +34,6 @@ import { QuarkLogs } from "../src/quark-host/quark-log.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { hostStops, Router } from "../src/quark-host/router.ts";
 import { SetupNeeds } from "../src/quark-host/setup-needs.ts";
-import type { Task } from "../src/quark-host/tasks.ts";
 import type { OwnAgentEvent } from "../src/sdk/agent-journal.ts";
 import type { AgentForkPlace, AgentForkRequest } from "../src/sdk/agents.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
@@ -324,12 +323,6 @@ function hostHandle(runtime: HostRuntime, ports: Context.Context<HostPorts>) {
       sync(AgentTools.use((tools) => tools.tool(name, viewer))),
     operation: (quarkId: string, named: string, viewer: ToolViewer = HOST_VIEWER) =>
       sync(AgentTools.use((tools) => tools.operation(quarkId, named, viewer))),
-    quarkTools: (quarkId: string, viewer: ToolViewer = HOST_VIEWER) =>
-      sync(AgentTools.use((tools) => tools.quarkTools(quarkId, viewer))),
-    cardDocument: (quarkId: string, view: string, viewer: ToolViewer = HOST_VIEWER) =>
-      sync(AgentTools.use((tools) => tools.cardDocument(quarkId, view, viewer))),
-    revisionOf: (installation: string) =>
-      sync(AgentTools.use((tools) => tools.revisionOf(installation))),
     /** What an agent's call of Matter's tool `tool` would do, as its quark describes it. */
     describeCall: (
       tool: string,
@@ -575,7 +568,6 @@ export function testSupervisor(installed: InstalledQuark[], options: SupervisorO
     async revokeAgentTokens(installation: string) {
       (await endpoint?.catch(() => undefined))?.revokeAgentTokens(installation);
     },
-    onTaskEnded: (listener: (task: Task) => void) => tasks.handle.onEnded(listener),
     /** Matter quits: tasks are interrupted, the quarks stop, the endpoint closes. */
     async close() {
       quitting = true;

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { drawable, surface } from "./web-surface.ts";
+import { drawable } from "./electron-page.ts";
+import { surface } from "./web-surface.ts";
 
 describe.skipIf(!drawable)("a web surface in Electron, placed and moved", () => {
   describe("a page placed by Matter's engine", () => {
@@ -7,10 +8,7 @@ describe.skipIf(!drawable)("a web surface in Electron, placed and moved", () => 
     // biome-ignore lint/suspicious/noExplicitAny: the scenario's own shape.
     let placed: Promise<Record<string, any>> | undefined;
     const placement = () => {
-      placed ??= surface("placement", "engine").then((run) => {
-        process.stdout.write(`moving-page placement: ${JSON.stringify(run)}\n`);
-        return run;
-      });
+      placed ??= surface("placement", "engine");
       return placed;
     };
 

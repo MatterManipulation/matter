@@ -3,7 +3,6 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import { onTestFinished } from "vitest";
@@ -22,6 +21,7 @@ import { deviceAdmitted } from "../src/door/session.ts";
 import { type Admitted, type Entry, serveDoor } from "../src/door/socket.ts";
 import { ticketSlot } from "../src/door/ticket.ts";
 import { LOOK } from "./desk-link-fake.ts";
+import { loggedTo } from "./logged-to.ts";
 
 /** Main's build, which a page and its preload must be. */
 const BUILD = "this-build";
@@ -79,15 +79,7 @@ export async function served<R>(
         Layer.mergeAll(
           Connections.layer,
           more.clock ? TestClock.layer() : Layer.empty,
-          more.logged
-            ? Logger.layer([
-                Logger.make(({ message }) => {
-                  more.logged?.push(
-                    (Array.isArray(message) ? message : [message]).map(String).join(" "),
-                  );
-                }),
-              ])
-            : Layer.empty,
+          more.logged ? loggedTo(more.logged) : Layer.empty,
         ),
       ),
       scope,

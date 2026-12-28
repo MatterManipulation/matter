@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -9,13 +8,13 @@ import * as Stream from "effect/Stream";
 import { quarkSettings } from "../src/quark-host/quark-settings.ts";
 import { quarkState } from "../src/quark-host/quark-state.ts";
 import { State } from "../src/sdk/backend/services.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
 import type { AnyMethodRef, AnyStateRef } from "../src/sdk/service.ts";
 import { settingsService } from "../src/sdk/settings.ts";
 import { runQuark } from "../src/testing/index.ts";
 import definition from "./fixtures/settings-probe/src/index.ts";
 import { Probe, settings, unlisted } from "./fixtures/settings-probe/src/service.ts";
 import { loadInstalledQuarks } from "./home.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 const hook = settingsService(settings) as unknown as {
   compact: AnyStateRef;
@@ -96,10 +95,7 @@ it.effect(
   "Settings.changes emits defaults and committed values, refuses unlisted refs, and keeps obsolete values untouched",
   () =>
     Effect.gen(function* () {
-      const root = yield* Effect.acquireRelease(
-        Effect.promise(() => mkdtemp(join(tmpdir(), "matter-settings-"))),
-        (root) => removeTree(root).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-      );
+      const root = yield* Effect.promise(() => tempFolder("settings"));
       yield* Effect.promise(() =>
         writeFile(
           join(root, "settings.json"),

@@ -18,8 +18,9 @@ import { useNavigate, useOpen } from "../src/sdk/window/everywhere.tsx";
 import { useCall, useLive, useRead, useSetting } from "../src/sdk/window/hooks.ts";
 import { testClient, testFailure, testWindowPort } from "../src/testing/index.ts";
 import { internalPortOf } from "../src/testing/window-port.ts";
+import { container as host, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+rootPerTest();
 
 class Full extends CodedError<Full>()("FULL", { message: "It's full." }) {}
 
@@ -60,9 +61,6 @@ test("two services with a member named state stay separate in fixtures and subsc
       </p>
     );
   }
-  const host = document.createElement("div");
-  const root = createRoot(host);
-  onTestFinished(() => act(async () => root.unmount()));
   await act(async () =>
     root.render(
       run.window(
@@ -202,9 +200,6 @@ test("on stubs typed method outputs and failures, fail fails directly, and setti
     );
   }
 
-  const host = document.createElement("div");
-  const root = createRoot(host);
-  onTestFinished(() => act(async () => root.unmount()));
   await act(async () =>
     root.render(
       run.window(
@@ -286,9 +281,6 @@ test("window records navigations, opens and titles, moves via navigate, and prov
   const ui = defineUi({ views: Views, components: { home: Home, item: Item } });
   const UiView = ui.View;
   if (!UiView) throw new Error("Expected a View");
-  const host = document.createElement("div");
-  const root = createRoot(host);
-  onTestFinished(() => act(async () => root.unmount()));
   const win = run.window(<UiView client={testClient()} />, {
     at: { view: "home", params: {} },
     quark: { id: "counter", installation: "inst-1" },
@@ -322,9 +314,6 @@ test("follows and following track opened and active follow subscriptions, with w
     const read = useRead(Counter.log, id ? { id } : undefined);
     return <p>{read.kind === "ready" ? read.value.lines.join(",") : read.kind}</p>;
   }
-  const host = document.createElement("div");
-  const root = createRoot(host);
-  onTestFinished(() => act(async () => root.unmount()));
   await act(async () => root.render(run.window(<Follower id="t1" />).element));
   expect(host.textContent).toBe("first");
   expect(run.following(Counter.log)).toEqual([
@@ -348,9 +337,6 @@ test("a view reading two live states that arrive one after another settles witho
       </p>
     );
   }
-  const host = document.createElement("div");
-  const root = createRoot(host);
-  onTestFinished(() => act(async () => root.unmount()));
   await act(async () => {
     root.render(
       run.window(

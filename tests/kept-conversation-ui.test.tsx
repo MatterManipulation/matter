@@ -18,11 +18,10 @@ import {
 import type * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, onTestFinished, test } from "vitest";
+import { afterEach, expect, onTestFinished, test } from "vitest";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
 import { Conversation } from "../src/renderer/Conversation.tsx";
-import { type Connection, connections, type PlacedQuark } from "../src/renderer/connections.ts";
+import { connections, type PlacedQuark } from "../src/renderer/connections.ts";
 import { KeptOrAway } from "../src/renderer/KeptConversation.tsx";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
 import { onOf } from "../src/renderer/quark-peers.ts";
@@ -37,7 +36,6 @@ import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { EMPTY_AREA, opened, shownOn } from "../src/renderer/window-area.ts";
 import type { AgentControlsBridge, ConversationNews } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry, AgentSnapshot } from "../src/sdk/agent-entries.ts";
-import type { AgentState } from "../src/sdk/agent-state.ts";
 import type { ConversationTarget } from "../src/sdk/conversations.ts";
 import { forgetKeptDrafts, keepAttached } from "../src/ui/conversation/kept-drafts.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
@@ -49,8 +47,11 @@ import {
 import { HandContext } from "../src/ui/hand.ts";
 import {
   agentBridge,
+  agentState,
+  replied as answer,
   conversationHost,
   desktopBridge,
+  heldAs,
   noBranching,
   noConversation,
   noCopyBack,
@@ -58,11 +59,9 @@ import {
   noTakeBack,
 } from "./bridge-fixture.ts";
 import { keeping } from "./kept-fixture.ts";
-import { layoutStubs, messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const STUDIO = computerNamed("studio", 2);
 const MINI = computerNamed("mini", 3);
@@ -78,35 +77,12 @@ const board = {
   run: 1,
 };
 
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  layoutStubs();
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   forgetConversations();
 });
+rootPerTest();
 
-const ready: AgentState = {
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-};
-const answer = (id: string, text: string): AgentEntry => ({
-  kind: "reply",
-  id,
-  at: 1,
-  turn: "t1",
-  text,
-});
+const ready = agentState();
 /** The element whose own words are `text`. */
 const saying = (text: string) =>
   [...container.querySelectorAll("p")].find((each) => each.textContent === text);
@@ -481,13 +457,8 @@ test("Clear in Settings is there as soon as anything is kept, though Chat was op
 });
 
 /** A computer the page holds, live or away, with no agents of its own. */
-const holding = (computer: typeof STUDIO, away: boolean): Connection => ({
-  computer,
-  matter: desktopBridge(),
-  agent: undefined,
-  base: `/computers/${computer.id}`,
-  state: { kind: away ? "away" : "live" },
-});
+const holding = (computer: typeof STUDIO, away: boolean) =>
+  heldAs(desktopBridge({ computer }), undefined, { kind: away ? "away" : "live" });
 
 /** A phone keeping a Matter conversation of the Studio's, the Studio away and
  * the Mini connected, its Clear drawn under the page's registry. */
@@ -598,13 +569,10 @@ test("Matter's conversation the phone kept holds while its computer's agent is f
   const phone = scriptedPhone([answering(STUDIO)]);
   const device = phoneDevice(phone.bridge, pageStorage(), null, at.kept);
   // The Studio answered: its connection is live, its agent not read yet.
-  const studio = {
-    computer: STUDIO,
-    matter: desktopBridge(),
-    agent: agentBridge({ view: () => new Promise(() => {}) }),
-    base: `/computers/${STUDIO.id}`,
-    state: { kind: "live" as const },
-  };
+  const studio = heldAs(
+    desktopBridge({ computer: STUDIO }),
+    agentBridge({ view: () => new Promise(() => {}) }),
+  );
   await act(async () =>
     root.render(
       <ShellAtoms device={device} held={connections(null, [studio])}>
@@ -734,8 +702,7 @@ test("over a kept copy, the phone pill says where its computer stands with a sep
   expect(pillAway()).toBe("Reconnecting to studio");
   expect(tryNow?.getAttribute("aria-busy")).toBe("true");
   // The same shape while it initially connects.
-  await act(async () => root.unmount());
-  root = createRoot(container);
+  await newRoot();
   await renderPhone(false);
   expect(pillAway()).toBe("Connecting to studio");
   expect(foot()).toMatch(/^Kept [^.]+$/);
@@ -873,8 +840,7 @@ test("reload while away on phone and desktop keeps two waiting messages and a st
 
     // Simulate reload while unreachable: pagehide persists unreachable hint; remount starts with connecting reach.
     window.dispatchEvent(new Event("pagehide"));
-    await act(async () => root.unmount());
-    root = createRoot(container);
+    await newRoot();
 
     // 1. Phone remount (has kept journal): both waiting messages + file shown, editable, removable, and pill/card stays Not reachable.
     await act(async () =>
@@ -901,8 +867,7 @@ test("reload while away on phone and desktop keeps two waiting messages and a st
     const desktopDevice = phoneDevice(phone.bridge, pageStorage(), null, undefined);
     // Mark unreachable before reload for desktop test.
     window.sessionStorage.setItem(`matter.was-unreachable:${STUDIO.id}`, "1");
-    await act(async () => root.unmount());
-    root = createRoot(container);
+    await newRoot();
     await act(async () =>
       root.render(
         <ShellAtoms
@@ -967,8 +932,7 @@ test("after Matter opens again while a computer is away, a draft that holds only
   expect(container.querySelector("textarea")).toBeNull();
 
   // What the last run kept, read as Matter opens.
-  await act(async () => root.unmount());
-  root = createRoot(container);
+  await newRoot();
   forgetConversations();
   keepAttached(
     STUDIO.id,

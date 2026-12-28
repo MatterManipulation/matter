@@ -3,7 +3,6 @@
 // own computer, whichever is in front.
 import * as Schema from "effect/Schema";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentBridge, QuarkAgentWaiting } from "../src/agent/bridge.ts";
 import { saveArea } from "../src/home/window-area.ts";
@@ -13,19 +12,17 @@ import { didntAnswer } from "../src/renderer/reach.ts";
 import { started } from "../src/renderer/window-area.ts";
 import type { AgentPersonAct } from "../src/sdk/agent-controls.ts";
 import type { ConfirmationRequest, ConfirmationResolution } from "../src/sdk/confirmations.ts";
-import type { MatterState, QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
+import type { QuarkUiModule } from "../src/sdk/contracts.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { MATTER_SERVER } from "../src/sdk/matter-names.ts";
 import { defineUi } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
-import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
-import { layoutStubs } from "./message-box-fixture.ts";
-import { HERE, quarkWindow } from "./window-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
+import { agentBridge, desktopBridge, heldAs } from "./bridge-fixture.ts";
+import { buttonIn } from "./page-controls.ts";
+import { root, rootPerTest } from "./page-root.ts";
+import { HERE, quarkOf, quarkWindow, stateOf, WITH_WINDOW } from "./window-fixture.ts";
 
 const STUDIO = "00000000-0000-4000-8000-0000000000aa";
 
@@ -39,40 +36,29 @@ const boardUi: QuarkUiModule = {
   }),
 };
 /** Board, whose agents' "tidy" needs its allowed action "Tidy the board". */
-const board = (installation: string): QuarkDescriptor => ({
-  manifest: {
-    id: "board",
-    title: "Board",
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    backend: { entry: "matter/backend.mjs" },
-    renderer: "ui.js",
-    window: { width: 600, height: 400 },
-    icon: "icon.svg",
-    views: viewsManifest(views),
-    description: "A board for tests.",
-    permissions: [{ id: "tidy", title: "Tidy the board" }],
-    operations: [
-      {
-        name: "tidy",
-        member: "tidy",
-        title: "Tidy",
-        description: "Tidies the board",
-        service: "board.agent",
-        effect: "write",
-        permission: "tidy",
-        inputSchema: { type: "object" },
-      },
-    ],
-  },
-  installation,
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: 1,
-  source: { kind: "folder", path: "/quarks/board" },
-  rendererUrl: "/quarks/board/ui.js?revision=r1",
-});
+const board = (installation: string) =>
+  quarkOf(
+    "board",
+    {
+      ...WITH_WINDOW,
+      title: "Board",
+      views: viewsManifest(views),
+      permissions: [{ id: "tidy", title: "Tidy the board" }],
+      operations: [
+        {
+          name: "tidy",
+          member: "tidy",
+          title: "Tidy",
+          description: "Tidies the board",
+          service: "board.agent",
+          effect: "write",
+          permission: "tidy",
+          inputSchema: { type: "object" },
+        },
+      ],
+    },
+    { installation, run: 1, rendererUrl: "/quarks/board/ui.js?revision=r1" },
+  );
 
 /** A computer's Matter with Board, every allowed action off: what is asked
  * of it, and ways to tell the page what it holds. */
@@ -82,11 +68,7 @@ function computer(id: string, name: string) {
   const permissions: [string, string, boolean][] = [];
   const confirmations = new Set<(requests: ConfirmationRequest[]) => void>();
   const agents = new Set<(waiting: QuarkAgentWaiting[]) => void>();
-  const state: MatterState = {
-    quarks: [board(`board-${name}`)],
-    permissions: { installations: {}, seeWindows: true },
-    hostStatus: "ready",
-  };
+  const state = stateOf(board(`board-${name}`));
   const matter: DesktopBridge = desktopBridge({
     computer: { id, name, icon: "desktop" },
     state: async () => state,
@@ -136,13 +118,7 @@ function computer(id: string, name: string) {
 }
 type Computer = ReturnType<typeof computer>;
 
-const reached = (there: Computer): Connection => ({
-  computer: there.matter.computer,
-  matter: there.matter,
-  agent: there.agent,
-  base: `/computers/${there.matter.computer.id}`,
-  state: { kind: "live" },
-});
+const reached = (there: Computer) => heldAs(there.matter, there.agent);
 
 /** What Board's builder on `installation` asks: to tidy, which its action allows. */
 const tidying = (installation: string, askedAt = 1): QuarkAgentWaiting => ({
@@ -173,29 +149,18 @@ const deploy = (askedAt: number, id = "deploy"): ConfirmationRequest => ({
   askedAt,
 });
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
   forgetConversations();
-  layoutStubs();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   vi.useRealTimers();
 });
+rootPerTest();
 
 const card = () =>
   document.querySelector<HTMLElement>('[role="dialog"][aria-label="Waiting for you"]');
-const buttonIn = (scope: ParentNode | null | undefined, label: string) =>
-  [...(scope?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-    (button) => button.getAttribute("aria-label") === label || button.textContent === label,
-  ) ?? null;
 const armed = () => act(async () => vi.advanceTimersByTime(700));
 
 /** The Mac's own window with the Studio reached. */

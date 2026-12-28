@@ -11,9 +11,7 @@ import {
   Quark,
   State,
 } from "@matter/sdk/backend";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -124,51 +122,6 @@ export default defineQuark({
               );
               const own = Number(yield* collect(program.stdout.pipe(Stream.decodeText())));
               return { told: program.pid, own };
-            }),
-          ),
-        stop: ({ mode }) =>
-          Effect.scoped(
-            Effect.gen(function* () {
-              const program = yield* Processes.command(
-                process.execPath,
-                node(
-                  mode === "exited"
-                    ? "process.exitCode=7"
-                    : "process.stdout.write('out');process.stderr.write('err');process.stdin.resume()",
-                ),
-              );
-              const reading = {
-                stdout: yield* Deferred.make<void>(),
-                stderr: yield* Deferred.make<void>(),
-              };
-              const readers =
-                mode === "reading"
-                  ? yield* Effect.forkScoped(
-                      Effect.all(
-                        (["stdout", "stderr"] as const).map((pipe) =>
-                          program[pipe].pipe(
-                            Stream.tap(() => Deferred.succeed(reading[pipe], undefined)),
-                            Stream.runDrain,
-                          ),
-                        ),
-                        { concurrency: 2 },
-                      ),
-                    )
-                  : undefined;
-              if (readers) yield* Effect.all(Object.values(reading).map(Deferred.await));
-              else if (mode !== "exited")
-                yield* program.stdout.pipe(Stream.take(1), Stream.runDrain);
-              if (mode === "exited") yield* program.exited;
-              yield* program.stop;
-              if (mode === "twice") yield* program.stop;
-              if (readers) yield* Fiber.join(readers);
-              let alive = true;
-              try {
-                process.kill(program.pid, 0);
-              } catch {
-                alive = false;
-              }
-              return { pid: program.pid, alive };
             }),
           ),
         limit: Effect.fn("Probe.limit")(function* ({ count }) {

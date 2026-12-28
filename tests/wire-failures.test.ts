@@ -1,7 +1,6 @@
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Logger from "effect/Logger";
 import * as Scope from "effect/Scope";
 import { expect, test } from "vitest";
 import type { InstalledQuark } from "../src/home/registry.ts";
@@ -19,6 +18,7 @@ import { failureError, failureOf, refusal } from "../src/sdk/errors.ts";
 import { problemOf } from "../src/sdk/index.ts";
 import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
 import { doorCalls } from "./door-calls.ts";
+import { loggedTo } from "./logged-to.ts";
 
 test("a coded failure crosses coded, from any copy of the kit; a raw error's code stays behind", () => {
   const coded = matterFailureOf({
@@ -137,11 +137,7 @@ test("a failed start's code stays data as its refusal crosses again: nothing wra
   expect(arrived.cause).toBeUndefined();
   const logged: string[] = [];
   const sent = await Effect.runPromise(
-    expectedFailure(Cause.fail(arrived), "shell.run").pipe(
-      Effect.provide(
-        Logger.layer([Logger.make(({ message }) => void logged.push(String(message)))]),
-      ),
-    ),
+    expectedFailure(Cause.fail(arrived), "shell.run").pipe(Effect.provide(loggedTo(logged))),
   );
   expect(sent).toEqual({
     code: "QUARK_NOT_RUNNING",

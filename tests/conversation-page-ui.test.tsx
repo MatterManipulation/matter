@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { AgentControlsBridge } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
@@ -17,15 +16,10 @@ import {
   noSchedules,
   noTakeBack,
 } from "./bridge-fixture.ts";
+import { pressKey } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   document.documentElement.style.setProperty("--matter-text", "#c0caf5");
   document.documentElement.style.setProperty("--matter-accent", "#7aa2f7");
   const bridge: AgentControlsBridge = {
@@ -51,11 +45,10 @@ beforeEach(() => {
 });
 /** The dialogs shown modally: over all of Matter's page. */
 const lifted = new Set<HTMLDialogElement>();
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   delete (window as { matterAgent?: unknown }).matterAgent;
 });
+rootPerTest();
 
 const ignore = () => {};
 const agent = { id: "claude", name: "Claude" };
@@ -159,12 +152,6 @@ const opened = () => [...lifted].find((dialog) => dialog.open);
 const named = (name: string) =>
   document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
 const press = (control: HTMLElement | null) => act(async () => control?.click());
-const pressEscape = () =>
-  act(async () => {
-    (document.activeElement ?? document.body).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
-    );
-  });
 
 test("a page draws in a frame of the pages' own session, with nothing of Matter's in it, in the theme", async () => {
   const { host, served } = pagesHost();
@@ -229,7 +216,7 @@ test("Open full size lifts the same frame over Matter's page, its close focused,
   expect(document.querySelectorAll("webview")).toHaveLength(1);
   expect(document.activeElement).toBe(named("Close"));
   expect(dialog?.textContent).toContain("Sales by month");
-  await pressEscape();
+  await pressKey("Escape");
   expect(opened()).toBeUndefined();
   expect(frameIn(figure()).frame).toBe(frame);
   expect(document.activeElement).toBe(named("Open full size"));

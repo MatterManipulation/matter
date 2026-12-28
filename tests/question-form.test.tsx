@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { QuestionField } from "../src/sdk/agent-questions.ts";
 import type { AnswerBox, AnswerSlot } from "../src/ui/conversation/answer-box.ts";
@@ -9,21 +8,15 @@ import {
   QuestionForm,
   type QuestionReply,
 } from "../src/ui/conversation/QuestionForm.tsx";
+import { pressKey as key, typeInto as type } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-let container: HTMLDivElement;
-let root: Root;
+rootPerTest();
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  container = document.createElement("div");
   container.className = "conversation";
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   vi.useRealTimers();
 });
 
@@ -121,21 +114,11 @@ const pressed = () =>
     .map((each) => each.querySelector(".question-row-name")?.textContent);
 const click = (element: HTMLElement) => act(async () => element.click());
 const beat = () => act(async () => vi.advanceTimersByTime(PRESS_BEAT_MS));
-/** A key pressed where the focus is, as a keyboard sends it. */
-const key = (name: string, at: Element | null = document.activeElement) =>
-  act(async () => {
-    at?.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
-  });
 const field = (label: string) => {
   const found = container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
   if (!found) throw new Error(`No field ${label}`);
   return found;
 };
-const type = (input: HTMLInputElement, text: string) =>
-  act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, text);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
 
 test("a card that just appeared holds its rows, its keys, × and Enter, so a press meant for what was there answers nothing", async () => {
   const sent = await draw([quark], { armed: false });

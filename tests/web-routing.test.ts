@@ -1,55 +1,32 @@
-import { execFile } from "node:child_process";
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
-import { afterAll, beforeAll } from "vitest";
 import { identityOf } from "../src/contract/quark-identity.ts";
 import { STRICT } from "../src/home/file.ts";
 import { startHome } from "../src/home/home-format.ts";
 import { quarkDataDir } from "../src/home/home-path.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
 import type { WebEvent, WebRequest, WebSurfaceState } from "../src/sdk/web.ts";
 import { webRequestSchema } from "../src/sdk/web-schema.ts";
+import { builtFixtures } from "./built-fixtures.ts";
 import { HANDLE, PROFILE } from "./fixtures/web-probe/src/service.ts";
 import { installQuark, loadInstalledQuarks } from "./home.ts";
-import { KIT_COMMAND, testHost } from "./host-fixture.ts";
+import { testHost } from "./host-fixture.ts";
 import type { NativeWebHandler } from "./native-handlers.ts";
 import { callNow } from "./page-call.ts";
+import { tempFolder } from "./temp-folder.ts";
 
-const exec = promisify(execFile);
-let packageRoot: string;
-beforeAll(async () => {
-  packageRoot = await mkdtemp(join(tmpdir(), "matter-web-package-"));
-  await exec(process.execPath, [
-    KIT_COMMAND,
-    "build",
-    "tests/fixtures/web-probe",
-    "--out",
-    join(packageRoot, "package"),
-  ]);
-});
-afterAll(async () => {
-  if (packageRoot)
-    await Effect.runPromise(
-      removeTree(packageRoot).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
-});
+const built = builtFixtures("web-probe");
 const fixture = (request: NativeWebHandler) =>
   Effect.gen(function* () {
-    const root = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "matter-web-"))),
-      (root) => removeTree(root).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
+    const root = yield* Effect.promise(() => tempFolder("web"));
     const home = join(root, "home");
     const quarks = yield* Effect.promise(async () => {
       await startHome(home);
-      await installQuark(home, join(packageRoot, "package"), {
+      await installQuark(home, built("web-probe"), {
         source: { kind: "folder", path: "tests/fixtures/web-probe" },
       });
       return loadInstalledQuarks(home);
