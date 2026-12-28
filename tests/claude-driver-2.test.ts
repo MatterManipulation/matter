@@ -742,13 +742,19 @@ effectTest(
       disallowedTools: ["mcp__matter"],
     });
     await session.close("done");
-    // With Matter's endpoint, Matter's server is its own.
+    // With Matter's endpoint, Matter's server is its own, and its schedules
+    // stand in for Claude Code's timers.
     const main = fakeEngine();
     const openedMain = await driverWith(main).driver.open(
       { ...START, mode: "plan" },
       hostFor().host,
     );
-    expect(main.options?.disallowedTools).toBeUndefined();
+    expect(main.options?.disallowedTools).toEqual([
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "ScheduleWakeup",
+    ]);
     await openedMain.close("done");
   },
 );

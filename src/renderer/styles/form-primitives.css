@@ -1197,6 +1197,18 @@
 }
 
 /* ━━ A bridge's confirmation: the facts to decide on, one per row ━━ */
+/* What a check reads, each by its icon, above what it says of it. */
+.confirm-reads {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+.confirm-reads > * {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+}
 .confirm-rows-summary {
   margin: 0 0 10px;
   color: var(--matter-text-secondary);

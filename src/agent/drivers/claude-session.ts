@@ -192,6 +192,10 @@ const operation = <A, E extends EngineFailure>(
 const native = <A>(request: string, body: () => Promise<A>) =>
   operation(request, approvedFailure, body);
 
+/** How often a script looks again, a second apart, for connectors still starting. */
+const CONNECTOR_LOOKS = 15;
+/** The same while it lists none: the account may have none. */
+const NO_CONNECTOR_LOOKS = 5;
 /** A connector of the person's Claude account, as Claude Code says it. */
 export interface AccountConnector {
   readonly name: string;
@@ -361,7 +365,12 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       // Without Matter's endpoint, a server of the person's under Matter's
       // name (one they added for agents outside Matter) is refused whatever
       // their allow rules say: a side question reaches no tools of Matter's.
-      ...(endpoint ? {} : { disallowedTools: [`mcp__${MATTER_SERVER}`] }),
+      // With it, Matter's schedules are the ones the person sees and stops:
+      // Claude Code's own timers end with its process, unseen, and spend a
+      // turn on every look.
+      disallowedTools: endpoint
+        ? ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup"]
+        : [`mcp__${MATTER_SERVER}`],
       // A fork is a new session that starts from the other's, up to its
       // checkpoint; an ephemeral one writes nothing of itself to disk.
       ...(from?.kind === "fork"
@@ -493,19 +502,52 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
   const matterTools = servers.pipe(Effect.map(matterToolsOf));
   // A local server can call itself "claude.ai Gmail". Only the engine knows
   // which connectors actually came from the person's Claude account.
-  const accountServers = servers.pipe(
-    Effect.map((reported) =>
-      reported.filter((server) => (server.source ?? server.scope) === "claudeai"),
-    ),
-  );
-  const connectors = Effect.gen(function* () {
-    let rows = yield* accountServers;
+  const ofAccount = (reported: Effect.Success<typeof servers>) =>
+    reported.filter((server) => (server.source ?? server.scope) === "claudeai");
+  const accountServers = servers.pipe(Effect.map(ofAccount));
+  const settledServers = Effect.gen(function* () {
+    const rows = yield* accountServers;
     // The SDK answers initialize before claude.ai discovery. Give it one
     // settling read, even when the first reply contains local servers only.
-    if (!rows.length || rows.some((server) => server.status === "pending")) {
-      yield* Effect.sleep("2500 millis");
-      rows = yield* accountServers;
+    if (rows.length && !rows.some((server) => server.status === "pending")) return rows;
+    yield* Effect.sleep("2500 millis");
+    return yield* accountServers;
+  });
+  /** The account's connectors' read-only tools. Claude Code says no more of
+   * a tool than its name and marks: its own agents know what each takes. */
+  const connectorTools = Effect.gen(function* () {
+    // A connector not listed yet, or still starting, has no tools, which reads as gone.
+    yield* settledServers;
+    let all = yield* servers;
+    let rows = ofAccount(all);
+    for (
+      let looks = 0;
+      rows.length
+        ? looks < CONNECTOR_LOOKS && rows.some(({ status }) => status === "pending")
+        : looks < NO_CONNECTOR_LOOKS;
+      looks++
+    ) {
+      yield* Effect.sleep("1 second");
+      all = yield* servers;
+      rows = ofAccount(all);
     }
+    // Claude Code calls a tool by its server's name with some characters
+    // changed: one that another server's comes to as well could be that one.
+    const alone = ({ name }: { name: string }) =>
+      all.filter((each) => claudeToolName(each.name, "") === claudeToolName(name, "")).length === 1;
+    return rows.filter(alone).flatMap(({ name, tools }) =>
+      (tools ?? [])
+        .filter(({ annotations }) => annotations?.readOnly === true)
+        .map((tool) => ({
+          connector: name.replace(/^claude\.ai /, ""),
+          name: tool.name,
+          ...(tool.description ? { description: tool.description } : {}),
+          key: claudeToolName(name, tool.name),
+        })),
+    );
+  });
+  const connectors = Effect.gen(function* () {
+    const rows = yield* settledServers;
     return {
       email: accountEmail,
       connectors: rows.map(
@@ -787,6 +829,30 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     );
   });
 
+  /** A connector's tool called for a script, whose agent reads why it failed. */
+  const callConnector = Effect.fn("ClaudeSession.callConnector")(function* (
+    tool: string,
+    args: Record<string, unknown>,
+  ) {
+    const { response } = yield* Effect.tryPromise({
+      try: async () => {
+        if (!engine.request) throw new Error("This Claude Code can't call a connector for Matter.");
+        return await engine.request({
+          subtype: "mcp_call",
+          tool,
+          arguments: args,
+          result_not_for_model: true,
+          soft_error_result: true,
+        });
+      },
+      catch: (cause) =>
+        new EngineRefused({ message: cause instanceof Error ? cause.message : String(cause) }),
+    });
+    return yield* Schema.decodeUnknownEffect(toolResult)(response).pipe(
+      Effect.mapError((cause) => unreadable(cause)),
+    );
+  });
+
   /** The engine withdrew a request, or the session closed, while it waited:
    * no answer reaches the engine. */
   function withdrawn(signal: AbortSignal): boolean {
@@ -970,6 +1036,8 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     fresh: start.from === undefined,
     catalogue,
     connectors,
+    connectorTools,
+    callConnector,
     prompt,
     underCall,
     steer,

@@ -158,6 +158,9 @@ export const mcpServersPage = Schema.Struct({
             Schema.Struct({
               name: Schema.String,
               title: Schema.optional(Schema.Unknown),
+              description: Schema.optional(Schema.Unknown),
+              inputSchema: Schema.optional(Schema.Unknown),
+              outputSchema: Schema.optional(Schema.Unknown),
               _meta: Schema.optional(Schema.Unknown),
               annotations: Schema.optional(Schema.Unknown),
             }),

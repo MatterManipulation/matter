@@ -1,6 +1,7 @@
 import {
   type KeyboardEvent,
   type ReactNode,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -11,6 +12,7 @@ import {
   CONFIRMATION_NOTE_MAX,
   type ConfirmationRequest,
   type ConfirmationResolution,
+  MATTER_REQUESTER,
   type PermissionCard,
   postureOf,
   takesNote,
@@ -24,7 +26,7 @@ import { noEnter } from "./ApprovalOptions.tsx";
 import { useComputerAway } from "./away.ts";
 import { enterSends, NO_KEYS } from "./composing.ts";
 import { Diff, keyed } from "./Diff.tsx";
-import { useConversationComputer } from "./host.ts";
+import { ConversationHostContext, useConversationComputer } from "./host.ts";
 import { lostLine, useLostAnswer } from "./lost-answers.ts";
 import { COMPUTER_DIDNT_ANSWER } from "./unknown-outcome.ts";
 import { useFinger } from "./use-finger.ts";
@@ -320,8 +322,18 @@ export function ConfirmationForm({
  * their heading, and the change it would make, as diffs. */
 function RequestFacts({ request }: { request: ConfirmationRequest }) {
   const details = request.details?.items.length ? request.details : undefined;
+  const { sourceIcon } = useContext(ConversationHostContext) ?? {};
+  // Matter's word for what it reads: never a quark's.
+  const reads = request.requester.id === MATTER_REQUESTER.id ? request.reads : undefined;
   return (
     <>
+      {sourceIcon && reads?.length ? (
+        <div className="confirm-reads" aria-hidden="true">
+          {reads.map((source) => (
+            <span key={source}>{sourceIcon(source)}</span>
+          ))}
+        </div>
+      ) : null}
       {request.summary ? <p className="confirm-rows-summary">{request.summary}</p> : null}
       <dl className="confirm-facts">
         {request.rows.map(({ label, value, warn }) => (

@@ -1,5 +1,8 @@
 import * as Schema from "effect/Schema";
 import type { AgentEngine } from "../sdk/agents.ts";
+import type { ConversationAddress } from "../sdk/conversations.ts";
+import type { JsonValue } from "../sdk/json.ts";
+import { CONNECTOR_ENGINES, type ConnectorEngine } from "../sdk/schedules.ts";
 
 export const integrationEngine = Schema.Literals([
   "codex",
@@ -96,8 +99,40 @@ export const connectorAction = Schema.Union([
   }),
 ]);
 export type ConnectorAction = typeof connectorAction.Type;
+/** The read-only tools of the account's connectors, for Matter's scripts:
+ * each connector by the name the person knows it by. An engine that says
+ * nothing of what a tool takes leaves it out. */
+const connectorTools = Schema.Array(
+  Schema.Struct({
+    connector: Schema.String,
+    name: Schema.String,
+    description: Schema.optionalKey(Schema.String),
+    takes: Schema.optionalKey(Schema.Json),
+    gives: Schema.optionalKey(Schema.Json),
+  }),
+);
+export type ConnectorTool = (typeof connectorTools.Type)[number];
+/** The connectors an agent's scripts read: those of the account the engine it
+ * runs on is signed in to. No `engine` where Matter reads none of its. */
+export const ownConnectors = Schema.Struct({
+  engine: Schema.optionalKey(Schema.Literals(CONNECTOR_ENGINES)),
+  tools: connectorTools,
+});
+export type OwnConnectors = typeof ownConnectors.Type;
+/** A conversation whose agent has Matter's tools: a side question's has none. */
+export type AgentConversation = Exclude<ConversationAddress, { kind: "side" }>;
 export type IntegrationRequest =
   | { kind: "list"; engine: IntegrationEngine; directory?: true; plugins?: true }
+  /** Asked for `agent`, and answered for the engine it runs on at that moment. */
+  | { kind: "tools"; agent: AgentConversation }
+  | {
+      kind: "call";
+      agent: AgentConversation;
+      engine: ConnectorEngine;
+      connector: string;
+      tool: string;
+      input: Record<string, JsonValue>;
+    }
   | { kind: "logos"; engine: "codex"; ids: readonly string[] }
   | ConnectorAction;
 

@@ -12,9 +12,11 @@ import {
   quarkCaller,
   requestCallerFor,
 } from "../src/quark-host/callers.ts";
+import { QuarkStates } from "../src/quark-host/quark-states.ts";
+import { Scripts } from "../src/quark-host/scripts.ts";
 import { askedIn, MATTER_REQUESTER } from "../src/sdk/confirmations.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
-import type { ScheduleRepeat } from "../src/sdk/schedules.ts";
+import { type ScheduleRepeat, scheduleName } from "../src/sdk/schedules.ts";
 import { agentSchedules, scheduleRunLine } from "../src/server/agent-schedules.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { Scheduler, SchedulerPorts } from "../src/server/scheduler.ts";
@@ -63,8 +65,14 @@ async function scheduleBench() {
                 Effect.sync(() => {
                   submitted.push({ text, occurrence: schedule.occurrence });
                 }),
+              tell: () => Effect.void,
+              quarksReady: () => Effect.succeed({ kind: "ready" as const }),
+              nameOf: () => Effect.succeed(undefined),
               log: () => Effect.void,
             }),
+            // No schedule here is a check: checks.test.ts has those.
+            Layer.succeed(Scripts, {} as Scripts["Service"]),
+            Layer.succeed(QuarkStates, {} as QuarkStates["Service"]),
             Layer.succeed(Confirmations, queue.service),
           ),
         ),
@@ -330,6 +338,32 @@ test("an agent changes its own schedule on the person's yes: only the fields it 
   expect(bench.scheduler.views()).toMatchObject([{ id, on: false }]);
 });
 
+test("a one-off that had its run starts again when its agent gives it another repeat; one paused before it stays paused", async () => {
+  const bench = await scheduleBench();
+  const once = { text: "Stretch", repeat: { kind: "once", at: "2026-10-26T15:00" } } as const;
+  const hourly = { kind: "hours", every: 2 } as const;
+  const change = async (id: string) => {
+    const changing = await bench.call(MATTER_TOOLS.scheduleSet, { id, repeat: hourly });
+    const rows = bench.card().rows.map((row) => row.value);
+    bench.answer("confirmed");
+    return { rows, answer: await bench.result(changing) };
+  };
+  // Paused before its time: an earlier run, here Run now's, isn't that one's.
+  const paused = await bench.scheduler.add({ kind: "matter" }, { ...once, on: false });
+  await bench.call(MATTER_TOOLS.scheduleRun, { id: paused });
+  expect((await change(paused)).rows).toHaveLength(1);
+  expect(bench.scheduler.views()).toMatchObject([{ id: paused, repeat: hourly, on: false }]);
+
+  const noon = { kind: "once", at: "2026-10-26T12:00" } as const;
+  const ran = await bench.scheduler.add({ kind: "matter" }, { ...once, repeat: noon, on: false });
+  await bench.call(MATTER_TOOLS.scheduleRun, { id: ran });
+  const { rows, answer } = await change(ran);
+  // Its card says that it runs.
+  expect(rows).toEqual([expect.stringContaining("Every 2 hours"), "On"]);
+  expect(answer).toMatchObject({ changed: ran, next: "2026-10-26T15:00+01:00" });
+  expect(bench.scheduler.views()[1]).toMatchObject({ id: ran, repeat: hourly, on: true });
+});
+
 test("an agent's change goes only over what its card showed: the person's own change meanwhile stays", async () => {
   const bench = await scheduleBench();
   const id = await bench.scheduler.add({ kind: "matter" }, { ...ASK, on: true });
@@ -398,4 +432,9 @@ test("a run-now approval names the caller's schedule as Settings does, never ano
     JSON.stringify({ id: "b0000000-0000-4000-8000-000000000002" }),
   ])
     expect(scheduleRunLine(input, MATTER_AGENT, views)).toBeUndefined();
+});
+
+test("a long message's name ends after a word", () => {
+  expect(scheduleName(`${"word ".repeat(20)}\nmore`)).toBe(`${"word ".repeat(15)}word…`);
+  expect(scheduleName("Plan the week")).toBe("Plan the week");
 });

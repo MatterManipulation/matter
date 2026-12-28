@@ -4,6 +4,7 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import * as RcMap from "effect/RcMap";
 import * as Record from "effect/Record";
 import * as Ref from "effect/Ref";
 import * as References from "effect/References";
@@ -11,6 +12,7 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import type { AgentConversation, OwnConnectors } from "../contract/integrations.ts";
 import { changeSession, saveSession } from "../home/agent-sessions.ts";
 import {
   type AgentSettings,
@@ -40,6 +42,7 @@ import {
 import { FIRST_OPEN_GREETING_ID, firstOpenGreeting } from "../sdk/first-open-greeting.ts";
 import { personLine } from "../sdk/person.ts";
 import { type AgentPreferences, autoCompactTarget, preference } from "../sdk/preferences.ts";
+import type { ConnectorEngine } from "../sdk/schedules.ts";
 import { EMIT_MS, engineEnv, env, platform, REST_MS } from "./agent-config.ts";
 import { ANNOUNCED, instructionsOf, keptAttachments, stackOf } from "./agent-context.ts";
 import { log, send } from "./agent-wire.ts";
@@ -54,6 +57,7 @@ import {
 } from "./conversation-failures.ts";
 import { makeConversationFeed, windowRequest } from "./conversation-feed.ts";
 import { makeCallDescriptions } from "./described-calls.ts";
+import { connectorEngine, onOwnEngine } from "./drivers/connector-calls.ts";
 import { type EngineDriver, EngineRefused, usedFor } from "./drivers/engine.ts";
 import { type Engine, makeEngine, type SignInWay } from "./engine.ts";
 import { commandToEnd, runEngineCommand } from "./engine-command.ts";
@@ -228,6 +232,13 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
     ledger: recordedLedger(records),
     log: (text) => log.write(text),
   });
+  /** Each engine's connectors, held open a little after their last call: a
+   * script makes several, and each start takes seconds. */
+  const connectors = yield* RcMap.make({
+    lookup: (engine: ConnectorEngine) =>
+      implementations.connectors(engine).pipe(Effect.provide(launcher)),
+    idleTimeToLive: "20 seconds",
+  });
   /** Drivers share the launcher; each launch retains its conversation's owner. */
   const driver = Effect.fn("Agent.driver")(function* (engine: EngineId, owner?: QuarkAgentKey) {
     const scoped = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -302,6 +313,17 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
   });
   /** The engine the person chose for Matter's own agent, if any. */
   const matterEngine = Effect.suspend(() => inHome(loadEngine(matter.files)));
+  /** The engine an agent runs on now, a helper's its own, whose account's
+   * connectors alone it reads. None where Matter can't tell. */
+  const runsOn = (agent: AgentConversation) =>
+    Effect.gen(function* () {
+      if (agent.kind === "quark") return yield* quarks.runsOn(agent);
+      // A helper stays on the engine it was made on (`HelperFixed`).
+      if (agent.kind === "helper")
+        return yield* inHome(loadEngine(yield* checked(() => helperFiles(start.home, agent))));
+      const session = yield* matter.live();
+      return session ? (yield* session.view).engine : yield* matterEngine;
+    }).pipe(Effect.orElseSucceed(() => undefined));
   const generate = makeQuickAnswers({
     preferences: inHome(loadAgentPreferences(start.home)),
     defaultEngine: matterEngine,
@@ -1062,6 +1084,33 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         return yield* helpers.computerAct(message.computer, message.act);
       case "integrations": {
         const { request } = message;
+        if (request.kind === "tools" || request.kind === "call") {
+          const runs = runsOn(request.agent);
+          if (request.kind === "tools" && !connectorEngine(yield* runs))
+            return { tools: [] } satisfies OwnConnectors;
+          return yield* onOwnEngine(runs, request.kind === "call" && request.engine, (engine) =>
+            RcMap.get(connectors, engine).pipe(
+              Effect.flatMap((open) =>
+                request.kind === "tools"
+                  ? Effect.map(open.list, (tools): OwnConnectors => ({ engine, tools }))
+                  : open.call(request.connector, request.tool, request.input),
+              ),
+              Effect.scoped,
+              Effect.timeoutOrElse({
+                duration: "45 seconds",
+                orElse: () =>
+                  Effect.fail(
+                    new EngineRefused({
+                      message: `${engineSpec(engine).title} took too long to answer.`,
+                    }),
+                  ),
+              }),
+              // What failed, or was given up on, may be the engine itself: the
+              // next call starts it anew.
+              Effect.onError(() => RcMap.invalidate(connectors, engine)),
+            ),
+          );
+        }
         const run = implementations.integrations(request).pipe(
           Effect.provide(launcher),
           Effect.timeoutOrElse({
@@ -1210,6 +1259,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
    * conversation that can't connect shows that itself. */
   const reconnected = (engine: EngineId): Effect.Effect<void> =>
     Effect.gen(function* () {
+      if (engine === "claude" || engine === "codex") yield* RcMap.invalidate(connectors, engine);
       // Signing in isn't using it: its choices are listed.
       yield* spawn(catalogueOf(engine).refresh());
       yield* spawn(quarks.onEngine(engine, (session) => session.signedIn()));
