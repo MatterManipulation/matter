@@ -10,12 +10,14 @@ import { readHeader } from "../src/home/home-format.ts";
 import { backupsFolder } from "../src/home/migrating.ts";
 import {
   BLOBS_FOLDER,
+  isReservedRoot,
   RESTORE_FILE,
   RESTORE_VERSION,
   type RestoreDirectoryEntry,
   type RestoreFileEntry,
   type RestoreInventoryV1,
   type RestoreRoot,
+  validateRelativePath,
   validateSnapshot,
 } from "../src/home/restore.ts";
 import { missingFile } from "../src/sdk/files.ts";
@@ -57,6 +59,9 @@ export async function makeRestoreSnapshot(
   const roots: RestoreRoot[] = [];
 
   for (const rootPath of rootPaths) {
+    const segments = validateRelativePath(rootPath);
+    if (typeof segments === "string" || isReservedRoot(segments[0] ?? ""))
+      throw new Error(`"${rootPath}" can't be a snapshot's root`);
     const full = join(home, rootPath);
     let st: Awaited<ReturnType<typeof lstat>> | undefined;
     try {
