@@ -180,14 +180,8 @@ async function watcher(home: string, id: string) {
   const folder = join(home, "workshop", id);
   await cp(resolve("templates/examples/watch"), folder, { recursive: true });
   await Effect.runPromise(fillKit(folder));
-  for (const file of ["quark.json"]) {
-    const path = join(folder, file);
-    await writeFile(path, (await readFile(path, "utf8")).replaceAll("example-watch", id));
-  }
-  await writeFile(
-    join(folder, "src/check.ts"),
-    'export async function check(_signal: AbortSignal) { return { ok: true, note: "Nothing yet" }; }\n',
-  );
+  const manifest = join(folder, "quark.json");
+  await writeFile(manifest, (await readFile(manifest, "utf8")).replaceAll("example-watch", id));
   await rm(join(folder, "test"), { recursive: true });
   await writeFile(
     join(folder, "src/service.ts"),
