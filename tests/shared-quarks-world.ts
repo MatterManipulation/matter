@@ -27,6 +27,17 @@ function quiet(repository: string) {
   execFileSync("git", ["-C", repository, "config", "maintenance.auto", "false"]);
 }
 
+/** The installer of `home`, which leaves as the test ends. */
+export function installerAt(home: string): TestInstaller {
+  const installer = installerOn({
+    home,
+    ...buildEnvironment,
+    installed: () => loadInstalledQuarks(home),
+  });
+  onTestFinished(() => installer.leave());
+  return installer;
+}
+
 /** A bare repository holding the Greeter quark at `greeter/`, and a clone to change it from. */
 export async function world(name = "shared", { keptBuilds }: { keptBuilds?: true } = {}) {
   const root = await tempFolder(name);

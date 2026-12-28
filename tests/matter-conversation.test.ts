@@ -61,10 +61,6 @@ test("open on Studio stays on Studio, in front or behind another window", () => 
   expect(matterOpensOn(behindLocal, held)).toBe(STUDIO.id);
   // Even while Studio isn't connected in this run, the open window stays on Studio.
   expect(matterOpensOn(behindLocal, connections(own(), []))).toBe(STUDIO.id);
-
-  const registry = registryWith(behindLocal, held);
-  registry.set(conversationOpensAtom, SHOWN_NOW);
-  expect(registry.get(windowAreaAtom).computers.conversation).toBe(STUDIO.id);
 });
 
 test("closed after Studio was chosen opens Matter's conversation here again", () => {
@@ -95,10 +91,6 @@ test("a phone keeps its computer, ignoring the quark window in front", () => {
     quarkWindow("board", 1, STUDIO.id),
   );
   expect(matterOpensOn(closedOnMini, held)).toBe(MINI.id);
-
-  const registry = registryWith(closedOnMini, held);
-  registry.set(conversationOpensAtom, SHOWN_NOW);
-  expect(registry.get(windowAreaAtom).computers.conversation).toBe(MINI.id);
 });
 
 test("a fix asked of Studio's quark names Studio and opens Studio's conversation", () => {

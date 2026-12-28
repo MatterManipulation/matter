@@ -741,7 +741,13 @@ test("a rebuild that fails for want of a provider isn't tried again once the per
 });
 
 test("a failed install means to the person what its own failure says: each Git failure in its words, a build by whether Matter changed", () => {
-  for (const code of ["GIT_REF_NOT_FOUND", "GIT_FAILED", "GIT_NETWORK", "PROVIDER_MISSING"]) {
+  for (const code of [
+    "GIT_REF_NOT_FOUND",
+    "GIT_FAILED",
+    "GIT_NETWORK",
+    "PROVIDER_MISSING",
+    "QUARK_CONTENT_REFUSED",
+  ]) {
     const problem = { code, message: `the words of ${code}` };
     expect(reasonFor("rebuild", problem)).toBe(problem.message);
   }

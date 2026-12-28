@@ -19,11 +19,11 @@ import { expect, onTestFinished, test } from "vitest";
 import { APP_SERVED } from "../src/contract/start.ts";
 import { isRecorded, procProcess, seen, startTime } from "../src/home/processes.ts";
 import { hasExited } from "../src/proc-stat.ts";
-import { groupLeader, groupOf } from "../src/process-group.ts";
+import { groupLeader } from "../src/process-group.ts";
 import { programEnv } from "../src/program-path.ts";
 import { fileUrl } from "../src/sdk/disk.ts";
 import { STOP_BOUND } from "../src/server/server-start.ts";
-import { DRAWN, devtools } from "./devtools.ts";
+import { DRAWN, pageOf } from "./devtools.ts";
 import { electron, sandbox } from "./electron-page.ts";
 import { mcpRequest, outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -47,23 +47,10 @@ async function launch(home: string, scratch: string) {
     env: programEnv(process.env, { MATTER_HOME: home, HOME: scratch, SHELL: "/bin/sh" }),
   });
   child.stdout?.resume();
-  const group = groupOf(child);
   const exited = new Promise((ended) => child.once("exit", ended));
   const closed = new Promise((ended) => child.once("close", ended));
-  onTestFinished(async () => {
-    if (child.exitCode === null && child.signalCode === null) await group.kill();
-  });
-  const output = { said: "" };
-  const browser = await new Promise<string>((found, failed) => {
-    child.stderr?.on("data", (chunk) => {
-      output.said += chunk;
-      const url = /DevTools listening on (ws:\/\/\S+)/.exec(output.said)?.[1];
-      if (url) found(url);
-    });
-    child.once("exit", (code) => failed(new Error(`Matter ended (${code}): ${output.said}`)));
-  });
-  const cdp = await devtools(browser);
-  onTestFinished(() => cdp.close());
+  const address = "app://matter/index.html";
+  const { output, cdp, target, sessionId, evaluate } = await pageOf(child, address);
   // Chromium's ProcessSingleton puts a `scoped_dir*` socket folder in TMPDIR
   // and points `<userData>/SingletonSocket` at it; SIGKILL skips its cleanup,
   // and a later start on the same home replaces the symlink, so record it now.
@@ -75,42 +62,18 @@ async function launch(home: string, scratch: string) {
     onTestFinished(() => rm(folder, { recursive: true, force: true }));
   }
 
-  // Matter's page, once its window shows it.
-  const shown = cdp.until<{ targetInfo: { targetId: string; type: string; url: string } }>(
-    "Target.targetInfoChanged",
-    ({ targetInfo }) => targetInfo.type === "page" && targetInfo.url === "app://matter/index.html",
-  );
-  const created = cdp.until<{ targetInfo: { targetId: string; type: string; url: string } }>(
-    "Target.targetCreated",
-    ({ targetInfo }) => targetInfo.type === "page" && targetInfo.url === "app://matter/index.html",
-  );
-  await cdp.send("Target.setDiscoverTargets", { discover: true });
-  const { targetInfo } = await Promise.race([shown, created]);
-  const { sessionId } = (await cdp.send("Target.attachToTarget", {
-    targetId: targetInfo.targetId,
-    flatten: true,
-  })) as { sessionId: string };
   // The target takes Matter's address as its navigation starts, while it
   // still holds the empty document it opened with, which has no root: wait
   // for Matter's document to commit, unless it already has.
   const committed = cdp.until<{ frame: { parentId?: string; url: string } }>(
     "Page.frameNavigated",
-    ({ frame }) => frame.parentId === undefined && frame.url === targetInfo.url,
+    ({ frame }) => frame.parentId === undefined && frame.url === address,
   );
   await cdp.send("Page.enable", {}, sessionId);
   const { frameTree } = (await cdp.send("Page.getFrameTree", {}, sessionId)) as {
     frameTree: { frame: { url: string } };
   };
-  if (frameTree.frame.url !== targetInfo.url) await committed;
-  const evaluate = async (expression: string) => {
-    const { result, exceptionDetails } = (await cdp.send(
-      "Runtime.evaluate",
-      { expression, awaitPromise: true, returnByValue: true },
-      sessionId,
-    )) as { result: { value: unknown }; exceptionDetails?: unknown };
-    if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
-    return result.value;
-  };
+  if (frameTree.frame.url !== address) await committed;
   // Drawn: Matter, or the failure its first chunk draws, whichever comes.
   const drawn = () => evaluate(DRAWN);
   return {
@@ -119,7 +82,7 @@ async function launch(home: string, scratch: string) {
     closed,
     output,
     cdp,
-    target: targetInfo.targetId,
+    target,
     sessionId,
     evaluate,
     drawn,

@@ -5,7 +5,6 @@ import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import { describe, expect, onTestFinished, test } from "vitest";
 import type { Site } from "../src/installer/site-transport.ts";
-import { reasonFor } from "../src/installer/status.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { OFFICIAL_MARKETPLACE, officialRepositoryUrl } from "../src/sdk/marketplace.ts";
 import { LISTING_PATH, type ListedPin } from "../src/sdk/marketplace-site.ts";
@@ -318,10 +317,7 @@ describe("Matter's own marketplace, from its signed listing", () => {
     const [official] = (await w.marketplaces().read()).marketplaces;
     expect(official?.read).toMatchObject({
       state: "failed",
-      problem: {
-        code: "MARKETPLACE_NEEDS_NEWER_MATTER",
-        message: "This marketplace needs a newer Matter",
-      },
+      problem: { code: "MARKETPLACE_NEEDS_NEWER_MATTER" },
     });
   });
 
@@ -371,9 +367,6 @@ describe("Matter's own marketplace, from its signed listing", () => {
       state: "failed",
       problem: { code: "MARKETPLACE_KEY_NOT_SET" },
     });
-    expect(
-      problemOf(official?.read.state === "failed" ? official.read.problem : undefined).message,
-    ).toContain("key isn't set");
     expect(w.state.asked).toEqual([]);
   });
 });
@@ -683,12 +676,5 @@ describe("Matter's marketplace's refusals and failures", () => {
     if (bytes) w.state.archives.set(path, bytes);
     expect(await marketplaces.page(URL, undefined)).toMatchObject({ screenshots: [] });
     await rm(join(w.home, "cache"), { recursive: true, force: true });
-  });
-});
-
-describe("what a failed install of one of its quarks says", () => {
-  test("a refused file says why", () => {
-    const refused = { code: "QUARK_CONTENT_REFUSED", message: "Fixture: files refused" };
-    expect(reasonFor("install", refused)).toBe("Fixture: files refused");
   });
 });

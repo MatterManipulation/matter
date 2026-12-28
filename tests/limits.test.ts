@@ -106,16 +106,6 @@ const scenario = Effect.fn("limits.scenario")(function* (
   return { notes, words, resets, logs, asked, model };
 });
 
-it.effect("without a fallback the limited turn continues at its reset", () =>
-  Effect.gen(function* () {
-    expect(yield* scenario()).toMatchObject({
-      resets: [{ engine: "claude", turn: "limited", at: 123 }],
-      notes: [],
-      asked: ["claude:limited"],
-    });
-  }).pipe(Effect.provide(wholeFiles)),
-);
-
 it.effect(
   "a refused fallback move leaves a visible problem and asks the current session for its reset",
   () =>

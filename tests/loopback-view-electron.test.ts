@@ -3,27 +3,15 @@
 // the route, its credential answered from main alone, and it goes nowhere else.
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { join, resolve } from "node:path";
-import { WebSocket } from "@effect/platform-node/NodeWS";
-import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import { expect, onTestFinished, test } from "vitest";
-import type { Device, Devices } from "../src/door/devices.ts";
-import { makeDoor } from "../src/door/dispatch.ts";
-import { loopbackRoute } from "../src/door/loopback.ts";
-import { leftOf, pairedBy, sessionCookieName } from "../src/door/session.ts";
-import { listeners } from "../src/listeners.ts";
 import { loopbackProxy } from "../src/server/loopback-proxy.ts";
 import { acceptUpgrade } from "./accept-upgrade.ts";
 import { bundleMain, drawable, jsonLines, runElectron } from "./electron-page.ts";
 import { closedPort } from "./loopback-fixture.ts";
-import { served } from "./served-door.ts";
+import { reaching, STUDIO, studioDoor } from "./studio-door.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const STUDIO = "0f9a3c1e-2b4d-4e6f-8a1b-3c5d7e9f1a2b";
-const ORIGIN = "https://studio.example.ts.net:4000";
-const TOKEN = "mac-on-studio";
-/** The Mac's own ID, which its device's record on studio carries. */
-const MAC = "6b1f0e2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b";
 /** This test's own credential: Matter's is made as it starts and goes to
  * the shell only over the server's channel. */
 const CREDENTIAL = "this-tests-credential";
@@ -72,39 +60,14 @@ async function devPage() {
 
 /** Studio's door with its real route, and the Mac's listener carried by it. */
 async function carried() {
-  const devices = {
-    address: () => 4000,
-    whose: (token: string) =>
-      token === TOKEN
-        ? ({ id: "mac", name: "Matter on mac", origin: ORIGIN, computer: MAC } as Device)
-        : undefined,
-    open: () => true,
-    unpaired: listeners<string>().heard,
-    off: listeners<void>().heard,
-  } as unknown as Devices["Service"];
-  const door = await served(
-    makeDoor<never>(() => {}),
-    undefined,
-    undefined,
-    false,
-    {
-      loopback: loopbackRoute({
-        paired: (headers) => pairedBy(headers, devices),
-        leaves: (paired) => leftOf(devices, paired),
-        own: Effect.succeed(new Set<number>()),
-        offered: () => Effect.succeed(undefined),
-      }),
-    },
-  );
+  const door = await studioDoor();
   let authorized = 0;
   const listener = loopbackProxy(
     Redacted.make(CREDENTIAL),
     (computer) => computer === STUDIO,
-    (_computer, port) => {
+    (computer, port) => {
       authorized++;
-      return new WebSocket(`ws://127.0.0.1:${door.port}/computer/loopback?port=${port}`, {
-        headers: { cookie: `${sessionCookieName(4000)}=${TOKEN}`, origin: ORIGIN },
-      });
+      return reaching(door)(computer, port);
     },
   );
   await new Promise<void>((done) => listener.listen(0, "127.0.0.1", done));

@@ -9,6 +9,7 @@ import { listedSource, type MarketplaceView } from "../src/sdk/marketplace.ts";
 import { agentMarketplaces } from "../src/server/agent-marketplaces.ts";
 import { unmoved } from "../src/unmoved.ts";
 import { askOf } from "./confirmations-of.ts";
+import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn, marketplacesOn } from "./installer-services.ts";
@@ -22,10 +23,7 @@ async function world({ keptBuilds }: { keptBuilds?: true } = {}) {
   const root = await tempFolder("marketplace");
   const work = join(root, "work");
   const url = join(root, "quarks.git");
-  const run = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
+  const run = (...args: string[]) => gitIn(work, ...args);
   execFileSync("git", ["init", "-q", "-b", "main", work]);
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", url]);
   await cp(FIXTURE, join(work, "greeter"), { recursive: true, filter: sourceOnly });
@@ -55,8 +53,32 @@ async function world({ keptBuilds }: { keptBuilds?: true } = {}) {
     await mkdir(join(work, path, ".."), { recursive: true });
     await writeFile(join(work, path), text);
   };
-  return { root, work, url, home, installer, marketplaces, logged, first, publish, write };
+  /** An empty repository beside the marketplace's own. */
+  const bare = (name: string) => {
+    const at = join(root, name);
+    execFileSync("git", ["init", "-q", "--bare", "-b", "main", at]);
+    return at;
+  };
+  return { root, work, url, bare, home, installer, marketplaces, logged, first, publish, write };
 }
+
+/** Matter's marketplace tool as an agent calls it, the person never answering
+ * unless `confirm` does. */
+const agentsMarket = async (
+  w: Awaited<ReturnType<typeof world>>,
+  confirm: Parameters<typeof askOf>[1] = () => ({
+    waiting: false,
+    outcome: Promise.resolve({ decision: "timeout" }),
+  }),
+) =>
+  askOf(
+    agentMarketplaces({
+      marketplaces: await w.marketplaces.service(),
+      installer: await w.installer.service(),
+      installed: unmoved(() => loadInstalledQuarks(w.home)),
+    }),
+    confirm,
+  );
 
 const official = (views: MarketplaceView[]) => {
   const [view] = views;
@@ -124,14 +146,12 @@ describe("reading a marketplace", () => {
 
   test("a marketplace the person adds is named by its creator, and has no name without one", async () => {
     const w = await world();
-    const unnamed = join(w.root, "unnamed.git");
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", unnamed]);
+    const unnamed = w.bare("unnamed.git");
     execFileSync("git", ["-C", w.work, "push", "-q", unnamed, "HEAD:refs/heads/main"]);
     await w.marketplaces.add({ url: unnamed });
     await w.write("marketplace.json", JSON.stringify({ name: "Dana's quarks" }));
     w.publish("A name");
-    const named = join(w.root, "named.git");
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", named]);
+    const named = w.bare("named.git");
     execFileSync("git", ["-C", w.work, "push", "-q", named, "HEAD:refs/heads/main"]);
     // Adding one reads it: no read of every marketplace again is needed.
     const [, first, second] = (await w.marketplaces.add({ url: named })).marketplaces;
@@ -150,8 +170,7 @@ describe("reading a marketplace", () => {
 
   test("an empty repository is an empty marketplace, and one Git can't reach says why", async () => {
     const w = await world();
-    const empty = join(w.root, "empty.git");
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", empty]);
+    const empty = w.bare("empty.git");
     await w.marketplaces.add({ url: empty });
     await w.marketplaces.add({ url: join(w.root, "missing.git") });
     const { marketplaces } = await w.marketplaces.read();
@@ -181,8 +200,7 @@ describe("reading a marketplace", () => {
 
   test("the person's marketplaces are kept in the order added; Matter's own can't be removed", async () => {
     const w = await world();
-    const other = join(w.root, "other.git");
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", other]);
+    const other = w.bare("other.git");
     await w.marketplaces.add({ url: other });
     await expect(w.marketplaces.add({ url: other })).rejects.toMatchObject({
       code: "MARKETPLACE_ADDED_ALREADY",
@@ -257,10 +275,7 @@ async function quarkRepository(root: string, name: string, id = "greeter") {
   const manifest = JSON.parse(await readFile(join(work, "quark.json"), "utf8"));
   await writeFile(join(work, "quark.json"), JSON.stringify({ ...manifest, id, title: id }));
   const publish = async (message: string) => {
-    const run = (...args: string[]) =>
-      execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-        encoding: "utf8",
-      }).trim();
+    const run = (...args: string[]) => gitIn(work, ...args);
     run("add", "-A");
     run("commit", "-q", "-m", message);
     run("push", "-q", url, "HEAD:refs/heads/main");
@@ -275,8 +290,7 @@ describe("a list of repositories", () => {
     const greeter = await quarkRepository(w.root, "quark-greeter");
     const other = await quarkRepository(w.root, "quark-other", "other");
     const missing = join(w.root, "missing.git");
-    const list = join(w.root, "list.git");
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", list]);
+    const list = w.bare("list.git");
     await w.write(
       "marketplace.json",
       JSON.stringify({
@@ -323,8 +337,7 @@ describe("a list of repositories", () => {
     // Its branch moves past its pin.
     await writeFile(join(pinned.work, "README.md"), "Later\n");
     await pinned.publish("Later");
-    const list = join(w.root, "list.git");
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", list]);
+    const list = w.bare("list.git");
     const newer = "https://example.invalid/newer.git";
     await w.write(
       "marketplace.json",
@@ -363,14 +376,7 @@ describe("a list of repositories", () => {
     const source = listedSource(listed, pinnedView);
     expect(source).toEqual({ url: pinned.url, ref: pinnedAt, list: { url: list } });
     // An agent reads its page by the source the list gives, pin and all.
-    const market = askOf(
-      agentMarketplaces({
-        marketplaces: await w.marketplaces.service(),
-        installer: await w.installer.service(),
-        installed: unmoved(() => loadInstalledQuarks(w.home)),
-      }),
-      () => ({ waiting: false, outcome: Promise.resolve({ decision: "timeout" as const }) }),
-    );
+    const market = await agentsMarket(w);
     await expect(
       market({ action: "page", source }, new AbortController().signal),
     ).resolves.toMatchObject({ ok: true, screenshots: [] });
@@ -434,17 +440,13 @@ describe("a list of repositories", () => {
     execFileSync("git", ["init", "-q", "--bare", "-b", "main", url]);
     await cp(FIXTURE, join(tools, "quarks", "greeter"), { recursive: true, filter: sourceOnly });
     await writeFile(join(tools, "README.md"), "Tools\n");
-    const git = (...args: string[]) =>
-      execFileSync("git", ["-C", tools, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-        encoding: "utf8",
-      }).trim();
+    const git = (...args: string[]) => gitIn(tools, ...args);
     git("add", "-A");
     git("commit", "-q", "-m", "Tools");
     git("push", "-q", url, "HEAD:refs/heads/main");
     const commit = git("rev-parse", "HEAD");
     const tree = git("rev-parse", `${commit}:quarks/greeter`);
-    const list = join(w.root, "list.git");
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", list]);
+    const list = w.bare("list.git");
     await w.write(
       "marketplace.json",
       JSON.stringify({ name: "Tools", quarks: [{ url, commit, tree, path: "quarks/greeter" }] }),
@@ -473,8 +475,7 @@ describe("a list of repositories", () => {
   test("a listed quark installs from its own repository, which its update checks and its page read", async () => {
     const w = await world({ keptBuilds: true });
     const greeter = await quarkRepository(w.root, "quark-greeter");
-    const list = join(w.root, "list.git");
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", list]);
+    const list = w.bare("list.git");
     await w.write("marketplace.json", JSON.stringify({ name: "Listed", quarks: [greeter.url] }));
     w.publish("A list");
     execFileSync("git", ["-C", w.work, "push", "-q", list, "HEAD:refs/heads/main"]);
@@ -483,14 +484,7 @@ describe("a list of repositories", () => {
     const [installed] = await loadInstalledQuarks(w.home);
     expect(installed?.source).toMatchObject({ kind: "git", url: greeter.url, tree: greeter.tree });
     expect(installed?.source).not.toHaveProperty("path");
-    const market = askOf(
-      agentMarketplaces({
-        marketplaces: await w.marketplaces.service(),
-        installer: await w.installer.service(),
-        installed: unmoved(() => loadInstalledQuarks(w.home)),
-      }),
-      () => ({ waiting: false, outcome: Promise.resolve({ decision: "timeout" as const }) }),
-    );
+    const market = await agentsMarket(w);
     const signal = new AbortController().signal;
     const quarks = async () => {
       const reply = await market({ action: "list", marketplace: list, refresh: true }, signal);
@@ -722,9 +716,8 @@ describe("Matter's copy of a marketplace", () => {
 
   test("two marketplaces added at once are both kept", async () => {
     const w = await world();
-    const [one, two] = ["one.git", "two.git"].map((name) => join(w.root, name));
-    for (const url of [one, two])
-      execFileSync("git", ["init", "-q", "--bare", "-b", "main", url ?? ""]);
+    const one = w.bare("one.git");
+    const two = w.bare("two.git");
     await Promise.all([w.marketplaces.add({ url: one }), w.marketplaces.add({ url: two })]);
     const reopened = marketplacesOn(w.home, { url: w.url });
     expect((await reopened.snapshot()).marketplaces.map((view) => view.url).sort()).toEqual(
@@ -738,14 +731,7 @@ describe("what agents read of a marketplace", () => {
     const w = await world();
     await w.write("marketplace.json", JSON.stringify({ name: "" }));
     w.publish("A bad name");
-    const market = askOf(
-      agentMarketplaces({
-        marketplaces: await w.marketplaces.service(),
-        installer: await w.installer.service(),
-        installed: unmoved(() => loadInstalledQuarks(w.home)),
-      }),
-      () => ({ waiting: false, outcome: Promise.resolve({ decision: "timeout" as const }) }),
-    );
+    const market = await agentsMarket(w);
     const reply = await market({ action: "list", page: 1 }, new AbortController().signal);
     expect(reply).toMatchObject({
       ok: true,
@@ -758,14 +744,7 @@ describe("what agents read of a marketplace", () => {
   test("an update and a quark gone show from the commit read, with no update check", async () => {
     const w = await world({ keptBuilds: true });
     await w.installer.accept((await w.installer.prepare({ url: w.url, path: "greeter" })).id);
-    const market = askOf(
-      agentMarketplaces({
-        marketplaces: await w.marketplaces.service(),
-        installer: await w.installer.service(),
-        installed: unmoved(() => loadInstalledQuarks(w.home)),
-      }),
-      () => ({ waiting: false, outcome: Promise.resolve({ decision: "timeout" as const }) }),
-    );
+    const market = await agentsMarket(w);
     const list = async () => {
       const reply = await market(
         { action: "list", marketplace: w.url, refresh: true },
@@ -817,14 +796,7 @@ describe("what agents do in a marketplace", () => {
     const w = await world();
     await w.write("greeter/README.md", "First\n");
     w.publish("A page");
-    const market = askOf(
-      agentMarketplaces({
-        marketplaces: await w.marketplaces.service(),
-        installer: await w.installer.service(),
-        installed: unmoved(() => loadInstalledQuarks(w.home)),
-      }),
-      () => ({ waiting: false, outcome: Promise.resolve({ decision: "timeout" as const }) }),
-    );
+    const market = await agentsMarket(w);
     // The same folder on a branch not listed is no quark of the marketplace,
     // and the agent is told its own next step.
     await expect(
@@ -856,24 +828,16 @@ describe("what agents do in a marketplace", () => {
 
   test("a marketplace is removed only as the person was shown it, and Matter's own isn't asked about", async () => {
     const w = await world();
-    const other = join(w.root, "other.git");
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", other]);
+    const other = w.bare("other.git");
     execFileSync("git", ["-C", w.work, "push", "-q", other, "HEAD:refs/heads/main"]);
     await w.marketplaces.add({ url: other });
     const asked: string[] = [];
     const answers: (() => Promise<ConfirmationDecision>)[] = [];
-    const market = askOf(
-      agentMarketplaces({
-        marketplaces: await w.marketplaces.service(),
-        installer: await w.installer.service(),
-        installed: unmoved(() => loadInstalledQuarks(w.home)),
-      }),
-      (input) => {
-        asked.push(input.rows.map((row) => row.value).join(" "));
-        const answer = answers.shift() ?? (async () => "timeout" as const);
-        return { waiting: true, outcome: answer().then((decision) => ({ decision })) };
-      },
-    );
+    const market = await agentsMarket(w, (input) => {
+      asked.push(input.rows.map((row) => row.value).join(" "));
+      const answer = answers.shift() ?? (async () => "timeout" as const);
+      return { waiting: true, outcome: answer().then((decision) => ({ decision })) };
+    });
     await expect(market({ action: "remove", url: w.url }, signal)).resolves.toMatchObject({
       ok: false,
       code: "MARKETPLACE_OFFICIAL",

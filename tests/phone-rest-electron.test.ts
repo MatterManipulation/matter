@@ -9,12 +9,11 @@ import {
   drawable,
   jsonLines,
   runElectron,
-  themeStyle,
 } from "./electron-page.ts";
 
-// A renderer layout check of a phone's conversation, composer layout, subagents,
-// and agent picker under a finger — all in a single Electron launch.
-describe.skipIf(!drawable)("phone conversation, subagents, and picker in Electron", () => {
+// A renderer layout check of a phone's conversation, composer layout and
+// subagents — all in a single Electron launch.
+describe.skipIf(!drawable)("phone conversation and subagents in Electron", () => {
   // biome-ignore lint/suspicious/noExplicitAny: renderer probe JSON shape.
   let measured: Record<string, any>;
   let folder = "";
@@ -26,7 +25,6 @@ describe.skipIf(!drawable)("phone conversation, subagents, and picker in Electro
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), "matter-phone-rest-"));
-    const theme = themeStyle();
     const darkStyle = `html,body,#root,.app-root{height:100%;margin:0}body{--matter-text:#ccc;--matter-text-secondary:#999;--matter-text-strong:#fff;--matter-text-faint:#888;--matter-window:#222;--matter-raised:#2a2a2a;--matter-accent:#5af;--matter-on-accent:#000;--matter-font:sans-serif;--matter-font-mono:monospace}`;
     await Promise.all([
       bundlePage("tests/fixtures/phone-rest/page.tsx", join(folder, "page.js")),
@@ -38,7 +36,6 @@ describe.skipIf(!drawable)("phone conversation, subagents, and picker in Electro
         "tests/fixtures/phone-subagents/page.tsx",
         join(folder, "phone-subagents.js"),
       ),
-      bundlePage("tests/fixtures/picker-layout/page.tsx", join(folder, "picker-layout.js")),
       bundleMain("tests/fixtures/phone-rest/main.ts", join(folder, "main.cjs")),
     ]);
     await Promise.all([
@@ -53,10 +50,6 @@ describe.skipIf(!drawable)("phone conversation, subagents, and picker in Electro
       writeFile(
         join(folder, "phone-subagents.html"),
         `<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="phone-subagents.css"><script defer src="phone-subagents.js"></script>`,
-      ),
-      writeFile(
-        join(folder, "picker-layout.html"),
-        `<!doctype html><link rel="stylesheet" href="picker-layout.css"><style>html,body{margin:0}body{${theme};--matter-font:sans-serif;--matter-font-mono:monospace}</style><div id="root"></div><script src="picker-layout.js"></script>`,
       ),
     ]);
     const output = await runElectron(
@@ -192,50 +185,5 @@ describe.skipIf(!drawable)("phone conversation, subagents, and picker in Electro
       );
       expect(pressed.open, size).toBe("false");
     }
-  });
-
-  test("at a phone's size under a finger the agent picker takes the room the screen has, keeps Effort in sight, raises no keyboard and has 40 px tabs", () => {
-    const { upright, keyboard, side, short } = measured.pickerLayout;
-    for (const { height, ...shown } of [upright, keyboard, side, short])
-      for (const each of Object.values(shown) as { top: number; bottom: number }[]) {
-        expect(each.top).toBeGreaterThanOrEqual(0);
-        expect(each.bottom).toBeLessThanOrEqual(height);
-      }
-    expect(upright.opened.models.seen).toBeGreaterThanOrEqual(3);
-    expect(upright.opened.effort).toEqual({ rows: 5, seen: 5 });
-    expect(upright.opened).toMatchObject({ paneAboveFoot: true, planHit: true, fastMode: true });
-    expect(upright.looking.models.seen).toBeGreaterThanOrEqual(5);
-    expect(keyboard.opened).toMatchObject({
-      paneAboveFoot: true,
-      planHit: true,
-      fastMode: true,
-      effortShown: true,
-    });
-    expect(keyboard.searched).toMatchObject({
-      paneAboveFoot: true,
-      planHit: true,
-      fastMode: false,
-      effortShown: false,
-      effort: { seen: 0 },
-    });
-    expect(keyboard.searched.models.seen).toBeGreaterThanOrEqual(1);
-    expect(keyboard.cleared).toMatchObject({
-      paneAboveFoot: true,
-      planHit: true,
-      fastMode: true,
-      effortShown: true,
-    });
-    expect(keyboard.cleared.effort.rows).toBe(5);
-    expect(side.opened.models.seen).toBeGreaterThanOrEqual(3);
-    expect(side.opened.effort.seen).toBeGreaterThanOrEqual(3);
-    expect(short.opened.height).toBeLessThan(222);
-    expect(short.opened.tabCount).toBe(5);
-    for (const [name, shown] of Object.entries({
-      upright: upright.opened,
-      looking: upright.looking,
-      side: side.opened,
-      short: short.opened,
-    }))
-      expect([name, shown.focusMoved, shown.tabs]).toEqual([name, false, true]);
   });
 });

@@ -1,4 +1,4 @@
-import { chmod, mkdir, readdir, writeFile } from "node:fs/promises";
+import { chmod, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { InstalledQuarks } from "../src/home/registry.ts";
@@ -6,6 +6,7 @@ import { installQuark, loadInstalledQuarks, runOnHome } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
 import { writePackage } from "./package-fixture.ts";
+import { replacing } from "./replacing-quark.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 /** How the disk refuses a call on a path holding `into`, while a test says so. */
@@ -76,35 +77,6 @@ test("a package's copy the disk refuses otherwise answers that Matter couldn't s
   });
   expect(await loadInstalledQuarks(home)).toEqual([]);
 });
-
-/** A home holding `sample` from one folder, and another folder holding a
- * quark of that ID, which an agent asks to replace it with. */
-async function replacing() {
-  const root = await tempFolder("install-disk");
-  const home = join(root, "home");
-  const installed = join(root, "installed");
-  await writePackage(installed);
-  await installQuark(home, installed, { source: { kind: "folder", path: installed } });
-  const folder = join(root, "replacement");
-  await mkdir(join(folder, "src"), { recursive: true });
-  await writeFile(
-    join(folder, "quark.json"),
-    JSON.stringify({
-      id: "sample",
-      title: "Sample",
-      description: "Its replacement.",
-      version: "2.0.0",
-      kit: "2026.11.30.05",
-    }),
-  );
-  await writeFile(join(folder, "src/index.ts"), "");
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
-  return { folder, installer };
-}
 
 test("a full disk as a folder that replaces a quark is copied to be shown answers the disk is full", async () => {
   const { folder, installer } = await replacing();
