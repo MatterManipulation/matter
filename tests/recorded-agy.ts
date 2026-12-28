@@ -6,7 +6,13 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import type { Ended, EngineLauncher, Launch } from "../src/agent/drivers/engine.ts";
+import { antigravityDriver } from "../src/agent/drivers/antigravity.ts";
+import {
+  type Ended,
+  EngineLauncher,
+  type Launch,
+  type SessionStart,
+} from "../src/agent/drivers/engine.ts";
 
 type Message = Record<string, unknown>;
 /** One line of a recording (`tests/fixtures/antigravity/README.md`). */
@@ -138,3 +144,29 @@ export function recordedAgy(names: readonly (string | Item[])[], places: Places)
     unmade: Effect.sync(() => remainders.flatMap((read) => read())),
   };
 }
+
+/** The driver over `agy`, with no limits: its launches make their folders in `temps`. */
+export const driverOn = (
+  agy: EngineLauncher["Service"],
+  temps: string,
+  brain = join(temps, "brain"),
+) =>
+  Effect.runSync(
+    antigravityDriver({
+      binary: "/agy",
+      env: { PATH: "/bin", DISPLAY: ":1" },
+      temps,
+      brain,
+      limits: () => Effect.succeed(undefined),
+    }).pipe(Effect.provideService(EngineLauncher, agy)),
+  );
+
+/** The model every recording chose, Gemini 3.8 Flash, the cheapest then; the
+ * cheapest now is Gemini 4 Hydrogen (`tests/fixtures/antigravity/README.md`). */
+const CHEAP = { model: "gemini-3.8-flash", thought_level: "low" };
+export const startIn = (root: string, more: Partial<SessionStart> = {}): SessionStart => ({
+  folder: root,
+  mode: "asks",
+  choices: CHEAP,
+  ...more,
+});

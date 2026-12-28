@@ -1,6 +1,4 @@
 import { mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -9,7 +7,6 @@ import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import * as Stream from "effect/Stream";
 import { describe, expect, test } from "vitest";
-import { antigravityDriver } from "../src/agent/drivers/antigravity.ts";
 import {
   type AgyTurns,
   begin,
@@ -18,9 +15,10 @@ import {
   NO_TURN,
   step,
 } from "../src/agent/drivers/antigravity-turns.ts";
-import { type EngineEvent, EngineLauncher } from "../src/agent/drivers/engine.ts";
+import type { EngineEvent } from "../src/agent/drivers/engine.ts";
 import { fakeHost } from "./fake-engine.ts";
-import { recordedAgy, recording, sends } from "./recorded-agy.ts";
+import { driverOn, recordedAgy, recording, sends, startIn } from "./recorded-agy.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 // The real `agy` running subagents, replayed beside its own records of them
 // (`tests/fixtures/antigravity/README.md`).
@@ -40,10 +38,7 @@ const BIRCH = {
 /** A report to the conversation, in its own inbox. */
 const isReport = (path: string) => path.startsWith(`${ROOT}/.system_generated/messages/`);
 
-const base = Effect.acquireRelease(
-  Effect.promise(() => mkdtemp(join(tmpdir(), "agy-subagents-test-"))),
-  (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true })),
-);
+const base = Effect.promise(() => tempFolder("agy-subagents"));
 /** `agy`'s records of the recording `name`, those `which` takes, in `brain`. */
 const write = (brain: string, name: string, which: (path: string) => boolean) => {
   for (const [path, record] of Object.entries(BRAIN[name] ?? {})) {
@@ -62,17 +57,10 @@ const played = Effect.fnUntraced(function* (
 ) {
   const scene = recording(name);
   const agy = recordedAgy([scene], { root });
-  const driver = yield* antigravityDriver({
-    binary: "/agy",
-    env: { PATH: "/bin" },
-    temps: join(root, "temps"),
-    brain,
-    limits: () => Effect.succeed(undefined),
-  }).pipe(Effect.provideService(EngineLauncher, agy));
   let asks = 0;
   const working = yield* Deferred.make<void>();
-  const session = yield* driver.open(
-    { folder: root, mode: "asks", choices: { model: "gemini-3.8-flash", thought_level: "low" } },
+  const session = yield* driverOn(agy, join(root, "temps"), brain).open(
+    startIn(root),
     fakeHost({
       approve: (request) =>
         Effect.suspend(() => {
