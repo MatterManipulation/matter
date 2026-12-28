@@ -22,7 +22,7 @@ import type { InstalledQuark } from "../home/registry.ts";
 import { closedOrEnded, ownProcess } from "../owned-process.ts";
 import { KIT_GUIDANCE } from "../sdk/build/build-failure.ts";
 import { CONTRACT_OWNER } from "../sdk/build/contract-identity.ts";
-import { errorOf, recover } from "../sdk/build/effects.ts";
+import { errorOf, present, probe, recover } from "../sdk/build/effects.ts";
 import { KIT_PACKAGES } from "../sdk/build/kit-packages.ts";
 import { linkKit } from "../sdk/build/links.ts";
 import { packageLinkSource } from "../sdk/build/package-link.ts";
@@ -46,9 +46,6 @@ import { entryOf, writeNodeTools } from "./launchers.ts";
 import { recordRuntime } from "./package-runtime.ts";
 import { within } from "./within.ts";
 
-/** A failure's code, words and report, as one report. */
-const codedReport = problemAccount;
-
 /** The fields of the quark.json the build reads when its source is written
  * for an older kit than this Matter's; none otherwise, or when it can't be
  * read, which the build then says. */
@@ -57,11 +54,7 @@ const olderSource = Effect.fn("olderSource")(function* (
   reviewed: string | undefined,
 ) {
   const text =
-    reviewed ??
-    (yield* Effect.tryPromise({
-      try: () => readFile(join(folder, QUARK_FILE), "utf8"),
-      catch: (cause) => new FileError({ cause }),
-    }).pipe(Effect.catch(() => Effect.succeed(undefined))));
+    reviewed ?? (yield* probe(() => readFile(join(folder, QUARK_FILE), "utf8"), undefined));
   if (text === undefined) return undefined;
   return yield* Effect.try({
     try: () => {
@@ -92,11 +85,7 @@ const BUILD_TIMEOUT_MS = 300_000;
 const INSTALL_TIMEOUT_MS = 300_000;
 const OUTPUT_TAIL = 8_000;
 
-const exists = (path: string) =>
-  Effect.tryPromise({ try: () => stat(path), catch: (cause) => new FileError({ cause }) }).pipe(
-    Effect.as(true),
-    Effect.catch(() => Effect.succeed(false)),
-  );
+const exists = (path: string) => present(() => stat(path));
 
 /** Whether a folder's packages are installed, whichever tool put them in
  * its `node_modules`: every one its package.json needs, dev tooling included
@@ -239,8 +228,8 @@ export const buildQuark = Effect.fn("buildQuark")(function* (
           const problem = problemOf(error);
           // Matter's own kit, which no change to the source mends, as it is.
           if (NOT_THE_SOURCE.has(error.code)) return error;
-          if (older) return QuarkNeedsUpdateError.of(older, codedReport(problem), origin);
-          return QuarkBuildFailedError.of(codedReport(problem), {
+          if (older) return QuarkNeedsUpdateError.of(older, problemAccount(problem), origin);
+          return QuarkBuildFailedError.of(problemAccount(problem), {
             ...((problem.agentGuidance ?? problem.guidance)
               ? { guidance: problem.agentGuidance ?? problem.guidance }
               : {}),
@@ -318,7 +307,7 @@ export const buildQuark = Effect.fn("buildQuark")(function* (
         error.exited &&
         !NOT_THE_SOURCE.has(carried?.code ?? "")
           ? Effect.fail(
-              QuarkNeedsUpdateError.of(older, codedReport(problemOf(carried ?? error)), origin),
+              QuarkNeedsUpdateError.of(older, problemAccount(problemOf(carried ?? error)), origin),
             )
           : Effect.fail(carried ?? error),
       ),
@@ -369,13 +358,7 @@ const carriedFailure = Effect.fn("carriedFailure")(function* (file: string) {
     try: () => readCarried(JSON.parse(text), STRICT),
     catch: buildFailed("Matter couldn't read why the build failed"),
   });
-  return matterFailureOf({
-    code: failure.code,
-    message: failure.message,
-    ...(failure.guidance ? { guidance: failure.guidance } : {}),
-    ...(failure.agentGuidance ? { agentGuidance: failure.agentGuidance } : {}),
-    ...(failure.detail === undefined ? {} : { detail: failure.detail }),
-  }) satisfies CarriedFailure;
+  return matterFailureOf(failure) satisfies CarriedFailure;
 });
 
 const readCarried = Schema.decodeUnknownSync(
@@ -459,19 +442,9 @@ const fieldOf = (json: unknown, key: string): unknown =>
 /** A folder's package.json, or none where it has none or isn't JSON: the
  * build then says what is wrong with it. */
 const readPackageJson = (folder: string) =>
-  Effect.tryPromise({
-    try: () => readFile(join(folder, "package.json"), "utf8"),
-    catch: (cause) => new FileError({ cause }),
-  }).pipe(
-    Effect.flatMap((text) =>
-      Effect.try({
-        // Keep the native JSON report and the existing serialized bytes.
-        // @effect-diagnostics-next-line globalJsonInEffect:off
-        try: (): unknown => JSON.parse(text),
-        catch: (cause) => new FileError({ cause }),
-      }),
-    ),
-    Effect.catch(() => Effect.succeed(undefined)),
+  probe(
+    async (): Promise<unknown> => JSON.parse(await readFile(join(folder, "package.json"), "utf8")),
+    undefined,
   );
 
 /** How many quarks build at once: each build's type check keeps a core busy
