@@ -19,8 +19,6 @@ import { useCall, useLive, useRead, useSetting } from "../src/sdk/window/hooks.t
 import { testClient, testFailure, testWindowPort } from "../src/testing/index.ts";
 import { internalPortOf } from "../src/testing/window-port.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 class Full extends CodedError<Full>()("FULL", { message: "It's full." }) {}
 
 const Counter = defineService("counter", {

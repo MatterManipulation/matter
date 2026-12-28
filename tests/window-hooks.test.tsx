@@ -48,7 +48,6 @@ test.each([
     { _tag: "Failure", waiting: false, "~effect/reactivity/AsyncResult": true },
   ],
 ])("a state that carries %s is drawn as the state it is", async (_, value) => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const View = bound(function View() {
     const { _tag } = useLive(Marks.state);
     return <output>{_tag}</output>;

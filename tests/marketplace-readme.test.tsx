@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { loadTokenizer } from "../src/ui/conversation/markdown/highlight.ts";
 import { ConversationMarkdown } from "../src/ui/conversation/Transcript.tsx";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let container: HTMLDivElement;
 let root: Root;
 

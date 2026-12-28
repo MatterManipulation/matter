@@ -28,8 +28,6 @@ import { ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { ConversationTranscript } from "../src/ui/conversation/Transcript.tsx";
 import { conversationHost, desktopBridge } from "./bridge-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 let container: HTMLDivElement;
 let root: Root;
 const port = windowPort(desktopBridge(), "graph", 1, () => {});

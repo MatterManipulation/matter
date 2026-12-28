@@ -32,7 +32,6 @@ import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge, matterConversation, noSchedules } from "./bridge-fixture.ts";
 import { layoutStubs, messageBox, press, writeIn } from "./message-box-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 HTMLCanvasElement.prototype.toDataURL = () => "";
 

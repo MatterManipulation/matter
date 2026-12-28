@@ -24,7 +24,6 @@ import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 import { layoutStubs } from "./message-box-fixture.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const STUDIO = "00000000-0000-4000-8000-0000000000aa";

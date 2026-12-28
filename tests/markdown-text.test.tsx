@@ -11,8 +11,6 @@ import {
 } from "../src/ui/conversation/markdown/MarkdownText.tsx";
 import { conversationHost } from "./bridge-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 let container: HTMLDivElement;
 let root: Root;
 let opened: string[];

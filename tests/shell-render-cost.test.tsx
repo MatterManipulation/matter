@@ -22,7 +22,6 @@ import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { commits } from "./render-count-fixture.ts";
 import { quarkWindow } from "./window-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 HTMLCanvasElement.prototype.toDataURL = () => "";
 let container: HTMLDivElement;

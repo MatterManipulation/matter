@@ -5,9 +5,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { typeAhead } from "../src/ui/menu.tsx";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
 test("typed letters go to the next option starting with them; one letter again moves on", () => {
   const names = ["System (4:30 PM)", "12-hour", "24-hour", "Sound", "Sound and notification"];
   expect(typeAhead(names, -1, "s")).toBe(0);

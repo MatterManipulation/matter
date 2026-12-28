@@ -7,8 +7,6 @@ import { SkillDocumentView } from "../src/renderer/settings/SkillDocumentView.ts
 import * as connection from "../src/renderer/shell/connection.tsx";
 import { SkillFileChanged } from "../src/server/skill-files.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 let element: HTMLDivElement;
 let root: Root;
 beforeEach(() => {

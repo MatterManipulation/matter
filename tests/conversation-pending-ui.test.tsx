@@ -7,8 +7,6 @@ import { type ConversationHost, ConversationHostContext } from "../src/ui/conver
 import { type PendingAsk, PendingPanel } from "../src/ui/conversation/RequestCards.tsx";
 import { conversationHost } from "./bridge-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 let container: HTMLDivElement;
 let root: Root;
 let acts: unknown[];

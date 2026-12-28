@@ -17,9 +17,6 @@ import type { GluonShowing } from "../src/ui/gluons/showing.ts";
 import { Icon } from "../src/ui/icons.tsx";
 import { conversationHost, gluonHost } from "./bridge-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
 /** Each list's observer, by the row it is drawn in. */
 const observers = new Map<string, IntersectionObserverCallback>();
 let container: HTMLDivElement;

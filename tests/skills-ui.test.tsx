@@ -35,9 +35,6 @@ import { testFrame } from "../src/testing/test-frame.ts";
 import { useEscapeLayer, WindowFrameContext } from "../src/ui/host.tsx";
 import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
 let container: HTMLDivElement;
 /** The panel after the page, where a skill's files go. */
 let place: HTMLDivElement;

@@ -6,7 +6,6 @@ import { WaitingDialog } from "../src/renderer/WaitingDialog.tsx";
 import type { ConfirmationRequest, ConfirmationResolution } from "../src/sdk/confirmations.ts";
 import { ConfirmationForm } from "../src/ui/conversation/ConfirmationForm.tsx";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {

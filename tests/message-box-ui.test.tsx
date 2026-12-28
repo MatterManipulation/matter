@@ -18,8 +18,6 @@ import { type GluonHost, GluonHostContext } from "../src/ui/gluons/host.ts";
 import { conversationHost, gluonHost } from "./bridge-fixture.ts";
 import { boxText, drafted, messageBox, pasteInto, press, typeIn } from "./message-box-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {

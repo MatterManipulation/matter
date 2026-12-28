@@ -10,8 +10,6 @@ import { ConversationTranscript } from "../src/ui/conversation/Transcript.tsx";
 import { type GluonHost, GluonHostContext } from "../src/ui/gluons/host.ts";
 import { conversationHost } from "./bridge-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {

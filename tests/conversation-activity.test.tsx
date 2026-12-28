@@ -10,7 +10,6 @@ import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import type { ConfirmationRequest } from "../src/sdk/confirmations.ts";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const NOW = 1_800_000_000_000;
 const installed = {
   program: { by: "person", version: "1", path: "/usr/local/bin/agent" },

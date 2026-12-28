@@ -31,7 +31,6 @@ import { oneScreen } from "./one-screen.ts";
 import { AT_COMMIT, computer, items, reached, STUDIO, views } from "./spans-fixture.tsx";
 import { HERE, quarkWindow } from "./window-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 /** Each sidebar and page a copy of the code mounted, once committed. */

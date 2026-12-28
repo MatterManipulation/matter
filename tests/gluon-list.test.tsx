@@ -15,8 +15,6 @@ import {
 } from "../src/ui/gluons/host.ts";
 import { QuarkScopeContext } from "../src/ui/scope.tsx";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {

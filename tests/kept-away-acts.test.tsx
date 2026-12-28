@@ -27,8 +27,6 @@ import { sessionOn, viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 import { HERE } from "./window-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 const STUDIO = {
   id: "00000000-0000-4000-8000-0000000000aa",
   name: "studio",

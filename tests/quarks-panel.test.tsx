@@ -16,9 +16,6 @@ import type {
 } from "../src/sdk/desktop.ts";
 import { desktopBridge, installChannel } from "./bridge-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {

@@ -18,8 +18,6 @@ import {
   testWindowPort,
 } from "../src/testing/index.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {

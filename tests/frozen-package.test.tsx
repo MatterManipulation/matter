@@ -33,8 +33,6 @@ import { buildEnvironment, testHost, toolValue } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 const FIXTURE = resolve("tests/fixtures/frozen-package");
 const PACKAGE = join(FIXTURE, "package");
 const SOURCE = join(FIXTURE, "source");

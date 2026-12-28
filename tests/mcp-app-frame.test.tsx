@@ -8,8 +8,6 @@ import { McpAppFrame } from "../src/renderer/McpAppFrame.tsx";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {

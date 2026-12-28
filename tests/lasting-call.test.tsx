@@ -24,8 +24,6 @@ import { type Lasted, type LastingCall, useLastingCall } from "../src/sdk/window
 import { testFailure, testPeers, testWindowPort } from "../src/testing/index.ts";
 import { internalPortOf } from "../src/testing/window-port.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 class Full extends CodedError<Full>()("BOARD_FULL", { message: "The board is full." }) {}
 
 const Board = defineService("board", {

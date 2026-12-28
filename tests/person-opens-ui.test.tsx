@@ -18,9 +18,6 @@ import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
 /** A quark whose window shows its rounds, and a round's proposals. */
 const review: QuarkDescriptor = {
   manifest: {

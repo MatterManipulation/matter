@@ -10,8 +10,6 @@ import {
   type QuestionReply,
 } from "../src/ui/conversation/QuestionForm.tsx";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {

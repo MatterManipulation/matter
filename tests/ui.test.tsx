@@ -24,8 +24,6 @@ import { boxText, layoutStubs, messageBox } from "./message-box-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { quarkWindow } from "./window-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 // jsdom has no canvas, so the stage backdrop paints nothing here.
 // Assigned rather than spied on: afterEach restores every spy.
 HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];

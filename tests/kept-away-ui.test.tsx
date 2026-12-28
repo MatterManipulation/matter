@@ -36,7 +36,6 @@ import { agentBridge, desktopBridge, matterConversation, noSchedules } from "./b
 import { layoutStubs, messageBox, press, writeIn } from "./message-box-fixture.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const STUDIO = {

@@ -40,8 +40,6 @@ vi.mock("../src/ui/conversation/markdown/words.ts", async (original) => {
   };
 });
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 const container = document.createElement("div");
 let root: ReturnType<typeof createRoot>;
 document.body.append(container);

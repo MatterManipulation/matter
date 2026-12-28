@@ -17,8 +17,6 @@ import { type Large, LargeContext } from "../src/ui/gluons/large.ts";
 import type { GluonShowing } from "../src/ui/gluons/showing.ts";
 import { conversationHost, gluonHost } from "./bridge-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {

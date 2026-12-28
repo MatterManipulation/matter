@@ -19,8 +19,6 @@ import { defineCommands } from "../src/sdk/quark-commands.ts";
 import { useCommand } from "../src/sdk/window/hooks.ts";
 import { testFrame, testPeers, testWindowPort } from "../src/testing/index.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 const commands = defineCommands({
   publish: { title: "Publish", keys: ["Mod+P"] },
 });

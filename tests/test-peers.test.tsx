@@ -22,8 +22,6 @@ import {
   testWindowPort,
 } from "../src/testing/index.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 const Item = Schema.Struct({ id: Schema.String, title: Schema.String });
 const board = defineService("board", {
   items: Schema.Array(Item),

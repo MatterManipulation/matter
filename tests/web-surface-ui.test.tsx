@@ -11,9 +11,6 @@ import type { WindowId } from "../src/renderer/window-area.ts";
 import { WINDOW_BAND } from "../src/renderer/window-bands.ts";
 import { WebSurface, type WebSurfaceRef } from "../src/sdk/web-surface.tsx";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
 /** What a page's placement asks of a browser and jsdom lacks. Nothing has a
  * box in jsdom, so a page is never drawn over its slot there and nothing is
  * ever seen to move: placement is proved in Electron

@@ -9,8 +9,6 @@ import type { WindowId } from "../src/renderer/window-area.ts";
 import { EMPTY_AREA, opened } from "../src/renderer/window-area.ts";
 import { windowClosed, windowFailed, withoutFailing } from "../src/renderer/window-failures.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {

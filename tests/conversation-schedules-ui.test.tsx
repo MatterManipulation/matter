@@ -19,8 +19,6 @@ import {
 } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 let container: HTMLDivElement;
 let root: ReturnType<typeof hostedRoot>;
 /** What the panel asked of Matter, in order. */

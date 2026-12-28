@@ -29,7 +29,6 @@ import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 import { layoutStubs } from "./message-box-fixture.ts";
 import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const HERE = "2026.11.21.09";

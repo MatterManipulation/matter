@@ -47,8 +47,6 @@ import { desktopBridge } from "./bridge-fixture.ts";
 import { answering, pageStorage, scriptedPhone } from "./phone-fixture.ts";
 import { HERE } from "./window-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 globalThis.ResizeObserver ??= class {
   observe() {}
   disconnect() {}

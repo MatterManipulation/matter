@@ -15,8 +15,6 @@ import { hostedRoot } from "./hosted-root.tsx";
 import { layoutStubs } from "./message-box-fixture.ts";
 import { HERE } from "./window-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 let container: HTMLDivElement;
 let root: ReturnType<typeof hostedRoot>;
 beforeEach(() => {

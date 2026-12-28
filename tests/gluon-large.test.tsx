@@ -17,9 +17,6 @@ import { agentBridge, gluonHost, noConversation } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
 import { layoutStubs } from "./message-box-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
 const panel = { collapsed: false, width: undefined, resize: () => {}, present: () => () => {} };
 
 const ready: AgentState = {

@@ -16,9 +16,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { bindingAtom, type WindowBinding } from "../src/sdk/window/atoms.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
 class Full extends CodedError<Full>()("FULL", {
   message: "The list is full.",
   guidance: "Remove one first.",

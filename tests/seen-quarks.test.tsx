@@ -25,8 +25,6 @@ import { defineViews } from "../src/sdk/views.ts";
 import { useWindowInSight } from "../src/ui/window-actions.tsx";
 import { testSides } from "./test-connection.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 const source: QuarkDescriptor = {
   manifest: {
     id: "source",

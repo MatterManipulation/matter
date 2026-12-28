@@ -20,8 +20,6 @@ import { forgetConversations } from "../src/ui/conversation/per-conversation.ts"
 import { conversationHost } from "./bridge-fixture.ts";
 import { layoutStubs, messageBox, press, writeIn } from "./message-box-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 const ONE = [engineChoice("claude")];
 /** Code's start, which opens with no params, beside a place that needs one. */
 const views = defineViews({

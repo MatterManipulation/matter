@@ -19,8 +19,6 @@ import { WindowFrameContext } from "../src/ui/frame.tsx";
 import { agentBridge, conversationHost, noConversation } from "./bridge-fixture.ts";
 import { memoryFile } from "./transcript-file.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {

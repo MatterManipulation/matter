@@ -70,6 +70,7 @@ export default defineConfig({
     // loaded machine slows past expect.poll's own second.
     expect: { poll: { timeout: 10_000 } },
     globalSetup: ["tests/global-setup.ts"],
+    setupFiles: ["tests/react-act.ts"],
     // `pnpm test` runs `matter` alone: the run made while developing.
     // `builds` and `electron` take minutes and load the machine, and
     // Electron's windows show on macOS. They run in `pnpm test:all`.

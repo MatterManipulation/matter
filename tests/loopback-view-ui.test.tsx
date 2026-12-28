@@ -12,9 +12,6 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { LoopbackView } from "../src/sdk/loopback-view.tsx";
 import type { Computer, On } from "../src/sdk/window/everywhere.tsx";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
 const STUDIO = "0f9a3c1e-2b4d-4e6f-8a1b-3c5d7e9f1a2b";
 const studio: Computer = { on: "studio-run" as On, name: "studio", icon: "desktop", here: false };
 /** The window's runs: studio's, by its token, on computer `STUDIO`. */

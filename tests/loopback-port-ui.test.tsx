@@ -18,9 +18,6 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { matterFailure } from "../src/sdk/coded-error.ts";
 import { type LoopbackPort, useLoopbackPort } from "../src/sdk/loopback-port.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
 class LoopbackNothing extends matterFailure<LoopbackNothing>()("LOOPBACK_NOTHING", {
   message: "Nothing on studio",
 }) {}
