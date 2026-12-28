@@ -28,7 +28,6 @@
     "release:key": "node scripts/release-key.mjs",
     "release:bucket": "node scripts/release-bucket.ts",
     "rehearse": "node scripts/rehearse-update.mjs",
-    "state:bench": "node scripts/state-bench.ts",
     "probe:untrusted-folder": "node scripts/untrusted-folder-probe.ts",
     "site": "pnpm build && astro dev --root site",
     "site:build": "pnpm build && pnpm site:pages",
