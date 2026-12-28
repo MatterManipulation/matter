@@ -6,7 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
-- Closing a terminal ends its program even when that program ignores the hang-up, Stop reaches Codex while it compacts a conversation, and your first message no longer waits for the engine's models to be read. Quick answers through OpenCode go to the next provider at once when one is off or out of credit.
+- Closing a terminal ends its program even when that program ignores the hang-up, Stop reaches Codex while it compacts a conversation, and your first message no longer waits for the engine's models to be read. Quick answers through OpenCode go to your fallback at once when a local model's server is off, and an account with no credit left is no longer told to wait for a limit to reset.
 - The card that turns an allowed action on says how many of a long call's values it doesn't list, and that the call uses them too.
 - A full disk no longer closes Matter or leaves a speech model's download waiting for ever: Matter says the disk is full, or that the model couldn't be saved.
 - While a computer is away, its conversation keeps the items held in the message box, also after Matter restarts, and follows this device's send key. When you remove a computer or lose access to it, Matter says if files or items attached to waiting messages didn't come back.
