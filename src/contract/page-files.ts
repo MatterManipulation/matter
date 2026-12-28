@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import { pipeline, Readable } from "node:stream";
+import { addAbortSignal, pipeline, Readable } from "node:stream";
 import * as Effect from "effect/Effect";
 import * as Mime from "effect/http/Mime";
 import * as Option from "effect/Option";
@@ -234,24 +234,20 @@ export const pageBundle = Effect.fn("PageFiles.bundle")(function* (
   const listed = yield* listing;
   if (listed.page !== wanted.page) return new Response(null, { status: 409 });
   if (wanted.files.length === 0) return new Response(null, { status: 400 });
-  const indexByPath = new Map<string, number>();
-  for (let i = 0; i < listed.files.length; i++) {
-    const path = listed.files[i];
-    if (path !== undefined) indexByPath.set(path, i);
-  }
+  const sizeOf = new Map(listed.files.map((path, at) => [path, listed.sizes[at] ?? 0]));
   const seen = new Set<string>();
   const resolved: Array<{ readonly path: string; readonly file: string }> = [];
   let sizeHint = 0;
   for (const reqPath of wanted.files) {
-    const index = indexByPath.get(reqPath);
-    if (index === undefined || seen.has(reqPath)) return new Response(null, { status: 400 });
+    const size = sizeOf.get(reqPath);
+    if (size === undefined || seen.has(reqPath)) return new Response(null, { status: 400 });
     seen.add(reqPath);
     const url = new URL("app://matter/");
     url.pathname = reqPath;
     const file = pageFileAt(uiRoot, url);
     if (!file) return new Response(null, { status: 400 });
     resolved.push({ path: reqPath, file });
-    sizeHint += listed.sizes[index] ?? 0;
+    sizeHint += size;
   }
   const raw = Readable.from(
     (async function* () {
@@ -288,15 +284,7 @@ export const pageBundle = Effect.fn("PageFiles.bundle")(function* (
       }
     })(),
   );
-  if (signal) {
-    const onAbort = () => raw.destroy();
-    if (signal.aborted) {
-      raw.destroy();
-    } else {
-      signal.addEventListener("abort", onAbort, { once: true });
-      raw.once("close", () => signal.removeEventListener("abort", onAbort));
-    }
-  }
+  if (signal) addAbortSignal(signal, raw);
   const responseHeaders = new Headers({
     "content-type": "application/octet-stream",
     "cache-control": "no-store",
