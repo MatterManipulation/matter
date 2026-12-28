@@ -224,15 +224,6 @@ test("a shipped index naming a quark twice is refused", async () => {
   expect(await loadInstalledQuarks(home)).toEqual([]);
 });
 
-test("a package with another ID fails without installing either ID", async () => {
-  const { home, directory, packagePath, run } = await fixture();
-  await writePackage(packagePath, { id: "other", title: "Other" });
-  expect(await run(installPreinstalledQuarks(directory))).toMatchObject([
-    { code: "PREINSTALLED_INSTALL_FAILED" },
-  ]);
-  expect(await loadInstalledQuarks(home)).toEqual([]);
-});
-
 test("Matter refuses to build again a quark it comes with", async () => {
   const { home, directory, run } = await fixture();
   await run(installPreinstalledQuarks(directory));

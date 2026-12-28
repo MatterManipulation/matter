@@ -50,24 +50,30 @@ const macDoor = (
   return { asked, main };
 };
 
-/** Tasks as Matter runs them, and the call there started for this agent:
- * its task, once it is one. */
-const started = (main: MainRequests["Service"]) =>
+/** Tasks as Matter runs them, and this agent's call there, still to make. */
+const askedOf = (main: MainRequests["Service"]) =>
   Effect.gen(function* () {
     const tasks = Context.get(yield* Layer.build(Tasks.layer), Tasks);
-    const call = yield* quarkCallThere(
+    const call = quarkCallThere(
       MAC,
       { quark: "asks", operation: "get", input: {} },
       MATTER_AGENT,
-    ).pipe(
-      Effect.provideService(Tasks, tasks),
-      Effect.provideService(MainRequests, main),
-      Effect.forkChild,
-    );
-    // A call there that hasn't answered becomes a task here after 30 s.
+    ).pipe(Effect.provideService(Tasks, tasks), Effect.provideService(MainRequests, main));
+    return { tasks, call };
+  });
+/** The call once it is a task there, and so at once a task here. */
+const taskThere = (main: MainRequests["Service"]) =>
+  Effect.gen(function* () {
+    const { tasks, call } = yield* askedOf(main);
+    return { tasks, task: json(yield* call).task as string };
+  });
+/** The call while nothing there has answered it: a task here after 30 s. */
+const started = (main: MainRequests["Service"]) =>
+  Effect.gen(function* () {
+    const { tasks, call } = yield* askedOf(main);
+    const asking = yield* Effect.forkChild(call);
     yield* TestClock.adjust(Duration.seconds(30));
-    const { task } = json(yield* Fiber.join(call));
-    return { tasks, task: task as string };
+    return { tasks, task: json(yield* Fiber.join(asking)).task as string };
   });
 
 it.effect(
@@ -102,15 +108,7 @@ const heldCancel = Effect.gen(function* () {
       return Effect.andThen(Deferred.await(heard), Effect.fail(unreachable));
     return Effect.never;
   });
-  // Asked there and answered with its task there: a task here at once.
-  const tasks = Context.get(yield* Layer.build(Tasks.layer), Tasks);
-  const { task } = json(
-    yield* quarkCallThere(MAC, { quark: "asks", operation: "get", input: {} }, MATTER_AGENT).pipe(
-      Effect.provideService(Tasks, tasks),
-      Effect.provideService(MainRequests, door.main),
-    ),
-  );
-  return { tasks, task: task as string, heard };
+  return { ...(yield* taskThere(door.main)), heard };
 });
 
 it.effect(
@@ -159,27 +157,17 @@ it.effect(
             ? Effect.succeed(waitingThere)
             : Effect.fail(unreachable),
         );
-        const tasks = Context.get(yield* Layer.build(Tasks.layer), Tasks);
-        const { task } = json(
-          yield* quarkCallThere(
-            MAC,
-            { quark: "asks", operation: "get", input: {} },
-            MATTER_AGENT,
-          ).pipe(
-            Effect.provideService(Tasks, tasks),
-            Effect.provideService(MainRequests, door.main),
-          ),
-        );
+        const { tasks, task } = yield* taskThere(door.main);
         yield* TestClock.adjust(Duration.minutes(4));
-        expect(json(yield* tasks.status(task as string, MATTER_AGENT))).toMatchObject({
+        expect(json(yield* tasks.status(task, MATTER_AGENT))).toMatchObject({
           status: "waiting",
         });
         expect(door.asked.filter(({ tool }) => tool === MATTER_TOOLS.task).length).toBeGreaterThan(
           1,
         );
         yield* TestClock.adjust(Duration.minutes(6));
-        yield* tasks.ended(task as string);
-        const ended = json(yield* tasks.status(task as string, MATTER_AGENT));
+        yield* tasks.ended(task);
+        const ended = json(yield* tasks.status(task, MATTER_AGENT));
         expect(ended).toMatchObject({ ok: false, code: "COMPUTER_TASK_UNANSWERED" });
         expect(ended.message).toContain("Mac hasn't answered");
         expect(`${ended.message} ${ended.guidance ?? ""}`).toContain("waiting for the person");
@@ -207,24 +195,14 @@ it.effect(
             );
           });
         });
-        const tasks = Context.get(yield* Layer.build(Tasks.layer), Tasks);
-        const { task } = json(
-          yield* quarkCallThere(
-            MAC,
-            { quark: "asks", operation: "get", input: {} },
-            MATTER_AGENT,
-          ).pipe(
-            Effect.provideService(Tasks, tasks),
-            Effect.provideService(MainRequests, door.main),
-          ),
-        );
+        const { tasks, task } = yield* taskThere(door.main);
         yield* Effect.yieldNow;
         expect(readAt).toHaveLength(1);
         yield* TestClock.adjust(Duration.millis(900));
         expect(readAt).toHaveLength(1);
         yield* TestClock.adjust(Duration.seconds(3));
-        yield* tasks.ended(task as string);
-        expect(json(yield* tasks.status(task as string, MATTER_AGENT))).toMatchObject({
+        yield* tasks.ended(task);
+        expect(json(yield* tasks.status(task, MATTER_AGENT))).toMatchObject({
           ok: false,
           code: "COMPUTER_UNPAIRED",
         });

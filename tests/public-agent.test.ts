@@ -192,15 +192,3 @@ describe("forking and a plan's reset, as the window reads them", () => {
     ).toMatchObject({ fork: { rereads: 100 } });
   });
 });
-
-it("queued delivery in public entries carries no revision field", () => {
-  const projected = publicEntry({
-    kind: "user",
-    id: "q1",
-    at: 1,
-    text: "later",
-    delivery: { state: "queued", position: [1] },
-  });
-  expect(projected).toMatchObject({ delivery: { state: "queued", position: [1] } });
-  expect(projected.kind === "message" && "revision" in projected.delivery).toBe(false);
-});

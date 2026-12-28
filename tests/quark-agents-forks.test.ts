@@ -1,5 +1,3 @@
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
@@ -12,7 +10,6 @@ import { agentsRequestOf, type StampedAgentsRequest } from "../src/quark-host/ag
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
 import type { CodedFailure } from "../src/sdk/coded-error.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { Agent } from "../src/server/agent.ts";
 import { ForksInProgress } from "../src/server/forks-in-progress.ts";
 import { answerAgentsRequest } from "../src/server/quark-agents.ts";
@@ -22,6 +19,7 @@ import { installQuark, loadInstalledQuarks } from "./home.ts";
 import { testHost } from "./host-fixture.ts";
 import type { NativeAgentsHandler } from "./native-handlers.ts";
 import { callNow } from "./page-call.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 const built = builtFixtures("agents-probe", "greeter");
 
@@ -222,10 +220,7 @@ it.effect("a key held again by a newer fork is released only by that fork", () =
 
 const startFixture = (name: "agents-probe" | "greeter", agents?: NativeAgentsHandler) =>
   Effect.gen(function* () {
-    const root = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "matter-agents-"))),
-      (path) => removeTree(path).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
+    const root = yield* Effect.promise(() => tempFolder("agents"));
     const home = join(root, "home");
     const installed = yield* Effect.promise(async () => {
       await startHome(home);

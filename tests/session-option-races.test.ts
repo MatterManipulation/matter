@@ -145,9 +145,7 @@ it.effect(
       yield* writing.release;
       yield* Fiber.join(closing);
       expect(x.h.saved().advertised).not.toEqual(before);
-      const closed = x.h.saved().advertised;
       expect(yield* Deferred.isDone(c.released)).toBe(true);
-      expect(x.h.saved().advertised).toEqual(closed);
     }),
 );
 

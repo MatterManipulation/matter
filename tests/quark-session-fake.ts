@@ -218,14 +218,6 @@ export class FakeSession implements QuarkSession {
   setOption(id: string, value: string) {
     return Effect.sync(() => {
       this.chosen.push([id, value]);
-      this.current = {
-        ...this.current,
-        options: this.current.options.map((option) =>
-          option.id === id
-            ? { ...option, choice: { state: "pending", when: "connection", value } }
-            : option,
-        ),
-      };
     });
   }
   /** The person's acts it took, by op, a mode with the one chosen. */

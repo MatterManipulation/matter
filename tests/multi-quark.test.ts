@@ -1,12 +1,11 @@
 import { readFile } from "node:fs/promises";
-import { createConnection } from "node:net";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
 import type { MatterState } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { MATTER_TOOL_NAMES } from "../src/sdk/matter-names.ts";
-import { bridgeForSupervisor, fixture } from "./fixture.ts";
+import { bridgeForSupervisor, fixture, listening } from "./fixture.ts";
 import { bindFixture } from "./fixture-client.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import { launch, testSupervisor } from "./host-fixture.ts";
@@ -55,16 +54,6 @@ async function rpc(home: string, method: string, params?: unknown) {
   });
   expect(response.status).toBe(200);
   return (await response.json()).result;
-}
-function listening(port: number): Promise<boolean> {
-  return new Promise((resolveListening) => {
-    const socket = createConnection({ host: "127.0.0.1", port });
-    socket.once("connect", () => {
-      socket.destroy();
-      resolveListening(true);
-    });
-    socket.once("error", () => resolveListening(false));
-  });
 }
 
 test("two installed quarks keep typed calls, replicated state, and MCP operations separate, each in its own process", async () => {

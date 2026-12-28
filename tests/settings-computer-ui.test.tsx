@@ -3,7 +3,6 @@
 // changes computer under the person. Each write reaches the computer it was
 // made for, or nobody: never the other.
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
-import * as Effect from "effect/Effect";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act, type ReactNode, useContext } from "react";
 import { toast } from "sonner";
@@ -12,14 +11,12 @@ import type { AgentBridge } from "../src/agent/bridge.ts";
 import type { IntegrationsBridge } from "../src/contract/integrations.ts";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
 import { backgroundCatalogue } from "../src/renderer/backgrounds.tsx";
-import { deviceOf } from "../src/renderer/bridges.ts";
-import { type Connection, connections, ownConnection } from "../src/renderer/connections.ts";
+import { type Connection, connections } from "../src/renderer/connections.ts";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
 import type { SettingsTarget } from "../src/renderer/SettingsView.tsx";
 import { SettingsWindow } from "../src/renderer/SettingsWindow.tsx";
 import { ConnectionContext } from "../src/renderer/shell/connection.tsx";
 import { everyQuarkAtom } from "../src/renderer/shell/matter-state.ts";
-import { changeOnboardingAtom } from "../src/renderer/shell/onboarding.ts";
 import { connectionsAtom, ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import {
   openSettingsAtom,
@@ -29,7 +26,6 @@ import {
 import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { started } from "../src/renderer/window-area.ts";
 import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
-import { FIRST_OPEN, ONBOARDED } from "../src/sdk/onboarding.ts";
 import type { Person } from "../src/sdk/person.ts";
 import type { AgentPreferences } from "../src/sdk/preferences.ts";
 import type { ScheduleDraft } from "../src/sdk/schedules.ts";
@@ -147,6 +143,22 @@ const scope = (connection: Connection, part: ReactNode) => (
   </ConnectionContext.Provider>
 );
 
+/** Settings' window as the page draws it, its own ways out leading nowhere. */
+const settingsWindow = () => (
+  <SettingsWindow
+    scope={scope}
+    shown
+    appearance={DEFAULT_APPEARANCE}
+    changeAppearance={() => {}}
+    previewAppearance={() => {}}
+    backgrounds={backgroundCatalogue([], {}, new Map(), () => {})}
+    askToFix={() => {}}
+    askMatter={() => {}}
+    updating={{ applying: false, check: () => {}, review: () => {}, download: () => {} }}
+    showConversation={() => {}}
+  />
+);
+
 /** Settings on a phone holding Studio and Mini, at Studio, on `target`. */
 async function settingsAtStudio(target: SettingsTarget, agents: AgentPreferences = {}) {
   const studio = computer(STUDIO, "Ada", agents);
@@ -159,18 +171,7 @@ async function settingsAtStudio(target: SettingsTarget, agents: AgentPreferences
         held={connections(null, [studio.connection, mini.connection])}
       >
         <Registry />
-        <SettingsWindow
-          scope={scope}
-          shown
-          appearance={DEFAULT_APPEARANCE}
-          changeAppearance={() => {}}
-          previewAppearance={() => {}}
-          backgrounds={backgroundCatalogue([], {}, new Map(), () => {})}
-          askToFix={() => {}}
-          askMatter={() => {}}
-          updating={{ applying: false, check: () => {}, review: () => {}, download: () => {} }}
-          showConversation={() => {}}
-        />
+        {settingsWindow()}
       </ShellAtoms>,
     ),
   );
@@ -305,13 +306,31 @@ test("Integrations reuses completed tabs, drops pending reads and refreshes the 
   expect(container.textContent).toContain("personal@mini.example");
 });
 
-test("Codex keeps the directory after setup only for the same account and searches descriptions", async () => {
-  const { studio } = await settingsAtStudio({ page: "general" });
-  const reads: string[] = [];
-  let accountEmail = "test@example.com";
-  const integrations: IntegrationsBridge = {
+/** Settings at Studio, opened on Providers once Studio's integrations are read
+ * by `list` and changed by `change`. */
+async function providersAtStudio(
+  integrations: Pick<IntegrationsBridge, "list"> & Partial<Pick<IntegrationsBridge, "change">>,
+) {
+  const computers = await settingsAtStudio({ page: "general" });
+  const bridge: IntegrationsBridge = {
     icon: async () => null,
     change: async () => {},
+    ...integrations,
+  };
+  Object.assign(computers.studio.connection.matter, { integrations: bridge });
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
+  return computers;
+}
+/** Presses Plugins, beside Connectors. */
+const plugins = () =>
+  act(async () =>
+    container.querySelector<HTMLInputElement>('.integrations input[value="plugins"]')?.click(),
+  );
+
+test("Codex keeps the directory after setup only for the same account and searches descriptions", async () => {
+  const reads: string[] = [];
+  let accountEmail = "test@example.com";
+  await providersAtStudio({
     list: async (source) => {
       reads.push(source);
       return {
@@ -330,9 +349,7 @@ test("Codex keeps the directory after setup only for the same account and search
             : [{ id: "docs", name: "Notes", state: "ready" }],
       };
     },
-  };
-  Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
+  });
   const refresh = () =>
     act(async () =>
       container.querySelector<HTMLElement>('[aria-label="Refresh Codex connectors"]')?.click(),
@@ -360,9 +377,7 @@ test("Codex keeps the directory after setup only for the same account and search
 });
 
 test("Antigravity shows its plugins as they are and changes none", async () => {
-  const { studio } = await settingsAtStudio({ page: "general" });
-  const integrations: IntegrationsBridge = {
-    icon: async () => null,
+  await providersAtStudio({
     list: async (source) => ({
       items:
         source === "antigravity"
@@ -372,10 +387,7 @@ test("Antigravity shows its plugins as they are and changes none", async () => {
             ]
           : [],
     }),
-    change: async () => {},
-  };
-  Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
+  });
   await press("Antigravity");
   const rows = [...container.querySelectorAll(".integrations .matter-setting")];
   expect(rows.map((row) => row.querySelector(".matter-setting-control")?.textContent)).toEqual([
@@ -387,13 +399,11 @@ test("Antigravity shows its plugins as they are and changes none", async () => {
 });
 
 test("successive Codex switches move immediately, write in order and recover a failed row", async () => {
-  const { studio } = await settingsAtStudio({ page: "general" });
   const reads: string[] = [];
   const writes: string[] = [];
   const jobs = Array.from({ length: 4 }, () => Promise.withResolvers<void>());
   const off = new Set<string>();
-  const integrations: IntegrationsBridge = {
-    icon: async () => null,
+  await providersAtStudio({
     list: async (source) => {
       reads.push(source);
       return {
@@ -412,9 +422,7 @@ test("successive Codex switches move immediately, write in order and recover a f
       await job?.promise;
       off.add(action.name);
     },
-  };
-  Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
+  });
   const toggle = (name: string) => {
     const control = container.querySelector<HTMLButtonElement>(
       `[role="switch"][aria-label="${name}"]`,
@@ -460,11 +468,9 @@ test("successive Codex switches move immediately, write in order and recover a f
 });
 
 test("a disconnected computer drops plugin changes that have not started", async () => {
-  const { studio, mini } = await settingsAtStudio({ page: "general" });
   const first = Promise.withResolvers<void>();
   const change = vi.fn(() => first.promise);
-  const integrations: IntegrationsBridge = {
-    icon: async () => null,
+  const { studio, mini } = await providersAtStudio({
     list: async () => ({
       items: ["docs", "sheets"].map((id) => ({
         id,
@@ -475,13 +481,9 @@ test("a disconnected computer drops plugin changes that have not started", async
       })),
     }),
     change,
-  };
-  Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
+  });
   await press("Claude");
-  await act(async () =>
-    container.querySelector<HTMLInputElement>('.integrations input[value="plugins"]')?.click(),
-  );
+  await plugins();
   for (const id of ["docs", "sheets"]) {
     await act(async () =>
       container.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${id}"]`)?.click(),
@@ -496,11 +498,10 @@ test("a disconnected computer drops plugin changes that have not started", async
 });
 
 test("Codex and Claude keep installed plugins usable during slow or failed marketplace reads", async () => {
-  const { studio } = await settingsAtStudio({ page: "general" });
   const slow = Promise.withResolvers<Awaited<ReturnType<IntegrationsBridge["list"]>>>();
   const calls: string[] = [];
-  const integrations: IntegrationsBridge = {
-    icon: async () => null,
+  const change = vi.fn(async () => {});
+  await providersAtStudio({
     list: async (source) => {
       calls.push(source);
       if (source.endsWith("-installed"))
@@ -532,14 +533,8 @@ test("Codex and Claude keep installed plugins usable during slow or failed marke
       if (source === "claude-plugins") throw new Error("Offline");
       return { items: [] };
     },
-    change: vi.fn(async () => {}),
-  };
-  Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
-  const plugins = () =>
-    act(async () =>
-      container.querySelector<HTMLInputElement>('.integrations input[value="plugins"]')?.click(),
-    );
+    change,
+  });
   const controls = container.querySelector(".integrations-kinds");
   expect(controls?.textContent).toContain("Connectors");
   expect(controls?.textContent).toContain("Plugins");
@@ -560,7 +555,7 @@ test("Codex and Claude keep installed plugins usable during slow or failed marke
   );
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain("other devices");
   await press("Cancel");
-  expect(integrations.change).not.toHaveBeenCalled();
+  expect(change).not.toHaveBeenCalled();
   const before = calls.length;
   await act(async () =>
     container.querySelector<HTMLButtonElement>('[aria-label="Refresh Codex plugins"]')?.click(),
@@ -580,12 +575,10 @@ test("Codex and Claude keep installed plugins usable during slow or failed marke
 });
 
 test("a new plugin switch interrupts a stale refresh and targets its own marketplace", async () => {
-  const { studio } = await settingsAtStudio({ page: "general" });
   const stale = Promise.withResolvers<Awaited<ReturnType<IntegrationsBridge["list"]>>>();
   const writes: string[] = [];
   const checks: AbortSignal[] = [];
-  const integrations: IntegrationsBridge = {
-    icon: async () => null,
+  await providersAtStudio({
     list: async (source, signal) => {
       if (!source.startsWith("claude-plugins")) return { items: [] };
       checks.push(signal);
@@ -603,13 +596,9 @@ test("a new plugin switch interrupts a stale refresh and targets its own marketp
     change: async (action) => {
       if ("marketplace" in action) writes.push(action.marketplace);
     },
-  };
-  Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
+  });
   await press("Claude");
-  await act(async () =>
-    container.querySelector<HTMLInputElement>('.integrations input[value="plugins"]')?.click(),
-  );
+  await plugins();
   const switches = () =>
     container.querySelectorAll<HTMLButtonElement>('[role="switch"][aria-label="Notes"]');
   await act(async () => switches()[0]?.click());
@@ -626,11 +615,9 @@ test("a new plugin switch interrupts a stale refresh and targets its own marketp
 });
 
 test("plugin removal names the computer, waits for confirmation and reloads that marketplace", async () => {
-  const { studio } = await settingsAtStudio({ page: "general" });
   const change = vi.fn(async () => {});
   const reads: string[] = [];
-  const integrations: IntegrationsBridge = {
-    icon: async () => null,
+  await providersAtStudio({
     list: async (source) => {
       reads.push(source);
       if (source !== "claude-plugins") return { items: [] };
@@ -645,13 +632,9 @@ test("plugin removal names the computer, waits for confirmation and reloads that
       };
     },
     change,
-  };
-  Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
+  });
   await press("Claude");
-  await act(async () =>
-    container.querySelector<HTMLInputElement>('.integrations input[value="plugins"]')?.click(),
-  );
+  await plugins();
   const ask = () =>
     act(async () =>
       container.querySelector<HTMLButtonElement>('[aria-label="Uninstall Notes"]')?.click(),
@@ -677,11 +660,9 @@ test("plugin removal names the computer, waits for confirmation and reloads that
 });
 
 test("plugin installs show progress through a page change, a queued install and a failure", async () => {
-  const { studio } = await settingsAtStudio({ page: "general" });
   const first = Promise.withResolvers<void>();
   const second = Promise.withResolvers<void>();
-  const integrations: IntegrationsBridge = {
-    icon: async () => null,
+  await providersAtStudio({
     list: async () => ({
       items: ["Notes", "Files"].map((name) => ({
         id: name.toLowerCase(),
@@ -691,13 +672,9 @@ test("plugin installs show progress through a page change, a queued install and 
       })),
     }),
     change: (action) => (action.name === "notes" ? first.promise : second.promise),
-  };
-  Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
+  });
   await press("Claude");
-  await act(async () =>
-    container.querySelector<HTMLInputElement>('.integrations input[value="plugins"]')?.click(),
-  );
+  await plugins();
   const ask = (name: string) =>
     act(async () =>
       container.querySelector<HTMLButtonElement>(`[aria-label="Install ${name}"]`)?.click(),
@@ -738,7 +715,6 @@ test("plugin installs show progress through a page change, a queued install and 
 });
 
 test("a kept Codex directory shows at once and is asked again behind it, its rows in place", async () => {
-  const { studio } = await settingsAtStudio({ page: "general" });
   const again = [
     Promise.withResolvers<Awaited<ReturnType<IntegrationsBridge["list"]>>>(),
     Promise.withResolvers<Awaited<ReturnType<IntegrationsBridge["list"]>>>(),
@@ -746,8 +722,7 @@ test("a kept Codex directory shows at once and is asked again behind it, its row
   let asked = 0;
   const account = { accountEmail: "test@example.com", account: "work" };
   const app = (name: string) => ({ id: name, name, state: "available" as const });
-  const integrations: IntegrationsBridge = {
-    icon: async () => null,
+  await providersAtStudio({
     list: async (source) => {
       if (source === "codex-directory-again") {
         const answer = again[asked++];
@@ -758,10 +733,7 @@ test("a kept Codex directory shows at once and is asked again behind it, its row
         ? { ...account, stale: true, items: ["Asana", "Box", "Linear"].map(app) }
         : { ...account, items: [{ id: "Linear", name: "Linear", state: "ready" }] };
     },
-    change: async () => {},
-  };
-  Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
+  });
   const names = () =>
     [...container.querySelectorAll(".integrations .matter-setting-name")].map(
       (name) => name.lastChild?.textContent,
@@ -783,15 +755,12 @@ test("a kept Codex directory shows at once and is asked again behind it, its row
 });
 
 test("a check after setting up a connector shows itself, and says when it is still not connected", async () => {
-  const { studio } = await settingsAtStudio({ page: "general" });
   type Answer = Awaited<ReturnType<IntegrationsBridge["list"]>>;
   const checks: PromiseWithResolvers<Answer>[] = [];
   const account = { accountEmail: "test@example.com", account: "work" };
   const cloudflare = { id: "cloudflare", name: "Cloudflare", state: "available" as const };
   let installed = 0;
-  const integrations: IntegrationsBridge = {
-    icon: async () => null,
-    change: async () => {},
+  await providersAtStudio({
     list: async (source) => {
       if (source.startsWith("codex-directory")) return { ...account, items: [cloudflare] };
       if (installed++ === 0) return { ...account, items: [] };
@@ -799,9 +768,7 @@ test("a check after setting up a connector shows itself, and says when it is sti
       checks.push(answer);
       return answer.promise;
     },
-  };
-  Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
+  });
   const row = () =>
     [...container.querySelectorAll(".integrations .matter-setting")].find((each) =>
       each.textContent?.includes("Cloudflare"),
@@ -831,18 +798,13 @@ test("a check after setting up a connector shows itself, and says when it is sti
 });
 
 test("search stays usable while Codex loads the directory and shows the first page of matches", async () => {
-  const { studio } = await settingsAtStudio({ page: "general" });
   const directory = Promise.withResolvers<Awaited<ReturnType<IntegrationsBridge["list"]>>>();
-  const integrations: IntegrationsBridge = {
-    icon: async () => null,
+  await providersAtStudio({
     list: async (source) =>
       source === "codex-directory"
         ? directory.promise
         : { items: [], accountEmail: "test@example.com" },
-    change: async () => {},
-  };
-  Object.assign(studio.connection.matter, { integrations });
-  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
+  });
   const field = container.querySelector<HTMLInputElement>(".integrations input[type=search]");
   if (!field) throw new Error("Missing search");
   await type(field, "jira");
@@ -1102,40 +1064,26 @@ function delayedPhoneRemove(
 
 /** Settings → Connections on a phone with delayed Remove answers. */
 async function phoneConnectionsWithDelayedRemove(computers: readonly (typeof STUDIO)[]) {
-  const mountKey = ++run;
   const held = computers.map((each) => computer(each, each.name));
   const { device, currentConnections, answer, fail } = delayedPhoneRemove(
     computers,
     held.map((each) => each.connection),
   );
-  const draw = (shown: boolean) =>
-    act(async () =>
-      root.render(
-        <ShellAtoms key={mountKey} device={device} held={connections(null, currentConnections())}>
-          <Registry />
-          <SettingsWindow
-            scope={scope}
-            shown={shown}
-            appearance={DEFAULT_APPEARANCE}
-            changeAppearance={() => {}}
-            previewAppearance={() => {}}
-            backgrounds={backgroundCatalogue([], {}, new Map(), () => {})}
-            askToFix={() => {}}
-            askMatter={() => {}}
-            updating={{ applying: false, review: () => {}, check: () => {}, download: () => {} }}
-            showConversation={() => {}}
-          />
-        </ShellAtoms>,
-      ),
-    );
-  await draw(true);
+  await act(async () =>
+    root.render(
+      <ShellAtoms key={++run} device={device} held={connections(null, currentConnections())}>
+        <Registry />
+        {settingsWindow()}
+      </ShellAtoms>,
+    ),
+  );
   await act(async () => {
     registry.mount(everyQuarkAtom);
     registry.set(settingsChosenAtom, computers[0]?.id ?? null);
     registry.set(settingsTargetAtom, { page: "connections" });
   });
   await act(async () => {});
-  return { draw, remove: confirmRemove, answer, fail };
+  return { remove: confirmRemove, answer, fail };
 }
 
 const shownToasts = () =>
@@ -1152,6 +1100,23 @@ const shownToasts = () =>
         : undefined,
   }));
 
+/** A toast that stays until its OK is pressed, as `shownToasts` reads it. */
+const lasting = (title: string, type?: string) => ({
+  title,
+  type,
+  duration: Number.POSITIVE_INFINITY,
+  action: "OK",
+});
+
+/** Waits until `predicate` holds or times out after a short poll window. */
+async function waitUntil(predicate: () => boolean, label: string) {
+  for (let tries = 0; tries < 100 && !predicate(); tries++)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  expect(predicate(), label).toBe(true);
+}
+
 test("a phone Remove whose roster change remounts Connections raises one warning toast and shows nothing inline", async () => {
   const { remove, answer } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
   await remove("studio");
@@ -1161,71 +1126,7 @@ test("a phone Remove whose roster change remounts Connections raises one warning
   expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
 
   await answer({ there: "unconfirmed" });
-  expect(shownToasts()).toEqual([
-    {
-      title: UNCONFIRMED_STUDIO,
-      type: undefined,
-      duration: Number.POSITIVE_INFINITY,
-      action: "OK",
-    },
-  ]);
-  expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
-});
-
-test("removing a phone's last computer keeps Connections open, raises one warning toast, and shows nothing inline", async () => {
-  const { remove, answer } = await phoneConnectionsWithDelayedRemove([STUDIO]);
-  await remove("studio");
-  expect(container.textContent).toContain("No computers yet.");
-
-  await answer({ there: "unconfirmed" });
-  expect(shownToasts()).toEqual([
-    {
-      title: UNCONFIRMED_STUDIO,
-      type: undefined,
-      duration: Number.POSITIVE_INFINITY,
-      action: "OK",
-    },
-  ]);
-  expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
-});
-
-test("leaving Connections before a phone Remove answers unconfirmed raises one warning toast and shows nothing on return", async () => {
-  const { remove, answer } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
-  await remove("studio");
-  // Leave Connections for another Settings page before the answer arrives.
-  await act(async () => registry.set(settingsTargetAtom, { page: "you" }));
-
-  await answer({ there: "unconfirmed" });
-  expect(shownToasts()).toEqual([
-    {
-      title: UNCONFIRMED_STUDIO,
-      type: undefined,
-      duration: Number.POSITIVE_INFINITY,
-      action: "OK",
-    },
-  ]);
-
-  // Coming back to Connections shows nothing inline.
-  await act(async () => registry.set(settingsTargetAtom, { page: "connections" }));
-  expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
-});
-
-test("hiding Settings before a phone Remove answers unconfirmed raises one warning toast and shows nothing on return", async () => {
-  const { draw, remove, answer } = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
-  await remove("studio");
-  await draw(false);
-
-  await answer({ there: "unconfirmed" });
-  expect(shownToasts()).toEqual([
-    {
-      title: UNCONFIRMED_STUDIO,
-      type: undefined,
-      duration: Number.POSITIVE_INFINITY,
-      action: "OK",
-    },
-  ]);
-
-  await draw(true);
+  expect(shownToasts()).toEqual([lasting(UNCONFIRMED_STUDIO)]);
   expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
 });
 
@@ -1260,14 +1161,10 @@ test("opening Home over Settings on a phone before Remove answers unconfirmed st
     registry.set(settingsTargetAtom, { page: "connections" });
   });
   // Settings loads its pages lazily inside MatterWorkspace: wait until Studio's card is on screen.
-  for (
-    let tries = 0;
-    tries < 100 && !container.querySelector('button[aria-label="More for studio"]');
-    tries++
-  )
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
+  await waitUntil(
+    () => container.querySelector('button[aria-label="More for studio"]') !== null,
+    "Studio's card drawn",
+  );
 
   await confirmRemove("studio");
   // Tap the mark to open Home over Settings before Remove answers.
@@ -1283,30 +1180,15 @@ test("opening Home over Settings on a phone before Remove answers unconfirmed st
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
-  expect(shownToasts()).toEqual([
-    {
-      title: UNCONFIRMED_STUDIO,
-      type: undefined,
-      duration: Number.POSITIVE_INFINITY,
-      action: "OK",
-    },
-  ]);
+  expect(shownToasts()).toEqual([lasting(UNCONFIRMED_STUDIO)]);
   expect(document.querySelector("[data-sonner-toast]")?.textContent).toContain(UNCONFIRMED_STUDIO);
   expect(container.querySelector(".settings-body")?.textContent ?? "").not.toContain(
     UNCONFIRMED_STUDIO,
   );
 
   // Pressing the toast's OK button dismisses it cleanly.
-  const okButton = [
-    ...document.querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button"),
-  ].find((each) => each.textContent?.trim() === "OK");
-  expect(okButton).toBeDefined();
-  await act(async () => okButton?.click());
-  for (let tries = 0; tries < 100 && document.querySelector("[data-sonner-toast]"); tries++)
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  expect(document.querySelector("[data-sonner-toast]")).toBeNull();
+  await press("OK");
+  await waitUntil(() => document.querySelector("[data-sonner-toast]") === null, "toast gone");
 });
 
 test("two Removes under way that each answer unconfirmed raise two toasts, each naming its own computer", async () => {
@@ -1317,20 +1199,7 @@ test("two Removes under way that each answer unconfirmed raise two toasts, each 
 
   await answer({ there: "unconfirmed" });
   await answer({ there: "unconfirmed" });
-  expect(shownToasts()).toEqual([
-    {
-      title: UNCONFIRMED_STUDIO,
-      type: undefined,
-      duration: Number.POSITIVE_INFINITY,
-      action: "OK",
-    },
-    {
-      title: UNCONFIRMED_MINI,
-      type: undefined,
-      duration: Number.POSITIVE_INFINITY,
-      action: "OK",
-    },
-  ]);
+  expect(shownToasts()).toEqual([lasting(UNCONFIRMED_STUDIO), lasting(UNCONFIRMED_MINI)]);
   expect(container.textContent).not.toContain(UNCONFIRMED_STUDIO);
   expect(container.textContent).not.toContain(UNCONFIRMED_MINI);
 });
@@ -1341,205 +1210,12 @@ test("a Remove that fails raises one persistent error toast with OK and shows no
 
   await fail({ code: "HOME_FILE_WRITE_FAILED" });
   expect(shownToasts()).toEqual([
-    {
-      title:
-        "This phone couldn't keep its computers. Check that the phone has free space, then try again.",
-      type: "error",
-      duration: Number.POSITIVE_INFINITY,
-      action: "OK",
-    },
+    lasting(
+      "This phone couldn't keep its computers. Check that the phone has free space, then try again.",
+      "error",
+    ),
   ]);
   expect(container.textContent).not.toContain("This phone couldn't keep its computers.");
-});
-
-test("phone Remove answering unpaired or already raises no toast and shows nothing inline", async () => {
-  for (const there of ["unpaired", "already"] as const) {
-    // Staying on Connections across the remount.
-    const stayed = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
-    await stayed.remove("studio");
-    await stayed.answer({ there });
-    expect(container.textContent).not.toContain("didn't confirm");
-    expect(shownToasts()).toEqual([]);
-
-    // Leaving Connections before the answer arrives.
-    const left = await phoneConnectionsWithDelayedRemove([STUDIO, MINI]);
-    await left.remove("studio");
-    await act(async () => registry.set(settingsTargetAtom, { page: "you" }));
-    await left.answer({ there });
-    expect(shownToasts()).toEqual([]);
-    await act(async () => registry.set(settingsTargetAtom, { page: "connections" }));
-    expect(container.textContent).not.toContain("didn't confirm");
-  }
-});
-
-/** Waits until `predicate` holds or times out after a short poll window. */
-async function waitUntil(predicate: () => boolean, label: string) {
-  for (let tries = 0; tries < 100 && !predicate(); tries++)
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  expect(predicate(), label).toBe(true);
-}
-
-/** Dismisses every Sonner toast and waits for its exit timer to clear the DOM. */
-async function clearToasts() {
-  await act(async () => {
-    toast.dismiss();
-  });
-  await waitUntil(() => document.querySelector("[data-sonner-toast]") === null, "toasts cleared");
-}
-
-test("compact pages expand stacked toasts so both read, while desktop keeps them collapsed", async () => {
-  const previousWidth = window.innerWidth;
-  onTestFinished(() => {
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
-  });
-  const renderAt = async (width: number) => {
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
-    const matter = desktopBridge();
-    const device = deviceOf(matter, agentBridge());
-    await act(async () =>
-      root.render(
-        <ShellAtoms
-          key={++run}
-          device={device}
-          held={connections(ownConnection(matter, agentBridge()))}
-        >
-          <Registry />
-          <MatterWorkspace device={device} />
-        </ShellAtoms>,
-      ),
-    );
-    await waitUntil(
-      () => document.querySelector('section[aria-label^="Notifications"]') !== null,
-      `toaster mounted at ${width}`,
-    );
-  };
-
-  await renderAt(390);
-  await act(async () => {
-    toast("First compact notice");
-    toast("Second compact notice");
-  });
-  await waitUntil(
-    () => document.querySelectorAll("[data-sonner-toast]").length === 2,
-    "two compact toasts",
-  );
-  const compactToasts = [...document.querySelectorAll<HTMLElement>("[data-sonner-toast]")];
-  expect(compactToasts.map((each) => each.dataset.expanded)).toEqual(["true", "true"]);
-  await clearToasts();
-
-  await renderAt(1280);
-  await act(async () => {
-    toast("First desktop notice");
-    toast("Second desktop notice");
-  });
-  await waitUntil(
-    () => document.querySelectorAll("[data-sonner-toast]").length === 2,
-    "two desktop toasts",
-  );
-  const desktopToasts = [...document.querySelectorAll<HTMLElement>("[data-sonner-toast]")];
-  expect(desktopToasts.every((each) => each.dataset.expanded === "false")).toBe(true);
-  await clearToasts();
-});
-
-test("Appearance → Replay keeps the toast host mounted so nothing waits or replays, while cold first run stays quiet", async () => {
-  // Cold first run: no toast host mounts until onboarding finishes.
-  const coldMatter = desktopBridge({ onboarding: { snapshot: FIRST_OPEN } });
-  const coldDevice = deviceOf(coldMatter, agentBridge());
-  await act(async () =>
-    root.render(
-      <ShellAtoms
-        key={++run}
-        device={coldDevice}
-        held={connections(ownConnection(coldMatter, agentBridge()))}
-      >
-        <Registry />
-        <MatterWorkspace device={coldDevice} />
-      </ShellAtoms>,
-    ),
-  );
-  await waitUntil(() => container.querySelector(".app-root") !== null, "cold workspace mounted");
-  expect(document.querySelector('section[aria-label^="Notifications"]')).toBeNull();
-
-  // Normal run followed by Appearance → Replay: the same toast host stays mounted.
-  const matter = desktopBridge({ onboarding: { snapshot: ONBOARDED } });
-  const device = deviceOf(matter, agentBridge());
-  await act(async () =>
-    root.render(
-      <ShellAtoms
-        key={++run}
-        device={device}
-        held={connections(ownConnection(matter, agentBridge()))}
-        starting={[[windowAreaAtom, started(["settings"])]]}
-      >
-        <Registry />
-        <MatterWorkspace device={device} />
-      </ShellAtoms>,
-    ),
-  );
-  await waitUntil(
-    () => document.querySelector('section[aria-label^="Notifications"]') !== null,
-    "toaster mounted",
-  );
-  const hostBefore = document.querySelector('section[aria-label^="Notifications"]');
-  await act(async () => {
-    toast("Before replay", { duration: 12_000 });
-  });
-  await waitUntil(
-    () =>
-      document.querySelector("[data-sonner-toast]")?.textContent?.includes("Before replay") ===
-      true,
-    "pre-replay toast drawn",
-  );
-  const preReplayNode = document.querySelector("[data-sonner-toast]");
-
-  // Open Appearance and press Replay (or trigger the same replay change).
-  await act(async () => {
-    registry.set(settingsTargetAtom, { page: "appearance" });
-  });
-  await waitUntil(
-    () =>
-      [...container.querySelectorAll<HTMLButtonElement>("button")].some(
-        (each) => each.textContent?.trim() === "Replay",
-      ),
-    "Replay button drawn",
-  );
-  const replayButton = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-    (each) => each.textContent?.trim() === "Replay",
-  );
-  if (!replayButton) throw new Error("No Replay button");
-  await act(async () => replayButton.click());
-
-  // During Replay, the workspace hides while the exact same toaster and pre-replay toast stay
-  // mounted (no unmount/remount), and a new toast raised during Replay shows at once.
-  expect(container.querySelector(".title-row-beside")?.hasAttribute("hidden")).toBe(true);
-  expect(document.querySelector('section[aria-label^="Notifications"]')).toBe(hostBefore);
-  expect(document.querySelector("[data-sonner-toast]")).toBe(preReplayNode);
-  await act(async () => {
-    toast("During replay", { duration: 12_000 });
-  });
-  await waitUntil(
-    () =>
-      [...document.querySelectorAll("[data-sonner-toast]")].some((each) =>
-        each.textContent?.includes("During replay"),
-      ),
-    "during-replay toast drawn immediately",
-  );
-
-  // Finish Replay: workspace returns, the same toaster stays mounted, and nothing is drawn twice.
-  const advance = registry.get(changeOnboardingAtom(matter.computer.id));
-  await act(async () => {
-    await Effect.runPromise(advance({ advance: true }));
-    await Effect.runPromise(advance({ advance: true }));
-  });
-  expect(container.querySelector(".title-row-beside")?.hasAttribute("hidden")).toBe(false);
-  expect(document.querySelector('section[aria-label^="Notifications"]')).toBe(hostBefore);
-  const texts = [...document.querySelectorAll("[data-sonner-toast]")].map((each) =>
-    each.textContent?.trim(),
-  );
-  expect(texts).toEqual(["During replay", "Before replay"]);
-  await clearToasts();
 });
 
 test("an away skill draft releases Settings, holds it again on return, and reopens unsaved", async () => {

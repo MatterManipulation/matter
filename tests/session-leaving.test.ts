@@ -170,8 +170,10 @@ it.effect("Reconnect lets go of a connect stuck on its way at once, and starts a
     yield* h.session.reconnect();
     yield* Fiber.join(opening);
     expect(yield* Deferred.isDone(c.released)).toBe(true);
-    yield* h.opened;
+    const next = yield* h.opened;
     expect((yield* h.session.view).connection).toEqual({ state: "ready" });
+    yield* h.session.send({ text: "Use the new connection" });
+    expect(textOf(yield* Queue.take(next.prompts))).toBe("Use the new connection");
   }),
 );
 

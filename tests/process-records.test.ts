@@ -17,20 +17,12 @@ import { groupLeader, groupOf } from "../src/process-group.ts";
 import { fixture } from "./fixture.ts";
 import { buildEnvironment, launch, testSupervisor } from "./host-fixture.ts";
 import { callNowOn } from "./page-call.ts";
-import { pidIn, pidOf } from "./pids.ts";
+import { alive, pidIn, pidOf } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 async function root() {
   const folder = await tempFolder("records");
   return folder;
-}
-/** Signal 0 only asks whether the process exists. */
-function alive(pid: number): boolean {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
 }
 /** A process group of two, as Matter starts one: its leader and a process
  * the leader started. */
