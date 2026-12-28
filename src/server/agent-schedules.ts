@@ -257,11 +257,16 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
       const schedule = (yield* ownOf(request)).find((view) => view.id === request.id);
       if (!schedule) return yield* new NoSuchSchedule({});
       if (schedule.repeat.kind === "reset") return yield* new ScheduleFixed({});
+      // A one-off that had its run is off for that alone: given another time, it runs.
+      const again =
+        request.repeat !== undefined &&
+        schedule.repeat.kind === "once" &&
+        schedule.last !== undefined;
       const next: ScheduleDraft = {
         text: request.text ?? schedule.text,
         repeat: request.repeat ?? schedule.repeat,
         // A check set again starts again.
-        on: request.on ?? (request.check !== undefined || schedule.on),
+        on: request.on ?? (request.check !== undefined || again || schedule.on),
       };
       const shown = { text: schedule.text, repeat: schedule.repeat, on: schedule.on };
       // Nothing changes: nothing to ask.
@@ -270,12 +275,12 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
       const was = yield* scheduler.checkOf(schedule.id);
       yield* refuseRepeat(next.repeat, (request.check ?? was) !== undefined);
       // One switched on again is tried as it is, as one set again is.
-      const again =
+      const trial =
         request.check ??
         (was && next.on && !schedule.on
           ? { script: was.script, uses: was.uses.map(({ name }) => name) }
           : undefined);
-      const tried = again && (yield* triedCheck(again, was?.last ?? null, request));
+      const tried = trial && (yield* triedCheck(trial, was?.last ?? null, request));
       const check = tried?.check ?? was;
       // Its agent mended what stopped, and all the person approved is as it
       // was: its name, how often, and the quarks it reads.

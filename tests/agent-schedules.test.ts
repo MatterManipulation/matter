@@ -338,6 +338,29 @@ test("an agent changes its own schedule on the person's yes: only the fields it 
   expect(bench.scheduler.views()).toMatchObject([{ id, on: false }]);
 });
 
+test("a one-off that had its run starts again when its agent gives it another repeat; one paused before it stays paused", async () => {
+  const bench = await scheduleBench();
+  const once = { text: "Stretch", repeat: { kind: "once", at: "2026-10-26T15:00" } } as const;
+  const hourly = { kind: "hours", every: 2 } as const;
+  const change = async (id: string) => {
+    const changing = await bench.call(MATTER_TOOLS.scheduleSet, { id, repeat: hourly });
+    const rows = bench.card().rows.map((row) => row.value);
+    bench.answer("confirmed");
+    return { rows, answer: await bench.result(changing) };
+  };
+  const paused = await bench.scheduler.add({ kind: "matter" }, { ...once, on: false });
+  expect((await change(paused)).rows).toHaveLength(1);
+  expect(bench.scheduler.views()).toMatchObject([{ id: paused, repeat: hourly, on: false }]);
+
+  const ran = await bench.scheduler.add({ kind: "matter" }, { ...once, on: false });
+  await bench.call(MATTER_TOOLS.scheduleRun, { id: ran });
+  const { rows, answer } = await change(ran);
+  // Its card says that it runs.
+  expect(rows).toEqual([expect.stringContaining("Every 2 hours"), "On"]);
+  expect(answer).toMatchObject({ changed: ran, next: "2026-10-26T15:00+01:00" });
+  expect(bench.scheduler.views()[1]).toMatchObject({ id: ran, repeat: hourly, on: true });
+});
+
 test("an agent's change goes only over what its card showed: the person's own change meanwhile stays", async () => {
   const bench = await scheduleBench();
   const id = await bench.scheduler.add({ kind: "matter" }, { ...ASK, on: true });
