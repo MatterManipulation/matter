@@ -108,11 +108,6 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.prose hr {
-  margin: 2.6em 0;
-  border: 0;
-  border-top: 1px solid var(--matter-border-subtle);
-}
 
 .prose :not(pre) > code {
   padding: 0.12em 0.36em;
@@ -124,20 +119,11 @@
   font-size: 0.86em;
   overflow-wrap: anywhere;
 }
-.prose kbd {
-  padding: 0.08em 0.42em;
-  border: 1px solid var(--matter-border);
-  border-bottom-width: 2px;
-  border-radius: var(--matter-radius-small);
-  font-family: var(--matter-font);
-  font-size: 0.86em;
-}
 .prose pre {
   position: relative;
   padding: 16px 18px;
   border: 1px solid var(--matter-border-subtle);
   border-radius: var(--matter-radius);
-  background: var(--astro-code-background);
   font-family: var(--matter-font-mono);
   font-size: 13.5px;
   line-height: 1.6;
