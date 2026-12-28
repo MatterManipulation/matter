@@ -1,5 +1,5 @@
 import { useContext, useSyncExternalStore } from "react";
-import { type ClockStyle, clockText } from "../sdk/clock.ts";
+import { type ClockStyle, clockText, daysSince } from "../sdk/clock.ts";
 import { ConversationHostContext } from "./conversation/host.ts";
 
 const MINUTE = 60_000;
@@ -15,7 +15,7 @@ export function relativeTime(at: number, now: number): string {
   if (ago < MINUTE) return "just now";
   if (ago < HOUR) return `${Math.floor(ago / MINUTE)} min ago`;
   if (ago < DAY) return `${Math.floor(ago / HOUR)} h ago`;
-  if (ago < 2 * DAY) return "yesterday";
+  if (daysSince(at, now) <= 1) return "yesterday";
   const date = new Date(at);
   return date.toLocaleDateString(undefined, {
     day: "numeric",
