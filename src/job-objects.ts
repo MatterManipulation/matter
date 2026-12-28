@@ -22,7 +22,6 @@ interface Kernel32 {
   SetInformationJobObject(job: Handle, kind: number, info: object, size: number): number;
   OpenProcess(access: number, inherit: number, pid: number): Handle;
   AssignProcessToJobObject(job: Handle, process: Handle): number;
-  IsProcessInJob(process: Handle, job: Handle, result: number[]): number;
   TerminateJobObject(job: Handle, code: number): number;
   QueryInformationJobObject(
     job: Handle,
@@ -106,9 +105,6 @@ function bound() {
     OpenProcess: fn("HANDLE __stdcall OpenProcess(uint32_t access, int inherit, uint32_t pid)"),
     AssignProcessToJobObject: fn(
       "int __stdcall AssignProcessToJobObject(HANDLE job, HANDLE process)",
-    ),
-    IsProcessInJob: fn(
-      "int __stdcall IsProcessInJob(HANDLE process, HANDLE job, _Out_ int *result)",
     ),
     TerminateJobObject: fn("int __stdcall TerminateJobObject(HANDLE job, uint32_t code)"),
     QueryInformationJobObject: fn(
@@ -223,9 +219,9 @@ export interface HeldProcess {
   /** Whether it has ended. Windows keeps an ended process while a handle to
    * it is open: its handle is then signalled. */
   ended(): boolean;
-  /** Puts it in `job`: now, or it was inside already, or it has ended and
-   * needs none. Throws when Windows refuses. */
-  assign(job: Job): "assigned" | "inside" | "ended";
+  /** Puts it in `job`, a new one; does nothing when it has ended. Throws
+   * when Windows refuses. */
+  assign(job: Job): void;
   close(): void;
 }
 
@@ -247,11 +243,9 @@ export function holdProcess(pid: number): HeldProcess | "gone" | WindowsError {
     assign(job) {
       const jobHandle = handles.get(job);
       if (!jobHandle) throw new Error("Matter has let go of that job");
-      const inside = [0];
-      if (k.IsProcessInJob(handle, jobHandle, inside) && inside[0]) return "inside";
-      if (k.AssignProcessToJobObject(jobHandle, handle)) return "assigned";
+      if (k.AssignProcessToJobObject(jobHandle, handle)) return;
       const code = k.GetLastError();
-      if (ended()) return "ended";
+      if (ended()) return;
       throw new WindowsError(`Windows kept process ${pid} out of its job`, code);
     },
     close: () => k.CloseHandle(handle),
