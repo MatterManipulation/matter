@@ -1,16 +1,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { identityOf } from "../src/quark-host/identity.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn, type TestInstaller } from "./installer-services.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** A promise and what settles it. */
 function gate<T = void>() {
@@ -64,7 +59,7 @@ test("a folder that comes to hold another quark while its build waits for the ki
       if (installer.progress.length) building.open();
     },
   });
-  cleanups.push(() => installer.stop());
+  onTestFinished(() => installer.stop());
   const installing = installer.installFolder(folder, { by: "person" });
   // Read as alpha and building: it waits for the kit, as on a first start.
   await building.opened;
@@ -100,7 +95,7 @@ test("a folder's update that waited its turn installs over the same installation
       return write();
     },
   });
-  cleanups.push(() => installer.stop());
+  onTestFinished(() => installer.stop());
   const installedNow = async () => {
     const [quark] = await loadInstalledQuarks(home);
     if (!quark) throw new Error("Nothing installed");

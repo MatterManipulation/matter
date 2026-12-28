@@ -11,7 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { packageRuntime as resolvedRuntime } from "../scripts/package-runtime.ts";
 import { ENGINE_CHOICES } from "../src/agent/engines.ts";
 import { PACKAGE_EPOCH, packageRuntime } from "../src/installer/package-runtime.ts";
@@ -36,11 +36,6 @@ import { tempFolder } from "./temp-folder.ts";
 const FIXTURE = resolve("tests/fixtures/frozen-package");
 const PACKAGE = join(FIXTURE, "package");
 const SOURCE = join(FIXTURE, "source");
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** The frozen package installed in a home of its own, from its source folder. */
 async function installed(oldSdk = false) {
@@ -90,7 +85,7 @@ test("Matter runs the frozen package as it is: a tool asking the person, live st
       throw new Error(`Unexpected agent request: ${request.op}`);
     },
   });
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
   await expect.poll(() => host.state.quarks[0]?.status).toBe("ready");
 
@@ -101,7 +96,7 @@ test("Matter runs the frozen package as it is: a tool asking the person, live st
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  cleanups.push(async () => {
+  onTestFinished(async () => {
     await act(async () => root.unmount());
     container.remove();
   });
@@ -199,7 +194,7 @@ test("an old SDK package is refused before loading and rebuilt from its Effect s
   const marked = markedFor([frozen], packageRuntime(), new Map());
   expect(marked[0]?.rebuild).toEqual({});
   const refused = testHost(marked, home);
-  cleanups.push(() => refused.dispose());
+  onTestFinished(() => refused.dispose());
   await refused.start();
   expect(refused.state.quarks[0]?.status).not.toBe("ready");
   expect(refused.state.quarks[0]?.rebuild).toBeDefined();
@@ -209,10 +204,10 @@ test("an old SDK package is refused before loading and rebuilt from its Effect s
     ...buildEnvironment,
     installed: () => loadInstalledQuarks(home),
   });
-  cleanups.push(() => installer.leave());
+  onTestFinished(() => installer.leave());
   expect((await installer.rebuild(frozen)).runtime).toBe(packageRuntime());
   const host = testHost(await loadInstalledQuarks(home), home);
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
   await expect.poll(() => host.state.quarks[0]?.status).toBe("ready");
 });

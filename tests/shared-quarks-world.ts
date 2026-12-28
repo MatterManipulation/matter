@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { cp, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
+import { onTestFinished } from "vitest";
 import { fillKit } from "../src/sdk/build/fill-kit.ts";
 import { commandLine } from "../src/sdk/commands.ts";
 import { loadInstalledQuarks } from "./home.ts";
@@ -14,7 +15,6 @@ import { sourceOnly, tempFolder } from "./temp-folder.ts";
 
 export const FIXTURE = resolve("tests/fixtures/greeter");
 /** What each test leaves to close, in the order made; its file closes them after it. */
-export const cleanups: (() => Promise<unknown>)[] = [];
 
 /** Git collects no garbage and runs no maintenance in `repository`, as Matter's
  * own commands don't (`src/installer/git.ts`): a commit or a push otherwise
@@ -65,7 +65,7 @@ export async function world(name = "shared", { keptBuilds }: { keptBuilds?: true
       builds.now = building;
     },
   });
-  cleanups.push(() => installer.leave());
+  onTestFinished(() => installer.leave());
   const edit = async (file: string, change: (text: string) => string) => {
     const path = join(work, "greeter", file);
     await writeFile(path, change(await readFile(path, "utf8")));

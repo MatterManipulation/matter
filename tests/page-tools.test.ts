@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Schema from "effect/Schema";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { STRICT } from "../src/home/file.ts";
 import type { PageDraft } from "../src/home/transcript.ts";
 import { MATTER_AGENT } from "../src/quark-host/callers.ts";
@@ -14,11 +14,6 @@ import { agentRequest, type TestMain, testEndpoint, testTools } from "./endpoint
 import { testHost } from "./host-fixture.ts";
 import { outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 const state: MatterState = {
   hostStatus: "ready",
@@ -58,9 +53,9 @@ async function endpoint(
     name: "Builder",
   });
   const host = testHost([], root, { describeAgent });
-  cleanups.push(() => host.runtime.dispose());
+  onTestFinished(() => host.runtime.dispose());
   const mcp = await testEndpoint(host, root, { matter: true, state, main: { pages } });
-  cleanups.push(() => mcp.close());
+  onTestFinished(() => mcp.close());
   const outside = (await readFile(join(root, "mcp-token"), "utf8")).trim();
   const tokens = {
     outside,
@@ -170,7 +165,7 @@ test("a check answers the page's height and console, and a PNG of it, for any ag
 test("without Matter's app to draw them, the page tools say so", async () => {
   const root = await tempFolder("page-tools");
   const tools = testTools(root, { state });
-  cleanups.push(() => tools.dispose());
+  onTestFinished(() => tools.dispose());
   const result = await tools.call(
     "matter_html_preview",
     { html: page },

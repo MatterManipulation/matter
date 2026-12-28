@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { Home } from "../src/home/home.ts";
 import { processRecords, RecordedProcesses, startTime } from "../src/home/processes.ts";
 import { homeServices } from "../src/home/services.ts";
@@ -20,10 +20,6 @@ import { callNowOn } from "./page-call.ts";
 import { pidIn, pidOf } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 async function root() {
   const folder = await tempFolder("records");
   return folder;
@@ -53,7 +49,7 @@ async function group() {
   const member = await new Promise<number>((resolve) =>
     leader.stdout.once("data", (data: Buffer) => resolve(pidIn(data.toString()))),
   );
-  cleanups.push(async () => kept.kill());
+  onTestFinished(async () => kept.kill());
   return { leader: pidOf(leader), member };
 }
 const recorded = async (home: string) =>
@@ -156,7 +152,7 @@ test("Matter's parts share one record, which a quark host restart leaves whole",
   const { home, installed } = await fixture(await root());
   const records = processRecords(home);
   const supervisor = testSupervisor(installed, { launch, home, processes: records });
-  cleanups.push(() => supervisor.close());
+  onTestFinished(() => supervisor.close());
   supervisor.start();
   await expect.poll(() => supervisor.state.hostStatus).toBe("ready");
   // Another part of Matter, as the agent's process will be.
@@ -246,7 +242,7 @@ test.skipIf(process.platform !== "darwin")(
   async () => {
     const { execFileSync } = await import("node:child_process");
     const child = spawn("sleep", ["5"], { stdio: "ignore" });
-    cleanups.push(async () => child.kill("SIGKILL"));
+    onTestFinished(() => void child.kill("SIGKILL"));
     for (const pid of [process.pid, pidOf(child), 1]) {
       const printed = execFileSync("/bin/ps", ["-o", "lstart=", "-p", String(pid)], {
         encoding: "utf8",
@@ -264,7 +260,7 @@ it.live("main's ledger and the records its other owners hold are one writer of t
       const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
         stdio: "ignore",
       });
-      cleanups.push(async () => child.kill("SIGKILL"));
+      onTestFinished(() => void child.kill("SIGKILL"));
       return pidOf(child);
     };
     const [tracked, added] = [sleeper(), sleeper()];
@@ -300,7 +296,7 @@ it.live(
       const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
         stdio: "ignore",
       });
-      cleanups.push(async () => child.kill("SIGKILL"));
+      onTestFinished(() => void child.kill("SIGKILL"));
       const pid = pidOf(child);
       const exited = new Promise<void>((done) => child.once("exit", () => done()));
       yield* Effect.promise(async () => {

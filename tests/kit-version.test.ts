@@ -4,7 +4,7 @@ import { cp, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/pr
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { readManifest } from "../src/home/registry.ts";
 import type { BuildOrigin } from "../src/installer/failures.ts";
 import { readSourceText } from "../src/installer/sources.ts";
@@ -26,10 +26,9 @@ import { sourceOnly, tempFolder } from "./temp-folder.ts";
 import { EXAMPLES, workshop } from "./workshop-fixture.ts";
 
 const execute = promisify(execFile);
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
+
+afterEach(() => {
   vi.unstubAllEnvs();
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
 const OLDER = "2026.01.01.00";
@@ -166,7 +165,7 @@ test("a source written for a newer kit, with a field this Matter doesn't know, i
   expect(listed).toMatchObject({ ok: true, value: { id: "greeter", kit: NEWER } });
   // Under the checkout, so the quark resolves @matter/* as a quark in quarks/ does.
   const root = resolve("artifacts", `kit-version-${randomUUID()}`);
-  cleanups.push(() =>
+  onTestFinished(() =>
     Effect.runPromise(
       removeTree(root).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
     ),
@@ -198,7 +197,7 @@ test("a source written for an older kit that doesn't build needs an update for t
     ...buildEnvironment,
     installed: () => loadInstalledQuarks(home),
   });
-  cleanups.push(() => installer.leave());
+  onTestFinished(() => installer.leave());
   const broken = async (kit: string | undefined) => {
     const folder = await greeter(kit ? { kit } : {}, await tempFolder("kit-version-source"));
     const index = join(folder, "src", "index.ts");
@@ -255,7 +254,7 @@ test("a source that names no kit is refused with the exact line to add", async (
     ...buildEnvironment,
     installed: () => loadInstalledQuarks(home),
   });
-  cleanups.push(() => installer.leave());
+  onTestFinished(() => installer.leave());
   const folder = await greeter({ kit: undefined }, root);
   await expect(Effect.runPromise(readSourceText(folder))).rejects.toMatchObject({
     code: "QUARK_MANIFEST_INVALID",
@@ -317,7 +316,7 @@ test("a source whose packages aren't all installed has them installed, never nee
     ...buildEnvironment,
     installed: () => loadInstalledQuarks(home),
   });
-  cleanups.push(() => installer.leave());
+  onTestFinished(() => installer.leave());
   const folder = await greeter({ kit: OLDER }, root);
   const [npm, args, options] = commandLine("npm", [
     "install",

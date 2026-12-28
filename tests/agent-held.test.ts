@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { startTime } from "../src/home/processes.ts";
 import { groupLeader, groupOf } from "../src/process-group.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
@@ -21,9 +21,7 @@ vi.mock("../src/agent/process-tree.ts", async (original) => ({
   },
 }));
 
-const cleanups: (() => unknown)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+afterEach(() => {
   for (const name of ["FAKE_AGENT_LOG", "FAKE_AGENT_DIES", "FAKE_AGENT_OWNS", "FAKE_AGENT_OWNER"])
     delete process.env[name];
 });
@@ -40,7 +38,7 @@ async function agentRunningWorker(name: string) {
     { ...groupLeader, stdio: ["ignore", "pipe", "ignore"] },
   );
   const group = groupOf(worker);
-  cleanups.push(() => group.kill());
+  onTestFinished(() => group.kill());
   await new Promise((ready) => worker.stdout.once("data", ready));
   const pid = pidOf(worker);
   process.env.FAKE_AGENT_OWNS = JSON.stringify({ pid, started: await startTime(pid) });
@@ -50,7 +48,7 @@ async function agentRunningWorker(name: string) {
   const log = join(home, "sent.jsonl");
   process.env.FAKE_AGENT_LOG = log;
   const agent = await agentOn({ home });
-  cleanups.push(() => agent.close());
+  onTestFinished(() => agent.close());
   await agent.request({ type: "open" });
   const records = async () =>
     JSON.parse(await readFile(join(home, "processes.json"), "utf8")) as { pid: number }[];

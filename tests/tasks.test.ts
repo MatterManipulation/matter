@@ -12,7 +12,7 @@ import * as References from "effect/References";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { MATTER_AGENT, outsideCaller, quarkCaller } from "../src/quark-host/callers.ts";
 import { taskReport } from "../src/quark-host/task-report.ts";
 import { type Task, Tasks, toolResult } from "../src/quark-host/tasks.ts";
@@ -26,11 +26,6 @@ import { testHost } from "./host-fixture.ts";
 import { outsideSession } from "./outside-session.ts";
 import { callNow } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** How long a call runs here before it becomes a task: Matter's 30 s, shortened. */
 const AFTER_MS = 200;
@@ -49,13 +44,13 @@ async function served(member: string) {
         signal,
       ),
   });
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
   const endpoint = await testEndpoint(host, installed.home, { matter: true });
   const { tasks } = endpoint;
   const ended: Task[] = [];
   tasks.onEnded((task) => ended.push(task));
-  cleanups.push(() => endpoint.close());
+  onTestFinished(() => endpoint.close());
   const token = (await readFile(join(installed.home, "mcp-token"), "utf8")).trim();
   /** A tool call, as an agent makes it: one outside Matter's, or Matter's own. */
   const session = await outsideSession(endpoint.url, token);
