@@ -36,7 +36,6 @@ import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { EMPTY_AREA, opened, shownOn } from "../src/renderer/window-area.ts";
 import type { AgentControlsBridge, ConversationNews } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry, AgentSnapshot } from "../src/sdk/agent-entries.ts";
-import type { AgentState } from "../src/sdk/agent-state.ts";
 import type { ConversationTarget } from "../src/sdk/conversations.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { conversationPlace, forgetKeptPlaces } from "../src/ui/conversation/place.ts";
@@ -47,6 +46,8 @@ import {
 import { HandContext } from "../src/ui/hand.ts";
 import {
   agentBridge,
+  agentState,
+  replied as answer,
   conversationHost,
   desktopBridge,
   heldAs,
@@ -80,21 +81,7 @@ afterEach(() => {
 });
 rootPerTest();
 
-const ready: AgentState = {
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-};
-const answer = (id: string, text: string): AgentEntry => ({
-  kind: "reply",
-  id,
-  at: 1,
-  turn: "t1",
-  text,
-});
+const ready = agentState();
 /** The element whose own words are `text`. */
 const saying = (text: string) =>
   [...container.querySelectorAll("p")].find((each) => each.textContent === text);

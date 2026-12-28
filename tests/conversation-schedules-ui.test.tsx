@@ -5,12 +5,12 @@ import { ConversationHostContext, QuarkScopeContext } from "@matter/ui/host";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { AgentControlResult, AgentControlsBridge } from "../src/sdk/agent-controls.ts";
-import type { AgentState } from "../src/sdk/agent-state.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
 import type { ScheduleDraft, ScheduleView } from "../src/sdk/schedules.ts";
 import { AgentConversationView } from "../src/ui/conversation/AgentConversationView.tsx";
 import { EMPTY_DRAFT } from "../src/ui/conversation/message-draft.ts";
 import {
+  agentState,
   conversationHost,
   noBranching,
   noConversation,
@@ -105,14 +105,7 @@ rootPerTest(hostedRoot);
 
 const ignore = () => {};
 const MATTER = { kind: "matter" } as const;
-const ready: AgentState = {
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-};
+const ready = agentState();
 const planning: ScheduleView = {
   id: "0b6f2a4e-8f7b-4c1e-9d2a-3e5f6a7b8c9d",
   conversation: MATTER,

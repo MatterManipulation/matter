@@ -18,7 +18,6 @@ import type {
   ConversationRead,
 } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
-import type { AgentState } from "../src/sdk/agent-state.ts";
 import type { QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
 import type { ConversationTarget } from "../src/sdk/conversations.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
@@ -26,7 +25,14 @@ import { fileUrl } from "../src/sdk/disk.ts";
 import type { GluonAddress } from "../src/sdk/gluons.ts";
 import { defineUi, type PlaceProps } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
-import { agentBridge, desktopBridge, heldAs, noConversation } from "./bridge-fixture.ts";
+import {
+  agentBridge,
+  agentState,
+  desktopBridge,
+  heldAs,
+  noConversation,
+  replied,
+} from "./bridge-fixture.ts";
 import { messageBox, writeIn } from "./message-box-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE, quarkOf, quarkWindow, stateOf, WITH_WINDOW } from "./window-fixture.ts";
@@ -256,14 +262,7 @@ function agentsWith(
     });
   return { agent, sent, holds };
 }
-const READY: AgentState = {
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-};
+const READY = agentState();
 
 /** A thread view that is its agent's conversation, as Code's is. */
 const conversationUi: QuarkUiModule = {
@@ -548,13 +547,6 @@ const studioReads =
       asks,
     };
   };
-const answerOf = (id: string, text: string): AgentEntry => ({
-  kind: "reply",
-  id,
-  at: 1,
-  turn: "t1",
-  text,
-});
 const approvalOf = (id: string, title: string, askedAt = Date.now()) => ({
   id,
   askedAt,
@@ -568,7 +560,7 @@ const approvalOf = (id: string, title: string, askedAt = Date.now()) => ({
 
 test("a helper's column on the Studio shows the Studio's own card, never an older one this computer's conversation waits on", async () => {
   const { view } = await farRow(
-    studioReads([answerOf("s-1", "Working on it")], {
+    studioReads([replied("s-1", "Working on it")], {
       approvals: [approvalOf("s-a", "Delete the Studio's build")],
       questions: [],
     }),
@@ -601,7 +593,7 @@ test("a path in the Studio's answer follows the Studio's own rule from here, whi
     }),
   };
   const { view } = await farRow(
-    studioReads([answerOf("s-1", "See `src/a.ts:42:7`.")]),
+    studioReads([replied("s-1", "See `src/a.ts:42:7`.")]),
     { kind: "live" },
     { ui: opensFiles },
   );

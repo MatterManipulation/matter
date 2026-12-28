@@ -12,6 +12,8 @@ import type {
   ConversationNews,
   ConversationRead,
 } from "../src/sdk/agent-controls.ts";
+import type { AgentEntry } from "../src/sdk/agent-entries.ts";
+import type { AgentState } from "../src/sdk/agent-state.ts";
 import type { AgentEngine } from "../src/sdk/agents.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { failureOf, problemOf } from "../src/sdk/errors.ts";
@@ -474,6 +476,25 @@ export const heldAs = (
   agent,
   base: `/computers/${matter.computer.id}`,
   state,
+});
+
+/** An agent at rest, on Claude, with nothing waiting. */
+export const agentState = (more: Partial<AgentState> = {}): AgentState => ({
+  engine: "claude",
+  connection: "ready",
+  running: false,
+  settled: true,
+  options: [],
+  waiting: [],
+  ...more,
+});
+/** What an agent said in the turn `t1`. */
+export const replied = (id: string, text: string): AgentEntry => ({
+  kind: "reply",
+  id,
+  at: 1,
+  turn: "t1",
+  text,
 });
 
 /** No conversation to read: a test of something else. */

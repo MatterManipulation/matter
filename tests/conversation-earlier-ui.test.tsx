@@ -6,11 +6,10 @@ import { afterEach, expect, test } from "vitest";
 import { journalWindow } from "../src/agent/journal-window.ts";
 import type { ConversationNews, ConversationRead, JournalPage } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
-import type { AgentState } from "../src/sdk/agent-state.ts";
 import { AgentConversation } from "../src/ui/conversation/AgentConversation.tsx";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { conversationPlace, forgetKeptPlaces } from "../src/ui/conversation/place.ts";
-import { agentBridge, noConversation } from "./bridge-fixture.ts";
+import { agentBridge, agentState, noConversation } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
 import { typeInto } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
@@ -23,14 +22,7 @@ afterEach(() => {
 });
 rootPerTest(hostedRoot);
 
-const state: AgentState = {
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-};
+const state = agentState();
 const asked = (n: number): AgentEntry => ({
   kind: "message",
   id: `m${n}`,

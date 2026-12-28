@@ -28,6 +28,7 @@ import { forgetConversations } from "../src/ui/conversation/per-conversation.ts"
 import type { GluonShowing } from "../src/ui/gluons/showing.ts";
 import { fakeAgent, INSTALLED, onPage, viewOf } from "./agent-store-fixture.tsx";
 import {
+  agentState,
   conversationHost,
   gluonHost,
   noBranching,
@@ -35,6 +36,7 @@ import {
   noCopyBack,
   noSchedules,
   noTakeBack,
+  replied as said,
 } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
 import { boxText, messageBox, writeIn } from "./message-box-fixture.ts";
@@ -48,21 +50,7 @@ afterEach(() => {
 });
 rootPerTest(hostedRoot);
 
-const ready: AgentState = {
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-};
-const said = (id: string, text: string): AgentEntry => ({
-  kind: "reply",
-  id,
-  at: 1,
-  turn: "t1",
-  text,
-});
+const ready = agentState();
 
 /** The record of the life of the agent under `key` that a test's Matter reads. */
 const lifeOf = (key: string) => `life-${key}`;

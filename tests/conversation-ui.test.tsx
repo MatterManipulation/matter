@@ -28,6 +28,7 @@ import { ConversationTranscript } from "../src/ui/conversation/Transcript.tsx";
 import type { GluonShowing } from "../src/ui/gluons/host.ts";
 import {
   agentBridge,
+  agentState,
   conversationHost,
   gluonHost,
   noBranching,
@@ -83,16 +84,6 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-/** An agent's state with the controls a test gives it. */
-const agentState = (more: Partial<AgentState> = {}): AgentState => ({
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-  ...more,
-});
 const writer: ConversationAddress = {
   kind: "quark",
   installation: "installation",

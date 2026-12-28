@@ -4,7 +4,6 @@ import { AgentConversation } from "@matter/ui";
 import { GluonHostContext, QuarkScopeContext } from "@matter/ui/host";
 import { act, useContext, useEffect } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import type { AgentState } from "../src/sdk/agent-state.ts";
 import { type GluonRef, gluonKey } from "../src/sdk/gluons.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { dismissTop } from "../src/ui/escape-core.ts";
@@ -13,7 +12,7 @@ import { BesideContext } from "../src/ui/gluons/beside.ts";
 import { GluonLarge } from "../src/ui/gluons/GluonLarge.tsx";
 import type { GluonShowing } from "../src/ui/gluons/host.ts";
 import { LargeContext } from "../src/ui/gluons/large.ts";
-import { agentBridge, gluonHost, noConversation } from "./bridge-fixture.ts";
+import { agentBridge, agentState, gluonHost, noConversation } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
 import { pressKey } from "./page-controls.ts";
 import "./page-root.ts";
@@ -22,14 +21,7 @@ import "./page-root.ts";
 
 const panel = { collapsed: false, width: undefined, resize: () => {}, present: () => () => {} };
 
-const ready: AgentState = {
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-};
+const ready = agentState();
 
 const screenItem = (id: string, title: string): GluonRef => ({
   quark: { id: "screens", installation: "inst-s", title: "Screens" },
