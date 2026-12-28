@@ -37,7 +37,6 @@ type ReadState<T> =
   | { readonly kind: "ready"; readonly value: T }
   | { readonly kind: "failed"; readonly problem: Problem };
 
-/** Plain-English status shown beside each terminal command. */
 const COMMAND_STATUS_WORDS: Record<CommandStanding["status"], string> = {
   onPath: "Works in your terminal",
   notOnPath: "Your terminal doesn't find it",
@@ -220,8 +219,6 @@ function CommandsSection({
   );
 }
 
-/** Settings → About's Privacy card: one short true sentence, one closed-by-default
- * disclosure organised by when connections happen, and a link to the full list. */
 function PrivacySection({ openExternal }: { openExternal(url: string): void }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsId = useId();
@@ -315,8 +312,6 @@ function LicenceNoticeText({ text }: { text: string }) {
   );
 }
 
-/** One expandable package row inside the open-source licences viewer: fetches
- * its notice text from the server on demand when opened. */
 function LicencePackageRow({
   pkg,
   open,

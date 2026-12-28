@@ -56,8 +56,6 @@ import {
 } from "./shell/facts.ts";
 import { SidebarPicks } from "./sidebar-picks.tsx";
 
-/** What a marketplace is called: "Matter" for Matter's own, its creator's
- * name for any other, never its address. */
 /** A marketplace's name, or, until it has one (unread, or none given), where
  * it is, as the person typed it, less the scheme and a trailing `.git`. */
 const nameOf = (market: MarketplaceView) =>

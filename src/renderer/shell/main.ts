@@ -36,10 +36,6 @@ export const told = <A>(request: Effect.Effect<A, Problem>): Effect.Effect<A, Pr
     Cause.hasDies(cause) ? Effect.fail(unexpected(cause)) : Effect.failCause(cause),
   );
 
-/** Runs a request where the person asked for it (an event handler), each run
- * with its own outcome: why it failed, or nothing once main did it or the
- * run was only interrupted. The run is the caller's and no component's, so
- * it ends when main answers, whatever window has closed meanwhile. */
 /** A request run to its end, as its value, or why not. */
 export const settledWith = <A>(
   request: Effect.Effect<A, Problem>,
@@ -51,6 +47,10 @@ export const settledWith = <A>(
   );
 const UNANSWERED: Problem = { message: "Matter didn't answer that" };
 
+/** Runs a request where the person asked for it (an event handler), each run
+ * with its own outcome: why it failed, or nothing once main did it or the
+ * run was only interrupted. The run is the caller's and no component's, so
+ * it ends when main answers, whatever window has closed meanwhile. */
 export const settled = <A>(request: Effect.Effect<A, Problem>): Promise<Problem | undefined> =>
   Effect.runPromiseExit(told(request)).then((exit) =>
     Exit.isSuccess(exit) ? undefined : Option.getOrUndefined(Cause.findErrorOption(exit.cause)),

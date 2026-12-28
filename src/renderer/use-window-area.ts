@@ -240,12 +240,6 @@ export function useWindowArea() {
     },
     [registry, change],
   );
-  /** Takes the person to a quark's window as `plan` decides, planOpen unless
-   * the caller has its own rule: the window goes to the place the request
-   * names, then comes forward, or opens. Every way into a quark's window (a
-   * menu tile, a view's `open`, a notification, an agent) comes through here,
-   * so each brings the same window forward. Answers the plan, a refusal
-   * saying why nothing changed. */
   const openQuarkWindow = useCallback(
     (request: OpenRequest, plan = planOpen) => openQuark(registry, request, plan),
     [registry],

@@ -148,8 +148,6 @@ export function useMarkCards({
   // Everything waiting waits until the first open is over, one plain rule: the first greeting's
   // question is answered in the conversation it opens onto, not over the agent card. Someone
   // replaying it can skip.
-  // One card hangs from the mark, the first that has something to say; the
-  // rest wait their turn (`underTheMark`).
   const cardFor = ({
     waiting,
     installsStepAside,

@@ -140,7 +140,7 @@ export function Advanced({ page, children }: { page: SettingsPage; children: Rea
 const PageActionsContext = createContext<HTMLElement | null | undefined>(undefined);
 
 /** Whose the pages drawn here are, as Settings says it: the device's; one
- * computer's; or the device's with a part of one computer's (General, whose
+ * computer's; or the device's with a part of one computer's (About, whose
  * version is the computer's, held on its own by `HeldWhileAway`). */
 export type PageOwner = "device" | "computer" | "mixed";
 export const PageOwnerContext = createContext<PageOwner>("device");

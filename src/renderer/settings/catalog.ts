@@ -18,7 +18,6 @@ import { scoreAcross } from "../../text-match.ts";
  */
 export const SETTINGS_PAGES = [
   { page: "you", label: "You", group: "matter", words: ["name", "profile", "about me"] },
-  // Updates and Shortcuts are parts of it, each a search's pick of its own.
   {
     page: "general",
     label: "General",
@@ -161,8 +160,8 @@ export const pageShown = (page: SettingsPage, onTheComputer: boolean): boolean =
  * Settings is at, or with none: how it looks, how its message boxes send and
  * show work, and its connections, whose computers are the device's roster
  * and whose rest is the computer Settings is at. Every other page is one
- * computer's, General's Updates among them, and names it where the page
- * reaches several (`SettingsComputer`). */
+ * computer's, and names it where the page reaches several
+ * (`SettingsComputer`). */
 export const DEVICE_PAGES: ReadonlySet<SettingsPage> = new Set([
   "appearance",
   "chat",

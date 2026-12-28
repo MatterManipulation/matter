@@ -49,12 +49,6 @@ import { conversationOpensAtom, openSettingsAtom } from "./shell/settings.ts";
 import { useRequest } from "./shell/use-request.ts";
 import { CardOpener, QuarkCard } from "./ViewSlot.tsx";
 
-/**
- * What Matter's window gives every conversation it draws, its own agent's and
- * each quark agent's (`ConversationHost`): the same object while what it shows
- * stays the same, so moving a window redraws no conversation. What it does, it
- * does with things as they are when it is asked.
- */
 /** A computer's installed quarks' tools by name, indexed again only when
  * one's title, quark, icon or `picturesFor` changes. */
 const quarkToolsAtom = Atom.family((computer: string) =>
@@ -179,7 +173,9 @@ const runsShellAtom = Atom.family((computer: string) =>
  * `here` is whether that computer is this app's own: only there does an
  * engine's setup show, which that computer's desktop does; its links to
  * Settings open Settings at that computer. Dictation and agents' pages are
- * the app's own computer's, in any conversation of its window.
+ * the app's own computer's, in any conversation of its window. It is the same
+ * object while what it shows stays the same, so moving a window redraws no
+ * conversation; what it does, it does with things as they are when asked.
  */
 export function useConversationHost({
   device,
