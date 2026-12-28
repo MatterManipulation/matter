@@ -348,11 +348,14 @@ test("a one-off that had its run starts again when its agent gives it another re
     bench.answer("confirmed");
     return { rows, answer: await bench.result(changing) };
   };
+  // Paused before its time: an earlier run, here Run now's, isn't that one's.
   const paused = await bench.scheduler.add({ kind: "matter" }, { ...once, on: false });
+  await bench.call(MATTER_TOOLS.scheduleRun, { id: paused });
   expect((await change(paused)).rows).toHaveLength(1);
   expect(bench.scheduler.views()).toMatchObject([{ id: paused, repeat: hourly, on: false }]);
 
-  const ran = await bench.scheduler.add({ kind: "matter" }, { ...once, on: false });
+  const noon = { kind: "once", at: "2026-10-26T12:00" } as const;
+  const ran = await bench.scheduler.add({ kind: "matter" }, { ...once, repeat: noon, on: false });
   await bench.call(MATTER_TOOLS.scheduleRun, { id: ran });
   const { rows, answer } = await change(ran);
   // Its card says that it runs.

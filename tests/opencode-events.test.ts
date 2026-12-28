@@ -639,9 +639,15 @@ test("quarks' skills folders merge into inline OPENCODE_CONFIG_CONTENT with brac
   expect(plain).not.toHaveProperty("OPENCODE_CONFIG");
   expect(plain).not.toHaveProperty("OPENCODE_CONFIG_DIR");
   // Its own timers are off, whatever the person's configuration says of them.
-  const timers = JSON.stringify({ automations: true });
-  for (const env of [{}, { OPENCODE_CONFIG_CONTENT: timers }])
-    expect((await launchedEnv(env)).OPENCODE_CONFIG_CONTENT).toBe('{"automations":false}');
+  const inline = async (config?: string) =>
+    (await launchedEnv(config === undefined ? {} : { OPENCODE_CONFIG_CONTENT: config }))
+      .OPENCODE_CONFIG_CONTENT ?? "";
+  expect(await inline()).toBe('{"automations":false}');
+  expect(await inline("{}")).toBe('{"automations":false}');
+  // Theirs stays as they wrote it: an escaped brace is no template of OpenCode's.
+  const literal = '{ "automations": true, "model": "\\u007benv:HOME\\u007d" }\n';
+  expect(await inline(literal)).toContain("\\u007benv:HOME\\u007d");
+  expect(JSON.parse(await inline(literal))).toEqual({ automations: false, model: "{env:HOME}" });
 
   const theirs = JSON.stringify({
     model: "anthropic/claude-x",

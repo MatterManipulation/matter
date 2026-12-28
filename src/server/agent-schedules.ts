@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { clockReading } from "../home/schedule-times.ts";
+import { clockReading, passed } from "../home/schedule-times.ts";
 import type { Check } from "../home/schedules.ts";
 import type { Caller } from "../quark-host/callers.ts";
 import { sourcesOf } from "../quark-host/connectors.ts";
@@ -257,11 +257,13 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
       const schedule = (yield* ownOf(request)).find((view) => view.id === request.id);
       if (!schedule) return yield* new NoSuchSchedule({});
       if (schedule.repeat.kind === "reset") return yield* new ScheduleFixed({});
-      // A one-off that had its run is off for that alone: given another time, it runs.
+      // A one-off whose time came and had its run is off for that alone: given
+      // another, it runs. One paused before that time stays paused.
+      const zone = yield* SchedulerPorts.use((ports) => ports.zone);
       const again =
         request.repeat !== undefined &&
-        schedule.repeat.kind === "once" &&
-        schedule.last !== undefined;
+        schedule.last !== undefined &&
+        passed(schedule.repeat, schedule.last.at, zone);
       const next: ScheduleDraft = {
         text: request.text ?? schedule.text,
         repeat: request.repeat ?? schedule.repeat,

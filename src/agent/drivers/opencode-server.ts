@@ -80,12 +80,18 @@ function inlineLayer(inherited: string | undefined, folders: readonly string[]) 
     }
   }
   if (typeof theirs !== "object" || theirs === null || Array.isArray(theirs)) return undefined;
+  // Added at the end of their text, which stays as they wrote it: the last of
+  // two keys holds.
+  if (!folders.length) {
+    const kept = (inherited ?? "{}").trimEnd().slice(0, -1);
+    return `${kept}${Object.keys(theirs).length ? "," : ""}"automations":false}`;
+  }
   const own = (theirs as { skills?: unknown }).skills ?? [];
   if (!Array.isArray(own)) return undefined;
   const marks = folders.map((_, at) => `\u0000matter-skill-${at}\u0000`);
   const text = JSON.stringify({
     ...theirs,
-    ...(marks.length ? { skills: [...own, ...marks] } : {}),
+    skills: [...own, ...marks],
     automations: false,
   });
   return marks.reduce(
