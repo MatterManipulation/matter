@@ -179,7 +179,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     // Never connected, it offers its engine's catalogue: a pick before the first
     // turn is then a choice of its own, kept and applied as it connects. Nothing
     // starts for it.
-    if (!saved?.advertised && port.deps.catalogue) yield* spawn(port.lane(offerCatalogue()));
+    if (!saved?.advertised && port.deps.catalogue) yield* spawn(offerCatalogue());
     yield* port.showQueue();
   }).pipe(Effect.withSpan("SessionConnection.load"));
   /** What its engine advertises, shown while it rests, with each saved choice
@@ -203,9 +203,15 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       );
   });
   /** The engine's catalogue, offered unless the engine said its own meanwhile;
-   * why it couldn't be read stands in its place. */
+   * why it couldn't be read stands in its place. Read outside the lane, which a
+   * message sent meanwhile needs. */
   const offerCatalogue = Effect.fn("SessionConnection.offerCatalogue")(function* () {
     const read = yield* Effect.result(port.deps.catalogue?.() ?? Effect.never);
+    yield* port.lane(offerRead(read));
+  });
+  const offerRead = Effect.fn("SessionConnection.offerRead")(function* (
+    read: Result.Result<AdvertisedOptions, SessionError>,
+  ) {
     if ((yield* liveNow) || (yield* port.view).options.length > 0) return;
     if (Result.isFailure(read)) return yield* port.set({ optionsProblem: problemOf(read.failure) });
     const saved = yield* port.deps.changeSession((file) => file);
