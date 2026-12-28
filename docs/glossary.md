@@ -214,6 +214,14 @@ A question asked beside a conversation without adding to it: a read-only copy of
 
 The one line a conversation's work waits in: the engine's events, every message and the session's own steps, one at a time, in order. The journal orders its own writes, and your answer to a card writes there directly. What must act at once (Stop, your answer to a card) doesn't wait in the lane.
 
+### check
+
+A schedule that looks for news: every few minutes or hours Matter runs its [Matter script](#matter-script) with no agent at work, and wakes the agent only when the script says so. The person sees its name and what it reads, never a script. See [Schedules](architecture/agent-schedules.md).
+
+### Matter script
+
+JavaScript an agent writes over tools that only read, run by Matter: once in chat (`matter_script`), or again and again as a [check](#check). It is Matter's code mode; OpenCode's and Pi's own are theirs, over their own tools.
+
 ### MCP App
 
 A small page another MCP server sends with a tool's answer, drawn in a sandboxed frame in the conversation. A quark's [card](#card) is drawn by Matter's page itself and is not one.

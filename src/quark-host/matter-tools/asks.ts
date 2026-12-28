@@ -264,7 +264,7 @@ export const askTools = {
   [MATTER_TOOLS.schedules]: matterTool<
     ScheduleNoConversation | PortFailure | MainSilent | Schema.SchemaError
   >()({
-    description: `This conversation's schedules: name, text, repeat, on, next and last run, and why one skipped or stopped. Names for people; ids for calls.`,
+    description: `This conversation's schedules and checks: name, text, repeat, on, next and last run, and why one skipped or stopped. Names for people; ids for calls.`,
     input: schedulesInput,
     annotations: { readOnlyHint: true, openWorldHint: false },
     run: ({ id }, { caller }, kit) =>
@@ -285,7 +285,7 @@ export const askTools = {
   // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.scheduleSet]: matterTool<ScheduleNoConversation>()({
     description:
-      "Set a schedule once the person agrees: a message to you at set times, or a script that watches quarks and your account's connectors (Gmail) and wakes you only for news. Changes one by id; answers with a task while they decide.",
+      "Set a schedule once the person agrees: a message to you at set times, or a recurring check, a Matter script over quarks and your Claude or Codex connectors that wakes you only for news. Changes one by id; answers with a task meanwhile.",
     input: scheduleSetInput,
     // Checked: `src/server/agent-schedules.ts` "add" and "change" save
     // only after `personDecides` returns no refusal, but for a check Matter
