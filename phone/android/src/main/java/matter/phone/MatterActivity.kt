@@ -5,7 +5,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.app.KeyguardManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -179,9 +178,6 @@ internal class MatterActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        if (BuildConfig.DEBUG && getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-            Log.i(TAG, "LOCK_SCREEN: The development phone is on its lock screen.")
-        }
         val reach: (Origin) -> URI = try {
             deviceReach(filesDir)
         } catch (failure: PhoneFailure) {
@@ -925,9 +921,6 @@ internal class MatterActivity : Activity() {
             showWelcome(failure = PhoneFailure(FailureCode.PHONE_CAMERA_UNAVAILABLE))
         })
         scanner = active
-        if (BuildConfig.DEBUG && preview != null) cameraView.previewStreamState.observe(active) { state ->
-            if (state == PreviewView.StreamState.STREAMING) Log.i(TAG, "CAMERA_PREVIEW_STREAMING")
-        }
         paint(preview?.mode)
     }
 
