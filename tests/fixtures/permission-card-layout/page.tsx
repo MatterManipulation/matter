@@ -8,6 +8,7 @@ import {
 } from "../../../src/ui/conversation/host.ts";
 import { PendingPanel } from "../../../src/ui/conversation/RequestCards.tsx";
 import { CardRow } from "../../../src/ui/conversation/ToolRows.tsx";
+import { answerable, atRest } from "../at-rest.ts";
 import "../../../src/renderer/index.css";
 
 // Matter's card turning "Change your notes" on for Notes, as main stamps it:
@@ -213,4 +214,9 @@ function read() {
   };
 }
 
-Object.assign(window, { draw, read });
+const ready = async () => {
+  await atRest();
+  await answerable(".confirm-answers button");
+};
+
+Object.assign(window, { draw, read, ready });

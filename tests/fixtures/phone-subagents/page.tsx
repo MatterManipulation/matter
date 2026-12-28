@@ -11,6 +11,7 @@ import { AgentConversationView } from "../../../src/ui/conversation/AgentConvers
 import type { ConversationRequest } from "../../../src/ui/conversation/types.ts";
 import { computer, views } from "../../spans-fixture.tsx";
 import { HERE, quarkWindow } from "../../window-fixture.ts";
+import { answerable, atRest } from "../at-rest.ts";
 import "../../../src/renderer/index.css";
 
 type Tool = Extract<AgentEntry, { kind: "tool" }>;
@@ -181,9 +182,6 @@ createRoot(document.body.appendChild(document.createElement("div"))).render(
 );
 
 const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
-const settle = async () => {
-  for (let at = 0; at < 24; at++) await frame();
-};
 const find = (selector: string) => document.querySelector<HTMLElement>(selector);
 const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
 const box = (element: Element | null | undefined) => {
@@ -203,7 +201,7 @@ const press = async (selector = LINE) => {
       `Nothing hit at ${selector} ${JSON.stringify(at)} in ${innerWidth}x${innerHeight}`,
     );
   hit.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  await settle();
+  await atRest();
 };
 /** A finger down `by` from `selector`'s middle. */
 const swipe = async (selector: string, by: number) => {
@@ -221,7 +219,7 @@ const swipe = async (selector: string, by: number) => {
   touch("touchmove", y + by / 2);
   touch("touchmove", y + by);
   target.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [] }));
-  await settle();
+  await atRest();
 };
 /** Whether `element` lies within `around`'s box. */
 const inside = (element: Element, around: Element | null | undefined) => {
@@ -335,11 +333,11 @@ const folds = async () => {
   const swiped = rest();
   await press();
   change({ working: 2, ended: true });
-  await settle();
+  await atRest();
   const ended = rest();
   await press();
   change({ working: 4, ended: true });
-  await settle();
+  await atRest();
   return { before, pressed, open, swiped, ended };
 };
 /** As with the keyboard up, the list open and one asking: what asks, its buttons, the list. */
@@ -348,10 +346,11 @@ const keyboard = async () => {
   find(".conversation-composer .matter-field")?.click();
   find(".conversation-composer .matter-field")?.focus();
   change({ working: 4, ended: true, asks: true });
-  await settle();
+  await atRest();
   if (find(".conversation-now-line")?.getAttribute("aria-expanded") === "false")
     find(".conversation-now-line")?.click();
-  await settle();
+  await atRest();
+  await answerable(".conversation-pending button");
   const pending = find(".conversation-pending");
   return {
     open: find(".conversation-now-line")?.getAttribute("aria-expanded"),
@@ -374,7 +373,7 @@ Object.assign(window, {
   press,
   scenes: async () => {
     while (!find(".conversation-now")) await frame();
-    await settle();
+    await atRest();
     return { compact: find(".app-root")?.hasAttribute("data-compact") };
   },
   wants: [
@@ -389,29 +388,29 @@ Object.assign(window, {
     drawing += 1;
     if (width === 360 && height === 400) return keyboard();
     change({ working: 4, ended: true });
-    await settle();
+    await atRest();
     const rests = await folds();
     const log = find('[role="log"]');
     // The person's own wheel, up.
     log?.dispatchEvent(new WheelEvent("wheel", { deltaY: -500, bubbles: true, cancelable: true }));
     if (log) log.scrollTop -= 500;
-    await settle();
+    await atRest();
     const readUp = await folds();
     drawing += 1;
     change({ working: 4 });
-    await settle();
+    await atRest();
     const folded = read();
     change({ working: 4, asks: true });
-    await settle();
+    await atRest();
     const asking = read();
     change({ working: 4, done: true });
-    await settle();
+    await atRest();
     const finished = read();
     change({ working: 9 });
-    await settle();
+    await atRest();
     const many = read();
     change({ working: 4, ended: true });
-    await settle();
+    await atRest();
     const failed = read();
     await press();
     const unfolded = read();
@@ -452,7 +451,7 @@ Object.assign(window, {
     };
     // Where the list is short (a phone on its side), scrolled to, as a finger would.
     find(MACHINE)?.scrollIntoView({ block: "nearest" });
-    await settle();
+    await atRest();
     const machines = [machine()];
     await press(MACHINE);
     machines.push(machine());
@@ -472,7 +471,7 @@ Object.assign(window, {
     await press(".conversation-now-handle");
     const pressed = read().line;
     change({ working: 0, ended: true });
-    await settle();
+    await atRest();
     const done = read();
     await press(".conversation-now-row > :first-child");
     const open = read();
