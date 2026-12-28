@@ -79,6 +79,17 @@ const runs = (home: string, own?: { minHomeFormat: number; homeFormat: number })
   return chosen.kind === "run" ? chosen.run.version : chosen.problem.code;
 };
 
+/** Refuses to start on `home` for its record, and changes nothing there. */
+async function refusesUnreadable(home: string) {
+  const before = await homeTree(home);
+  expect(openingHome(options(home))).toMatchObject({
+    kind: "refused",
+    problem: { code: "HOME_MIGRATION_UNREADABLE", home },
+  });
+  expect(runs(home)).toBe("HOME_MIGRATION_UNREADABLE");
+  expect(await homeTree(home)).toEqual(before);
+}
+
 /** Its tries spent: the next pick marks it bad. */
 const triedTwice = (home: string) => writeStart(home, MIGRATING, { state: "trying", tries: 2 });
 
@@ -182,13 +193,7 @@ test.each([
   const home = await migratedHome();
   writeFileSync(join(home, "home.json"), `${JSON.stringify({ format })}\n`);
   record(home, fields);
-  const before = await homeTree(home);
-  expect(openingHome(options(home))).toMatchObject({
-    kind: "refused",
-    problem: { code: "HOME_MIGRATION_UNREADABLE" },
-  });
-  expect(runs(home)).toBe("HOME_MIGRATION_UNREADABLE");
-  expect(await homeTree(home)).toEqual(before);
+  await refusesUnreadable(home);
 });
 
 test("a pending record whose header is still at its from holds as one at its to", async () => {
@@ -210,13 +215,7 @@ test.each(["../elsewhere", "a/b", "a\\b", "/tmp", "C:\\backups", "..", ".", "", 
       migratingFile(home),
       JSON.stringify({ from: 8, to: 9, by: MIGRATING, phase: "migrating", snapshot: name }),
     );
-    const before = await homeTree(home);
-    expect(openingHome(options(home))).toMatchObject({
-      kind: "refused",
-      problem: { code: "HOME_MIGRATION_UNREADABLE", home },
-    });
-    expect(runs(home)).toBe("HOME_MIGRATION_UNREADABLE");
-    expect(await homeTree(home)).toEqual(before);
+    await refusesUnreadable(home);
   },
 );
 
@@ -249,13 +248,7 @@ test.each([
     const home = await migratedHome();
     mkdirSync(join(backupsFolder(home), SNAPSHOT), { recursive: true });
     writeFileSync(migratingFile(home), text);
-    const before = await homeTree(home);
-    expect(openingHome(options(home))).toMatchObject({
-      kind: "refused",
-      problem: { code: "HOME_MIGRATION_UNREADABLE" },
-    });
-    expect(runs(home)).toBe("HOME_MIGRATION_UNREADABLE");
-    expect(await homeTree(home)).toEqual(before);
+    await refusesUnreadable(home);
     expect(
       await restartsInto({
         home,
