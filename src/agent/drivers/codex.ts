@@ -203,6 +203,13 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
         if (event.kind === "tool" || event.kind === "turn-ended") yield* launched.track;
         if (event.kind === "turn-ended" && running?.turn === event.turn) yield* ran();
       }
+      // A compaction's turn begins with no event: a Stop that came before it goes now.
+      if (running?.stop && !running.starting && table?.compactionTurn()) {
+        running.stop = false;
+        yield* background(
+          interrupt.pipe(Effect.catch((error) => Effect.logWarning(error.message))),
+        );
+      }
       if (compacted && compacting) {
         if (compacted.outcome === "done") yield* Deferred.succeed(compacting, undefined);
         else
@@ -394,7 +401,9 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
     const interrupt = Effect.gen(function* () {
       for (const wait of held) yield* Deferred.succeed(wait, true);
       if (!running) return;
-      const turnId = table?.codexTurnOf(running.turn);
+      const turnId =
+        table?.codexTurnOf(running.turn) ??
+        (running.starting ? undefined : table?.compactionTurn());
       if (!turnId) running.stop = true;
       else yield* peer.request("turn/interrupt", { threadId: id, turnId }, codex.done);
     });

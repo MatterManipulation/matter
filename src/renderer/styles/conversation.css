@@ -4245,6 +4245,7 @@
   ).conversation-tool-status[data-status="running"]::before,
   :where(.matter-conversation, .matter-conversation *).conversation-stop:disabled,
   :where(.matter-conversation, .matter-conversation *).conversation-switch[data-applying],
+  :where(.matter-conversation, .matter-conversation *).conversation-picker-toggle[aria-busy],
   :where(.matter-conversation, .matter-conversation *).conversation-plan[data-live]
     li[data-status="in_progress"]
     > .matter-icon,

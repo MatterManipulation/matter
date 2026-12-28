@@ -25,7 +25,6 @@ import {
 import { MATTER_SITE_REQUEST_NOTE, PRIVACY_CONNECTIONS } from "../../contract/privacy.ts";
 import { type Problem, problemOf } from "../../sdk/errors.ts";
 import type { UpdatesView } from "../../sdk/updates.ts";
-import { useShownWait } from "../../ui/shown-wait.ts";
 import { WaitingLine } from "../../ui/waiting.tsx";
 import type { AboutBridge } from "../bridges.ts";
 import { MatterPanel } from "../MatterUpdates.tsx";
@@ -156,7 +155,6 @@ function CommandsSection({
   onRetry(): void;
   onAsk?: (draft: string) => void;
 }) {
-  const waiting = useShownWait(state.kind === "loading" ? "Checking commands…" : null);
   const remedy = state.kind === "ready" ? terminalDraft(state.value) : undefined;
   return (
     <SettingsPart id="commands" title={heading}>
@@ -164,7 +162,7 @@ function CommandsSection({
         <SettingsCard>
           {state.kind === "loading" ? (
             <div className="about-state-row">
-              {waiting !== null ? <WaitingLine>{waiting}</WaitingLine> : null}
+              <WaitingLine>Checking commands…</WaitingLine>
             </div>
           ) : state.kind === "failed" ? (
             <div className="about-state-row about-error-row">
@@ -484,7 +482,6 @@ function LicenceViewer({
 
   const packages = state.kind === "ready" ? state.value.packages : [];
   const filtered = useMemo(() => filterLicencePackages(packages, query), [packages, query]);
-  const waiting = useShownWait(state.kind === "loading" ? "Reading open-source licences…" : null);
 
   const togglePackage = (id: string) => {
     if (openPackage === id) {
@@ -515,7 +512,7 @@ function LicenceViewer({
       {state.kind === "loading" ? (
         <SettingsCard>
           <div className="about-state-row">
-            {waiting !== null ? <WaitingLine>{waiting}</WaitingLine> : null}
+            <WaitingLine>Reading open-source licences…</WaitingLine>
           </div>
         </SettingsCard>
       ) : state.kind === "failed" ? (

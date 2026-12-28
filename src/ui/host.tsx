@@ -23,6 +23,7 @@ export {
 export {
   AwayConversationView,
   KeptConversationView,
+  type KeptPreferences,
 } from "./conversation/KeptConversationView.tsx";
 export { KeptPerComputer } from "./conversation/kept-per-computer.tsx";
 export { type SentAnswer, sendAnswer } from "./conversation/lost-answers.ts";
@@ -32,6 +33,7 @@ export { DocumentImage } from "./conversation/markdown/MarkdownImage.tsx";
 export { OpenPath } from "./conversation/markdown/MarkdownText.tsx";
 export {
   intoDraft,
+  type WaitingMail,
   waitingBack,
   waitingOn,
 } from "./conversation/outbox.ts";

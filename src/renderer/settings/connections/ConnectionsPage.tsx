@@ -678,7 +678,7 @@ function Confirmation({
             : unpairLine}
           {/* Remove unpairs it here too: let in, it says so. */}
           {record && entry.devices.length > 0 && ` ${name} can no longer open ${target}.`}
-          {record && waiting > 0 && ` ${waitingWords(waiting)}`}
+          {record && waiting.count > 0 && ` ${waitingWords(waiting)}`}
         </p>
       }
       destructive

@@ -212,6 +212,10 @@ export class CodexEvents {
   compacting(asked: boolean): void {
     this.state.asked = asked ? { done: false } : undefined;
   }
+  /** Codex's ID for the turn that runs the compaction Matter asked for. */
+  compactionTurn(): string | undefined {
+    return this.state.asked?.turn;
+  }
   /** Codex's ID for Matter's turn while it runs. */
   codexTurnOf(turn: string): string | undefined {
     return this.state.byMatter.get(turn);

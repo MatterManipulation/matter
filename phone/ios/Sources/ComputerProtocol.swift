@@ -299,7 +299,15 @@ struct Computer: Codable, Equatable {
     var valid: Bool {
         id.count == 36 && id.range(of: idPattern, options: .regularExpression) != nil &&
         !name.isEmpty && name == name.trimmingCharacters(in: .whitespacesAndNewlines) &&
-        name.unicodeScalars.count <= 63 && !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+        name.unicodeScalars.count <= 63 && name.unicodeScalars.allSatisfy(staysOnLine)
+    }
+}
+
+/// As `isOneLineName` in src/sdk/one-line-rule.ts: joiners inside emoji and words are allowed.
+private func staysOnLine(_ scalar: Unicode.Scalar) -> Bool {
+    switch scalar.properties.generalCategory {
+    case .control, .lineSeparator, .paragraphSeparator: return false
+    default: return true
     }
 }
 
@@ -495,7 +503,7 @@ enum ShareItem {
             guard let raw = fields["address"] as? String, let url = URL(string: raw, encodingInvalidCharacters: false),
                   let address = ServedAddress(url), let resource = address.resource, let name = fields["name"] as? String,
                   !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\\"),
-                  !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return nil }
+                  !name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { return nil }
             self = .file(address, resource, name: name)
         default: return nil
         }

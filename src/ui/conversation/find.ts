@@ -128,7 +128,7 @@ export function findRows(
       row,
       call.id,
       terminalSpans(
-        call.diffs?.length
+        call.diffs?.length && call.status !== "failed"
           ? ""
           : call.output
             ? `result ${sizeWords(call.outputChars)}\n${call.output}`
