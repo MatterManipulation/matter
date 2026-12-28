@@ -1,13 +1,22 @@
-import { waitingBack } from "@matter/ui/host";
+import { type WaitingMail, waitingBack } from "@matter/ui/host";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { toast } from "sonner";
 import { computersAtom, factsAtom } from "./computers.ts";
 
+/** What went with the messages and doesn't go back into a box: none, or a
+ * sentence after what became of their words. */
+const leftOut = ({ count, files, items }: WaitingMail, doesNot: string): string =>
+  files || items
+    ? ` The ${[files && "files", items && "items"].filter(Boolean).join(" and ")} attached to ${count === 1 ? "it" : "them"} ${doesNot} come back.`
+    : "";
+
 /** What a person reads as their waiting messages went back into their boxes:
- * how many, and why. */
-const waitingBackLine = (count: number, why: string): string =>
-  `${why}: ${count === 1 ? "your message waiting for it is" : `your ${count} messages waiting for it are`} back in ${count === 1 ? "its box" : "their boxes"}, not sent.`;
+ * how many, why, and what didn't come back with them. */
+const waitingBackLine = (mail: WaitingMail, why: string): string => {
+  const { count } = mail;
+  return `${why}: ${count === 1 ? "your message waiting for it is" : `your ${count} messages waiting for it are`} back in ${count === 1 ? "its box" : "their boxes"}, not sent.${leftOut(mail, "didn't")}`;
+};
 
 /**
  * Puts the person's messages waiting for a computer back into their boxes'
@@ -29,7 +38,7 @@ export const waitingBackAtom = Atom.make((get) => {
         for (const [id, name] of listed)
           if (!now.has(id)) {
             const back = waitingBack(id);
-            if (back) toast(waitingBackLine(back, `${name} was removed`));
+            if (back.count) toast(waitingBackLine(back, `${name} was removed`));
           }
         listed = now;
       },
@@ -47,7 +56,7 @@ export const waitingBackAtom = Atom.make((get) => {
             revoked.add(id);
             const back = waitingBack(id);
             const name = listed.get(id) ?? "That computer";
-            if (back) toast(waitingBackLine(back, `${name} no longer lets this device in`));
+            if (back.count) toast(waitingBackLine(back, `${name} no longer lets this device in`));
           }
       },
       { immediate: true },
@@ -56,7 +65,8 @@ export const waitingBackAtom = Atom.make((get) => {
 });
 
 /** What Remove says first of a computer's messages waiting to send. */
-export const waitingWords = (count: number): string =>
-  count === 1
+export const waitingWords = (mail: WaitingMail): string =>
+  (mail.count === 1
     ? "Its message waiting to send goes back into its box, not sent."
-    : `Its ${count} messages waiting to send go back into their boxes, not sent.`;
+    : `Its ${mail.count} messages waiting to send go back into their boxes, not sent.`) +
+  leftOut(mail, "don't");

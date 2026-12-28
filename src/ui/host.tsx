@@ -33,6 +33,7 @@ export { DocumentImage } from "./conversation/markdown/MarkdownImage.tsx";
 export { OpenPath } from "./conversation/markdown/MarkdownText.tsx";
 export {
   intoDraft,
+  type WaitingMail,
   waitingBack,
   waitingOn,
 } from "./conversation/outbox.ts";

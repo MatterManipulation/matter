@@ -631,15 +631,15 @@ class Outbox {
   /** Every message waiting for its computer (or still retrying / of unknown
    * delivery) back into the draft, ahead of what is typed, its words and its
    * quotes: as its computer is removed here, or ends this device's way in,
-   * so nothing is dropped in silence. Answers how many messages went back. */
-  waitingBack = (): number => {
+   * so nothing is dropped in silence. Answers the messages that went back. */
+  waitingBack = (): readonly Outgoing[] => {
     const returning = this.held.outgoing.filter(
       (each) =>
         each.standing.state === "waiting" ||
         each.standing.state === "resending" ||
         each.standing.state === "unknown",
     );
-    if (!returning.length) return 0;
+    if (!returning.length) return returning;
     let draft = this.held.draft;
     let end: TakenAt | undefined;
     for (const { message } of returning) {
@@ -661,7 +661,7 @@ class Outbox {
           each.standing.state !== "unknown",
       ),
     });
-    return returning.length;
+    return returning;
   };
   private publish(next: Held) {
     let held = next;
@@ -697,26 +697,40 @@ export function useOutbox(conversation: DraftPlace) {
   return { outbox, held: useSyncExternalStore(subscribe, outbox.get) };
 }
 
-/** The messages waiting for `computer` in each of its conversations back
- * into their boxes' drafts, none sent: as it is removed here, or ends this
- * device's way in. Answers how many went back, for the person to be told. */
-export function waitingBack(computer: string): number {
-  const count = placesOutgoingOn(computer).reduce(
-    (total, place) => total + outboxOf(computer, place).waitingBack(),
-    0,
-  );
-  clearStagedForComputer(computer);
-  return count;
+/** The messages waiting for a computer: how many, and whether any carries
+ * files or items, which don't go back into a box with its words. */
+export interface WaitingMail {
+  readonly count: number;
+  readonly files: boolean;
+  readonly items: boolean;
 }
 
-/** How many messages wait for `computer` in its conversations, as kept. */
-export const waitingOn = (computer: string): number =>
-  placesWaitingOn(computer).reduce(
-    (count, place) =>
-      count +
-      outboxOf(computer, place).held.outgoing.filter((each) => each.standing.state === "waiting")
-        .length,
-    0,
+const mailOf = (messages: readonly Outgoing[]): WaitingMail => ({
+  count: messages.length,
+  files: messages.some(
+    ({ message, stagedAttachments }) =>
+      !!message.attachments?.length || !!stagedAttachments?.length,
+  ),
+  items: messages.some(({ message }) => !!message.gluons?.length),
+});
+
+/** The messages waiting for `computer` in each of its conversations back
+ * into their boxes' drafts, none sent: as it is removed here, or ends this
+ * device's way in. Answers what went back, for the person to be told. */
+export function waitingBack(computer: string): WaitingMail {
+  const returned = placesOutgoingOn(computer).flatMap((place) =>
+    outboxOf(computer, place).waitingBack(),
+  );
+  clearStagedForComputer(computer);
+  return mailOf(returned);
+}
+
+/** The messages that wait for `computer` in its conversations, as kept. */
+export const waitingOn = (computer: string): WaitingMail =>
+  mailOf(
+    placesWaitingOn(computer).flatMap((place) =>
+      outboxOf(computer, place).held.outgoing.filter((each) => each.standing.state === "waiting"),
+    ),
   );
 
 /** Whether a message of the person's in a conversation on `computer` is on
