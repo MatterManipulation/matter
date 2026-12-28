@@ -8,6 +8,7 @@ import type { ConversationNews, ConversationRead, JournalPage } from "../src/sdk
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import type { AgentState } from "../src/sdk/agent-state.ts";
 import { AgentConversation } from "../src/ui/conversation/AgentConversation.tsx";
+import type { HostConversationChange } from "../src/ui/conversation/host.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { conversationPlace, forgetKeptPlaces } from "../src/ui/conversation/place.ts";
 import { agentBridge, noConversation } from "./bridge-fixture.ts";
@@ -125,9 +126,7 @@ async function drawn(journal: AgentEntry[], left?: string) {
     );
   if (left) conversationPlace(HERE, address).scroll = { row: left, above: 0 };
   await draw();
-  const news = (
-    change: Omit<Extract<ConversationNews, { type: "change" }>["change"], "state">,
-  ) => ({
+  const news = (change: Omit<HostConversationChange["change"], "state">) => ({
     type: "change" as const,
     address,
     change,
@@ -277,6 +276,35 @@ test("news heard while what was missed is on its way never hides it", async () =
   await act(async () => come(page.missed(3, [reply25], { r25: 45 })));
   expect(log()).toContain("Answer 25.");
   expect(log()).toContain("Answer 40.");
+});
+
+test("the rest of an answer joins what is held of it, and is read again where what is held ends elsewhere", async () => {
+  const page = await drawn(turns(2));
+  const answer = (text: string) => ({ ...said(9), text }) as AgentEntry;
+  const places = { r9: 9 };
+  await page.tell({ seq: 2, feed: "f", entries: [answer("One ")], places });
+  await page.tell({ seq: 3, feed: "f", entries: [answer("two ")], places, grown: { r9: 4 } });
+  expect(log()).toContain("One two");
+  let come: (read: ConversationRead) => void = () => {};
+  page.answers(() => new Promise((resolve) => (come = resolve)));
+  await page.tell({ seq: 5, feed: "f", entries: [answer("four ")], places, grown: { r9: 14 } });
+  expect(page.sinces.at(-1)).toEqual({ feed: "f", seq: 3 });
+  expect(log()).not.toContain("four");
+  // The journal is behind what was told, and the news after its reading is whole.
+  await page.tell({ seq: 6, feed: "f", entries: [answer("One two three four five")], places });
+  await act(async () => come(page.missed(5, [answer("One two th")], places)));
+  expect(log()).toContain("One two three four five");
+  expect(page.sinces).toHaveLength(2);
+  // It was written anew, shorter, in news that never came.
+  page.answers(() => page.missed(8, [answer("Anew again")], places));
+  await page.tell({ seq: 8, feed: "f", entries: [answer(" again")], places, grown: { r9: 4 } });
+  expect(log()).toContain("Anew again");
+  expect(page.sinces).toHaveLength(3);
+  // Half an emoji, as the wire carries it, is told again with its other half.
+  await page.tell({ seq: 9, feed: "f", entries: [answer("Anew \ufffd")], places });
+  await page.tell({ seq: 10, feed: "f", entries: [answer("😀.")], places, grown: { r9: 5 } });
+  expect(log()).toContain("Anew 😀.");
+  expect(page.sinces).toHaveLength(3);
 });
 
 test("a read that failed is made again at its next news, which alone would leave a gap", async () => {

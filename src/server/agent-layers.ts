@@ -323,11 +323,13 @@ export const agentNewsLayer = Layer.effectDiscard(
     );
     const toldStates = yield* ToldStates;
     const told = (change: ConversationNews) => everyone("matterAgent.conversation.news", change);
-    /** A conversation's change, with what of its state changed. */
+    /** A conversation's change, with what of its state changed, and only the
+     * rest of a text that grew: the whole, ten times a second, outgrows what
+     * compression hides at 32 KB. */
     const toldChange = (
       address: ConversationAddress,
       { state, ...change }: Omit<AgentChange, "key">,
-      { view, places, feed }: Pick<MatterChange, "view" | "places" | "feed">,
+      { view, places, grown, feed }: Pick<MatterChange, "view" | "places" | "grown" | "feed">,
     ) => {
       const parts = state && toldStates.parts(address, change.seq, state);
       told({
@@ -338,6 +340,16 @@ export const agentNewsLayer = Layer.effectDiscard(
           feed,
           ...(parts ? { state: parts } : {}),
           ...(places ? { places } : {}),
+          ...(grown
+            ? {
+                grown,
+                entries: change.entries?.map((entry) =>
+                  entry.kind === "reply" || entry.kind === "thought"
+                    ? { ...entry, text: entry.text.slice(grown[entry.id] ?? 0) }
+                    : entry,
+                ),
+              }
+            : {}),
         },
         ...(view ? { asks: asksOf(view) } : {}),
       });

@@ -26,6 +26,8 @@ export interface QuarkAgentChange {
   seq: number;
   entries?: Entry[];
   places?: Record<string, number>;
+  /** Where the text of each entry that only grew goes on (`FeedNews`). */
+  grown?: Record<string, number>;
   feed: string;
   /** With `settled`, read from the journal as it is now, and who the agent
    * is, for the person's card. */

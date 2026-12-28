@@ -127,6 +127,31 @@ export class AgentJournalKeeper {
     return entries.toSorted((a, b) => place(a) - place(b));
   }
 
+  /** `change` with each text that only grew (`grown`) joined to what is held of
+   * it. None when what is held doesn't end where it goes on: news was missed,
+   * and the journal is to be read again. */
+  joined<
+    C extends Pick<AgentChange, "seq" | "entries"> & {
+      places?: Readonly<Record<string, number>>;
+      grown?: Readonly<Record<string, number>>;
+    },
+  >(change: C): C | undefined {
+    const { grown, places } = change;
+    if (!grown || change.seq <= this.seq) return change;
+    const entries: AgentEntry[] = [];
+    for (const entry of change.entries ?? []) {
+      const from = grown[entry.id];
+      const held = this.journal?.entries.find(({ id }) => id === entry.id);
+      // Before what is held whole, it comes with its page: `changed` leaves it out.
+      const before = !held && (places?.[entry.id] ?? Infinity) < (this.start ?? 0);
+      if (from === undefined || before) entries.push(entry);
+      else if (!held || !("text" in held) || !("text" in entry) || !endsAt(held.text, from))
+        return undefined;
+      else entries.push({ ...entry, text: held.text.slice(0, from) + entry.text });
+    }
+    return { ...change, entries };
+  }
+
   changed(
     change: Omit<AgentChange, "key"> & { places?: Readonly<Record<string, number>> },
   ): AgentNews | undefined {
@@ -173,6 +198,12 @@ export class AgentJournalKeeper {
     return { reset: true };
   }
 }
+
+/** Whether `text` ends at `from`, or one unit on with half an emoji, which is
+ * told again with its other half: the wire carries a half as U+FFFD. */
+const endsAt = (text: string, from: number) =>
+  text.length === from ||
+  (text.length === from + 1 && /[\uD800-\uDBFF\uFFFD]/.test(text.charAt(from)));
 
 /** `kept` with what a change told of it: each part it names, without those
  * it says went. */

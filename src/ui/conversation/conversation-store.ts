@@ -19,6 +19,7 @@ import { useComputerAway } from "./away.ts";
 import {
   ConversationHostContext,
   type HostAgentBridge,
+  type HostConversationChange,
   type KeptConversations,
   type KeptJournal,
   useConversationComputer,
@@ -331,7 +332,7 @@ class ConversationStore {
      * until it is read over it, news would hide what was missed. */
     let current = false;
     /** Changes heard while a snapshot is on its way, applied after it when of the life it read. */
-    let reading: Extract<ConversationNews, { type: "change" }>[] | undefined;
+    let reading: HostConversationChange[] | undefined;
     let asking: Promise<boolean> | undefined;
     let problem: Problem | undefined;
     let generation = 0;
@@ -499,13 +500,16 @@ class ConversationStore {
     };
     this.readEntries = readEntries;
     /** Whether a change is of the life held, numbered by the feed that numbers it. */
-    const ofHeld = (news: Extract<ConversationNews, { type: "change" }>) =>
+    const ofHeld = (news: HostConversationChange) =>
       held.owner !== undefined &&
       sameConversation(news.address, held.owner) &&
       news.change.feed === keeper.since?.feed;
-    /** A change of the life kept: what its agent asks goes with its state. */
-    const heard = (news: Extract<ConversationNews, { type: "change" }>) => {
-      const { state, ...change } = news.change;
+    /** A change of the life kept: what its agent asks goes with its state.
+     * `missed` when it goes on from words not held, which a read brings. */
+    const heard = (news: HostConversationChange) => {
+      const whole = keeper.joined(news.change);
+      if (!whole) return "missed";
+      const { state, ...change } = whole;
       const kept = keeper.value?.state;
       if (
         !keeper.changed({ ...change, ...(state && kept ? { state: stateAfter(kept, state) } : {}) })
@@ -516,7 +520,7 @@ class ConversationStore {
       return true;
     };
     const read = () => {
-      const meanwhile: Extract<ConversationNews, { type: "change" }>[] = [];
+      const meanwhile: HostConversationChange[] = [];
       reading = meanwhile;
       current = false;
       // What it held shows until this read answers, so going back to it draws
@@ -552,16 +556,19 @@ class ConversationStore {
         if (!live || reading !== meanwhile) return;
         reading = undefined;
         current = true;
+        let missed = false;
         for (const each of meanwhile)
           if (ofHeld(each)) {
-            heard(each);
+            missed = heard(each) === "missed";
+            // News after it would hide what was missed.
+            if (missed) break;
             // Newer than what it read, even when the journal already had it.
             if (each.asks) held.asks = each.asks;
           }
         show();
         // A life made after the one it read, or an agent process started since,
         // was heard of meanwhile: read that one.
-        if (meanwhile.some((each) => !ofHeld(each))) read();
+        if (missed || meanwhile.some((each) => !ofHeld(each))) read();
       };
       const failed = (cause: unknown) => {
         if (!live || reading !== meanwhile) return;
@@ -578,7 +585,9 @@ class ConversationStore {
       if (news.type === "change") {
         reading?.push(news);
         if (current && ofHeld(news)) {
-          if (heard(news)) show();
+          const took = heard(news);
+          if (took === "missed") read();
+          else if (took) show();
         }
         // Another life under its key, one its quark opens after the window
         // asked, or another agent process, comes in with its first news.
