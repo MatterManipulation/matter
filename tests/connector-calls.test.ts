@@ -1,4 +1,6 @@
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 import { expect, test } from "vitest";
 import { codexConnectors } from "../src/agent/drivers/codex-integrations.ts";
 import { connectorCalls } from "../src/agent/drivers/connector-calls.ts";
@@ -91,4 +93,47 @@ test("Codex's account apps alone are reached, never a server of this computer's 
     Effect.flip(codexWith([apps(gmail)], { codex_apps: { command: "x" } })),
   );
   expect(posing.message).toContain("codex_apps");
+});
+
+test("Codex's apps still starting are waited for, not read as gone", async () => {
+  let reads = 0;
+  const search = {
+    name: "gmail.search",
+    inputSchema: { type: "object" },
+    annotations: { readOnlyHint: true },
+    _meta: { connector_name: "Gmail" },
+  };
+  const page = () => {
+    reads += 1;
+    const started = reads > 2;
+    return {
+      name: "codex_apps",
+      runtimeStatus: started ? "connected" : null,
+      tools: started ? { search } : {},
+    };
+  };
+  const listing = Effect.flatMap(
+    codexConnectors(
+      {
+        request: (method: string) =>
+          Effect.sync(
+            () =>
+              ({
+                "thread/start": { thread: { id: "t" } },
+                "config/read": { config: {} },
+                "mcpServerStatus/list": { data: [page()], nextCursor: null },
+              })[method],
+          ),
+      } as unknown as JsonRpcPeer,
+      "/folder",
+    ),
+    (calls) => calls.list,
+  );
+  const listed = Effect.gen(function* () {
+    const fiber = yield* Effect.forkChild(listing);
+    yield* TestClock.adjust("5 seconds");
+    return yield* Fiber.join(fiber);
+  }).pipe(Effect.provide(TestClock.layer()));
+  expect(await Effect.runPromise(listed)).toMatchObject([{ name: "gmail.search" }]);
+  expect(reads).toBe(3);
 });

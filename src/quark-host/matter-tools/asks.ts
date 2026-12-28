@@ -197,8 +197,8 @@ const scheduleAskReplySchema: Schema.Codec<ScheduleAskReply> = Schema.Union([
 ]);
 /** The person decides however long they take; writing their answer has this long. */
 const SCHEDULE_ASK_MS = 30_000;
-/** Setting one may run its script twice first, each a run's whole time. */
-const SCHEDULE_SET_MS = SCHEDULE_ASK_MS + 2 * SCRIPT_LIMITS.runMs;
+/** Setting one may find its tools and run its script twice first, each in a run's whole time. */
+const SCHEDULE_SET_MS = SCHEDULE_ASK_MS + 3 * SCRIPT_LIMITS.runMs;
 /** Running a check now runs its script. */
 const SCHEDULE_RUN_MS = SCHEDULE_ASK_MS + SCRIPT_LIMITS.runMs;
 

@@ -5,6 +5,7 @@ import type * as Fiber from "effect/Fiber";
 import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
 import type { StoredFailure } from "../../home/file.ts";
+import { computerZone, stampedAt } from "../../home/schedule-times.ts";
 import { MISSED_MS } from "../../home/schedules.ts";
 import type {
   Delivery,
@@ -401,9 +402,8 @@ function parts(text: string): InputPart[] {
  * which its run's ID ends in (`occurrenceOf`), and whether it goes late. */
 function scheduledWords({ id, occurrence }: { id: string; occurrence: string }, at: number) {
   const planned = occurrence.slice(id.length + 1);
-  // A clock reading is this computer's; every few hours' is an instant. Run now's is neither.
   if (planned.startsWith("now:")) return `Schedule ${id}, which the person set, sends this now: `;
-  const late = at - Date.parse(planned) > MISSED_MS ? " late" : "";
+  const late = at - stampedAt(planned, computerZone()) > MISSED_MS ? " late" : "";
   return `Schedule ${id}, which the person set, sends this${late}, for ${planned}: `;
 }
 

@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { clockReading } from "../home/schedule-times.ts";
 import type { Check } from "../home/schedules.ts";
 import type { Caller } from "../quark-host/callers.ts";
 import { sourcesOf } from "../quark-host/connectors.ts";
@@ -28,7 +29,6 @@ import type { ScheduleDraft, ScheduleRepeat } from "../sdk/schedules-schema.ts";
 import { isThrown } from "../unmoved.ts";
 import { type AskContext, personDecides } from "./agent-asks.ts";
 import { envelopeOf } from "./agent-envelope.ts";
-import { clockReading } from "./schedule-times.ts";
 import { callerOf, mendWords, Scheduler, SchedulerPorts } from "./scheduler.ts";
 import { refuseRepeat, ScheduleFixed } from "./scheduler-failures.ts";
 

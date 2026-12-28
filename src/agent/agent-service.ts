@@ -1088,8 +1088,9 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
                   }),
                 ),
             }),
-            // What failed may be the engine itself: the next call starts it anew.
-            Effect.tapError(() => RcMap.invalidate(connectors, request.engine)),
+            // What failed, or was given up on, may be the engine itself: the
+            // next call starts it anew.
+            Effect.onError(() => RcMap.invalidate(connectors, request.engine)),
           );
         const run = implementations.integrations(request).pipe(
           Effect.provide(launcher),

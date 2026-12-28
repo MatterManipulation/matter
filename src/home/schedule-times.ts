@@ -69,10 +69,10 @@ export function dueOf(repeat: ScheduleRule, slot: number, zone: string): number 
 }
 
 /** Whether a one-off's time has come by `zone`'s clock at `now`: it has
- * nothing left to run. */
+ * nothing left to run. A time the clock reads twice has come at the first. */
 export function passed(repeat: ScheduleRule, now: number, zone: string): boolean {
   if (repeat.kind === "reset") return repeat.at <= now;
-  return repeat.kind === "once" && onceSlot(repeat.at) <= wallAt(now, zone);
+  return repeat.kind === "once" && dueOf(repeat, onceSlot(repeat.at), zone) <= now;
 }
 
 /** Where runs come after once `slot` was handled at `now`: past the slot
@@ -92,6 +92,11 @@ export function occurrenceOf(schedule: { id: string; repeat: ScheduleRule }, slo
   const stamp = new Date(slot).toISOString();
   return `${schedule.id}@${onClock(schedule.repeat) ? stamp.slice(0, 16) : stamp}`;
 }
+
+/** When the run `occurrenceOf` stamped so was due by `zone`'s clock: a stamp
+ * with no zone is a reading of it. */
+export const stampedAt = (stamp: string, zone: string): number =>
+  stamp.endsWith("Z") ? Date.parse(stamp) : instantOf(Date.parse(`${stamp}Z`), zone);
 
 /** A one-off's slot: its reading of the clock, which the schema checked. */
 function onceSlot(at: string): number {

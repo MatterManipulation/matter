@@ -60,7 +60,7 @@ import {
 
 export { ScheduledQuarkNotInstalled } from "./scheduler-failures.ts";
 
-import { dueOf, handled, nextSlot, occurrenceOf, passed, startAt } from "./schedule-times.ts";
+import { dueOf, handled, nextSlot, occurrenceOf, passed, startAt } from "../home/schedule-times.ts";
 
 /** A schedule's next run: its slot, and when that is due by the clock now. */
 interface Due {
@@ -309,7 +309,7 @@ const isMendable = ({ on, last, check }: Schedule) =>
 export const mendWords = (mendable: boolean) =>
   mendable
     ? "The person's approval still covers it with the same text and repeat, reading nothing new; tell them in a sentence what changed."
-    : "The person is asked again, as it hasn't had a good run since it was started.";
+    : "The person is asked again: they paused it, or it hasn't had a good run since it was started.";
 
 const make = Effect.gen(function* () {
   const store = yield* Schedules;

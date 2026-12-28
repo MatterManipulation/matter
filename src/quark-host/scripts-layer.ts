@@ -13,7 +13,7 @@ import { jsonBytes } from "./answer-size.ts";
 import { type Caller, callerViewer } from "./callers.ts";
 import { connectorNamed, connectorsFor } from "./connectors.ts";
 import { OwnAgents } from "./ports.ts";
-import { callProblem, runScript, ScriptFailed } from "./script-sandbox.ts";
+import { callProblem, inRunTime, runScript, ScriptFailed } from "./script-sandbox.ts";
 import { foundSchema, Scripts } from "./scripts.ts";
 
 /** A script reads and nothing else: a tool its quark doesn't mark
@@ -116,7 +116,7 @@ export const scriptsLayer = Layer.effect(
         const reach = reaching(caller);
         return Effect.forEach(new Set(names), (name) =>
           Effect.map(reach.tool(name), ({ used }) => used),
-        );
+        ).pipe(inRunTime);
       },
       check: Effect.fn("Scripts.check")(function* (check: Check, caller: Caller) {
         const reach = reaching(caller);
@@ -153,7 +153,8 @@ export const scriptsLayer = Layer.effect(
             problem: `remember holds more than ${CHECK_LIMITS.rememberBytes / 1024} KB: keep IDs, not whole items.`,
           });
         return found.success;
-      }),
+        // An engine that starts first, to list its connectors, is in its time too.
+      }, inRunTime),
     });
   }),
 );

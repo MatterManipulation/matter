@@ -194,6 +194,8 @@ const native = <A>(request: string, body: () => Promise<A>) =>
 
 /** How often a script looks again, a second apart, for connectors still starting. */
 const CONNECTOR_LOOKS = 15;
+/** The same while it lists none: the account may have none. */
+const NO_CONNECTOR_LOOKS = 5;
 /** A connector of the person's Claude account, as Claude Code says it. */
 export interface AccountConnector {
   readonly name: string;
@@ -500,11 +502,9 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
   const matterTools = servers.pipe(Effect.map(matterToolsOf));
   // A local server can call itself "claude.ai Gmail". Only the engine knows
   // which connectors actually came from the person's Claude account.
-  const accountServers = servers.pipe(
-    Effect.map((reported) =>
-      reported.filter((server) => (server.source ?? server.scope) === "claudeai"),
-    ),
-  );
+  const ofAccount = (reported: Effect.Success<typeof servers>) =>
+    reported.filter((server) => (server.source ?? server.scope) === "claudeai");
+  const accountServers = servers.pipe(Effect.map(ofAccount));
   const settledServers = Effect.gen(function* () {
     const rows = yield* accountServers;
     // The SDK answers initialize before claude.ai discovery. Give it one
@@ -516,17 +516,21 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
   /** The account's connectors' read-only tools. Claude Code says no more of
    * a tool than its name and marks: its own agents know what each takes. */
   const connectorTools = Effect.gen(function* () {
-    // A connector still starting has no tools yet, which reads as gone.
-    let rows = yield* settledServers;
+    // A connector not listed yet, or still starting, has no tools, which reads as gone.
+    yield* settledServers;
+    let all = yield* servers;
+    let rows = ofAccount(all);
     for (
       let looks = 0;
-      looks < CONNECTOR_LOOKS && rows.some(({ status }) => status === "pending");
+      rows.length
+        ? looks < CONNECTOR_LOOKS && rows.some(({ status }) => status === "pending")
+        : looks < NO_CONNECTOR_LOOKS;
       looks++
     ) {
       yield* Effect.sleep("1 second");
-      rows = yield* accountServers;
+      all = yield* servers;
+      rows = ofAccount(all);
     }
-    const all = yield* servers;
     // Claude Code calls a tool by its server's name with some characters
     // changed: one that another server's comes to as well could be that one.
     const alone = ({ name }: { name: string }) =>

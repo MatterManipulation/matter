@@ -20,6 +20,7 @@ import { HomeFiles } from "../home/home-files.ts";
 import { loadTree } from "../home/linked-trees.ts";
 import { Person } from "../home/person.ts";
 import { loadRecord } from "../home/quark-agents.ts";
+import { computerZone } from "../home/schedule-times.ts";
 import { describeCall, describeFromSession } from "../quark-host/described-calls.ts";
 import { EndpointAccess } from "../quark-host/endpoint-access.ts";
 import { OwnAgents } from "../quark-host/ports.ts";
@@ -46,7 +47,6 @@ import { ForksInProgress } from "./forks-in-progress.ts";
 import { Kit } from "./kit.ts";
 import { MainNews } from "./main-news.ts";
 import { OwnPorts } from "./own-ports.ts";
-import { computerZone } from "./schedule-times.ts";
 import {
   continuesAtReset,
   didntGo,

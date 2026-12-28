@@ -1,14 +1,16 @@
 import { expect, test } from "vitest";
-import { nextRunText, WEEKDAYS } from "../src/sdk/schedules.ts";
 import {
   clockReading,
   dueOf,
   handled,
   nextSlot,
   occurrenceOf,
+  passed,
   type Repeating,
+  stampedAt,
   startAt,
-} from "../src/server/schedule-times.ts";
+} from "../src/home/schedule-times.ts";
+import { nextRunText, WEEKDAYS } from "../src/sdk/schedules.ts";
 
 const at = (iso: string) => Date.parse(iso);
 const iso = (instant: number) => new Date(instant).toISOString();
@@ -153,4 +155,16 @@ test("a row says when a schedule runs next by the minute, the hour, then the day
   expect(nextRunText(now + 12 * minute, now)).toBe("in 12m");
   expect(nextRunText(now + 2 * 60 * minute + 5 * minute, now)).toBe("in 2h");
   expect(nextRunText(now + 3 * 24 * 60 * minute + minute, now)).toBe("in 3d");
+});
+
+test("a one-off's time the clock reads twice has come at the first, and a run's stamp says when it was due", () => {
+  const once = { kind: "once", at: "2026-10-25T02:30" } as const;
+  // The second 02:10 in Brussels: the first 02:30 is forty minutes gone.
+  expect(passed(once, at("2026-10-25T01:10:00Z"), "Europe/Brussels")).toBe(true);
+  expect(passed(once, at("2026-10-25T00:10:00Z"), "Europe/Brussels")).toBe(false);
+  // 02:30 never comes as the clock springs forward: it was due at three.
+  expect(iso(stampedAt("2026-03-29T02:30", "Europe/Brussels"))).toBe("2026-03-29T01:00:00.000Z");
+  expect(iso(stampedAt("2026-03-29T02:30:00.000Z", "Europe/Brussels"))).toBe(
+    "2026-03-29T02:30:00.000Z",
+  );
 });

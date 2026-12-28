@@ -50,6 +50,6 @@ stateDiagram-v2
 
 | Responsibility | Owning files |
 | --- | --- |
-| Scheduler fiber, time calculation, agent tools | `src/server/{scheduler,schedule-times,agent-schedules}.ts`, `src/quark-host/matter-tools/asks.ts` |
+| Scheduler fiber, time calculation, agent tools | `src/server/{scheduler,agent-schedules}.ts`, `src/home/schedule-times.ts`, `src/quark-host/matter-tools/asks.ts` |
 | Scripts: the engine, the tools they reach, `matter_script` | `src/quark-host/{script-sandbox,scripts,scripts-layer,connectors}.ts`, `src/agent/drivers/connector-calls.ts`, `src/quark-host/matter-tools/scripts.ts` |
 | Persistence, schemas, UI | `src/home/schedules.ts`, `src/sdk/{schedules,schedules-schema}.ts`, `src/renderer/settings/SchedulesSettings.tsx`, `src/ui/conversation/SchedulesPanel.tsx`, `src/ui/{ScheduleRow,ScheduleEditor}.tsx` |

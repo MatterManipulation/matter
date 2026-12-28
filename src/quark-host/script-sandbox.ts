@@ -71,6 +71,13 @@ const HARNESS = `(script, ask, done, failed, last) => {
     .catch((error) => failed(JSON.stringify(error instanceof Error ? { name: error.name, message: error.message, stack: error.stack } : { name: "Thrown", message: String(error) })));
 }`;
 
+/** Ends `run` at a run's whole time. */
+export const inRunTime = <A, E, R>(run: Effect.Effect<A, E, R>) =>
+  Effect.timeoutOrElse(run, {
+    duration: SCRIPT_LIMITS.runMs,
+    orElse: () => Effect.fail(failed(`It hadn't finished after ${SCRIPT_LIMITS.runMs / 1000} s.`)),
+  });
+
 /** How a script calls a tool: its name and input, answered with its value. */
 export type ScriptCall = (
   tool: string,
@@ -87,14 +94,7 @@ export const runScript = Effect.fn("runScript")(function* (
   last: JsonValue,
   call: ScriptCall,
 ) {
-  return yield* running(script, last, call).pipe(
-    Effect.scoped,
-    Effect.timeoutOrElse({
-      duration: SCRIPT_LIMITS.runMs,
-      orElse: () =>
-        Effect.fail(failed(`It hadn't finished after ${SCRIPT_LIMITS.runMs / 1000} s.`)),
-    }),
-  );
+  return yield* running(script, last, call).pipe(Effect.scoped, inRunTime);
 });
 
 const running = Effect.fnUntraced(function* (

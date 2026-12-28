@@ -164,7 +164,11 @@ export const codexConnectors = Effect.fn("Codex.connectors")(function* (
       );
       for (const server of page.data) {
         if (server.name !== APPS_SERVER || server.pluginId) continue;
-        starting = server.runtimeStatus === "starting" || server.runtimeStatus === "notStarted";
+        // Null is one still starting, as `CodexApps.serverState` reads it.
+        starting =
+          server.runtimeStatus === null ||
+          server.runtimeStatus === "starting" ||
+          server.runtimeStatus === "notStarted";
         for (const tool of Object.values(server.tools)) {
           const app = parse(appMeta, tool?._meta).data;
           if (!tool || !app || !parse(readOnly, tool.annotations).success) continue;
