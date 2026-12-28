@@ -445,7 +445,7 @@ export default defineQuark({
         return Schema.decodeUnknownSync(Workspace.lateConfirmation.output)(lateConfirmation);
       }),
       confirmIgnoringSignal: Effect.fn(function* (ask: Parameters<typeof Person.confirm>[0]) {
-        return yield* decision(ask);
+        return yield* decision(ask).pipe(Effect.uninterruptible);
       }),
       confirmThenAllowed: Effect.fn(function* (ask: Parameters<typeof Person.confirm>[0]) {
         return {

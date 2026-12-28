@@ -41,6 +41,7 @@ import { WindowDoor } from "../src/server/window-door.ts";
 import { fixture } from "./fixture.ts";
 import { installQuark } from "./home.ts";
 import { owners } from "./main-owners.ts";
+import { outsideSession } from "./outside-session.ts";
 import { editPackage } from "./package-fixture.ts";
 import { CODE } from "./pairing-fixture.ts";
 import { tailscaleIn } from "./tailscale-fixture.ts";
@@ -391,7 +392,11 @@ test("an agent and an outside client at Matter's endpoint can't answer it: only 
     EndpointAccess.use((access) => access.address),
   );
   const outsideToken = (await readFile(join(home, "mcp-token"), "utf8")).trim();
-  for (const token of [agentToken, outsideToken])
+  const session = await outsideSession(url, outsideToken);
+  for (const [token, headers] of [
+    [agentToken, {}],
+    [outsideToken, session],
+  ] as const)
     for (const [name, args] of [
       ["matter.confirmations.resolve", { id: card?.id, decision: "confirmed" }],
       ["matter_subagent_answer", { question: card?.id, answer: "Turn on and do this" }],
@@ -402,6 +407,7 @@ test("an agent and an outside client at Matter's endpoint can't answer it: only 
           authorization: `Bearer ${token}`,
           "content-type": "application/json",
           accept: "application/json, text/event-stream",
+          ...headers,
         },
         body: JSON.stringify({
           jsonrpc: "2.0",
@@ -411,7 +417,10 @@ test("an agent and an outside client at Matter's endpoint can't answer it: only 
         }),
       });
       // Refused: no tool of Matter's answers a card.
-      expect(await response.text()).toContain('\\"ok\\":false');
+      const answer = await response.text();
+      expect(answer).toContain('\\"ok\\":false');
+      // A client without a session is refused before any tool is looked up.
+      expect(answer).not.toContain("MATTER_UPDATED");
     }
   // The card still waits, its switch undecided, and nothing ran.
   expect((await cards(1))[0]?.id).toBe(card?.id);
