@@ -52,6 +52,7 @@ Matter's first public Alpha. Changes are recorded here from this release on.
 
 - A message to a finished Codex subagent no longer leaves it stuck on "Thinking" with a Stop button that reports an error.
 
+- An agent writing a long code block slows down far less as the block grows: each new line is laid out on its own, not with every line above it again. In a block of a few hundred lines, each line takes about half the time it did.
 - **Settings → Providers** replaces the Agent page. Each agent has a tab with its sign-in, connectors and plugins, and **All agents** holds what applies to all of them. Your installed items show first and available ones load automatically. Search and account controls stay in view as you scroll. Codex’s available connectors, which can take a minute to load, are saved on that computer and shown at once the next time. Search Codex and Claude connectors, switch Codex connectors on or off, and install, disable or uninstall supported plugins for Codex and Claude. Antigravity’s tab shows its installed plugins and opens Antigravity in your terminal, where you add, sign in to and remove them. Each engine keeps its own sign-ins.
 - Quark settings show **Saved** beside stored tokens and offer **Replace…** without revealing the value.
 
