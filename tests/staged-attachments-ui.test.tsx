@@ -513,6 +513,21 @@ test("device storage refusal says so on chip and keeps the message's words senda
   );
 });
 
+/** Reloads the page: only what the device keeps stays, and a new page draws. */
+async function openedAgain(studio: ReturnType<typeof theStudio>) {
+  const savedLocal = Array.from({ length: localStorage.length }, (_, i) => {
+    const key = localStorage.key(i) ?? "";
+    return [key, localStorage.getItem(key) ?? ""] as const;
+  });
+  const savedBlobs = new Map(stagedStore.records);
+  await act(async () => root.unmount());
+  forgetConversations();
+  for (const [key, value] of savedLocal) localStorage.setItem(key, value);
+  for (const [id, record] of savedBlobs) stagedStore.records.set(id, record);
+  await newRoot();
+  await draw(studio);
+}
+
 test("page reloaded while away keeps staged file and waiting message, then uploads and sends once on return", async () => {
   const studio = theStudio();
   await draw(studio);
@@ -527,21 +542,8 @@ test("page reloaded while away keeps staged file and waiting message, then uploa
   expect(stagedStore.records.size).toBe(1);
 
   // Snapshot localStorage + staged store (simulating browser persistence across page reload).
-  const savedLocal = Array.from({ length: localStorage.length }, (_, i) => {
-    const key = localStorage.key(i) ?? "";
-    return [key, localStorage.getItem(key) ?? ""] as const;
-  });
-  const savedBlobs = new Map(stagedStore.records);
-
-  // Unmount and wipe all in-memory conversation state.
-  await act(async () => root.unmount());
-  forgetConversations();
-  for (const [key, value] of savedLocal) localStorage.setItem(key, value);
-  for (const [id, record] of savedBlobs) stagedStore.records.set(id, record);
-
-  // Reopen page while studio is STILL live again (computer came back between close and reopen).
-  await newRoot();
-  await draw(studio);
+  // The studio is live again by the time the page opens.
+  await openedAgain(studio);
 
   expect(studio.attached).toHaveLength(1);
   expect(studio.attached[0]?.name).toBe("spec.md");
@@ -564,20 +566,8 @@ test("unsent staged file in draft survives page reload and uploads automatically
   await attachInComposer(makeFile("diagram.svg", payload, "image/svg+xml"));
   expect(stagedStore.records.size).toBe(1);
 
-  const savedLocal = Array.from({ length: localStorage.length }, (_, i) => {
-    const key = localStorage.key(i) ?? "";
-    return [key, localStorage.getItem(key) ?? ""] as const;
-  });
-  const savedBlobs = new Map(stagedStore.records);
-
-  await act(async () => root.unmount());
-  forgetConversations();
-  for (const [key, value] of savedLocal) localStorage.setItem(key, value);
-  for (const [id, record] of savedBlobs) stagedStore.records.set(id, record);
-
-  // Reopen while studio is live: staged draft chip auto-promotes via attach route.
-  await newRoot();
-  await draw(studio);
+  // Opened while the studio is live, the draft's chip uploads its file by itself.
+  await openedAgain(studio);
 
   expect(studio.attached).toHaveLength(1);
   expect(studio.attached[0]?.name).toBe("diagram.svg");
