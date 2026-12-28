@@ -20,6 +20,7 @@ import {
   targetKey,
 } from "../sdk/conversations.ts";
 import type { CutOffKind } from "../sdk/cut-off.ts";
+import { withoutKey } from "../without-key.ts";
 import { type Conversation, makeConversation } from "./conversation.ts";
 import { type ConversationDelivery, deliver } from "./conversation-delivery.ts";
 import type { ConversationError } from "./conversation-failures.ts";
@@ -349,11 +350,7 @@ export const makeOwnConversations = Effect.fn("OwnConversations.make")(function*
     const key = targetKey(address);
     if (address.kind === "side") yield* Ref.update(gone, (all) => new Set([...all, key]));
     const pending = (yield* Ref.get(held)).get(key);
-    yield* Ref.update(held, (all) => {
-      const next = new Map(all);
-      next.delete(key);
-      return next;
-    });
+    yield* Ref.update(held, (all) => withoutKey(all, key));
     addresses.delete(key);
     if (pending) {
       const result = yield* Deferred.await(pending).pipe(Effect.result);
@@ -381,11 +378,7 @@ export const makeOwnConversations = Effect.fn("OwnConversations.make")(function*
     address: Extract<OwnConversation, { kind: "side" }>,
   ) {
     yield* release(address, "The side question closed");
-    yield* Ref.update(folders, (all) => {
-      const next = new Map(all);
-      next.delete(address.side);
-      return next;
-    });
+    yield* Ref.update(folders, (all) => withoutKey(all, address.side));
     yield* removeSide(deps.home, address.side);
   });
   const each = Effect.fn("OwnConversations.each")(function* (

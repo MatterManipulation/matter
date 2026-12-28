@@ -14,6 +14,7 @@ import { matterFailureOf } from "../sdk/coded-error.ts";
 import type { ContextItem } from "../sdk/context-items.ts";
 import type { Problem } from "../sdk/errors.ts";
 import type { GluonRef } from "../sdk/gluons.ts";
+import { withoutKey } from "../without-key.ts";
 import type { Conversation, Movable } from "./conversation.ts";
 import type { ConversationError } from "./conversation-failures.ts";
 import { FeedClosed } from "./conversation-failures.ts";
@@ -140,9 +141,7 @@ export const makeConversationFeed = Effect.fn("ConversationFeed.make")(function*
   const settle = (id: string, problem?: Problem) => {
     const done = keeping.ref.current.get(id);
     if (!done) return;
-    const next = new Map(keeping.ref.current);
-    next.delete(id);
-    keeping.ref.current = next;
+    keeping.ref.current = withoutKey(keeping.ref.current, id);
     acknowledged.ref.current = new Map(acknowledged.ref.current).set(done, problem);
     Queue.offerUnsafe(notices, undefined);
   };

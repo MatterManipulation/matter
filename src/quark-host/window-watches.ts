@@ -8,6 +8,7 @@ import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import type { QuarkManifest } from "../sdk/contracts.ts";
 import type { WatchReply } from "../sdk/desktop.ts";
 import { failureOf, problemText } from "../sdk/errors.ts";
+import { withoutKey } from "../without-key.ts";
 import { startedAgainSince } from "./failures.ts";
 import { SchemaInvalid, StateInputInvalid, WatchNameTaken } from "./input-failures.ts";
 import { JsonCheck } from "./json-check.ts";
@@ -42,12 +43,6 @@ interface WindowWatch {
 }
 /** A connection's subscriptions, by `<quark>/<its name>`. */
 type Watches = ReadonlyMap<string, WindowWatch>;
-
-const without = (all: Watches, key: string): Watches => {
-  const next = new Map(all);
-  next.delete(key);
-  return next;
-};
 
 /** Checks a state's input against what it declares, as a call's is. */
 const inputs = new JsonCheck();
@@ -97,7 +92,7 @@ export const makeWindowWatches = (unavailable: (quarkId: string) => Effect.Effec
     const unwatch = (quarkId: string, watch: string) =>
       Effect.gen(function* () {
         const key = `${quarkId}/${watch}`;
-        const entry = yield* watches.modify((all) => [all.get(key), without(all, key)] as const);
+        const entry = yield* watches.modify((all) => [all.get(key), withoutKey(all, key)] as const);
         if (entry) yield* end(entry);
       });
 
@@ -128,7 +123,7 @@ export const makeWindowWatches = (unavailable: (quarkId: string) => Effect.Effec
           const lost = (error: unknown) =>
             Effect.gen(function* () {
               if (!current()) return;
-              yield* watches.modify((all) => [undefined, without(all, key)] as const);
+              yield* watches.modify((all) => [undefined, withoutKey(all, key)] as const);
               connection.push("matter.subscribeServices", {
                 quarkId,
                 watch,

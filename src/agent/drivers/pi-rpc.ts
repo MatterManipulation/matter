@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
+import { withoutKey } from "../../without-key.ts";
 import { EngineEnded, endedReport, type Launched } from "./engine.ts";
 
 /** One JSON object Pi wrote or reads. */
@@ -117,12 +118,7 @@ export const connect = Effect.fn("PiRpc.connect")(function* (pi: Launched) {
   const pending = yield* Ref.make<ReadonlyMap<string, Answer> | EngineEnded>(new Map());
   const ids = yield* Ref.make(0);
   const forget = (id: string) =>
-    Ref.update(pending, (now) => {
-      if (now instanceof EngineEnded) return now;
-      const next = new Map(now);
-      next.delete(id);
-      return next;
-    });
+    Ref.update(pending, (now) => (now instanceof EngineEnded ? now : withoutKey(now, id)));
 
   const route = Effect.fnUntraced(function* (record: PiRecord) {
     const id = record.id;

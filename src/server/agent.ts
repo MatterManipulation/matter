@@ -61,6 +61,7 @@ import { type Problem, problemOf } from "../sdk/errors.ts";
 import type { Person } from "../sdk/person.ts";
 import type { AgentPreferences } from "../sdk/preferences.ts";
 import type { QuickAnswerRequest } from "../sdk/quick-answer.ts";
+import { withoutKey } from "../without-key.ts";
 import {
   AgentNotRunning,
   AgentNotStarted,
@@ -355,11 +356,7 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
   const enginePorts = yield* Ref.make<ReadonlyMap<number, Scope.Closeable>>(new Map());
   const letGo = (port: number) =>
     Effect.flatMap(
-      Ref.modify(enginePorts, (all) => {
-        const rest = new Map(all);
-        rest.delete(port);
-        return [all.get(port), rest] as const;
-      }),
+      Ref.modify(enginePorts, (all) => [all.get(port), withoutKey(all, port)] as const),
       (held) => (held ? Scope.close(held, Exit.void) : Effect.void),
     );
   const listening = (port: number, open: boolean) =>
@@ -878,6 +875,3 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
   yield* Effect.addFinalizer(() => Effect.asVoid(quit));
   return service;
 });
-
-const withoutKey = <V>(map: ReadonlyMap<string, V>, key: string) =>
-  new Map([...map].filter(([each]) => each !== key));

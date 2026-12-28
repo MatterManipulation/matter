@@ -16,6 +16,7 @@ import {
   targetKey,
 } from "../sdk/conversations.ts";
 import type { ShownConversation } from "../sdk/desktop.ts";
+import { withoutKey } from "../without-key.ts";
 import type { WindowId } from "./window-area.ts";
 
 /** Whose an agent's request is: Matter's agent, or one of a quark's, named
@@ -169,9 +170,7 @@ export function drawnAsks() {
       set(new Map(drawn).set(window, asks));
       return () => {
         if (drawn.get(window) !== asks) return;
-        const next = new Map(drawn);
-        next.delete(window);
-        set(next);
+        set(withoutKey(drawn, window));
       };
     },
   };

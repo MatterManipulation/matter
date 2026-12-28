@@ -19,6 +19,7 @@ import { endpointPort, endpointToken, saveEndpoint } from "../home/mcp.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import type { HelperConversation } from "../sdk/conversations.ts";
 import { failureContent } from "../sdk/mcp-results.ts";
+import { withoutKey } from "../without-key.ts";
 import type { QuarkAgentCaller } from "./callers.ts";
 import { MatterQuitting } from "./tasks.ts";
 
@@ -393,9 +394,7 @@ export class EndpointAccess extends Context.Service<
           Ref.modify(sessions, (now): [string | undefined, Sessions] => {
             const session = now.get(key);
             if (!session) return [undefined, now];
-            const next = new Map(now);
-            next.delete(key);
-            return [session.id, next];
+            return [session.id, withoutKey(now, key)];
           }),
       });
     }),

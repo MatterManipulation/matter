@@ -92,6 +92,7 @@ interface QuarkMessage {
 }
 
 import { checked, makeFolder } from "../home/file.ts";
+import { withoutKey } from "../without-key.ts";
 import type { ConversationError } from "./conversation-failures.ts";
 import type { QuarkAgentChange, QuarkAgentSnapshot } from "./conversation-news.ts";
 
@@ -737,11 +738,7 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
     reason: string,
     cutOff?: CutOffKind,
   ) {
-    yield* Ref.update(agents, (all) => {
-      const next = new Map(all);
-      next.delete(nameOf(running.owner));
-      return next;
-    });
+    yield* Ref.update(agents, (all) => withoutKey(all, nameOf(running.owner)));
     const { installation, key } = running.owner;
     yield* deps.closing(
       { kind: "quark", installation, key, record: running.record },

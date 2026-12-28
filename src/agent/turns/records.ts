@@ -5,6 +5,7 @@ import * as Ref from "effect/Ref";
 import type { CardRowEntry, PageDraft, PlanEntry, ToolEntry } from "../../home/transcript.ts";
 import type { HelperElsewhere, Unheard } from "../../sdk/agent-entries.ts";
 import { MATTER_TOOL_TITLES, MATTER_TOOLS } from "../../sdk/matter-names.ts";
+import { withoutKey } from "../../without-key.ts";
 import type { EngineEvent, TurnEnd } from "../drivers/engine.ts";
 import type { EngineId } from "../engines.ts";
 import type { CallShows, UnderCall } from "../protocol.ts";
@@ -26,7 +27,6 @@ import {
   type TurnSink,
   type TurnState,
   type UpdateSource,
-  withoutKey,
 } from "./state.ts";
 
 /** A helper's row as its one writer gives it: everything the row draws. */

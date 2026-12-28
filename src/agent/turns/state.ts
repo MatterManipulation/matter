@@ -21,6 +21,7 @@ import type {
 import { agentWords, capitalized, quarkWords } from "../../sdk/agent-stamp.ts";
 import type { Attachment } from "../../sdk/attachments.ts";
 import type { ToolImage } from "../../sdk/images.ts";
+import { withoutKey } from "../../without-key.ts";
 import { contextText } from "../context-text.ts";
 import type {
   CallFailure,
@@ -437,10 +438,4 @@ export function withData(text: string, data: string | undefined): string {
   if (data === undefined) return text;
   // The data can't close its frame: what it says stays data.
   return `${text}\n\n<result>\n${data.replaceAll("</result>", "<\\/result>")}\n</result>`;
-}
-
-export function withoutKey<K, V>(map: ReadonlyMap<K, V>, key: K): Map<K, V> {
-  const next = new Map(map);
-  next.delete(key);
-  return next;
 }

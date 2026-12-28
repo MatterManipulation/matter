@@ -30,6 +30,7 @@ import {
   UNSEEN_PER_QUARK,
   type UnseenNotification,
 } from "../sdk/notifications.ts";
+import { withoutKey } from "../without-key.ts";
 import { AttentionDesk } from "./attention.ts";
 import { Confirmations } from "./confirmations.ts";
 
@@ -73,12 +74,6 @@ interface Book {
   /** A quark's newest notification while its question is open. */
   readonly waiting: ReadonlyMap<string, QuarkNotification>;
 }
-
-const without = <K, V>(map: ReadonlyMap<K, V>, key: K) => {
-  const next = new Map(map);
-  next.delete(key);
-  return next;
-};
 
 const withoutValue = <V>(set: ReadonlySet<V>, value: V) => {
   const next = new Set(set);
@@ -298,7 +293,7 @@ const make: Effect.Effect<
   const takeWaiting = (installation: string) =>
     SubscriptionRef.modify(book, (now): [QuarkNotification | undefined, Book] => [
       now.waiting.get(installation),
-      { ...now, waiting: without(now.waiting, installation) },
+      { ...now, waiting: withoutKey(now.waiting, installation) },
     ]);
 
   /** The question, open until the person answers or the quark goes: an answer

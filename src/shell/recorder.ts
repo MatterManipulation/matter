@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
 import { BrowserWindow, session, type WebContents, type WebFrameMain } from "electron";
+import { withoutKey } from "../without-key.ts";
 import { type RecorderBounds, recorderScript } from "./web-recorder.ts";
 
 /** The session recorders draw in: nothing loads in it but a recorder's own
@@ -131,12 +132,7 @@ const recorderFor = (
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     yield* Effect.acquireRelease(
       Ref.update(sources, (all) => new Map(all).set(window.webContents.mainFrame, source)),
-      () =>
-        Ref.update(sources, (all) => {
-          const rest = new Map(all);
-          rest.delete(window.webContents.mainFrame);
-          return rest;
-        }),
+      () => Ref.update(sources, (all) => withoutKey(all, window.webContents.mainFrame)),
     );
     yield* Effect.tryPromise({
       try: () => window.loadFile(document),

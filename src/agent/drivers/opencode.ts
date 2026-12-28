@@ -39,6 +39,7 @@ import { offers } from "../../sdk/agent-choices.ts";
 import { failureAccount } from "../../sdk/errors.ts";
 import { MATTER_SERVER } from "../../sdk/matter-names.ts";
 import { TOOLS_FOLLOW_HEADER } from "../../sdk/tool-names.ts";
+import { withoutKey } from "../../without-key.ts";
 import {
   type Catalogue,
   CompactFailed,
@@ -435,15 +436,7 @@ export const driverFromServer = Effect.gen(function* () {
           yield* FiberMap.run(
             requests,
             id,
-            answer.pipe(
-              Effect.ensuring(
-                Ref.update(asked, (all) => {
-                  const left = new Map(all);
-                  left.delete(id);
-                  return left;
-                }),
-              ),
-            ),
+            answer.pipe(Effect.ensuring(Ref.update(asked, (all) => withoutKey(all, id)))),
           );
         });
 
@@ -455,11 +448,10 @@ export const driverFromServer = Effect.gen(function* () {
         switch (action.kind) {
           case "started":
           case "dropped":
-            return Ref.modify(prompts, (all) => {
-              const left = new Map(all);
-              left.delete(action.inbox);
-              return [all.get(action.inbox), left] as const;
-            }).pipe(
+            return Ref.modify(
+              prompts,
+              (all) => [all.get(action.inbox), withoutKey(all, action.inbox)] as const,
+            ).pipe(
               Effect.flatMap((done) =>
                 done === undefined
                   ? Effect.void
@@ -473,11 +465,10 @@ export const driverFromServer = Effect.gen(function* () {
               Effect.asVoid,
             );
           case "steered":
-            return Ref.modify(steers, (all) => {
-              const left = new Map(all);
-              left.delete(action.inbox);
-              return [all.get(action.inbox), left] as const;
-            }).pipe(
+            return Ref.modify(
+              steers,
+              (all) => [all.get(action.inbox), withoutKey(all, action.inbox)] as const,
+            ).pipe(
               Effect.flatMap((done) =>
                 done === undefined ? Effect.void : Deferred.succeed(done, action.outcome),
               ),

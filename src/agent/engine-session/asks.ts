@@ -17,6 +17,7 @@ import { agentWords, capitalized } from "../../sdk/agent-stamp.ts";
 import { InvalidInput } from "../../sdk/failures.ts";
 import { MATTER_SERVER, MATTER_TOOLS } from "../../sdk/matter-names.ts";
 import { quarkCallTool } from "../../sdk/quark-call.ts";
+import { withoutKey } from "../../without-key.ts";
 import { QuestionGone } from "../conversation-failures.ts";
 import type {
   ApprovalAnswer,
@@ -141,14 +142,8 @@ export const makeSessionAsks = Effect.fn("SessionAsks.make")(function* (port: Po
    * once that came: apart from its `Ask`, which an answer finds unchanged. */
   const described = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
   const remove = (id: string) =>
-    Ref.modify(pendingAsks, (current) => {
-      const next = new Map(current);
-      next.delete(id);
-      return [current.get(id), next];
-    }).pipe(
-      Effect.tap(
-        Ref.update(described, (lines) => new Map([...lines].filter(([each]) => each !== id))),
-      ),
+    Ref.modify(pendingAsks, (current) => [current.get(id), withoutKey(current, id)]).pipe(
+      Effect.tap(Ref.update(described, (lines) => withoutKey(lines, id))),
     );
   /** Approvals whose answer's reason is being written: answered once. */
   const answering = new Set<string>();
@@ -553,9 +548,7 @@ export const makeSessionAsks = Effect.fn("SessionAsks.make")(function* (port: Po
     }
     const taken = yield* Ref.modify(pendingAsks, (all) => {
       if (all.get(id) !== pending) return [false, all] as const;
-      const next = new Map(all);
-      next.delete(id);
-      return [true, next] as const;
+      return [true, withoutKey(all, id)] as const;
     });
     if (!taken) return false;
     const asked: Entry = {

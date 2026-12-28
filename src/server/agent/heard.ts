@@ -20,6 +20,7 @@ import type {
   HelperConversation,
   OwnConversation,
 } from "../../sdk/conversations.ts";
+import { withoutKey } from "../../without-key.ts";
 import type { Kept } from "./kept.ts";
 import { ownerName } from "./kept.ts";
 import type { makeOwned } from "./owned.ts";
@@ -96,9 +97,6 @@ export interface HeardPort {
    * under its device's ID. */
   readonly linkedNews: KeyedListeners<void>;
 }
-
-const without = <V>(map: ReadonlyMap<string, V>, key: string) =>
-  new Map([...map].filter(([each]) => each !== key));
 
 export const makeHeard =
   (port: HeardPort) =>
@@ -177,7 +175,7 @@ export const makeHeard =
       case "helpers-elsewhere":
         return port.helpersElsewhere.tell(message.open);
       case "reported":
-        return Ref.update(kept.reports, (now) => without(now, message.id));
+        return Ref.update(kept.reports, (now) => withoutKey(now, message.id));
       case "quark-agent-change": {
         const { owner, view, about } = message.change;
         return Effect.andThen(
@@ -187,7 +185,7 @@ export const makeHeard =
       }
       case "quark-agent-reported":
         return Ref.update(kept.quarkReports, (now) =>
-          without(now, `${ownerName(message.owner)}/${message.id}`),
+          withoutKey(now, `${ownerName(message.owner)}/${message.id}`),
         );
       case "own-change": {
         const { conversation, change } = message;

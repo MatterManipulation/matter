@@ -10,6 +10,7 @@ import { Connections } from "../door/connections.ts";
 import * as Ports from "../quark-host/ports.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
 import type { WebEvent } from "../sdk/web.ts";
+import { withoutKey } from "../without-key.ts";
 import { WebDesk } from "./desks.ts";
 
 type Untyped = (path: string, ...args: readonly unknown[]) => boolean;
@@ -48,12 +49,7 @@ export class WebRoutes extends Context.Service<
       const route = (run: string, heard: (event: WebEvent) => void) =>
         Effect.acquireRelease(
           Ref.update(runs, (all) => new Map(all).set(run, heard)),
-          () =>
-            Ref.update(runs, (all) => {
-              const rest = new Map(all);
-              rest.delete(run);
-              return rest;
-            }),
+          () => Ref.update(runs, (all) => withoutKey(all, run)),
         );
       return WebRoutes.of({ route, said });
     }),

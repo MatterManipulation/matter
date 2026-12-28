@@ -8,6 +8,7 @@ import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import type { AgentAccess } from "../sdk/agents.ts";
 import type { CallAgent } from "../sdk/call-agent.ts";
+import { withoutKey } from "../without-key.ts";
 import { addressOf, outsideAddressOf } from "./agent-address-format.ts";
 import {
   type AgentGone,
@@ -134,11 +135,7 @@ export class CallAgents extends Context.Service<
         Effect.gen(function* () {
           for (const [id, each] of yield* Ref.get(heard)) {
             if (!match(each.agent)) continue;
-            yield* Ref.update(heard, (all) => {
-              const next = new Map(all);
-              next.delete(id);
-              return next;
-            });
+            yield* Ref.update(heard, (all) => withoutKey(all, id));
             yield* tell(each.quarks, { agent: id, gone: true });
           }
         });
@@ -183,12 +180,9 @@ export class CallAgents extends Context.Service<
           Effect.acquireRelease(
             Ref.update(hearing, (all) => new Map(all).set(quarkId, process)),
             () =>
-              Ref.update(hearing, (all) => {
-                if (all.get(quarkId) !== process) return all;
-                const next = new Map(all);
-                next.delete(quarkId);
-                return next;
-              }),
+              Ref.update(hearing, (all) =>
+                all.get(quarkId) === process ? withoutKey(all, quarkId) : all,
+              ),
           ),
         refresh,
         gone,

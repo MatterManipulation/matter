@@ -16,6 +16,7 @@ import { type Listeners, listeners } from "../listeners.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import type { ConversationAddress } from "../sdk/conversations.ts";
 import { APP_DOCUMENT_BYTES, AppDocumentOverLimit, MCP_APPS } from "../sdk/mcp-apps.ts";
+import { withoutKey } from "../without-key.ts";
 import { WindowDesk } from "./desks.ts";
 
 class AppNotHtml extends matterFailure<AppNotHtml>()("APP_NOT_HTML", {
@@ -193,12 +194,6 @@ export class AppDocuments extends Context.Service<
 type Documents = Ref.Ref<ReadonlyMap<string, Open>>;
 type Closed = { readonly token: string; readonly owner: ConversationAddress };
 
-const without = (token: string) => (all: ReadonlyMap<string, Open>) => {
-  const rest = new Map(all);
-  rest.delete(token);
-  return rest;
-};
-
 /** Opens a document for the asking connection, in a scope of its own that
  * tells its conversation as it closes. The oldest pages their frames have
  * loaded make room; one none has loaded yet always stays. What its frames may
@@ -225,7 +220,7 @@ const adding = (open: Documents, told: Listeners<Closed>, desk: WindowDesk["Serv
     const scope = yield* Scope.fork(connection.scope);
     yield* Scope.addFinalizer(
       scope,
-      Ref.update(open, without(token)).pipe(
+      Ref.update(open, (all) => withoutKey(all, token)).pipe(
         Effect.andThen(told.tell({ token, owner: bound.owner })),
         Effect.andThen(guarded ? Effect.ignore(desk.forgetFrames(token)) : Effect.void),
       ),

@@ -14,6 +14,7 @@ import { type Owned, ownProcess, type ProcessLedger } from "../../owned-process.
 import { isCodedFailure } from "../../sdk/coded-error.ts";
 import { failureError, type Problem } from "../../sdk/errors.ts";
 import type { Person } from "../../sdk/person.ts";
+import { withoutKey } from "../../without-key.ts";
 import { AgentEnded, AgentNotRunning, AgentNotStarted, type AskFailure } from "./failures.ts";
 
 /** How long a quitting agent has to end its engines before it is ended. */
@@ -138,12 +139,7 @@ export const startProcess = Effect.fn("AgentProcess.start")(function* (
     Effect.sync(() => {
       if (child.connected) child.send(message);
     });
-  const forget = (id: string) =>
-    Ref.update(asked, (now) => {
-      const next = new Map(now);
-      next.delete(id);
-      return next;
-    });
+  const forget = (id: string) => Ref.update(asked, (now) => withoutKey(now, id));
   const ask = (message: (id: string) => ToAgent) =>
     Effect.gen(function* () {
       if (!child.connected) return yield* new AgentNotRunning({});

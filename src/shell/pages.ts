@@ -23,6 +23,7 @@ import {
   type PageTheme,
 } from "../sdk/pages.ts";
 import type { PagePress } from "../sdk/shortcuts.ts";
+import { withoutKey } from "../without-key.ts";
 import { watchCommandTaps } from "./command-taps.ts";
 import { type PageLook, pageFaces } from "./page-faces.ts";
 import {
@@ -190,11 +191,7 @@ const serve = (served: Served, page: ServedPage) =>
   });
 
 const unserve = (served: Served, token: string) =>
-  Ref.update(served, (all) => {
-    const rest = new Map(all);
-    rest.delete(token);
-    return rest;
-  });
+  Ref.update(served, (all) => withoutKey(all, token));
 
 /** What Matter's page hears of a page it shows that it doesn't otherwise,
  * said to the server, and Matter's own keys pressed in it, which the shell

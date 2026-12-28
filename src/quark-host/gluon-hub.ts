@@ -27,6 +27,7 @@ import {
   gluonKey,
 } from "../sdk/gluons.ts";
 import { gluonAnswerSchema, gluonFoundSchema } from "../sdk/gluons-schema.ts";
+import { withoutKey } from "../without-key.ts";
 import { Bindings } from "./bindings.ts";
 import { searchStopped, searchSuperseded } from "./failures.ts";
 import {
@@ -286,11 +287,7 @@ export class Gluons extends Context.Service<
                   );
                   return;
                 }
-                yield* Ref.update(watched, (all) => {
-                  const next = new Map(all);
-                  next.delete(key);
-                  return next;
-                });
+                yield* Ref.update(watched, (all) => withoutKey(all, key));
                 yield* FiberMap.remove(describing, key);
               }),
             );

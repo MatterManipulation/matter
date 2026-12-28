@@ -2,6 +2,7 @@
 
 import type { AgentFailureCause, TurnUsage } from "../../sdk/agent-entries.ts";
 import { isToolKind, TOOL_KIND_TITLES } from "../../sdk/agent-tool-kinds.ts";
+import { withoutKey } from "../../without-key.ts";
 import type {
   ApprovalRequest,
   EngineEvent,
@@ -149,9 +150,7 @@ export const sent = (table: Table, inbox: string, turn: string): Table => ({
 
 /** Matter's prompt `inbox`, taken back before OpenCode held it. */
 export const unsent = (table: Table, inbox: string): Table => {
-  const prompts = new Map(table.prompts);
-  prompts.delete(inbox);
-  return { ...table, prompts };
+  return { ...table, prompts: withoutKey(table.prompts, inbox) };
 };
 
 /** A steer Matter sent as `inbox`, its message `message`. */
@@ -162,9 +161,7 @@ export const steering = (table: Table, inbox: string, message: string): Table =>
 
 /** Matter's steer `inbox`, settled or never held. */
 export const unsteered = (table: Table, inbox: string): Table => {
-  const steers = new Map(table.steers);
-  steers.delete(inbox);
-  return { ...table, steers };
+  return { ...table, steers: withoutKey(table.steers, inbox) };
 };
 
 /** The compaction Matter asked for as `inbox`, or none. */
