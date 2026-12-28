@@ -12,6 +12,8 @@ export interface Line {
   params: Record<string, unknown>;
 }
 export type Answers = Record<string, ((params: Record<string, unknown>) => unknown) | null>;
+/** `codex app-server` as a script: setup requests answer at once, every
+ * other waits for the test to answer it, and the test says Codex's lines. */
 export const server = Effect.fn(function* (answers: Answers = {}) {
   const output = yield* Queue.unbounded<Uint8Array, Cause.Done>();
   const requests = yield* Queue.unbounded<Line>();
