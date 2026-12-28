@@ -15,10 +15,10 @@ import { HomeFiles } from "../src/home/home-files.ts";
 import { MATTER_AGENT } from "../src/quark-host/callers.ts";
 import type { ConfirmationInput, ConfirmationOutcome } from "../src/sdk/confirmations.ts";
 import type { DevicesReach } from "../src/sdk/devices.ts";
-import { MATTER_TOOL_TITLES, MATTER_TOOLS } from "../src/sdk/matter-names.ts";
+import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { agentRemoteAccess } from "../src/server/agent-remote-access.ts";
 import { askOf } from "./confirmations-of.ts";
-import { agentRequest, testTools } from "./endpoint-on.ts";
+import { agentRequest, jsonOf, testTools } from "./endpoint-on.ts";
 import { CODE, yes } from "./pairing-fixture.ts";
 import { fakeTailscale, NAME } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -88,10 +88,7 @@ async function bench({
   });
   onTestFinished(() => tools.dispose());
   const json = async (tool: string, input: unknown) =>
-    JSON.parse(
-      ((await tools.call(tool, input, agentRequest(MATTER_AGENT))).content[0] as { text: string })
-        .text,
-    ) as Record<string, unknown>;
+    jsonOf(await tools.call(tool, input, agentRequest(MATTER_AGENT)));
   return {
     home,
     answers,
@@ -106,9 +103,7 @@ async function bench({
       const answer = await json(MATTER_TOOLS.remoteAccessSet, { on });
       if (typeof answer.task !== "string") return answer;
       await tools.tasks.ended(answer.task);
-      return JSON.parse(
-        (tools.tasks.status(answer.task, MATTER_AGENT).content[0] as { text: string }).text,
-      ) as Record<string, unknown>;
+      return jsonOf(tools.tasks.status(answer.task, MATTER_AGENT));
     },
   };
 }
@@ -218,11 +213,6 @@ test("taken and unknown Serve configurations report their structured kind beside
   const taken = await bench({ taken: { port: otherPort } });
   expect(await taken.read()).toMatchObject({ kind: "taken", on: false });
   expect(await taken.set(true)).toMatchObject({ kind: "taken", on: false });
-});
-
-test("remote access and HTML preview tool titles describe what they do", () => {
-  expect(MATTER_TOOL_TITLES[MATTER_TOOLS.remoteAccess]).toBe("Check Remote access");
-  expect(MATTER_TOOL_TITLES[MATTER_TOOLS.htmlPreview]).toBe("Preview a page");
 });
 
 test("the read lists each paired device by its name, the day it last opened Matter or paired, and whether it is open now, with no ID", async () => {

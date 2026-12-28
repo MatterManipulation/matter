@@ -15,7 +15,7 @@ import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { agentQuarkRestart, agentQuarkSwitch } from "../src/server/agent-quarks.ts";
 import { unmoved } from "../src/unmoved.ts";
 import { askOf } from "./confirmations-of.ts";
-import { agentRequest, testTools } from "./endpoint-on.ts";
+import { agentRequest, jsonOf, testTools } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
 import { installQuark, loadInstalledQuarks, setQuarkEnabled } from "./home.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -77,9 +77,7 @@ async function bench(
   });
   onTestFinished(() => tools.dispose());
   const json = async (name: string, input: unknown, caller = MATTER_AGENT) =>
-    JSON.parse(
-      ((await tools.call(name, input, agentRequest(caller))).content[0] as { text: string }).text,
-    ) as Record<string, unknown>;
+    jsonOf(await tools.call(name, input, agentRequest(caller)));
   return {
     home,
     source,
@@ -93,9 +91,7 @@ async function bench(
       const answer = await json(name, input, caller);
       expect(answer).toMatchObject({ ok: true, task: expect.stringMatching(/^t-/) });
       await tools.tasks.ended(answer.task as string);
-      return JSON.parse(
-        (tools.tasks.status(answer.task as string, caller).content[0] as { text: string }).text,
-      ) as Record<string, unknown>;
+      return jsonOf(tools.tasks.status(answer.task as string, caller));
     },
     enabled: async () =>
       (await loadInstalledQuarks(home)).find((one) => one.manifest.id === "notes")?.enabled,
