@@ -2,16 +2,10 @@ import { type ReactNode, useEffect, useMemo, useRef } from "react";
 import { commandKey } from "../../../src/renderer/command-key.ts";
 import { stageMark } from "../../../src/renderer/mark-place.ts";
 import { Nucleus } from "../../../src/renderer/Nucleus.tsx";
-import type { ThemePalette } from "../../../src/sdk/appearance.ts";
 import { FONTS, fontStack } from "../../../src/sdk/fonts.ts";
+import type { SiteTheme } from "../lib/appearance.ts";
 import { choose } from "../lib/choice.ts";
 import { useChoice } from "../lib/use-choice.ts";
-
-export interface MarkTheme {
-  id: string;
-  name: string;
-  palette: ThemePalette;
-}
 
 /** The menu's choices, opened with the focus on the theme in use, so the keyboard starts there. */
 function Choices({ children }: { children: ReactNode }) {
@@ -35,14 +29,10 @@ const silent = () => 0;
 /** Matter's mark, hanging from the top of every page as it does from the
  * app's title row. Its menu paints the whole site in any of Matter's themes
  * and fonts. */
-export function MarkIsland({ themes, fallback }: { themes: MarkTheme[]; fallback: string }) {
+export function MarkIsland({ themes, fallback }: { themes: SiteTheme[]; fallback: string }) {
   const choice = useChoice({ built: false });
   const theme =
     themes.find((each) => each.id === choice.theme) ?? themes.find((each) => each.id === fallback);
-  const modes = useMemo(
-    () => Object.fromEntries(themes.map((each) => [each.id, each.palette.mode])),
-    [themes],
-  );
   const command = useMemo(
     () => commandKey(/Mac/i.test(navigator.platform || navigator.userAgent) ? "darwin" : "linux"),
     [],
@@ -76,7 +66,7 @@ export function MarkIsland({ themes, fallback }: { themes: MarkTheme[]; fallback
                 role="menuitemradio"
                 aria-checked={each.id === theme.id}
                 className="nucleus-item site-menu-theme"
-                onClick={() => choose({ theme: each.id }, modes)}
+                onClick={() => choose({ theme: each.id, mode: each.palette.mode })}
               >
                 <span
                   className="site-swatch"
@@ -98,7 +88,7 @@ export function MarkIsland({ themes, fallback }: { themes: MarkTheme[]; fallback
                 aria-checked={font.id === choice.font}
                 className="nucleus-item site-menu-font"
                 style={{ fontFamily: fontStack("display" in font ? font.display : font.text) }}
-                onClick={() => choose({ font: font.id }, modes)}
+                onClick={() => choose({ font: font.id })}
               >
                 {font.name}
               </button>

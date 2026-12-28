@@ -162,8 +162,7 @@ function themesMarkdown(): string {
 
 // ── Fonts ──
 
-export const FONT_ENTRIES = FONTS.map((font) => ({
-  id: font.id,
+const FONT_ENTRIES = FONTS.map((font) => ({
   name: font.name,
   group: font.group,
   text: FONT_FAMILIES[font.text].name,
