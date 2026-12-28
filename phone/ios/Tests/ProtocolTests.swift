@@ -524,20 +524,17 @@ final class ProtocolTests: XCTestCase {
 
     func testTheRemainingNativeCodesCarryNoSecretsOrWords() throws {
         for (code, literal) in [
-            (PhoneCode.isThisOne, "COMPUTER_IS_THIS_ONE"), (.alreadyAdded, "COMPUTER_ALREADY_ADDED"),
+            (PhoneCode.alreadyAdded, "COMPUTER_ALREADY_ADDED"),
             (.notAdded, "COMPUTER_NOT_ADDED"), (.storeUnreadable, "COMPUTERS_UNREADABLE"),
             (.writeFailed, "HOME_FILE_WRITE_FAILED"), (.pageUnreadable, "PHONE_PAGE_UNREADABLE"),
             (.webViewUnsupported, "PHONE_WEBVIEW_UNSUPPORTED"), (.cameraDenied, "PHONE_CAMERA_PERMISSION_DENIED"),
-            (.cameraUnavailable, "PHONE_CAMERA_UNAVAILABLE"), (.linkCannotOpen, "PHONE_LINK_CANNOT_OPEN"),
+            (.cameraUnavailable, "PHONE_CAMERA_UNAVAILABLE"),
             (.debugReachUnreadable, "PHONE_DEBUG_REACH_UNREADABLE"),
         ] {
             XCTAssertEqual(PhoneFailure(code).wire, ["code": literal])
         }
         let pair = try record()
-        XCTAssertThrowsError(try accepting(pair, in: [], ownID: id)) {
-            XCTAssertEqual(($0 as? PhoneFailure)?.wire, ["code": "COMPUTER_IS_THIS_ONE"])
-        }
-        XCTAssertThrowsError(try accepting(pair, in: [pair], ownID: nil)) {
+        XCTAssertThrowsError(try accepting(pair, in: [pair])) {
             XCTAssertEqual(($0 as? PhoneFailure)?.wire, ["code": "COMPUTER_ALREADY_ADDED", "computer": "Studio"])
         }
     }

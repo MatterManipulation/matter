@@ -1069,7 +1069,7 @@ internal class MatterActivity : Activity() {
             problem != null -> showWelcome(
                 state = when (problem) {
                     FailureCode.COMPUTER_LINK_UNREADABLE, FailureCode.COMPUTER_LINK_REFUSED,
-                    FailureCode.COMPUTER_IS_THIS_ONE, FailureCode.COMPUTER_ALREADY_ADDED,
+                    FailureCode.COMPUTER_ALREADY_ADDED,
                     FailureCode.COMPUTER_UNREACHABLE, FailureCode.COMPUTER_ANSWERED_WRONG,
                     FailureCode.COMPUTER_NOT_ADDED, FailureCode.HOME_FILE_WRITE_FAILED -> "paste"
                     else -> "pair"

@@ -13,8 +13,6 @@ const failures = {
     `That isn't a pairing link. Copy the whole link from ${remoteAccess}.`,
   COMPUTER_LINK_REFUSED: () =>
     `That link no longer works, or the other computer refused this phone. Make a new link in ${remoteAccess}.`,
-  COMPUTER_IS_THIS_ONE: () =>
-    "That link is this phone's own. Make the link on the computer you want to add.",
   COMPUTER_LINK_OUTSIDE_NETWORK: () => "This link isn't for a computer in your Tailscale network.",
   COMPUTER_ALREADY_ADDED: (name = "The computer") => `${name} is already added.`,
   COMPUTER_UNREACHABLE: (name = "the computer") =>
@@ -35,7 +33,6 @@ const failures = {
   PHONE_WEBVIEW_UNSUPPORTED: () => "Update the software on this phone, then open Matter again.",
   PHONE_CAMERA_PERMISSION_DENIED: () => "Allow camera access for Matter in your phone's Settings.",
   PHONE_CAMERA_UNAVAILABLE: () => "Matter couldn't open the camera.",
-  PHONE_LINK_CANNOT_OPEN: () => "No app on this phone can open that link.",
   PHONE_DEBUG_REACH_UNREADABLE: () =>
     "Matter couldn't read the development address. Check the development address and reopen Matter.",
 };
