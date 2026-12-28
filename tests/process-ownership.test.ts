@@ -236,7 +236,10 @@ const terminal = (home: string, code: string) =>
 it.live.skipIf(!posix)("a terminal whose program ignores the hang-up closes, and is gone", () =>
   Effect.gen(function* () {
     const home = yield* root();
-    const pty = yield* terminal(home, `process.on('SIGHUP',()=>{});setInterval(()=>{},1000);process.stdout.write(String(process.pid))`);
+    const pty = yield* terminal(
+      home,
+      `process.on('SIGHUP',()=>{});setInterval(()=>{},1000);process.stdout.write(String(process.pid))`,
+    );
     yield* pty.started;
     const pid = Number(Buffer.from((yield* pty.read) ?? "", "base64").toString());
     expect(alive(pid)).toBe(true);
