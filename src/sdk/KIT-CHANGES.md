@@ -6,7 +6,7 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 
 ## Unreleased
 
-## Kit 2026.12.28.07
+## Kit 2026.12.27.23
 
 The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.22.01:
 

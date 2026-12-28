@@ -23,7 +23,7 @@ import { type AskContext, personDecides } from "./agent-asks.ts";
 import { envelopeOf } from "./agent-envelope.ts";
 import { clockReading } from "./schedule-times.ts";
 import { callerOf, Scheduler, SchedulerPorts } from "./scheduler.ts";
-import { ScheduleFixed, ScheduleTooOften } from "./scheduler-failures.ts";
+import { refuseRepeat, ScheduleFixed } from "./scheduler-failures.ts";
 
 /** Matter's card for an agent's schedule: exactly the message it sends and
  * when, in the words the person's own form uses. */
@@ -208,7 +208,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
     }
     case "add": {
       const { text, repeat, on = true } = request;
-      if (repeat.kind === "minutes" && !request.check) return yield* new ScheduleTooOften({});
+      yield* refuseRepeat(repeat, request.check !== undefined);
       const tried = request.check && (yield* triedCheck(request.check, null, request));
       const refusal = yield* personDecides(
         tried
@@ -244,8 +244,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
       if (sameDraft(next, shown) && !request.check)
         return { ok: true as const, name: scheduleName(next.text), changed: schedule.id };
       const was = yield* scheduler.checkOf(schedule.id);
-      if (next.repeat.kind === "minutes" && !request.check && !was)
-        return yield* new ScheduleTooOften({});
+      yield* refuseRepeat(next.repeat, (request.check ?? was) !== undefined);
       // One switched on again is tried as it is, as one set again is.
       const again =
         request.check ??
@@ -257,10 +256,10 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
       // Its agent mended what stopped, and all the person approved is as it
       // was: its name, how often, and the quarks it reads.
       const mended =
-        was !== undefined &&
+        was?.proven === true &&
         tried !== undefined &&
+        !schedule.on &&
         schedule.last?.outcome === "stopped" &&
-        schedule.last.mendable === true &&
         sameDraft(next, { ...shown, on: true }) &&
         tried.check.uses.every(({ quark }) => was.uses.some((use) => use.quark === quark));
       const refusal = mended
@@ -281,12 +280,17 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
           );
       if (refusal) return refusal;
       // Exactly what the card showed, over exactly what it showed it was.
-      yield* scheduler.update(schedule.id, next, shown, tried?.check);
+      yield* scheduler.update(schedule.id, next, { ...shown, mended }, tried?.check);
       return {
         ok: true as const,
         name: scheduleName(next.text),
         changed: schedule.id,
-        ...(mended ? { unasked: true as const } : {}),
+        ...(mended
+          ? {
+              restarted:
+                "It runs again, with its tools as they are now. The person wasn't asked, so tell them.",
+            }
+          : {}),
         ...(tried?.wake === undefined ? {} : { found: tried.wake }),
       };
     }
@@ -325,9 +329,10 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
   }
 });
 
-/** A check run once before the person is asked, so none that fails ever
- * reaches them: what it finds is its agent's to say, and what it remembers
- * is where its runs start. */
+/** A check run before the person is asked, so none that fails ever reaches
+ * them: what it finds is its agent's to say, and what it remembers is where
+ * its runs start. It runs again on that, as its next run will: a script that
+ * misreads what it remembered fails here, not on its first look. */
 const triedCheck = Effect.fnUntraced(function* (
   { script, uses: names }: ScriptAsk,
   last: JsonValue,
@@ -337,8 +342,10 @@ const triedCheck = Effect.fnUntraced(function* (
   if (!caller) return yield* new NoSuchSchedule({});
   const scripts = yield* Scripts;
   const uses = yield* scripts.tools(names, caller);
-  const { wake, remember } = yield* scripts.check({ script, uses, last }, caller);
-  return { check: { script, uses, last: remember ?? last }, wake };
+  const { wake, remember = last } = yield* scripts.check({ script, uses, last }, caller);
+  const check: Check = { script, uses, last: remember };
+  yield* scripts.check(check, caller);
+  return { check, wake };
 });
 
 /** The quarks a check reads from, as the person knows them. */

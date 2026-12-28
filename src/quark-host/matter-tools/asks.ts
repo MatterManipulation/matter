@@ -62,7 +62,7 @@ const scheduleSetInput = Schema.Struct({
     description: "false pauses it, true resumes it; a new one starts on.",
   }),
   script: Schema.optionalKey(scriptField).annotate({
-    description: `As ${MATTER_TOOLS.script}'s, run in your place. Returns { wake?, remember? }: wake, a string, wakes you with what is new; remember is the next run's \`last\`. Throw on an answer you don't expect.`,
+    description: `As ${MATTER_TOOLS.script}'s, run in your place. Returns { wake?, remember? }: wake, a string, wakes you with what is new; remember is the next run's \`last\`. Throw on an answer you don't expect. If it stops, fix it and set it again: the person's approval covers the same text, repeat and quarks.`,
   }),
   uses: Schema.optionalKey(
     Schema.Array(Schema.String.check(Schema.isMinCodePoints(1))).check(
@@ -154,8 +154,8 @@ type ListedSchedule = typeof listedScheduleSchema.Type;
 export type ScheduleAskReply =
   | { ok: true; schedules: ListedSchedule[] }
   | { ok: true; name: string; added: string; found?: string }
-  /** `unasked`: a check its agent mended restarted with no card, so the agent says so. */
-  | { ok: true; name: string; changed: string; unasked?: true; found?: string }
+  /** `restarted`: a check its agent mended runs again with no card, in words for the agent. */
+  | { ok: true; name: string; changed: string; restarted?: string; found?: string }
   | { ok: true; name: string; removed: string }
   | { ok: true; name: string; sent: string }
   | { ok: true; name: string; checked: string }
@@ -176,7 +176,7 @@ const scheduleAskReplySchema: Schema.Codec<ScheduleAskReply> = Schema.Union([
     ok: Schema.Literal(true),
     name: Schema.String,
     changed: Schema.String,
-    unasked: Schema.optionalKey(Schema.Literal(true)),
+    restarted: Schema.optionalKey(Schema.String),
     found: Schema.optionalKey(Schema.String),
   }),
   Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, removed: Schema.String }),
@@ -271,7 +271,7 @@ export const askTools = {
     input: scheduleSetInput,
     // Checked: `src/server/agent-schedules.ts` "add" and "change" save
     // only after `personDecides` returns no refusal, but for a check Matter
-    // stopped that restarts as the person approved it; and a change refuses a
+    // stopped that restarts as the person approved it (`mended`); and a change refuses a
     // schedule not the conversation's unasked.
     asksThePerson: true,
     annotations: {

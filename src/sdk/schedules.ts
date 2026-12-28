@@ -46,9 +46,8 @@ export type ScheduleLast =
   /** A check ran and found nothing new. */
   | { outcome: "checked"; at: number }
   /** A check failed, or a tool it uses changed: it is off until someone
-   * restarts it. `detail` is its agent's to read, never the person's.
-   * `mendable`: its agent may restart it as it was approved, asking nobody. */
-  | { outcome: "stopped"; at: number; reason: string; detail: string; mendable?: true };
+   * restarts it. `detail` is its agent's to read, never the person's. */
+  | { outcome: "stopped"; at: number; reason: string; detail: string };
 
 /** Continue at reset's one run: "continue" at the instant (milliseconds)
  * the usage limit that failed `turn` resets, whatever the clock's zone,

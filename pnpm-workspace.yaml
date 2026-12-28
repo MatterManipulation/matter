@@ -74,8 +74,8 @@ overrides:
   # domutils before 4.1.0 stalls or overflows on deep documents, six advisories
   # (GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr the worst). SVGO's css-select 6
   # asks for 3; css-select 7 is made for 4 and keeps the calls SVGO makes.
-  css-select@<7.0.0: 7.0.0
-  domutils@<4.1.0: 4.1.2
+  svgo>css-select: 7.0.0
+  domutils@>=4.0.0 <4.1.0: 4.1.2
   # es-toolkit before 1.53.1 runs code from a template's options
   # (GHSA-mc5p-3gj7-h877); Mermaid still allows 1.52.
   es-toolkit@<1.53.1: 1.54.0

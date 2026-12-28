@@ -46,13 +46,15 @@ import { isThrown, type Thrown } from "../unmoved.ts";
 import {
   AgentReplaced,
   LimitResetPast,
+  refuseRepeat,
   ScheduleChanged,
+  type ScheduleCheckOnce,
   ScheduleExists,
   ScheduleFixed,
   ScheduleNotFound,
   SchedulePast,
   SchedulesUnsaved,
-  ScheduleTooOften,
+  type ScheduleTooOften,
 } from "./scheduler-failures.ts";
 
 export { ScheduledQuarkNotInstalled } from "./scheduler-failures.ts";
@@ -177,6 +179,7 @@ export type SchedulerFailure =
   | ScheduleExists
   | ScheduleFixed
   | ScheduleTooOften
+  | ScheduleCheckOnce
   | CodedFailure
   | AgentReplaced
   | SchedulesUnsaved
@@ -228,7 +231,7 @@ export class Scheduler extends Context.Service<
     readonly update: (
       id: string,
       draft: ScheduleDraft,
-      shown?: Pick<ScheduleView, "text" | "repeat" | "on">,
+      shown?: Shown,
       check?: Check,
     ) => Effect.Effect<void, SchedulerFailure>;
     /** What a check is set to, for its own agent. */
@@ -268,6 +271,15 @@ export class Scheduler extends Context.Service<
     Effect.suspend(() => make),
   );
 }
+
+/** What the person was shown of a schedule, or, `mended`, of a check its agent
+ * restarts unasked. */
+type Shown = Pick<ScheduleView, "text" | "repeat" | "on"> & { readonly mended?: boolean };
+/** Whether a check is its agent's to restart unasked: Matter stopped it, and
+ * it went well since it was last started, so none that keeps failing wakes
+ * its agent over and over. */
+const isMendable = ({ on, last, check }: Schedule) =>
+  !on && last?.outcome === "stopped" && check?.proven === true;
 
 const make = Effect.gen(function* () {
   const store = yield* Schedules;
@@ -393,9 +405,6 @@ const make = Effect.gen(function* () {
     )
       return yield* new AgentReplaced({});
   });
-  /** Every few minutes is for checks: each message is an agent's turn. */
-  const refuseTooOften = (draft: ScheduleDraft, check: Check | undefined) =>
-    draft.repeat.kind === "minutes" && !check ? Effect.fail(new ScheduleTooOften({})) : Effect.void;
   const keep = (schedule: Schedule) =>
     Effect.as(change(pure((now) => [...now, schedule])), schedule.id);
 
@@ -451,12 +460,11 @@ const make = Effect.gen(function* () {
   });
   const forget = (id: string) =>
     Ref.update(waiting, (now) => new Map([...now].filter(([each]) => each !== id)));
-  /** Whether `schedule` still has the message, repeat and switch the person was shown. */
-  const stillShown = (
-    schedule: Schedule | undefined,
-    shown: Pick<ScheduleView, "text" | "repeat" | "on">,
-  ) =>
+  /** Whether `schedule` still has the message, repeat and switch the person
+   * was shown, and, for one its agent mended unasked, is still its to mend. */
+  const stillShown = (schedule: Schedule | undefined, shown: Shown) =>
     schedule !== undefined &&
+    (!shown.mended || isMendable(schedule)) &&
     textOf(schedule) === shown.text &&
     schedule.on === shown.on &&
     JSON.stringify(schedule.repeat) === JSON.stringify(shown.repeat);
@@ -467,15 +475,11 @@ const make = Effect.gen(function* () {
         kept.map((schedule) => (schedule.id === id ? { ...schedule, last } : schedule)),
       ),
     );
-  /** Whether a check stopping now is its agent's to restart unasked: it was
-   * on, and had a run go by since it was last started. One the person
-   * paused, or that stops again at its first run, waits for the person, so
-   * none wakes its agent over and over. */
-  const mendable = ({ on, last }: Schedule) =>
-    on && last !== undefined && last.outcome !== "stopped";
   /** What a check's run did, written once with what it remembers: only while
-   * the check is still the one that ran. A stopped one is off. One that found
-   * nothing again, and remembers the same, writes nothing. */
+   * the check is still the one that ran. A stopped one is off. One that went
+   * well while on is proven: one the person paused, or that never went well
+   * since it was started, isn't its agent's to restart. One that found nothing
+   * again, and remembers the same, writes nothing. */
   const noteCheck = Effect.fnUntraced(function* (
     id: string,
     ran: Check,
@@ -486,6 +490,7 @@ const make = Effect.gen(function* () {
     if (
       last.outcome === "checked" &&
       was?.last?.outcome === "checked" &&
+      (was.check?.proven || !was.on) &&
       isDeepStrictEqual(was.check?.last, remember)
     )
       return;
@@ -498,12 +503,15 @@ const make = Effect.gen(function* () {
               ? { ...schedule, last }
               : {
                   ...schedule,
-                  last:
-                    last.outcome === "stopped" && mendable(schedule)
-                      ? { ...last, mendable: true }
-                      : last,
+                  last,
                   ...(last.outcome === "stopped" ? { on: false } : {}),
-                  check: { ...schedule.check, last: remember },
+                  check: {
+                    ...schedule.check,
+                    last: remember,
+                    ...(schedule.on && (last.outcome === "checked" || last.outcome === "sent")
+                      ? { proven: true as const }
+                      : {}),
+                  },
                 },
         ),
       ),
@@ -564,8 +572,7 @@ const make = Effect.gen(function* () {
         detail: [message, agentGuidance ?? guidance].filter(Boolean).join(" "),
       };
       yield* noteCheck(schedule.id, check, last);
-      const kept = (yield* store.current).find((each) => each.id === schedule.id)?.last;
-      const unasked = kept?.outcome === "stopped" && kept.mendable;
+      const kept = (yield* store.current).find((each) => each.id === schedule.id);
       yield* sent(
         schedule,
         `${occurrence}:stopped`,
@@ -573,7 +580,7 @@ const make = Effect.gen(function* () {
         tell({
           id: `${occurrence}:stopped`,
           text: `${name} stopped: ${message}
-Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${unasked ? " With the same text and repeat it restarts without asking the person: tell them in a sentence what changed." : ""}`,
+Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${kept && isMendable(kept) ? " The person's approval still covers it with the same text, repeat and quarks; tell them in a sentence what changed." : ""}`,
         }),
       );
       return last;
@@ -784,7 +791,7 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${unasked ? " 
     published,
     add: (conversation, draft, check) =>
       Effect.gen(function* () {
-        yield* refuseTooOften(draft, check);
+        yield* refuseRepeat(draft.repeat, check !== undefined);
         yield* refuseReplaced(conversation);
         yield* refusePassed(draft);
         return yield* keep({
@@ -818,7 +825,7 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${unasked ? " 
       Effect.gen(function* () {
         const was = (yield* store.current).find((each) => each.id === id);
         if (was?.repeat.kind === "reset") return yield* new ScheduleFixed({});
-        yield* refuseTooOften(draft, given ?? was?.check);
+        yield* refuseRepeat(draft.repeat, (given ?? was?.check) !== undefined);
         const check = given ?? (was && draft.on && !was.on ? yield* toolsNow(was) : was?.check);
         yield* refusePassed(draft);
         const at = yield* now;
@@ -849,7 +856,17 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${unasked ? " 
                       ...(given
                         ? { check: given }
                         : check && schedule.check
-                          ? { check: { ...check, last: schedule.check.last } }
+                          ? {
+                              check: {
+                                script: check.script,
+                                uses: check.uses,
+                                last: schedule.check.last,
+                                // Started or paused, it is yet to go well again.
+                                ...(schedule.check.proven && draft.on === schedule.on
+                                  ? { proven: true as const }
+                                  : {}),
+                              },
+                            }
                           : {}),
                       on: draft.on,
                       after: afresh ? startAt(draft.repeat, at, zone) : schedule.after,
@@ -874,6 +891,9 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${unasked ? " 
       const schedule = (yield* store.current).find((each) => each.id === id);
       if (!schedule) return yield* new ScheduleNotFound({});
       if (schedule.repeat.kind === "reset") return yield* new ScheduleFixed({});
+      // A stopped check runs again once it is restarted, and says why till then.
+      if (schedule.check && !schedule.on && schedule.last?.outcome === "stopped")
+        return schedule.last;
       if ((yield* Ref.get(unsaved)) !== undefined) return yield* new SchedulesUnsaved({});
       const readiness = yield* readinessFor(schedule);
       if (readiness.kind === "gone") {

@@ -89,7 +89,9 @@ export interface MatterTool<Input, Failure> {
   readonly deadlineMs?: number;
   /** The tool puts Matter's own card to the person, over trusted IPC, on
    * every call that acts, and refuses before acting otherwise: the mode asks
-   * nothing more of it (`askingTools`), but in the read-only mode. Listed as
+   * nothing more of it (`askingTools`), but in the read-only mode. A tool may
+   * leave out the card where its handler proves the person approved just that
+   * before, and its mark says so. Listed as
    * `_meta["matter/asksThePerson"]`. True only of such a tool: each mark says
    * which handler asks, and how it was checked. */
   readonly asksThePerson?: true;

@@ -47,6 +47,9 @@ export interface Check {
   uses: readonly CheckTool[];
   /** What its last run remembered, which its next starts from. */
   last: JsonValue;
+  /** A run of it went well since it was last started: should it stop, its
+   * agent may restart it as the person approved it, asking nobody. */
+  proven?: true;
 }
 export const CHECK_LIMITS = {
   /** Its title, in code points. */
@@ -99,7 +102,6 @@ const scheduleBase = {
         at: instant,
         reason: text(1_000),
         detail: Schema.String,
-        mendable: Schema.optionalKey(Schema.Literal(true)),
       }),
     ]),
   ),
@@ -115,6 +117,7 @@ const checkSchema = Schema.Struct({
     }),
   ).check(Schema.isMinLength(1), Schema.isMaxLength(CHECK_LIMITS.uses)),
   last: Schema.Json,
+  proven: Schema.optionalKey(Schema.Literal(true)),
 });
 const formatSchema = Schema.Array(
   Schema.Union([
@@ -154,7 +157,7 @@ function repeatOf(repeat: ScheduleRepeat): ScheduleRepeat {
   }
 }
 
-const checkOf = ({ script, uses, last }: Check): Check => ({
+const checkOf = ({ script, uses, last, proven }: Check): Check => ({
   script,
   uses: uses.map(({ name, quark, takes, gives }) => ({
     name,
@@ -163,6 +166,7 @@ const checkOf = ({ script, uses, last }: Check): Check => ({
     ...(gives === undefined ? {} : { gives }),
   })),
   last,
+  ...(proven ? { proven } : {}),
 });
 
 /** Explicit fields keep runtime additions out of the file. */

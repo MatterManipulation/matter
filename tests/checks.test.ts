@@ -54,6 +54,8 @@ async function checkBench() {
   const told: { text: string; data?: string }[] = [];
   /** Whether what is told reaches the agent. */
   let reaches = true;
+  /** Whether the quarks it reads are on. */
+  let quarksOn = true;
   const state = { hostStatus: "ready", quarks: [{ manifest: { id: "code", title: "Code" } }] };
   const agentTools = Layer.succeed(AgentTools, {
     tool: (name: string) => Effect.sync(() => tools.get(name) as AgentTool),
@@ -92,7 +94,12 @@ async function checkBench() {
                   told.push(report);
                   return Effect.void;
                 }),
-              quarksReady: () => Effect.succeed({ kind: "ready" as const }),
+              quarksReady: () =>
+                Effect.sync(() =>
+                  quarksOn
+                    ? { kind: "ready" as const }
+                    : { kind: "skip" as const, reason: "Code is off." },
+                ),
               nameOf: () => Effect.succeed(undefined),
               log: () => Effect.void,
             }),
@@ -154,16 +161,21 @@ async function checkBench() {
       await runtime.runPromise(TestClock.adjust(minutes * MINUTES));
       await runtime.runPromise(scheduler.idle);
     },
-    /** The person's switch in Settings, off. */
-    pause: () =>
+    turnQuarks: (on: boolean) => {
+      quarksOn = on;
+    },
+    /** The person's switch in Settings, or, `mended`, the write that ends an
+     * agent's own restart. */
+    turn: (on: boolean, mended?: true) =>
       runtime.runPromise(
-        Effect.flatMap(scheduler.views, ([view]) =>
-          scheduler.update(view?.id ?? "", {
-            text: TEXT,
-            repeat: { kind: "minutes", every: 10 },
-            on: false,
-          }),
-        ),
+        Effect.flatMap(scheduler.views, ([view]) => {
+          const draft = { text: TEXT, repeat: { kind: "minutes" as const, every: 10 } };
+          return scheduler.update(
+            view?.id ?? "",
+            { ...draft, on },
+            mended && { ...draft, on: !on, mended },
+          );
+        }),
       ),
     shown: () => runtime.runSync(scheduler.views),
     kept: () => runtime.runPromise(Schedules.use((schedules) => schedules.current)),
@@ -234,10 +246,13 @@ test("a check whose tool changed doesn't run: it stops, and its agent is told on
   ]);
 
   // Mended as it was approved, it restarts with no card.
-  expect(bench.told[0]?.text).toContain("restarts without asking");
+  expect(bench.told[0]?.text).toContain("approval still covers it");
   const again = await bench.set({ id: answer.added });
   expect(again.card).toBeUndefined();
-  expect(again.answer).toMatchObject({ changed: answer.added, unasked: true });
+  expect(again.answer).toMatchObject({
+    changed: answer.added,
+    restarted: expect.stringContaining("runs again"),
+  });
   // Why it stopped is over at once, not at its next run.
   expect(bench.shown()[0]).toMatchObject({ on: true });
   expect(bench.shown()[0]?.last).toBeUndefined();
@@ -280,11 +295,48 @@ test("a mended check that would do more than the person approved waits on their 
   }
 });
 
+test("a repair under way doesn't undo what the person did meanwhile", async () => {
+  const { bench } = await stoppedBench();
+  // As the agent's fix was tried, they restarted it, then paused it.
+  await bench.turn(true);
+  await bench.turn(false);
+  await expect(bench.turn(true, true)).rejects.toMatchObject({ code: "SCHEDULE_CHANGED" });
+  expect(bench.shown()[0]).toMatchObject({ on: false });
+});
+
+test("a run skipped as its quark is off is no good look, and loses none", async () => {
+  const { bench, id, fail } = await stoppedBench();
+  const skip = async () => {
+    bench.turnQuarks(false);
+    await bench.pass(10);
+    expect(bench.shown()[0]).toMatchObject({ last: { outcome: "skipped" } });
+    bench.turnQuarks(true);
+  };
+  await bench.set({ id });
+  await bench.pass(10);
+  await skip();
+  await fail();
+  expect((await bench.set({ id })).card).toBeUndefined();
+  await skip();
+  await fail();
+  expect((await bench.set({ id }, "cancelled")).card).toBeDefined();
+});
+
+test("Run now leaves a stopped check stopped, and says why again without telling its agent twice", async () => {
+  const { bench, id } = await stoppedBench();
+  const before = bench.calls();
+  expect(await bench.call(MATTER_TOOLS.scheduleRun, { id })).toMatchObject({
+    skipped: expect.stringContaining("GitHub said 502"),
+  });
+  expect(bench.calls()).toBe(before);
+  expect(bench.told).toHaveLength(1);
+});
+
 test("a check that stops again before one good look waits for the person, so it can't wake its agent over and over", async () => {
   const { bench, id, fail } = await stoppedBench();
   expect((await bench.set({ id })).card).toBeUndefined();
   await fail();
-  expect(bench.told[1]?.text).not.toContain("without asking");
+  expect(bench.told[1]?.text).not.toContain("approval");
   expect((await bench.set({ id })).card).toMatchObject({ confirmLabel: "Restart" });
   // Once it has looked well again, it is its agent's to mend again.
   await bench.pass(10);
@@ -296,7 +348,7 @@ test("a check the person paused stays theirs to start, though Run now stopped it
   const bench = await checkBench();
   const id = (await bench.set({})).answer.added as string;
   await bench.pass(10);
-  await bench.pause();
+  await bench.turn(false);
   bench.answers(() => new Error("GitHub said 502"));
   await bench.call(MATTER_TOOLS.scheduleRun, { id });
   bench.answers(() => ["1"]);
@@ -314,7 +366,7 @@ test("switching a stopped check on tries it first: one still failing stays off, 
   expect(bench.shown()[0]).toMatchObject({ on: false });
   bench.answers(() => ["1", "2"]);
   expect(await bench.call(MATTER_TOOLS.scheduleSet, { id, on: true })).toMatchObject({
-    unasked: true,
+    restarted: expect.stringContaining("runs again"),
     found: "New: 2",
   });
   expect(bench.shown()[0]).toMatchObject({ on: true });
@@ -338,6 +390,30 @@ test("a check that fails stops with its reason, and one that fails as it is set 
   const refused = await bench.set({});
   expect(refused.card).toBeUndefined();
   expect(refused.answer).toMatchObject({ ok: false, code: "SCRIPT_FAILED" });
+});
+
+test("a script that misreads what it remembered fails before the card, not on its first look", async () => {
+  const bench = await checkBench();
+  const script = `const seen = last ? JSON.parse(last) : []; return { remember: { seen } };`;
+  const { card, answer } = await bench.set({ script });
+  expect(card).toBeUndefined();
+  expect(answer).toMatchObject({ code: "SCRIPT_FAILED" });
+});
+
+test("a check that remembers nothing on purpose starts from nothing", async () => {
+  const { bench, id } = await stoppedBench();
+  await bench.set({ id, script: `await call("${LIST}", {}); return { remember: null };` });
+  expect((await bench.kept())[0]?.check?.last).toBeNull();
+});
+
+test("a check never becomes a one-off, nor a one-off a check", async () => {
+  const bench = await checkBench();
+  const id = (await bench.set({})).answer.added;
+  const once = { kind: "once", at: "2026-10-27T09:00" };
+  expect(await bench.call(MATTER_TOOLS.scheduleSet, { id, repeat: once })).toMatchObject({
+    code: "SCHEDULE_CHECK_ONCE",
+  });
+  expect(bench.cards()).toEqual([]);
 });
 
 test("a check reads through the tools it names alone, and only every few minutes when it is one", async () => {
