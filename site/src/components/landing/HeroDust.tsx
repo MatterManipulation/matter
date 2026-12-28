@@ -140,6 +140,11 @@ export function HeroDust({
       });
       field.wake();
     };
+    // a page opened further down has it drawn only once the reader scrolls up to it
+    const sight = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) field.wake(BREATH.ends + 0.6);
+    });
+    sight.observe(target);
     const resized = new ResizeObserver(replace);
     resized.observe(hero);
     void document.fonts.ready.then(replace);
@@ -156,6 +161,7 @@ export function HeroDust({
     window.addEventListener("pointermove", pointer, { passive: true });
     return () => {
       field.stop();
+      sight.disconnect();
       resized.disconnect();
       window.removeEventListener("pointermove", pointer);
     };

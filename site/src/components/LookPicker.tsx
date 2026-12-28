@@ -32,7 +32,7 @@ export function LookPicker({ themes, fonts }: { themes: Theme[]; fonts: Font[] }
     [themes],
   );
   return (
-    <section className="site-window look" aria-label="Appearance">
+    <section className="site-window" aria-label="Appearance">
       <header className="site-window-head">Appearance</header>
       <div className="look-body">
         <fieldset className="look-group">
