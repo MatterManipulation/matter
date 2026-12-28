@@ -22,7 +22,6 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -59,6 +58,7 @@ import {
 } from "../src/updates/manifest.ts";
 import { installerName } from "../src/updates/site.ts";
 import { CHECK_EVERY_MS, Updates } from "../src/updates/updates.ts";
+import { loggedTo } from "./logged-to.ts";
 import { placeCode } from "./placed-code.ts";
 import { type TestSigner, testSigner, trustedKeys } from "./release-signers.ts";
 import { fetching } from "./site-fetch.ts";
@@ -236,11 +236,7 @@ const paced =
   };
 
 /** What Matter's log would hold. */
-const logged = Logger.layer([
-  Logger.make(({ message }) => {
-    lines.push((Array.isArray(message) ? message : [message]).map(String).join(" "));
-  }),
-]);
+const logged = loggedTo(lines);
 
 /** A test on the test's clock, its log lines kept. */
 const test = <E>(name: string, body: () => Effect.Effect<void, E, Scope.Scope>) =>

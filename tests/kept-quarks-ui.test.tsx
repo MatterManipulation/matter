@@ -8,18 +8,18 @@ import { act } from "react";
 import { beforeEach, expect, onTestFinished, test } from "vitest";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
-import { type Connection, connections, type PlacedQuark } from "../src/renderer/connections.ts";
+import { connections, type PlacedQuark } from "../src/renderer/connections.ts";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
 import { factsAtom } from "../src/renderer/shell/computers.ts";
 import { keepingQuarksAtom } from "../src/renderer/shell/keep-quarks.ts";
 import { keepQuarks, keptQuarksAtom } from "../src/renderer/shell/kept-quarks.ts";
 import { connectionsAtom, deviceAtom } from "../src/renderer/shell/registry.tsx";
 import { started } from "../src/renderer/window-area.ts";
-import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
+import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
+import { desktopBridge, heldAs } from "./bridge-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
-import { HERE, quarkWindow } from "./window-fixture.ts";
+import { HERE, quarkWindow, stateOf } from "./window-fixture.ts";
 
 const STUDIO = computerNamed("studio", 2);
 const KEY = `matter:ui:quarks:v1:${STUDIO.id}`;
@@ -63,18 +63,8 @@ function heldStudio(
   quarks: QuarkDescriptor[],
   device = phoneDevice(scriptedPhone([answering(STUDIO)]).bridge, pageStorage()),
 ) {
-  const state: MatterState = {
-    quarks,
-    permissions: { installations: {}, seeWindows: true },
-    hostStatus: "ready",
-  };
-  const studio: Connection = {
-    computer: STUDIO,
-    matter: desktopBridge({ computer: STUDIO, state: async () => state }),
-    agent: undefined,
-    base: `/computers/${STUDIO.id}`,
-    state: { kind: "live" },
-  };
+  const state = stateOf(...quarks);
+  const studio = heldAs(desktopBridge({ computer: STUDIO, state: async () => state }));
   const registry = AtomRegistry.make({
     initialValues: [
       [deviceAtom, device],
@@ -173,13 +163,7 @@ test("a kept quark loads nothing: with its computer up before its state answers,
     },
   });
   // Connected, its state not answered yet.
-  const studio: Connection = {
-    computer: STUDIO,
-    matter: desktopBridge({ computer: STUDIO, state: () => new Promise(() => {}) }),
-    agent: undefined,
-    base: `/computers/${STUDIO.id}`,
-    state: { kind: "live" },
-  };
+  const studio = heldAs(desktopBridge({ computer: STUDIO, state: () => new Promise(() => {}) }));
   const loaded: string[] = [];
   await act(async () =>
     root.render(

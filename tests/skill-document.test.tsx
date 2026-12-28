@@ -5,6 +5,7 @@ import type { SkillDocument, SkillSource, SkillsBridge } from "../src/contract/s
 import { SkillDocumentView } from "../src/renderer/settings/SkillDocumentView.tsx";
 import * as connection from "../src/renderer/shell/connection.tsx";
 import { SkillFileChanged } from "../src/server/skill-files.ts";
+import { buttonIn, press, typeInto } from "./page-controls.ts";
 import { container as element, root, rootPerTest } from "./page-root.ts";
 
 beforeEach(() => {
@@ -62,21 +63,9 @@ async function open(doc = initial, source = personal) {
   await render(doc.revision);
   return { save, file, onBusy, onSaved, render, onOpen };
 }
-const click = async (label: string) => {
-  const button = Array.from(document.querySelectorAll("button")).find(
-    (el) => (el.getAttribute("aria-label") ?? el.textContent) === label,
-  );
-  if (!button) throw new Error(`Missing ${label} in ${element.textContent}`);
-  await act(async () => button.click());
-};
-const type = async (text: string, selector = ".skill-draft") => {
-  const field = element.querySelector(selector);
-  if (!field) throw new Error("Missing field");
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set?.call(field, text);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-};
+const click = (label: string) => press(buttonIn(document, label));
+const type = (text: string, selector = ".skill-draft") =>
+  typeInto(element.querySelector(selector), text);
 const advance = () =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(800);

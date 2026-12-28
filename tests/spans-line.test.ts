@@ -13,24 +13,14 @@ import type { Runtime } from "../src/renderer/quark-runtime.tsx";
 import type { ComputerFacts, Pressed } from "../src/renderer/shell/computers.ts";
 import { spansLine, unreachedOf, unreadOf } from "../src/renderer/spans-line.ts";
 import { AT_COMMIT, computer, reached } from "./spans-fixture.tsx";
+import { quarkOf, WITH_WINDOW } from "./window-fixture.ts";
 
 const board: PlacedQuark = {
-  manifest: {
-    id: "board",
-    title: "Board",
-    version: "1",
-    kit: "2026.11.30.05",
-    icon: "icon.svg",
-    description: "A board for tests.",
-    window: { width: 600, height: 400 },
-    operations: [],
-  },
-  installation: "board-mac",
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: 1,
-  source: AT_COMMIT,
+  ...quarkOf(
+    "board",
+    { ...WITH_WINDOW, title: "Board" },
+    { installation: "board-mac", run: 1, source: AT_COMMIT },
+  ),
   computer: "mac",
 };
 const added = [

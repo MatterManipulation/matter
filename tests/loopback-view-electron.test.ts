@@ -15,6 +15,7 @@ import { listeners } from "../src/listeners.ts";
 import { loopbackProxy } from "../src/server/loopback-proxy.ts";
 import { acceptUpgrade } from "./accept-upgrade.ts";
 import { bundleMain, drawable, jsonLines, runElectron } from "./electron-page.ts";
+import { closedPort } from "./loopback-fixture.ts";
 import { served } from "./served-door.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -68,16 +69,6 @@ async function devPage() {
   onTestFinished(() => void page.close());
   return { heard, port: (page.address() as { port: number }).port };
 }
-
-/** A loopback port no one listens on now: one listened on and closed. */
-const closedPort = () =>
-  new Promise<number>((found) => {
-    const server = createServer();
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => found(port));
-    });
-  });
 
 /** Studio's door with its real route, and the Mac's listener carried by it. */
 async function carried() {

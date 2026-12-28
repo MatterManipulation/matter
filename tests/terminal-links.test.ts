@@ -12,7 +12,7 @@ import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
 import type { DevicesReach } from "../src/sdk/devices.ts";
 import { pairAtTerminal, type TerminalAsks } from "../src/server/terminal-links.ts";
-import { CODE, yes } from "./pairing-fixture.ts";
+import { pairing, yes } from "./pairing-fixture.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -49,12 +49,7 @@ async function devicesOver(tailnet: Effect.Effect<string, TailscaleMissing>) {
   const opened = (token: string) =>
     runtime.runFork(
       Devices.use((devices) =>
-        devices.redeem({
-          token,
-          origin: `https://${NAME}:${PORT}`,
-          name: "Android, Chrome",
-          code: "0471",
-        }),
+        devices.redeem({ ...pairing(token, "Android, Chrome"), code: "0471" }),
       ),
     );
   return {
@@ -71,16 +66,9 @@ async function devicesOver(tailnet: Effect.Effect<string, TailscaleMissing>) {
       runtime.runPromise(Devices.use((devices) => Effect.succeed(devices.whose(token)?.name))),
     redeem: (token: string) =>
       runtime.runPromise(
-        Effect.flip(
-          Devices.use((devices) =>
-            devices.redeem({
-              token,
-              origin: `https://${NAME}:${PORT}`,
-              name: "iPhone, Safari",
-              code: CODE,
-            }),
-          ),
-        ).pipe(Effect.map((refused) => refused.code)),
+        Effect.flip(Devices.use((devices) => devices.redeem(pairing(token)))).pipe(
+          Effect.map((refused) => refused.code),
+        ),
       ),
   };
 }

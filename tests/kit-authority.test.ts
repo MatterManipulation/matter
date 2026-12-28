@@ -9,6 +9,7 @@ import { linkKit } from "../src/sdk/build/links.ts";
 import { commandLine } from "../src/sdk/commands.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { KIT } from "../src/sdk/kit-version.ts";
+import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import type { QuarkHost } from "./host-fixture.ts";
 import { buildEnvironment, testHost } from "./host-fixture.ts";
@@ -138,14 +139,7 @@ test.each(["folder", "linked scope", "git"])(
       await w.installer.installFolder(w.folder, { by: "person" });
     } else if (source === "folder") await w.installer.installFolder(w.folder, { by: "person" });
     else {
-      const git = (...args: string[]) =>
-        execFileSync(
-          "git",
-          ["-C", w.folder, "-c", "user.name=t", "-c", "user.email=t@t", ...args],
-          {
-            stdio: "pipe",
-          },
-        );
+      const git = (...args: string[]) => gitIn(w.folder, ...args);
       git("init", "-q", "-b", "main");
       git("add", "--force", ".");
       git("commit", "-qm", "Old kit");

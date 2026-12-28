@@ -22,6 +22,7 @@ import { problemOf } from "../src/sdk/errors.ts";
 import { KIT } from "../src/sdk/kit-version.ts";
 import { OFFICIAL_MARKETPLACE, officialRepositoryUrl } from "../src/sdk/marketplace.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
+import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerLayer, installerOn, type TestInstaller } from "./installer-services.ts";
@@ -40,10 +41,7 @@ async function world({
   const root = await tempFolder("quark-updates");
   const work = join(root, "work");
   const url = join(root, "quarks.git");
-  const run = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
+  const run = (...args: string[]) => gitIn(work, ...args);
   execFileSync("git", ["init", "-q", "-b", "main", work]);
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", url]);
   const edit = async (folder: string, change: (manifest: Record<string, unknown>) => void) => {
@@ -510,10 +508,6 @@ describe("taking updates together, interrupted", () => {
  * `resolve` and `at` read by URL. */
 async function thirdPartyListWorld(listRef?: string) {
   const root = await tempFolder("list-updates");
-  const gitIn = (cwd: string, ...args: string[]) =>
-    execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
   const makeRepo = async (name: string, folder: string | undefined, id: string, title: string) => {
     const work = join(root, `${name}-work`);
     const url = join(root, `${name}.git`);

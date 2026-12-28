@@ -1,17 +1,10 @@
 // Matter's page with a conversation whose subagents work, wait and have ended.
 import { useState } from "react";
-import { createRoot } from "react-dom/client";
-import { saveArea } from "../../../src/home/window-area.ts";
-import { MatterApp } from "../../../src/renderer/App.tsx";
-import { started } from "../../../src/renderer/window-area.ts";
 import type { AgentEntry } from "../../../src/sdk/agent-entries.ts";
-import type { QuarkUiModule } from "../../../src/sdk/contracts.ts";
-import { defineUi } from "../../../src/sdk/ui.ts";
 import { AgentConversationView } from "../../../src/ui/conversation/AgentConversationView.tsx";
 import type { ConversationRequest } from "../../../src/ui/conversation/types.ts";
-import { computer, views } from "../../spans-fixture.tsx";
-import { HERE, quarkWindow } from "../../window-fixture.ts";
 import { answerable, atRest } from "../at-rest.ts";
+import { all, box, drawBoard, find, frame } from "../phone-page/drawn.tsx";
 import "../../../src/renderer/index.css";
 
 type Tool = Extract<AgentEntry, { kind: "tool" }>;
@@ -154,24 +147,8 @@ function Conversation() {
     />
   );
 }
-const board = (): QuarkUiModule => ({
-  default: defineUi({ views, components: { home: Conversation, item: Conversation } }),
-});
-const mac = computer(HERE, "mac", []);
-localStorage.clear();
-saveArea(started([quarkWindow("board", 1, HERE)]));
-createRoot(document.body.appendChild(document.createElement("div"))).render(
-  <MatterApp bridge={mac.matter} agentBridge={mac.agent} loadQuark={async () => board()} />,
-);
+drawBoard(Conversation);
 
-const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
-const find = (selector: string) => document.querySelector<HTMLElement>(selector);
-const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
-const box = (element: Element | null | undefined) => {
-  if (!element) return undefined;
-  const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
-  return { left, right, top, bottom, width, height };
-};
 /** The line, folded or the open list's head. */
 const LINE = ".conversation-now-subagents > button[aria-expanded], .conversation-now-row button";
 const press = async (selector = LINE) => {

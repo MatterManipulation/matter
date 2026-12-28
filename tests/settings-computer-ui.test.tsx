@@ -26,7 +26,6 @@ import {
 import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { started } from "../src/renderer/window-area.ts";
 import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
-import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import type { Person } from "../src/sdk/person.ts";
 import type { AgentPreferences } from "../src/sdk/preferences.ts";
 import type { ScheduleDraft } from "../src/sdk/schedules.ts";
@@ -36,36 +35,26 @@ import { WAIT_HELD_MS } from "../src/ui/shown-wait.ts";
 import {
   agentBridge,
   desktopBridge,
+  heldAs,
   noBranching,
   noCopyBack,
   noTakeBack,
 } from "./bridge-fixture.ts";
+import { buttonIn, press as pressed, typeInto as type } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
+import { quarkOf, stateOf, WITH_WINDOW } from "./window-fixture.ts";
 
 const STUDIO = computerNamed("studio", 1);
 const MINI = computerNamed("mini", 2);
 
 /** A board on a computer: the same quark ID on both, each its own installation. */
-const board = (computer: string): QuarkDescriptor => ({
-  manifest: {
-    id: "board",
-    title: `Board of ${computer}`,
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    icon: "icon.svg",
-    description: "A board.",
-    renderer: "ui.js",
-    window: { width: 600, height: 400 },
-    operations: [],
-  },
-  installation: `board-${computer}`,
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: "none",
-  source: { kind: "folder", path: "/quarks/board" },
-});
+const board = (computer: string) =>
+  quarkOf(
+    "board",
+    { ...WITH_WINDOW, title: `Board of ${computer}` },
+    { installation: `board-${computer}` },
+  );
 
 /** A computer the phone holds, and everything asked of it. */
 function computer(reached: typeof STUDIO, person: string, agents: AgentPreferences = {}) {
@@ -77,11 +66,7 @@ function computer(reached: typeof STUDIO, person: string, agents: AgentPreferenc
   };
   const matter = desktopBridge({
     computer: { id: reached.id, name: reached.name, icon: "desktop" },
-    state: async () => ({
-      quarks: [board(reached.name)],
-      permissions: { installations: {}, seeWindows: true },
-      hostStatus: "ready",
-    }),
+    state: async () => stateOf(board(reached.name)),
     person: {
       snapshot: { name: person },
       save: async (next) => {
@@ -117,13 +102,7 @@ function computer(reached: typeof STUDIO, person: string, agents: AgentPreferenc
       continueAt: async () => ({ ok: true }),
     },
   } as unknown as AgentBridge;
-  const connection: Connection = {
-    computer: matter.computer,
-    matter,
-    agent,
-    base: `/computers/${reached.id}`,
-    state: { kind: "live" },
-  };
+  const connection = heldAs(matter, agent);
   return { connection, asked };
 }
 
@@ -228,20 +207,8 @@ const twoSeconds = () => act(async () => void vi.advanceTimersByTime(2_000));
 const studioSleeps = (mini: { connection: Connection }) =>
   act(async () => registry.set(connectionsAtom, connections(null, [mini.connection])));
 
-const button = (name: string) =>
-  [...document.querySelectorAll("button")].find((each) => each.textContent?.trim() === name);
-const press = (name: string) =>
-  act(async () => {
-    const found = button(name);
-    if (!found) throw new Error(`No button ${name}: ${document.body.textContent}`);
-    found.click();
-  });
-const type = (field: HTMLInputElement | HTMLTextAreaElement, text: string) =>
-  act(async () => {
-    const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
-    Object.getOwnPropertyDescriptor(proto.prototype, "value")?.set?.call(field, text);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+const button = (name: string) => buttonIn(document, name);
+const press = (name: string) => pressed(button(name));
 const nameField = () =>
   container.querySelector<HTMLInputElement>('input[autocomplete="given-name"]');
 /** Picks `name` in the computers' menu after the page's title. */
@@ -827,7 +794,7 @@ test("a check after setting up a connector shows itself, and says when it is sti
     checks[1]?.resolve({ ...account, items: [{ ...cloudflare, state: "ready" }] }),
   );
   expect(row()?.textContent).not.toContain("Not connected");
-  expect(button("Check again")).toBeUndefined();
+  expect(button("Check again")).toBeNull();
 });
 
 test("search stays usable while Codex loads the directory and shows the first page of matches", async () => {
@@ -1000,13 +967,7 @@ test("offline roster computers stay selectable in SettingsComputer and Settings 
     computer: { id: STUDIO.id, name: STUDIO.name, icon: "desktop" },
     state: () => new Promise(() => {}),
   });
-  const slowConn: Connection = {
-    computer: slowMatter.computer,
-    matter: slowMatter,
-    agent: undefined,
-    base: `/computers/${STUDIO.id}`,
-    state: { kind: "live" },
-  };
+  const slowConn = heldAs(slowMatter);
   await act(async () => {
     registry.set(connectionsAtom, connections(null, [slowConn, mini.connection]));
     registry.set(settingsChosenAtom, STUDIO.id);
@@ -1175,18 +1136,9 @@ test("opening Home over Settings on a phone before Remove answers unconfirmed st
   onTestFinished(() => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
   });
-  const heldConnections = [STUDIO, MINI].map((each): Connection => {
-    const matter = desktopBridge({
-      computer: { id: each.id, name: each.name, icon: "desktop" },
-    });
-    return {
-      computer: matter.computer,
-      matter,
-      agent: agentBridge(),
-      base: `/computers/${each.id}`,
-      state: { kind: "live" },
-    };
-  });
+  const heldConnections = [STUDIO, MINI].map(({ id, name }) =>
+    heldAs(desktopBridge({ computer: { id, name, icon: "desktop" } }), agentBridge()),
+  );
   const { device, currentConnections, answer } = delayedPhoneRemove(
     [STUDIO, MINI],
     heldConnections,

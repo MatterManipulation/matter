@@ -38,3 +38,25 @@ export async function outsideSession(url: string, token: string): Promise<Record
     await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
   }
 }
+
+/** One request of Matter's endpoint, as the client `token` and `session` say:
+ * its result. */
+export async function mcpRequest(
+  url: string,
+  { token, session = {} }: { token: string; session?: Record<string, string> },
+  method: string,
+  params?: unknown,
+) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      ...session,
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  if (!response.ok) throw new Error(`${method} answered ${response.status}`);
+  return (await response.json()).result;
+}

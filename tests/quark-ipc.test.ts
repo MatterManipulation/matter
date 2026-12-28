@@ -44,6 +44,7 @@ import { ServedPackages } from "../src/server/served-packages.ts";
 import { Looks } from "../src/server/themes.ts";
 import { confirmationQueue } from "./confirmation-queue.ts";
 import { doorCalls } from "./door-calls.ts";
+import { gitIn } from "./git-in.ts";
 import { buildEnvironment, launch } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
 import { quarkIpcWorld } from "./quark-ipc-world.ts";
@@ -63,8 +64,7 @@ test("installing, accepting and removing reach the registry, the host and the qu
     recursive: true,
     filter: sourceOnly,
   });
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args]);
+  const git = (...args: string[]) => gitIn(work, ...args);
   git("add", "-A");
   git("commit", "-q", "-m", "Greeter");
   git("push", "-q", url, "HEAD:refs/heads/main");
@@ -651,10 +651,7 @@ test("a Git update that installs but fails to start still caches its source and 
   const home = join(root, "home");
   const work = join(root, "work");
   const url = join(root, "stored.git");
-  const runGit = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
+  const runGit = (...args: string[]) => gitIn(work, ...args);
   execFileSync("git", ["init", "-q", "-b", "main", work]);
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", url]);
   await cp(resolve("templates/examples/stored"), work, { recursive: true, filter: sourceOnly });

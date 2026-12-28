@@ -7,37 +7,18 @@ import { activeConversations } from "../src/renderer/conversation-activity.ts";
 import { MatterMenu } from "../src/renderer/MatterMenu.tsx";
 import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import type { ConfirmationRequest } from "../src/sdk/confirmations.ts";
+import { installedView, sessionOn } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 
 const NOW = 1_800_000_000_000;
-const installed = {
-  program: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-  get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
-  install: { state: "installed", version: "1" },
-  signIn: { state: "idle" },
-} as const;
-const matter: AgentView = {
-  engines: {
-    claude: installed,
-    codex: installed,
-    opencode: installed,
-    pi: installed,
-    antigravity: installed,
-  },
-  session: {
-    engine: "claude",
-    auth: { state: "unknown" },
+const matter = installedView(
+  sessionOn("claude", {
     connection: { state: "ready" },
-    options: [],
     running: true,
-    queued: [],
-    commands: [],
-    questions: [],
-    approvals: [],
     activity: { state: "approval", since: NOW - 40_000 },
-  },
-};
+  }),
+);
 const owner = {
   kind: "quark",
   installation: "code-one",
