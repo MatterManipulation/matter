@@ -121,7 +121,7 @@ function useRun() {
       .catch(
         (error: unknown): AgentControlResult => ({
           ok: false,
-          problem: { message: error instanceof Error ? error.message : String(error) },
+          problem: problemOf(error),
         }),
       );
     running.current = false;
