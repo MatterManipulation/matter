@@ -84,6 +84,7 @@
     "electron-builder": "26.18.0",
     "katex": "catalog:",
     "knip": "^6.44.2",
+    "mdast-util-from-markdown": "2.0.3",
     "mermaid": "12.3.0",
     "pagefind": "1.6.0",
     "react-markdown": "10.1.0",
