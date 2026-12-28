@@ -52,7 +52,7 @@ import {
   temporary,
 } from "./quark-files.ts";
 import type { Snapshot, Transport } from "./repositories.ts";
-import type { ResolvedRef } from "./sources.ts";
+import { COMMIT, type ResolvedRef } from "./sources.ts";
 
 /** Matter's site, as the official marketplace is reached through it: its
  * address, and a fetch from it. */
@@ -71,7 +71,6 @@ const ARCHIVE_LIMITS = {
 /** How long the listing may take to arrive, and an archive. */
 const LISTING_MS = 20_000;
 const ARCHIVE_MS = 120_000;
-const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
 /** Failures of reaching Matter's marketplace through Matter's site, each
  * already in the person's words. */
@@ -291,7 +290,6 @@ export const makeSiteTransport = (home: string, site: Site, keys: ReadonlyMap<st
         return yield* Effect.fail(new ListingUntrusted({ report: read.report }));
       if (read.kind === "newer")
         return yield* Effect.fail(new MarketplaceNeedsNewerMatter({ report: read.report }));
-      if (read.kind === "keyless") return yield* Effect.fail(new ListingKeyNotSet());
       return yield* Effect.fail(failed(`${LISTING_PATH} doesn't fit: ${read.report}`));
     });
     /** The listing last read, for the reads of the commits it pins. */
