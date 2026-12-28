@@ -88,6 +88,15 @@ test("two services with a member named state stay separate in fixtures and subsc
 test("two windows drawn on one port have independent initial places, navigation and histories", async () => {
   const run = testWindowPort();
   run.set(Counter.state, { count: 5 });
+  function Home() {
+    const open = useOpen<typeof Views>();
+    const scope = useContext(QuarkScopeContext);
+    return (
+      <button type="button" onClick={() => open("item", { id: "Mini" }, { mini: true })}>
+        {scope?.id}/{scope?.installation}
+      </button>
+    );
+  }
   function Item({ params }: PlaceProps<typeof Views, "item">) {
     const { count } = useLive(Counter.state);
     const navigate = useNavigate<typeof Views>();
@@ -98,7 +107,7 @@ test("two windows drawn on one port have independent initial places, navigation 
       </button>
     );
   }
-  const ui = defineUi({ views: Views, components: { home: () => <p>Home</p>, item: Item } });
+  const ui = defineUi({ views: Views, components: { home: Home, item: Item } });
   const UiView = ui.View;
   if (!UiView) throw new Error("Expected View");
 
@@ -121,7 +130,10 @@ test("two windows drawn on one port have independent initial places, navigation 
     <Suspense>
       <UiView client={testClient()} />
     </Suspense>,
-    { at: { view: "item", params: { id: "Beta" } } },
+    {
+      at: { view: "item", params: { id: "Beta" } },
+      quark: { id: "counter", installation: "inst-1" },
+    },
   );
   await act(async () => {
     rootA.render(alpha.element);
@@ -156,6 +168,16 @@ test("two windows drawn on one port have independent initial places, navigation 
   await act(async () => run.set(Counter.state, { count: 9 }));
   expect(hostA.textContent).toBe("Alpha!:9");
   expect(hostB.textContent).toBe("Gamma:9");
+
+  // Moved to another view, Beta's window stands in its quark's scope, and a
+  // place it opens in a mini window is recorded and moves nothing.
+  await act(async () => beta.navigate({ view: "home", params: {} }));
+  expect(hostB.textContent).toBe("counter/inst-1");
+  await act(async () => hostB.querySelector("button")?.click());
+  expect(beta.navigationRequests).toEqual([
+    { view: "item", params: { id: "Mini" }, how: "open", mini: true },
+  ]);
+  expect(hostB.textContent).toBe("counter/inst-1");
 });
 
 test("on stubs typed method outputs and failures, fail fails directly, and settings work by ref", async () => {
@@ -253,57 +275,6 @@ test("a held call or handler call aborted via AbortSignal settles ABORTED", asyn
   expect(seen).toBe(abort2.signal);
   abort2.abort();
   await expect(reply2).resolves.toMatchObject({ ok: false, error: { code: "ABORTED" } });
-});
-
-test("window records navigations, opens and titles, moves via navigate, and provides quark scope", async () => {
-  const run = testWindowPort();
-  function Home() {
-    const navigate = useNavigate<typeof Views>();
-    const open = useOpen<typeof Views>();
-    const scope = useContext(QuarkScopeContext);
-    useWindowName("Start page");
-    return (
-      <div>
-        <span data-scope={`${scope?.id}/${scope?.installation}`} />
-        <button type="button" onClick={() => navigate("item", { id: "a1" })}>
-          Go
-        </button>
-        <button type="button" onClick={() => open("item", { id: "a2" }, { mini: true })}>
-          Open
-        </button>
-      </div>
-    );
-  }
-  function Item({ params }: PlaceProps<typeof Views, "item">) {
-    useWindowName(`Item ${params.id}`);
-    return <p>Showing {params.id}</p>;
-  }
-  const ui = defineUi({ views: Views, components: { home: Home, item: Item } });
-  const UiView = ui.View;
-  if (!UiView) throw new Error("Expected a View");
-  const win = run.window(<UiView client={testClient()} />, {
-    at: { view: "home", params: {} },
-    quark: { id: "counter", installation: "inst-1" },
-  });
-  await act(async () => root.render(win.element));
-  expect(host.querySelector("[data-scope]")?.getAttribute("data-scope")).toBe("counter/inst-1");
-  expect(win.titleChanges).toEqual(["Start page"]);
-  await act(async () => host.querySelectorAll("button")[1]?.click());
-  expect(win.navigationRequests).toEqual([
-    { view: "item", params: { id: "a2" }, how: "open", mini: true },
-  ]);
-  await act(async () => host.querySelectorAll("button")[0]?.click());
-  expect(win.navigationRequests.at(-1)).toEqual({
-    view: "item",
-    params: { id: "a1" },
-    how: "navigate",
-  });
-  expect(host.textContent).toBe("Showing a1");
-  expect(win.titleChanges).toEqual(["Start page", "Item a1"]);
-  await act(async () => win.navigate({ view: "item", params: { id: "a3" } }));
-  expect(host.textContent).toBe("Showing a3");
-  expect(win.navigationRequests).toHaveLength(2);
-  expect(win.titleChanges.at(-1)).toBe("Item a3");
 });
 
 test("follows and following track opened and active follow subscriptions, with wildcard fallback", async () => {
