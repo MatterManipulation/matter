@@ -144,20 +144,7 @@
     if (a) void call("paint", { mode, rgb: (r << 16) | (g << 8) | b }).catch(() => {});
   }
 
-  // Keep the served HTML bytes and policy intact. WebKit needs viewport-fit
-  // on the viewport element for the page to receive the native safe area.
-  function fitViewport() {
-    const viewport = document.querySelector('meta[name="viewport"]');
-    if (viewport && !viewport.content.includes("viewport-fit")) viewport.content += ", viewport-fit=cover";
-  }
-  const viewportObserver = new MutationObserver(() => {
-    fitViewport();
-    if (document.querySelector('meta[name="viewport"]')) viewportObserver.disconnect();
-  });
-  viewportObserver.observe(document, { childList: true, subtree: true });
   document.addEventListener("DOMContentLoaded", () => {
-    fitViewport();
-    viewportObserver.disconnect();
     new MutationObserver(paint).observe(document.documentElement, { attributeFilter: ["data-mode", "style"] });
     paint();
     revealAfterPaint();

@@ -150,23 +150,14 @@ window.matterPairingBack = () => {
     return true;
   }
   if (current.state !== "paste") return false;
-  const restored = beforePaste;
+  const restored = beforePaste ?? { state: "pair" };
   beforePaste = null;
-  render(
-    restored
-      ? {
-          ...restored,
-          mode: current.mode,
-          returnToPage: current.returnToPage,
-          pasteBack: current.pasteBack,
-        }
-      : {
-          state: "pair",
-          mode: current.mode,
-          returnToPage: current.returnToPage,
-          pasteBack: current.pasteBack,
-        },
-  );
+  render({
+    ...restored,
+    mode: current.mode,
+    returnToPage: current.returnToPage,
+    pasteBack: current.pasteBack,
+  });
   byId("paste").focus();
   return true;
 };
