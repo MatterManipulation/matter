@@ -1,11 +1,10 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
-import { Button, Tooltip, useEscapeToClose, usePopover } from "@matter/ui";
+import { Button, MenuField, Tooltip, useEscapeToClose, usePopover } from "@matter/ui";
 import { ComputerGlyph } from "@matter/ui/host";
 import {
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
-  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -322,7 +321,7 @@ export function Palette({
     // Tab asks Matter what is typed, or opens Matter with nothing typed;
     // Shift-Tab goes to the kind shown, where there is a choice of kinds.
     if (bar && event.key === "Tab") {
-      const filter = panel.current?.querySelector<HTMLElement>(".palette-filter-button");
+      const filter = panel.current?.querySelector<HTMLElement>(".palette-filter button");
       if (event.shiftKey && !filter) return;
       event.preventDefault();
       // A row's actions hide the words: Tab doesn't send them unseen.
@@ -499,11 +498,16 @@ export function Palette({
       <div className="palette-head">
         {input}
         {typed && !owner && kinds.length > 1 && (
-          <KindFilter
-            kinds={kinds}
-            kind={kind}
-            onKind={(next) => {
-              setFilter(next);
+          <MenuField
+            className={kind ? "palette-filter palette-filter--chosen" : "palette-filter"}
+            label={`Show: ${kind ?? "all kinds"}`}
+            value={kind ?? EVERY_KIND}
+            options={[
+              { value: EVERY_KIND, label: "All" },
+              ...kinds.map((each) => ({ value: each, label: each })),
+            ]}
+            onChange={(next) => {
+              setFilter(next === EVERY_KIND ? undefined : next);
               field.current?.focus();
             }}
           />
@@ -541,96 +545,8 @@ function askEntry(words: string): PaletteEntry {
   };
 }
 
-/**
- * Which kind the palette shows: every kind, or one. A button that says the
- * choice, and a menu of the kinds there are, the arrows moving through it
- * and Escape closing it, the focus back on the button.
- */
-function KindFilter({
-  kinds,
-  kind,
-  onKind,
-}: {
-  kinds: readonly string[];
-  kind: string | undefined;
-  onKind(kind: string | undefined): void;
-}) {
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const id = useId();
-  const close = useCallback(() => {
-    setOpen(false);
-    button.current?.focus();
-  }, []);
-  useEscapeToClose(close, open);
-  useEffect(() => {
-    if (!open) return;
-    menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
-    const away = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!menu.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", away, true);
-    return () => document.removeEventListener("pointerdown", away, true);
-  }, [open]);
-  const choices: { value: string | undefined; label: string }[] = [
-    { value: undefined, label: "All" },
-    ...kinds.map((each) => ({ value: each, label: each })),
-  ];
-  return (
-    <span className="palette-filter">
-      <button
-        ref={button}
-        type="button"
-        className="palette-filter-button"
-        aria-label={`Show: ${kind ?? "all kinds"}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        data-chosen={kind ? "" : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        <span>{kind ?? "All"}</span>
-        <Icon name="chevronDown" />
-      </button>
-      {open && (
-        <div
-          ref={menu}
-          id={id}
-          role="menu"
-          aria-label="Show"
-          className="palette-filter-menu"
-          onKeyDown={(event) => {
-            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-            event.preventDefault();
-            const items = [...(menu.current?.querySelectorAll<HTMLElement>("button") ?? [])];
-            const at = items.indexOf(document.activeElement as HTMLElement);
-            const step = event.key === "ArrowDown" ? 1 : -1;
-            items[(at + step + items.length) % items.length]?.focus();
-          }}
-        >
-          {choices.map((choice) => (
-            <button
-              key={choice.label}
-              type="button"
-              role="menuitemradio"
-              aria-checked={choice.value === kind}
-              className="palette-filter-choice"
-              onClick={() => {
-                setOpen(false);
-                onKind(choice.value);
-              }}
-            >
-              {choice.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </span>
-  );
-}
-
+/** The kind menu's value for no kind chosen: a kind is never empty. */
+const EVERY_KIND = "";
 const NO_SEARCHES: readonly QuarkSearch[] = [];
 
 const optionId = (ids: string, row: string) =>
