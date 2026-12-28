@@ -120,6 +120,8 @@ const build = Effect.fn("build")(function* (folder: string, output: string, sour
       output: staging,
       ...(sourceRoot ? { sourceRoot } : {}),
     });
+    // Asked again: something else may have been put there while it built.
+    yield* outputFolder(folder, output);
     yield* removeTree(output).pipe(Effect.catch(({ cause }) => Effect.die(cause)));
     yield* replace(staging, output).pipe(Effect.catch(({ cause }) => Effect.die(cause)));
     return { manifest, warnings };

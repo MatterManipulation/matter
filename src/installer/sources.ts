@@ -374,7 +374,11 @@ export const readSourceText = Effect.fn("readSourceText")(function* (folder: str
           catch: (cause) => new FileError({ cause }),
         }).pipe(
           Effect.map((info) => info.isDirectory()),
-          Effect.catch(() => Effect.succeed(false)),
+          Effect.catch(({ cause }) =>
+            missingFile(cause) || (cause as NodeJS.ErrnoException).code === "ENOTDIR"
+              ? Effect.succeed(false)
+              : Effect.fail(filesUnreadable(cause)),
+          ),
         );
         if (!directory) return yield* new NoSuchFolder({ report: folder });
         return yield* missingFile(cause) ? new NoQuarkFile() : filesUnreadable(cause);

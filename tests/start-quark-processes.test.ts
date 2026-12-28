@@ -166,18 +166,31 @@ it.live(
     }),
 );
 
+const PID_SAID = /pid (\d+)\./;
 for (const kind of ["command", "pty"] as const)
   it.live(`testProcesses' scope ends a ${kind} still running, started outside it`, () =>
     Effect.gen(function* () {
       const owner = yield* Scope.make();
       const processes = yield* Layer.buildWithScope(testProcesses, owner);
-      const sleeping = ["sh", ["-c", "echo $$; exec sleep 600"]] as const;
+      const waiting = [
+        process.execPath,
+        ["-e", "console.log('pid ' + process.pid + '.');setInterval(() => {}, 1000)"],
+      ] as const;
       const output = yield* (
         kind === "command"
-          ? Effect.map(Processes.command(...sleeping), ({ stdout }) => Stream.decodeText(stdout))
-          : Effect.map(Processes.pty(...sleeping, { cols: 80, rows: 24 }), (pty) => pty.output)
+          ? Effect.map(Processes.command(...waiting), ({ stdout }) => Stream.decodeText(stdout))
+          : Effect.map(Processes.pty(...waiting, { cols: 80, rows: 24 }), (pty) => pty.output)
       ).pipe(Effect.provide(processes));
-      const pid = Number(yield* output.pipe(Stream.take(1), Stream.mkString));
+      // A terminal may send codes of its own around it, and in parts.
+      const said = yield* output.pipe(
+        Stream.scan(
+          () => "",
+          (before, part) => before + part,
+        ),
+        Stream.filter((text) => PID_SAID.test(text)),
+        Stream.runHead,
+      );
+      const pid = Number(PID_SAID.exec(Option.getOrThrow(said))?.[1]);
       expect(pid).toBeGreaterThan(1);
       // Whatever the close does, the test leaves nothing running.
       yield* Effect.addFinalizer(() =>
