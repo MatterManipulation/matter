@@ -41,8 +41,8 @@ import { RecordedProcesses } from "../home/processes.ts";
 import { deleteInstallation, recordedInstallations } from "../home/quark-agents.ts";
 import type { MatterReport } from "../home/transcript.ts";
 import { type KeyedListeners, keyedListeners, type Listeners, listeners } from "../listeners.ts";
-import { ProcessLedger } from "../owned-process.ts";
-import { EndpointAccess, unavailableCause } from "../quark-host/endpoint-access.ts";
+import { isStopFailed, ProcessLedger } from "../owned-process.ts";
+import { EndpointAccess } from "../quark-host/endpoint-access.ts";
 import type { AgentsReleaseReason } from "../quark-host/ports.ts";
 import type { AgentForkPlace } from "../sdk/agents.ts";
 import type { Attachment } from "../sdk/attachments.ts";
@@ -60,7 +60,6 @@ import { type Problem, problemOf } from "../sdk/errors.ts";
 import type { Person } from "../sdk/person.ts";
 import type { AgentPreferences } from "../sdk/preferences.ts";
 import type { QuickAnswerRequest } from "../sdk/quick-answer.ts";
-import { unmoved } from "../unmoved.ts";
 import {
   AgentNotRunning,
   AgentNotStarted,
@@ -75,7 +74,7 @@ import {
   makeHeard,
 } from "./agent/heard.ts";
 import { makeKept, ownerName, sameAgent } from "./agent/kept.ts";
-import { type Ended, makeOwned } from "./agent/owned.ts";
+import { type Ended, EndFailed, makeOwned } from "./agent/owned.ts";
 import { type AgentProcess, startProcess } from "./agent/process.ts";
 import { type OpenAgent, type QuarkAgentEvent, reopening } from "./agent/reopen.ts";
 import { Attachments } from "./attachments.ts";
@@ -322,8 +321,10 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
   const { unmovedRecords } = yield* RecordedProcesses;
   const kept = yield* makeKept();
   const owned = yield* makeOwned(unmovedRecords, ports.log, processes, (left) =>
-    // The kill code is still promise code.
-    unmoved(() => endRecorded(left)),
+    Effect.tryPromise({
+      try: () => endRecorded(left),
+      catch: (cause) => (isStopFailed(cause) ? cause : new EndFailed({ cause })),
+    }),
   );
   const events = listeners<AgentEvent>();
   const matterNews = listeners<MatterChange>();
@@ -401,7 +402,7 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
       // Matter's endpoint, and Matter's agent's own token for it.
       const mcp = yield* restore(access.address).pipe(
         Effect.map(({ url, agentToken }) => ({ url, token: agentToken })),
-        Effect.mapError((failure) => new AgentNotStarted({ cause: unavailableCause(failure) })),
+        Effect.mapError(({ cause }) => new AgentNotStarted({ cause })),
       );
       // What the last agent process ran has ended before the next runs
       // anything: two engines never work one folder at once.

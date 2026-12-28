@@ -28,7 +28,6 @@ import type { QuickAnswerRequest } from "../src/sdk/quick-answer.ts";
 import { Agent, AgentPorts, type QuarkAgentEvent } from "../src/server/agent.ts";
 import { Attachments } from "../src/server/attachments.ts";
 import { ForksInProgress } from "../src/server/forks-in-progress.ts";
-import { isThrown } from "../src/unmoved.ts";
 import { endpointAccessOf } from "./endpoint-access-of.ts";
 import { onHome } from "./home.ts";
 
@@ -101,11 +100,8 @@ export async function agentOn(options: AgentOptions) {
       return yield* Agent;
     }),
   );
-  // A rejection is what the code not yet an Effect under it threw, as main's `run` reads it.
   const run = <A, E>(effect: Effect.Effect<A, E>, signal?: AbortSignal) =>
-    runtime.runPromise(effect, signal ? { signal } : undefined).catch((failure: unknown) => {
-      throw isThrown(failure) ? failure.error : failure;
-    });
+    runtime.runPromise(effect, signal ? { signal } : undefined);
   /** Heard until what this answers is called. */
   const hearing = (heard: Effect.Effect<void, never, Scope.Scope>) => {
     const scope = runtime.runSync(Scope.make());

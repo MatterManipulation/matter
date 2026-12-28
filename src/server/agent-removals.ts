@@ -6,7 +6,6 @@ import { MATTER_REQUESTER } from "../sdk/confirmations.ts";
 import type { QuarkChange } from "../sdk/desktop.ts";
 import type { QuarkRemoveReply, QuarkRemoveRequest } from "../sdk/quark-installs.ts";
 import { REMOVAL_TAKES } from "../sdk/review.ts";
-import type { Thrown } from "../unmoved.ts";
 import { type AskContext, personDecides } from "./agent-asks.ts";
 import { envelopeOf } from "./agent-envelope.ts";
 import { dataFolderOf } from "./quarks.ts";
@@ -15,12 +14,12 @@ import { dataFolderOf } from "./quarks.ts";
 export interface RemovalPorts {
   readonly home: string;
   /** Every installed quark, on or off. */
-  readonly installed: Effect.Effect<readonly InstalledQuark[], Thrown>;
+  readonly installed: Effect.Effect<readonly InstalledQuark[]>;
   /** Removes exactly `target`, from `source`, as one Quarks change. */
   readonly remove: (
     target: QuarkIdentity,
     source: InstalledQuark["source"],
-  ) => Effect.Effect<QuarkChange, Thrown>;
+  ) => Effect.Effect<QuarkChange>;
 }
 
 /**

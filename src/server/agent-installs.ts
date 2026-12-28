@@ -16,7 +16,6 @@ import type { QuarkChange } from "../sdk/desktop.ts";
 import { type CodedEnvelope, problemOf } from "../sdk/errors.ts";
 import type { QuarkInstallReply, QuarkInstallRequest } from "../sdk/quark-installs.ts";
 import { viewsOf } from "../sdk/views.ts";
-import type { Thrown } from "../unmoved.ts";
 import { type AskContext, personDecides } from "./agent-asks.ts";
 import { envelopeOf } from "./agent-envelope.ts";
 import type { Confirmations } from "./confirmations.ts";
@@ -165,7 +164,7 @@ export interface InstallPorts {
   /** Runs `install` as one Quarks change, answering as a change does. */
   readonly change: (
     install: Effect.Effect<QuarkManifest, InstallFailure>,
-  ) => Effect.Effect<QuarkChange, Thrown>;
+  ) => Effect.Effect<QuarkChange>;
   /** The quarks the host runs now, after the change. */
   readonly running: Effect.Effect<readonly InstalledQuark[]>;
   readonly state: Effect.Effect<MatterState>;
@@ -197,7 +196,7 @@ const grantsAfter = ({ keeps }: Replaced): string =>
 export const agentInstalls = (ports: InstallPorts) => {
   const installed = Effect.fn("AgentInstalls.installed")(function* (
     ready: ReadyInstall,
-  ): Effect.fn.Return<QuarkInstallReply, Thrown> {
+  ): Effect.fn.Return<QuarkInstallReply> {
     let runningNow = yield* ports.running;
     let stateNow = yield* ports.state;
     // What ran well before: a package built the same again changes nothing, and

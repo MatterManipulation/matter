@@ -52,7 +52,6 @@ import type { QuickAnswerRequest } from "../sdk/quick-answer.ts";
 import type { SecretAskReply } from "../sdk/secret-requests.ts";
 import type { WebEvent, WebRequest } from "../sdk/web.ts";
 import type { WindowReply, WindowRequest } from "../sdk/windows.ts";
-import { isThrown, type Thrown } from "../unmoved.ts";
 import type { Reachable } from "./agent-address.ts";
 import type { StampedAgentsRequest } from "./agents-broker.ts";
 import type { AgentDescription, AgentGone, Caller, QuarkAgentCaller } from "./callers.ts";
@@ -76,14 +75,11 @@ import type { PersonTurns } from "./person-turns.ts";
 import type { NativeSecretRequest } from "./secret-broker.ts";
 import { secretFailure } from "./secret-broker.ts";
 
-/** How a port's work failed: its owner's coded failure, or what an owner
- * that is still promise code threw (`unmoved`). */
-export type PortFailure = CodedFailure | Thrown;
+/** How a port's work failed: its owner's coded failure. */
+export type PortFailure = CodedFailure;
 
-/** What a port's failure is, as the quark or the host's caller reads it. */
-export const unthrown = (error: PortFailure): unknown => (isThrown(error) ? error.error : error);
 /** A port's failure as it crosses to the quark. */
-export const wireOf = (error: PortFailure): WireFailure => failureOf(unthrown(error));
+export const wireOf = (error: PortFailure): WireFailure => failureOf(error);
 
 /** The host's own card asking to turn an undecided allowed action on, for
  * an agent's direct call (`Router.into`). No quark payload can supply it:

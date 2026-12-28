@@ -19,7 +19,6 @@ import { endpointPort, endpointToken, saveEndpoint } from "../home/mcp.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import type { HelperConversation } from "../sdk/conversations.ts";
 import { failureContent } from "../sdk/mcp-results.ts";
-import { isThrown } from "../unmoved.ts";
 import type { QuarkAgentCaller } from "./callers.ts";
 import { MatterQuitting } from "./tasks.ts";
 
@@ -88,14 +87,12 @@ export interface OutsideSession {
   readonly name?: string;
 }
 
-/** The endpoint couldn't listen, or say where it listens: what stopped it. */
+/** The endpoint couldn't listen, or say where it listens: what stopped it, as
+ * its owner said it, so a home file that can't be read keeps its own code and
+ * words. */
 export class EndpointUnavailable extends Data.TaggedError("EndpointUnavailable")<{
   readonly cause: unknown;
 }> {}
-/** What kept the endpoint from starting, as its owner said it: a home file
- * that can't be read keeps its own code and words. */
-export const unavailableCause = ({ cause }: EndpointUnavailable): unknown =>
-  isThrown(cause) ? cause.error : cause;
 
 /** A request's body couldn't be read. */
 class BodyUnreadable extends Data.TaggedError("BodyUnreadable")<{

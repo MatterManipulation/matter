@@ -9,7 +9,7 @@ import type { ConnectorTool } from "../src/contract/integrations.ts";
 import { Schedules } from "../src/home/schedules.ts";
 import { type AgentTool, AgentTools } from "../src/quark-host/agent-tools.ts";
 import { MATTER_AGENT } from "../src/quark-host/callers.ts";
-import { HostPorts, OwnAgents } from "../src/quark-host/ports.ts";
+import { HostPorts, OwnAgents, type PortFailure } from "../src/quark-host/ports.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { SCRIPT_LIMITS } from "../src/quark-host/script-sandbox.ts";
 import { Scripts } from "../src/quark-host/scripts.ts";
@@ -20,7 +20,6 @@ import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { agentSchedules } from "../src/server/agent-schedules.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { Scheduler, SchedulerPorts } from "../src/server/scheduler.ts";
-import { unmoved } from "../src/unmoved.ts";
 import { confirmationQueue } from "./confirmation-queue.ts";
 import { type Answer, agentRequest, testTools } from "./endpoint-on.ts";
 import { onHome } from "./home.ts";
@@ -94,15 +93,15 @@ async function checkBench() {
           const own = engine;
           const now = connectors.get(engine) ?? [];
           return now instanceof Error
-            ? unmoved(() => Promise.reject(now))
+            ? Effect.fail(now as PortFailure)
             : Effect.succeed({ engine: own, tools: now });
         },
         callConnector: (call) =>
           Effect.suspend(() => {
             called.push(call);
-            if (call.engine !== engine) return unmoved(() => Promise.reject(new Error("Moved")));
+            if (call.engine !== engine) return Effect.fail(new Error("Moved") as PortFailure);
             const now = mail();
-            return now instanceof Error ? unmoved(() => Promise.reject(now)) : Effect.succeed(now);
+            return now instanceof Error ? Effect.fail(now as PortFailure) : Effect.succeed(now);
           }),
       }),
     ),

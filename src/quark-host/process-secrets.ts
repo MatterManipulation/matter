@@ -7,7 +7,7 @@ import { declaredSecret } from "../sdk/build/manifest.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { failureOf } from "../sdk/errors.ts";
 import { HOST_LIMITS } from "../sdk/limits.ts";
-import { type PortFailure, SecretRequests, unthrown } from "./ports.ts";
+import { type PortFailure, SecretRequests } from "./ports.ts";
 import type { Failure } from "./rpc.ts";
 import { type NativeSecretRequest, secretFailure, secretFailureCode } from "./secret-broker.ts";
 
@@ -52,9 +52,7 @@ export const processSecrets = Effect.fnUntraced(function* (
       );
       return result === undefined ? {} : { value: result };
     }).pipe(
-      Effect.mapError(
-        (error) => failureOf(secretFailure(secretFailureCode(unthrown(error)))) as Failure,
-      ),
+      Effect.mapError((error) => failureOf(secretFailure(secretFailureCode(error))) as Failure),
     );
 
   /** Settles once every writer has, within the shutdown grace; one still

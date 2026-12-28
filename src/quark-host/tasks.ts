@@ -22,7 +22,6 @@ import { type ConversationAddress, targetKey } from "../sdk/conversations.ts";
 import { QUARK_LIMITS } from "../sdk/limits.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { codedFailureIn, failureContent, jsonContent } from "../sdk/mcp-results.ts";
-import { isThrown } from "../unmoved.ts";
 import { boundedResult } from "./answer-size.ts";
 import { type Caller, sameCaller } from "./callers.ts";
 import { makeDeadlineWheel } from "./deadline-wheel.ts";
@@ -218,12 +217,8 @@ const answerOf = (exit: Exit.Exit<CallToolResult, unknown>, began: boolean): Cal
           ? began
             ? new MatterQuit()
             : new MatterQuitting()
-          : said(Cause.squash(exit.cause)),
+          : Cause.squash(exit.cause),
       );
-
-/** What a call failed with, as its owner said it: what code not yet an
- * Effect threw, as it threw it. */
-const said = (failure: unknown) => (isThrown(failure) ? failure.error : failure);
 
 /**
  * Matter's tasks, in memory: agent tool calls that answer with a task ID and

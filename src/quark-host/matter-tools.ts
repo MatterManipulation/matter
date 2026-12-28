@@ -16,7 +16,6 @@ import {
   type MatterToolName,
 } from "../sdk/matter-names.ts";
 import { failureContent } from "../sdk/mcp-results.ts";
-import { isThrown } from "../unmoved.ts";
 import { boundedResult } from "./answer-size.ts";
 import { makeDeadlineWheel } from "./deadline-wheel.ts";
 import { JsonCheck } from "./json-check.ts";
@@ -107,10 +106,6 @@ const MATTER_TOOL_SCHEMAS = new Map<MatterToolName, Tool["inputSchema"]>(
   MATTER_TOOL_DEFINITIONS.map((tool) => [tool.name as MatterToolName, tool.inputSchema]),
 );
 
-/** What a tool's failure says to the agent: what code not yet an Effect
- * threw, as it threw it. */
-const said = (failure: unknown) => (isThrown(failure) ? failure.error : failure);
-
 /**
  * Matter's own tools, served against the quarks the host runs now and what
  * main answers. Each tool's Effect declares its failures; a call's input is
@@ -168,7 +163,7 @@ export class MatterTools extends Context.Service<
             }
             // A declared failure is an answer too, bounded as one: it can echo its input.
             return yield* tool.run(parsed.success, request, kit).pipe(
-              Effect.catch((failure) => Effect.succeed(failureContent(said(failure)))),
+              Effect.catch((failure) => Effect.succeed(failureContent(failure))),
               Effect.map((result) =>
                 boundedResult(name, tool.annotations?.readOnlyHint ? "read" : "write", result),
               ),

@@ -14,7 +14,6 @@ import type { InstalledQuark } from "../home/registry.ts";
 import type { CodedFailure } from "../sdk/coded-error.ts";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
 import { failureAccount } from "../sdk/errors.ts";
-import { unmoved } from "../unmoved.ts";
 import { AgentTools } from "./agent-tools.ts";
 import { Bindings } from "./bindings.ts";
 import { CallAgents } from "./call-agents.ts";
@@ -148,7 +147,7 @@ const makeHost = <E>(reap: Effect.Effect<void, E> | undefined) =>
         concurrency: "unbounded",
         discard: true,
       });
-      yield* unmoved(() => mkdir(home, { recursive: true, mode: 0o700 })).pipe(Effect.orDie);
+      yield* Effect.promise(() => mkdir(home, { recursive: true, mode: 0o700 }));
       // A cache: one that can't be trimmed is only bigger, so the host goes on.
       yield* trimCompileCache(home).pipe(
         Effect.catchDefect((error) =>

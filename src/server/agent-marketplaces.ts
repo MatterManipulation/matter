@@ -26,7 +26,6 @@ import {
   type MarketplacesInput,
 } from "../sdk/marketplace-requests.ts";
 import type { GitSourceInput } from "../sdk/quark-installs.ts";
-import { isThrown, type Thrown } from "../unmoved.ts";
 import { type AskContext, personDecides } from "./agent-asks.ts";
 import { envelopeOf } from "./agent-envelope.ts";
 
@@ -58,7 +57,7 @@ export function agentMarketplaces(deps: {
   marketplaces: Marketplaces["Service"];
   installer: Pick<Installer["Service"], "check">;
   /** Every installed quark, on or off. */
-  installed: Effect.Effect<readonly InstalledQuark[], Thrown>;
+  installed: Effect.Effect<readonly InstalledQuark[]>;
 }) {
   const listed = (
     view: MarketplaceView,
@@ -128,10 +127,7 @@ export function agentMarketplaces(deps: {
 
   const list = Effect.fn("AgentMarketplaces.list")(function* (
     request: MarketplacesInput,
-  ): Effect.fn.Return<
-    MarketplaceReply,
-    Effect.Error<ReturnType<typeof deps.marketplaces.read>> | Thrown
-  > {
+  ): Effect.fn.Return<MarketplaceReply, Effect.Error<ReturnType<typeof deps.marketplaces.read>>> {
     const { marketplace, search, page = 1, refresh } = request;
     const only = marketplace === undefined ? {} : { url: marketplace };
     const snapshot = refresh
@@ -287,12 +283,11 @@ export function agentMarketplaces(deps: {
     return { ok: true as const, removed: url };
   });
 
-  /** A coded failure as the agent reads it; anything else, what code not
-   * yet an Effect threw included, is a bug. */
+  /** A coded failure as the agent reads it; anything else is a bug. */
   const asReply = <E, R>(asked: Effect.Effect<MarketplaceReply, E, R>) =>
     asked.pipe(
       Effect.catch((failure) => {
-        const reply = envelopeOf(problemOf(isThrown(failure) ? failure.error : failure));
+        const reply = envelopeOf(problemOf(failure));
         return reply ? Effect.succeed<MarketplaceReply>(reply) : Effect.die(failure);
       }),
     );

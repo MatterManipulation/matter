@@ -8,7 +8,7 @@ import type { QuarkIdentity } from "../contract/quark-identity.ts";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
 import { problemText } from "../sdk/errors.ts";
 import type { SaidNeed } from "../sdk/setup.ts";
-import { SecretRequests, unthrown } from "./ports.ts";
+import { SecretRequests } from "./ports.ts";
 import { QuarkLogs } from "./quark-log.ts";
 import { QuarkStates } from "./quark-states.ts";
 
@@ -84,10 +84,10 @@ export class SetupNeeds extends Context.Service<
                 .pipe(
                   Effect.map((value) => ({ present: Boolean(value) })),
                   Effect.catch((error) =>
-                    Effect.as(
-                      logs.write(identity.id, "warn", UNREADABLE, problemText(unthrown(error))),
-                      { present: false, detail: UNREADABLE },
-                    ),
+                    Effect.as(logs.write(identity.id, "warn", UNREADABLE, problemText(error)), {
+                      present: false,
+                      detail: UNREADABLE,
+                    }),
                   ),
                 );
               if (present.present) savedSecretRows.push(row.key);

@@ -14,7 +14,6 @@ import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
 import { jsonContent, textContent } from "../../sdk/mcp-results.ts";
 import { placeOf } from "../../sdk/setup.ts";
 import { skillFile } from "../../sdk/skill-file.ts";
-import type { Thrown } from "../../unmoved.ts";
 import { Gluons } from "../gluon-hub.ts";
 import { MainRequests, type PortFailure } from "../ports.ts";
 import { quarkGuide } from "../quark-guide.ts";
@@ -351,7 +350,7 @@ export const quarkTools = {
         });
       }),
   }),
-  [MATTER_TOOLS.log]: matterTool<UnknownQuark | Thrown>()({
+  [MATTER_TOOLS.log]: matterTool<UnknownQuark>()({
     description: `Matter's logs, newest first: a quark's two (Matter's lines about it, and its own), or without one Matter's own (main's failures, and its agents'). For a failure the person handed you that ${MATTER_TOOLS.quarks}({ quark }) doesn't explain.`,
     input: logInput,
     annotations: { readOnlyHint: true, openWorldHint: false },

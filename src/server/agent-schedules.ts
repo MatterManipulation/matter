@@ -30,7 +30,6 @@ import {
   sourceOf,
 } from "../sdk/schedules.ts";
 import type { ScheduleDraft, ScheduleRepeat } from "../sdk/schedules-schema.ts";
-import { isThrown } from "../unmoved.ts";
 import { type AskContext, personDecides } from "./agent-asks.ts";
 import { envelopeOf } from "./agent-envelope.ts";
 import { callerOf, mendWords, Scheduler, SchedulerPorts } from "./scheduler.ts";
@@ -178,10 +177,7 @@ export const agentSchedules = Effect.fn("AgentSchedules.ask")(function* (
 ) {
   return yield* answerOf(request, context).pipe(
     Effect.catch((error) =>
-      Effect.sync(
-        (): ScheduleAskReply =>
-          envelopeOf(problemOf(isThrown(error) ? error.error : error), "SCHEDULE_FAILED"),
-      ),
+      Effect.sync((): ScheduleAskReply => envelopeOf(problemOf(error), "SCHEDULE_FAILED")),
     ),
   );
 });

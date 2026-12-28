@@ -30,7 +30,7 @@ import {
   toolCallerFor,
 } from "./callers.ts";
 import type { PersonTurns } from "./person-turns.ts";
-import { OwnAgents, unthrown } from "./ports.ts";
+import { OwnAgents } from "./ports.ts";
 import { QuarkStates } from "./quark-states.ts";
 import { cardVisibleTo, operationVisibleTo } from "./quark-tools.ts";
 import { Router } from "./router.ts";
@@ -180,14 +180,9 @@ export class AgentTools extends Context.Service<
           const caller = yield* toolCallerFor(agent, chosen.installation, agents.describe);
           const callAgent = yield* callAgents.of(agent, chosen.id);
           // Named only when a request needs it.
-          const asker: Asker = requestCallerFor(agent, agents.describe).pipe(
-            Effect.catch((error) => {
-              const cause = unthrown(error);
-              return cause instanceof Error ? Effect.fail(cause) : Effect.die(cause);
-            }),
-          );
+          const asker: Asker = requestCallerFor(agent, agents.describe);
           return { caller, callAgent, asker };
-        }).pipe(Effect.mapError((failure) => asError(unthrown(failure))));
+        });
       const runTool = (
         target: CallTarget,
         name: string,

@@ -28,7 +28,7 @@ import { makeCommandBroker } from "./command-broker.ts";
 import { makeDeadlineWheel } from "./deadline-wheel.ts";
 import type { StopFollows } from "./failures.ts";
 import { ownAgentOf, type StampedAgent } from "./own-agent.ts";
-import { type AgentsReleaseReason, Confirmations, OwnAgents, unthrown, WebPages } from "./ports.ts";
+import { type AgentsReleaseReason, Confirmations, OwnAgents, WebPages } from "./ports.ts";
 import {
   answerOf,
   type CallContext,
@@ -398,7 +398,7 @@ const openRun = Effect.fnUntraced(function* (
                     } satisfies AgentsReleaseReason)
                   : ({ kind: "crash" } satisfies AgentsReleaseReason),
               ),
-              (error) => stopFailed(unthrown(error)),
+              stopFailed,
             ),
           ),
         ],

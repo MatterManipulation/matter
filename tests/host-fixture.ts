@@ -27,7 +27,7 @@ import { describeCall } from "../src/quark-host/described-calls.ts";
 import { searchAborted } from "../src/quark-host/failures.ts";
 import { Gluons } from "../src/quark-host/gluon-hub.ts";
 import type { PersonTurns } from "../src/quark-host/person-turns.ts";
-import { type HostPorts, OwnAgents, unthrown } from "../src/quark-host/ports.ts";
+import { type HostPorts, OwnAgents } from "../src/quark-host/ports.ts";
 import type { QuarkProcessLaunch } from "../src/quark-host/process-protocol.ts";
 import { QuarkHost as Host, type HostServices, hostLayer } from "../src/quark-host/quark-host.ts";
 import { QuarkLogs } from "../src/quark-host/quark-log.ts";
@@ -343,7 +343,7 @@ function hostHandle(runtime: HostRuntime, ports: Context.Context<HostPorts>) {
         }),
       ),
     describe: (agent: QuarkAgentCaller) =>
-      runtime.runPromise(Effect.mapError(Context.get(ports, OwnAgents).describe(agent), unthrown)),
+      runtime.runPromise(Context.get(ports, OwnAgents).describe(agent)),
     /** What happened to a surface, for the run of exactly that identity. */
     webEvent: (identity: QuarkIdentity, event: WebEvent) =>
       hearing.web.tellNow(identityKey(identity), event),

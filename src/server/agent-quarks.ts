@@ -15,7 +15,6 @@ import type {
   QuarkSwitchReply,
   QuarkSwitchRequest,
 } from "../sdk/quark-installs.ts";
-import { isThrown, type Thrown } from "../unmoved.ts";
 import { type AskContext, personDecides } from "./agent-asks.ts";
 import { envelopeOf } from "./agent-envelope.ts";
 import { rebuildPass } from "./installer-layers.ts";
@@ -64,18 +63,18 @@ class QuarkRestartTooSoon extends matterFailure<QuarkRestartTooSoon>()("QUARK_RE
 /** A problem as the agent reads it; one with no code is a change that failed. */
 const told = (problem: Problem): CodedEnvelope => envelopeOf(problem, "QUARK_CHANGE_FAILED");
 /** A failure as the agent reads it; a change's problem keeps its words. */
-const answered = (error: unknown) => told(problemOf(isThrown(error) ? error.error : error));
+const answered = (error: unknown) => told(problemOf(error));
 const refusalOf = (change: QuarkChange) => (change.ok ? undefined : told(change.problem));
 
 /** What turning a quark on or off reaches of main. */
 export interface QuarkSwitchPorts {
   /** Every installed quark, on or off. */
-  readonly installed: Effect.Effect<readonly InstalledQuark[], Thrown>;
+  readonly installed: Effect.Effect<readonly InstalledQuark[]>;
   /** Turns exactly `target` on or off, as one Quarks change. */
   readonly setEnabled: (
     target: ReturnType<typeof identityOf>,
     on: boolean,
-  ) => Effect.Effect<QuarkChange, Thrown>;
+  ) => Effect.Effect<QuarkChange>;
 }
 
 /** Matter's card for an agent's turning `quark` on or off: the quark, where
@@ -130,7 +129,7 @@ export interface QuarkRestartPorts {
   /** The quarks as Matter publishes them. */
   readonly quarks: Effect.Effect<readonly QuarkDescriptor[]>;
   /** The person's Start again (`startQuarkAgain`). */
-  readonly startAgain: (id: string) => Effect.Effect<QuarkChange, Thrown>;
+  readonly startAgain: (id: string) => Effect.Effect<QuarkChange>;
   /** The time now, in milliseconds: the clock's, unless a test gives its own. */
   readonly now?: Effect.Effect<number>;
 }
