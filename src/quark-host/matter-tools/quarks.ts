@@ -181,10 +181,10 @@ class UnknownSkill extends matterFailure<UnknownSkill>()("UNKNOWN_SKILL", {
   guidance: ({ names }) => (names.length ? `Its skills: ${names.join(", ")}.` : "It has none."),
 }) {}
 
-/** What a quark's skill tells agents, its body, as `matter_skill` reads it
- * and Settings → Skills shows it, and the folder it is in: only a skill the
- * quark's manifest names, by its exact name, never a path the asker names. */
-export const quarkSkill = (quarks: readonly QuarkDescriptor[], quark: string, skill: string) =>
+/** What a quark's skill tells agents, its body, as `matter_skill` reads it,
+ * and the folder it is in: only a skill the quark's manifest names, by its
+ * exact name, never a path the asker names. */
+const quarkSkill = (quarks: readonly QuarkDescriptor[], quark: string, skill: string) =>
   Effect.gen(function* () {
     const installed = quarks.find((entry) => entry.manifest.id === quark);
     if (!installed) return yield* Effect.fail(new UnknownQuark({ quark }));

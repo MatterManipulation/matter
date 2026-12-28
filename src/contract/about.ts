@@ -64,7 +64,6 @@ export interface LicencePackageSummary {
 
 /** One parsed block of `dist/THIRD-PARTY-NOTICES.txt`. */
 export interface ParsedLicenceNotice extends LicencePackageSummary {
-  readonly declaredLicence: string;
   readonly text: string;
 }
 
@@ -99,14 +98,10 @@ export function parseLicenceNotices(raw: string): ParsedLicenceNotice[] | undefi
     if (space <= 0 || space === title.length - 1) return undefined;
     const name = title.slice(0, space);
     const version = title.slice(space + 1);
-    let declaredLicence = "";
     let licence = "";
     let source: string | undefined;
     for (const line of headerLines.slice(1)) {
-      if (line.startsWith("Declared licence: "))
-        declaredLicence = line.slice("Declared licence: ".length).trim();
-      else if (line.startsWith("Taken under: "))
-        licence = line.slice("Taken under: ".length).trim();
+      if (line.startsWith("Taken under: ")) licence = line.slice("Taken under: ".length).trim();
       else if (line.startsWith("Source: ")) source = line.slice("Source: ".length).trim();
     }
     if (!licence || !body) return undefined;
@@ -114,7 +109,6 @@ export function parseLicenceNotices(raw: string): ParsedLicenceNotice[] | undefi
       id: `${name}@${version}`,
       name,
       version,
-      declaredLicence,
       licence,
       ...(source ? { source } : {}),
       text: body,

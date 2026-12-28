@@ -13,7 +13,7 @@ import {
   MATTER_REPO_URL,
   MATTER_SECURITY_URL,
 } from "../src/contract/about.ts";
-import { MATTER_OUTBOUND_HOSTS } from "../src/contract/privacy.ts";
+import { PRIVACY_CONNECTIONS } from "../src/contract/privacy.ts";
 import type { AboutBridge, UpdatesBridge } from "../src/renderer/bridges.ts";
 import { ownConnection } from "../src/renderer/connections.ts";
 import { matterEntries } from "../src/renderer/palette/entries.ts";
@@ -397,7 +397,7 @@ describe("Settings → About", () => {
     expect(onAsk.mock.calls[0]?.[0]).toContain("/usr/local/bin/matter-quark");
   });
 
-  test("discloses every host in MATTER_OUTBOUND_HOSTS under 'What connects to where'", async () => {
+  test("discloses every host in PRIVACY_CONNECTIONS under 'What connects to where'", async () => {
     await renderAbout();
     const toggle = buttonByLabel("What connects to where");
     expect(toggle?.getAttribute("aria-expanded")).toBe("false");
@@ -405,9 +405,11 @@ describe("Settings → About", () => {
 
     await click(toggle);
     expect(toggle?.getAttribute("aria-expanded")).toBe("true");
-    for (const entry of MATTER_OUTBOUND_HOSTS) {
-      expect(text()).toContain(entry.host);
-    }
+    const hosts = PRIVACY_CONNECTIONS.flatMap(({ items }) =>
+      items.flatMap((item) => item.hosts ?? []),
+    );
+    expect(hosts).not.toHaveLength(0);
+    for (const host of hosts) expect(text()).toContain(host);
     expect(text()).not.toContain("spellcheck");
     expect(text()).toContain("Tailscale name public");
   });

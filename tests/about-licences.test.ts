@@ -43,7 +43,6 @@ describe("open-source licence parsing and reading", () => {
       id: "alpha-pkg@1.2.3",
       name: "alpha-pkg",
       version: "1.2.3",
-      declaredLicence: "MIT",
       licence: "MIT",
       source: "https://github.com/example/alpha-pkg",
       text: "--- LICENSE ---\nMIT License\n\nCopyright (c) Alpha",
