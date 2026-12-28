@@ -5,8 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { saveArea, savedArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { EMPTY_AREA, started } from "../src/renderer/window-area.ts";
-import { type Appearance, DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
-import type { MatterState, QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
+import type { QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { ONBOARDED, type Onboarding } from "../src/sdk/onboarding.ts";
 import { defineUi, type PlaceProps } from "../src/sdk/ui.ts";
@@ -14,7 +13,6 @@ import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { useNavigate } from "../src/sdk/window/everywhere.tsx";
 import type { AgentWindow, ShellRequest, WindowReply } from "../src/sdk/windows.ts";
 import { windowAnswer } from "../src/sdk/windows-schema.ts";
-import { appearanceSnapshot } from "./appearance-fixture.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { quarkWindow } from "./window-fixture.ts";
@@ -72,31 +70,22 @@ function quark(
 }
 
 /** A desktop bridge whose window requests the test sends, as main would. */
-function desktop(
-  quarks: QuarkDescriptor[],
-  permissions: MatterState["permissions"] = { installations: {}, seeWindows: true },
-  appearance: Appearance = DEFAULT_APPEARANCE,
-  onboarding: Onboarding = ONBOARDED,
-) {
+function desktop(quarks: QuarkDescriptor[], onboarding: Onboarding = ONBOARDED) {
   let answer: ((request: ShellRequest) => Promise<WindowReply>) | undefined;
   const bridge = desktopBridge({
     platform: "darwin",
-    state: async () => ({ quarks, permissions, hostStatus: "ready" as const }),
-    appearance: {
-      snapshot: appearanceSnapshot({ appearance }),
-      save: async () => {},
-      onChange: () => () => {},
-    },
+    state: async () => ({
+      quarks,
+      permissions: { installations: {}, seeWindows: true },
+      hostStatus: "ready" as const,
+    }),
     answerWindows(next) {
       answer = next;
       return () => {
         if (answer === next) answer = undefined;
       };
     },
-    onboarding: {
-      snapshot: onboarding,
-      save: async () => {},
-    },
+    onboarding: { snapshot: onboarding },
   });
   /** Asks one request the way the server does and waits for the page's answer. */
   const ask = async (request: ShellRequest) => (await askTogether(request))[0] as WindowReply;
@@ -384,12 +373,10 @@ test("one place asked for twice together comes forward once, in one window", asy
 });
 
 test("while the first open has the screen, no window is on screen to agents, captures or notifications", async () => {
-  const { bridge, ask } = desktop(
-    [quark("atlas", "Atlas"), quark("beacon", "Beacon")],
-    undefined,
-    DEFAULT_APPEARANCE,
-    { ...ONBOARDED, step: "agent" },
-  );
+  const { bridge, ask } = desktop([quark("atlas", "Atlas"), quark("beacon", "Beacon")], {
+    ...ONBOARDED,
+    step: "agent",
+  });
   const fronts: (string | null)[] = [];
   bridge.notifications = {
     snapshot: async () => ({ unseen: [], allowed: { atlas: true } }),
