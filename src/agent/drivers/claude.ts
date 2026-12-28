@@ -317,23 +317,6 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
       approve: (ask) => request(ask.id, ask.call, host.approve(ask)),
       ask: (ask) => request(ask.id, ask.call, host.ask(ask)),
     };
-    const legacy: SdkStart = {
-      ...start,
-      ...(catalogue ? { catalogue } : {}),
-      from: undefined,
-      ...("from" in start
-        ? {
-            from: {
-              kind: "fork" as const,
-              session: start.from.session,
-              at: start.from.at,
-              ...(start.ephemeral ? { ephemeral: true as const } : {}),
-            },
-          }
-        : start.resume
-          ? { from: { kind: "resume" as const, session: start.resume } }
-          : {}),
-    };
     yield* Effect.addFinalizer(() =>
       Effect.gen(function* () {
         closing = true;
@@ -377,7 +360,7 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
             Deferred.succeed(processReady, undefined).pipe(Effect.asVoid),
           ),
       },
-      legacy,
+      { ...start, ...(catalogue ? { catalogue } : {}) },
       sink,
     ).pipe(
       Effect.mapError(({ cause }) =>
