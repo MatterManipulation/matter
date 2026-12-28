@@ -71,14 +71,13 @@ overrides:
   # css-what before 8.1.0 overflows on nested selectors (GHSA-2xp8-p559-r942)
   # and two more; SVGO, under Astro, builds the site's icons with 7.
   css-what@<8.1.0: 8.1.0
-  # domutils before 4.1.0 stalls or overflows on deep documents, six advisories
-  # (GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr the worst). SVGO's css-select 6
-  # asks for 3; css-select 7 is made for 4 and keeps the calls SVGO makes.
-  svgo>css-select: 7.0.0
-  domutils@>=4.0.0 <4.1.0: 4.1.2
-  # es-toolkit before 1.53.1 runs code from a template's options
-  # (GHSA-mc5p-3gj7-h877); Mermaid still allows 1.52.
-  es-toolkit@<1.53.1: 1.54.0
+  # domutils before 4.1.0 stalls on deeply nested documents (GHSA-42h4-gpjh-8xhf)
+  # and multiplies the media of nested feed items (GHSA-67qx-9g9r-35qr);
+  # css-select 6, under Astro's SVGO, still asks for 3.
+  domutils@<4.1.0: 4.1.2
+  # es-toolkit before 1.53.1 can run code from its template options
+  # (GHSA-mc5p-3gj7-h877); the lockfile held Mermaid at 1.52.
+  es-toolkit@<1.53.1: 1.53.1
 patchedDependencies:
   node-pty@1.2.0-beta.18: patches/node-pty@1.2.0-beta.18.patch
 minimumReleaseAgeExclude:
