@@ -218,15 +218,17 @@ test.runIf(process.platform !== "win32")(
 
     const result = await signKitArchive(
       kitDir,
+      join(dir, "cert.p12"),
       {
-        CSC_LINK: Buffer.from("fake-p12").toString("base64"),
+        CSC_LINK: join(dir, "cert.p12"),
         CSC_KEY_PASSWORD: "super-secret-password",
         APPLE_API_KEY: "/tmp/AuthKey.p8",
         APPLE_API_KEY_ID: "KEY1",
         APPLE_API_ISSUER: "ISSUER1",
         PATH: "/usr/bin",
       },
-      { exec: fakeExec, retryDelayMs: 0, cwd: dir },
+      new AbortController().signal,
+      { exec: fakeExec, retryDelayMs: 0 },
     );
     expect(result).toEqual({ signed: 2, identity: hash });
     // Subprocesses never inherit signing or notary env variables.
@@ -297,7 +299,9 @@ test("security failures never leak CSC_KEY_PASSWORD in error messages", async ()
   try {
     await signKitArchive(
       dir,
-      { CSC_LINK: Buffer.from("p12").toString("base64"), CSC_KEY_PASSWORD: secret },
+      join(dir, "cert.p12"),
+      { CSC_KEY_PASSWORD: secret },
+      new AbortController().signal,
       {
         retryDelayMs: 0,
         exec: async (file, args) => {
@@ -323,19 +327,14 @@ test("security failures never leak CSC_KEY_PASSWORD in error messages", async ()
 });
 
 test("HTTPS CSC_LINK fetch redacts URL credentials and query tokens on error", async () => {
-  const dir = await tempFolder("sign-kit-https");
   const secretToken = "top-secret-query-token-777";
   const secretPass = "basic-pass-888";
   let caught = "";
   try {
-    await signKitArchive(
-      dir,
+    await withCertificateFile(
+      `https://user:${secretPass}@example.com/cert.p12?token=${secretToken}`,
+      async () => {},
       {
-        CSC_LINK: `https://user:${secretPass}@example.com/cert.p12?token=${secretToken}`,
-        CSC_KEY_PASSWORD: "p12-password",
-      },
-      {
-        retryDelayMs: 0,
         fetch: async () => {
           throw new Error(`network failure for https://example.com/cert.p12?token=${secretToken}`);
         },

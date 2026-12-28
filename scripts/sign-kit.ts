@@ -195,10 +195,7 @@ export interface SignKitDeps {
       readonly signal?: AbortSignal;
     },
   ) => Promise<{ stdout: string; stderr: string }>;
-  readonly fetch?: typeof globalThis.fetch;
   readonly retryDelayMs?: number;
-  readonly cwd?: string;
-  readonly signal?: AbortSignal;
 }
 
 const MAX_CERT_BYTES = 10 * 1024 * 1024;
@@ -283,7 +280,6 @@ export function runCancellable(
     let aborted = false;
     let abortAt = 0;
     let graceTimer: ReturnType<typeof setTimeout> | undefined;
-    let killPromise: Promise<void> | undefined;
     const clearTimers = () => {
       if (graceTimer) clearTimeout(graceTimer);
       signal?.removeEventListener("abort", onAbort);
@@ -294,8 +290,7 @@ export function runCancellable(
       abortAt = Date.now();
       trySignalGroup(child, detached, firstSignal);
       graceTimer = setTimeout(() => {
-        killPromise = group.kill();
-        killPromise.catch((error) => {
+        group.kill().catch((error) => {
           markUnverifiedShutdown(error);
           if (settled) return;
           settled = true;
@@ -320,33 +315,16 @@ export function runCancellable(
       const finish = async () => {
         try {
           if (aborted) {
-            if (killPromise) {
-              try {
-                await killPromise;
-              } catch (error) {
-                throw markUnverifiedShutdown(error);
-              }
-            } else if (detached && child.pid !== undefined) {
-              const pid = child.pid;
-              const deadline = abortAt + graceMs;
-              while (!groupEmpty(pid) && !idTaken(pid) && Date.now() < deadline) {
-                await new Promise((done) => setTimeout(done, 50));
-              }
-              if (!groupEmpty(pid) && !idTaken(pid)) {
-                try {
-                  await group.kill();
-                } catch (error) {
-                  throw markUnverifiedShutdown(error);
-                }
-              } else {
-                group.release();
-              }
-            } else {
-              try {
-                await group.kill();
-              } catch (error) {
-                throw markUnverifiedShutdown(error);
-              }
+            // Off Windows the group has the rest of its grace to empty by itself.
+            const { pid } = child;
+            const left = () => detached && pid !== undefined && !groupEmpty(pid) && !idTaken(pid);
+            while (left() && Date.now() < abortAt + graceMs) await delay(50);
+            // Released once nothing of it is left: a kill could reach a stranger that took its ID.
+            if (detached && !left()) group.release();
+            try {
+              await group.kill();
+            } catch (error) {
+              throw markUnverifiedShutdown(error);
             }
             rejectPromise(signal?.reason ?? new Error(`${file} aborted`));
             return;
@@ -560,172 +538,160 @@ export async function withCertificateFile<T>(
 }
 
 /** Unpacks `kit.tgz`, signs every Mach-O binary inside it with the Developer ID
- * certificate from `env`, repacks `kit.tgz`, and refreshes `kit.json`'s digests. */
+ * certificate at `certPath`, with its password from `env`, repacks `kit.tgz`, and
+ * refreshes `kit.json`'s digests. `signal` stops it, its keychain removed: its
+ * caller owns SIGINT and SIGTERM (`withCertificateFile`). */
 export async function signKitArchive(
   kitDir: string,
+  certPath: string,
   env: NodeJS.ProcessEnv,
+  signal: AbortSignal,
   deps: SignKitDeps = {},
 ): Promise<{ readonly signed: number; readonly identity: string }> {
-  const cscLink = env.CSC_LINK ?? "";
   const cscKeyPassword = env.CSC_KEY_PASSWORD ?? "";
-  if (!cscLink || !cscKeyPassword) {
-    throw new Error("signKitArchive requires CSC_LINK and CSC_KEY_PASSWORD");
+  if (!certPath || !cscKeyPassword) {
+    throw new Error("signKitArchive requires a certificate and CSC_KEY_PASSWORD");
   }
   const exec = deps.exec ?? defaultExec;
   const retryDelayMs = deps.retryDelayMs ?? 5_000;
-  const cwd = deps.cwd ?? process.cwd();
   const cleanEnv = withoutSigning(env);
   const archive = join(kitDir, "kit.tgz");
   const manifestPath = join(kitDir, "kit.json");
 
-  return await withCertificateFile(
-    cscLink,
-    async (certPath, signal) => {
-      const work = await mkdtemp(join(tmpdir(), "matter-sign-kit-"));
-      const staging = join(work, "staging");
-      const keychain = join(work, "kit-signing.keychain-db");
-      const keychainPassword = randomBytes(32).toString("base64");
-      let previousKeychains: string[] | undefined;
-      const runOpts = { env: cleanEnv, signal };
-      // Given no signal: an interrupt can't stop the keychain search list's restoration.
-      const cleanupOpts = { env: cleanEnv };
+  const work = await mkdtemp(join(tmpdir(), "matter-sign-kit-"));
+  const staging = join(work, "staging");
+  const keychain = join(work, "kit-signing.keychain-db");
+  const keychainPassword = randomBytes(32).toString("base64");
+  let previousKeychains: string[] | undefined;
+  const runOpts = { env: cleanEnv, signal };
+  // Given no signal: an interrupt can't stop the keychain search list's restoration.
+  const cleanupOpts = { env: cleanEnv };
 
-      let kitError: unknown;
-      try {
-        const extraKeychains: string[] = [];
-        const bundledRoots = findBundledRootCerts();
-        if (bundledRoots) {
-          const copiedRoots = join(work, "root_certs.keychain");
-          await copyFile(bundledRoots, copiedRoots);
-          extraKeychains.push(copiedRoots);
-        }
+  let kitError: unknown;
+  try {
+    const extraKeychains: string[] = [];
+    const bundledRoots = findBundledRootCerts();
+    if (bundledRoots) {
+      const copiedRoots = join(work, "root_certs.keychain");
+      await copyFile(bundledRoots, copiedRoots);
+      extraKeychains.push(copiedRoots);
+    }
 
-        const listed = await runSecurity(exec, "list-keychains", ["-d", "user"], runOpts);
-        previousKeychains = parseKeychainList(listed.stdout);
+    const listed = await runSecurity(exec, "list-keychains", ["-d", "user"], runOpts);
+    previousKeychains = parseKeychainList(listed.stdout);
 
-        await runSecurity(exec, "create-keychain", ["-p", keychainPassword, keychain], runOpts);
-        await runSecurity(exec, "set-keychain-settings", ["-lut", "21600", keychain], runOpts);
-        await runSecurity(exec, "unlock-keychain", ["-p", keychainPassword, keychain], runOpts);
-        await runSecurity(
-          exec,
-          "list-keychains",
-          [
-            "-d",
-            "user",
-            "-s",
-            keychain,
-            ...extraKeychains,
-            ...previousKeychains.filter(
-              (item) => item !== keychain && !extraKeychains.includes(item),
-            ),
-          ],
-          runOpts,
+    await runSecurity(exec, "create-keychain", ["-p", keychainPassword, keychain], runOpts);
+    await runSecurity(exec, "set-keychain-settings", ["-lut", "21600", keychain], runOpts);
+    await runSecurity(exec, "unlock-keychain", ["-p", keychainPassword, keychain], runOpts);
+    await runSecurity(
+      exec,
+      "list-keychains",
+      [
+        "-d",
+        "user",
+        "-s",
+        keychain,
+        ...extraKeychains,
+        ...previousKeychains.filter((item) => item !== keychain && !extraKeychains.includes(item)),
+      ],
+      runOpts,
+    );
+    await runSecurity(
+      exec,
+      "import",
+      [
+        certPath,
+        "-k",
+        keychain,
+        "-P",
+        cscKeyPassword,
+        "-T",
+        "/usr/bin/codesign",
+        "-T",
+        "/usr/bin/security",
+      ],
+      runOpts,
+    );
+    await runSecurity(
+      exec,
+      "set-key-partition-list",
+      ["-S", "apple-tool:,apple:,codesign:", "-s", "-k", keychainPassword, keychain],
+      runOpts,
+    );
+
+    const identities = await runSecurity(
+      exec,
+      "find-identity",
+      ["-v", "-p", "codesigning", keychain],
+      runOpts,
+    );
+    const identity = parseDeveloperIdIdentity(identities.stdout);
+
+    await mkdir(staging, { recursive: true });
+    await exec(systemTar(), ["-xzf", archive, "-C", staging], runOpts);
+
+    const binaries = await findMachoBinaries(staging);
+    if (binaries.length === 0) {
+      throw new Error(`No Mach-O binaries found inside ${archive}`);
+    }
+    for (const binary of binaries) {
+      await signFile(exec, identity, keychain, binary, retryDelayMs, runOpts);
+    }
+
+    if (signal.aborted) throw signal.reason ?? new Error("Aborted");
+    const nextArchive = join(kitDir, "kit.tgz.signed");
+    await exec(systemTar(), kitArchiveArgs(process.platform, staging, nextArchive), runOpts);
+    await rename(nextArchive, archive);
+
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+      version: string;
+      platform: string;
+      arch: string;
+      sha256: string;
+      archive: string;
+    };
+    const identityDigest = await Effect.runPromise(
+      kitDigest(join(staging, "node_modules")).pipe(Effect.catch(({ cause }) => Effect.die(cause))),
+    );
+    const archiveDigest = createHash("sha256")
+      .update(await readFile(archive))
+      .digest("hex");
+    await writeFile(
+      manifestPath,
+      `${JSON.stringify({ ...manifest, sha256: identityDigest, archive: archiveDigest })}\n`,
+    );
+    console.log(`Signed ${binaries.length} Mach-O binaries inside kit.tgz.`);
+    return { signed: binaries.length, identity };
+  } catch (error) {
+    kitError = error;
+    throw error;
+  } finally {
+    const stopUnverified = isUnverifiedShutdown(kitError);
+    if (previousKeychains !== undefined) {
+      await runSecurity(
+        exec,
+        "list-keychains",
+        ["-d", "user", "-s", ...previousKeychains],
+        cleanupOpts,
+      ).catch((error) => {
+        console.warn(
+          `Warning: failed to restore macOS keychain search list: ${(error as Error).message}`,
         );
-        await runSecurity(
-          exec,
-          "import",
-          [
-            certPath,
-            "-k",
-            keychain,
-            "-P",
-            cscKeyPassword,
-            "-T",
-            "/usr/bin/codesign",
-            "-T",
-            "/usr/bin/security",
-          ],
-          runOpts,
-        );
-        await runSecurity(
-          exec,
-          "set-key-partition-list",
-          ["-S", "apple-tool:,apple:,codesign:", "-s", "-k", keychainPassword, keychain],
-          runOpts,
-        );
-
-        const identities = await runSecurity(
-          exec,
-          "find-identity",
-          ["-v", "-p", "codesigning", keychain],
-          runOpts,
-        );
-        const identity = parseDeveloperIdIdentity(identities.stdout);
-
-        await mkdir(staging, { recursive: true });
-        await exec(systemTar(), ["-xzf", archive, "-C", staging], runOpts);
-
-        const binaries = await findMachoBinaries(staging);
-        if (binaries.length === 0) {
-          throw new Error(`No Mach-O binaries found inside ${archive}`);
-        }
-        for (const binary of binaries) {
-          await signFile(exec, identity, keychain, binary, retryDelayMs, runOpts);
-        }
-
-        if (signal.aborted) throw signal.reason ?? new Error("Aborted");
-        const nextArchive = join(kitDir, "kit.tgz.signed");
-        await exec(systemTar(), kitArchiveArgs(process.platform, staging, nextArchive), runOpts);
-        await rename(nextArchive, archive);
-
-        const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
-          version: string;
-          platform: string;
-          arch: string;
-          sha256: string;
-          archive: string;
-        };
-        const identityDigest = await Effect.runPromise(
-          kitDigest(join(staging, "node_modules")).pipe(
-            Effect.catch(({ cause }) => Effect.die(cause)),
-          ),
-        );
-        const archiveDigest = createHash("sha256")
-          .update(await readFile(archive))
-          .digest("hex");
-        await writeFile(
-          manifestPath,
-          `${JSON.stringify({ ...manifest, sha256: identityDigest, archive: archiveDigest })}\n`,
-        );
-        console.log(`Signed ${binaries.length} Mach-O binaries inside kit.tgz.`);
-        return { signed: binaries.length, identity };
-      } catch (error) {
-        kitError = error;
-        throw error;
-      } finally {
-        const stopUnverified = isUnverifiedShutdown(kitError);
-        if (previousKeychains !== undefined) {
-          await runSecurity(
-            exec,
-            "list-keychains",
-            ["-d", "user", "-s", ...previousKeychains],
-            cleanupOpts,
-          ).catch((error) => {
-            console.warn(
-              `Warning: failed to restore macOS keychain search list: ${(error as Error).message}`,
-            );
-          });
-          if (!stopUnverified) {
-            await runSecurity(exec, "delete-keychain", [keychain], cleanupOpts).catch((error) => {
-              console.warn(
-                `Warning: failed to delete temporary signing keychain: ${(error as Error).message}`,
-              );
-            });
-          }
-        }
-        if (stopUnverified) {
+      });
+      if (!stopUnverified) {
+        await runSecurity(exec, "delete-keychain", [keychain], cleanupOpts).catch((error) => {
           console.warn(
-            `Warning: leaving temporary signing directory ${work} in place because kit-signing shutdown could not be verified.`,
+            `Warning: failed to delete temporary signing keychain: ${(error as Error).message}`,
           );
-        } else {
-          await removeTempTree(work, "temporary signing directory", kitError);
-        }
+        });
       }
-    },
-    {
-      cwd,
-      ...(deps.fetch ? { fetch: deps.fetch } : {}),
-      ...(deps.signal ? { signal: deps.signal } : {}),
-    },
-  );
+    }
+    if (stopUnverified) {
+      console.warn(
+        `Warning: leaving temporary signing directory ${work} in place because kit-signing shutdown could not be verified.`,
+      );
+    } else {
+      await removeTempTree(work, "temporary signing directory", kitError);
+    }
+  }
 }

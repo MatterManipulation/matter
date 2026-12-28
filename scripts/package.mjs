@@ -102,7 +102,7 @@ if (signing?.kind === "developer-id") {
     signing.env.CSC_LINK ?? "",
     async (certPath, signal) => {
       const builderEnv = { ...signing.env, CSC_LINK: certPath };
-      await signKitArchive(KIT, builderEnv, { cwd: root, signal });
+      await signKitArchive(KIT, certPath, builderEnv, signal);
       await runInAsync(builderEnv, signal, "pnpm", ...packageAppArgs);
     },
     { cwd: root },
