@@ -8,6 +8,7 @@ import { type Problem, problemLine, problemOf } from "../sdk/errors.ts";
 import { Icon } from "../ui/icons.tsx";
 import { useShownWait } from "../ui/shown-wait.ts";
 import { WaitingLine, WorkingDots } from "../ui/waiting.tsx";
+import { useComputerAct } from "./computer-act.ts";
 import { type Presented, present } from "./computer-presentation.ts";
 import { statusColor } from "./matter-status.tsx";
 import {
@@ -365,11 +366,9 @@ export function TryNowWords({ trying }: { trying: boolean }) {
 /** Centered empty state for a cold-opened window whose computer isn't connected. */
 export function AwayWindow({ computer }: { computer: string | undefined }) {
   const said = useAtomValue(computersAtom);
-  const roster = useAtomValue(deviceAtom)?.computers;
-  const here = useAtomValue(connectionsAtom).here;
   const [problem, setProblem] = useState<Problem>();
-  const openSettings = useAtomSet(openSettingsAtom);
   const { record, name, shown, tryingNow } = useSteadyPresented(computer);
+  const act = useComputerAct(record, shown?.act);
   const unread = AsyncResult.isSuccess(said) && !said.value.ok ? said.value.problem : refusal(said);
   if (unread) return <ListState>{problemLine(unread)}</ListState>;
   if (!shown || name === undefined || computer === undefined)
@@ -390,66 +389,18 @@ export function AwayWindow({ computer }: { computer: string | undefined }) {
         <h2 className="away-empty-title">{words.said}</h2>
         {advice && <p className="away-empty-check">{advice}</p>}
         <div className="away-empty-actions">
-          {shown.act === "turnOn" && roster?.kind === "link" && (
+          {act && (
             <Button
               size="sm"
+              {...(shown.act === "pairAgain" ? { variant: "ghost" as const } : {})}
               onClick={() => {
                 setProblem(undefined);
-                roster.turn(computer, true).catch((cause: unknown) => setProblem(problemOf(cause)));
+                act.press(setProblem);
               }}
             >
-              Turn on
+              {act.label}
             </Button>
           )}
-          {shown.act === "pairAgain" && roster && roster.kind !== "none" && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setProblem(undefined);
-                if (roster.kind === "pairing")
-                  roster.pair().catch((cause: unknown) => setProblem(problemOf(cause)));
-                else
-                  openSettings({
-                    target: { page: "connections", pairAgain: computer },
-                    on: here ? { computer: here.computer.id } : SHOWN_NOW,
-                  });
-              }}
-            >
-              Pair again
-            </Button>
-          )}
-          {shown.act === "update" &&
-            (record?.behind?.older === "here" ? (
-              <Button
-                size="sm"
-                onClick={() =>
-                  openSettings({
-                    target: { page: "about", setting: "version" },
-                    on: here ? { computer: here.computer.id } : SHOWN_NOW,
-                  })
-                }
-              >
-                Update this computer
-              </Button>
-            ) : (
-              roster?.kind === "link" &&
-              record?.behind?.older === "there" &&
-              record.behind.press.kind === "ready" && (
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    // Route through Connections so it re-reads live state and asks for confirmation.
-                    openSettings({
-                      target: { page: "connections" },
-                      on: here ? { computer: here.computer.id } : SHOWN_NOW,
-                    })
-                  }
-                >
-                  Update
-                </Button>
-              )
-            ))}
           {shown.tryNow && (
             <Button
               size="sm"

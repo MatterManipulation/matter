@@ -1,10 +1,9 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
+import { useAtomValue } from "@effect/atom-react/Hooks";
 import { StatusDot, Tooltip } from "@matter/ui";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { AGENT_STANDS_ON_PERSON } from "../sdk/agent-state.ts";
 import type { HelperConversation } from "../sdk/conversations.ts";
-import { problemOf } from "../sdk/errors.ts";
 import { shortcutAria } from "../sdk/shortcuts.ts";
 import { Icon, IconFrame } from "../ui/icons.tsx";
 import { QuarkIcon } from "../ui/QuarkIcon.tsx";
@@ -12,6 +11,7 @@ import { WorkingDots } from "../ui/waiting.tsx";
 import { ArrangementPanes } from "./ArrangementPanes.tsx";
 import { checkBesideName, trimDots } from "./AwayWindow.tsx";
 import { ConversationActivity, RowComputer } from "./ConversationActivity.tsx";
+import { useComputerAct } from "./computer-act.ts";
 import { OFFLINE, present } from "./computer-presentation.ts";
 import { connectionOf, type FramedQuark, oncePerQuark } from "./connections.ts";
 import type { OpensConversation } from "./conversation-activity.ts";
@@ -34,8 +34,7 @@ import {
 } from "./shell/computers.ts";
 import { framedQuarksAtom } from "./shell/matter-state.ts";
 import { activeAtom, unseenAtom } from "./shell/notices.ts";
-import { connectionsAtom, deviceAtom } from "./shell/registry.tsx";
-import { openSettingsAtom, SHOWN_NOW } from "./shell/settings.ts";
+import { connectionsAtom } from "./shell/registry.tsx";
 import { useShortcutRegistry } from "./shortcuts/use-shortcuts.tsx";
 import { updateCountAtom } from "./update-plan.ts";
 import { useTrying } from "./use-trying.ts";
@@ -113,15 +112,13 @@ function AwayComputers({ close }: { close: () => void }) {
 function AwayComputer({ record, close }: { record: ComputerRecord; close: () => void }) {
   const adds = useAtomValue(addsAtom);
   const online = useAtomValue(onlineAtom);
-  const roster = useAtomValue(deviceAtom)?.computers;
-  const here = useAtomValue(connectionsAtom).here;
-  const openSettings = useAtomSet(openSettingsAtom);
   const trying = useTrying(record);
   const { shows, offline, waits, words, tryNow, act } = present(
     record,
     { adds, online, link: adds === "link" },
     trying,
   );
+  const fix = useComputerAct(record, act);
   if (!shows || offline) return null;
   if (waits)
     return (
@@ -135,7 +132,7 @@ function AwayComputer({ record, close }: { record: ComputerRecord; close: () => 
       </div>
     );
   const check = checkBesideName(words.check, record.computer.name);
-  const id = record.computer.id;
+  const _id = record.computer.id;
   return (
     <div className="nucleus-away nucleus-away-row" role="none" data-menu-row="">
       <StatusDot
@@ -151,76 +148,19 @@ function AwayComputer({ record, close }: { record: ComputerRecord; close: () => 
           </>
         )}
       </div>
-      {act === "turnOn" && roster?.kind === "link" && (
-        <button
-          type="button"
-          role="menuitem"
-          className="nucleus-away-try nucleus-away-try--compact"
-          onClick={() =>
-            void roster
-              .turn(id, true)
-              .catch((cause: unknown) => toast.error(problemOf(cause).message))
-          }
-        >
-          Turn on
-        </button>
-      )}
-      {act === "pairAgain" && roster && roster.kind !== "none" && (
+      {fix && (
         <button
           type="button"
           role="menuitem"
           className="nucleus-away-try nucleus-away-try--compact"
           onClick={() => {
-            close();
-            if (roster.kind === "pairing")
-              void roster.pair().catch((cause: unknown) => toast.error(problemOf(cause).message));
-            else
-              openSettings({
-                target: { page: "connections", pairAgain: id },
-                on: here ? { computer: here.computer.id } : SHOWN_NOW,
-              });
+            if (fix.leaves) close();
+            fix.press((problem) => toast.error(problem.message));
           }}
         >
-          Pair again
+          {fix.label}
         </button>
       )}
-      {act === "update" &&
-        (record.behind?.older === "here" ? (
-          <button
-            type="button"
-            role="menuitem"
-            className="nucleus-away-try nucleus-away-try--compact"
-            onClick={() => {
-              close();
-              openSettings({
-                target: { page: "about", setting: "version" },
-                on: here ? { computer: here.computer.id } : SHOWN_NOW,
-              });
-            }}
-          >
-            Update
-          </button>
-        ) : (
-          roster?.kind === "link" &&
-          record.behind?.older === "there" &&
-          record.behind.press.kind === "ready" && (
-            <button
-              type="button"
-              role="menuitem"
-              className="nucleus-away-try nucleus-away-try--compact"
-              onClick={() => {
-                // Route through Connections so it re-reads live state and asks for confirmation.
-                close();
-                openSettings({
-                  target: { page: "connections" },
-                  on: here ? { computer: here.computer.id } : SHOWN_NOW,
-                });
-              }}
-            >
-              Update
-            </button>
-          )
-        ))}
       {tryNow && (
         <button
           type="button"
