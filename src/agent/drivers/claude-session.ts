@@ -366,7 +366,9 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       // With it, Matter's schedules are the ones the person sees and stops:
       // Claude Code's own timers end with its process, unseen, and spend a
       // turn on every look.
-      disallowedTools: endpoint ? ["CronCreate", "ScheduleWakeup"] : [`mcp__${MATTER_SERVER}`],
+      disallowedTools: endpoint
+        ? ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup"]
+        : [`mcp__${MATTER_SERVER}`],
       // A fork is a new session that starts from the other's, up to its
       // checkpoint; an ephemeral one writes nothing of itself to disk.
       ...(from?.kind === "fork"

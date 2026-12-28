@@ -749,7 +749,12 @@ effectTest(
       { ...START, mode: "plan" },
       hostFor().host,
     );
-    expect(main.options?.disallowedTools).toEqual(["CronCreate", "ScheduleWakeup"]);
+    expect(main.options?.disallowedTools).toEqual([
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "ScheduleWakeup",
+    ]);
     await openedMain.close("done");
   },
 );

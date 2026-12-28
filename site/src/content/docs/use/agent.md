@@ -166,7 +166,7 @@ Switch in the message box’s picker. Matter runs the engine you have installed,
 
 Once a conversation has one, the clock in its message box lists them. **Settings → Schedules** lists every conversation's, with **New schedule** at its top for Matter's own. Each row has a switch, and **…** with **Edit**, **Run now**, which sends its message once now without moving its next run, and **Delete**.
 
-Each run arrives as your own message, marked with its schedule. Schedules run while Matter is open and awake: a run missed while Matter was closed, or more than two minutes late after sleep, is skipped, and the schedule says so. The agent can set one up for you too, on a card with **Add**.
+Each run arrives as your own message, marked with its schedule. Schedules run while Matter is open and awake: a run missed while Matter was closed, or more than two minutes late after sleep, is skipped, and the schedule says so. One set for **Once** still goes when Matter is next open, late. The agent can set one up for you too, on a card with **Add**.
 
 ## Long conversations
 

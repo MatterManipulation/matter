@@ -148,5 +148,12 @@ export function nextRunText(next: number, now: number): string {
   return `in ${Math.floor(hours / 24)}d`;
 }
 
-/** A schedule's name in lists and tool answers: its message's first line. */
-export const scheduleName = (text: string) => text.trim().split("\n")[0]?.slice(0, 80) ?? "";
+const NAME_MAX = 80;
+/** A schedule's name in lists and tool answers: its message's first line, a
+ * long one cut after a word. */
+export const scheduleName = (text: string) => {
+  const line = text.trim().split("\n")[0] ?? "";
+  if (line.length <= NAME_MAX) return line;
+  const cut = line.slice(0, NAME_MAX);
+  return `${cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : NAME_MAX - 1)}…`;
+};

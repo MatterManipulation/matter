@@ -16,7 +16,7 @@ import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { Scripts } from "../src/quark-host/scripts.ts";
 import { askedIn, MATTER_REQUESTER } from "../src/sdk/confirmations.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
-import type { ScheduleRepeat } from "../src/sdk/schedules.ts";
+import { type ScheduleRepeat, scheduleName } from "../src/sdk/schedules.ts";
 import { agentSchedules, scheduleRunLine } from "../src/server/agent-schedules.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { Scheduler, SchedulerPorts } from "../src/server/scheduler.ts";
@@ -406,4 +406,9 @@ test("a run-now approval names the caller's schedule as Settings does, never ano
     JSON.stringify({ id: "b0000000-0000-4000-8000-000000000002" }),
   ])
     expect(scheduleRunLine(input, MATTER_AGENT, views)).toBeUndefined();
+});
+
+test("a long message's name ends after a word", () => {
+  expect(scheduleName(`${"word ".repeat(20)}\nmore`)).toBe(`${"word ".repeat(15)}word…`);
+  expect(scheduleName("Plan the week")).toBe("Plan the week");
 });

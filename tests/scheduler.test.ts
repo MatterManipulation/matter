@@ -30,6 +30,7 @@ import {
   continuesAtReset,
   helperReadiness,
   QUIT_WHILE_SENDING,
+  quarksReadiness,
   type Readiness,
   readinessOf,
   Scheduler,
@@ -345,6 +346,30 @@ test("a run missed while the computer slept is skipped, saying so; one found due
   await main.whenSent(1);
   await main.scheduler.close();
 });
+test("a one-time message missed while Matter was closed or the computer slept goes late, once", async () => {
+  const home = await tempFolder("schedule-late");
+  const queue = conversationQueue();
+  const once = (time: string): ScheduleDraft => ({
+    text: "Call the bank",
+    repeat: { kind: "once", at: time },
+    on: true,
+  });
+  const before = await mainOn(home, at("2026-10-26T07:00:00Z"), queue);
+  await before.scheduler.add({ kind: "matter" }, once("2026-10-26T09:00"));
+  await before.scheduler.add({ kind: "matter" }, once("2026-10-28T09:00"));
+  await before.scheduler.close();
+  const main = await mainOn(home, at("2026-10-27T08:00:00Z"), queue);
+  await main.whenSent(1);
+  await main.settle();
+  expect(queue.sent).toEqual([expect.stringMatching(/@2026-10-26T09:00$/)]);
+  expect(main.shown()).toMatchObject([{ on: false, last: { outcome: "sent" } }, { on: true }]);
+  await main.asleep(3 * 24 * 60 * 60_000);
+  await main.whenSent(2);
+  await main.settle();
+  expect(queue.sent).toHaveLength(2);
+  await main.scheduler.close();
+});
+
 test("a run its quark can't take is skipped, saying why; one whose quark is starting waits for it, however late", async () => {
   const home = await tempFolder("schedule-quark");
   const queue = conversationQueue();
@@ -713,6 +738,20 @@ test("a quark agent's conversation takes a run while its quark runs, waits while
   expect(readinessOf(conversation, "a".repeat(32), state("failed")).kind).toBe("skip");
   expect(readinessOf(conversation, "b".repeat(32), state("ready")).kind).toBe("gone");
   expect(readinessOf(conversation, undefined, state("ready")).kind).toBe("gone");
+});
+
+test("a run due as Matter opens waits for a quark not listed yet, and one never installed doesn't hold it", () => {
+  const opening = { hostStatus: "starting", quarks: [] } as Pick<
+    MatterState,
+    "quarks" | "hostStatus"
+  >;
+  const open = { ...opening, hostStatus: "ready" as const };
+  expect(readinessOf(BUILDER, RECORD, opening).kind).toBe("waiting");
+  expect(readinessOf(BUILDER, RECORD, open).kind).toBe("skip");
+  expect(quarksReadiness(["code"], opening).kind).toBe("waiting");
+  // Its run finds that it is gone, and says so.
+  expect(quarksReadiness(["code"], open).kind).toBe("ready");
+  expect(quarksReadiness([], opening).kind).toBe("ready");
 });
 
 test("a helper's schedule goes with its files, and with the life of the quark agent its tree is; else it runs as its tree takes runs", () => {

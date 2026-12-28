@@ -51,7 +51,7 @@ import {
   continuesAtReset,
   didntGo,
   helperReadiness,
-  quarkReadiness,
+  quarksReadiness,
   readinessOf,
   ScheduledQuarkNotInstalled,
   Scheduler,
@@ -199,14 +199,7 @@ export const schedulerLayer = Scheduler.layer.pipe(
             Effect.asVoid(agent.toConversation(to, { kind: "schedule-run", run })),
           tell: (to, report) => Effect.asVoid(agent.toConversation(to, { kind: "report", report })),
           quarksReady: (ids) =>
-            Effect.map(SubscriptionRef.get(states.state), (state) => {
-              for (const quark of state.quarks) {
-                if (!ids.includes(quark.manifest.id)) continue;
-                const readiness = quarkReadiness(quark, state);
-                if (readiness.kind !== "ready") return readiness;
-              }
-              return { kind: "ready" as const };
-            }),
+            Effect.map(SubscriptionRef.get(states.state), (state) => quarksReadiness(ids, state)),
           nameOf: (to) =>
             to.kind === "quark"
               ? recordAt(to.installation, to.key).pipe(

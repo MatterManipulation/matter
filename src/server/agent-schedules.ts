@@ -29,7 +29,7 @@ import { isThrown } from "../unmoved.ts";
 import { type AskContext, personDecides } from "./agent-asks.ts";
 import { envelopeOf } from "./agent-envelope.ts";
 import { clockReading } from "./schedule-times.ts";
-import { callerOf, Scheduler, SchedulerPorts } from "./scheduler.ts";
+import { callerOf, mendWords, Scheduler, SchedulerPorts } from "./scheduler.ts";
 import { refuseRepeat, ScheduleFixed } from "./scheduler-failures.ts";
 
 /** Matter's card for an agent's schedule: exactly the message it sends and
@@ -160,6 +160,14 @@ const ownOf = (request: ScheduleAsk) =>
     (views) => views.filter((view) => sameConversation(view.conversation, request.conversation)),
   );
 
+/** When a schedule just set runs next, by the computer's clock. */
+const nextOf = Effect.fnUntraced(function* (id: string) {
+  const views = yield* Scheduler.use((scheduler) => scheduler.views);
+  const next = views.find((view) => view.id === id)?.next;
+  const zone = yield* SchedulerPorts.use((ports) => ports.zone);
+  return next === undefined ? {} : { next: clockReading(next, zone) };
+});
+
 /**
  * An agent's ask of its own conversation's schedules: list them, add one or
  * remove one, the last two on the person's card in Matter's words and times,
@@ -201,6 +209,10 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
           repeat: repeat.kind === "reset" ? { kind: "reset" as const } : repeat,
           on,
           ...(next !== undefined ? { next: clockReading(next, zone) } : {}),
+          // A check that finds nothing says it looked, and one whose time went that it ran.
+          ...(last?.outcome === "sent" || last?.outcome === "checked"
+            ? { [last.outcome]: clockReading(last.at, zone) }
+            : {}),
           ...(last?.outcome === "skipped" ? { skipped: last.reason } : {}),
           ...(last?.outcome === "stopped" ? { stopped: last.detail } : {}),
           ...(whole
@@ -208,6 +220,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
                 check: {
                   script: whole.script,
                   uses: whole.uses.map(({ quark: _quark, ...tool }) => tool),
+                  last: whole.last,
                 },
               }
             : check
@@ -235,6 +248,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
         ok: true as const,
         name: scheduleName(text),
         added: id,
+        ...(yield* nextOf(id)),
         ...(tried?.wake === undefined ? {} : { found: tried.wake }),
       };
     }
@@ -295,6 +309,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
         ok: true as const,
         name: scheduleName(next.text),
         changed: schedule.id,
+        ...(yield* nextOf(schedule.id)),
         ...(mended
           ? {
               restarted:
@@ -308,7 +323,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
       // Unasked: its message is one the person approved, and no schedule changes.
       const schedule = (yield* ownOf(request)).find((view) => view.id === request.id);
       if (!schedule) return yield* new NoSuchSchedule({});
-      const last = yield* scheduler.runNow(schedule.id);
+      const last = yield* scheduler.runNow(schedule.id, true);
       const name = scheduleName(schedule.text);
       switch (last.outcome) {
         case "sent":
@@ -316,7 +331,11 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
         case "checked":
           return { ok: true as const, name, checked: schedule.id };
         case "stopped":
-          return { ok: true as const, skipped: last.detail };
+          return {
+            ok: true as const,
+            name,
+            stopped: `${last.detail} ${mendWords((yield* scheduler.checkOf(schedule.id))?.proven === true)}`,
+          };
         case "skipped":
           return { ok: true as const, skipped: last.reason };
       }

@@ -57,13 +57,13 @@ const scheduleSetInput = Schema.Struct({
   }),
   repeat: Schema.optionalKey(scheduleRepeatSchema).annotate({
     description:
-      "`once` `at` a day and time, on `days` at `hour`:`minute`, both by the computer's clock, or `every` few hours, or 5 to 59 minutes with script, from when it is saved. A run missed while Matter was closed or the computer slept is skipped.",
+      "`once` `at` a day and time (2026-12-28T17:35), on `days` at `hour`:`minute`, both by the computer's clock, or `every` few hours, or 5 to 59 minutes with script, from when it is saved. Missed while Matter was closed or the computer slept, `once` goes late; the rest skip.",
   }),
   on: Schema.optionalKey(Schema.Boolean).annotate({
     description: "false pauses it, true resumes it; a new one starts on.",
   }),
   script: Schema.optionalKey(scriptField).annotate({
-    description: `As ${MATTER_TOOLS.script}'s, run in your place. Returns { wake?, remember? }: wake, a string, wakes you with what is new; remember is the next run's \`last\`. Throw on an answer you don't expect. If it stops, fix it and set it again: their approval covers the same text and repeat, reading nothing new.`,
+    description: `As ${MATTER_TOOLS.script}'s, run in your place. Returns { wake?, remember? }: wake, a string, wakes you with what is new; remember is the next run's \`last\`. Throw on an answer you don't expect. Saving runs it twice, so \`last\` starts from now. If it stops, fix it and set it again: after one good run, their approval covers the same text and repeat, reading nothing new.`,
   }),
   uses: Schema.optionalKey(
     Schema.Array(Schema.String.check(Schema.isMinCodePoints(1))).check(
@@ -121,7 +121,8 @@ export type ScheduleAsk = { conversation: ConversationAddress } & (
   | ({ action: "run" } & typeof scheduleIdInput.Type)
 );
 /** A schedule as its conversation's agent reads it: `next` by the computer's
- * clock, while it is on, and why its last run was skipped, when it was. */
+ * clock, while it is on, and what its last run did: when it went or, a check's,
+ * found nothing, or why it was skipped. */
 const listedScheduleSchema = Schema.Struct({
   name: Schema.String,
   id: Schema.String,
@@ -129,6 +130,8 @@ const listedScheduleSchema = Schema.Struct({
   repeat: Schema.Union([scheduleRepeatSchema, Schema.Struct({ kind: Schema.Literal("reset") })]),
   on: Schema.Boolean,
   next: Schema.optionalKey(Schema.String),
+  sent: Schema.optionalKey(Schema.String),
+  checked: Schema.optionalKey(Schema.String),
   skipped: Schema.optionalKey(Schema.String),
   /** Why a check stopped, in full. */
   stopped: Schema.optionalKey(Schema.String),
@@ -145,21 +148,24 @@ const listedScheduleSchema = Schema.Struct({
             gives: Schema.optionalKey(Schema.Json),
           }),
         ),
+        /** What its next run reads as `last`. */
+        last: Schema.Json,
       }),
     ]),
   ),
 });
 type ListedSchedule = typeof listedScheduleSchema.Type;
-/** Run now answers `sent`, a check's that found nothing `checked`, or why its
- * run was `skipped`. A check set answers what it finds now, which wakes nobody. */
+/** Run now answers `sent`, a check's that found nothing `checked`, or why it
+ * `stopped` or its run was `skipped`. A check set answers what it finds now, which wakes nobody. */
 export type ScheduleAskReply =
   | { ok: true; schedules: ListedSchedule[] }
-  | { ok: true; name: string; added: string; found?: string }
+  | { ok: true; name: string; added: string; next?: string; found?: string }
   /** `restarted`: a check its agent mended runs again with no card, in words for the agent. */
-  | { ok: true; name: string; changed: string; restarted?: string; found?: string }
+  | { ok: true; name: string; changed: string; next?: string; restarted?: string; found?: string }
   | { ok: true; name: string; removed: string }
   | { ok: true; name: string; sent: string }
   | { ok: true; name: string; checked: string }
+  | { ok: true; name: string; stopped: string }
   | { ok: true; skipped: string }
   | CodedEnvelope;
 const scheduleAskReplySchema: Schema.Codec<ScheduleAskReply> = Schema.Union([
@@ -171,18 +177,21 @@ const scheduleAskReplySchema: Schema.Codec<ScheduleAskReply> = Schema.Union([
     ok: Schema.Literal(true),
     name: Schema.String,
     added: Schema.String,
+    next: Schema.optionalKey(Schema.String),
     found: Schema.optionalKey(Schema.String),
   }),
   Schema.Struct({
     ok: Schema.Literal(true),
     name: Schema.String,
     changed: Schema.String,
+    next: Schema.optionalKey(Schema.String),
     restarted: Schema.optionalKey(Schema.String),
     found: Schema.optionalKey(Schema.String),
   }),
   Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, removed: Schema.String }),
   Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, sent: Schema.String }),
   Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, checked: Schema.String }),
+  Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, stopped: Schema.String }),
   Schema.Struct({ ok: Schema.Literal(true), skipped: Schema.String }),
   codedFailureSchema,
 ]);
@@ -255,7 +264,7 @@ export const askTools = {
   [MATTER_TOOLS.schedules]: matterTool<
     ScheduleNoConversation | PortFailure | MainSilent | Schema.SchemaError
   >()({
-    description: `This conversation's schedules: name, text, repeat, on, next run, and why one skipped or stopped. Names for people; ids for calls.`,
+    description: `This conversation's schedules: name, text, repeat, on, next and last run, and why one skipped or stopped. Names for people; ids for calls.`,
     input: schedulesInput,
     annotations: { readOnlyHint: true, openWorldHint: false },
     run: ({ id }, { caller }, kit) =>
@@ -357,7 +366,7 @@ export const askTools = {
           kit,
           SCHEDULE_RUN_MS,
         );
-        if (reply.ok && !("sent" in reply) && !("checked" in reply) && !("skipped" in reply))
+        if (reply.ok && !["sent", "checked", "stopped", "skipped"].some((did) => did in reply))
           return yield* answeredOtherwise("Matter answered a run with something else");
         return answeredMain(reply);
       }),

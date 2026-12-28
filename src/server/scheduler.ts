@@ -104,12 +104,31 @@ export function readinessOf(
 ): Readiness {
   if (record !== conversation.record) return { kind: "gone" };
   const quark = state.quarks.find((each) => each.installation === conversation.installation);
+  if (!quark && unlisted(state)) return { kind: "waiting" };
   if (!quark) return { kind: "skip", reason: "It didn't go: its quark isn't installed." };
   return quarkReadiness(quark, state);
 }
 
+/** Matter is opening, and may not have listed every installed quark yet. */
+const unlisted = ({ hostStatus }: Pick<MatterState, "hostStatus">) => hostStatus === "starting";
+
+/** Whether the quarks of these IDs answer now, as a check needs. One not
+ * installed is for its run to find. */
+export function quarksReadiness(
+  ids: readonly string[],
+  state: Pick<MatterState, "quarks" | "hostStatus">,
+): Readiness {
+  for (const id of ids) {
+    const quark = state.quarks.find(({ manifest }) => manifest.id === id);
+    if (!quark && !unlisted(state)) continue;
+    const readiness = quark ? quarkReadiness(quark, state) : { kind: "waiting" as const };
+    if (readiness.kind !== "ready") return readiness;
+  }
+  return { kind: "ready" };
+}
+
 /** Whether `quark` answers calls now. */
-export function quarkReadiness(
+function quarkReadiness(
   quark: MatterState["quarks"][number],
   state: Pick<MatterState, "hostStatus">,
 ): Readiness {
@@ -195,9 +214,9 @@ export type SchedulerFailure =
  * computer is. One fiber sleeps to the next due run on the Clock, at most a
  * minute while any schedule has one, and a change or `check` wakes it. A run
  * goes in at its time: one missed while the computer slept or Matter was
- * closed is skipped, saying so. A run is a fiber of the service's scope, and
- * is recorded as handled before it goes, so a crash or Matter quitting never
- * sends it twice; what then became of it is its `last`. Changes are written
+ * closed is skipped, saying so, but a one-time message, which goes late. A
+ * run is a fiber of the service's scope, and is recorded as handled before it
+ * goes, so a crash or Matter quitting never sends it twice; what then became of it is its `last`. Changes are written
  * one at a time, and a run checks it is still due, and records itself
  * handled, in the same turn.
  */
@@ -247,8 +266,12 @@ export class Scheduler extends Context.Service<
      * of its own, also while it is off; its next run stays where it was.
      * What it did is its `last`, as any run's. Continue at reset's has no
      * such run (`SCHEDULE_FIXED`), and none goes while runs can't be
-     * recorded (`SCHEDULES_UNSAVED`). Answers that `last`. */
-    readonly runNow: (id: string) => Effect.Effect<ScheduleLast, SchedulerFailure>;
+     * recorded (`SCHEDULES_UNSAVED`). Answers that `last`: a check's agent
+     * that asked for it (`byAgent`) reads there why it stopped, told no more. */
+    readonly runNow: (
+      id: string,
+      byAgent?: boolean,
+    ) => Effect.Effect<ScheduleLast, SchedulerFailure>;
     /** Lets go of the schedules whose agent's record is gone: a schedule
      * lives as long as the record it was set on. */
     readonly collect: Effect.Effect<void, ChangeFailure>;
@@ -281,6 +304,12 @@ type Shown = Pick<ScheduleView, "text" | "repeat" | "on"> & { readonly mended?: 
  * its agent over and over. */
 const isMendable = ({ on, last, check }: Schedule) =>
   !on && last?.outcome === "stopped" && check?.proven === true;
+
+/** Whether an agent's fix of a stopped check asks the person, as it reads it. */
+export const mendWords = (mendable: boolean) =>
+  mendable
+    ? "The person's approval still covers it with the same text and repeat, reading nothing new; tell them in a sentence what changed."
+    : "The person is asked again, as it hasn't had a good run since it was started.";
 
 const make = Effect.gen(function* () {
   const store = yield* Schedules;
@@ -477,22 +506,13 @@ const make = Effect.gen(function* () {
   /** What a check's run did, written once with what it remembers: only while
    * the check is still the one that ran. A stopped one is off. One that went
    * well while on is proven: one the person paused, or that never went well
-   * since it was started, isn't its agent's to restart. One that found nothing
-   * again, and remembers the same, writes nothing. */
+   * since it was started, isn't its agent's to restart. */
   const noteCheck = Effect.fnUntraced(function* (
     id: string,
     ran: Check,
     last: ScheduleLast,
     remember: JsonValue = ran.last,
   ) {
-    const was = (yield* store.current).find((each) => each.id === id);
-    if (
-      last.outcome === "checked" &&
-      was?.last?.outcome === "checked" &&
-      (was.check?.proven || !was.on) &&
-      isDeepStrictEqual(was.check?.last, remember)
-    )
-      return;
     yield* change(
       pure((kept) =>
         kept.map((schedule) =>
@@ -545,12 +565,14 @@ const make = Effect.gen(function* () {
    * One run of a check. News goes to its agent before the check remembers it,
    * so a crash between the two tells it again rather than never. Anything
    * that goes wrong, or a tool that changed, stops the check: it is off, and
-   * its agent hears so once.
+   * its agent hears so once, here or in the answer of a run it asked for
+   * (`byAgent`).
    */
   const runCheck = Effect.fn("Scheduler.runCheck")(function* (
     schedule: Schedule,
     check: Check,
     occurrence: string,
+    byAgent = false,
   ) {
     const { conversation } = schedule;
     const name = `“${scheduleName(textOf(schedule))}”`;
@@ -571,6 +593,7 @@ const make = Effect.gen(function* () {
         detail: [message, agentGuidance ?? guidance].filter(Boolean).join(" "),
       };
       yield* noteCheck(schedule.id, check, last);
+      if (byAgent) return last;
       const kept = (yield* store.current).find((each) => each.id === schedule.id);
       yield* sent(
         schedule,
@@ -579,7 +602,7 @@ const make = Effect.gen(function* () {
         tell({
           id: `${occurrence}:stopped`,
           text: `${name} stopped: ${message}
-Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${kept && isMendable(kept) ? " The person's approval still covers it with the same text and repeat, reading nothing new; tell them in a sentence what changed." : ""}`,
+Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again. ${mendWords(kept !== undefined && isMendable(kept))}`,
         }),
       );
       return last;
@@ -711,7 +734,8 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${kept && isMe
     );
 
   /** Looks once: what is due runs, what was missed is skipped. `started` is
-   * when runs began: one due before it was missed while Matter was closed. */
+   * when runs began: one due before it was missed while Matter was closed. A
+   * one-time message goes however late: no later run says it. */
   const look = Effect.fn("Scheduler.look")(function* (started: number) {
     const at = yield* now;
     const failed = yield* Ref.get(unsaved);
@@ -730,9 +754,10 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${kept && isMe
           "A schedule's missed run",
         );
       // Due before Matter started its runs, it was missed however recent.
-      if (!held && due.at < started) yield* skipped("It didn't go: Matter was closed then.");
-      else if (held || at - due.at <= MISSED_MS)
+      const closed = due.at < started;
+      if (held || schedule.repeat.kind === "once" || (!closed && at - due.at <= MISSED_MS))
         yield* go(schedule.id, run(schedule, due), "A schedule's run");
+      else if (closed) yield* skipped("It didn't go: Matter was closed then.");
       else
         yield* skipped(
           failed === undefined
@@ -886,7 +911,7 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${kept && isMe
         }, id);
         yield* forget(id);
       }),
-    runNow: Effect.fn("Scheduler.runNow")(function* (id: string) {
+    runNow: Effect.fn("Scheduler.runNow")(function* (id: string, byAgent?: boolean) {
       const schedule = (yield* store.current).find((each) => each.id === id);
       if (!schedule) return yield* new ScheduleNotFound({});
       if (schedule.repeat.kind === "reset") return yield* new ScheduleFixed({});
@@ -914,7 +939,7 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${kept && isMe
       // Its own ID, never a slot's: a second Run now is a second run, and
       // the conversation keeps each once.
       const occurrence = `${id}@now:${randomUUID()}`;
-      if (schedule.check) return yield* runCheck(schedule, schedule.check, occurrence);
+      if (schedule.check) return yield* runCheck(schedule, schedule.check, occurrence, byAgent);
       const last = yield* sent(
         schedule,
         occurrence,

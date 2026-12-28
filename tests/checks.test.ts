@@ -235,10 +235,15 @@ test("a check wakes its agent only for what is new since it was set, and the per
   });
   expect(JSON.stringify(card)).not.toContain("call(");
   // What is there now is its agent's to tell, and wakes nobody later.
-  expect(answer).toMatchObject({ name: TEXT, found: "New: 1" });
+  expect(answer).toMatchObject({ name: TEXT, found: "New: 1", next: "2026-10-26T13:10+01:00" });
 
   await bench.pass(10);
+  await bench.pass(10);
   expect(bench.told).toEqual([]);
+  // A look that finds nothing still says when it looked, and what the next starts from.
+  expect(await bench.call(MATTER_TOOLS.schedules, { id: answer.added })).toMatchObject({
+    schedules: [{ checked: "2026-10-26T13:20+01:00", check: { last: ["1"] } }],
+  });
   expect(bench.shown()[0]).toMatchObject({ on: true, last: { outcome: "checked" } });
 
   bench.answers(() => ["1", "2"]);
@@ -368,7 +373,8 @@ test("Run now leaves a stopped check stopped, and says why again without telling
   const { bench, id } = await stoppedBench();
   const before = bench.calls();
   expect(await bench.call(MATTER_TOOLS.scheduleRun, { id })).toMatchObject({
-    skipped: expect.stringContaining("GitHub said 502"),
+    name: TEXT,
+    stopped: expect.stringContaining("GitHub said 502"),
   });
   expect(bench.calls()).toBe(before);
   expect(bench.told).toHaveLength(1);
@@ -378,7 +384,7 @@ test("a check that stops again before one good look waits for the person, so it 
   const { bench, id, fail } = await stoppedBench();
   expect((await bench.set({ id })).card).toBeUndefined();
   await fail();
-  expect(bench.told[1]?.text).not.toContain("approval");
+  expect(bench.told[1]?.text).toContain("The person is asked again");
   expect((await bench.set({ id })).card).toMatchObject({ confirmLabel: "Restart" });
   // Once it has looked well again, it is its agent's to mend again.
   await bench.pass(10);
@@ -392,7 +398,11 @@ test("a check the person paused stays theirs to start, though Run now stopped it
   await bench.pass(10);
   await bench.turn(false);
   bench.answers(() => new Error("GitHub said 502"));
-  await bench.call(MATTER_TOOLS.scheduleRun, { id });
+  // Its answer says why, so no message tells the agent again.
+  expect(await bench.call(MATTER_TOOLS.scheduleRun, { id })).toMatchObject({
+    stopped: expect.stringContaining("The person is asked again"),
+  });
+  expect(bench.told).toEqual([]);
   bench.answers(() => ["1"]);
   expect(bench.shown()[0]).toMatchObject({ on: false, last: { outcome: "stopped" } });
   expect((await bench.set({ id }, "cancelled")).card).toMatchObject({ confirmLabel: "Restart" });
