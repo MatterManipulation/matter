@@ -2,9 +2,8 @@
 
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
-import { act, useEffect, useState } from "react";
-import { createRoot } from "react-dom/client";
-import { afterEach, expect, test } from "vitest";
+import { act, type ReactNode, useEffect, useState } from "react";
+import { expect, test } from "vitest";
 import {
   type LoadedUi,
   type LoadQuark,
@@ -24,12 +23,36 @@ import { defineService } from "../src/sdk/service.ts";
 import { useLive } from "../src/sdk/window/hooks.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
+
+rootPerTest();
 
 const counter = defineService("workspace", {
   state: Schema.Struct({ n: Schema.Number }),
   bump: {},
 });
-const ADDRESS = serviceAddress("probe", { name: "workspace" });
+/** A ready quark with a window and one service, as Matter reports it. */
+const PROBE: QuarkDescriptor & { rendererUrl: string } = {
+  manifest: {
+    id: "probe",
+    title: "Probe",
+    version: "1",
+    kit: "2026.11.30.05",
+    icon: "icon.svg",
+    description: "Probe",
+    operations: [],
+    window: { width: 400, height: 300 },
+    views: ONE_SCREEN_VIEWS,
+    services: { [serviceAddress("probe", { name: "workspace" })]: {} },
+  },
+  installation: "probe",
+  revision: "r1",
+  enabled: true,
+  status: "ready",
+  run: 1,
+  source: { kind: "folder", path: "/probe" },
+  rendererUrl: "probe.js",
+};
 
 /** Matter's channel to one quark, as main answers it: each watch starts
  * from a value of `{ n }`, or is lost while `refusing`; while `holding`, its
@@ -71,51 +94,22 @@ function channel() {
   return { bridge, subscriptions, skip, answers, held };
 }
 
-const disposals: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const dispose of disposals.splice(0)) await dispose();
-});
-
 /** A quark window as Matter's page draws it, its loader and its view, over
- * `bridge`: its view draws its live count, and counts its mounts. */
-async function windowOver(bridge: DesktopBridge) {
-  let descriptor: QuarkDescriptor = {
-    manifest: {
-      id: "probe",
-      title: "Probe",
-      version: "1",
-      kit: "2026.11.30.05",
-      icon: "icon.svg",
-      description: "Probe",
-      operations: [],
-      window: { width: 400, height: 300 },
-      views: ONE_SCREEN_VIEWS,
-      services: { [ADDRESS]: {} },
-    },
-    installation: "probe",
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: { kind: "folder", path: "/probe" },
-    rendererUrl: "probe.js",
-  };
+ * `bridge`: unless `view` is given, its view draws its live count, and counts its mounts. */
+async function windowOver(
+  bridge: DesktopBridge,
+  view?: () => ReactNode,
+  descriptor: QuarkDescriptor = PROBE,
+) {
   let mounts = 0;
-  function View() {
+  function Count() {
     const { n } = useLive(counter.state);
     useEffect(() => {
       mounts++;
     }, []);
     return <p>{`n ${n}`}</p>;
   }
-  const loadQuark: LoadQuark = async () => ({ default: oneScreen({ View }) });
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  disposals.push(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-  });
+  const loadQuark: LoadQuark = async () => ({ default: oneScreen({ View: view ?? Count }) });
   let runtime: Runtime | null = null;
   const onRuntime = (_id: string, next: Runtime | null) => {
     runtime = next;
@@ -145,7 +139,6 @@ async function windowOver(bridge: DesktopBridge) {
       </>,
     );
   return {
-    container,
     runtime: () => runtime,
     /** How many times its view mounted. */
     mounts: () => mounts,
@@ -239,39 +232,13 @@ function settingsPage() {
       </label>
     );
   }
-  const descriptor: QuarkDescriptor = {
-    manifest: {
-      id: "probe",
-      title: "Probe",
-      version: "1",
-      kit: "2026.11.30.05",
-      icon: "icon.svg",
-      description: "Probe",
-      operations: [],
-      settingsPages: [{ id: "key", title: "Key" }],
-    },
-    installation: "probe",
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: { kind: "folder", path: "/probe" },
-    rendererUrl: "probe.js",
-  };
+  const manifest = { ...PROBE.manifest, settingsPages: [{ id: "key", title: "Key" }] };
   const ui: LoadedUi = {
     url: "probe.js",
     module: { default: { settingsPages: { key: Page } } },
   };
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  disposals.push(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-  });
   const asked: string[] = [];
   return {
-    container,
     ui,
     asked,
     /** `updatable`: its marketplace offers an update. */
@@ -279,7 +246,7 @@ function settingsPage() {
       act(async () =>
         root.render(
           <QuarkContribution
-            descriptor={{ ...descriptor, ...change }}
+            descriptor={{ ...PROBE, manifest, ...change } as QuarkDescriptor}
             runtime={runtime}
             client={{} as QuarkClient}
             mode="settings"
@@ -307,15 +274,15 @@ test("a failed quark's settings page says why in its place, with Start again and
     },
   );
   expect(page.input()).toBeNull();
-  expect(page.container.textContent).toContain("Probe is unavailable");
-  expect(page.container.textContent).toContain("It ran out of memory.");
+  expect(container.textContent).toContain("Probe is unavailable");
+  expect(container.textContent).toContain("It ran out of memory.");
   await act(async () => page.button("Ask Matter to fix it")?.click());
   await act(async () => page.button("Start again")?.click());
   expect(page.asked).toEqual(["fix: Probe is unavailable: It ran out of memory.", "start probe"]);
   // Start again goes as the quark starts: the page around it keeps the focus.
   await page.draw({ status: "starting" }, { phase: "unavailable", ui: page.ui });
   expect(page.button("Start again")).toBeUndefined();
-  expect(document.activeElement).toBe(page.container);
+  expect(document.activeElement).toBe(container);
 });
 
 test("a marketplace quark Matter couldn't build again for being older offers its update, never Start again; a folder's starts again", async () => {
@@ -335,7 +302,7 @@ test("a marketplace quark Matter couldn't build again for being older offers its
   } as const;
   const unavailable: Runtime = { phase: "unavailable", ui: page.ui };
   await page.draw({ ...needsUpdate, source: git }, unavailable, { updatable: true });
-  expect(page.container.textContent).toContain("Needs an update for this Matter");
+  expect(container.textContent).toContain("Needs an update for this Matter");
   expect(page.button("Start again")).toBeUndefined();
   await act(async () => page.button("Update")?.click());
   expect(page.asked).toEqual(["update probe"]);
@@ -363,17 +330,17 @@ test("a settings page waits while its quark stops, starts and binds, then draws 
   });
   await page.draw({ status: "stopping" }, { phase: "ready", ui: page.ui, run: 1 });
   expect(page.input()).toBeNull();
-  expect(page.container.querySelector('[role="status"]')?.textContent).toBe("Starting Probe");
+  expect(container.querySelector('[role="status"]')?.textContent).toBe("Starting Probe");
   await page.draw({ status: "starting", run: 2 }, { phase: "loading", ui: page.ui });
   expect(page.input()).toBeNull();
-  expect(page.container.querySelector('[role="status"]')?.textContent).toBe("Starting Probe");
+  expect(container.querySelector('[role="status"]')?.textContent).toBe("Starting Probe");
   // Ready, its stop and start come in one report: the page waits for its binding to the new
   // run, and for its new build, in the same words.
   await page.draw({ run: 2 }, { phase: "ready", ui: page.ui, run: 1 });
   expect(page.input()).toBeNull();
-  expect(page.container.querySelector('[role="status"]')?.textContent).toBe("Starting Probe");
+  expect(container.querySelector('[role="status"]')?.textContent).toBe("Starting Probe");
   await page.draw({ run: 2, rendererUrl: "probe-2.js" }, { phase: "ready", ui: page.ui, run: 2 });
-  expect(page.container.querySelector('[role="status"]')?.textContent).toBe("Starting Probe");
+  expect(container.querySelector('[role="status"]')?.textContent).toBe("Starting Probe");
   await page.draw({ run: 2 }, { phase: "ready", ui: page.ui, run: 2 });
   expect(page.input()?.value).toBe("");
 });
@@ -384,7 +351,7 @@ test("a settings page whose binding lost its state shows that with Reload window
   const reconnect = () => void reloads++;
   await page.draw({}, { phase: "ready", ui: page.ui, run: 1, lost: { cause: "a gap", reconnect } });
   expect(page.input()).toBeNull();
-  expect(page.container.textContent).toContain("Probe stopped updating");
+  expect(container.textContent).toContain("Probe stopped updating");
   await act(async () => page.button("Reload window")?.click());
   expect(reloads).toBe(1);
 });
@@ -429,89 +396,23 @@ test("a window reaches its quark only once its binding is up for the run the qua
 });
 
 test("a ready quark with no backend draws its view, and never reads as starting or failed", async () => {
-  const descriptor: QuarkDescriptor & { rendererUrl: string } = {
-    manifest: {
-      id: "looks",
-      title: "Looks",
-      version: "1",
-      kit: "2026.11.30.05",
-      icon: "icon.svg",
-      description: "Looks",
-      operations: [],
-      window: { width: 400, height: 300 },
-      views: ONE_SCREEN_VIEWS,
-    },
-    installation: "looks",
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: "none",
-    source: { kind: "folder", path: "/looks" },
-    rendererUrl: "looks.js",
-  };
-  const loadQuark: LoadQuark = async () => ({
-    default: oneScreen({ View: () => <p>Drawn with nothing running</p> }),
-  });
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  disposals.push(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-  });
-  let runtime: Runtime | null = null;
-  const draw = () =>
-    root.render(
-      <>
-        <QuarkLoader
-          descriptor={descriptor}
-          bridge={desktopBridge()}
-          loadQuark={loadQuark}
-          onRuntime={(_id, next) => {
-            runtime = next;
-          }}
-        />
-        {runtime && (
-          <QuarkContribution
-            descriptor={descriptor}
-            runtime={runtime}
-            client={{} as QuarkClient}
-            mode="view"
-            window="looks-1"
-            onRenderError={() => {}}
-            onReload={() => {}}
-            onShown={() => {}}
-            away={false}
-          />
-        )}
-      </>,
-    );
-  await act(async () => draw());
-  await act(async () => draw());
-  expect(runs(descriptor, runtime ?? undefined)).toBe(true);
-  expect(container.textContent).toBe("Drawn with nothing running");
+  const { services: _, ...manifest } = PROBE.manifest;
+  const descriptor = { ...PROBE, run: "none", manifest } as QuarkDescriptor;
+  const drawn = await windowOver(
+    desktopBridge(),
+    () => <p>Drawn with nothing running</p>,
+    descriptor,
+  );
+  await drawn.shows();
+  expect(await drawn.shows()).toBe("Drawn with nothing running");
+  expect(runs(descriptor, drawn.runtime() ?? undefined)).toBe(true);
 });
 
 test("a loader with sharedUi skips fetching its own code, keeps its port alive if the donor goes away (attaching its own styles), and ignores late sharedUi after own load", async () => {
   const { bridge, subscriptions } = channel();
-  const baseDescriptor: QuarkDescriptor & { rendererUrl: string } = {
-    manifest: {
-      id: "probe",
-      title: "Probe",
-      version: "1",
-      kit: "2026.11.30.05",
-      icon: "icon.svg",
-      description: "Probe",
-      operations: [],
-      window: { width: 400, height: 300 },
-      views: ONE_SCREEN_VIEWS,
-      services: { [ADDRESS]: {} },
-    },
+  const baseDescriptor: typeof PROBE = {
+    ...PROBE,
     installation: "remote-probe",
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
     source: { kind: "matter" },
     rendererUrl: "https://remote/probe.js",
     styleUrls: ["https://remote/probe.css"],
@@ -523,13 +424,6 @@ test("a loader with sharedUi skips fetching its own code, keeps its port alive i
     loads += 1;
     return own;
   };
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  disposals.push(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-  });
   let runtime: Runtime | null = null;
   const current = () => runtime;
   const onRuntime = (_id: string, next: Runtime | null) => {
