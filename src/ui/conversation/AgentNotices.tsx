@@ -79,7 +79,7 @@ export function AgentNotices({
             Sign in
           </Button>
         )}
-        {retryable && (
+        {retryable && !away && (
           <Button size="sm" onClick={() => void reconnect()}>
             Try again
           </Button>

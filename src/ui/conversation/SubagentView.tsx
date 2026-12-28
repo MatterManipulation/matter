@@ -91,6 +91,8 @@ export function SubagentView({
   const act = usePersonAct();
   const [stopping, setStopping] = useState(false);
   const [problem, setProblem] = useState<string>();
+  // Its stop is done once it stops: given work again, it can be stopped again.
+  if (stopping && !live) setStopping(false);
   const stop = async () => {
     if (!transcript.owner || stopping) return;
     setStopping(true);
