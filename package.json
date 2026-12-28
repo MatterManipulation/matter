@@ -20,7 +20,6 @@
     "check": "biome check .",
     "knip": "knip --no-progress",
     "validate": "pnpm typecheck && pnpm test:all && pnpm check && pnpm knip && pnpm audit --audit-level high && pnpm build",
-    "audit": "pnpm audit --audit-level high",
     "frozen-package": "node scripts/frozen-package.ts",
     "agent:live": "node scripts/agent-live.ts",
     "intro-frames": "node scripts/intro-frames.mjs",
@@ -128,8 +127,7 @@
       "identity": "-",
       "sign": "scripts/sign-mac.mjs",
       "target": [
-        "dmg",
-        "zip"
+        "dmg"
       ],
       "hardenedRuntime": false,
       "extendInfo": {
@@ -154,8 +152,7 @@
     "win": {
       "icon": "src/shell/matter.png",
       "target": [
-        "nsis",
-        "zip"
+        "nsis"
       ]
     },
     "publish": null,
