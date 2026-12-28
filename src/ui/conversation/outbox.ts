@@ -21,7 +21,7 @@ import type { DraftPlace } from "./draft-place.ts";
 import { turnOf } from "./entry-facts.ts";
 import { ConversationHostContext, useConversationComputer } from "./host.ts";
 import { keepDraft, keepDraftsWhileShown, keptDraft } from "./kept-drafts.ts";
-import { keepOutgoing, keptOutgoing, placesOutgoingOn, placesWaitingOn } from "./kept-outbox.ts";
+import { keepOutgoing, keptOutgoing, placesOutgoingOn } from "./kept-outbox.ts";
 import {
   type Chip,
   chipsOf,
@@ -35,8 +35,8 @@ import {
 import { perConversation } from "./per-conversation.ts";
 import {
   clearStagedForComputer,
+  dropStagedBytes,
   type StagedAttachmentRef,
-  stagedAttachmentStore,
 } from "./staged-attachments.ts";
 import type { ConversationActivity } from "./Transcript.tsx";
 import type { JournalMessage } from "./types.ts";
@@ -615,14 +615,9 @@ class Outbox {
         (each.standing.state === "waiting" ||
           (each.standing.state === "resending" && lifeGone(each, shownOwner))),
     );
-    const stagedIds = removed.flatMap((each) =>
-      (each.stagedAttachments ?? []).map((file) => file.id),
+    dropStagedBytes(
+      removed.flatMap((each) => (each.stagedAttachments ?? []).map((file) => file.id)),
     );
-    if (stagedIds.length) {
-      void stagedAttachmentStore()
-        .removeMany(stagedIds)
-        .catch(() => {});
-    }
     this.publish({
       ...this.held,
       outgoing: this.held.outgoing.filter((each) => !removed.includes(each)),
@@ -633,12 +628,7 @@ class Outbox {
    * quotes: as its computer is removed here, or ends this device's way in,
    * so nothing is dropped in silence. Answers the messages that went back. */
   waitingBack = (): readonly Outgoing[] => {
-    const returning = this.held.outgoing.filter(
-      (each) =>
-        each.standing.state === "waiting" ||
-        each.standing.state === "resending" ||
-        each.standing.state === "unknown",
-    );
+    const returning = this.held.outgoing.filter((each) => each.standing.state !== "sending");
     if (!returning.length) return returning;
     let draft = this.held.draft;
     let end: TakenAt | undefined;
@@ -654,12 +644,7 @@ class Outbox {
     this.publish({
       ...this.held,
       draft,
-      outgoing: this.held.outgoing.filter(
-        (each) =>
-          each.standing.state !== "waiting" &&
-          each.standing.state !== "resending" &&
-          each.standing.state !== "unknown",
-      ),
+      outgoing: this.held.outgoing.filter((each) => !returning.includes(each)),
     });
     return returning;
   };
@@ -728,7 +713,7 @@ export function waitingBack(computer: string): WaitingMail {
 /** The messages that wait for `computer` in its conversations, as kept. */
 export const waitingOn = (computer: string): WaitingMail =>
   mailOf(
-    placesWaitingOn(computer).flatMap((place) =>
+    placesOutgoingOn(computer).flatMap((place) =>
       outboxOf(computer, place).held.outgoing.filter((each) => each.standing.state === "waiting"),
     ),
   );

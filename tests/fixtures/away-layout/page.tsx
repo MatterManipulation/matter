@@ -177,7 +177,7 @@ function Scene() {
       return record ? { name: record.name, text: new TextDecoder().decode(record.bytes) } : null;
     },
     stageRemove: async (id) => {
-      await stagedAttachmentStore().remove(id);
+      await stagedAttachmentStore().removeMany([id]);
     },
   };
 

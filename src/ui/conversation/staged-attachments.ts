@@ -46,7 +46,6 @@ export type StagedAttachmentRecord = StagedAttachmentRef & {
 export interface StagedAttachmentStore {
   put(record: StagedAttachmentRecord): Promise<void>;
   get(id: string): Promise<StagedAttachmentRecord | undefined>;
-  remove(id: string): Promise<void>;
   removeMany(ids: readonly string[]): Promise<void>;
   removeByComputer(computer: string): Promise<void>;
   clear(): Promise<void>;
@@ -83,23 +82,17 @@ function decodeRecord(raw: unknown): StagedAttachmentRecord | undefined {
     typeof record.id !== "string" ||
     typeof record.computer !== "string" ||
     typeof record.name !== "string" ||
-    typeof record.size !== "number"
+    typeof record.size !== "number" ||
+    !(record.bytes instanceof Uint8Array)
   ) {
     return undefined;
   }
-  const bytes =
-    record.bytes instanceof Uint8Array
-      ? record.bytes
-      : record.bytes instanceof ArrayBuffer
-        ? new Uint8Array(record.bytes)
-        : undefined;
-  if (!bytes) return undefined;
   return {
     id: record.id,
     computer: record.computer,
     name: record.name,
     size: record.size,
-    bytes,
+    bytes: record.bytes,
   };
 }
 
@@ -110,9 +103,7 @@ function databaseStagedStore(factory: IDBFactory): StagedAttachmentStore {
     opened ??= new Promise<IDBDatabase>((done, failed) => {
       const request = factory.open(DATABASE, 1);
       request.onupgradeneeded = () => {
-        if (!request.result.objectStoreNames.contains(STORE)) {
-          request.result.createObjectStore(STORE);
-        }
+        request.result.createObjectStore(STORE);
       };
       request.onsuccess = () => done(request.result);
       request.onerror = () => {
@@ -131,11 +122,6 @@ function databaseStagedStore(factory: IDBFactory): StagedAttachmentStore {
     get: async (id) => {
       const store = (await database()).transaction(STORE).objectStore(STORE);
       return decodeRecord(await answer(store.get(id)));
-    },
-    remove: async (id) => {
-      const transaction = (await database()).transaction(STORE, "readwrite");
-      transaction.objectStore(STORE).delete(id);
-      await ended(transaction);
     },
     removeMany: async (ids) => {
       if (!ids.length) return;
@@ -177,9 +163,6 @@ export function memoryStagedStore(): StagedAttachmentStore & {
       records.set(record.id, { ...record, bytes: new Uint8Array(record.bytes) });
     },
     get: async (id) => records.get(id),
-    remove: async (id) => {
-      records.delete(id);
-    },
     removeMany: async (ids) => {
       for (const id of ids) records.delete(id);
     },
@@ -197,7 +180,6 @@ export function memoryStagedStore(): StagedAttachmentStore & {
 const UNAVAILABLE_STORE: StagedAttachmentStore = {
   put: () => Promise.reject(new Error("IndexedDB is not available")),
   get: async () => undefined,
-  remove: async () => {},
   removeMany: async () => {},
   removeByComputer: async () => {},
   clear: async () => {},
@@ -217,6 +199,14 @@ export function stagedAttachmentStore(): StagedAttachmentStore {
   if (typeof globalThis.indexedDB === "undefined") return UNAVAILABLE_STORE;
   defaultStore ??= databaseStagedStore(globalThis.indexedDB);
   return defaultStore;
+}
+
+/** Deletes staged files' bytes nothing needs any more. One this device
+ * won't delete costs only its room. */
+export function dropStagedBytes(ids: readonly string[]): void {
+  void stagedAttachmentStore()
+    .removeMany(ids)
+    .catch(() => {});
 }
 
 const computerClearedListeners = new Set<(computer: string) => void>();

@@ -1,11 +1,10 @@
-import type * as Schema from "effect/Schema";
-import { windowDecoder } from "./window-store-schema.ts";
+import * as Schema from "effect/Schema";
 
 export type WindowStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
 /** Window conveniences keep their existing keys; a damaged entry never prevents eviction. */
 export function windowStore<T>(prefix: string, schema: Schema.Codec<T>, max: number) {
-  const decode = windowDecoder(schema);
+  const decode = Schema.decodeUnknownSync(schema, { onExcessProperty: "error" });
   const keys = (storage: WindowStorage): string[] => {
     const found: string[] = [];
     for (let index = 0; index < storage.length; index++) {

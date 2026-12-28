@@ -59,7 +59,7 @@ import {
 } from "./outbox.ts";
 import { conversationPlace } from "./place.ts";
 import { SideQuestion } from "./SideQuestion.tsx";
-import { stagedAttachmentStore } from "./staged-attachments.ts";
+import { dropStagedBytes, stagedAttachmentStore } from "./staged-attachments.ts";
 import { EntryDetailsContext } from "./transcript-context.tsx";
 import { COMPUTER_AWAY, COMPUTER_DIDNT_ANSWER } from "./unknown-outcome.ts";
 import { useConversationActions } from "./use-conversation-actions.ts";
@@ -367,9 +367,7 @@ export function ConversationAt({
                 };
               }
               remaining = remaining.filter((each) => each.id !== ref.id);
-              void stagedAttachmentStore()
-                .remove(ref.id)
-                .catch(() => {});
+              dropStagedBytes([ref.id]);
               if (!attached.ok) {
                 updateGoing(
                   { ...message, ...(uploaded.length ? { attachments: [...uploaded] } : {}) },
