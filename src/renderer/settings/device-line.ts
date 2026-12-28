@@ -1,4 +1,4 @@
-import { dayOf, daysSince } from "../../sdk/clock.ts";
+import { dayOf, daysSince } from "../../sdk/days.ts";
 import type { PairedDevice } from "../../sdk/devices.ts";
 
 /** How many of the computer's days ago `at` was: "today", "yesterday",

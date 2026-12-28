@@ -1,5 +1,6 @@
 import { useContext, useSyncExternalStore } from "react";
-import { type ClockStyle, clockText, daysSince } from "../sdk/clock.ts";
+import { type ClockStyle, clockText } from "../sdk/clock.ts";
+import { daysSince } from "../sdk/days.ts";
 import { ConversationHostContext } from "./conversation/host.ts";
 
 const MINUTE = 60_000;
