@@ -217,9 +217,14 @@ export function AgentPicker({
   const busy = (choice: ReturnType<typeof useChoice>, remote?: AgentChoice) =>
     choice.sending || remote?.state === "applying";
   const favourites = host?.favourites;
-  const currentEngine = engine.value;
-  const isStarred = (engine: AgentEngine, value: string) =>
-    favourites?.list.some((each) => each.engine === engine && each.model === value) === true;
+  /** The stars of an agent's models, where the host keeps them. */
+  const starsFor = (engine: AgentEngine) =>
+    favourites && {
+      on: (value: string) =>
+        favourites.list.some((each) => each.engine === engine && each.model === value),
+      toggle: ({ value, name }: { value: string; name: string }) =>
+        favourites.toggle({ engine, model: value, name }),
+    };
   // Opening, the search takes the keys; with no models, the chosen agent
   // does. Under a finger nothing moves: a focused search raises the keyboard
   // before anyone types, and a focused agent shows its ring and its name.
@@ -258,9 +263,7 @@ export function AgentPicker({
   /** A starred model: on its own agent a pick, else a move that takes it. */
   const pickFavourite = (favourite: Favourite) => {
     if (favourite.engine === engine.value && !moving) return pickModel(favourite.model);
-    close();
-    carried.current = favourite.model;
-    void engineChoice.pick(favourite.engine);
+    moveTo(favourite.engine, favourite.model);
   };
   const listed = other ? otherModel : model;
   const models = listed
@@ -451,28 +454,18 @@ export function AgentPicker({
                           shown={undefined}
                           needed={false}
                           busy={busy(engineChoice, engine.choice)}
-                          {...(favourites
-                            ? {
-                                stars: {
-                                  on: (value: string) => isStarred(other, value),
-                                  toggle: (entry: { value: string; name: string }) =>
-                                    favourites.toggle({
-                                      engine: other,
-                                      model: entry.value,
-                                      name: entry.name,
-                                    }),
-                                },
-                              }
-                            : {})}
+                          stars={starsFor(other)}
                           onPick={(value) => moveTo(other, value)}
                           empty={query ? "No model fits that" : undefined}
                         />
                       </div>
                     </>
-                  ) : paneRead?.state === "failed" && paneRead.problem.code === UNTIL_STARTED ? (
-                    // Its choices are read once a conversation on it starts: choosing it does.
+                  ) : paneRead?.state === "ready" ||
+                    (paneRead?.state === "failed" && paneRead.problem.code === UNTIL_STARTED) ? (
+                    // An agent with no models to list is taken by its one row, and so is one
+                    // whose choices are read once a conversation on it starts.
                     <div className="conversation-picker-other">
-                      <p role="note">{paneRead.problem.message}</p>
+                      {paneRead.state === "failed" && <p role="note">{paneRead.problem.message}</p>}
                       <button
                         type="button"
                         className="matter-menu-item"
@@ -487,21 +480,6 @@ export function AgentPicker({
                     </div>
                   ) : paneRead?.state === "failed" ? (
                     problemPane(paneRead.problem)
-                  ) : paneRead?.state === "ready" ? (
-                    // An agent with no models to list is taken by its one row.
-                    <div className="conversation-picker-other">
-                      <button
-                        type="button"
-                        className="matter-menu-item"
-                        aria-disabled={busy(engineChoice, engine.choice) || undefined}
-                        onClick={() => {
-                          if (!busy(engineChoice, engine.choice)) moveTo(other);
-                        }}
-                      >
-                        <span className="matter-menu-check" aria-hidden="true" />
-                        <span className="matter-menu-name">Use {viewed?.name}</span>
-                      </button>
-                    </div>
                   ) : null
                 ) : (
                   <>
@@ -546,19 +524,7 @@ export function AgentPicker({
                           shown={modelRuns}
                           needed={needed === model.id}
                           busy={busy(modelChoice, model.choice)}
-                          {...(favourites && currentEngine
-                            ? {
-                                stars: {
-                                  on: (value: string) => isStarred(currentEngine, value),
-                                  toggle: (entry: { value: string; name: string }) =>
-                                    favourites.toggle({
-                                      engine: currentEngine,
-                                      model: entry.value,
-                                      name: entry.name,
-                                    }),
-                                },
-                              }
-                            : {})}
+                          stars={engine.value && starsFor(engine.value)}
                           onPick={pickModel}
                           empty={query ? "No model fits that" : undefined}
                         />
@@ -691,10 +657,12 @@ function Values({
   needed: boolean;
   busy: boolean;
   effort?: boolean;
-  stars?: {
-    on(value: string): boolean;
-    toggle(entry: { value: string; name: string }): void;
-  };
+  stars?:
+    | {
+        on(value: string): boolean;
+        toggle(entry: { value: string; name: string }): void;
+      }
+    | undefined;
   /** What it says when nothing fits the search. */
   empty?: string | undefined;
   onPick(value: string): void;
