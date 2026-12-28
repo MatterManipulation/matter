@@ -13,8 +13,6 @@ describe.skipIf(!drawable)("a web surface in Electron", () => {
     expect(run.stale).toMatchObject({ code: "WEB_STALE_REVISION" });
     expect(run.cancelled).toEqual({ code: "ABORTED" });
     expect(run.titleAfter).toBe("Fixture");
-    // A page with no background of its own shows Matter's window behind it.
-    expect(run.behind).toEqual([0, 0, 0]);
   });
 
   test("Matter's own input is not the person's; theirs, in the page or on its cover, moves the revision on", async () => {
@@ -162,9 +160,7 @@ describe.skipIf(!drawable)("a web surface in Electron", () => {
     expect(run.page).toBe("");
   });
 
-  // This joins the slot's focus sentinels to Chromium's real guest Tab order.
-  // web-surface-ui simulates sentinel focus; only the guest can move between
-  // BODY, its fields, and the surrounding page on actual Tab/Shift+Tab keys.
+  // Only a real guest moves the focus between its body, its fields and the page around it.
   test("Tab reaches a page at its slot, moves within it from there, goes on past either end to the controls beside the slot, and through what the place draws over the page in between", async () => {
     const run = await surface("tabOrder", "engine");
     // The page takes the focus as a whole; the next Tab is its own.

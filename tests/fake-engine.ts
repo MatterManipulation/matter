@@ -47,6 +47,22 @@ export function fakeHost(answers: Partial<DriverHost> = {}): DriverHost {
   };
 }
 
+/** The person's prompt `text`, as the turn `turn`. */
+export const say = (session: DriverSession, turn: string, text: string) =>
+  session.prompt({ input: [{ kind: "text", text }], turn, speaker: "person" });
+/** The session's events up to and including its `count`th turn's end. */
+export const turnsOf = (session: DriverSession, count = 1) =>
+  Effect.gen(function* () {
+    let ends = 0;
+    const events = yield* session.events.pipe(
+      Stream.takeUntil((event) => event.kind === "turn-ended" && ++ends === count),
+      Stream.runCollect,
+    );
+    return [...events];
+  }).pipe(Effect.forkScoped);
+export const ofKind = <K extends EngineEvent["kind"]>(events: readonly EngineEvent[], kind: K) =>
+  events.filter((event): event is Extract<EngineEvent, { kind: K }> => event.kind === kind);
+
 /** One session the fake opened, from the engine's side. */
 export interface FakeConnection {
   /** What it was opened with: `from` on a fork, `resume` on a resume. */

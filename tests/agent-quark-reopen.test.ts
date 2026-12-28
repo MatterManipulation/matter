@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, expect, onTestFinished, test } from "vitest";
 import type { QuarkAgentEvent } from "../src/server/agent.ts";
-import { agentOn } from "./agent-on.ts";
+import { agentOn, sentTo } from "./agent-on.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 afterEach(() => {
@@ -33,11 +33,7 @@ async function withOpenAgent(name: string) {
   await agent.quarkAgent(owner, open);
   const events: QuarkAgentEvent[] = [];
   agent.subscribeQuarkAgents((event) => events.push(event));
-  const sent = async () =>
-    (await readFile(log, "utf8"))
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as { type: string; request?: unknown });
+  const sent = () => sentTo(log);
   // The fake process ends as a crash would.
   const crash = () => agent.quarkAgent(owner, { op: "stop" }).catch(() => {});
   return { agent, events, sent, crash, store, home };

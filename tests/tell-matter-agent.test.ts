@@ -9,8 +9,6 @@ import type { ConversationItem, ToAgent } from "../src/agent/protocol.ts";
 import { publicSnapshot } from "../src/agent/public-agent.ts";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
-import { QuarkSecrets } from "../src/home/secrets.ts";
-import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
 import { OwnAgents } from "../src/quark-host/ports.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { agentStandingOf } from "../src/sdk/agent-state.ts";
@@ -22,18 +20,9 @@ import {
   AgentProcessesRunning,
 } from "../src/server/agent/failures.ts";
 import { Agent } from "../src/server/agent.ts";
-import { QuietTurns } from "../src/server/attention.ts";
-import { Confirmations } from "../src/server/confirmations.ts";
-import { WebDesk } from "../src/server/desks.ts";
-import { ForksInProgress } from "../src/server/forks-in-progress.ts";
 import { hostPortsLayer } from "../src/server/host-ports.ts";
-import { MainNews } from "../src/server/main-news.ts";
-import { Palettes } from "../src/server/palette.ts";
-import { QuarkNotices } from "../src/server/quark-notifications.ts";
-import { Scheduler } from "../src/server/scheduler.ts";
-import { WebRoutes } from "../src/server/web-routes.ts";
-import { Windows } from "../src/server/window-handlers.ts";
 import { tempFolder } from "./temp-folder.ts";
+import { uncalledServices } from "./uncalled-services.ts";
 
 vi.mock("../src/agent/agent-wire.ts", () => ({
   send: () => {},
@@ -85,18 +74,7 @@ async function booted() {
             homeLayer,
             Layer.succeed(QuarkStates, { installed } as unknown as QuarkStates["Service"]),
             Layer.succeed(Agent, { toConversation } as unknown as Agent["Service"]),
-            MainNews.layer,
-            Layer.succeed(QuietTurns, {} as QuietTurns["Service"]),
-            Layer.succeed(Scheduler, {} as Scheduler["Service"]),
-            Layer.succeed(ForksInProgress, {} as ForksInProgress["Service"]),
-            Layer.succeed(EndpointAccess, {} as EndpointAccess["Service"]),
-            Layer.succeed(Confirmations, {} as Confirmations["Service"]),
-            Layer.succeed(QuarkSecrets, {} as QuarkSecrets["Service"]),
-            Layer.succeed(WebDesk, {} as WebDesk["Service"]),
-            Layer.succeed(WebRoutes, {} as WebRoutes["Service"]),
-            Layer.succeed(QuarkNotices, {} as QuarkNotices["Service"]),
-            Layer.succeed(Windows, {} as Windows["Service"]),
-            Layer.succeed(Palettes, {} as Palettes["Service"]),
+            uncalledServices,
           ),
         ),
       ),
@@ -259,18 +237,7 @@ test("a quark hand-off maps agent-process absence failures to AGENT_UNAVAILABLE"
               Layer.succeed(Agent, {
                 toConversation: () => Effect.fail(error),
               } as unknown as Agent["Service"]),
-              MainNews.layer,
-              Layer.succeed(QuietTurns, {} as QuietTurns["Service"]),
-              Layer.succeed(Scheduler, {} as Scheduler["Service"]),
-              Layer.succeed(ForksInProgress, {} as ForksInProgress["Service"]),
-              Layer.succeed(EndpointAccess, {} as EndpointAccess["Service"]),
-              Layer.succeed(Confirmations, {} as Confirmations["Service"]),
-              Layer.succeed(QuarkSecrets, {} as QuarkSecrets["Service"]),
-              Layer.succeed(WebDesk, {} as WebDesk["Service"]),
-              Layer.succeed(WebRoutes, {} as WebRoutes["Service"]),
-              Layer.succeed(QuarkNotices, {} as QuarkNotices["Service"]),
-              Layer.succeed(Windows, {} as Windows["Service"]),
-              Layer.succeed(Palettes, {} as Palettes["Service"]),
+              uncalledServices,
             ),
           ),
         ),

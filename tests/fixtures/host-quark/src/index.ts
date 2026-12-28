@@ -62,6 +62,18 @@ const native = (tag: string, payload: object) =>
       process.off("message", receive);
     });
   });
+/** Asks main for the dependency's state itself, `during` a call when one is given. */
+const rawUse = Effect.fn(function* (during?: string) {
+  return Schema.decodeUnknownSync(Agent.rawDependency.output)(
+    yield* native("Use", {
+      use: crypto.randomUUID(),
+      provider: options.dependency?.quark,
+      service: `${options.dependency?.service}@${options.dependency?.version ?? 1}`,
+      member: "getState",
+      ...(during === undefined ? {} : { during }),
+    }),
+  );
+});
 const decision = (ask: Parameters<typeof Person.confirm>[0]) =>
   Person.confirm(ask).pipe(
     Effect.as({ decision: "confirmed" as const }),
@@ -228,8 +240,7 @@ export default defineQuark({
     if (options.activation === "throw") return yield* Effect.die(new Error("startup failed"));
     if (options.activation === "coded") return yield* new SignIn({});
     if (options.activation === "hang") return yield* Effect.never;
-    if (options.activation === "delay" || options.activation === "gated")
-      yield* until(quark.dataDir, "release");
+    if (options.activation === "gated") yield* until(quark.dataDir, "release");
     if (options.secretAtStart) yield* Secrets.get("token");
     const increment = Effect.fn(function* ({ amount }: { amount: number }) {
       yield* status.change((draft) => {
@@ -299,37 +310,10 @@ export default defineQuark({
       }),
       // An adversarial request uses the real RPC lane, with a foreign identity in the payload.
       spoofSecretScope: Effect.fn(function* () {
-        return yield* Effect.callback<{ ok: boolean; code: string | null }>((resume) => {
-          const id = `spoof-${crypto.randomUUID()}`;
-          const receive = (raw: unknown) => {
-            if (!Array.isArray(raw) || raw[0] !== "s") return;
-            const reply = raw[1] as {
-              requestId?: string;
-              exit?: { _tag: string; cause?: { error?: { code?: string } }[] };
-            };
-            if (reply.requestId !== id) return;
-            resume(
-              Effect.succeed({
-                ok: reply.exit?._tag === "Success",
-                code: reply.exit?.cause?.[0]?.error?.code ?? null,
-              }),
-            );
-          };
-          process.on("message", receive);
-          process.send?.([
-            "c",
-            {
-              _tag: "Request",
-              id,
-              tag: "Secret",
-              payload: { request: { quarkId: "uninstalled", action: "get", key: "database" } },
-              headers: [],
-            },
-          ]);
-          return Effect.sync(() => {
-            process.off("message", receive);
-          });
-        });
+        const { ok, error } = (yield* native("Secret", {
+          request: { quarkId: "uninstalled", action: "get", key: "database" },
+        })) as { ok: boolean; error?: { code?: string } };
+        return { ok, code: error?.code ?? null };
       }),
       agentBehind: Effect.fn(function* () {
         return (yield* Call).agent ?? null;
@@ -568,39 +552,11 @@ export default defineQuark({
         if (!dependency) return yield* Effect.die("No dependency");
         return yield* dependency.open();
       }),
-      rawDependency: Effect.fn(function* () {
-        return Schema.decodeUnknownSync(Agent.rawDependency.output)(
-          yield* native("Use", {
-            use: crypto.randomUUID(),
-            provider: options.dependency?.quark,
-            service: `${options.dependency?.service}@${options.dependency?.version ?? 1}`,
-            member: "getState",
-          }),
-        );
-      }),
+      rawDependency: () => rawUse(),
       rawDependencyInCall: Effect.fn(function* () {
-        const { id } = yield* Call;
-        return Schema.decodeUnknownSync(Agent.rawDependencyInCall.output)(
-          yield* native("Use", {
-            use: crypto.randomUUID(),
-            provider: options.dependency?.quark,
-            service: `${options.dependency?.service}@1`,
-            member: "getState",
-            during: id,
-          }),
-        );
+        return yield* rawUse((yield* Call).id);
       }),
-      rawDependencyDuring: Effect.fn(function* () {
-        return Schema.decodeUnknownSync(Agent.rawDependencyDuring.output)(
-          yield* native("Use", {
-            use: crypto.randomUUID(),
-            provider: options.dependency?.quark,
-            service: `${options.dependency?.service}@${options.dependency?.version ?? 1}`,
-            member: "getState",
-            during: "ended-call",
-          }),
-        );
-      }),
+      rawDependencyDuring: () => rawUse("ended-call"),
       openDependencyLater: Effect.fn(function* () {
         if (!dependency) return yield* Effect.die("No dependency");
         yield* Quark.background(dependency.openLater());

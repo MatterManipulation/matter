@@ -164,13 +164,13 @@ const card = () =>
 const armed = () => act(async () => vi.advanceTimersByTime(700));
 
 /** The Mac's own window with the Studio reached. */
-async function both(mac: Computer, studio: Computer) {
+async function both(mac: Computer, studio: Computer, connection = reached(studio)) {
   await act(async () =>
     root.render(
       <MatterApp
         bridge={mac.matter}
         agentBridge={mac.agent}
-        elsewhere={[reached(studio)]}
+        elsewhere={[connection]}
         loadQuark={async () => boardUi}
       />,
     ),
@@ -259,17 +259,7 @@ test("a confirmation answer lost on a dropped connection waits for a fresh press
       },
     },
   };
-  await act(async () =>
-    root.render(
-      <MatterApp
-        bridge={mac.matter}
-        agentBridge={mac.agent}
-        elsewhere={[connection]}
-        loadQuark={async () => boardUi}
-      />,
-    ),
-  );
-  await act(async () => {});
+  await both(mac, studio, connection);
   const request = deploy(1);
   await studio.ask([request]);
   await armed();

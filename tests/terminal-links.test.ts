@@ -126,15 +126,28 @@ test("at a terminal: what Enter does, then a link only at Enter, each replacing 
   expect(await devices.redeem(tokenOf(first))).toBe("PAIRING_LINK_REFUSED");
 });
 
-test("a start whose devices need a step first says why, offers no link, and Enter prints nothing", async () => {
-  expect(reachLine({ kind: "step", step: "install" })).toBe(
+test.each<[string, DevicesReach, string]>([
+  [
+    "whose devices need a step first",
+    { kind: "step", step: "install" },
     "To open Matter from another device: Install Tailscale on this computer and sign in to it. Then start Matter again.",
-  );
+  ],
+  [
+    "with Funnel on for Matter's address",
+    {
+      kind: "funnel",
+      address: `https://${NAME}:${PORT}`,
+      command: `tailscale funnel --https=${PORT} off`,
+    },
+    `Matter's address is open to the internet through Tailscale Funnel. Run this to stop it, then start Matter again: tailscale funnel --https=${PORT} off`,
+  ],
+])("a start %s says why, offers no link, and Enter prints nothing", (_start, reach, line) => {
+  expect(reachLine(reach)).toBe(line);
   const input = stream(true);
   const output = stream(true);
   let asked = 0;
   onTestFinished(
-    pairAtTerminal(input, output, { kind: "step", step: "install" }, async () => {
+    pairAtTerminal(input, output, reach, async () => {
       asked += 1;
       return "never";
     }),
@@ -157,29 +170,6 @@ test("at a terminal, Tailscale stopped since the start: at Enter, the step in th
     input.write("\n");
     expect(await next).toBe(said);
   }
-});
-
-test("a start with Funnel on for Matter's address says so, offers no link, and Enter prints nothing", () => {
-  const funnel: DevicesReach = {
-    kind: "funnel",
-    address: `https://${NAME}:${PORT}`,
-    command: `tailscale funnel --https=${PORT} off`,
-  };
-  expect(reachLine(funnel)).toBe(
-    `Matter's address is open to the internet through Tailscale Funnel. Run this to stop it, then start Matter again: tailscale funnel --https=${PORT} off`,
-  );
-  const input = stream(true);
-  const output = stream(true);
-  let asked = 0;
-  onTestFinished(
-    pairAtTerminal(input, output, funnel, async () => {
-      asked += 1;
-      return "never";
-    }),
-  );
-  input.write("\n");
-  expect(input.readableFlowing).toBeNull();
-  expect([output.read(), asked]).toEqual([null, 0]);
 });
 
 test("into a pipe, or from one, it prints no link and reads nothing", () => {

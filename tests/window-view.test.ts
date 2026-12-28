@@ -12,23 +12,20 @@ import { WINDOW_BAND, windowBands } from "../src/renderer/window-bands.ts";
 import { nameAt, namedWindow, titleText, windowTitle } from "../src/renderer/window-places.ts";
 import { MINI_WINDOW, windowView } from "../src/renderer/window-view.ts";
 
-const both: WindowId[] = ["settings", "conversation"];
-const viewOf = ({
-  minimized = [] as WindowId[],
-  workspaceShows = true,
-  layout = "tiles" as "tiles" | "floating",
-} = {}) =>
+const both = ["settings", "conversation"] as const;
+const viewOf = (over: Partial<Parameters<typeof windowView>[0]> = {}) =>
   windowView({
-    area: started(["settings", "conversation"]),
+    area: started(both),
     open: both,
-    minimized,
-    layout,
+    minimized: [],
+    layout: "tiles",
     viewport: { width: 1600, height: 1000 },
     compact: false,
     row: { start: 0, end: 1600 },
-    workspaceShows,
+    workspaceShows: true,
     sizeOf: () => [600, 400],
     describe: (id) => ({ quark: null, title: id, view: null, params: null }),
+    ...over,
   });
 
 test("each open window is on screen unless it is minimized or waits under the first open", () => {
@@ -69,18 +66,7 @@ test("a window is in sight unless a window in front of it overlaps it", () => {
 
 const three = ["settings", "conversation", "marketplace"] as const;
 const withArea = (area: WindowArea, layout: "tiles" | "floating" = "tiles") =>
-  windowView({
-    area,
-    open: three,
-    minimized: [],
-    layout,
-    viewport: { width: 1600, height: 1000 },
-    compact: false,
-    row: { start: 0, end: 1600 },
-    workspaceShows: true,
-    sizeOf: () => [600, 400],
-    describe: (id) => ({ quark: null, title: id, view: null, params: null }),
-  });
+  viewOf({ area, open: three, layout });
 
 test("the small window floats over every other in the area's corner, out of the layout, in every layout", () => {
   const area = minied(started(three), "settings");
@@ -112,18 +98,7 @@ test("the small window floats over every other in the area's corner, out of the 
   const tiles = new Set(tiled.frames.filter(({ tile }) => tile).map(({ id }) => id));
   expect(tiles).toEqual(new Set(["conversation", "marketplace"]));
   // Alone beside it, a window has the whole area: the small one takes no pane.
-  const alone = windowView({
-    area: minied(started(["settings", "conversation"]), "settings"),
-    open: ["settings", "conversation"],
-    minimized: [],
-    layout: "tiles",
-    viewport: { width: 1600, height: 1000 },
-    compact: false,
-    row: { start: 0, end: 1600 },
-    workspaceShows: true,
-    sizeOf: () => [600, 400],
-    describe: (id) => ({ quark: null, title: id, view: null, params: null }),
-  });
+  const alone = viewOf({ area: minied(started(both), "settings") });
   expect(alone.windows.find(({ id }) => id === "conversation")?.placement).toBe("maximized");
 });
 
@@ -149,17 +124,13 @@ test("first Floating placements keep the stage margin; moved rectangles keep the
   const viewport = { width: 1440, height: 900 };
   const area = started(["conversation", "marketplace", "settings"]);
   const draw = (area: WindowArea) =>
-    windowView({
+    viewOf({
       area,
       open: area.open,
-      minimized: [],
       layout: "floating",
       viewport,
-      compact: false,
       row: { start: 100, end: 1326 },
-      workspaceShows: true,
       sizeOf: () => [1180, 820],
-      describe: (id) => ({ quark: null, title: id, view: null, params: null }),
     });
   const first = draw(area).frames.find((frame) => frame.id === "settings")?.rect;
   expect(first).toEqual({ x: 248, y: 68, width: 1180, height: 820 });

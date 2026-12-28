@@ -1,4 +1,4 @@
-import { callLine, defineQuark, implement, Person, Setup, State } from "@matter/sdk/backend";
+import { callLine, defineQuark, implement, Setup, State } from "@matter/sdk/backend";
 import * as Effect from "effect/Effect";
 import { Notes, Provider } from "./service.js";
 
@@ -29,16 +29,6 @@ export default defineQuark({
           add: ({ title, token }) =>
             Effect.andThen(started(`add ${title}`), ran(`add ${title} ${token ?? ""}`.trim())),
           rename: ({ title }) => Effect.andThen(started(`rename ${title}`), ran(`rename ${title}`)),
-          publish: ({ title }) =>
-            Effect.gen(function* () {
-              yield* started(`publish ${title}`);
-              yield* Person.confirm({
-                title: `Publish ${title}?`,
-                rows: [],
-                confirmLabel: "Publish",
-              });
-              return yield* ran(`publish ${title}`);
-            }),
           share: ({ title }) => Effect.andThen(started(`share ${title}`), ran(`share ${title}`)),
           post: () => Effect.andThen(started("post"), ran("post")),
           relay: () =>

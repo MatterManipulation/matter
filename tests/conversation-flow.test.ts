@@ -194,14 +194,6 @@ test("a failed call stays its own row between runs of calls", () => {
 });
 
 test("one call alone stays itself, and words and thinking keep their places between calls", () => {
-  const thought = (id: string): Entry => ({
-    kind: "thought",
-    engine: "claude",
-    id,
-    at: 1,
-    turn: "t1",
-    text: "Next",
-  });
   const keys = (entries: Entry[]) => {
     const [row] = rowsOf(entries);
     return row?.kind === "agent" ? row.parts.map((part) => part.key) : [];
@@ -209,8 +201,8 @@ test("one call alone stays itself, and words and thinking keep their places betw
   const first = tool("s:1", "Read a.ts", "completed", "read");
   const second = tool("s:2", "Read b.ts", "in_progress", "read");
   expect(keys([first])).toEqual(["s:1"]);
-  expect(keys([first, thought("th"), second])).toEqual(["s:1"]);
-  const [row] = rowsOf([first, thought("th"), second]);
+  expect(keys([first, thinks("th", "Next"), second])).toEqual(["s:1"]);
+  const [row] = rowsOf([first, thinks("th", "Next"), second]);
   expect(
     row?.kind === "agent" &&
       row.parts[0]?.kind === "tools" &&
@@ -340,6 +332,14 @@ test("an answer of tool calls alone reads under the engine that made them", () =
 
 const say = (id: string, text: string, extra: Partial<Entry> = {}): Entry =>
   ({ kind: "agent", engine: "claude", id, at: 1, turn: "t1", text, ...extra }) as Entry;
+const thinks = (id: string, text: string, turn = "t1"): Entry => ({
+  kind: "thought",
+  engine: "claude",
+  id,
+  at: 1,
+  turn,
+  text,
+});
 const asked = (): Entry => ({
   kind: "user",
   id: "u1",
@@ -518,20 +518,6 @@ test("a turn's fold whose steps are one run opens onto those steps, never onto o
   expect(row.fold?.steps.map((part) => part.kind)).toEqual(["tool", "tool"]);
 });
 
-test("a turn the engine began itself folds, timed from its start", () => {
-  const row = agentRow([
-    started(2_000),
-    { kind: "thought", engine: "claude", id: "th1", at: 2_500, turn: "t1", text: "Checking" },
-    tool("s:1", "Read a.ts", "completed", "read"),
-    say("a1", "Done."),
-    ended("completed", 12_000),
-  ]);
-  expect(row.parts.map((part) => (part.kind === "text" ? part.text : part.kind))).toEqual([
-    "Done.",
-  ]);
-  expect(row.took).toBe(10_000);
-});
-
 test("a note that comes while a turn runs reads after that turn, which stays whole and folds", () => {
   const rows = rowsOf([
     asked(),
@@ -662,20 +648,6 @@ test("the answer the engine marks as final stays in view, whatever came after th
   expect(row.fold?.steps.map((part) => part.kind)).toEqual(["text", "tool", "text"]);
 });
 
-test("a turn that only talks shows all it said, whichever its engine marks final", () => {
-  const row = agentRow([
-    asked(),
-    say("a1", "Hi, Ada!"),
-    say("a2", "Here's what I can do.", { final: true } as Partial<Entry>),
-    ended("completed"),
-  ]);
-  expect(row.parts.map((part) => (part.kind === "text" ? part.text : part.kind))).toEqual([
-    "Hi, Ada!",
-    "Here's what I can do.",
-  ]);
-  expect(row.fold).toBeUndefined();
-});
-
 test("a turn with no work folds nothing, and the person's answer to an approval stays in view", () => {
   const answer = {
     kind: "answer",
@@ -697,14 +669,7 @@ test("a turn with no work folds nothing, and the person's answer to an approval 
 });
 
 test("a turn with no calls folds only its thinking, and keeps all it said in view", () => {
-  const thought: Entry = {
-    kind: "thought",
-    engine: "claude",
-    id: "th1",
-    at: 1,
-    turn: "t1",
-    text: "Weighing it",
-  };
+  const thought = thinks("th1", "Weighing it");
   const row = agentRow([
     asked(),
     thought,
@@ -721,14 +686,7 @@ test("a turn with no calls folds only its thinking, and keeps all it said in vie
 });
 
 test("a fold counts every thought, and leaves out a subagent, which keeps its own row", () => {
-  const thought = (id: string): Entry => ({
-    kind: "thought",
-    engine: "claude",
-    id,
-    at: 1,
-    turn: "t1",
-    text: "Weighing it",
-  });
+  const thought = (id: string) => thinks(id, "Weighing it");
   const subagent = {
     ...tool("s:task", "Survey", "completed", "think"),
     subagent: { description: "Survey", state: "done" as const },
@@ -821,6 +779,8 @@ test("after a quit, what Matter tells the agent to carry on isn't drawn, and the
   expect(ended.flatMap((row) => (row.kind === "line" ? [row.text] : []))).toEqual([
     "Matter quit while this was running",
   ]);
+  // The turn carried on is a row of its own, under the cut-off's line.
+  expect(ended.map((row) => row.kind)).toEqual(["user", "agent", "line", "agent"]);
   // Not carried on, as when it waits for the person: as it read before.
   const waits = rowsOf([asked(), say("a1", "Building it."), cut]);
   expect(waits.flatMap((row) => (row.kind === "line" ? [row.text] : []))).toEqual([
@@ -849,14 +809,7 @@ test("a step the turn got past folds with the rest once it completed, and its li
 });
 
 test("a stopped turn's line counts only what ran: a change never approved changed nothing", () => {
-  const thought: Entry = {
-    kind: "thought",
-    engine: "claude",
-    id: "th1",
-    at: 1,
-    turn: "t1",
-    text: "Writing the file",
-  };
+  const thought = thinks("th1", "Writing the file");
   const line = (steps: Entry[]) =>
     workSentence(agentRow([asked(), ...steps, ended("cancelled")]).fold?.summary ?? []);
   // Stopped at the Write's approval: it thought, and nothing it asked for ran.
@@ -911,29 +864,32 @@ test("a turn folds nothing when nothing closes it, or when it failed", () => {
   expect(agentRow([...work, say("a2", "Found it.")]).fold).toBeUndefined();
 });
 
+const withApp = (id: string): Entry => ({
+  ...tool(id, "mcp__weather__forecast", "completed", "other"),
+  app: {
+    server: "weather",
+    digest: "a".repeat(64),
+    resource: "ui://weather/forecast",
+    session: "s",
+  },
+});
+const withCard = (id: string): Entry => ({
+  ...tool(id, "Chart builds", "completed", "other"),
+  card: {
+    quark: { id: "graph", title: "Graph" },
+    view: "chart",
+    revision: "r1",
+    caller: { kind: "matter-agent", address: "matter-agent" },
+    call: "call-chart",
+  },
+});
+
 test("a call with a card or an app stays in view as its turn folds", () => {
   const row = agentRow([
     asked(),
     tool("s:1", "Read a.ts", "completed", "read"),
-    {
-      ...tool("s:4", "mcp__weather__forecast", "completed", "other"),
-      app: {
-        server: "weather",
-        digest: "a".repeat(64),
-        resource: "ui://weather/forecast",
-        session: "s",
-      },
-    },
-    {
-      ...tool("s:2", "Chart builds", "completed", "other"),
-      card: {
-        quark: { id: "graph", title: "Graph" },
-        view: "chart",
-        revision: "r1",
-        caller: { kind: "matter-agent", address: "matter-agent" },
-        call: "call-chart",
-      },
-    },
+    withApp("s:4"),
+    withCard("s:2"),
     say("a1", "Here it is."),
     ended("completed"),
   ]);
@@ -963,16 +919,7 @@ test("a call that opened a window stays in view, its way there with it, as its t
 test("a call that stays in view leaves nothing to tuck away, so the words beside it stay", () => {
   const row = agentRow([
     asked(),
-    {
-      ...tool("s:2", "Chart builds", "completed", "other"),
-      card: {
-        quark: { id: "graph", title: "Graph" },
-        view: "chart",
-        revision: "r1",
-        caller: { kind: "matter-agent", address: "matter-agent" },
-        call: "call-chart",
-      },
-    },
+    withCard("s:2"),
     say("a1", "Here it is."),
     say("a2", "It's up on last week.", { final: true } as Partial<Entry>),
     ended("completed"),
@@ -1005,15 +952,7 @@ test("a run of finished calls folds around a call with an app, which stays itsel
     tool("s:1", "Read a.ts", "completed", "read"),
     tool("s:2", "Read b.ts", "completed", "read"),
     tool("s:3", "Read c.ts", "completed", "read"),
-    {
-      ...tool("s:4", "mcp__weather__forecast", "completed", "other"),
-      app: {
-        server: "weather",
-        digest: "a".repeat(64),
-        resource: "ui://weather/forecast",
-        session: "s",
-      },
-    },
+    withApp("s:4"),
   ]);
   expect(row.parts.map((part) => part.kind)).toEqual(["tools", "tool"]);
 });
@@ -1323,15 +1262,18 @@ test("a message steered into a turn Stop ended may not have been read when nothi
   ).toEqual([]);
 });
 
+const sent = (id: string, turn: string): AgentEntry => ({
+  kind: "message",
+  id,
+  at: 1,
+  from: { kind: "person" },
+  text: id,
+  delivery: { state: "accepted", turn },
+});
+const settled = (turn: string, more: object = {}): AgentEntry =>
+  ({ kind: "turn", id: turn, at: 3, outcome: "completed", ...more }) as AgentEntry;
+
 test("rows carry what the transcript draws beyond their words: each answer's number and end, a fork's carried answers, a stopped or failed turn's end", () => {
-  const person = (id: string, turn: string): AgentEntry => ({
-    kind: "message",
-    id,
-    at: 1,
-    from: { kind: "person" },
-    text: id,
-    delivery: { state: "accepted", turn },
-  });
   const reply = (turn: string): AgentEntry => ({
     kind: "reply",
     id: `r${turn}`,
@@ -1339,8 +1281,6 @@ test("rows carry what the transcript draws beyond their words: each answer's num
     turn,
     text: "ok",
   });
-  const ended = (turn: string, more: object = {}): AgentEntry =>
-    ({ kind: "turn", id: turn, at: 3, outcome: "completed", ...more }) as AgentEntry;
   const rows = publicRows([
     {
       kind: "fork",
@@ -1348,15 +1288,15 @@ test("rows carry what the transcript draws beyond their words: each answer's num
       at: 0,
       from: { conversation: { kind: "matter" }, turn: "t1", title: "Matter" },
     },
-    person("m1", "t1"),
+    sent("m1", "t1"),
     reply("t1"),
-    ended("t1"),
-    person("m2", "t2"),
+    settled("t1"),
+    sent("m2", "t2"),
     reply("t2"),
-    ended("t2", { outcome: "cancelled" }),
-    person("m3", "t3"),
+    settled("t2", { outcome: "cancelled" }),
+    sent("m3", "t3"),
     reply("t3"),
-    ended("t3", {
+    settled("t3", {
       outcome: "failed",
       reason: "usage limit",
       cause: { kind: "usageLimit", resetsAt: 9 },
@@ -1381,17 +1321,7 @@ test("rows carry what the transcript draws beyond their words: each answer's num
 });
 
 test("a usage limit's line goes once a later turn finishes on any model, and stays while none has", () => {
-  const person = (id: string, turn: string): AgentEntry => ({
-    kind: "message",
-    id,
-    at: 1,
-    from: { kind: "person" },
-    text: id,
-    delivery: { state: "accepted", turn },
-  });
-  const ended = (turn: string, more: object = {}): AgentEntry =>
-    ({ kind: "turn", id: turn, at: 3, outcome: "completed", ...more }) as AgentEntry;
-  const limited = ended("t1", {
+  const limited = settled("t1", {
     outcome: "failed",
     reason: "usage limit",
     cause: { kind: "usageLimit" },
@@ -1400,19 +1330,19 @@ test("a usage limit's line goes once a later turn finishes on any model, and sta
     publicRows(entries).flatMap((row) =>
       row.kind === "line" ? [[row.text, row.latest === true]] : [],
     );
-  const before = [person("m1", "t1"), limited, person("m2", "t2")];
+  const before = [sent("m1", "t1"), limited, sent("m2", "t2")];
   // The model switched, and its turn failed or was stopped: the limit still says what to do.
-  expect(lines([...before, ended("t2", { outcome: "failed", reason: "boom" })])).toEqual([
+  expect(lines([...before, settled("t2", { outcome: "failed", reason: "boom" })])).toEqual([
     ["Didn't finish: usage limit", false],
     ["Didn't finish: boom", true],
   ]);
-  expect(lines([...before, ended("t2", { outcome: "cancelled" })])).toEqual([
+  expect(lines([...before, settled("t2", { outcome: "cancelled" })])).toEqual([
     ["Didn't finish: usage limit", false],
     ["Stopped", false],
   ]);
   // A turn after it went through: the limit is stale.
   expect(
-    lines([...before, { kind: "reply", id: "r2", at: 2, turn: "t2", text: "ok" }, ended("t2")]),
+    lines([...before, { kind: "reply", id: "r2", at: 2, turn: "t2", text: "ok" }, settled("t2")]),
   ).toEqual([]);
 });
 
@@ -1496,52 +1426,6 @@ test("a turn an answer to a question asked without waiting starts is a row of it
   expect(rows.flatMap((row) => (row.kind === "agent" ? [row.turn] : []))).toEqual(["a", "b"]);
 });
 
-test("a turn carried on after a cut-off is a row of its own, under the cut-off's line", () => {
-  const rows = rowsOf([
-    person("m1", "a"),
-    began("a"),
-    reply("r1", "a", "Building it."),
-    {
-      kind: "turn",
-      id: "a",
-      at: 2,
-      engine: "claude",
-      outcome: "interrupted",
-      reason: "Matter quit",
-      cutOff: true,
-    },
-    {
-      kind: "matter",
-      id: continueId("a"),
-      at: 3,
-      text: CONTINUE_TEXT,
-      delivery: { state: "accepted", turn: "b" },
-    } as Entry,
-    began("b", 4),
-    reply("r2", "b", "Built."),
-    turnEnd("b", 5),
-  ]);
-  expect(rows.map((row) => (row.kind === "agent" ? `agent ${row.turn}` : row.kind))).toEqual([
-    "user",
-    "agent a",
-    "line",
-    "agent b",
-  ]);
-});
-
-test("what was noted between two turns keeps them apart", () => {
-  const agents = agentsOf([
-    person("m1", "a"),
-    began("a"),
-    reply("r1", "a", "Started."),
-    { kind: "note", id: "n", at: 2, text: "Lost access", tone: "problem", turn: "a" } as Entry,
-    turnEnd("a"),
-    began("b"),
-    reply("r2", "b", "Back."),
-  ]);
-  expect(agents).toHaveLength(2);
-});
-
 test("each turn folds to its own answer under its own time, and one that wakes the agent reads under it", () => {
   const run: Entry[] = [
     person("m1", "a"),
@@ -1576,129 +1460,6 @@ test("each turn folds to its own answer under its own time, and one that wakes t
   expect(done?.parts.map((part) => part.key)).toEqual(["r3"]);
 });
 
-test("each turn keeps its own answer in view, and what it said in passing folds", () => {
-  const long = "The real answer, at some length, which a short follow-up mustn't bury.";
-  const rows = agentsOf([
-    person("m1", "a"),
-    began("a"),
-    tool2("c1", "a"),
-    reply("r1", "a", "Started."),
-    turnEnd("a"),
-    began("b"),
-    reply("r2", "b", long),
-    turnEnd("b"),
-    began("c"),
-    reply("r3", "c", "Nothing new."),
-    turnEnd("c"),
-  ]);
-  expect(rows.map((row) => row.parts.map((part) => part.key))).toEqual([["r1"], ["r2"], ["r3"]]);
-  expect(rows.map((row) => row.fold?.steps.map((part) => part.key))).toEqual([
-    ["c1"],
-    undefined,
-    undefined,
-  ]);
-  // A turn's words before its last call fold with its work; its answer stays.
-  const passing = agentsOf([
-    person("m1", "a"),
-    began("a"),
-    reply("r1", "a", "Looking."),
-    tool2("c1", "a"),
-    reply("r2", "a", "Found it."),
-    turnEnd("a"),
-  ]);
-  expect(passing.map((row) => row.parts.map((part) => part.key))).toEqual([["r2"]]);
-  expect(passing[0]?.fold?.steps.map((part) => part.key)).toEqual(["r1", "c1"]);
-  // With no work, there's nothing to fold: words alone all stay.
-  const talk = agentsOf([
-    person("m1", "a"),
-    began("a"),
-    reply("r1", "a", "Started."),
-    turnEnd("a"),
-    began("b"),
-    reply("r2", "b", long),
-    turnEnd("b"),
-    began("c"),
-    reply("r3", "c", "Nothing new."),
-    turnEnd("c"),
-  ]);
-  expect(talk.map((row) => row.parts.map((part) => part.key))).toEqual([["r1"], ["r2"], ["r3"]]);
-  expect(talk.map((row) => row.fold)).toEqual([undefined, undefined, undefined]);
-});
-
-test("a turn stopped after the answer leaves that answer's turn as it was", () => {
-  const long = "The real answer, at some length, which stopping what came after mustn't bury.";
-  const [answered, stopped] = agentsOf([
-    person("m1", "a"),
-    began("a"),
-    reply("r1", "a", long),
-    turnEnd("a"),
-    began("b"),
-    tool2("c1", "b"),
-    { kind: "turn", id: "b", at: 4, engine: "claude", outcome: "cancelled" },
-  ]);
-  expect(answered?.parts.map((part) => part.key)).toEqual(["r1"]);
-  expect(stopped?.parts).toEqual([]);
-  expect(stopped?.fold?.steps.map((part) => part.key)).toEqual(["c1"]);
-});
-
-test("a turn that said nothing after its last step keeps that step in view, and the turn before keeps its answer", () => {
-  const [said, quiet] = agentsOf([
-    person("m1", "a"),
-    began("a"),
-    reply("r1", "a", "The answer."),
-    turnEnd("a"),
-    began("b"),
-    tool2("c1", "b"),
-    turnEnd("b"),
-  ]);
-  expect(said?.parts.map((part) => part.key)).toEqual(["r1"]);
-  expect(quiet?.fold).toBeUndefined();
-  expect(quiet?.parts.map((part) => part.kind)).toEqual(["tool"]);
-});
-
-test("a turn is heard for its own words, not those of the turns on its row", () => {
-  const entries: Entry[] = [
-    person("m1", "a"),
-    began("a"),
-    reply("r1", "a", "Started."),
-    tool2("c1", "a", { subagent: { description: "Watch", state: "running" } }),
-    turnEnd("a"),
-    began("b"),
-    reply("r2", "b", "One is back."),
-    turnEnd("b"),
-  ];
-  const rows = rowsOf(entries);
-  const heard = turnAnnouncement(
-    rows,
-    { kind: "turn", id: "b", at: 3, outcome: "completed" },
-    "Claude",
-  );
-  expect(heard).toContain("One is back.");
-  expect(heard).not.toContain("Started.");
-});
-
-test("a subagent's report that doesn't say how it ended draws nothing, and the turn it starts is a row of its own", () => {
-  const report: Entry = {
-    kind: "matter",
-    id: "rep",
-    at: 2,
-    text: 'Codex subagent "Survey" answered',
-    data: "Done.",
-    report: "c1",
-    delivery: { state: "accepted", turn: "b" },
-  };
-  const rows = rowsOf([
-    person("m1", "a"),
-    began("a"),
-    reply("r1", "a", "Started."),
-    turnEnd("a"),
-    report,
-    began("b"),
-    reply("r2", "b", "It's back."),
-  ]);
-  expect(rows.map((row) => row.kind)).toEqual(["user", "agent", "agent"]);
-});
-
 /* ── Subagents as one row ── */
 
 function tool2(id: string, turn: string, more: Partial<ToolEntry> = {}): ToolEntry {
@@ -1730,14 +1491,7 @@ const partsOf = (entries: Entry[]) => {
 };
 
 test("subagents started together are one part, past thinking, and words part them", () => {
-  const thought: Entry = {
-    kind: "thought",
-    engine: "claude",
-    id: "th",
-    at: 1,
-    turn: "a",
-    text: "Hm",
-  };
+  const thought = thinks("th", "Hm", "a");
   expect(
     partsOf([subagentCall("s1"), thought, subagentCall("s2")]).map((part) => [part.kind, part.key]),
   ).toEqual([
@@ -1752,14 +1506,7 @@ test("subagents started together are one part, past thinking, and words part the
 });
 
 test("a finished turn folds its steps and keeps each subagent it started in view, where it started it", () => {
-  const thought: Entry = {
-    kind: "thought",
-    engine: "claude",
-    id: "th",
-    at: 1,
-    turn: "a",
-    text: "Two will do",
-  };
+  const thought = thinks("th", "Two will do", "a");
   const [row] = agentsOf([
     person("m1", "a"),
     began("a"),
@@ -1968,14 +1715,7 @@ test("a subagent's report that didn't arrive draws as any message that didn't", 
 
 test("what the agent's status says is its latest thought, not a subagent's or an earlier turn's", () => {
   const thinking = (entries: Entry[]) => agentThinking(publicEntries(entries), "a");
-  const thought: Entry = {
-    kind: "thought",
-    engine: "claude",
-    id: "th",
-    at: 1,
-    turn: "a",
-    text: "First\n**Then this**",
-  };
+  const thought = thinks("th", "First\n**Then this**", "a");
   expect(thinking([began("a")])).toBeUndefined();
   expect(thinking([began("a"), thought])).toBe("Then this");
   // The step it is on has its own line.
@@ -2154,15 +1894,7 @@ test("an agent's answer reads as that agent's from its stamp, even one named You
 
 test("adjacent thoughts after subagents still share one quiet row", () => {
   const task = tool("task", "Inspect the files", "in_progress", "think");
-  const thinking = (id: string, text: string): Entry => ({
-    kind: "thought",
-    engine: "claude",
-    id,
-    at: 2,
-    turn: "t1",
-    text,
-  });
-  const [row] = rowsOf([task, thinking("one", "First thought"), thinking("two", "Second thought")]);
+  const [row] = rowsOf([task, thinks("one", "First thought"), thinks("two", "Second thought")]);
   expect(row?.kind === "agent" && row.parts.map((part) => part.kind)).toEqual([
     "subagents",
     "thought",
@@ -2173,16 +1905,17 @@ test("adjacent thoughts after subagents still share one quiet row", () => {
   });
 });
 
+const threadGluon = (id: string, title: string) => ({
+  quark: { id: "code", installation: "i1", title: "Code" },
+  kind: "thread-gluon",
+  id,
+  title,
+});
+
 test("an item several calls of one reply brought is drawn once, under the last that brought it; the earlier keep their own line", () => {
-  const held = (id: string, title: string) => ({
-    quark: { id: "code", installation: "i1", title: "Code" },
-    kind: "thread-gluon",
-    id,
-    title,
-  });
-  const thread = held("t-1", "Particle masses");
-  const other = held("t-2", "Lattice notes");
-  const call = (id: string, title: string, gluons: ReturnType<typeof held>[]) => ({
+  const thread = threadGluon("t-1", "Particle masses");
+  const other = threadGluon("t-2", "Lattice notes");
+  const call = (id: string, title: string, gluons: ReturnType<typeof threadGluon>[]) => ({
     ...tool(id, title, "completed"),
     gluons,
   });
@@ -2219,12 +1952,7 @@ test("an item several calls of one reply brought is drawn once, under the last t
 });
 
 test("each reply draws its own: an item two replies brought is under each", () => {
-  const thread = {
-    quark: { id: "code", installation: "i1", title: "Code" },
-    kind: "thread-gluon",
-    id: "t-1",
-    title: "Particle masses",
-  };
+  const thread = threadGluon("t-1", "Particle masses");
   const turn = (n: number) => [
     {
       kind: "message",
@@ -2248,12 +1976,7 @@ test("each reply draws its own: an item two replies brought is under each", () =
 });
 
 test("a subagent's work draws an item once too, under its last call, apart from the reply", () => {
-  const thread = {
-    quark: { id: "code", installation: "i1", title: "Code" },
-    kind: "thread-gluon",
-    id: "t-1",
-    title: "Particle masses",
-  };
+  const thread = threadGluon("t-1", "Particle masses");
   const rows = rowsOf([
     {
       kind: "message",

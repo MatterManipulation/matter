@@ -193,7 +193,7 @@ export const frame = {
       parent_tool_use_id: null,
       message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] },
     }) as unknown as SDKMessage,
-  said: (text: string, parent: string) =>
+  said: (text: string, parent: string | null = null) =>
     ({
       type: "assistant",
       uuid: randomUUID(),
@@ -217,15 +217,7 @@ export const frame = {
     }) as unknown as SDKMessage,
 };
 
-export const ownWork = (text: string) =>
-  ({
-    type: "assistant",
-    uuid: randomUUID(),
-    session_id: "s",
-    parent_tool_use_id: null,
-    message: { id: `m-${randomUUID()}`, content: [{ type: "text", text }] },
-  }) as unknown as SDKMessage;
-
+/** Claude Code's reading, with the windows its public type doesn't declare yet. */
 export const limit = (info: SDKRateLimitInfo & Record<string, unknown>): SDKMessage => ({
   type: "rate_limit_event",
   uuid: randomUUID(),
@@ -256,7 +248,6 @@ export function fakeEngine({
   /** The sessions Claude Code keeps for the folder. */
   sessions?: string[];
   usage?: () => Promise<{ totalTokens: number; maxTokens: number }>;
-  /** Its MCP servers, with their tools' `_meta`, as `mcpServerStatus` says. */
   /** Its MCP servers, or how a status reading goes, which may throw. */
   servers?: McpServerStatus[] | (() => McpServerStatus[]);
   /** What `readMcpResource` serves, by server and URI. */
@@ -367,11 +358,7 @@ export function fakeEngine({
       return Deferred.await(done);
     },
     waitWritten(count: number) {
-      const message = written[count - 1];
-      if (message) return Promise.resolve(message);
-      const done = Deferred.makeUnsafe<SDKUserMessage>();
-      writes.set(count, done);
-      return run(Deferred.await(done));
+      return run(this.writtenAt(count));
     },
     calls,
     state,

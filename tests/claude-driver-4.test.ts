@@ -267,15 +267,7 @@ effectTest(
       await engine.canUseTool("mcp__github__create_issue", { title: "x" }, asked("toolu_g1")),
     ).toMatchObject({ behavior: "deny", message: "This agent's mode doesn't allow it." });
     expect(approvals.map((approval) => approval.server)).toEqual(["github"]);
-    await engine.say({
-      type: "user",
-      session_id: "s",
-      parent_tool_use_id: null,
-      message: {
-        role: "user",
-        content: [{ type: "tool_result", tool_use_id: "toolu_g1", content: "No.", is_error: true }],
-      },
-    });
+    await engine.say(toolResult("toolu_g1", true));
     await flushSdk();
     const reports = events.flatMap((event) =>
       event.kind === "tool" && event.call === "toolu_g1" ? [event.report] : [],
@@ -320,38 +312,20 @@ effectTest(
     const { session, events: seen } = await opened("default", undefined, engine);
     await flushSdk();
     const base = { session_id: "s", parent_tool_use_id: null };
-    await engine.say(
-      {
-        ...base,
-        type: "assistant",
-        uuid: "a1",
-        message: {
-          id: "m1",
-          content: [
-            {
-              type: "tool_use",
-              id: "toolu_1",
-              name: "mcp__weather_io__forecast",
-              input: { city: "Ghent" },
-            },
-          ],
-        },
+    await engine.say(frame.call("toolu_1", "mcp__weather_io__forecast"), {
+      ...base,
+      type: "user",
+      message: {
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "toolu_1",
+            content: [{ type: "text", text: "Sunny" }],
+          },
+        ],
       },
-      {
-        ...base,
-        type: "user",
-        message: {
-          role: "user",
-          content: [
-            {
-              type: "tool_result",
-              tool_use_id: "toolu_1",
-              content: [{ type: "text", text: "Sunny" }],
-            },
-          ],
-        },
-      },
-    );
+    });
     await flushSdk();
     const reports = seen.flatMap((event) =>
       event.kind === "tool" && event.call === "toolu_1" ? [event.report] : [],
@@ -568,28 +542,7 @@ effectTest("Matter's own server's tools draw no app, whatever they declare", asy
   });
   const { events: seen } = await opened("default", undefined, engine);
   await flushSdk();
-  const base = { session_id: "s", parent_tool_use_id: null };
-  await engine.say(
-    {
-      ...base,
-      type: "assistant",
-      uuid: "a1",
-      message: {
-        id: "m1",
-        content: [{ type: "tool_use", id: "toolu_1", name: "mcp__matter__notes_add", input: {} }],
-      },
-    },
-    {
-      ...base,
-      type: "user",
-      message: {
-        role: "user",
-        content: [
-          { type: "tool_result", tool_use_id: "toolu_1", content: [{ type: "text", text: "ok" }] },
-        ],
-      },
-    },
-  );
+  await engine.say(frame.call("toolu_1", "mcp__matter__notes_add"), frame.returned("toolu_1"));
   await flushSdk();
   const reports = seen.flatMap((event) =>
     event.kind === "tool" && event.call === "toolu_1" ? [event.report] : [],
@@ -598,36 +551,41 @@ effectTest("Matter's own server's tools draw no app, whatever they declare", asy
   expect(reports.some((report) => report.app !== undefined)).toBe(false);
 });
 
-/** A Claude session given Matter's subagent tool for Codex, and a client
- * that calls it as Claude Code does. */
+/** A session whose approval says it was reached, then waits for `answer`. */
+async function waitingApproval(answer: Effect.Effect<ApprovalAnswer>, engine = fakeEngine()) {
+  const seen = hostFor();
+  const reached = Deferred.makeUnsafe<void>();
+  const { driver } = driverWith(engine);
+  const session = await driver.open(
+    { ...START, mode: "default" },
+    {
+      ...seen.host,
+      approve: async (_request, signal) => {
+        await run(Deferred.succeed(reached, undefined));
+        return run(answer, signal);
+      },
+    },
+  );
+  return { engine, seen, session, reached: () => run(Deferred.await(reached)) };
+}
+/** Its turn `parent`, which the engine took in; answers the prompt's ID. */
+async function parentTurn({ engine, session }: Awaited<ReturnType<typeof waitingApproval>>) {
+  const prompting = session.prompt([{ kind: "text", text: "Review" }], "parent", "person");
+  await flushSdk();
+  const prompt = engine.written[0];
+  if (!prompt?.uuid) throw new Error("No prompt ID");
+  await engine.say(frame.echo(prompt.uuid));
+  await prompting;
+  return prompt.uuid;
+}
+
 effectTest(
   "a native background helper's pending approval survives its parent's turn without an SDK withdrawal",
   async () => {
-    const engine = fakeEngine();
-    const seen = hostFor();
-    const reached = Deferred.makeUnsafe<void>();
     const answer = Deferred.makeUnsafe<ApprovalAnswer>();
-    const { driver } = driverWith(engine);
-    const session = await driver.open(
-      { ...START, mode: "default" },
-      {
-        ...seen.host,
-        approve: async (_request, signal) => {
-          await run(Deferred.succeed(reached, undefined));
-          return run(Deferred.await(answer), signal);
-        },
-      },
-    );
-    const prompting = session.prompt(
-      [{ kind: "text", text: "Start a background helper" }],
-      "parent",
-      "person",
-    );
-    await flushSdk();
-    const prompt = engine.written[0];
-    if (!prompt?.uuid) throw new Error("No prompt ID");
-    await engine.say(frame.echo(prompt.uuid));
-    await prompting;
+    const waiting = await waitingApproval(Deferred.await(answer));
+    const { engine, seen, reached } = waiting;
+    const prompt = await parentTurn(waiting);
     await engine.say(frame.call("helper", "Agent"));
     await engine.say({ ...frame.task("task_started", "run-1", "helper"), is_backgrounded: true });
     await engine.say(frame.returned("helper"));
@@ -637,8 +595,8 @@ effectTest(
       { file_path: "/work/note.txt", content: "note" },
       { ...asked("write"), signal: sdk.signal, agentID: "task-1" },
     );
-    await run(Deferred.await(reached));
-    await engine.say(frame.result([prompt.uuid]));
+    await reached();
+    await engine.say(frame.result([prompt]));
     await seen.end("parent");
     await run(Deferred.succeed(answer, { option: "allow" }));
     expect(sdk.signal.aborted).toBe(false);
@@ -650,26 +608,9 @@ for (const ending of ["notification", "stop"] as const)
   effectTest(
     `a native helper's ${ending} withdraws its waiting approval without an SDK abort`,
     async () => {
-      const engine = fakeEngine();
-      const seen = hostFor();
-      const reached = Deferred.makeUnsafe<void>();
-      const { driver } = driverWith(engine);
-      const session = await driver.open(
-        { ...START, mode: "default" },
-        {
-          ...seen.host,
-          approve: async (_request, signal) => {
-            await run(Deferred.succeed(reached, undefined));
-            return run(Effect.never, signal);
-          },
-        },
-      );
-      const prompting = session.prompt([{ kind: "text", text: "Review" }], "parent", "person");
-      await flushSdk();
-      const prompt = engine.written[0];
-      if (!prompt?.uuid) throw new Error("No prompt ID");
-      await engine.say(frame.echo(prompt.uuid));
-      await prompting;
+      const waiting = await waitingApproval(Effect.never);
+      const { engine, session, reached } = waiting;
+      await parentTurn(waiting);
       await engine.say(frame.call("helper", "Agent"));
       await engine.say(frame.task("task_started", "run-1", "helper"));
       const sdk = new AbortController();
@@ -682,7 +623,7 @@ for (const ending of ["notification", "stop"] as const)
           agentID: "task-1",
         },
       );
-      await run(Deferred.await(reached));
+      await reached();
       if (ending === "notification")
         await engine.say(frame.task("task_notification", "run-1", "helper"));
       else await session.stopSubagent("helper");
@@ -696,7 +637,6 @@ effectTest(
   async () => {
     const stopping = Deferred.makeUnsafe<void>();
     const stopped = Deferred.makeUnsafe<void>();
-    const reached = Deferred.makeUnsafe<void>();
     const answer = Deferred.makeUnsafe<ApprovalAnswer>();
     const engine = fakeEngine({
       stopTask: async () => {
@@ -704,18 +644,7 @@ effectTest(
         await run(Deferred.await(stopped));
       },
     });
-    const seen = hostFor();
-    const { driver } = driverWith(engine);
-    const session = await driver.open(
-      { ...START, mode: "default" },
-      {
-        ...seen.host,
-        approve: async (_request, signal) => {
-          await run(Deferred.succeed(reached, undefined));
-          return run(Deferred.await(answer), signal);
-        },
-      },
-    );
+    const { session, reached } = await waitingApproval(Deferred.await(answer), engine);
     await engine.say(frame.call("helper", "Agent"));
     await engine.say(frame.task("task_started", "run-1", "helper"));
     const stop = session.stopSubagent("helper");
@@ -727,7 +656,7 @@ effectTest(
       { file_path: "/work/new.txt", content: "new" },
       { ...asked("new-write"), agentID: "task-1" },
     );
-    await run(Deferred.await(reached));
+    await reached();
     await run(Deferred.succeed(stopped, undefined));
     await stop;
     await run(Deferred.succeed(answer, { option: "allow" }));

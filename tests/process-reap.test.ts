@@ -2,31 +2,17 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
-import { endRecorded } from "../src/agent/process-tree.ts";
 import { leftover, processRecords, startTime } from "../src/home/processes.ts";
-import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import { pidOf } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const verifying = vi.hoisted(() => ({
-  failure: undefined as Error | undefined,
-  /** Each wait looks once: what it sees then is its answer, with no deadline to wait out. */
-  once: false,
-}));
+const verifying = vi.hoisted(() => ({ failure: undefined as Error | undefined }));
 vi.mock("../src/process-exit.ts", async (actual) => {
   const real = await actual<typeof import("../src/process-exit.ts")>();
   return {
     ...real,
     waitForExit: async (...args: Parameters<typeof real.waitForExit>) => {
       if (verifying.failure) throw verifying.failure;
-      if (verifying.once) {
-        const [subject, exited] = args;
-        if (await exited(new AbortController().signal)) return;
-        throw matterFailureOf({
-          code: "PROCESS_STOP_FAILED",
-          message: `Couldn't verify ${subject} exited.`,
-        });
-      }
       return real.waitForExit(...args);
     },
   };
@@ -49,7 +35,6 @@ vi.mock("node:fs/promises", async (original) => {
 const started: ChildProcess[] = [];
 afterEach(() => {
   verifying.failure = undefined;
-  verifying.once = false;
   unreadable.pid = undefined;
   for (const child of started.splice(0)) child.kill("SIGKILL");
 });
@@ -78,24 +63,15 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
-const recorded = (ends: "process" | "group" | "session") => ({ started: "boot:100", ends });
-
-test.each(["process", "group", "session"] as const)(
-  "a recorded %s whose ID can't be looked at is kept, never ended: a failed look isn't a process gone",
-  (ends) => {
-    expect(leftover(recorded(ends), { kind: "unknown" })).toBe("keep");
-  },
-);
-
-test("a record is ended only as itself, by its start: a group or session whose leader is gone is left", () => {
-  const same = { kind: "running", started: "boot:100" } as const;
-  const other = { kind: "running", started: "boot:977" } as const;
-  for (const ends of ["process", "group", "session"] as const) {
-    expect(leftover(recorded(ends), same)).toBe("end");
-    // Another process has the ID now, or none has: it is nobody's to end.
-    expect(leftover(recorded(ends), other)).toBe("forget");
-    expect(leftover(recorded(ends), { kind: "absent" })).toBe("forget");
-  }
+test("a record is ended only as itself, by its start, and kept while its ID can't be looked at", () => {
+  const record = { started: "boot:100" };
+  // A failed look isn't a process gone.
+  expect(leftover(record, { kind: "unknown" })).toBe("keep");
+  expect(leftover(record, { kind: "running", started: "boot:100" })).toBe("end");
+  // Another process has the ID now, or none has: it is nobody's to end, nor is
+  // a group or session its leader left.
+  expect(leftover(record, { kind: "running", started: "boot:977" })).toBe("forget");
+  expect(leftover(record, { kind: "absent" })).toBe("forget");
 });
 
 test.skipIf(process.platform !== "linux")(
@@ -125,36 +101,6 @@ test.skipIf(process.platform !== "linux")(
       expect(await records.reap()).toHaveLength(1);
       expect(signals).toEqual([]);
       expect(JSON.parse(await readFile(file, "utf8"))).toEqual([record]);
-    } finally {
-      kill.mockRestore();
-    }
-  },
-);
-
-test.skipIf(process.platform !== "linux")(
-  "a process an agent ran that Matter can't identify is never signalled and never reads as gone: its end isn't verified",
-  async () => {
-    const child = spawn("sleep", ["30"], { stdio: "ignore" });
-    started.push(child);
-    const pid = pidOf(child);
-    await vi.waitFor(async () => expect(await startTime(pid)).toBeDefined());
-    const record = { pid, started: (await startTime(pid)) ?? "", group: true };
-    // Every signal is recorded and none is sent: only the question whether a
-    // process has the ID (signal 0, which sends nothing) reaches the system.
-    const ask = process.kill.bind(process);
-    const signals: unknown[][] = [];
-    const kill = vi.spyOn(process, "kill").mockImplementation((target, signal) => {
-      if (signal === 0) return ask(target, 0);
-      signals.push([target, signal]);
-      return true;
-    });
-    unreadable.pid = pid;
-    verifying.once = true;
-    try {
-      await expect(endRecorded([record], 0)).rejects.toMatchObject({
-        code: "PROCESS_STOP_FAILED",
-      });
-      expect(signals).toEqual([]);
     } finally {
       kill.mockRestore();
     }

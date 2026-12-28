@@ -420,7 +420,8 @@ it.effect("startQuark answers confirm, typed input and alternatives outside a ca
         yield* Quark.confirm(card);
         const typed = yield* Quark.ask({ ...card, input: { label: "Password", secret: true } });
         const picked = yield* Quark.pick({ ...card, alternative: { label: "Always allow" } });
-        result = [Redacted.isRedacted(typed), Redacted.value(typed) === "test-credential", picked];
+        const declined = yield* Effect.result(Quark.confirm({ ...card, danger: true }));
+        result = [Redacted.isRedacted(typed), Redacted.value(typed), picked, declined];
         return [];
       }),
     });
@@ -430,10 +431,19 @@ it.effect("startQuark answers confirm, typed input and alternatives outside a ca
           ? { decision: "confirmed", inputValue: "test-credential" }
           : input.alternative
             ? { decision: "confirmed", alternative: true }
-            : "confirmed",
+            : input.danger
+              ? { decision: "cancelled", note: "Stop here" }
+              : "confirmed",
     });
-    expect(result).toEqual([true, true, "alternative"]);
-    expect(quark.asked).toHaveLength(3);
+    expect(result).toEqual([
+      true,
+      "test-credential",
+      "alternative",
+      expect.objectContaining({
+        failure: expect.objectContaining({ _tag: "DECLINED", note: "Stop here" }),
+      }),
+    ]);
+    expect(quark.asked).toHaveLength(4);
     expect(quark.asked[1]?.input.input).toEqual({ label: "Password", secret: true });
   }),
 );

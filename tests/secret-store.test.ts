@@ -237,16 +237,16 @@ describe("quark secret store", () => {
 });
 
 test("secret boundary rejects unknown fields and counts UTF-8 bytes", () => {
+  const accepts = (value: unknown) =>
+    Result.isSuccess(
+      Schema.decodeUnknownResult(secretRequest, { onExcessProperty: "error" })(value),
+    );
   for (const value of [
     { action: "get", key: "key" },
     { action: "delete", key: "key" },
     { action: "set", key: "key", value: "🌍".repeat(16384) },
   ])
-    expect(
-      Result.isSuccess(
-        Schema.decodeUnknownResult(secretRequest, { onExcessProperty: "error" })(value),
-      ),
-    ).toBe(true);
+    expect(accepts(value)).toBe(true);
   for (const value of [
     { action: "get", key: "key", value: "secret" },
     { action: "set", key: "key", value: "" },
@@ -254,11 +254,7 @@ test("secret boundary rejects unknown fields and counts UTF-8 bytes", () => {
     { action: "get", key: "../key" },
     { action: "get", key: "key", installation: "other" },
   ])
-    expect(
-      Result.isSuccess(
-        Schema.decodeUnknownResult(secretRequest, { onExcessProperty: "error" })(value),
-      ),
-    ).toBe(false);
+    expect(accepts(value)).toBe(false);
 });
 
 it.effect(

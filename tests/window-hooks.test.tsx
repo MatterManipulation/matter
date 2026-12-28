@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-// Named apart from the old useRead(load, deps), whose lint options biome.json still holds.
 import { useAtomValue } from "@effect/atom-react/Hooks";
 import type { QuarkWindowPort } from "@matter/ui/host";
 import { QuarkWindowContext } from "@matter/ui/host";
@@ -18,7 +17,7 @@ import type { WireFailure } from "../src/sdk/errors.ts";
 import type { LiveFrame, LiveUpdate } from "../src/sdk/live-frame.ts";
 import { defineService } from "../src/sdk/service.ts";
 import { atomOf, bound } from "../src/sdk/window/atoms.ts";
-import { useRead as useKeyedRead, useLive } from "../src/sdk/window/hooks.ts";
+import { useLive, useRead } from "../src/sdk/window/hooks.ts";
 import { WAIT_SHOWN_AFTER_MS } from "../src/ui/shown-wait.ts";
 import { oneScreen } from "./one-screen.ts";
 import { waitingLines } from "./waiting-lines.ts";
@@ -99,33 +98,29 @@ function happenings() {
 /** The end of this turn: what was already scheduled has run. */
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
-/** Once `host` shows exactly `text`. */
+/** Once `holds` does, asked again at each change of `host`. */
+const once = (host: HTMLElement, holds: () => boolean) =>
+  new Promise<void>((resolve) => {
+    const check = () => {
+      if (!holds()) return;
+      observer.disconnect();
+      resolve();
+    };
+    const observer = new MutationObserver(check);
+    observer.observe(host, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+    check();
+  });
 /** The waiting line the pane shows now, if any. */
 const status = (host: HTMLElement) => waitingLines(host).find((line) => line.shown)?.text ?? null;
 /** Once the pane shows the waiting line `text`. */
-const saying = (host: HTMLElement, text: string) =>
-  new Promise<void>((resolve) => {
-    const check = () => {
-      if (status(host) !== text) return;
-      observer.disconnect();
-      resolve();
-    };
-    const observer = new MutationObserver(check);
-    observer.observe(host, { subtree: true, childList: true, attributes: true });
-    check();
-  });
-
-const drawn = (host: HTMLElement, text: string) =>
-  new Promise<void>((resolve) => {
-    const check = () => {
-      if (host.textContent !== text) return;
-      observer.disconnect();
-      resolve();
-    };
-    const observer = new MutationObserver(check);
-    observer.observe(host, { childList: true, subtree: true, characterData: true });
-    check();
-  });
+const saying = (host: HTMLElement, text: string) => once(host, () => status(host) === text);
+/** Once `host` shows exactly `text`. */
+const drawn = (host: HTMLElement, text: string) => once(host, () => host.textContent === text);
 
 /** Main as the Counter's port reaches it: each state member the port asked
  * for, under the port's name for it, what it ended, and frames sent when the
@@ -276,7 +271,7 @@ test("a read begun beside a view that waits for its states is asked of main once
     },
   };
   function Standing() {
-    return <span>{useKeyedRead(Panels.standing, { thread: "t1" }).kind}</span>;
+    return <span>{useRead(Panels.standing, { thread: "t1" }).kind}</span>;
   }
   function Both() {
     const n = useLive(Counter.state).n;
@@ -332,7 +327,7 @@ function panelsRead() {
     for (const hear of [...heard]) hear();
   };
   function Read() {
-    const read = useKeyedRead(Panels.standing, { thread: "t1" });
+    const read = useRead(Panels.standing, { thread: "t1" });
     const last = "last" in read && read.last !== undefined ? " with last" : "";
     return <output>{`${read.kind}${last}`}</output>;
   }
@@ -486,7 +481,7 @@ function deviceLog() {
       },
       () => id,
     );
-    const log = useKeyedRead(Devices.log, { id: chosen });
+    const log = useRead(Devices.log, { id: chosen });
     const words =
       log.kind === "ready"
         ? log.value.lines.join(" ")
@@ -521,7 +516,7 @@ test("a state with an input read for A, B and C in quick turn is followed for C 
   expect(ended).toHaveLength(2);
 });
 
-test("a state with an input whose work failed shows why where its value was, offers no Reload, and Again follows it anew", async () => {
+test("a state with an input whose work failed shows why where its value was, offers no Reload, and Again follows it anew, its last value kept when that fails too", async () => {
   const { port, asked, reloads, events, send } = main();
   const { Log } = deviceLog();
   const host = mount(pane(port, () => <Log />));
@@ -534,19 +529,7 @@ test("a state with an input whose work failed shows why where its value was, off
   host.querySelector("button")?.click();
   await events.until("asked log", 2);
   expect(asked.map((each) => each.input)).toEqual([{ id: "a" }, { id: "a" }]);
-});
-
-test("a state with an input that fails again after Again still shows the last value it had", async () => {
-  const { port, events, send } = main();
-  const { Log } = deviceLog();
-  const host = mount(pane(port, () => <Log />));
-  await events.until("asked log");
-  send("log", { seq: 0, value: { lines: ["boot"] } });
-  await drawn(host, "bootAgain");
-  send("log", { lost: { code: "DEVICE_NOT_READY", message: "Not ready." } });
-  await drawn(host, "failed DEVICE_NOT_READY bootAgain");
-  host.querySelector("button")?.click();
-  await events.until("asked log", 2);
+  // Failed again, it still shows the last value it had.
   send("log", { lost: { code: "DEVICE_NOT_READY", message: "Not ready." } });
   await drawn(host, "failed DEVICE_NOT_READY bootAgain");
 });

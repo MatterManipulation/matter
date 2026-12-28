@@ -1,18 +1,7 @@
 // @vitest-environment jsdom
 
-import { RegistryContext } from "@effect/atom-react/RegistryContext";
-import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { act, useContext, useLayoutEffect } from "react";
+import { act } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import type { AgentBridge } from "../src/agent/bridge.ts";
-import { MatterWorkspace } from "../src/renderer/App.tsx";
-import { deviceOf } from "../src/renderer/bridges.ts";
-import { type Connection, connections, ownConnection } from "../src/renderer/connections.ts";
-import { notSent } from "../src/renderer/reach.ts";
-import { factsAtom } from "../src/renderer/shell/computers.ts";
-import { connectionsAtom, ShellAtoms } from "../src/renderer/shell/registry.tsx";
-import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
-import { opened, started } from "../src/renderer/window-area.ts";
 import {
   ATTACHMENT_MAX_BYTES,
   type Attachment,
@@ -26,17 +15,21 @@ import {
   type StagedAttachmentStore,
   setStagedAttachmentStore,
 } from "../src/ui/conversation/staged-attachments.ts";
-import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
-import { agentBridge, desktopBridge, matterConversation, noSchedules } from "./bridge-fixture.ts";
+import {
+  backAgain,
+  drawStudio,
+  goneAway,
+  STUDIO,
+  type Studio,
+  settle,
+  theStudio,
+  withConversation,
+} from "./away-studio.tsx";
 import { messageBox, press, writeIn } from "./message-box-fixture.ts";
 import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 
-const HERE = "00000000-0000-4000-8000-000000000001";
-const STUDIO = {
-  id: "00000000-0000-4000-8000-0000000000aa",
-  name: "studio",
-  icon: "server" as const,
-};
+/** Each conversation's waiting messages, as this device keeps them. */
+const OUTBOX = "matter:ui:outbox:v1:";
 
 function makeFile(name: string, bytes: Uint8Array, type = "application/octet-stream"): File {
   const copy = new Uint8Array(bytes);
@@ -57,117 +50,33 @@ function makeSizedFile(name: string, size: number, allocate = false): File {
   return file;
 }
 
-function theStudio() {
-  const conversation = matterConversation();
-  const ready = viewOf({
-    engines: {
-      claude: INSTALLED,
-      codex: INSTALLED,
-      opencode: INSTALLED,
-      pi: INSTALLED,
-      antigravity: INSTALLED,
-    },
-    session: sessionOn("claude"),
-  });
-  conversation.view(ready);
-  conversation.entries([
-    { kind: "start", id: "start", at: 1, turn: "t", engine: "claude" },
-    { kind: "agent", id: "reply", at: 2, turn: "t", engine: "claude", text: "The plan is ready" },
-  ]);
+/** The Studio, and what was attached there. */
+function attachingStudio() {
   const attached: AttachSource[] = [];
-  let attachCount = 0;
-  let attachHandler: ((source: AttachSource) => Promise<Attachment>) | undefined;
-  let retired: (() => void) | undefined;
-  const connection = (): Connection => {
-    let gone = false;
-    retired = () => {
-      gone = true;
-    };
-    const away = () => Promise.reject(notSent(STUDIO));
-    const matter = desktopBridge({
-      computer: STUDIO,
-      state: () =>
-        gone
-          ? away()
-          : Promise.resolve({
-              quarks: [],
-              permissions: { installations: {}, seeWindows: true },
-              hostStatus: "ready",
-            }),
-    });
-    const agent: AgentBridge = agentBridge({
-      view: () => (gone ? away() : Promise.resolve(ready)),
-      conversation: {
-        ...conversation.group,
-        snapshot: (target) => (gone ? away() : conversation.group.snapshot(target)),
-        request: (to, request) => (gone ? away() : conversation.group.request(to, request)),
-      },
-      attach: async (source) => {
-        if (gone) return away();
-        attached.push({ name: source.name, bytes: new Uint8Array(source.bytes) });
-        if (attachHandler) {
-          const attachment = await attachHandler(source);
-          return { ok: true as const, attachment };
-        }
-        const id = `server-att-${++attachCount}`;
-        return {
-          ok: true as const,
-          attachment: {
-            id,
-            name: source.name,
-            kind: "file" as const,
-            type: "application/octet-stream",
-            size: source.bytes.byteLength,
-          },
-        };
-      },
-      act: async () => (gone ? away() : { ok: true }),
-      schedules: { ...noSchedules, snapshot: async () => ({ schedules: [] }) },
-    });
+  const studio = theStudio([], async (source) => {
+    attached.push({ name: source.name, bytes: new Uint8Array(source.bytes) });
     return {
-      computer: STUDIO,
-      matter,
-      agent,
-      base: `/computers/${STUDIO.id}`,
-      state: { kind: "live" },
+      ok: true,
+      attachment: {
+        id: `server-att-${attached.length}`,
+        name: source.name,
+        kind: "file",
+        type: "application/octet-stream",
+        size: source.bytes.byteLength,
+      },
     };
-  };
-  return {
-    conversation,
-    attached,
-    connection,
-    retire: () => retired?.(),
-    onAttach: (fn: (source: AttachSource) => Promise<Attachment>) => {
-      attachHandler = fn;
-    },
-  };
+  });
+  return { ...studio, attached };
 }
 
-let registry: AtomRegistry.AtomRegistry | undefined;
 let stagedStore: ReturnType<typeof memoryStagedStore>;
-
-function Held() {
-  const current = useContext(RegistryContext);
-  useLayoutEffect(() => {
-    registry = current;
-  }, [current]);
-  return null;
-}
-
-const settle = async () => {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-};
 
 const conversationWindow = () =>
   [...container.querySelectorAll<HTMLElement>('[role="dialog"]')].find((el) =>
     el.getAttribute("aria-label")?.includes("Matter"),
   );
 
-const sends = (studio: ReturnType<typeof theStudio>) =>
+const sends = (studio: Studio) =>
   studio.conversation.asked.filter((each) => each.op === "send") as {
     op: "send";
     id: string;
@@ -175,98 +84,7 @@ const sends = (studio: ReturnType<typeof theStudio>) =>
     attachments?: Attachment[];
   }[];
 
-async function draw(studio: ReturnType<typeof theStudio>, initialAway = false) {
-  const defaults = desktopBridge();
-  const mac = desktopBridge({
-    computer: { id: HERE, name: "mac", icon: "desktop" },
-    computers: {
-      ...defaults.computers,
-      snapshot: async () => ({
-        ok: true as const,
-        computers: [{ ...STUDIO, origin: "https://studio.example.ts.net:4000" }],
-      }),
-      onChange: () => () => {},
-      ticket: () => new Promise(() => {}),
-    },
-  });
-  const macAgent = agentBridge();
-  const device = deviceOf(mac, macAgent);
-  const studioConn = studio.connection();
-  if (initialAway) {
-    studio.retire();
-  }
-  const conn = initialAway ? { ...studioConn, state: { kind: "away" as const } } : studioConn;
-  const baseArea = opened(started([]), "conversation");
-  const area = { ...baseArea, computers: { ...baseArea.computers, conversation: STUDIO.id } };
-  await act(async () =>
-    root.render(
-      <ShellAtoms
-        device={device}
-        held={connections(ownConnection(mac, macAgent), [conn])}
-        starting={[
-          [windowAreaAtom, area],
-          [
-            factsAtom,
-            {
-              [STUDIO.id]: {
-                reach: initialAway ? { kind: "unreachable" } : { kind: "connected" },
-                trying: false,
-                asked: false,
-              },
-            },
-          ],
-        ]}
-      >
-        <Held />
-        <MatterWorkspace device={device} />
-      </ShellAtoms>,
-    ),
-  );
-  await settle();
-}
-
-async function goneAway(studio: ReturnType<typeof theStudio>) {
-  studio.retire();
-  await act(async () => {
-    const held = registry?.get(connectionsAtom);
-    if (!held) return;
-    registry?.set(
-      connectionsAtom,
-      connections(
-        held.here,
-        held.all
-          .filter((each) => each.computer.id !== HERE)
-          .map((each) =>
-            each.computer.id === STUDIO.id ? { ...each, state: { kind: "away" } } : each,
-          ),
-      ),
-    );
-    registry?.set(factsAtom, {
-      [STUDIO.id]: { reach: { kind: "unreachable" }, trying: false, asked: false },
-    });
-  });
-  await settle();
-}
-
-async function backAgain(studio: ReturnType<typeof theStudio>) {
-  await act(async () => {
-    const held = registry?.get(connectionsAtom);
-    if (!held) return;
-    registry?.set(
-      connectionsAtom,
-      connections(
-        held.here,
-        held.all
-          .filter((each) => each.computer.id !== HERE)
-          .map((each) => (each.computer.id === STUDIO.id ? studio.connection() : each)),
-      ),
-    );
-    registry?.set(factsAtom, {
-      [STUDIO.id]: { reach: { kind: "connected" }, trying: false, asked: false },
-    });
-  });
-  await settle();
-}
+const draw = (studio: Studio) => drawStudio(studio, withConversation());
 
 async function attachInComposer(file: File) {
   const input = conversationWindow()?.querySelector<HTMLInputElement>('input[type="file"]');
@@ -283,7 +101,6 @@ beforeEach(() => {
   stagedStore = memoryStagedStore();
   setStagedAttachmentStore(stagedStore);
   forgetConversations();
-  registry = undefined;
 });
 
 afterEach(() => {
@@ -294,7 +111,7 @@ afterEach(() => {
 rootPerTest();
 
 test("add file while away -> send -> come back: file uploads via attach route, message goes once, kept bytes deleted", async () => {
-  const studio = theStudio();
+  const studio = attachingStudio();
   await draw(studio);
   await goneAway(studio);
 
@@ -358,7 +175,7 @@ test("add file while away -> send -> come back: file uploads via attach route, m
 });
 
 test("remove staged chip before sending deletes kept bytes and uploads nothing when back", async () => {
-  const studio = theStudio();
+  const studio = attachingStudio();
   await draw(studio);
   await goneAway(studio);
 
@@ -383,7 +200,7 @@ test("remove staged chip before sending deletes kept bytes and uploads nothing w
 });
 
 test("remove waiting message before computer is back deletes kept bytes and sends nothing", async () => {
-  const studio = theStudio();
+  const studio = attachingStudio();
   await draw(studio);
   await goneAway(studio);
 
@@ -405,6 +222,7 @@ test("remove waiting message before computer is back deletes kept bytes and send
 
   expect(stagedStore.records.size).toBe(0);
   expect(conversationWindow()?.querySelector(".conversation-waiting")).toBeNull();
+  expect(Object.keys(localStorage).filter((key) => key.startsWith(OUTBOX))).toEqual([]);
 
   await backAgain(studio);
   expect(studio.attached).toEqual([]);
@@ -412,7 +230,7 @@ test("remove waiting message before computer is back deletes kept bytes and send
 });
 
 test("file over per-file limit or per-waiting-message limit is refused on chip while keeping draft words", async () => {
-  const studio = theStudio();
+  const studio = attachingStudio();
   await draw(studio);
   await goneAway(studio);
 
@@ -441,7 +259,7 @@ test("file over per-file limit or per-waiting-message limit is refused on chip w
 });
 
 test("edit a waiting message brings its staged file back into the composer", async () => {
-  const studio = theStudio();
+  const studio = attachingStudio();
   await draw(studio);
   await goneAway(studio);
 
@@ -480,7 +298,7 @@ test("edit a waiting message brings its staged file back into the composer", asy
 });
 
 test("device storage refusal says so on chip and keeps the message's words sendable", async () => {
-  const studio = theStudio();
+  const studio = attachingStudio();
   const refusingStore: StagedAttachmentStore = {
     put: () =>
       Promise.reject(Object.assign(new Error("Quota exceeded"), { name: "QuotaExceededError" })),
@@ -512,8 +330,23 @@ test("device storage refusal says so on chip and keeps the message's words senda
   );
 });
 
+/** Reloads the page: only what the device keeps stays, and a new page draws. */
+async function openedAgain(studio: ReturnType<typeof theStudio>) {
+  const savedLocal = Array.from({ length: localStorage.length }, (_, i) => {
+    const key = localStorage.key(i) ?? "";
+    return [key, localStorage.getItem(key) ?? ""] as const;
+  });
+  const savedBlobs = new Map(stagedStore.records);
+  await act(async () => root.unmount());
+  forgetConversations();
+  for (const [key, value] of savedLocal) localStorage.setItem(key, value);
+  for (const [id, record] of savedBlobs) stagedStore.records.set(id, record);
+  await newRoot();
+  await draw(studio);
+}
+
 test("page reloaded while away keeps staged file and waiting message, then uploads and sends once on return", async () => {
-  const studio = theStudio();
+  const studio = attachingStudio();
   await draw(studio);
   await goneAway(studio);
 
@@ -525,22 +358,10 @@ test("page reloaded while away keeps staged file and waiting message, then uploa
   await settle();
   expect(stagedStore.records.size).toBe(1);
 
-  // Snapshot localStorage + staged store (simulating browser persistence across page reload).
-  const savedLocal = Array.from({ length: localStorage.length }, (_, i) => {
-    const key = localStorage.key(i) ?? "";
-    return [key, localStorage.getItem(key) ?? ""] as const;
-  });
-  const savedBlobs = new Map(stagedStore.records);
-
-  // Unmount and wipe all in-memory conversation state.
-  await act(async () => root.unmount());
-  forgetConversations();
-  for (const [key, value] of savedLocal) localStorage.setItem(key, value);
-  for (const [id, record] of savedBlobs) stagedStore.records.set(id, record);
-
-  // Reopen page while studio is STILL live again (computer came back between close and reopen).
-  await newRoot();
-  await draw(studio);
+  const outbox = Object.keys(localStorage).find((key) => key.startsWith(OUTBOX)) ?? "";
+  const kept = JSON.parse(localStorage.getItem(outbox) ?? "null");
+  // The studio is live again by the time the page opens.
+  await openedAgain(studio);
 
   expect(studio.attached).toHaveLength(1);
   expect(studio.attached[0]?.name).toBe("spec.md");
@@ -548,6 +369,8 @@ test("page reloaded while away keeps staged file and waiting message, then uploa
 
   const sent = sends(studio);
   expect(sent).toHaveLength(1);
+  // Under the ID it was kept with: the Studio may already hold a message of that ID.
+  expect(sent[0]?.id).toBe(kept.outgoing[0].message.id);
   expect(sent[0]?.text).toBe("Survives reload");
   expect(sent[0]?.attachments).toHaveLength(1);
   expect(sent[0]?.attachments?.[0]?.name).toBe("spec.md");
@@ -555,7 +378,7 @@ test("page reloaded while away keeps staged file and waiting message, then uploa
 });
 
 test("unsent staged file in draft survives page reload and uploads automatically when computer returns", async () => {
-  const studio = theStudio();
+  const studio = attachingStudio();
   await draw(studio);
   await goneAway(studio);
 
@@ -563,20 +386,8 @@ test("unsent staged file in draft survives page reload and uploads automatically
   await attachInComposer(makeFile("diagram.svg", payload, "image/svg+xml"));
   expect(stagedStore.records.size).toBe(1);
 
-  const savedLocal = Array.from({ length: localStorage.length }, (_, i) => {
-    const key = localStorage.key(i) ?? "";
-    return [key, localStorage.getItem(key) ?? ""] as const;
-  });
-  const savedBlobs = new Map(stagedStore.records);
-
-  await act(async () => root.unmount());
-  forgetConversations();
-  for (const [key, value] of savedLocal) localStorage.setItem(key, value);
-  for (const [id, record] of savedBlobs) stagedStore.records.set(id, record);
-
-  // Reopen while studio is live: staged draft chip auto-promotes via attach route.
-  await newRoot();
-  await draw(studio);
+  // Opened while the studio is live, the draft's chip uploads its file by itself.
+  await openedAgain(studio);
 
   expect(studio.attached).toHaveLength(1);
   expect(studio.attached[0]?.name).toBe("diagram.svg");
@@ -593,7 +404,7 @@ test("unsent staged file in draft survives page reload and uploads automatically
 });
 
 test("removing or unpairing a computer deletes its kept staged bytes", async () => {
-  const studio = theStudio();
+  const studio = attachingStudio();
   await draw(studio);
   await goneAway(studio);
 

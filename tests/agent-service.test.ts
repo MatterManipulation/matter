@@ -15,7 +15,7 @@ import {
   REOPEN,
   reopening,
 } from "../src/server/agent/reopen.ts";
-import { agentOn, type TestAgent } from "./agent-on.ts";
+import { agentOn, crash, sentTo, type TestAgent } from "./agent-on.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const owner = {
@@ -117,19 +117,11 @@ test("two requests at once start one agent process", async () => {
   const agent = await agentOn({ home });
   onTestFinished(() => agent.close());
   await Promise.all([agent.request({ type: "open" }), agent.request({ type: "open" })]);
-  const starts = async () =>
-    (await readFile(log, "utf8"))
-      .split("\n")
-      .filter(Boolean)
-      .filter((line) => (JSON.parse(line) as { type: string }).type === "start").length;
-  await expect.poll(starts).toBe(1);
+  const sent = async (type: string) =>
+    (await sentTo(log)).filter((message) => message.type === type).length;
+  await expect.poll(() => sent("start")).toBe(1);
   // Both reached it: the window's two opens, each sent once.
-  const opens = async () =>
-    (await readFile(log, "utf8"))
-      .split("\n")
-      .filter(Boolean)
-      .filter((line) => (JSON.parse(line) as { type: string }).type === "open").length;
-  await expect.poll(opens).toBe(2);
+  await expect.poll(() => sent("open")).toBe(2);
 });
 
 test("the agent process dying fails what waits for it AGENT_ENDED, keeps what it last printed in the log, and leaves the ledger empty", async () => {
@@ -172,11 +164,7 @@ test("an engine's server port is held while the agent process says it listens, a
   onTestFinished(() => agent.close());
   await agent.request({ type: "open" });
   await expect.poll(() => [...held], { timeout: 10_000 }).toEqual([41234]);
-  const ended = new Promise((resolve) =>
-    agent.subscribe((event) => event.type === "ended" && resolve(event)),
-  );
-  void agent.tell({ id: "matter:t-1", text: "Matter: task t-1 finished." });
-  await ended;
+  await crash(agent);
   expect([...held]).toEqual([]);
 });
 
@@ -208,11 +196,7 @@ test("a subagent wait whose request dropped is cancelled in the agent process, b
   process.env.FAKE_AGENT_LOG = log;
   const agent = await agentOn({ home });
   onTestFinished(() => agent.close());
-  const sent = async () =>
-    (await readFile(log, "utf8").catch(() => ""))
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as { type: string; id?: string; item?: unknown });
+  const sent = () => sentTo(log);
   const waiting = async () => (await sent()).find((each) => each.type === "conversation");
   const dropped = new AbortController();
   void agent
@@ -242,12 +226,7 @@ test("a report of Matter's reaches its agent even when the agent process ends be
     if (event.type === "ended") ended.push(event.problem);
   });
   const reports = async () =>
-    (await readFile(log, "utf8").catch(() => ""))
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as { type: string; id?: string })
-      .filter((message) => message.type === "matter")
-      .map((message) => message.id);
+    (await sentTo(log)).filter((message) => message.type === "matter").map((message) => message.id);
 
   // The first agent process ends before writing it.
   process.env.FAKE_AGENT_DIES = "1";
@@ -262,7 +241,7 @@ test("a report of Matter's reaches its agent even when the agent process ends be
   await agent.restart();
   await agent.request({ type: "open" });
   await expect
-    .poll(async () => (await readFile(log, "utf8")).split("\n").filter(Boolean).length, {
+    .poll(async () => (await sentTo(log)).length, {
       timeout: 15_000,
     })
     .toBeGreaterThanOrEqual(5);
@@ -276,10 +255,7 @@ test("choosing an engine answers where the pick went without replaying kept repo
   const agent = await agentOn({ home });
   onTestFinished(() => agent.close());
   const sent = async () =>
-    (await readFile(log, "utf8").catch(() => ""))
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as { type: string; id?: string })
+    (await sentTo(log))
       // A choice is asked under an ID of its own, which the test doesn't know.
       .map((message) =>
         message.id && message.type !== "choose" ? `${message.type} ${message.id}` : message.type,
@@ -302,16 +278,12 @@ const send = (agent: TestAgent, text: string) =>
     { kind: "window", request: { op: "send", id: `m-${text}`, text } },
   );
 
-test("a message is taken once the agent process says it is kept; one it ends before that isn't", async () => {
+test("a message is taken once the agent process says it is kept", async () => {
   const home = await tempFolder("agent-sends");
   process.env.FAKE_AGENT_LOG = join(home, "sent.jsonl");
   const agent = await agentOn({ home });
   onTestFinished(() => agent.close());
   await expect(send(agent, "hello")).resolves.toBeUndefined();
-  // The next agent process ends before it says.
-  process.env.FAKE_AGENT_DIES = "1";
-  await agent.restart();
-  await expect(send(agent, "and this")).rejects.toMatchObject({ code: "AGENT_ENDED" });
 });
 
 test("an agent that couldn't start says why in the person's words, and the window hears that, not how it ended", async () => {

@@ -51,46 +51,32 @@ const interruptWhileWaiting = <A, E>(fiber: Fiber.Fiber<A, E>, release: Deferred
     yield* Fiber.join(interrupting);
   });
 
-it.live(
-  "a quark's stop cancelled while it waits for its turn still ends its agents' processes, and what waits for endings returns",
-  () =>
-    Effect.gen(function* () {
-      const { owned, ended, removed, holding, release, scope } = yield* recorded;
-      yield* owned.add(ownedBy(1, "first"));
-      yield* owned.add(ownedBy(2, "second"));
-      // The first quark's stop holds the turn while its ending runs.
-      const first = yield* Effect.forkChild(owned.endOwnedBy("first"));
-      yield* Deferred.await(holding);
-      const second = yield* Effect.forkChild(owned.endOwnedBy("second"));
-      yield* interruptWhileWaiting(second, release);
-      yield* Fiber.join(first);
-      // Nothing holds the turn for good.
-      yield* owned.settled.pipe(Effect.timeout("2 seconds"));
-      expect(ended).toEqual([[1], [2]]);
-      expect(removed).toEqual([1, 2]);
-      yield* Scope.close(scope, Exit.void);
-    }),
-);
-
-it.live(
-  "an agent process's end cancelled while it waits for its turn still ends what it ran, and what waits for endings returns",
-  () =>
-    Effect.gen(function* () {
-      const { owned, ended, removed, holding, release, scope } = yield* recorded;
-      yield* owned.add(ownedBy(1, "first"));
-      yield* owned.add(ownedBy(2, "second"));
-      const first = yield* Effect.forkChild(owned.endOwnedBy("first"));
-      yield* Deferred.await(holding);
-      // What it ran is taken from what runs: it must be ended, interrupted or not.
-      const all = yield* Effect.forkChild(owned.endAll);
-      yield* interruptWhileWaiting(all, release);
-      yield* Fiber.join(first);
-      yield* owned.settled.pipe(Effect.timeout("2 seconds"));
-      expect(ended).toEqual([[1], [2]]);
-      expect(removed).toEqual([1, 2]);
-      yield* Scope.close(scope, Exit.void);
-    }),
-);
+type Endings = Effect.Success<typeof recorded>["owned"];
+for (const [ending, end] of [
+  ["a quark's stop", (owned: Endings) => owned.endOwnedBy("second")],
+  ["an agent process's end", (owned: Endings) => owned.endAll],
+] as const)
+  it.live(
+    `${ending} cancelled while it waits for its turn still ends the processes it took, and what waits for endings returns`,
+    () =>
+      Effect.gen(function* () {
+        const { owned, ended, removed, holding, release, scope } = yield* recorded;
+        yield* owned.add(ownedBy(1, "first"));
+        yield* owned.add(ownedBy(2, "second"));
+        // The first quark's stop holds the turn while its ending runs.
+        const first = yield* Effect.forkChild(owned.endOwnedBy("first"));
+        yield* Deferred.await(holding);
+        // What it takes from what runs must be ended, interrupted or not.
+        const second = yield* Effect.forkChild(end(owned));
+        yield* interruptWhileWaiting(second, release);
+        yield* Fiber.join(first);
+        // Nothing holds the turn for good.
+        yield* owned.settled.pipe(Effect.timeout("2 seconds"));
+        expect(ended).toEqual([[1], [2]]);
+        expect(removed).toEqual([1, 2]);
+        yield* Scope.close(scope, Exit.void);
+      }),
+  );
 
 for (const path of ["add", "remove", "end"] as const) {
   it.effect(`an agent-owned process keeps the ${path} failure's diagnosis in its log`, () =>

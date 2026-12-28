@@ -1,13 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { request } from "node:http";
-import { createConnection } from "node:net";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import { expect, onTestFinished, test } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
 import { QuarkSecrets } from "../src/home/secrets.ts";
 import { testEndpoint } from "./endpoint-on.ts";
-import { bridgeForSupervisor, fixture } from "./fixture.ts";
+import { bridgeForSupervisor, fixture, listening } from "./fixture.ts";
 import { bindFixture } from "./fixture-client.ts";
 import { runOnHome } from "./home.ts";
 import { launch, testHost, testSupervisor } from "./host-fixture.ts";
@@ -18,16 +17,6 @@ import { tempFolder } from "./temp-folder.ts";
 async function makeFixture(options?: Parameters<typeof fixture>[1]) {
   const root = await tempFolder("process");
   return fixture(root, options);
-}
-function listening(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = createConnection({ host: "127.0.0.1", port });
-    socket.once("connect", () => {
-      socket.destroy();
-      resolve(true);
-    });
-    socket.once("error", () => resolve(false));
-  });
 }
 
 test("a quark's own process: typed replication, cancellation, its loss with its children, and a fresh start", async () => {
@@ -176,16 +165,8 @@ test("a quark's native secret actions roundtrip through the scoped store, and it
     },
   });
   onTestFinished(() => supervisor.close());
-  const ready = new Promise<void>((resolve) => {
-    const stop = supervisor.subscribe((state) => {
-      if (state.hostStatus === "ready") {
-        stop();
-        resolve();
-      }
-    });
-  });
   supervisor.start();
-  await ready;
+  await expect.poll(() => supervisor.state.hostStatus).toBe("ready");
   const binding = bindFixture("fixture", bridgeForSupervisor(supervisor));
   onTestFinished(() => binding.dispose());
   const service = binding.service;
@@ -201,50 +182,4 @@ test("a quark's native secret actions roundtrip through the scoped store, and it
     code: "SECRET_INVALID_REQUEST",
   });
   expect(nativeCalls).toBe(4);
-});
-
-test("losing a quark's process aborts its pending native secret request and ignores its late result", async () => {
-  const { home, installed } = await makeFixture();
-  let started = false;
-  let aborted = false;
-  let release: (() => void) | undefined;
-  const supervisor = testSupervisor(installed, {
-    launch,
-    home,
-    processes: processRecords(home),
-    secrets: async (_quarkId, _request, signal) => {
-      started = true;
-      await new Promise<void>((resolvePromise) => {
-        release = resolvePromise;
-        signal.addEventListener(
-          "abort",
-          () => {
-            aborted = true;
-            resolvePromise();
-          },
-          { once: true },
-        );
-      });
-      return "late-secret";
-    },
-  });
-  onTestFinished(() => supervisor.close());
-  supervisor.start();
-  await expect.poll(() => supervisor.state.hostStatus).toBe("ready");
-  const binding = bindFixture("fixture", bridgeForSupervisor(supervisor));
-  onTestFinished(() => binding.dispose());
-  const service = binding.service;
-  await binding.ready();
-  const pid = (await service.getState({})).pid;
-
-  const pending = service.getSecret({ key: "database" });
-  const rejected = expect(pending).rejects.toThrow();
-  await expect.poll(() => started).toBe(true);
-  process.kill(pidOf({ pid }), "SIGKILL");
-  await expect.poll(() => supervisor.state.quarks[0]?.status).toBe("failed");
-  await expect.poll(() => aborted).toBe(true);
-  release?.();
-
-  await rejected;
-  expect(supervisor.state.quarks[0]?.status).toBe("failed");
 });

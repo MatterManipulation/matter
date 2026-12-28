@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { builtinModules } from "node:module";
 import { join } from "node:path";
-import { build, type Plugin } from "esbuild";
+import { type BuildOptions, build, type Metafile, type Plugin } from "esbuild";
 import { expect, test } from "vitest";
 
 /** The TypeScript files directly in `folder`, by the `/` paths esbuild's metafile names them. */
@@ -37,24 +37,57 @@ const typeImports: Plugin = {
   },
 };
 
+/** What esbuild says `roots` import, bundled for Node unless `options` say else. */
+const metafileOf = async (roots: string[], options: BuildOptions = {}) =>
+  (
+    await build({
+      outdir: "probe",
+      format: "esm",
+      platform: "node",
+      bundle: true,
+      packages: "external",
+      logLevel: "silent",
+      ...options,
+      entryPoints: roots,
+      write: false,
+      metafile: true,
+    })
+  ).metafile;
+/** What keeps type-only imports as edges too. */
+const TYPES: BuildOptions = {
+  plugins: [typeImports],
+  tsconfigRaw: { compilerOptions: { verbatimModuleSyntax: true } },
+};
+
+/** Every file `roots` reach along the imports in `metafile`, past none that is
+ * refused or that `stopsAt`, and each edge to a file that isn't `allowed`, as
+ * `importer -> imported`. */
+function walk(
+  metafile: Metafile,
+  roots: string[],
+  allowed: (path: string) => boolean,
+  stopsAt: (path: string) => boolean = () => false,
+) {
+  const reached = new Set<string>();
+  const refused: string[] = [];
+  const queue = [...roots];
+  for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
+    if (reached.has(file)) continue;
+    reached.add(file);
+    if (stopsAt(file)) continue;
+    for (const { path } of metafile.inputs[file]?.imports ?? []) {
+      if (!metafile.inputs[path]) continue;
+      if (allowed(path)) queue.push(path);
+      else refused.push(`${file} -> ${path}`);
+    }
+  }
+  return { reached, refused };
+}
+
 /** Every file `entryPoints` reach through their imports, type-only ones
  * aside unless `types`, and each file that imports Electron, by whatever path. */
 async function electronIn(entryPoints: string[], { types = false } = {}) {
-  const { metafile } = await build({
-    entryPoints,
-    outdir: "probe",
-    format: "esm",
-    platform: "node",
-    bundle: true,
-    packages: "external",
-    write: false,
-    metafile: true,
-    logLevel: "silent",
-    ...(types && {
-      plugins: [typeImports],
-      tsconfigRaw: { compilerOptions: { verbatimModuleSyntax: true } },
-    }),
-  });
+  const metafile = await metafileOf(entryPoints, types ? TYPES : {});
   const reached = Object.keys(metafile.inputs);
   const importing: string[] = [];
   for (const file of reached) {
@@ -140,36 +173,10 @@ const SHELL_READS = [
  * contract and the SDK (theirs to keep), each edge that reaches a file the
  * shell may not, as `importer -> imported`. */
 async function shellReach(roots: string[]) {
-  const { metafile } = await build({
-    entryPoints: roots,
-    outdir: "probe",
-    format: "esm",
-    platform: "node",
-    bundle: true,
-    packages: "external",
-    write: false,
-    metafile: true,
-    logLevel: "silent",
-    plugins: [typeImports],
-    tsconfigRaw: { compilerOptions: { verbatimModuleSyntax: true } },
-  });
   const outside = (path: string) => path.startsWith("src/contract/") || path.startsWith("src/sdk/");
   const allowed = (path: string) =>
     outside(path) || path.startsWith("src/shell/") || SHELL_READS.includes(path);
-  const reached = new Set<string>();
-  const refused: string[] = [];
-  const queue = [...roots];
-  for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-    if (reached.has(file)) continue;
-    reached.add(file);
-    if (outside(file)) continue;
-    for (const { path } of metafile.inputs[file]?.imports ?? []) {
-      if (!metafile.inputs[path]) continue;
-      if (!allowed(path)) refused.push(`${file} -> ${path}`);
-      queue.push(path);
-    }
-  }
-  return { reached, refused };
+  return walk(await metafileOf(roots, TYPES), roots, allowed, outside);
 }
 
 test("the shell reaches nothing of the server's but the contract and what it reads, type imports included", async () => {
@@ -226,37 +233,9 @@ const HOME_READS = [
  * included, and each edge reaching outside `src/home/`, `src/sdk/` and
  * `HOME_READS`, as `importer -> imported`. */
 async function homeReach(roots: string[]) {
-  const { metafile } = await build({
-    entryPoints: roots,
-    outdir: "probe",
-    format: "esm",
-    platform: "node",
-    bundle: true,
-    packages: "external",
-    write: false,
-    metafile: true,
-    logLevel: "silent",
-    plugins: [typeImports],
-    tsconfigRaw: { compilerOptions: { verbatimModuleSyntax: true } },
-  });
   const allowed = (path: string) =>
     path.startsWith("src/home/") || path.startsWith("src/sdk/") || HOME_READS.includes(path);
-  const reached = new Set<string>();
-  const refused: string[] = [];
-  const queue = [...roots];
-  for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-    if (reached.has(file)) continue;
-    reached.add(file);
-    for (const { path } of metafile.inputs[file]?.imports ?? []) {
-      if (!metafile.inputs[path]) continue;
-      if (!allowed(path)) {
-        refused.push(`${file} -> ${path}`);
-        continue;
-      }
-      queue.push(path);
-    }
-  }
-  return { reached, refused };
+  return walk(await metafileOf(roots, TYPES), roots, allowed);
 }
 
 test("src/home/ reaches only itself, src/sdk/, and HOME_READS, type imports and inline type queries included", async () => {
@@ -281,18 +260,7 @@ async function nodeInBrowser(roots: string[]) {
       }));
     },
   };
-  const { metafile } = await build({
-    entryPoints: roots,
-    outdir: "probe",
-    format: "esm",
-    platform: "browser",
-    bundle: true,
-    packages: "external",
-    write: false,
-    metafile: true,
-    logLevel: "silent",
-    plugins: [assets],
-  });
+  const metafile = await metafileOf(roots, { platform: "browser", plugins: [assets] });
   const ofNode = (path: string) =>
     path.startsWith("node:") || builtinModules.includes(path.split("/")[0] ?? "");
   const reached = Object.keys(metafile.inputs);

@@ -105,70 +105,21 @@ test("an answer must fit the question's fields, and nothing else", () => {
     ),
   );
   const answer = answerSchema(question?.fields ?? []);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({
-        name: "Books",
-        engine: "pg",
-        size: 3,
-      }),
-    ),
-  ).toBe(true);
-  // A required text is answered with something; an optional field may be left out.
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({ name: "", engine: "pg" }),
-    ),
-  ).toBe(false);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({ name: "Books" }),
-    ),
-  ).toBe(false);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({
-        name: "Books",
-        engine: "mysql",
-      }),
-    ),
-  ).toBe(false);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({
-        name: "Books",
-        engine: "pg",
-        size: 2.5,
-      }),
-    ),
-  ).toBe(false);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({
-        name: "Books",
-        engine: "pg",
-        size: 11,
-      }),
-    ),
-  ).toBe(false);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({
-        name: "Books",
-        engine: "pg",
-        email: "nope",
-      }),
-    ),
-  ).toBe(false);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({
-        name: "Books",
-        engine: "pg",
-        other: 1,
-      }),
-    ),
-  ).toBe(false);
+  const fits = (given: unknown) =>
+    Result.isSuccess(Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })(given));
+  const full = { name: "Books", engine: "pg" };
+  expect(fits({ ...full, size: 3 })).toBe(true);
+  for (const refused of [
+    // A required text is answered with something; an optional field may be left out.
+    { ...full, name: "" },
+    { name: "Books" },
+    { ...full, engine: "mysql" },
+    { ...full, size: 2.5 },
+    { ...full, size: 11 },
+    { ...full, email: "nope" },
+    { ...full, other: 1 },
+  ])
+    expect([refused, fits(refused)]).toEqual([refused, false]);
 });
 
 test("a draft starts at the defaults, and an empty field is left out of the answer", () => {

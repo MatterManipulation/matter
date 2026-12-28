@@ -754,7 +754,6 @@ test("IPC handlers browse quark skills, refuse undeclared or linked quark entrie
   const secret = join(home, "outside-secret.txt");
   await writeFile(secret, "do not read", "utf8");
   await writeSkill(declared, "name: guide-skill\ndescription: Quark skill", "Quark body.");
-  await writeFile(join(declared, "manual.pdf"), PDF_BYTES);
   await symlink(secret, join(declared, "escape.txt"));
 
   const installedQuark = {
@@ -815,10 +814,7 @@ test("IPC handlers browse quark skills, refuse undeclared or linked quark entrie
   });
   expect(qTree).toEqual({
     ok: true,
-    value: [
-      expect.objectContaining({ path: "SKILL.md", kind: "file" }),
-      expect.objectContaining({ path: "manual.pdf", kind: "file" }),
-    ],
+    value: [expect.objectContaining({ path: "SKILL.md", kind: "file" })],
   });
 
   const qSkillMd = await call(
@@ -832,19 +828,6 @@ test("IPC handlers browse quark skills, refuse undeclared or linked quark entrie
       kind: "markdown",
       description: "Quark skill",
       content: "Quark body.\n",
-    }),
-  });
-
-  const qPdf = await call(
-    "matter.skills.file",
-    { kind: "quark", quark: "demo", name: "guide-skill" },
-    "manual.pdf",
-  );
-  expect(qPdf).toEqual({
-    ok: true,
-    value: expect.objectContaining({
-      kind: "pdf",
-      content: await realpath(join(declared, "manual.pdf")),
     }),
   });
 

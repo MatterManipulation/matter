@@ -14,28 +14,22 @@ import { tempFolder } from "./temp-folder.ts";
  * each package written where npm puts it, one holding an addon if marked. */
 async function folder(
   own: string[],
-  installed: Record<
-    string,
-    { dependencies?: string[]; optional?: string[]; addon?: true; version?: string }
-  >,
+  installed: Record<string, { dependencies?: string[]; addon?: true }>,
 ) {
   const directory = await tempFolder("native-dependencies");
   const record = (deps: string[] = []) => Object.fromEntries(deps.map((name) => [name, "1.0.0"]));
   await writeFile(join(directory, "package.json"), JSON.stringify({ dependencies: record(own) }));
   const packages: Record<string, unknown> = { "": { dependencies: record(own) } };
-  for (const [name, { dependencies, optional, addon, version = "1.0.0" }] of Object.entries(
-    installed,
-  )) {
+  for (const [name, { dependencies, addon }] of Object.entries(installed)) {
     const place = `node_modules/${name}`;
     packages[place] = {
-      version,
+      version: "1.0.0",
       dependencies: record(dependencies),
-      optionalDependencies: record(optional),
     };
     await mkdir(join(directory, place), { recursive: true });
     await writeFile(
       join(directory, place, "package.json"),
-      JSON.stringify({ name, version, dependencies: record(dependencies) }),
+      JSON.stringify({ name, version: "1.0.0", dependencies: record(dependencies) }),
     );
     if (addon) await writeFile(join(directory, place, `${name}.node`), "");
   }

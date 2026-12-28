@@ -19,36 +19,25 @@ import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { desktopBridge, heldAs } from "./bridge-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
-import { HERE, quarkWindow, stateOf } from "./window-fixture.ts";
+import { HERE, quarkOf, quarkWindow, stateOf, WITH_WINDOW } from "./window-fixture.ts";
 
 const STUDIO = computerNamed("studio", 2);
 const KEY = `matter:ui:quarks:v1:${STUDIO.id}`;
 
 /** Board as the Studio's Matter describes it, from a folder of the person's there. */
-const board: QuarkDescriptor = {
-  manifest: {
-    id: "board",
-    title: "Board",
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    backend: { entry: "matter/backend.mjs" },
-    renderer: "ui.js",
-    window: { width: 600, height: 400 },
-    icon: "icon.svg",
-    description: "A board for tests.",
-    operations: [],
+const board = quarkOf(
+  "board",
+  { ...WITH_WINDOW, title: "Board", description: "A board for tests." },
+  {
+    installation: "board-studio",
+    run: 1,
+    source: { kind: "folder", path: "/home/someone/quarks/board" },
+    contractFolder: "/home/someone/quarks/board/public",
+    error: "Its note to the person",
+    rendererUrl: "/quarks/board/ui.js?revision=r1",
+    iconUrl: "/quarks/board/icon.svg?revision=r1",
   },
-  installation: "board-studio",
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: 1,
-  source: { kind: "folder", path: "/home/someone/quarks/board" },
-  contractFolder: "/home/someone/quarks/board/public",
-  error: "Its note to the person",
-  rendererUrl: "/quarks/board/ui.js?revision=r1",
-  iconUrl: "/quarks/board/icon.svg?revision=r1",
-};
+);
 /** Its addresses as this page loads them: under the Studio's segment. */
 const ICON = `/computers/${STUDIO.id}/quarks/board/icon.svg?revision=r1`;
 const RENDERER = `/computers/${STUDIO.id}/quarks/board/ui.js?revision=r1`;

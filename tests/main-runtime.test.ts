@@ -8,7 +8,6 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { expect, test } from "vitest";
 import { shape } from "../src/contract/channels.ts";
@@ -16,14 +15,13 @@ import { Connection } from "../src/door/connection.ts";
 import { Connections } from "../src/door/connections.ts";
 import { Permissions } from "../src/home/permissions.ts";
 import { QuarkHost } from "../src/quark-host/quark-host.ts";
-import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { HOST_LIMITS } from "../src/sdk/limits.ts";
 import { Agent } from "../src/server/agent.ts";
 import { Kit } from "../src/server/kit.ts";
 import { QuarkChanges } from "../src/server/quark-changes.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
 import { fixture } from "./fixture.ts";
-import { owners, written } from "./main-owners.ts";
+import { owners, quarksReady, written } from "./main-owners.ts";
 import { mcpRequest, outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
@@ -151,14 +149,7 @@ test("as Matter quits, every quark is asked to stop and cleans up, a consumer be
   const runtime = ManagedRuntime.make(layer);
   await runtime.context();
   // Both run before Matter quits.
-  const ready = await runtime.runPromise(
-    QuarkStates.use((states) =>
-      SubscriptionRef.changes(states.state).pipe(
-        Stream.filter((state) => state.quarks.every((quark) => quark.status === "ready")),
-        Stream.runHead,
-      ),
-    ),
-  );
+  const ready = await runtime.runPromise(quarksReady);
   expect(Option.isSome(ready)).toBe(true);
   await runtime.dispose();
   const lines = (await readFile(journal, "utf8")).trim().split("\n");
@@ -239,14 +230,7 @@ test("as Matter quits, a quark's agents are closed as cut off by the quit, befor
     const { layer } = await owners(home, { agent: resolve("tests/fixtures/fake-agent.mjs") });
     const runtime = ManagedRuntime.make(layer);
     await runtime.context();
-    await runtime.runPromise(
-      QuarkStates.use((states) =>
-        SubscriptionRef.changes(states.state).pipe(
-          Stream.filter((state) => state.quarks.every((quark) => quark.status === "ready")),
-          Stream.runHead,
-        ),
-      ),
-    );
+    await runtime.runPromise(quarksReady);
     // Matter's agent runs, as it does once the window opens.
     await runtime.runPromise(Agent.use((agent) => agent.request({ type: "open" })));
     await runtime.dispose();

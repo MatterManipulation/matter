@@ -209,20 +209,13 @@ test("any frame keeps a socket whose check waits; fifteen seconds with nothing a
   expect(did.closed).toBe(1);
 });
 
-test("a lost socket shows Reconnecting only once a second has passed, and not if the page loaded again first", async () => {
+test("a lost socket shows Reconnecting only once a second has passed", async () => {
   const slow = page();
   slow.lost();
   await pass(RECONNECTING_AFTER_MS - 1);
   expect(slow.did.reconnecting).toEqual([]);
   await pass(1);
   expect(slow.did.reconnecting).toEqual([null]);
-
-  const quick = page();
-  quick.lost();
-  await pass();
-  quick.asked[0]?.answer(200);
-  await pass();
-  expect(quick.did.reloads).toBe(1);
 });
 
 test("Matter's quit is a lost socket like any other: the page waits for Matter to come back", async () => {

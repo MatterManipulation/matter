@@ -1,14 +1,10 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
-import { defineService } from "@matter/sdk";
-import { defineQuark, implement, Person } from "@matter/sdk/backend";
 import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 import { reachableAt } from "../src/quark-host/agent-address.ts";
 import { addressOf } from "../src/quark-host/agent-address-format.ts";
-import { runQuark, startQuark } from "../src/testing/index.ts";
+import { runQuark } from "../src/testing/index.ts";
 import { Probe } from "./fixtures/runner-probe/src/service.ts";
 
 it.effect("scripted agents require an existing first folder and retain it on reopen", () =>
@@ -124,58 +120,6 @@ it.effect(
         input: { label: "Code" },
       });
     }),
-);
-
-const Cards = defineService("cards", {
-  ask: { input: { kind: Schema.String }, output: Schema.String },
-});
-it.effect("startQuark passes whole typed and alternative cards and decline notes", () =>
-  Effect.gen(function* () {
-    const quark = yield* startQuark(
-      defineQuark({
-        services: [Cards],
-        start: Effect.succeed([
-          implement(Cards, {
-            ask: Effect.fn(function* ({ kind }) {
-              const card = {
-                title: "Continue?",
-                summary: "A consequence",
-                confirmLabel: "Continue",
-                rows: [{ label: "Target", value: "One", warn: true }],
-              };
-              if (kind === "code")
-                return Redacted.value(
-                  yield* Person.ask({ ...card, input: { label: "Code", pattern: "^\\d{6}$" } }),
-                );
-              if (kind === "pick")
-                return yield* Person.pick({ ...card, alternative: { label: "Always" } });
-              yield* Person.confirm(card);
-              return "done";
-            }),
-          }),
-        ]),
-      }),
-      {
-        answer: (card) =>
-          card.input
-            ? { decision: "confirmed", inputValue: "123456" }
-            : card.alternative
-              ? { decision: "confirmed", alternative: true }
-              : { decision: "cancelled", note: "Stop here" },
-      },
-    );
-    expect(yield* quark.call(Cards.ask, { kind: "code" })).toBe("123456");
-    expect(yield* quark.call(Cards.ask, { kind: "pick" })).toBe("alternative");
-    expect(yield* Effect.flip(quark.call(Cards.ask, { kind: "decline" }))).toMatchObject({
-      _tag: "DECLINED",
-      note: "Stop here",
-    });
-    expect(quark.asked[0]?.input).toMatchObject({
-      summary: "A consequence",
-      rows: [{ label: "Target", value: "One", warn: true }],
-      input: { label: "Code" },
-    });
-  }),
 );
 
 it.effect("without Matter's agent, telling it is refused and the hand-off stays pending", () =>

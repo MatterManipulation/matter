@@ -10,7 +10,6 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
 import type { Helpers, ParentSession } from "../src/agent/helpers.ts";
 import { makeLinkedTrees, rootOf } from "../src/agent/linked-trees.ts";
@@ -27,7 +26,14 @@ import { HomeFiles } from "../src/home/home-files.ts";
 import type { Entry } from "../src/home/transcript.ts";
 import { type CodedFailure, matterFailureOf } from "../src/sdk/coded-error.ts";
 import type { ComputerTree } from "../src/sdk/conversations.ts";
-import { call, helperHarness, row } from "./helper-harness.ts";
+import {
+  call,
+  type HelperHarness,
+  helperHarness,
+  parentTurn,
+  row,
+  rowOf,
+} from "./helper-harness.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const DEVICE = "7c1f2a3b-4d5e-4f60-8a9b-0c1d2e3f4a5b";
@@ -406,24 +412,38 @@ const theMac = Effect.gen(function* () {
   };
 });
 
-type H = Effect.Success<ReturnType<typeof helperHarness>>;
-
-/** The row of the call `id` in the parent's journal, as written now. */
-const rowOf = (h: H, id: string) =>
-  Effect.map(h.parent.session.transcript(), (entries) => {
-    const entry = entries.find((each) => each.id === row(id));
-    return entry?.kind === "tool" ? entry.subagent : undefined;
-  });
-
 /** This computer's ID for the helper whose row is the call `id`. */
-const helperOf = (h: H, id: string) =>
+const helperOf = (h: HelperHarness, id: string) =>
   Effect.map(rowOf(h, id), (subagent) => {
     const helper = subagent?.helper;
     return typeof helper === "object" ? helper.helper : "";
   });
 
+/** The Mac, and this computer with its helper `a`, called A, at work there. */
+const onMac = Effect.fn(function* (options: { access?: "own" } = {}) {
+  const mac = yield* theMac;
+  const h = yield* helperHarness({ ...options, elsewhere: { ask: mac.ask } });
+  yield* call(h, "sa1", job("A"), MAC);
+  const a = yield* helperOf(h, "sa1");
+  yield* settle;
+  return { mac, h, a };
+});
+
+/** More work for A, sent by its starter. */
+const sendsMore = (h: HelperHarness) =>
+  h.parent.session.subagent({
+    tool: "send",
+    input: { subagent: "A", message: "And the tests." },
+  });
+
+/** Settles until A's row is done and nothing is followed. */
+const restsAgain = (h: HelperHarness) =>
+  settleUntil(
+    Effect.map(rowOf(h, "sa1"), (now) => now?.state === "done" && h.index.current.length === 0),
+  );
+
 /** What its starter was told of the helper `helper`, in order. */
-const toldOf = (h: H, helper: string) =>
+const toldOf = (h: HelperHarness, helper: string) =>
   h.parent
     .of("matter")
     .filter((entry) => entry.id.startsWith(`elsewhere:${helper}:`))
@@ -431,19 +451,18 @@ const toldOf = (h: H, helper: string) =>
 
 /** Settles until an entry of the parent's matches, the clock moving as a
  * follow's floor needs, then that entry. */
-const reaches = (h: H, matches: (entry: Entry) => boolean) =>
+const reaches = (h: HelperHarness, matches: (entry: Entry) => boolean) =>
   Effect.andThen(
     settleUntil(Effect.map(h.parent.session.transcript(), (entries) => entries.some(matches))),
     h.parent.whenEntry(matches),
   );
 
-/** A turn of the parent's own, for a wait to run in. */
-const parentTurn = Effect.fn(function* (h: H, text: string) {
-  yield* h.parent.session.send({ text });
-  const c = h.connected.current ?? (yield* h.parent.opened);
-  h.connected.current = c;
-  return { c, p: yield* Queue.take(c.prompts) };
-});
+/** Settles until the row of the call `id` says `state`. */
+const rowReaches = (h: HelperHarness, id: string, state: HelperRow["state"]) =>
+  reaches(
+    h,
+    (entry) => entry.kind === "tool" && entry.id === row(id) && entry.subagent?.state === state,
+  );
 
 it.effect(
   "X restarted with A ended and its end taken, B at work: A's row stays ended, B's works, and a wait on A answers at once",
@@ -456,11 +475,7 @@ it.effect(
       const a = yield* helperOf(h, "sa1");
       yield* settle;
       yield* mac.end(a);
-      yield* reaches(
-        h,
-        (entry) =>
-          entry.kind === "tool" && entry.id === row("sa1") && entry.subagent?.state === "done",
-      );
+      yield* rowReaches(h, "sa1", "done");
       // Its end taken there: the next follow carries it.
       yield* settle;
       yield* h.helpers.beginElsewhere();
@@ -583,19 +598,11 @@ it.effect(
       const b = yield* helperOf(h, "sa2");
       yield* settle;
       yield* mac.end(a);
-      yield* reaches(
-        h,
-        (entry) =>
-          entry.kind === "tool" && entry.id === row("sa1") && entry.subagent?.state === "done",
-      );
+      yield* rowReaches(h, "sa1", "done");
       yield* settle;
       mac.away = "unpaired";
       yield* h.helpers.computerAct(MAC.id, "on");
-      yield* reaches(
-        h,
-        (entry) =>
-          entry.kind === "tool" && entry.id === row("sa2") && entry.subagent?.state === "stopped",
-      );
+      yield* rowReaches(h, "sa2", "stopped");
       yield* settle;
       expect(yield* rowOf(h, "sa1")).toMatchObject({ state: "done", summary: "All green" });
       expect(toldOf(h, a)).toEqual(['"A" answered']);
@@ -611,29 +618,20 @@ it.effect(
   "a message to a helper that rests there works it again: it is followed again, and its next end is told",
   () =>
     Effect.gen(function* () {
-      const mac = yield* theMac;
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      yield* call(h, "sa1", job("A"), MAC);
-      const a = yield* helperOf(h, "sa1");
-      yield* settle;
+      const { mac, h, a } = yield* onMac();
       yield* mac.end(a);
       // Its follow there writes files: settled until it closed it there.
       yield* settleUntil(Effect.map(mac.acts(a), (acts) => !acts));
       // It rests: let go here, closed there.
       expect(h.index.current).toEqual([]);
       expect(yield* mac.acts(a)).toBe(false);
-      const sent = yield* h.parent.session.subagent({
-        tool: "send",
-        input: { subagent: "A", message: "And the tests." },
-      });
+      const sent = yield* sendsMore(h);
       expect(sent.failed).toBe(false);
       yield* settle;
       expect(h.index.current.map((each) => each.helper)).toEqual([a]);
       expect(yield* rowOf(h, "sa1")).toMatchObject({ state: "running" });
       yield* mac.end(a);
-      yield* settleUntil(
-        Effect.map(rowOf(h, "sa1"), (now) => now?.state === "done" && h.index.current.length === 0),
-      );
+      yield* restsAgain(h);
       expect(yield* rowOf(h, "sa1")).toMatchObject({ state: "done" });
       expect(toldOf(h, a)).toEqual(['"A" answered', '"A" answered']);
       expect(h.index.current).toEqual([]);
@@ -644,23 +642,11 @@ it.effect(
   "a send to an ended helper that surely didn't arrive leaves it unfollowed and uncounted; one that may have arrived is followed until Y says where it stands",
   () =>
     Effect.gen(function* () {
-      const mac = yield* theMac;
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      yield* call(h, "sa1", job("A"), MAC);
-      const a = yield* helperOf(h, "sa1");
-      yield* settle;
+      const { mac, h, a } = yield* onMac();
       yield* mac.end(a);
-      yield* reaches(
-        h,
-        (entry) =>
-          entry.kind === "tool" && entry.id === row("sa1") && entry.subagent?.state === "done",
-      );
+      yield* rowReaches(h, "sa1", "done");
       yield* settle;
-      const send = () =>
-        h.parent.session.subagent({
-          tool: "send",
-          input: { subagent: "A", message: "And the tests." },
-        });
+      const send = () => sendsMore(h);
       mac.away = "unreachable";
       expect((yield* send()).failed).toBe(true);
       yield* settle;
@@ -686,26 +672,16 @@ it.effect(
   "a message to a helper that rests, sent while the last follow (naming none) is answered, is followed all the same: its next end is told",
   () =>
     Effect.gen(function* () {
-      const mac = yield* theMac;
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      yield* call(h, "sa1", job("A"), MAC);
-      const a = yield* helperOf(h, "sa1");
-      yield* settle;
+      const { mac, h, a } = yield* onMac();
       // While the follow after it rests (naming none) is on its way back, the
       // person's message names it again.
       const sent: { text?: string } = {};
       // Sent from elsewhere, it isn't the follow's: its bell ends this wait.
       mac.afterApply = Effect.andThen(
         Effect.forkDetach(
-          Effect.map(
-            h.parent.session.subagent({
-              tool: "send",
-              input: { subagent: "A", message: "And the tests." },
-            }),
-            (result) => {
-              sent.text = result.text;
-            },
-          ),
+          Effect.map(sendsMore(h), (result) => {
+            sent.text = result.text;
+          }),
         ),
         Effect.never,
       );
@@ -717,9 +693,7 @@ it.effect(
       // Followed again: a follow names it after the message.
       expect(mac.followed.at(-1)).toEqual([a]);
       yield* mac.end(a);
-      yield* settleUntil(
-        Effect.map(rowOf(h, "sa1"), (now) => now?.state === "done" && h.index.current.length === 0),
-      );
+      yield* restsAgain(h);
       expect(yield* rowOf(h, "sa1")).toMatchObject({ state: "done" });
       expect(toldOf(h, a)).toEqual(['"A" answered', '"A" answered']);
       expect(h.index.current).toEqual([]);
@@ -730,11 +704,7 @@ it.effect(
   "an end that couldn't be kept in its starter's journal keeps the helper followed, across a restart before Try again; kept, it is told once and rests",
   () =>
     Effect.gen(function* () {
-      const mac = yield* theMac;
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      yield* call(h, "sa1", job("A"), MAC);
-      const a = yield* helperOf(h, "sa1");
-      yield* settle;
+      const { mac, h, a } = yield* onMac();
       // The starter's journal can't be written while A ends there.
       h.parent.disk.refusing = true;
       yield* mac.end(a);
@@ -759,18 +729,11 @@ it.effect(
   "a message taken there says so in its standing before the reply leaves: a follow answered after it, before the helper's first step, never lets it go",
   () =>
     Effect.gen(function* () {
-      const mac = yield* theMac;
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      yield* call(h, "sa1", job("A"), MAC);
-      const a = yield* helperOf(h, "sa1");
-      yield* settle;
+      const { mac, h, a } = yield* onMac();
       yield* mac.end(a);
       yield* settleUntil(Effect.sync(() => h.index.current.length === 0));
       yield* settleUntil(Effect.map(mac.acts(a), (acts) => !acts));
-      const sent = yield* h.parent.session.subagent({
-        tool: "send",
-        input: { subagent: "A", message: "And the tests." },
-      });
+      const sent = yield* sendsMore(h);
       expect(sent).toEqual({ text: "Sent.", failed: false });
       // Between the reply and its first step: it works, as standing says.
       expect((yield* mac.standing(a)) as { settled?: unknown }).not.toHaveProperty("settled");
@@ -782,9 +745,7 @@ it.effect(
       // Its first step, then its end: told once more, and it rests.
       yield* mac.works(a);
       yield* mac.end(a);
-      yield* settleUntil(
-        Effect.map(rowOf(h, "sa1"), (now) => now?.state === "done" && h.index.current.length === 0),
-      );
+      yield* restsAgain(h);
       expect(toldOf(h, a)).toEqual(['"A" answered', '"A" answered']);
     }),
 );
@@ -793,11 +754,7 @@ it.effect(
   "a message to a helper that works, taken while this computer commits that helper's end, keeps it followed: Working is never left with nothing following it",
   () =>
     Effect.gen(function* () {
-      const mac = yield* theMac;
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      yield* call(h, "sa1", job("A"), MAC);
-      const a = yield* helperOf(h, "sa1");
-      yield* settle;
+      const { mac, h, a } = yield* onMac();
       // Its end is told to its starter's journal: paused there, past the
       // follow's look at what is on its way to it, before it lets it go.
       let release: () => void = () => {};
@@ -814,12 +771,7 @@ it.effect(
       yield* settleUntil(Effect.sync(() => paused.now));
       expect(paused.now).toBe(true);
       // Its agent sends it more work meanwhile; that computer takes it.
-      const sent = yield* Effect.forkChild(
-        h.parent.session.subagent({
-          tool: "send",
-          input: { subagent: "A", message: "And the tests." },
-        }),
-      );
+      const sent = yield* Effect.forkChild(sendsMore(h));
       yield* settleUntil(
         Effect.map(mac.standing(a), (now) => typeof now === "object" && !now.settled),
       );
@@ -832,9 +784,7 @@ it.effect(
       // Its next end is heard.
       yield* mac.works(a);
       yield* mac.end(a);
-      yield* settleUntil(
-        Effect.map(rowOf(h, "sa1"), (now) => now?.state === "done" && h.index.current.length === 0),
-      );
+      yield* restsAgain(h);
       expect(toldOf(h, a)).toEqual(['"A" answered', '"A" answered']);
     }),
 );
@@ -843,11 +793,7 @@ it.effect(
   "two messages to a helper that rests, the first refused after the second was taken: it stays followed, and its next end is told",
   () =>
     Effect.gen(function* () {
-      const mac = yield* theMac;
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      yield* call(h, "sa1", job("A"), MAC);
-      const a = yield* helperOf(h, "sa1");
-      yield* settle;
+      const { mac, h, a } = yield* onMac();
       yield* mac.end(a);
       yield* settleUntil(Effect.sync(() => h.index.current.length === 0));
       yield* settleUntil(Effect.map(mac.acts(a), (acts) => !acts));
@@ -868,9 +814,7 @@ it.effect(
       expect(h.index.current.map((each) => each.helper)).toEqual([a]);
       yield* mac.works(a);
       yield* mac.end(a);
-      yield* settleUntil(
-        Effect.map(rowOf(h, "sa1"), (now) => now?.state === "done" && h.index.current.length === 0),
-      );
+      yield* restsAgain(h);
       expect(toldOf(h, a)).toEqual(['"A" answered', '"A" answered']);
     }),
 );
@@ -879,11 +823,7 @@ it.effect(
   "its starter's mode narrowed, a message to a helper that rests runs there within the narrower one though no follow has arrived, and a follow sent before it, arriving after, doesn't widen it",
   () =>
     Effect.gen(function* () {
-      const mac = yield* theMac;
-      const h = yield* helperHarness({ access: "own", elsewhere: { ask: mac.ask } });
-      yield* call(h, "sa1", job("A"), MAC);
-      const a = yield* helperOf(h, "sa1");
-      yield* settle;
+      const { mac, h, a } = yield* onMac({ access: "own" });
       const wide = mac.truths.findLast((each) => each.some((one) => one.helper === a));
       if (!wide) return yield* Effect.die(new Error("No follow named it"));
       yield* mac.end(a);
@@ -892,10 +832,7 @@ it.effect(
       expect(yield* mac.within(a)).toBe("agent-full-access");
       yield* h.parent.session.setMode("plan");
       const letThrough = mac.holdFollows();
-      const sent = yield* h.parent.session.subagent({
-        tool: "send",
-        input: { subagent: "A", message: "And the tests." },
-      });
+      const sent = yield* sendsMore(h);
       expect(sent).toEqual({ text: "Sent.", failed: false });
       expect(mac.turnsWithin).toEqual(["plan"]);
       yield* mac.arrivesLate(wide);
@@ -912,11 +849,7 @@ it.effect(
 
 it.effect("a wait here is answered once its helper there settles, by its update's close", () =>
   Effect.gen(function* () {
-    const mac = yield* theMac;
-    const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-    yield* call(h, "sa1", job("A"), MAC);
-    const a = yield* helperOf(h, "sa1");
-    yield* settle;
+    const { mac, h, a } = yield* onMac();
     yield* mac.answers(a, "The build runs.");
     yield* settle;
     yield* parentTurn(h, "Wait for A");

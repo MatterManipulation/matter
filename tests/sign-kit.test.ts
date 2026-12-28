@@ -348,14 +348,48 @@ test("HTTPS CSC_LINK fetch redacts URL credentials and query tokens on error", a
   expect(caught).not.toContain(secretPass);
 });
 
+/** Runs `code` in a Node child that holds the certificate, cancels it once it has written
+ * READY_FILE, and expects the run to reject and the certificate to be gone. */
+async function cancelledOnceReady(
+  dir: string,
+  code: string,
+  { env, graceMs }: { env?: NodeJS.ProcessEnv; graceMs: number },
+) {
+  const readyFile = join(dir, "ready");
+  const controller = new AbortController();
+  let capturedCertPath = "";
+  const runPromise = withCertificateFile(
+    Buffer.from("fake-p12-bytes").toString("base64"),
+    async (certPath, signal) => {
+      capturedCertPath = certPath;
+      await runCancellable(process.execPath, ["-e", code], {
+        cwd: dir,
+        env: { ...process.env, CERT_PATH: certPath, READY_FILE: readyFile, ...env },
+        signal,
+        graceMs,
+        firstSignal: "SIGINT",
+        stdio: "pipe",
+      });
+    },
+    { cwd: dir, signal: controller.signal },
+  );
+
+  const deadline = Date.now() + 5_000;
+  while (!existsSync(readyFile) && Date.now() < deadline) {
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  expect(existsSync(readyFile)).toBe(true);
+
+  controller.abort(new Error("cancelled"));
+  await expect(runPromise).rejects.toThrow("cancelled");
+  expect(existsSync(capturedCertPath)).toBe(false);
+}
+
 test.skipIf(process.platform === "win32")(
   "runCancellable waits for the full process group to exit before releasing the certificate",
   async () => {
     const dir = await tempFolder("sign-kit-cancel");
-    const readyFile = join(dir, "ready");
     const resultFile = join(dir, "result");
-    const controller = new AbortController();
-    let capturedCertPath = "";
 
     const grandchildCode = [
       'const fs = require("node:fs");',
@@ -376,39 +410,12 @@ test.skipIf(process.platform === "win32")(
       'child.on("close", (code) => process.exit(code ?? 0));',
     ].join("\n");
 
-    const runPromise = withCertificateFile(
-      Buffer.from("fake-p12-bytes").toString("base64"),
-      async (certPath, signal) => {
-        capturedCertPath = certPath;
-        await runCancellable(process.execPath, ["-e", parentCode], {
-          cwd: dir,
-          env: {
-            ...process.env,
-            CERT_PATH: certPath,
-            READY_FILE: readyFile,
-            RESULT_FILE: resultFile,
-            GRANDCHILD_CODE: grandchildCode,
-          },
-          signal,
-          graceMs: 1_000,
-          firstSignal: "SIGINT",
-          stdio: "pipe",
-        });
-      },
-      { cwd: dir, signal: controller.signal },
-    );
-
-    const deadline = Date.now() + 5_000;
-    while (!existsSync(readyFile) && Date.now() < deadline) {
-      await new Promise((done) => setTimeout(done, 20));
-    }
-    expect(existsSync(readyFile)).toBe(true);
-
-    controller.abort(new Error("cancelled"));
-    await expect(runPromise).rejects.toThrow("cancelled");
+    await cancelledOnceReady(dir, parentCode, {
+      env: { RESULT_FILE: resultFile, GRANDCHILD_CODE: grandchildCode },
+      graceMs: 1_000,
+    });
     expect(existsSync(resultFile)).toBe(true);
     expect(await readFile(resultFile, "utf8")).toBe("true");
-    expect(existsSync(capturedCertPath)).toBe(false);
   },
 );
 
@@ -416,9 +423,6 @@ test.skipIf(process.platform === "win32")(
   "runCancellable escalates to group.kill() when a child ignores SIGINT and cleans up the certificate",
   async () => {
     const dir = await tempFolder("sign-kit-escalate");
-    const readyFile = join(dir, "ready");
-    const controller = new AbortController();
-    let capturedCertPath = "";
 
     const stubbornCode = [
       'const fs = require("node:fs");',
@@ -427,30 +431,6 @@ test.skipIf(process.platform === "win32")(
       "setInterval(() => {}, 1000);",
     ].join("\n");
 
-    const runPromise = withCertificateFile(
-      Buffer.from("fake-p12-bytes").toString("base64"),
-      async (certPath, signal) => {
-        capturedCertPath = certPath;
-        await runCancellable(process.execPath, ["-e", stubbornCode], {
-          cwd: dir,
-          env: { ...process.env, READY_FILE: readyFile },
-          signal,
-          graceMs: 120,
-          firstSignal: "SIGINT",
-          stdio: "pipe",
-        });
-      },
-      { cwd: dir, signal: controller.signal },
-    );
-
-    const deadline = Date.now() + 5_000;
-    while (!existsSync(readyFile) && Date.now() < deadline) {
-      await new Promise((done) => setTimeout(done, 20));
-    }
-    expect(existsSync(readyFile)).toBe(true);
-
-    controller.abort(new Error("cancelled"));
-    await expect(runPromise).rejects.toThrow("cancelled");
-    expect(existsSync(capturedCertPath)).toBe(false);
+    await cancelledOnceReady(dir, stubbornCode, { graceMs: 120 });
   },
 );

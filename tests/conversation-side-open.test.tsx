@@ -37,10 +37,8 @@ function sideQuestions() {
   return { answers, closed, answer };
 }
 
-/** Matter's conversation offering side questions, its actions as they are now. */
-async function drawn() {
-  const container = document.createElement("div");
-  const root = hostedRoot(container);
+/** Matter's conversation offering side questions, and its actions as they are now. */
+function reader() {
   const shown: { actions?: TranscriptActions } = {};
   const Conversation = () => {
     shown.actions = useConversationActions(
@@ -53,6 +51,13 @@ async function drawn() {
     ).actions;
     return null;
   };
+  return { shown, Conversation };
+}
+
+async function drawn() {
+  const container = document.createElement("div");
+  const root = hostedRoot(container);
+  const { shown, Conversation } = reader();
   await act(async () => root.render(<Conversation />));
   return { shown, close: () => act(async () => root.unmount()) };
 }
@@ -109,18 +114,7 @@ test("a computer no longer among those its window can show has its side question
         base: "",
       },
     });
-    const shown: { actions?: TranscriptActions } = {};
-    const Conversation = () => {
-      shown.actions = useConversationActions(
-        { kind: "matter" },
-        undefined,
-        undefined,
-        false,
-        true,
-        undefined,
-      ).actions;
-      return null;
-    };
+    const { shown, Conversation } = reader();
     const drawn = (
       <ConversationHostContext.Provider value={host}>
         <Conversation />

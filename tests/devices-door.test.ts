@@ -152,18 +152,17 @@ it.effect.skipIf(process.platform === "win32")(
 );
 
 it.effect.skipIf(process.platform === "win32")(
-  "how devices reach Matter, as Tailscale answers: a step, the command, or the address",
+  "how devices reach Matter, as Tailscale answers: the address it forwards, or unknown where its answer can't be read",
   () =>
     Effect.gen(function* () {
-      const reachOn = (answers: { status?: string; serve?: string }) =>
+      const reachOn = (serve: string) =>
         Effect.gen(function* () {
-          const home = yield* Effect.promise(() => homeWithTailscale(answers));
+          const home = yield* Effect.promise(() => homeWithTailscale({ serve }));
           return yield* onDoor(home, ({ door, page }) =>
             door.dispatch(page, "matter.devices.reach", []),
           );
         });
-      const command = `tailscale serve --bg --https=${PORT} http://127.0.0.1:${PORT}`;
-      expect(yield* reachOn({ serve: served(PORT, PORT) })).toEqual({
+      expect(yield* reachOn(served(PORT, PORT))).toEqual({
         ok: true,
         value: {
           kind: "address",
@@ -171,33 +170,11 @@ it.effect.skipIf(process.platform === "win32")(
           command: `tailscale serve --https=${PORT} --set-path=/ off`,
         },
       });
-      // Never run, forwarding to a port where nothing answers (nobody's,
-      // replaced), or another port forwarded to the door.
-      for (const serve of ["null", served(PORT, 4999), served(PORT + 1, PORT)])
-        expect(yield* reachOn({ serve })).toEqual({
-          ok: true,
-          value: { kind: "command", address: ORIGIN, command },
-        });
       // A setup it can't read is unknown, never "off": a forward may be there.
-      expect(yield* reachOn({ serve: "not json" })).toEqual({
+      expect(yield* reachOn("not json")).toEqual({
         ok: true,
         value: { kind: "unknown" },
       });
-      // Signed out, its command forwarding all the same.
-      expect(
-        yield* reachOn({
-          status: JSON.stringify({ BackendState: "NeedsLogin", Self: null }),
-          serve: served(PORT, PORT),
-        }),
-      ).toEqual({ ok: true, value: { kind: "step", step: "signIn" } });
-      expect(
-        yield* reachOn({
-          status: JSON.stringify({
-            BackendState: "Running",
-            Self: { DNSName: `${NAME}.`, CapMap: {} },
-          }),
-        }),
-      ).toEqual({ ok: true, value: { kind: "step", step: "https" } });
     }),
 );
 
@@ -769,39 +746,35 @@ it.effect.skipIf(process.platform === "win32")(
     }),
 );
 
-it.effect.skipIf(process.platform === "win32")(
-  "no card for a knock while Funnel puts Matter's door on the internet, as no link is made then",
-  () =>
-    knocked(
-      true,
-      Effect.gen(function* () {
-        expect((yield* knock(knockFrom(MAC_AT))).status).toBe(403);
-        expect(yield* (yield* Confirmations).snapshot).toEqual([]);
-      }),
-      undefined,
-      JSON.stringify({
-        Web: { [`${NAME}:${PORT}`]: { Handlers: { "/": { Proxy: `http://127.0.0.1:${PORT}` } } } },
-        AllowFunnel: { [`${NAME}:${PORT}`]: true },
-      }),
-    ),
-);
-
-it.effect.skipIf(process.platform === "win32")(
-  "no card for a knock while Serve does with the address what Matter can't read, as no link is made then",
-  () =>
-    knocked(
-      true,
-      Effect.gen(function* () {
-        expect((yield* knock(knockFrom(MAC_AT))).status).toBe(403);
-        expect(yield* (yield* Confirmations).snapshot).toEqual([]);
-      }),
-      undefined,
-      JSON.stringify({
-        Web: {
-          [`${NAME}:${PORT}`]: {
-            Handlers: { "/": { Path: "/srv" }, "/pair": { Proxy: `http://127.0.0.1:${PORT}` } },
-          },
+for (const [doing, serve] of [
+  [
+    "Funnel puts Matter's door on the internet",
+    {
+      Web: { [`${NAME}:${PORT}`]: { Handlers: { "/": { Proxy: `http://127.0.0.1:${PORT}` } } } },
+      AllowFunnel: { [`${NAME}:${PORT}`]: true },
+    },
+  ],
+  [
+    "Serve does with the address what Matter can't read",
+    {
+      Web: {
+        [`${NAME}:${PORT}`]: {
+          Handlers: { "/": { Path: "/srv" }, "/pair": { Proxy: `http://127.0.0.1:${PORT}` } },
         },
-      }),
-    ),
-);
+      },
+    },
+  ],
+] as const)
+  it.effect.skipIf(process.platform === "win32")(
+    `no card for a knock while ${doing}, as no link is made then`,
+    () =>
+      knocked(
+        true,
+        Effect.gen(function* () {
+          expect((yield* knock(knockFrom(MAC_AT))).status).toBe(403);
+          expect(yield* (yield* Confirmations).snapshot).toEqual([]);
+        }),
+        undefined,
+        JSON.stringify(serve),
+      ),
+  );

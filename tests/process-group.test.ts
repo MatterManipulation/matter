@@ -12,25 +12,8 @@ import {
   systemSessions,
 } from "../src/process-group.ts";
 import { GATE, GATE_SHELL } from "../src/quark-host/owned-command.ts";
-import { isSignallable, pidIn, pidOf } from "./pids.ts";
+import { alive, end, pidIn, pidOf } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-/** Signal 0 only asks whether the process exists. */
-function alive(pid: number): boolean {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-}
-const end = (pid: number) => {
-  if (!isSignallable(pid)) return;
-  try {
-    process.kill(pid, "SIGKILL");
-  } catch {
-    /* Ended by the test. */
-  }
-};
 
 /** A leader that starts a member and prints its ID; then lives on, or exits
  * and leaves the member running. Its group is made as Matter makes one, right

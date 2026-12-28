@@ -1,12 +1,8 @@
-import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { startTime } from "../src/home/processes.ts";
-import { groupLeader, groupOf } from "../src/process-group.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
-import { agentOn } from "./agent-on.ts";
-import { pidOf } from "./pids.ts";
+import { agentOn, crash, ownedWorker, sentTo } from "./agent-on.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 // The system never confirms that what the agent process ran has exited. No
@@ -32,16 +28,7 @@ const HELD = { code: "PROCESS_STOP_FAILED", guidance: "Restart Matter." };
  * test's for inst-a's agent, recorded by the time this answers. */
 async function agentRunningWorker(name: string) {
   const home = await tempFolder(name);
-  const worker = spawn(
-    process.execPath,
-    ["-e", 'process.stdout.write("ready"); setInterval(() => {}, 1000)'],
-    { ...groupLeader, stdio: ["ignore", "pipe", "ignore"] },
-  );
-  const group = groupOf(worker);
-  onTestFinished(() => group.kill());
-  await new Promise((ready) => worker.stdout.once("data", ready));
-  const pid = pidOf(worker);
-  process.env.FAKE_AGENT_OWNS = JSON.stringify({ pid, started: await startTime(pid) });
+  const { pid, records, recorded, opened } = await ownedWorker(home);
   process.env.FAKE_AGENT_OWNER = JSON.stringify({ installation: "inst-a", key: "builder" });
   // It ends, as a crash would, on Matter's first message to its conversation.
   process.env.FAKE_AGENT_DIES = "1";
@@ -49,29 +36,18 @@ async function agentRunningWorker(name: string) {
   process.env.FAKE_AGENT_LOG = log;
   const agent = await agentOn({ home });
   onTestFinished(() => agent.close());
-  await agent.request({ type: "open" });
-  const records = async () =>
-    JSON.parse(await readFile(join(home, "processes.json"), "utf8")) as { pid: number }[];
-  const recorded = async () => (await records()).map((record) => record.pid);
-  await expect.poll(recorded, { timeout: 10_000 }).toContain(pid);
-  const crash = async () => {
-    const crashed = new Promise((resolve) =>
-      agent.subscribe((event) => event.type === "ended" && resolve(event)),
-    );
-    void agent.tell({ id: "matter:t-1", text: "Matter: task t-1 finished." });
-    await crashed;
+  await opened(agent);
+  const crashes = async () => {
+    await crash(agent);
     delete process.env.FAKE_AGENT_DIES;
   };
-  const starts = async () =>
-    (await readFile(log, "utf8"))
-      .split("\n")
-      .filter((line) => line && (JSON.parse(line) as { type: string }).type === "start").length;
-  return { agent, pid, records, recorded, crash, starts };
+  const starts = async () => (await sentTo(log)).filter(({ type }) => type === "start").length;
+  return { agent, pid, records, recorded, crashes, starts };
 }
 
 test("an agent process whose programs can't be verified gone is not replaced, their records stay, and their quark's stop fails", async () => {
-  const { agent, pid, records, recorded, crash, starts } = await agentRunningWorker("agent-held");
-  await crash();
+  const { agent, pid, records, recorded, crashes, starts } = await agentRunningWorker("agent-held");
+  await crashes();
   expect(await agent.request({ type: "open" })).toMatchObject({ ok: false, problem: HELD });
   // The next Matter ends what this one couldn't verify, if it is still that
   // process: its record is kept.
@@ -84,7 +60,7 @@ test("an agent process whose programs can't be verified gone is not replaced, th
 });
 
 test("a quark's stop that couldn't verify its agent's programs gone holds the next agent process too", async () => {
-  const { agent, pid, recorded, crash, starts } = await agentRunningWorker("agent-held-stop");
+  const { agent, pid, recorded, crashes, starts } = await agentRunningWorker("agent-held-stop");
   // One of the quark's agents is in a turn.
   const owner = {
     installation: "inst-a",
@@ -105,7 +81,7 @@ test("a quark's stop that couldn't verify its agent's programs gone holds the ne
   // Its agents closed all the same: none reads as working.
   expect(agent.quarkAgentsWorking()).toEqual([]);
   expect(await recorded()).toContain(pid);
-  await crash();
+  await crashes();
   expect(await agent.request({ type: "open" })).toMatchObject({ ok: false, problem: HELD });
   expect(await starts()).toBe(1);
 });

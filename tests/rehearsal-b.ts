@@ -3,9 +3,8 @@
 // absent file to create, a SQLite database with a committed row still only in
 // its WAL, an empty directory, and a large unrelated tree), snapshots declared
 // roots through the test snapshot maker, mutates them, and stops at chosen points.
-import { createHash } from "node:crypto";
 import { copyFile, cp, lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect } from "vitest";
 import { type Migrating, migratingFile } from "../src/home/migrating.ts";
@@ -13,23 +12,6 @@ import { homeTree } from "./home-tree.ts";
 import { makeRestoreSnapshot } from "./restore-snapshot-maker.ts";
 
 const FORMAT_7_FIXTURE = resolve("tests/fixtures/home-format-7");
-
-/** Deterministic SHA-256 over every path, mode and file payload under `folder`. */
-async function hashTree(folder: string): Promise<string> {
-  const hash = createHash("sha256");
-  const entries = (await readdir(folder, { recursive: true, withFileTypes: true }))
-    .map((entry) => {
-      const full = join(entry.parentPath, entry.name);
-      return { full, rel: relative(folder, full).split(sep).join("/"), entry };
-    })
-    .sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
-  for (const { full, rel, entry } of entries) {
-    const st = await lstat(full);
-    hash.update(`${rel}\0${entry.isDirectory() ? "d" : "f"}\0${st.mode & 0o777}\0`);
-    if (entry.isFile()) hash.update(await readFile(full));
-  }
-  return hash.digest("hex");
-}
 
 /** Creates an uncheckpointed SQLite database where row 1 is in `app.db` and
  * row 2 (`wal-only-committed-row`) exists ONLY in `app.db-wal`. */
@@ -90,7 +72,7 @@ export interface PreparedRehearsal {
   readonly originalWalBytes: Buffer;
   readonly originalKeepBytes: Buffer;
   readonly originalKeepIno: number;
-  readonly originalUnrelatedHash: string;
+  readonly originalUnrelatedTree: Awaited<ReturnType<typeof homeTree>>;
 }
 
 /** Prepares a format-7 home filled with real-looking data and a large
@@ -138,12 +120,11 @@ export async function prepareRehearsalHome(rootDir: string): Promise<PreparedReh
     originalWalBytes: await readFile(join(dbDir, "app.db-wal")),
     originalKeepBytes: await readFile(join(dbDir, "nested", "keep.txt")),
     originalKeepIno: (await lstat(join(dbDir, "nested", "keep.txt"))).ino,
-    originalUnrelatedHash: await hashTree(unrelated),
+    originalUnrelatedTree: await homeTree(unrelated),
   };
 }
 
 export interface RehearsalRun {
-  readonly snapshotName: string;
   readonly snapshotPath: string;
   readonly snapshotTreeBefore: Awaited<ReturnType<typeof homeTree>>;
   readonly record: Migrating;
@@ -157,13 +138,11 @@ export async function runRehearsalB(
   prepared: PreparedRehearsal,
   options: {
     readonly stopAt: "before-header" | "after-header";
-    readonly snapshotName?: string;
-    readonly by?: string;
   },
 ): Promise<RehearsalRun> {
   const { home, declaredRoots } = prepared;
-  const snapshotName = options.snapshotName ?? "format-7-rehearsal";
-  const by = options.by ?? "2026.12.01.00";
+  const snapshotName = "format-7-rehearsal";
+  const by = "2026.12.01.00";
 
   const { snapshotPath } = await makeRestoreSnapshot(home, snapshotName, declaredRoots, {
     extraTopLevel: { from: 7, to: 8, by },
@@ -227,7 +206,7 @@ export async function runRehearsalB(
     });
   }
 
-  return { snapshotName, snapshotPath, snapshotTreeBefore, record };
+  return { snapshotPath, snapshotTreeBefore, record };
 }
 
 /** Verifies every post-restore invariant after a successful restore of a
@@ -271,7 +250,7 @@ export async function assertRestoredRehearsal(
   ]);
 
   // Unrelated tree is byte-for-byte untouched.
-  expect(await hashTree(join(home, "unrelated-tree"))).toBe(prepared.originalUnrelatedHash);
+  expect(await homeTree(join(home, "unrelated-tree"))).toEqual(prepared.originalUnrelatedTree);
 
   // `home.json` is byte-identical to its original, and `migrating.json` is gone.
   expect(await readFile(join(home, "home.json"))).toEqual(prepared.originalHomeJson);

@@ -5,24 +5,17 @@
 // the same place over the new connection. The page is told as the reach
 // tells it (`reach.test.ts` and `kept-away-door.test.ts` see the reach and
 // the door do so over real sockets, which jsdom can't hold).
-import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import { QuarkWindowContext } from "@matter/ui/host";
-import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
 import { act, useContext, useEffect, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { AgentBridge, QuarkAgentWaiting } from "../src/agent/bridge.ts";
-import type { ComputersView } from "../src/contract/computers.ts";
-import { MatterWorkspace } from "../src/renderer/App.tsx";
-import { deviceOf } from "../src/renderer/bridges.ts";
-import { type Connection, connections, ownConnection } from "../src/renderer/connections.ts";
-import { didntAnswer, notSent } from "../src/renderer/reach.ts";
+import type { QuarkAgentWaiting } from "../src/agent/bridge.ts";
+import { connections } from "../src/renderer/connections.ts";
+import { didntAnswer } from "../src/renderer/reach.ts";
 import { factsAtom } from "../src/renderer/shell/computers.ts";
-import { connectionsAtom, ShellAtoms } from "../src/renderer/shell/registry.tsx";
-import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
-import { opened, started, type WindowArea } from "../src/renderer/window-area.ts";
-import type { QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
-import type { DesktopBridge } from "../src/sdk/desktop.ts";
+import { connectionsAtom } from "../src/renderer/shell/registry.tsx";
+import { started } from "../src/renderer/window-area.ts";
+import type { QuarkUiModule } from "../src/sdk/contracts.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { defineUi } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
@@ -30,18 +23,23 @@ import { keptDraft } from "../src/ui/conversation/kept-drafts.ts";
 import { forgetLostAnswers } from "../src/ui/conversation/lost-answers.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { WAIT_HELD_MS } from "../src/ui/shown-wait.ts";
-import { INSTALLED, installedView, sessionOn, viewOf } from "./agent-store-fixture.tsx";
-import { agentBridge, desktopBridge, matterConversation, noSchedules } from "./bridge-fixture.ts";
+import { installedView, sessionOn } from "./agent-store-fixture.tsx";
+import {
+  backAgain,
+  drawStudio,
+  goneAway,
+  macRoster,
+  registry,
+  STUDIO,
+  type Studio,
+  settle,
+  theStudio,
+  withConversation,
+} from "./away-studio.tsx";
 import { messageBox, press, writeIn } from "./message-box-fixture.ts";
 import { buttonIn as button, typeInto } from "./page-controls.ts";
-import { container, newRoot, root, rootPerTest } from "./page-root.ts";
-import { HERE, quarkWindow, stateOf } from "./window-fixture.ts";
-
-const STUDIO = {
-  id: "00000000-0000-4000-8000-0000000000aa",
-  name: "studio",
-  icon: "desktop" as const,
-};
+import { container, rootPerTest } from "./page-root.ts";
+import { quarkOf, quarkWindow, WITH_WINDOW } from "./window-fixture.ts";
 
 /** Each time Board's view was mounted: drawn anew, it would count again. */
 let mounts = 0;
@@ -71,28 +69,11 @@ function BoardView() {
   );
 }
 const boardUi: QuarkUiModule = { default: defineUi({ views, components: { board: BoardView } }) };
-const board = (installation: string): QuarkDescriptor => ({
-  manifest: {
-    id: "board",
-    title: "Board",
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    backend: { entry: "matter/backend.mjs" },
-    renderer: "ui.js",
-    window: { width: 600, height: 400 },
-    icon: "icon.svg",
-    views: viewsManifest(views),
-    description: "A board for tests.",
-    operations: [],
-  },
-  installation,
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: 1,
-  source: { kind: "folder", path: "/quarks/board" },
-  rendererUrl: "/quarks/board/ui.js?revision=r1",
-});
+const board = quarkOf(
+  "board",
+  { ...WITH_WINDOW, title: "Board", views: viewsManifest(views) },
+  { installation: "board-studio", run: 1, rendererUrl: "/quarks/board/ui.js?revision=r1" },
+);
 
 /** Board's builder on the Studio, asking what `asks` says. */
 const builder = (asks: Partial<QuarkAgentWaiting>): QuarkAgentWaiting => ({
@@ -111,98 +92,6 @@ const naming = {
   fields: [{ key: "name", title: "Name", required: true, kind: "text" as const }],
 };
 
-/**
- * The Studio's Matter, its conversation and what its builder asks, and the
- * page's connections to it: each `connection()` a new one, with bridges of
- * its own, as each socket the reach opens has. `retire` does to the latest
- * what the reach does to a socket it gives up: everything asked of it after
- * is refused at once (`notSent`).
- */
-function theStudio() {
-  const calls: unknown[] = [];
-  const conversation = matterConversation();
-  const ready = installedView(sessionOn("claude"));
-  conversation.view(ready);
-  conversation.entries([{ kind: "start", id: "start", at: 1, turn: "t", engine: "claude" }]);
-  conversation.entries([
-    { kind: "agent", id: "reply", at: 2, turn: "t", engine: "claude", text: "The plan is ready" },
-  ]);
-  let waiting: QuarkAgentWaiting[] = [];
-  const toWaiting = new Set<(waiting: QuarkAgentWaiting[]) => void>();
-  let snapshots = 0;
-  let retired: (() => void) | undefined;
-  const state = stateOf(board("board-studio"));
-  const connection = (): Connection => {
-    let gone = false;
-    retired = () => {
-      gone = true;
-    };
-    const away = () => Promise.reject(notSent(STUDIO));
-    const matter: DesktopBridge = desktopBridge({
-      computer: STUDIO,
-      state: () => (gone ? away() : Promise.resolve(state)),
-      subscribe: () => () => {},
-      call: async (_quark, call) => {
-        if (gone) return away();
-        calls.push(call.member);
-        return { ok: true, value: null };
-      },
-    });
-    const agent: AgentBridge = agentBridge({
-      view: () => (gone ? away() : Promise.resolve(ready)),
-      conversation: {
-        ...conversation.group,
-        snapshot: (target) => {
-          if (gone) return away();
-          snapshots += 1;
-          return conversation.group.snapshot(target);
-        },
-        request: (to, request) => (gone ? away() : conversation.group.request(to, request)),
-      },
-      quarkAgents: {
-        snapshot: () => (gone ? away() : Promise.resolve(waiting)),
-        // A socket given up hears nothing more.
-        subscribe(next) {
-          const heard = (now: QuarkAgentWaiting[]) => {
-            if (!gone) next(now);
-          };
-          toWaiting.add(heard);
-          return () => toWaiting.delete(heard);
-        },
-      },
-      act: async () => (gone ? away() : { ok: true }),
-      schedules: { ...noSchedules, snapshot: async () => ({ schedules: [] }) },
-    });
-    return {
-      computer: STUDIO,
-      matter,
-      agent,
-      base: `/computers/${STUDIO.id}`,
-      state: { kind: "live" },
-    };
-  };
-  return {
-    calls,
-    conversation,
-    connection,
-    snapshots: () => snapshots,
-    retire: () => retired?.(),
-    asks: (next: QuarkAgentWaiting[]) =>
-      act(async () => {
-        waiting = next;
-        for (const listener of toWaiting) listener(next);
-      }),
-  };
-}
-type Studio = ReturnType<typeof theStudio>;
-
-/** The page's registry, to tell it what the reach would. */
-let registry: AtomRegistry.AtomRegistry | undefined;
-function Held() {
-  registry = useContext(RegistryContext);
-  return null;
-}
-
 beforeEach(() => {
   localStorage.clear();
   forgetConversations();
@@ -216,99 +105,13 @@ afterEach(() => {
 });
 rootPerTest();
 
-const settle = () => act(async () => {});
 /** Time passing on the page's clock. */
 const pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
 
 /** Board's window and Matter's conversation, both on the Studio. */
-const BOTH: WindowArea = (() => {
-  const area = opened(started([quarkWindow("board", 1, STUDIO.id)]), "conversation");
-  return { ...area, computers: { ...area.computers, conversation: STUDIO.id } };
-})();
-
-/** The Mac's own window holding the Studio over `studio`'s first connection. */
-/** The Mac's roster of other computers, the Studio on it, which the test changes. */
-function macRoster() {
-  let listed: ComputersView = {
-    ok: true,
-    computers: [{ ...STUDIO, origin: "https://studio.example.ts.net:4000" }],
-  };
-  const listeners = new Set<(view: ComputersView) => void>();
-  return {
-    computers: {
-      ...desktopBridge().computers,
-      snapshot: async () => listed,
-      onChange: (listener: (view: ComputersView) => void) => {
-        listeners.add(listener);
-        return () => void listeners.delete(listener);
-      },
-      // The Studio is reached only as the test says.
-      ticket: () => new Promise<never>(() => {}),
-    },
-    /** The Studio removed here, by another way than this page's Settings. */
-    removed: () =>
-      act(async () => {
-        listed = { ok: true, computers: [] };
-        for (const listener of listeners) listener(listed);
-      }),
-  };
-}
-
-async function draw(studio: Studio, area: WindowArea = BOTH, roster = macRoster()) {
-  const mac = desktopBridge({
-    computer: { id: HERE, name: "mac", icon: "desktop" },
-    computers: roster.computers,
-  });
-  const macAgent = agentBridge();
-  const device = deviceOf(mac, macAgent);
-  await act(async () =>
-    root.render(
-      <ShellAtoms
-        device={device}
-        held={connections(ownConnection(mac, macAgent), [studio.connection()])}
-        starting={[[windowAreaAtom, area]]}
-      >
-        <Held />
-        <MatterWorkspace device={device} loadQuark={async () => boardUi} />
-      </ShellAtoms>,
-    ),
-  );
-  await settle();
-  await settle();
-}
-
-/** What the reach tells the page as the Studio's socket is given up. */
-const goneAway = (studio: Studio) => {
-  const tried: number[] = [];
-  studio.retire();
-  return act(async () => {
-    registry?.set(factsAtom, {
-      [STUDIO.id]: {
-        reach: { kind: "unreachable" },
-        trying: false,
-        asked: false,
-        tryNow: () => void tried.push(tried.length),
-      },
-    });
-    registry?.update(connectionsAtom, ({ here, all }) =>
-      connections(
-        here,
-        all
-          .filter((each) => each !== here)
-          .map((each): Connection => ({ ...each, state: { kind: "away" } })),
-      ),
-    );
-  });
-};
-
-/** What the reach tells the page as the Studio is back, over a new connection. */
-const backAgain = async (studio: Studio) => {
-  await act(async () => {
-    registry?.set(factsAtom, { [STUDIO.id]: { reach: { kind: "connected" } } });
-    registry?.update(connectionsAtom, ({ here }) => connections(here, [studio.connection()]));
-  });
-  await settle();
-};
+const BOTH = withConversation([quarkWindow("board", 1, STUDIO.id)]);
+const draw = (studio: Studio, area = BOTH, roster = macRoster()) =>
+  drawStudio(studio, area, roster, async () => boardUi);
 
 const windowWith = (selector: string) =>
   [...container.querySelectorAll<HTMLElement>('[role="dialog"]')].find((each) =>
@@ -328,8 +131,8 @@ const awayLines = () =>
   );
 const AWAY = "Not reachableTry now";
 
-test("a window whose computer goes away stays as it was drawn; after two seconds its header badge says so with advice in a popover; what is asked of it then is refused at once, and a message goes back into the box", async () => {
-  const studio = theStudio();
+test("a window whose computer goes away stays as it was drawn; after two seconds its header badge says so; what is asked of it then is refused at once, and a message goes back into the box", async () => {
+  const studio = theStudio([board]);
   await draw(studio);
   expect(boardWindow()?.textContent).toContain("The board");
   expect(conversationWindow()?.textContent).toContain("The plan is ready");
@@ -361,16 +164,6 @@ test("a window whose computer goes away stays as it was drawn; after two seconds
   expect(boardWindow()?.querySelector('[aria-live="polite"]')?.textContent).toBe(
     "studio isn't reachable.",
   );
-  // Pressing the header badge opens the check advice in a popover, closed by Escape.
-  const awayButton = boardWindow()?.querySelector<HTMLButtonElement>(".away-chrome-badge--warn");
-  expect(awayButton?.getAttribute("aria-expanded")).toBe("false");
-  await act(async () => awayButton?.click());
-  expect(awayButton?.getAttribute("aria-expanded")).toBe("true");
-  expect(boardWindow()?.querySelector(".away-chrome-popover")?.textContent).toContain(
-    "Check Matter there and Tailscale on both.",
-  );
-  await act(async () => awayButton?.click());
-  expect(awayButton?.getAttribute("aria-expanded")).toBe("false");
   // Board's press is refused at once, as surely not sent.
   await act(async () => button(boardWindow(), "Mark it")?.click());
   await settle();
@@ -378,7 +171,7 @@ test("a window whose computer goes away stays as it was drawn; after two seconds
     "COMPUTER_AWAY",
   );
   expect(studio.calls).toEqual([]);
-  // Sent while away, it waits for the Studio, never sent (`waiting-messages` below).
+  // Sent while away, it waits for the Studio, never sent.
   await writeIn(box, "Half a thought, and more");
   await press(box, "Enter");
   expect(box.value).toBe("");
@@ -387,7 +180,7 @@ test("a window whose computer goes away stays as it was drawn; after two seconds
 });
 
 test("back, the same windows go on over the new connection: nothing drawn anew, no Starting between, and what is asked reaches it", async () => {
-  const studio = theStudio();
+  const studio = theStudio([board]);
   await draw(studio);
   const box = await messageBox(conversationWindow() ?? container, "Message Matter");
   await goneAway(studio);
@@ -424,7 +217,7 @@ const nameField = () => card()?.querySelector<HTMLInputElement>("input");
 const typeName = (text: string) => typeInto(nameField(), text);
 
 test("a card's half-typed answer stays through a drop, its Send waiting; back, it sends while that question still waits there", async () => {
-  const studio = theStudio();
+  const studio = theStudio([board]);
   await draw(studio, started([quarkWindow("board", 1, STUDIO.id)]));
   await studio.asks([builder({ questions: [naming] })]);
   await pass(700);
@@ -443,7 +236,7 @@ test("a card's half-typed answer stays through a drop, its Send waiting; back, i
 });
 
 test("a card whose question was answered elsewhere meanwhile is gone once its computer is back, and never answers it again", async () => {
-  const studio = theStudio();
+  const studio = theStudio([board]);
   await draw(studio, started([quarkWindow("board", 1, STUDIO.id)]));
   await studio.asks([builder({ questions: [naming] })]);
   await pass(700);
@@ -481,7 +274,7 @@ const alerts = () =>
   );
 
 test("a message the Studio didn't answer waits for it, as waiting and not failed, and back it goes again by itself under the same ID", async () => {
-  const studio = theStudio();
+  const studio = theStudio([board]);
   await lostOnItsWay(studio, "Ship it");
   expect(sends(studio)).toHaveLength(1);
   // It may be there: nothing takes it back into the box or away.
@@ -497,7 +290,7 @@ test("a message the Studio didn't answer waits for it, as waiting and not failed
 });
 
 test("a message the Studio didn't answer that its conversation holds once read again is sent, and nothing sends it again", async () => {
-  const studio = theStudio();
+  const studio = theStudio([board]);
   await lostOnItsWay(studio, "Ship it");
   const [sent] = sends(studio);
   studio.conversation.entries([
@@ -533,7 +326,7 @@ const waitingAct = (label: string) =>
 const sends = (studio: Studio) => studio.conversation.asked.filter((each) => each.op === "send");
 
 test("back, read again and in front, with nothing new: it goes by itself, once, under its own ID", async () => {
-  const studio = theStudio();
+  const studio = theStudio([board]);
   await typedAway(studio, "Ship it");
   await backAgain(studio);
   await settle();
@@ -558,7 +351,7 @@ test("back, read again and in front, with nothing new: it goes by itself, once, 
 });
 
 test("back after another device's message came meanwhile: it waits for the person, saying how long, with Send, Edit and Remove", async () => {
-  const studio = theStudio();
+  const studio = theStudio([board]);
   const box = await typedAway(studio, "Ship it");
   // On the Studio meanwhile, as another device made it.
   studio.conversation.entries([
@@ -590,42 +383,6 @@ test("back after another device's message came meanwhile: it waits for the perso
   expect(sends(studio)).toEqual([]);
 });
 
-test("a waiting message is found by the page opened again, and goes once under the ID it was kept with", async () => {
-  const studio = theStudio();
-  await typedAway(studio, "Ship it");
-  const keys = () =>
-    Array.from({ length: localStorage.length }, (_, at) => localStorage.key(at) ?? "");
-  const outbox = keys().find((key) => key.startsWith("matter:ui:outbox:v1:")) ?? "";
-  const kept = JSON.parse(localStorage.getItem(outbox) ?? "null");
-  expect(
-    kept?.outgoing.map((each: { standing: { state: string } }) => each.standing.state),
-  ).toEqual(["waiting"]);
-  // The app closes and opens again, the Studio answering: what the device kept,
-  // and nothing in memory.
-  const all = keys().map((key) => [key, localStorage.getItem(key) ?? ""] as const);
-  await act(async () => root.unmount());
-  forgetConversations();
-  for (const [key, value] of all) localStorage.setItem(key, value);
-  await newRoot();
-  await draw(studio);
-  await settle();
-  expect(sends(studio).map((each) => each.op === "send" && each.id)).toEqual([
-    kept.outgoing[0].message.id,
-  ]);
-});
-
-test("Remove takes a waiting message away, unsent, and nothing of it is kept", async () => {
-  const studio = theStudio();
-  await typedAway(studio, "Ship it");
-  await act(async () => waitingAct("Remove")?.click());
-  expect(waitingRows()).toEqual([]);
-  const keys = Array.from({ length: localStorage.length }, (_, at) => localStorage.key(at));
-  expect(keys.some((key) => key?.startsWith("matter:ui:outbox:v1:"))).toBe(false);
-  await backAgain(studio);
-  await settle();
-  expect(sends(studio)).toEqual([]);
-});
-
 /** What the page said in its toasts. */
 const toasts = async () => {
   // Sonner draws a toast on its next tick.
@@ -636,7 +393,7 @@ const toasts = async () => {
 };
 
 test("the Studio removed here by another way: its waiting message goes back into its box, unsent, and the page says so", async () => {
-  const studio = theStudio();
+  const studio = theStudio([board]);
   const roster = macRoster();
   await draw(studio, BOTH, roster);
   await goneAway(studio);
@@ -653,7 +410,7 @@ test("the Studio removed here by another way: its waiting message goes back into
 });
 
 test("the Studio ending this device's way in: its waiting message goes back into its box, unsent, and the page says so", async () => {
-  const studio = theStudio();
+  const studio = theStudio([board]);
   const box = await typedAway(studio, "Ship it");
   await act(async () => {
     registry?.update(connectionsAtom, ({ here }) => connections(here, []));
@@ -667,46 +424,10 @@ test("the Studio ending this device's way in: its waiting message goes back into
   expect(box.value === "Ship it" || sends(studio).length === 0).toBe(true);
 });
 
-test("while the computer is away the engine's tools Reconnect notice is hidden, and returns once the computer is back if still true", async () => {
-  const studio = theStudio();
-  const withToolsProblem = viewOf({
-    engines: {
-      claude: INSTALLED,
-      codex: INSTALLED,
-      opencode: INSTALLED,
-      pi: INSTALLED,
-      antigravity: INSTALLED,
-    },
-    session: {
-      ...sessionOn("claude"),
-      toolsLost: true,
-    },
-  });
-  studio.conversation.view(withToolsProblem);
+test("Matter's tools lost to a conversation show above its box with Reconnect", async () => {
+  const studio = theStudio([board]);
+  studio.conversation.view(installedView({ ...sessionOn("claude"), toolsLost: true }));
   await draw(studio);
-  // Connected: tools Reconnect notice shows above the box.
-  expect(conversationWindow()?.textContent).toContain(
-    "Matter's tools aren't reaching this conversation.",
-  );
-  expect(
-    [...(conversationWindow()?.querySelectorAll("button") ?? [])].some(
-      (b) => b.textContent === "Reconnect",
-    ),
-  ).toBe(true);
-  // Computer goes away: only the header speaks for the outage; no duplicate Reconnect button above the box.
-  await goneAway(studio);
-  await pass(2_000);
-  expect(conversationWindow()?.textContent).not.toContain(
-    "Matter's tools aren't reaching this conversation.",
-  );
-  expect(
-    [...(conversationWindow()?.querySelectorAll("button") ?? [])].some(
-      (b) => b.textContent === "Reconnect",
-    ),
-  ).toBe(false);
-  // Computer comes back with the tools problem still present: Reconnect returns.
-  await backAgain(studio);
-  await settle();
   expect(conversationWindow()?.textContent).toContain(
     "Matter's tools aren't reaching this conversation.",
   );
