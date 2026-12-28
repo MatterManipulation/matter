@@ -1,5 +1,4 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
@@ -24,6 +23,7 @@ import { Computers } from "../src/server/computers.ts";
 import { registerComputersIpc } from "../src/server/computers-handlers.ts";
 import { FoundComputers } from "../src/server/found-computers.ts";
 import { Updates } from "../src/updates/updates.ts";
+import { onLoopback } from "./loopback-fixture.ts";
 import { CODE } from "./pairing-fixture.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -43,42 +43,26 @@ const STUDIO = { id: "00000000-0000-4000-8000-0000000000aa", name: "studio" };
 
 /** The other computer's Matter on loopback: its pairing pairs the link
  * `GOOD` at its person's yes and refuses any other, and it says who it is. */
-const otherComputer = Effect.acquireRelease(
-  Effect.promise(
-    () =>
-      new Promise<Server>((listening) => {
-        const server = createServer((request, response) => {
-          if (request.method === "POST" && request.url === PAIR_PATH) {
-            let body = "";
-            request.on("data", (part: Buffer) => {
-              body += part.toString();
-            });
-            request.on("end", () => {
-              const token = new URLSearchParams(body).get("token");
-              if (token === CUT) return request.socket.destroy();
-              if (token !== GOOD) return response.writeHead(403).end();
-              response
-                .writeHead(204, { "set-cookie": `${sessionCookieName(PORT)}=${SESSION}; Path=/` })
-                .end();
-            });
-            return;
-          }
-          if (request.url === COMPUTER_PATH)
-            return response.end(JSON.stringify({ ...STUDIO, build: "tests" }));
-          response.writeHead(404).end();
-        });
-        server.listen(0, "127.0.0.1", () => listening(server));
-      }),
-  ),
-  (server) =>
-    Effect.promise(
-      () =>
-        new Promise<void>((closed) => {
-          server.closeAllConnections();
-          server.close(() => closed());
-        }),
-    ),
-);
+const otherComputer = onLoopback((request, response) => {
+  if (request.method === "POST" && request.url === PAIR_PATH) {
+    let body = "";
+    request.on("data", (part: Buffer) => {
+      body += part.toString();
+    });
+    request.on("end", () => {
+      const token = new URLSearchParams(body).get("token");
+      if (token === CUT) return request.socket.destroy();
+      if (token !== GOOD) return response.writeHead(403).end();
+      response
+        .writeHead(204, { "set-cookie": `${sessionCookieName(PORT)}=${SESSION}; Path=/` })
+        .end();
+    });
+    return;
+  }
+  if (request.url === COMPUTER_PATH)
+    return response.end(JSON.stringify({ ...STUDIO, build: "tests" }));
+  response.writeHead(404).end();
+});
 
 /**
  * This computer with no computer added, the other computer at its address,

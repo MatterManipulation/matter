@@ -1,7 +1,7 @@
 // This computer asking another's agents' routes (`Computers.tool`,
 // `Computers.follow`): what it sends, and how each answer reads.
 import { writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -23,6 +23,7 @@ import { HomeFiles } from "../src/home/home-files.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { Computers } from "../src/server/computers.ts";
 import { Updates } from "../src/updates/updates.ts";
+import { closedPort, onLoopback } from "./loopback-fixture.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -61,35 +62,27 @@ const playing = (
   says: () => unknown = () => who(),
   asked = { who: 0 },
 ) =>
-  new Promise<Server>((listening) => {
-    const server = createServer((request, response) => {
-      if (request.method === "GET" && request.url === COMPUTER_PATH) {
-        asked.who++;
-        response.writeHead(200, { "content-type": "application/json" });
-        response.end(JSON.stringify(says()));
-        return;
-      }
-      void read(request).then((text) => {
-        heard.push({
-          path: request.url,
-          cookie: request.headers.cookie,
-          body: JSON.parse(text),
-        });
-        const said = answer();
-        if (said === "silent") return;
-        response.writeHead(said.status, {
-          "content-type": "application/json",
-          ...(said.headers ?? {}),
-        });
-        response.end(said.body === undefined ? "" : JSON.stringify(said.body));
+  onLoopback((request, response) => {
+    if (request.method === "GET" && request.url === COMPUTER_PATH) {
+      asked.who++;
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify(says()));
+      return;
+    }
+    void read(request).then((text) => {
+      heard.push({
+        path: request.url,
+        cookie: request.headers.cookie,
+        body: JSON.parse(text),
       });
+      const said = answer();
+      if (said === "silent") return;
+      response.writeHead(said.status, {
+        "content-type": "application/json",
+        ...(said.headers ?? {}),
+      });
+      response.end(said.body === undefined ? "" : JSON.stringify(said.body));
     });
-    server.listen(0, "127.0.0.1", () => listening(server));
-  });
-const stop = (server: Server) =>
-  new Promise<void>((closed) => {
-    server.closeAllConnections();
-    server.close(() => closed());
   });
 
 const layerAt = (home: string, port: number) =>
@@ -135,10 +128,7 @@ it.effect(
         { status: 400 },
         { status: 200, body: { content: [] } },
       ];
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(() => playing(heard, () => answers.shift() ?? { status: 500 })),
-        (each) => Effect.promise(() => stop(each)),
-      );
+      const server = yield* playing(heard, () => answers.shift() ?? { status: 500 });
       const { port } = server.address() as { port: number };
       const home = yield* Effect.promise(() => homeWith([MAC, OFF]));
       yield* Effect.gen(function* () {
@@ -201,15 +191,10 @@ it.effect(
       const heard: Heard[] = [];
       // It said this build when it was added, and updated since.
       let build = "tests";
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(() =>
-          playing(
-            heard,
-            () => ({ status: 400 }),
-            () => who(build),
-          ),
-        ),
-        (each) => Effect.promise(() => stop(each)),
+      const server = yield* playing(
+        heard,
+        () => ({ status: 400 }),
+        () => who(build),
       );
       const { port } = server.address() as { port: number };
       const home = yield* Effect.promise(() => homeWith([MAC]));
@@ -237,15 +222,10 @@ it.effect(
     Effect.gen(function* () {
       const heard: Heard[] = [];
       const took = yield* Deferred.make<void>();
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(() =>
-          playing(heard, () => {
-            Deferred.doneUnsafe(took, Effect.void);
-            return "silent";
-          }),
-        ),
-        (each) => Effect.promise(() => stop(each)),
-      );
+      const server = yield* playing(heard, () => {
+        Deferred.doneUnsafe(took, Effect.void);
+        return "silent";
+      });
       const { port } = server.address() as { port: number };
       const home = yield* Effect.promise(() => homeWith([MAC]));
       yield* Effect.gen(function* () {
@@ -260,15 +240,7 @@ it.effect(
         });
       }).pipe(Effect.provide(layerAt(home, port)));
       // Nothing listens there: the connection never opens.
-      const closed = yield* Effect.promise(
-        () =>
-          new Promise<number>((free) => {
-            const probe = createServer().listen(0, "127.0.0.1", () => {
-              const { port: was } = probe.address() as { port: number };
-              probe.close(() => free(was));
-            });
-          }),
-      );
+      const closed = yield* Effect.promise(closedPort);
       yield* Effect.gen(function* () {
         const computers = yield* Computers;
         expect(
@@ -285,22 +257,20 @@ it.effect(
 /** A loopback computer that answers who it is, and each tool call as
  * `answer` says, given how many requests its connection has carried with
  * this one: `posts` hears each call's count, 1 on a new connection. */
-const dropping = (posts: number[], answer: (carried: number, response: ServerResponse) => void) =>
-  new Promise<Server>((listening) => {
-    const carried = new WeakMap<object, number>();
-    const server = createServer((request, response) => {
-      const count = (carried.get(request.socket) ?? 0) + 1;
-      carried.set(request.socket, count);
-      if (request.method === "GET" && request.url === COMPUTER_PATH) {
-        response.writeHead(200, { "content-type": "application/json" });
-        response.end(JSON.stringify(who()));
-        return;
-      }
-      posts.push(count);
-      answer(count, response);
-    });
-    server.listen(0, "127.0.0.1", () => listening(server));
+const dropping = (posts: number[], answer: (carried: number, response: ServerResponse) => void) => {
+  const carried = new WeakMap<object, number>();
+  return onLoopback((request, response) => {
+    const count = (carried.get(request.socket) ?? 0) + 1;
+    carried.set(request.socket, count);
+    if (request.method === "GET" && request.url === COMPUTER_PATH) {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify(who()));
+      return;
+    }
+    posts.push(count);
+    answer(count, response);
   });
+};
 
 it.effect(
   "a follow on a kept connection the other computer had closed goes once more on a new one; a follow on a new connection, one it began to answer, or any tool call, didn't answer and goes once",
@@ -319,13 +289,8 @@ it.effect(
         Effect.gen(function* () {
           const posts: number[] = [];
           let kept = false;
-          const server = yield* Effect.acquireRelease(
-            Effect.promise(() =>
-              dropping(posts, (carried, response) =>
-                kept ? answer(carried, response) : answering(response),
-              ),
-            ),
-            (each) => Effect.promise(() => stop(each)),
+          const server = yield* dropping(posts, (carried, response) =>
+            kept ? answer(carried, response) : answering(response),
           );
           const { port } = server.address() as { port: number };
           const ended = yield* Effect.gen(function* () {
@@ -383,16 +348,11 @@ it.effect(
     Effect.gen(function* () {
       const heard: Heard[] = [];
       const asked = { who: 0 };
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(() =>
-          playing(
-            heard,
-            () => ({ status: 200, body: ANSWER }),
-            () => who("older"),
-            asked,
-          ),
-        ),
-        (each) => Effect.promise(() => stop(each)),
+      const server = yield* playing(
+        heard,
+        () => ({ status: 200, body: ANSWER }),
+        () => who("older"),
+        asked,
       );
       const { port } = server.address() as { port: number };
       const home = yield* Effect.promise(() => homeWith([MAC]));
@@ -419,30 +379,21 @@ it.effect(
   "a tool answer larger than COMPUTER_ANSWER_MAX_BYTES stops reading and fails coded RESULT_TOO_LARGE",
   () =>
     Effect.gen(function* () {
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(
-          () =>
-            new Promise<Server>((listening) => {
-              const http = createServer((req, res) => {
-                if (req.url === COMPUTER_PATH) {
-                  res.writeHead(200, { "content-type": "application/json" });
-                  res.end(JSON.stringify(who("tests")));
-                  return;
-                }
-                req.resume();
-                req.on("end", () => {
-                  res.writeHead(200, { "content-type": "application/json" });
-                  const chunk = Buffer.alloc(256 * 1024, 0x61);
-                  const total = Math.ceil((COMPUTER_ANSWER_MAX_BYTES + 1024) / chunk.byteLength);
-                  for (let i = 0; i < total; i++) res.write(chunk);
-                  res.end();
-                });
-              });
-              http.listen(0, "127.0.0.1", () => listening(http));
-            }),
-        ),
-        (each) => Effect.promise(() => stop(each)),
-      );
+      const server = yield* onLoopback((req, res) => {
+        if (req.url === COMPUTER_PATH) {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify(who("tests")));
+          return;
+        }
+        req.resume();
+        req.on("end", () => {
+          res.writeHead(200, { "content-type": "application/json" });
+          const chunk = Buffer.alloc(256 * 1024, 0x61);
+          const total = Math.ceil((COMPUTER_ANSWER_MAX_BYTES + 1024) / chunk.byteLength);
+          for (let i = 0; i < total; i++) res.write(chunk);
+          res.end();
+        });
+      });
       const { port } = server.address() as { port: number };
       const home = yield* Effect.promise(() => homeWith([MAC]));
       yield* Effect.gen(function* () {

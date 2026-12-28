@@ -1,11 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
-import {
-  createServer,
-  type IncomingMessage,
-  request,
-  type Server,
-  type ServerResponse,
-} from "node:http";
+import { request, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -47,6 +41,7 @@ import { UpdateChanged, UpdateNotReady, UpdateOtherHome, Updates } from "../src/
 import { doorCalls } from "./door-calls.ts";
 import { listenerServices, listeningWith } from "./listener-fixture.ts";
 import { loggedTo } from "./logged-to.ts";
+import { onLoopback } from "./loopback-fixture.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -89,50 +84,33 @@ interface Plays {
 }
 
 /** Studio, played on loopback; `asked` hears each path and body asked of it. */
-const studio = (plays: Plays, asked: (path: string, body: string) => void = () => {}) =>
-  Effect.acquireRelease(
-    Effect.promise(
-      () =>
-        new Promise<Server>((listening) => {
-          const send = (response: ServerResponse, answer: Answer | undefined) => {
-            if (answer === "silent") return;
-            if (answer === "cut") return response.socket?.destroy();
-            if (answer === "notPaired")
-              return response.writeHead(404, { [NOT_PAIRED_HEADER]: "1" }).end();
-            if (answer === undefined) return response.writeHead(404).end();
-            if (typeof answer === "number") return response.writeHead(answer).end();
-            response.end(JSON.stringify(answer));
-          };
-          const server = createServer((request: IncomingMessage, response) => {
-            let body = "";
-            request.on("data", (part: Buffer) => {
-              body += part.toString();
-            });
-            request.on("end", () => {
-              const path = request.url ?? "";
-              asked(path, body);
-              if (path === COMPUTER_PATH) return send(response, plays.who);
-              if (path === COMPUTER_UPDATE_PATH && request.method === "GET")
-                return send(response, plays.update);
-              if (path === COMPUTER_UPDATE_PATH && request.method === "POST")
-                return send(response, plays.press?.(body));
-              if (path === COMPUTER_TICKET_PATH)
-                return send(response, plays.ticket ?? { ticket: "t" });
-              send(response, undefined);
-            });
-          });
-          server.listen(0, "127.0.0.1", () => listening(server));
-        }),
-    ),
-    (server) =>
-      Effect.promise(
-        () =>
-          new Promise<void>((closed) => {
-            server.closeAllConnections();
-            server.close(() => closed());
-          }),
-      ),
-  );
+const studio = (plays: Plays, asked: (path: string, body: string) => void = () => {}) => {
+  const send = (response: ServerResponse, answer: Answer | undefined) => {
+    if (answer === "silent") return;
+    if (answer === "cut") return response.socket?.destroy();
+    if (answer === "notPaired") return response.writeHead(404, { [NOT_PAIRED_HEADER]: "1" }).end();
+    if (answer === undefined) return response.writeHead(404).end();
+    if (typeof answer === "number") return response.writeHead(answer).end();
+    response.end(JSON.stringify(answer));
+  };
+  return onLoopback((request, response) => {
+    let body = "";
+    request.on("data", (part: Buffer) => {
+      body += part.toString();
+    });
+    request.on("end", () => {
+      const path = request.url ?? "";
+      asked(path, body);
+      if (path === COMPUTER_PATH) return send(response, plays.who);
+      if (path === COMPUTER_UPDATE_PATH && request.method === "GET")
+        return send(response, plays.update);
+      if (path === COMPUTER_UPDATE_PATH && request.method === "POST")
+        return send(response, plays.press?.(body));
+      if (path === COMPUTER_TICKET_PATH) return send(response, plays.ticket ?? { ticket: "t" });
+      send(response, undefined);
+    });
+  });
+};
 
 /** Who studio says it is: a release (`version`), a development run's
  * (`release: false`), or as a Matter from before it said one. */
@@ -935,35 +913,19 @@ it.live(
       const OTHER = "00000000-0000-4000-8000-0000000000bb";
       const NEW_SESSION = "n".repeat(43);
       const cookie = `${sessionCookieName(4100)}=${NEW_SESSION}`;
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(
-          () =>
-            new Promise<Server>((listening) => {
-              const answering = createServer((request, response) => {
-                request.resume();
-                request.on("end", () => {
-                  if (request.url === PAIR_PATH && request.method === "POST")
-                    return response.writeHead(204, { "set-cookie": `${cookie}; Path=/` }).end();
-                  // Another computer, whichever session asks: not studio.
-                  const other = { id: OTHER, name: "tower", build: __MATTER_BUILD__ };
-                  if (request.url === COMPUTER_PATH) return response.end(JSON.stringify(other));
-                  if (request.url === COMPUTER_TICKET_PATH && request.method === "POST")
-                    return response.end(JSON.stringify({ ticket: "t", computer: other }));
-                  response.writeHead(404).end();
-                });
-              });
-              answering.listen(0, "127.0.0.1", () => listening(answering));
-            }),
-        ),
-        (answering) =>
-          Effect.promise(
-            () =>
-              new Promise<void>((closed) => {
-                answering.closeAllConnections();
-                answering.close(() => closed());
-              }),
-          ),
-      );
+      const server = yield* onLoopback((request, response) => {
+        request.resume();
+        request.on("end", () => {
+          if (request.url === PAIR_PATH && request.method === "POST")
+            return response.writeHead(204, { "set-cookie": `${cookie}; Path=/` }).end();
+          // Another computer, whichever session asks: not studio.
+          const other = { id: OTHER, name: "tower", build: __MATTER_BUILD__ };
+          if (request.url === COMPUTER_PATH) return response.end(JSON.stringify(other));
+          if (request.url === COMPUTER_TICKET_PATH && request.method === "POST")
+            return response.end(JSON.stringify({ ticket: "t", computer: other }));
+          response.writeHead(404).end();
+        });
+      });
       const { port } = server.address() as { port: number };
       const layer = yield* computersWith(port, HERE);
       yield* Effect.gen(function* () {

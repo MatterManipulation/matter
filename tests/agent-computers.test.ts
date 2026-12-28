@@ -1,5 +1,4 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -21,6 +20,7 @@ import { agentComputers } from "../src/server/agent-computers.ts";
 import { Computers } from "../src/server/computers.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { Updates } from "../src/updates/updates.ts";
+import { onLoopback } from "./loopback-fixture.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -71,41 +71,27 @@ const answering = (each: typeof STUDIO) => {
 
 /** One loopback server playing every computer by the host it is asked as;
  * `heard` hears each host asked who it is. */
-const playing = (heard: (host: string) => void) =>
-  new Promise<Server>((listening) => {
-    const server = createServer((request, response) => {
-      const host = request.headers.host ?? "";
-      if (request.url !== COMPUTER_PATH) return response.writeHead(404).end();
-      heard(host);
-      const computer = BY_HOST[host];
-      const answers = ANSWERS[host];
-      if (!computer || answers === "silent") return;
-      if (answers === "cut") return request.socket.destroy();
-      // Matter's own word that this one isn't paired there.
-      if (answers === "unpaired")
-        return response.writeHead(404, { [NOT_PAIRED_HEADER]: "1" }).end();
-      response.end(
-        JSON.stringify({
-          id: computer.id,
-          name: computer.name,
-          // Studio says the icon its person picked; the others say none.
-          ...(computer === STUDIO ? { icon: "laptop" } : {}),
-          build: answers === "now" ? "tests" : "an older build",
-        }),
-      );
-    });
-    server.listen(0, "127.0.0.1", () => listening(server));
-  });
-const stop = (server: Server) =>
-  new Promise<void>((closed) => {
-    server.closeAllConnections();
-    server.close(() => closed());
-  });
 const computersAt = (heard: (host: string) => void) =>
-  Effect.acquireRelease(
-    Effect.promise(() => playing(heard)),
-    (server) => Effect.promise(() => stop(server)),
-  );
+  onLoopback((request, response) => {
+    const host = request.headers.host ?? "";
+    if (request.url !== COMPUTER_PATH) return response.writeHead(404).end();
+    heard(host);
+    const computer = BY_HOST[host];
+    const answers = ANSWERS[host];
+    if (!computer || answers === "silent") return;
+    if (answers === "cut") return request.socket.destroy();
+    // Matter's own word that this one isn't paired there.
+    if (answers === "unpaired") return response.writeHead(404, { [NOT_PAIRED_HEADER]: "1" }).end();
+    response.end(
+      JSON.stringify({
+        id: computer.id,
+        name: computer.name,
+        // Studio says the icon its person picked; the others say none.
+        ...(computer === STUDIO ? { icon: "laptop" } : {}),
+        build: answers === "now" ? "tests" : "an older build",
+      }),
+    );
+  });
 
 /** A home of this computer that has added `computers`. */
 async function homeWith(computers: readonly unknown[]) {
