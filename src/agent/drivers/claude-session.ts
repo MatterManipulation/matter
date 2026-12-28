@@ -192,6 +192,8 @@ const operation = <A, E extends EngineFailure>(
 const native = <A>(request: string, body: () => Promise<A>) =>
   operation(request, approvedFailure, body);
 
+/** How often a script looks again, a second apart, for connectors still starting. */
+const CONNECTOR_LOOKS = 15;
 /** A connector of the person's Claude account, as Claude Code says it. */
 export interface AccountConnector {
   readonly name: string;
@@ -511,8 +513,23 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
   });
   /** The account's connectors' read-only tools. Claude Code says no more of
    * a tool than its name and marks: its own agents know what each takes. */
-  const connectorTools = Effect.map(settledServers, (rows) =>
-    rows.flatMap(({ name, tools }) =>
+  const connectorTools = Effect.gen(function* () {
+    // A connector still starting has no tools yet, which reads as gone.
+    let rows = yield* settledServers;
+    for (
+      let looks = 0;
+      looks < CONNECTOR_LOOKS && rows.some(({ status }) => status === "pending");
+      looks++
+    ) {
+      yield* Effect.sleep("1 second");
+      rows = yield* accountServers;
+    }
+    const all = yield* servers;
+    // Claude Code calls a tool by its server's name with some characters
+    // changed: one that another server's comes to as well could be that one.
+    const alone = ({ name }: { name: string }) =>
+      all.filter((each) => claudeToolName(each.name, "") === claudeToolName(name, "")).length === 1;
+    return rows.filter(alone).flatMap(({ name, tools }) =>
       (tools ?? [])
         .filter(({ annotations }) => annotations?.readOnly === true)
         .map((tool) => ({
@@ -521,8 +538,8 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
           ...(tool.description ? { description: tool.description } : {}),
           key: claudeToolName(name, tool.name),
         })),
-    ),
-  );
+    );
+  });
   const connectors = Effect.gen(function* () {
     const rows = yield* settledServers;
     return {

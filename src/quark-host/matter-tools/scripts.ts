@@ -26,6 +26,8 @@ export const scriptTools = {
       }),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },
+    // The script's own limit ends it first, saying why.
+    deadlineMs: SCRIPT_LIMITS.runMs + 5_000,
     run: ({ script, last }, { caller }) =>
       Effect.map(
         Scripts.use((scripts) => scripts.run(script, last ?? null, caller)),

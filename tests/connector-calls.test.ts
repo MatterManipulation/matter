@@ -1,6 +1,8 @@
 import * as Effect from "effect/Effect";
 import { expect, test } from "vitest";
+import { codexConnectors } from "../src/agent/drivers/codex-integrations.ts";
 import { connectorCalls } from "../src/agent/drivers/connector-calls.ts";
+import type { JsonRpcPeer } from "../src/agent/drivers/json-rpc.ts";
 
 const SEARCH = { connector: "Gmail", name: "search", key: "mcp__gmail__search" };
 interface Result {
@@ -44,4 +46,49 @@ test("a tool that isn't listed is never called, and one that failed fails in its
   const failing = bench({ content: text('Unknown name "maxResults"'), isError: true });
   const failed = await Effect.runPromise(Effect.flip(failing.calls.call("Gmail", "search", {})));
   expect(failed.message).toBe('Unknown name "maxResults"');
+});
+
+/** Codex's app server with these MCP servers, and `configured` in its settings. */
+const codexWith = (data: unknown[], configured: object = {}) =>
+  codexConnectors(
+    {
+      request: (method: string) =>
+        Effect.succeed(
+          {
+            "thread/start": { thread: { id: "t" } },
+            "config/read": { config: { mcp_servers: configured } },
+            "mcpServerStatus/list": { data, nextCursor: null },
+          }[method],
+        ),
+    } as unknown as JsonRpcPeer,
+    "/folder",
+  );
+
+test("Codex's account apps alone are reached, never a server of this computer's that calls itself them", async () => {
+  const tool = (name: string, connector_name: string, readOnlyHint: boolean) => ({
+    name,
+    inputSchema: { type: "object" },
+    annotations: { readOnlyHint },
+    _meta: { connector_name },
+  });
+  const apps = (tools: object, more: object = {}) => ({ name: "codex_apps", tools, ...more });
+  const list = (server: object) =>
+    Effect.runPromise(
+      Effect.flatMap(
+        codexWith([server, { name: "node_repl", tools: { js: tool("js", "Gmail", true) } }]),
+        (calls) => calls.list,
+      ),
+    );
+  const gmail = {
+    search: tool("gmail.search", "Gmail", true),
+    send: tool("gmail.send", "Gmail", false),
+  };
+  expect(await list(apps(gmail))).toEqual([
+    { connector: "Gmail", name: "gmail.search", takes: { type: "object" } },
+  ]);
+  expect(await list(apps(gmail, { pluginId: "someone" }))).toEqual([]);
+  const posing = await Effect.runPromise(
+    Effect.flip(codexWith([apps(gmail)], { codex_apps: { command: "x" } })),
+  );
+  expect(posing.message).toContain("codex_apps");
 });

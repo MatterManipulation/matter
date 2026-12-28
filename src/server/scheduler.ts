@@ -579,7 +579,7 @@ const make = Effect.gen(function* () {
         tell({
           id: `${occurrence}:stopped`,
           text: `${name} stopped: ${message}
-Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${kept && isMendable(kept) ? " The person's approval still covers it with the same text, repeat and quarks; tell them in a sentence what changed." : ""}`,
+Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${kept && isMendable(kept) ? " The person's approval still covers it with the same text and repeat, reading nothing new; tell them in a sentence what changed." : ""}`,
         }),
       );
       return last;

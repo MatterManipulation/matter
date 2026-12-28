@@ -122,6 +122,7 @@ export const codexIntegrations = Effect.fn("Codex.integrations")(function* (
  * other servers are this computer's, and one may mark a tool that runs any
  * code read-only (`node_repl`), so none of theirs is listed. */
 const APPS_SERVER = "codex_apps";
+const START_LOOKS = 15;
 const appMeta = Schema.Struct({ connector_name: Schema.NonEmptyString });
 const readOnly = Schema.Struct({ readOnlyHint: Schema.Literal(true) });
 const threadStarted = Schema.Struct({ thread: Schema.Struct({ id: Schema.String }) });
@@ -136,7 +137,18 @@ export const codexConnectors = Effect.fn("Codex.connectors")(function* (
     { cwd: folder, ephemeral: true, approvalPolicy: "never", sandbox: "read-only" },
     threadStarted,
   );
-  const list = Effect.gen(function* () {
+  // Codex's own is in no configuration: one that is, is someone else's by its name.
+  const { config } = yield* peer.request(
+    "config/read",
+    { includeLayers: false, cwd: folder },
+    codex.mcpServersConfig,
+  );
+  if (config.mcp_servers?.[APPS_SERVER])
+    return yield* new EngineRefused({
+      message: `Codex's settings name an MCP server ${APPS_SERVER}, which is Codex's own name`,
+    });
+  const read = Effect.gen(function* () {
+    let starting = false;
     const tools: ListedConnectorTool<string>[] = [];
     let cursor: string | null = null;
     do {
@@ -150,8 +162,10 @@ export const codexConnectors = Effect.fn("Codex.connectors")(function* (
         },
         codex.mcpServersPage,
       );
-      for (const server of page.data)
-        for (const tool of server.name === APPS_SERVER ? Object.values(server.tools) : []) {
+      for (const server of page.data) {
+        if (server.name !== APPS_SERVER || server.pluginId) continue;
+        starting = server.runtimeStatus === "starting" || server.runtimeStatus === "notStarted";
+        for (const tool of Object.values(server.tools)) {
           const app = parse(appMeta, tool?._meta).data;
           if (!tool || !app || !parse(readOnly, tool.annotations).success) continue;
           tools.push({
@@ -163,9 +177,19 @@ export const codexConnectors = Effect.fn("Codex.connectors")(function* (
             key: tool.name,
           });
         }
+      }
       cursor = page.nextCursor;
     } while (cursor);
-    return tools;
+    return { tools, starting };
+  });
+  // Still starting with none listed yet, they read as gone: it waits a little.
+  const list = Effect.gen(function* () {
+    let now = yield* read;
+    for (let looks = 0; now.starting && !now.tools.length && looks < START_LOOKS; looks++) {
+      yield* Effect.sleep("1 second");
+      now = yield* read;
+    }
+    return now.tools;
   });
   return connectorCalls(list, (tool, input) =>
     peer.request(

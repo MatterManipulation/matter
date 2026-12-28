@@ -27,13 +27,20 @@ const drafted = (to: Parameters<typeof reachableAt>[0] | undefined) =>
     return reached;
   });
 
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { type AppCallAnswer, type AppDocument, PICK_OUTCOMES } from "../agent/protocol.ts";
-import { connectorList, connectorLogos, type IntegrationSource } from "../contract/integrations.ts";
+import {
+  type ConnectorList,
+  connectorList,
+  connectorLogos,
+  type IntegrationSource,
+} from "../contract/integrations.ts";
 import type { Answers } from "../door/dispatch.ts";
 import { AppServers } from "../home/app-servers.ts";
 import { Home } from "../home/home.ts";
@@ -53,7 +60,7 @@ import {
   sameConversation,
 } from "../sdk/conversations.ts";
 import { problemOf } from "../sdk/errors.ts";
-import type { ResetRule } from "../sdk/schedules.ts";
+import type { ConnectorEngine, ResetRule } from "../sdk/schedules.ts";
 import { isThrown } from "../unmoved.ts";
 import type { Agent } from "./agent.ts";
 import { Attachments } from "./attachments.ts";
@@ -100,6 +107,7 @@ const replied = <A, E, R>(work: Effect.Effect<A, E, R>) =>
     Effect.catch((error) => Effect.succeed(failed(error))),
   );
 
+const LOGOS_KEPT_MS = 60 * 60_000;
 /** One engine's connectors or plugins, as it answers now. */
 const connectorsOf = (agent: Agent["Service"], source: IntegrationSource) =>
   agent
@@ -174,19 +182,31 @@ export function registerAgentIpc(
       .integrations({ kind: "logos", engine: "codex", ids })
       .pipe(Effect.flatMap(Schema.decodeUnknownEffect(connectorLogos))),
   );
-  /** The logos of the connectors checks read, by `claude/Gmail`, once found. */
-  const sourceLogos = new Map<string, string>();
+  /** Each engine's connectors for the logos checks show, read once for all
+   * of them and again an hour on: each read starts the engine. */
+  const logoLists = new Map<ConnectorEngine, { at: number; list: ConnectorList }>();
+  const listing = { claude: Semaphore.makeUnsafe(1), codex: Semaphore.makeUnsafe(1) };
+  const logoList = (engine: ConnectorEngine) =>
+    listing[engine].withPermit(
+      Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis;
+        const kept = logoLists.get(engine);
+        if (kept && now - kept.at < LOGOS_KEPT_MS) return kept.list;
+        const list = yield* connectorsOf(agent, engine).pipe(
+          Effect.map((read) => icons.list(engine, read)),
+          Effect.orElseSucceed((): ConnectorList => ({ items: [] })),
+        );
+        logoLists.set(engine, { at: now, list });
+        return list;
+      }),
+    );
   answer("matter.integrations.icon", (key) =>
     Effect.gen(function* () {
       const source = connectorNamed(`${key}/any`);
       if (!source) return yield* icons.read(key);
-      const kept = sourceLogos.get(key);
-      if (kept) return kept;
-      const list = icons.list(source.engine, yield* connectorsOf(agent, source.engine));
-      const icon = list.items.find(({ name }) => name === source.connector)?.icon;
-      const logo = icon ? yield* icons.read(icon) : null;
-      if (logo) sourceLogos.set(key, logo);
-      return logo;
+      const { items } = yield* logoList(source.engine);
+      const icon = items.find(({ name }) => name === source.connector)?.icon;
+      return icon ? yield* icons.read(icon) : null;
     }),
   );
   answer("matter.integrations.list", (source) =>

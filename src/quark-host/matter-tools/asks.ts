@@ -63,7 +63,7 @@ const scheduleSetInput = Schema.Struct({
     description: "false pauses it, true resumes it; a new one starts on.",
   }),
   script: Schema.optionalKey(scriptField).annotate({
-    description: `As ${MATTER_TOOLS.script}'s, run in your place. Returns { wake?, remember? }: wake, a string, wakes you with what is new; remember is the next run's \`last\`. Throw on an answer you don't expect. If it stops, fix it and set it again: their approval covers the same text, repeat and quarks.`,
+    description: `As ${MATTER_TOOLS.script}'s, run in your place. Returns { wake?, remember? }: wake, a string, wakes you with what is new; remember is the next run's \`last\`. Throw on an answer you don't expect. If it stops, fix it and set it again: their approval covers the same text and repeat, reading nothing new.`,
   }),
   uses: Schema.optionalKey(
     Schema.Array(Schema.String.check(Schema.isMinCodePoints(1))).check(
@@ -190,6 +190,8 @@ const scheduleAskReplySchema: Schema.Codec<ScheduleAskReply> = Schema.Union([
 const SCHEDULE_ASK_MS = 30_000;
 /** Setting one may run its script twice first, each a run's whole time. */
 const SCHEDULE_SET_MS = SCHEDULE_ASK_MS + 2 * SCRIPT_LIMITS.runMs;
+/** Running a check now runs its script. */
+const SCHEDULE_RUN_MS = SCHEDULE_ASK_MS + SCRIPT_LIMITS.runMs;
 
 /** An agent outside Matter has no conversation of Matter's to schedule in. */
 class ScheduleNoConversation extends matterFailure<ScheduleNoConversation>()(
@@ -209,10 +211,8 @@ const scheduling = (caller: Caller): Effect.Effect<ConversationAddress, Schedule
     : Effect.fail(new ScheduleNoConversation());
 
 /** One of an agent's asks of its schedules that asks nobody: main's reply, in its bound. */
-const scheduleNow = (ask: ScheduleAsk, kit: ToolKit) =>
-  askMain(kit, SCHEDULE_ASK_MS, scheduleAskReplySchema, (main, context) =>
-    main.schedule(ask, context),
-  );
+const scheduleNow = (ask: ScheduleAsk, kit: ToolKit, ms = SCHEDULE_ASK_MS) =>
+  askMain(kit, ms, scheduleAskReplySchema, (main, context) => main.schedule(ask, context));
 
 /** One of an agent's asks of its schedules that waits for the person, as a
  * task once it does: its reply as the agent reads it. */
@@ -349,11 +349,13 @@ export const askTools = {
       idempotentHint: false,
       openWorldHint: false,
     },
+    deadlineMs: SCHEDULE_RUN_MS,
     run: ({ id }, { caller }, kit) =>
       Effect.gen(function* () {
         const reply = yield* scheduleNow(
           { action: "run", conversation: yield* scheduling(caller), id },
           kit,
+          SCHEDULE_RUN_MS,
         );
         if (reply.ok && !("sent" in reply) && !("checked" in reply) && !("skipped" in reply))
           return yield* answeredOtherwise("Matter answered a run with something else");

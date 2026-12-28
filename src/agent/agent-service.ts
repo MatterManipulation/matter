@@ -1078,8 +1078,6 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
                 ? open.list
                 : open.call(request.connector, request.tool, request.input),
             ),
-            // What failed may be the engine itself: the next call starts it anew.
-            Effect.tapError(() => RcMap.invalidate(connectors, request.engine)),
             Effect.scoped,
             Effect.timeoutOrElse({
               duration: "45 seconds",
@@ -1090,6 +1088,8 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
                   }),
                 ),
             }),
+            // What failed may be the engine itself: the next call starts it anew.
+            Effect.tapError(() => RcMap.invalidate(connectors, request.engine)),
           );
         const run = implementations.integrations(request).pipe(
           Effect.provide(launcher),
@@ -1239,6 +1239,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
    * conversation that can't connect shows that itself. */
   const reconnected = (engine: EngineId): Effect.Effect<void> =>
     Effect.gen(function* () {
+      if (engine === "claude" || engine === "codex") yield* RcMap.invalidate(connectors, engine);
       // Signing in isn't using it: its choices are listed.
       yield* spawn(catalogueOf(engine).refresh());
       yield* spawn(quarks.onEngine(engine, (session) => session.signedIn()));
