@@ -6,6 +6,15 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- Closing a terminal ends its program even when that program ignores the hang-up, Stop reaches Codex while it compacts a conversation, and your first message no longer waits for the engine's models to be read. Quick answers through OpenCode go to the next provider at once when one is off or out of credit.
+- The card that turns an allowed action on says how many of a long call's values it doesn't list, and that the call uses them too.
+- A full disk no longer closes Matter or leaves a speech model's download waiting for ever: Matter says the disk is full, or that the model couldn't be saved.
+- While a computer is away, its conversation keeps the items held in the message box, also after Matter restarts, and follows this device's send key. When you remove a computer or lose access to it, Matter says if files or items attached to waiting messages didn't come back.
+- In conversations, a file link that ends in `#L42` opens at that line, a command's progress shows as it runs, and "Yesterday" is always the day before.
+- Try again on a pairing request shows the new code, Go in the folder chooser keeps the path you typed, and Settings' search leaves Enter and the arrow keys to an input method while you compose.
+- On an iPhone, computers and files whose names have joined emoji work, and Cancel after a scan goes back to Scan.
+- On Windows, Settings → About recognises Matter's own commands on your PATH.
+- `matter-quark build` refuses an `--out` that is a file or that something else took while it built, instead of replacing it.
 - Ask an agent to keep an eye on something, such as new mail in Gmail or pull requests that need you, and it can set up a check over your quarks, and on Claude and Codex over that account's own connectors: Matter looks every few minutes without starting the agent, and wakes it only when there's something new. You approve it once; it can only read. If what it reads changes, or a look fails, it stops instead of guessing; its agent fixes it, restarts it and tells you, or asks you first when it would read another quark or keeps failing. **Settings → Schedules** now groups schedules by what needs you, comes next or is paused, and each row names its conversation and opens it.
 - A one-time scheduled message whose time passed while Matter was closed or the computer asleep now arrives when Matter is next open, and the agent is told it is late. It used to be skipped. Repeating ones still skip a run they missed.
 - On a phone, Settings has no second title row. The window's pill names the page ("Settings · Code"), and on a quark's or a skill's page its Back goes to Quarks or Skills, as Escape and the phone's Back do. A page's actions, its computer and the away badge keep a row of their own; tabs come right under the pill. Rows keep a setting's name and its control on one line a thumb high with the description under both, a menu reads as its value and a chevron, and cards are raised with round corners under small, quiet titles. The desktop is unchanged.
