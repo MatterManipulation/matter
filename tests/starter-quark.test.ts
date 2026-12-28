@@ -1,10 +1,9 @@
-import { watch } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { runQuark } from "../src/testing/index.ts";
 import { List } from "../templates/quark/src/service.ts";
+import { untilWritten } from "./temp-folder.ts";
 
 it.effect("the Starter's window and agents change one list, kept from before", () =>
   Effect.gen(function* () {
@@ -41,16 +40,3 @@ it.live(
       );
     }),
 );
-
-/** The file once it holds `words`: read again at each change of its folder. */
-const untilWritten = (file: string, words: string) =>
-  Effect.callback<string>((resume) => {
-    const check = () =>
-      void readFile(file, "utf8").then(
-        (text) => text.includes(words) && resume(Effect.succeed(text)),
-        () => {},
-      );
-    const watcher = watch(dirname(file), check);
-    check();
-    return Effect.sync(() => watcher.close());
-  });
