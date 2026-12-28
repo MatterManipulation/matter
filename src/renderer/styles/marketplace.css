@@ -15,7 +15,7 @@
   width: 100%;
   padding: 7px 10px;
   border: none;
-  border-radius: var(--matter-radius);
+  border-radius: var(--matter-radius-small);
   background: transparent;
   color: var(--matter-text-secondary);
   font: 13px var(--matter-font);
@@ -27,7 +27,7 @@
   color: var(--matter-text-strong);
 }
 .marketplace-rail-item[data-active] {
-  background: color-mix(in srgb, var(--matter-text) 11%, transparent);
+  background: var(--matter-selection);
   color: var(--matter-text-strong);
 }
 .marketplace-rail-item:focus-visible {
@@ -383,7 +383,7 @@ button.marketplace-tile-open:focus-visible {
 }
 .marketplace-picture-dialog h3 {
   margin: 0;
-  font: 600 14px / 1.4 var(--matter-font);
+  font: 600 15px / 1.4 var(--matter-font);
 }
 .marketplace-picture-full {
   display: grid;

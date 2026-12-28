@@ -516,7 +516,33 @@ app
         const released = await pageSignal(page, "keydown", "e.key === 'k'");
         press();
         await released();
-        return { own, shell: shellKeys, keys, released: await evaluate("heard") };
+        const shell = [...shellKeys];
+        const heard = await evaluate("heard");
+        // The command key tapped twice in the page: Matter hears that key alone.
+        const command = process.platform === "darwin" ? "Meta" : "Control";
+        for (const _ of [1, 2]) {
+          page.sendInputEvent({ type: "keyDown", keyCode: command });
+          page.sendInputEvent({ type: "keyUp", keyCode: command });
+        }
+        await until(() => shellKeys.length === shell.length + 1, "command key twice");
+        const tapped = shellKeys.at(-1);
+        // Two Ctrl-clicks on the page: no double tap.
+        const modifiers = [command === "Meta" ? ("meta" as const) : ("control" as const)];
+        for (const _ of [1, 2]) {
+          page.sendInputEvent({ type: "keyDown", keyCode: command });
+          for (const type of ["mouseDown", "mouseUp"] as const)
+            page.sendInputEvent({ type, x: 20, y: 20, button: "left", clickCount: 1, modifiers });
+          page.sendInputEvent({ type: "keyUp", keyCode: command });
+        }
+        await new Promise((done) => setTimeout(done, 500));
+        return {
+          own,
+          shell,
+          keys,
+          released: heard,
+          tapped,
+          untapped: shellKeys.length - shell.length - 1,
+        };
       },
       async shown() {
         const before = state();

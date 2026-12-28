@@ -42,7 +42,12 @@ import { RemoveQuark } from "./settings/RemoveQuark.tsx";
 import { PageOwnerContext, SettingsPane, SettingsStateContext } from "./settings/Setting.tsx";
 import { SettingsComputer } from "./settings/SettingsComputer.tsx";
 import { SettingsSearch } from "./settings/SettingsSearch.tsx";
-import { type OpenedSkill, SkillHeading, SkillPanel } from "./settings/skill-parts.tsx";
+import {
+  type OpenedSkill,
+  SkillHeading,
+  SkillPanel,
+  skillHeadingWords,
+} from "./settings/skill-parts.tsx";
 import { useWhenShown } from "./settings/when-shown.ts";
 import { savedAppearanceAtom } from "./shell/appearance.ts";
 import { useOnTheComputer } from "./shell/connection.tsx";
@@ -337,14 +342,9 @@ export function SettingsView({
             <SettingsPane
               key={page}
               heading={skill ? <SkillHeading skill={skill} quarks={quarks} /> : pageLabel(page)}
+              place={skill ? skillHeadingWords(skill) : pageLabel(page)}
               {...(skill
-                ? {
-                    parent: {
-                      label: pageLabel(page),
-                      backOnly: !!frame?.compact,
-                      onOpen: () => onNavigate({ page }),
-                    },
-                  }
+                ? { parent: { label: pageLabel(page), onOpen: () => onNavigate({ page }) } }
                 : {})}
               // Connections is the device's, with the computer Settings is at
               // in its parts: it names that computer, and changes it, too.
@@ -466,6 +466,7 @@ function QuarkOff({
           {title}
         </>
       }
+      place={title}
       parent={{ label: "Quarks", onOpen: onQuarks }}
     >
       {turning ? (

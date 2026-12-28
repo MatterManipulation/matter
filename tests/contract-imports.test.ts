@@ -99,7 +99,8 @@ test("the wire's contract reaches nothing of the server's or the shell's, type i
  * which hold no service and no state of the server's: the loader and
  * Matter's update as boot takes it, the home's path and format, which boot
  * checks before any graph, where the recordings of windows go, and generic
- * parts, the process groups the server's process leads among them. */
+ * parts, the process groups the server's process leads among them, and the
+ * command key tapped twice, which main hears in a web page (`web-guest.ts`). */
 const SHELL_READS = [
   "src/updates/loader.ts",
   "src/updates/choose.ts",
@@ -124,6 +125,8 @@ const SHELL_READS = [
   "src/renderer/title-row.ts",
   "src/renderer/window-layout.ts",
   "src/renderer/window-styles.ts",
+  "src/renderer/command-key.ts",
+  "src/renderer/double-tap.ts",
   "src/job-objects.ts",
   "src/process-group.ts",
   "src/proc-stat.ts",

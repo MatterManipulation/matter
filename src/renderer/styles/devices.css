@@ -195,7 +195,7 @@
 .pairing-sheet-title {
   margin: 0;
   color: var(--matter-text-strong);
-  font: 600 16px var(--matter-font);
+  font: 600 15px var(--matter-font);
 }
 .pairing-sheet-link-part {
   display: flex;

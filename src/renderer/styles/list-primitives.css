@@ -4,7 +4,7 @@
   padding: 24px;
   color: var(--matter-text-faint);
   font-family: var(--matter-font);
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
 }
 /* Matter waiting (`WaitingLine`): its words and the dots, quiet. Through the
@@ -316,10 +316,10 @@ button.away-chrome-badge--warn:focus-visible {
   width: max-content;
   max-width: 290px;
   padding: 10px 12px;
-  border-radius: var(--matter-radius);
-  border: 1px solid var(--matter-border);
+  border-radius: var(--matter-radius-large);
+  border: 1px solid var(--matter-glass-edge);
   background: var(--matter-raised);
-  box-shadow: var(--matter-shadow-raised);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
   white-space: normal;
 }
 .floating-window-header > .away-chrome-slot .away-chrome-popover {

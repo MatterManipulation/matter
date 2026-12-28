@@ -138,6 +138,7 @@
 }
 .integrations-note {
   margin: 0 0 -16px;
+  padding-inline: 14px;
   color: var(--matter-text-secondary);
   font: 12.5px / 1.45 var(--matter-font);
 }
@@ -242,9 +243,6 @@
     padding-block: 7px;
     text-align: center;
   }
-}
-.integrations .matter-settings-card-title {
-  padding: 0;
 }
 .integrations .matter-settings-card-head {
   flex-wrap: wrap;
