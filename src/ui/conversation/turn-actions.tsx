@@ -11,16 +11,20 @@ import { resetTime, useClockStyle, useNow } from "../relative-time.ts";
 import { Tooltip } from "../Tooltip.tsx";
 import type { TurnEnd } from "./flow-types.ts";
 import { ConversationHostContext } from "./host.ts";
-import {
-  LIMIT_HOLDS,
-  LIMIT_NEXT,
-  LIMIT_NEXT_HELPER,
-  LIMIT_NO_RESET,
-  LIMIT_REACHED,
-} from "./limit-words.ts";
 import { turnLine } from "./turn-lines.ts";
 
 export type { TurnEnd } from "./flow-types.ts";
+
+// A usage-limit row's words that the clock doesn't change.
+const LIMIT_REACHED = "Limit reached";
+/** With no reset time from the engine, while the turn is the latest. */
+const LIMIT_NO_RESET = "no reset time given";
+const LIMIT_NEXT = "Choose another agent or model below, or try again later.";
+/** A helper runs what its agent started it on: that agent can start another. */
+const LIMIT_NEXT_HELPER =
+  "The agent that started it can start another on another model, or try again later.";
+/** Under the first message the limit holds, beside Send now. */
+const LIMIT_HOLDS = "Waits for the limit";
 
 /** One thing an answer's menu offers. */
 interface MenuItem {
