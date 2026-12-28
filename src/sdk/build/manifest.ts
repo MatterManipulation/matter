@@ -3,9 +3,8 @@ import * as Struct from "effect/Struct";
 import { DATE_VERSION } from "../date-version.ts";
 import { KIT } from "../kit-version.ts";
 import { QUARK_LIMITS } from "../limits.ts";
-import { isOneLine } from "../one-line-rule.ts";
 import { COMMAND_KEY, COMMAND_LIMITS } from "../quark-commands.ts";
-import { QUARK_TITLE_MAX, quarkIdProblem } from "../quark-id-rules.ts";
+import { quarkIdSchema, quarkTitleSchema } from "../quark-id.ts";
 import { QUARK_PLATFORMS } from "../quark-platforms.ts";
 import { toolPrefix } from "../tool-names.ts";
 import { VIEW_NAME } from "../views.ts";
@@ -14,11 +13,6 @@ import { decodeBuildSchema } from "./schema-issues.ts";
 import { stripObject } from "./strip-object.ts";
 import { toolSchemaProblem } from "./tool-json-schema.ts";
 
-const quarkIdSchema = Schema.String.check(Schema.makeFilter(quarkIdProblem));
-const quarkTitleSchema = Schema.String.check(
-  Schema.isBetweenCodePoints(1, QUARK_TITLE_MAX),
-  Schema.makeFilter(isOneLine, { message: "One line, with no control characters" }),
-);
 const kitVersionSchema = Schema.String.check(
   Schema.isPattern(DATE_VERSION, {
     message: "a kit version is the UTC date and hour yyyy.mm.dd.hh",
@@ -92,9 +86,6 @@ const toolFields = {
   _meta: Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))),
 };
 
-/** The installed manifest's schema: what a built package's quark.json says.
- * The build checks a package against it, and Matter checks every package it
- * installs or loads. */
 const relativeFile = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_./-]+$/)).check(
   Schema.makeFilter(
     (value) =>
@@ -610,13 +601,6 @@ export const manifestObject = Schema.Struct({
     ),
   ),
 }).mapFields(Struct.map(Schema.mutableKey));
-/** A package's parts go together: settings pages and windows need the UI that
- * draws them, views the windows they are places in, and agent tools and
- * interfaces the backend that serves them. A package has a backend, a UI,
- * themes or skills, or any of them together. Its
- * tools carry its own prefix and ask only under permissions it declares, once
- * each; what it exports is in its own namespace, and what it uses in its
- * provider's. A build and an install refuse the same packages. */
 /** What quark.json's own fields need of each other: one rule for a source
  * folder (`matter-quark check`) and a built package alike. */
 export function fieldProblems(fields: {
@@ -670,6 +654,8 @@ function takesId(params: Record<string, unknown>, param: string): boolean {
   );
 }
 
+/** What a built package's quark.json says: a build and an install refuse the
+ * same packages by it. */
 export const manifestSchema = stripObject(manifestObject).check(
   Schema.makeFilter((manifest) => {
     const problems: Schema.FilterIssue[] = [];
