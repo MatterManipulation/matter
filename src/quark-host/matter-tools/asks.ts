@@ -53,17 +53,17 @@ const scheduleSetInput = Schema.Struct({
   }),
   text: Schema.optionalKey(scheduleText).annotate({
     description:
-      'With script, a title of a few words: "New tickets". Else the person\'s message to you at each run, as they would write it: "Ask me what I\'m working on today", not the question itself.',
+      'With script, a title of a few words: "New tickets". Else the person\'s message to you, as they would write it: "Ask me what I\'m working on today", not the question itself.',
   }),
   repeat: Schema.optionalKey(scheduleRepeatSchema).annotate({
     description:
-      "`once` `at` a day and time, on `days` at `hour`:`minute`, both by the computer's clock, or `every` few hours, or 5 to 59 minutes with script, from when it is saved. A run missed while Matter was closed or the computer slept is skipped, never sent late.",
+      "`once` `at` a day and time, on `days` at `hour`:`minute`, both by the computer's clock, or `every` few hours, or 5 to 59 minutes with script, from when it is saved. A run missed while Matter was closed or the computer slept is skipped.",
   }),
   on: Schema.optionalKey(Schema.Boolean).annotate({
     description: "false pauses it, true resumes it; a new one starts on.",
   }),
   script: Schema.optionalKey(scriptField).annotate({
-    description: `As ${MATTER_TOOLS.script}'s, run in your place. Returns { wake?, remember? }: wake, a string, wakes you with what is new; remember is the next run's \`last\`. Throw on an answer you don't expect. If it stops, fix it and set it again: the person's approval covers the same text, repeat and quarks.`,
+    description: `As ${MATTER_TOOLS.script}'s, run in your place. Returns { wake?, remember? }: wake, a string, wakes you with what is new; remember is the next run's \`last\`. Throw on an answer you don't expect. If it stops, fix it and set it again: their approval covers the same text, repeat and quarks.`,
   }),
   uses: Schema.optionalKey(
     Schema.Array(Schema.String.check(Schema.isMinCodePoints(1))).check(
@@ -255,7 +255,7 @@ export const askTools = {
   [MATTER_TOOLS.schedules]: matterTool<
     ScheduleNoConversation | PortFailure | MainSilent | Schema.SchemaError
   >()({
-    description: `This conversation's schedules: name, text, repeat, on, next run and last skip. Names for people; ids for calls.`,
+    description: `This conversation's schedules: name, text, repeat, on, next run, and why one skipped or stopped. Names for people; ids for calls.`,
     input: schedulesInput,
     annotations: { readOnlyHint: true, openWorldHint: false },
     run: ({ id }, { caller }, kit) =>

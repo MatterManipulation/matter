@@ -43,8 +43,10 @@ export type ScheduleRepeat = typeof scheduleRepeatSchema.Type;
  * it repeats, and whether it is on. */
 export const scheduleDraftSchema = Schema.Struct({
   text: Schema.String.check(
-    Schema.isMaxCodePoints(AGENT_MESSAGE_MAX),
     Schema.makeFilter((text) => text.trim() !== "", { message: "A schedule sends some words" }),
+    // Last: a description added later goes on the last check, and only one JSON
+    // Schema knows carries it to agents.
+    Schema.isMaxCodePoints(AGENT_MESSAGE_MAX),
   ),
   repeat: scheduleRepeatSchema,
   on: Schema.Boolean,
