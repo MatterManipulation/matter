@@ -1,6 +1,5 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
@@ -132,9 +131,6 @@ import {
   sessionShown,
 } from "./view.ts";
 
-/** The one ask of which devices are paired, at the start. */
-const PAIRED_ASKED = "linked-paired";
-
 /** One scoped agent service; only agent-process.ts executes its Effects. */
 export const makeAgent = Effect.fn("Agent.make")(function* (
   start: Extract<ToAgent, { type: "start" }>,
@@ -168,8 +164,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
   const skillsAsked = yield* makeMainAsk<string[]>();
   const helperTokensAsked = yield* makeMainAsk<string>();
   const computersAsked = yield* makeMainAsk<ComputerReply>();
-  /** Which devices are paired here, as main says once at the start. */
-  const paired = yield* Deferred.make<readonly string[] | null>();
+  const pairedAsked = yield* makeMainAsk<readonly string[] | null>();
   const copiesAsked = yield* makeMainAsk<CopyReply>();
   const readsAsked = yield* makeMainAsk<{ tools: string[]; asking: string[] }>();
   const descriptions = yield* makeCallDescriptions;
@@ -1237,8 +1232,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       case "computer-asked":
         return yield* computersAsked.answer(message.id, message.reply);
       case "linked-paired":
-        if (message.id === PAIRED_ASKED) yield* Deferred.succeed(paired, message.devices);
-        return;
+        return yield* pairedAsked.answer(message.id, message.devices);
       default:
         // Every message has a case: one added without one doesn't compile.
         message satisfies never;
@@ -1436,8 +1430,12 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
   }
   // Trees other computers' agents started here carry on, as helpers do,
   // once main has said which of their devices are paired: no other resumes.
-  send({ type: "linked-paired", id: PAIRED_ASKED });
-  yield* spawn(Effect.flatMap(Deferred.await(paired), linked.resume));
+  yield* spawn(
+    Effect.flatMap(
+      pairedAsked.ask((id) => send({ type: "linked-paired", id })),
+      linked.resume,
+    ),
+  );
   // Every installed engine's choices, read ahead of a picker: a listing.
   for (const engine of engines.ref.current.keys())
     if (engineOf(engine).installed)
