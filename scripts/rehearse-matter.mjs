@@ -14,11 +14,11 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { groupLeader, groupOf } from "../src/process-group.ts";
 import { LAYOUTS } from "./app-layout.mjs";
 import { namespacesRestricted } from "./linux-sandbox.mjs";
 import { endpointCaller } from "./package-check-reads.ts";
 import { askMatterToQuit } from "./quit-matter.ts";
+import { startXvfb } from "./xvfb.ts";
 
 const windows = process.platform === "win32";
 const layout = LAYOUTS[process.platform];
@@ -279,27 +279,8 @@ let ownX;
  * pictured but its pages. Answers how to end it. */
 export async function ownDisplay() {
   if (process.platform !== "linux") return async () => {};
-  const server = spawn(
-    "Xvfb",
-    ["-displayfd", "3", "-screen", "0", "1280x1024x24", "-noreset", "-nolisten", "tcp"],
-    { ...groupLeader, stdio: ["ignore", "ignore", "pipe", "pipe"] },
-  );
-  const group = groupOf(server);
-  let said = "";
-  server.stderr.on("data", (chunk) => {
-    said += chunk;
-  });
-  ownX = await new Promise((named, failed) => {
-    let number = "";
-    server.stdio[3].on("data", (chunk) => {
-      number += chunk;
-      if (number.includes("\n")) named(`:${number.trim()}`);
-    });
-    server.once("error", failed);
-    server.once("exit", (code) =>
-      failed(new Error(`Xvfb ended (${code}) before it named its display: ${said}`)),
-    );
-  });
+  const { group, display } = startXvfb("1280x1024");
+  ownX = await display;
   process.env.DISPLAY = ownX;
   return () => group.kill();
 }
