@@ -3,24 +3,18 @@ import type { PaletteEntry } from "../src/renderer/palette/entries.ts";
 import {
   keptSelection,
   narrows,
-  RESTING_ITEMS,
   rowsOf,
   scoreEntries,
   sectionsOf,
+  UNMATCHED,
   type Use,
 } from "../src/renderer/palette/rank.ts";
 import { REMEMBERED_USES, readUses, used } from "../src/renderer/palette/uses.ts";
 import { fold, highlighted, matchWord } from "../src/text-match.ts";
 
 const NOW = 1_800_000_000_000;
-const entry = (
-  id: string,
-  title: string,
-  section: PaletteEntry["section"] = "items",
-  kind = "Session",
-): PaletteEntry => ({
+const entry = (id: string, title: string, kind = "Session"): PaletteEntry => ({
   id,
-  section,
   title,
   kind,
   actions: [{ id: "open", title: "Open", target: { kind: "conversation" } }],
@@ -30,7 +24,7 @@ const rankPalette = (
   entries: readonly PaletteEntry[],
   query: string,
   options: { filter?: string; uses: ReadonlyMap<string, Use>; now: number },
-) => sectionsOf(scoreEntries(entries, query, options), query, options);
+) => sectionsOf(scoreEntries(entries, query, options));
 const titles = (sections: ReturnType<typeof rankPalette>) =>
   sections.map((section) => [section.label, section.rows.map((row) => row.entry.title)]);
 const none = new Map<string, Use>();
@@ -72,23 +66,17 @@ test("a run that starts a word beats the first letters of words, which beat a ru
   expect(lit("set", "Reset settings")).toEqual([6, 7, 8]);
 });
 
-test("a word typed finds one list, best match first, whatever section each is from", () => {
+test("a word typed finds one list, best match first, whatever kind each is; nothing typed ranks nothing", () => {
   const entries = [
-    entry("s", "Session settings", "settings", "Settings"),
-    entry("q", "Sessions", "quarks", "Quark"),
-    entry("a", "New session", "actions", "Action"),
+    entry("s", "Session settings", "Settings"),
+    entry("q", "Sessions", "Quark"),
+    entry("a", "New session", "Action"),
     entry("i", "Fix the session bug"),
   ];
   expect(titles(rankPalette(entries, "session", { uses: none, now: NOW }))).toEqual([
     ["Matches", ["Session settings", "Sessions", "New session", "Fix the session bug"]],
   ]);
-  // Nothing typed: the sections, in their order.
-  expect(titles(rankPalette(entries, "", { uses: none, now: NOW }))).toEqual([
-    ["Actions", ["New session"]],
-    ["Items", ["Fix the session bug"]],
-    ["Quarks", ["Sessions"]],
-    ["Settings", ["Session settings"]],
-  ]);
+  expect(scoreEntries(entries, " ", { uses: none, now: NOW })).toEqual([]);
 });
 
 test("the better match leads, then the more used, then the order given", () => {
@@ -119,10 +107,10 @@ test("a match in the title ranks over every match elsewhere, which lights the wo
 
 test("what an entry is and its words find it unlit, by the same rule as a title", () => {
   const arrange = {
-    ...entry("layout", "Arrange windows: Main + stack", "actions", "Layout"),
+    ...entry("layout", "Arrange windows: Main + stack", "Layout"),
     keywords: ["layout", "tile"],
   };
-  const latte = entry("latte", "Catppuccin Latte", "items", "Theme");
+  const latte = entry("latte", "Catppuccin Latte", "Theme");
   const entries = [arrange, latte];
   const found = (query: string) =>
     rowsOf(rankPalette(entries, query, { uses: none, now: NOW })).map((row) => [
@@ -136,35 +124,14 @@ test("what an entry is and its words find it unlit, by the same rule as a title"
   expect(found("new")).toEqual([]);
 });
 
-test("with nothing typed, recent picks lead once and the items show only the most used", () => {
-  const items = Array.from({ length: RESTING_ITEMS + 4 }, (_, at) => entry(`i${at}`, `Item ${at}`));
-  const entries = [...items, entry("q", "Code", "quarks", "Quark")];
-  const uses = new Map([
-    ["q", { count: 1, last: NOW - 5 }],
-    ["i9", { count: 9, last: NOW - 10 }],
-  ]);
-  const sections = rankPalette(entries, "", { uses, now: NOW });
-  expect(sections.map((section) => section.label)).toEqual(["Recent", "Items"]);
-  expect(sections[0]?.rows.map((row) => row.entry.title)).toEqual(["Code", "Item 9"]);
-  expect(sections[1]?.rows).toHaveLength(RESTING_ITEMS);
-  expect(sections[1]?.rows.map((row) => row.entry.title)).not.toContain("Item 9");
-});
-
-test("a kind chosen keeps only its entries, every one of them", () => {
-  const items = Array.from({ length: RESTING_ITEMS + 2 }, (_, at) => entry(`i${at}`, `Item ${at}`));
-  const entries = [...items, entry("r", "matter", "items", "Repository")];
-  const sessions = rankPalette(entries, "", { filter: "Session", uses: none, now: NOW });
-  expect(rowsOf(sessions)).toHaveLength(RESTING_ITEMS + 2);
-  expect(rowsOf(sessions).map((row) => row.entry.kind)).not.toContain("Repository");
+test("a kind chosen keeps only its entries", () => {
+  const entries = [entry("i1", "Item 1"), entry("i2", "Item 2"), entry("r", "Item", "Repository")];
+  const sessions = rankPalette(entries, "item", { filter: "Session", uses: none, now: NOW });
+  expect(rowsOf(sessions).map((row) => row.entry.id)).toEqual(["i1", "i2"]);
 });
 
 test("the selection stays on its row while rows change around it, else where it was", () => {
-  const rows = (ids: string[]) =>
-    rankPalette(
-      ids.map((id) => entry(id, id)),
-      "",
-      { uses: none, now: NOW },
-    ).flatMap((section) => section.rows);
+  const rows = (ids: string[]) => ids.map((id) => ({ entry: entry(id, id), id, match: UNMATCHED }));
   expect(keptSelection(rows(["a", "b", "c"]), undefined)).toBe("a");
   expect(keptSelection(rows(["x", "a", "b", "c"]), { id: "b", index: 1 })).toBe("b");
   expect(keptSelection(rows(["a", "c", "d"]), { id: "b", index: 1 })).toBe("c");

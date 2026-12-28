@@ -61,6 +61,9 @@ const requestFields = {
    *  already say it all — the modal renders no empty line. */
   summary: Schema.optional(bounded),
   rows: Schema.mutable(Schema.Array(confirmationRowSchema)).check(Schema.isMaxLength(50)),
+  /** What it reads from, each drawn with its icon: a quark by its ID, or a
+   *  connector (`claude/Gmail`). Only on Matter's own cards. */
+  reads: Schema.optional(Schema.Array(bounded).check(Schema.isMaxLength(8))),
   /** Style the action as destructive. */
   danger: Schema.optional(Schema.Boolean),
   /** Require the user to type this exact string before the button enables —

@@ -42,8 +42,8 @@ overrides:
   minimatch@>=9.0.0 <11.0.10: 11.0.20
   # The MCP SDK and its node server still allow Hono 4.13.13, which has five
   # advisories in its mount, routers, csrf, form validator and css helper;
-  # 4.13.16 fixes them.
-  hono: 4.13.16
+  # 4.13.26 fixes those and one in its AWS Lambda adapters (GHSA-fchq-xxfc-3c5m).
+  hono: 4.13.28
   # cross-spawn before 7.1.0 lets a batch file's arguments run commands on
   # Windows (GHSA-ghv9-86vm-4v8m); the MCP SDK, the Claude SDK and
   # electron-builder still allow 7.0.6.

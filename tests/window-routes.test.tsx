@@ -140,10 +140,10 @@ const press = async (element: HTMLElement | null) => {
   if (!element) throw new Error("Nothing to press");
   await act(async () => element.click());
 };
-/** Opens the nucleus's menu, where Settings and the quarks are. */
+/** Opens the mark's bar, where Settings and the quarks are. */
 const menu = async () => {
   const mark = container.querySelector<HTMLElement>(
-    'button[aria-haspopup="menu"][aria-label^="Matter"]',
+    'button[aria-haspopup="dialog"][aria-label^="Matter"]',
   );
   if (mark?.getAttribute("aria-expanded") !== "true") await press(mark);
 };
@@ -174,7 +174,10 @@ test("an unreadable window area stays untouched until the person starts a fresh 
 
   await press(button("Start with no windows open"));
   expect(container.querySelector('[role="alert"]')).toBeNull();
-  expect(container.querySelector('[role="dialog"]')).toBeNull();
+  // Only the mark's bar, open by itself on the empty stage.
+  expect(
+    container.querySelector('[role="dialog"]:not([aria-label="Open or ask Matter"])'),
+  ).toBeNull();
   expect(savedArea()).toEqual(EMPTY_AREA);
   await menu();
   await press(labelled("Atlas"));

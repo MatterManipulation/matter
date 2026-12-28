@@ -24,6 +24,7 @@ import { Marketplaces } from "../installer/marketplaces.ts";
 import { InstallProgress, statusView, updateIn } from "../installer/status.ts";
 import { type KnownEngine, MainRequests } from "../quark-host/ports.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
+import type { Scripts } from "../quark-host/scripts.ts";
 import { agentEngineOptionsSchema } from "../sdk/agent-state.ts";
 import { resolveTheme } from "../sdk/appearance.ts";
 import type { ConversationAddress } from "../sdk/conversations.ts";
@@ -91,7 +92,9 @@ export const mainRequestsLayer = (locale: string, version: string) =>
       const preferences = yield* ViewPreferences;
       const person = yield* Person;
       const cards = yield* Effect.context<Confirmations>();
-      const scheduling = yield* Effect.context<Scheduler | SchedulerPorts>();
+      const scheduling = yield* Effect.context<
+        Scheduler | SchedulerPorts | Scripts | QuarkStates
+      >();
       const installed = Effect.map(set.load, ({ quarks }) => quarks);
       const thisComputer = yield* ThisComputer;
       const install = agentInstalls({

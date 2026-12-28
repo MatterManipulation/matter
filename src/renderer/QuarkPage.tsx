@@ -355,6 +355,7 @@ export function QuarkPage({
           {quark.manifest.title}
         </>
       }
+      place={quark.manifest.title}
       parent={{ label: "Quarks", onOpen: onQuarks }}
     >
       {/* A settings page says it in its own place. */}

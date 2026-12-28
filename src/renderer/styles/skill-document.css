@@ -1,7 +1,9 @@
 /* One header for the skill and the document.
    The title, notes, description, text and code all start at its left edge, so
-   nothing moves sideways between files or between reading and editing. */
-.settings-head:has(.skill-document-actions) {
+   nothing moves sideways between files or between reading and editing. Its
+   place is the opened skill's, so it holds while the skill is read and when
+   it fails. */
+.settings-head:has(.skill-heading) {
   container: skill-heading / inline-size;
   gap: 6px;
   padding-inline: clamp(16px, 2.4%, 22px);
@@ -11,17 +13,6 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.settings-head-parent:has(> svg) {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 32px;
-  margin-inline-start: -8px;
-}
-.settings-head-parent > svg {
-  width: 17px;
-  height: 17px;
 }
 .settings-head-actions:has(.skill-document-actions) {
   margin-inline-start: auto;
@@ -306,10 +297,10 @@
   top: calc(100% + 6px);
   z-index: 2;
   padding: 6px;
-  border: 1px solid var(--matter-border);
+  border: 1px solid var(--matter-glass-edge);
   border-radius: var(--matter-radius-large);
   background: var(--matter-raised);
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--matter-shadow-color) 36%, transparent);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
   width: min(340px, 100cqi - 28px);
   max-height: min(54dvh, 480px);
   overflow: auto;
@@ -462,7 +453,6 @@
 }
 @media (pointer: coarse) {
   .skill-files .matter-button[data-icon-only],
-  .settings-head-parent:has(> svg),
   .skill-editor-bar .matter-button[data-size="sm"],
   .skill-document-actions .matter-button[data-size="sm"],
   .settings-head-actions:has(.skill-document-actions) .matter-button[data-icon-only],

@@ -28,6 +28,7 @@ import { matterLog, QuarkLogs } from "./quark-log.ts";
 import { type QuarkPhase, QuarkSlots } from "./quark-slot.ts";
 import { QuarkStates } from "./quark-states.ts";
 import { Router } from "./router.ts";
+import { scriptsLayer } from "./scripts-layer.ts";
 import { SetupNeeds } from "./setup-needs.ts";
 import { makeSlotLifecycle } from "./slot-lifecycle.ts";
 
@@ -424,6 +425,7 @@ export const hostLayer = <E = never>(
 ) =>
   QuarkHost.layer(options.reap ? { reap: options.reap } : {}).pipe(
     Layer.provideMerge(Gluons.layer),
+    Layer.provideMerge(scriptsLayer),
     Layer.provideMerge(AgentTools.layer),
     Layer.provideMerge(Router.layer),
     Layer.provideMerge(Layer.mergeAll(Bindings.layer, CallAgents.layer, SetupNeeds.layer)),

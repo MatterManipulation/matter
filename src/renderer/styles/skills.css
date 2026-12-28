@@ -17,8 +17,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.settings-pane:has(.settings-content > .skill-page) {
+  --settings-column: 980px;
+}
 .settings-content:has(> .skill-page) {
-  grid-template-columns: minmax(0, 980px);
+  grid-template-columns: minmax(0, var(--settings-column));
 }
 
 .skills-page {

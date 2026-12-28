@@ -36,6 +36,7 @@ import { mainPoller } from "../quark-host/poller.ts";
 import { hostLayer, QuarkHost } from "../quark-host/quark-host.ts";
 import { matterLog, QuarkLogs } from "../quark-host/quark-log.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
+import { Scripts } from "../quark-host/scripts.ts";
 import { Tasks } from "../quark-host/tasks.ts";
 import { failureAccount } from "../sdk/errors.ts";
 import { personSkillsFolder } from "../sdk/person-skills-folder.ts";
@@ -243,7 +244,7 @@ const startLayer = Layer.effectDiscard(
     const host = yield* QuarkHost;
     const states = yield* QuarkStates;
     const agent = yield* Agent;
-    yield* schedules.start;
+    yield* schedules.start(yield* Scripts);
     yield* Stream.drop(SubscriptionRef.changes(states.state), 1).pipe(
       Stream.runForEach(() => schedules.check),
       Effect.forkScoped,

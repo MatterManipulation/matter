@@ -4,6 +4,7 @@ import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import type { Input, WebContents } from "electron";
 import { WEB_INPUT_KINDS, WEB_LIMITS, type WebInputKind } from "../sdk/web.ts";
+import { watchCommandTaps } from "./command-taps.ts";
 import { heardInspector } from "./web-devtools.ts";
 import { guard, type World, withoutBoxes } from "./web-guard.ts";
 import { attachPage, type WebPage } from "./web-page.ts";
@@ -180,6 +181,12 @@ const keyVerdict = (
 /** A shortcut its quark takes is the person's, before the page has it:
  * Electron reports no key a command sends here. */
 function heardKeys(world: World, surface: Surface, guest: WebContents, page: WebPage) {
+  watchCommandTaps(
+    guest,
+    (press) =>
+      world.said({ type: "window", push: "matter.web.onShortcut", args: [surface.handle, press] }),
+    () => world.now(page.typing),
+  );
   guest.on("before-input-event", (event, input) => {
     const verdict = world.now(keyVerdict(world, surface, page, input));
     if (verdict.kind === "page") return;

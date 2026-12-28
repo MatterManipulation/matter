@@ -4,7 +4,7 @@ import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
-import type { ConnectorAction, ConnectorList } from "../../contract/integrations.ts";
+import type { ConnectorAction, ConnectorList, ConnectorTool } from "../../contract/integrations.ts";
 import type { ReportedImage } from "../../home/tool-images.ts";
 import type { ToolEntry } from "../../home/transcript.ts";
 import type { Command } from "../../sdk/agent-commands.ts";
@@ -623,6 +623,16 @@ export type StartFailure =
   | ModeRefused
   | CallFailure;
 export type OpenFailure = StartFailure | EngineSessionGone;
+/** The account's connectors in a session no one prompts: only tools they mark
+ * read-only are listed, and only a listed one is called. */
+export interface ConnectorCalls {
+  readonly list: Effect.Effect<readonly ConnectorTool[], CallFailure>;
+  readonly call: (
+    connector: string,
+    tool: string,
+    input: Record<string, JsonValue>,
+  ) => Effect.Effect<JsonValue, CallFailure | AppUnavailable>;
+}
 /** How reaching one of the engine's MCP servers for an app fails. */
 type AppServerFailure =
   | AppUnavailable
@@ -710,6 +720,10 @@ export interface EngineDriver {
     directory?: boolean,
     plugins?: boolean,
   ) => Effect.Effect<ConnectorList, EngineUnreadable, Scope.Scope>;
+  /** The account's connectors, held open for Matter to call with no turn. */
+  readonly connectors?: (
+    folder: string,
+  ) => Effect.Effect<ConnectorCalls, StartFailure | EngineSessionGone, Scope.Scope>;
   /** Fresh logo links for these connectors, by ID. */
   readonly integrationLogos?: (
     folder: string,

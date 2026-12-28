@@ -18,6 +18,7 @@ import { isThere, managedMcpFile } from "./claude-managed.ts";
 import { type RunCallback, sdkProcess } from "./claude-process.ts";
 import { MODES, type Sdk, type SdkSource, type SignedIn } from "./claude-sdk.ts";
 import { type AccountConnector, openClaudeSession, unreadable } from "./claude-session.ts";
+import { connectorCalls } from "./connector-calls.ts";
 import { type ClaudeEntry, claudeCatalog } from "./connector-catalog.ts";
 import { command } from "./connector-command.ts";
 import {
@@ -474,7 +475,13 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
           }
         : {}),
     };
-    return { ...result, connectors: current.connectors };
+    return {
+      ...result,
+      connectors: current.connectors,
+      connectorCalls: connectorCalls(check(current.connectorTools), (tool, input) =>
+        check(current.callConnector(tool, input)),
+      ),
+    };
   });
   const open = Effect.fn("Claude.open")(function* (
     start: SessionStart | ForkStart,
@@ -507,6 +514,14 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
         }),
       );
   });
+  /** A session no one prompts, for the account's connectors alone. */
+  const connecting = (sdk: Sdk, folder: string) =>
+    acquire(
+      sdk,
+      { folder, choices: {}, mode: ENGINES.claude.readOnlyMode, untrustedFolder: true },
+      noHost,
+      "connectors",
+    );
   /** The signed-in account's connectors, or undefined with nobody signed in. */
   const accountConnectors = (folder: string) =>
     Effect.gen(function* () {
@@ -516,18 +531,7 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
         if (!status.loggedIn) return undefined;
         return { email: status.email, connectors: yield* listed(folder) };
       }
-      const session = yield* acquire(
-        sdk,
-        {
-          folder,
-          choices: {},
-          mode: ENGINES.claude.readOnlyMode,
-          untrustedFolder: true,
-        },
-        noHost,
-        "connectors",
-      );
-      return yield* session.connectors;
+      return yield* (yield* connecting(sdk, folder)).connectors;
     }).pipe(
       Effect.catchTag("ENGINE_SIGNED_OUT", () => Effect.succeed(undefined)),
       Effect.mapError(
@@ -587,6 +591,15 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
           ...(!entries.length ? { directoryUnavailable: true } : {}),
           ...(account.email ? { accountEmail: account.email } : {}),
         } satisfies ConnectorList;
+      }),
+    connectors: (folder) =>
+      Effect.gen(function* () {
+        const sdk = Option.getOrUndefined(yield* config.sdk.here);
+        if (!sdk)
+          return yield* new EngineRefused({
+            message: "Claude's connectors work here once a conversation on it has started",
+          });
+        return (yield* connecting(sdk, folder)).connectorCalls;
       }),
     open,
     fork: open,

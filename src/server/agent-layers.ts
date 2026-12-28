@@ -20,6 +20,7 @@ import { HomeFiles } from "../home/home-files.ts";
 import { loadTree } from "../home/linked-trees.ts";
 import { Person } from "../home/person.ts";
 import { loadRecord } from "../home/quark-agents.ts";
+import { computerZone } from "../home/schedule-times.ts";
 import { describeCall, describeFromSession } from "../quark-host/described-calls.ts";
 import { EndpointAccess } from "../quark-host/endpoint-access.ts";
 import { OwnAgents } from "../quark-host/ports.ts";
@@ -46,11 +47,11 @@ import { ForksInProgress } from "./forks-in-progress.ts";
 import { Kit } from "./kit.ts";
 import { MainNews } from "./main-news.ts";
 import { OwnPorts } from "./own-ports.ts";
-import { computerZone } from "./schedule-times.ts";
 import {
   continuesAtReset,
   didntGo,
   helperReadiness,
+  quarksReadiness,
   readinessOf,
   ScheduledQuarkNotInstalled,
   Scheduler,
@@ -196,6 +197,22 @@ export const schedulerLayer = Scheduler.layer.pipe(
             }),
           submit: (to, run) =>
             Effect.asVoid(agent.toConversation(to, { kind: "schedule-run", run })),
+          tell: (to, report) => Effect.asVoid(agent.toConversation(to, { kind: "report", report })),
+          quarksReady: (ids) =>
+            Effect.map(SubscriptionRef.get(states.state), (state) => quarksReadiness(ids, state)),
+          nameOf: (to) =>
+            to.kind === "quark"
+              ? recordAt(to.installation, to.key).pipe(
+                  Effect.map((record) =>
+                    record?.id === to.record
+                      ? [record.descriptor.place, record.descriptor.name]
+                          .filter(Boolean)
+                          .join(" · ")
+                      : undefined,
+                  ),
+                  Effect.orElseSucceed(() => undefined),
+                )
+              : Effect.succeed(undefined),
           log: (text) => Effect.log(text),
         });
       }),
