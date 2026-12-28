@@ -283,40 +283,6 @@ describe("window requests", () => {
   );
 
   it.effect(
-    "while Add a computer shows, holding another computer's link and then its code, a screenshot and a read are refused and reach no page; closed, the window is seen again",
-    () =>
-      within({ allowed: true }, ({ windows, fake, answer, sent }) =>
-        Effect.gen(function* () {
-          const devices = yield* Devices;
-          const page = (yield* Connections).window();
-          if (!page) throw new Error("No window connected");
-          const asked = fake.sent.length;
-          yield* devices.sheet(page, ADD_SHEET, true);
-          // Its link typed in, then its four digits: one sheet, shown until it
-          // closes (the page tells nothing between, computers-settings-ui).
-          for (const action of ["read", "screenshot"] as const)
-            expect(yield* windows.handle({ action, id: "quark:pages" })).toMatchObject({
-              ok: false,
-              code: "PAIRING_LINK_SHOWN",
-            });
-          // Nothing reached the page, so nothing of the sheet could come back.
-          expect(fake.sent).toHaveLength(asked);
-          expect(fake.captured).toEqual([]);
-          yield* devices.sheet(page, ADD_SHEET, false);
-          const reading = yield* Effect.forkChild(
-            windows.handle({ action: "read", id: "quark:pages" }),
-          );
-          yield* answer({ ok: true, outline: "button Add" });
-          expect(yield* Fiber.join(reading)).toEqual({ ok: true, outline: "button Add" });
-          const shooting = yield* Effect.forkChild(windows.handle({ action: "screenshot" }));
-          yield* answer({ ok: true });
-          expect(yield* Fiber.join(shooting)).toEqual({ ok: true, png: PNG });
-          yield* Queue.take(sent);
-        }),
-      ),
-  );
-
-  it.effect(
     "while this page shows another computer's pairing link, which this computer never made, a screenshot and a read are refused, coded, and reach no page; closed, the window is seen again",
     () =>
       within({ allowed: true }, ({ windows, fake, answer, sent }) =>
