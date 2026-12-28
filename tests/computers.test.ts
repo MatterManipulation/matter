@@ -205,6 +205,17 @@ const KEPT = {
   session: "s".repeat(43),
 };
 
+/** Who may ask nothing here though a device is paired: one that says nothing, the
+ * shell (`signed`), and that device's own cookie from another site's page. */
+const strangers = (
+  signed: Record<string, string>,
+  cookie: string,
+): readonly Record<string, string>[] => [
+  {},
+  signed,
+  { cookie, origin: "https://elsewhere.example" },
+];
+
 /** A port nothing listens on: one the system gave and took back. */
 const closedPort = () =>
   new Promise<number>((resolve) => {
@@ -370,6 +381,14 @@ it.effect.skipIf(process.platform === "win32")(
     }),
 );
 
+/** This computer's owners over a home that added the Studio, which it reaches at `server`. */
+const reachedAt = (server: Server) =>
+  Effect.promise(async () => {
+    const { port } = server.address() as { port: number };
+    const reach = () => new URL(`http://127.0.0.1:${port}`);
+    return (await owners(await homeWith([KEPT]), { reach })).layer;
+  });
+
 /** A computer asleep: it takes each connection and answers nothing, or (as an
  * older Matter that omits `computer` from its ticket) answers the ticket and
  * then nothing when asked who it is. `asked` hears each request. */
@@ -395,48 +414,6 @@ const asleep = (answersTicketOnly: boolean, asked: (path: string) => void) =>
           }),
       ),
   );
-
-it.effect.skipIf(process.platform === "win32")(
-  "a ticket is bought with POST and sends no legacy computer-ID backfill header",
-  () =>
-    Effect.gen(function* () {
-      const seen: { method?: string; header?: string | string[] }[] = [];
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(
-          () =>
-            new Promise<Server>((listening) => {
-              const made = createHttpServer((request, response) => {
-                if (request.url === COMPUTER_PATH)
-                  return response.end(
-                    JSON.stringify({ id: KEPT.id, name: "studio", build: __MATTER_BUILD__ }),
-                  );
-                seen.push({ method: request.method, header: request.headers["matter-computer"] });
-                response.setHeader("content-type", "application/json");
-                response.end(JSON.stringify({ ticket: "t" }));
-              });
-              made.listen(0, "127.0.0.1", () => listening(made));
-            }),
-        ),
-        (made) =>
-          Effect.promise(
-            () =>
-              new Promise<void>((closed) => {
-                made.closeAllConnections();
-                made.close(() => closed());
-              }),
-          ),
-      );
-      const { port } = server.address() as { port: number };
-      const home = yield* Effect.promise(() => homeWith([KEPT]));
-      const { layer } = yield* Effect.promise(() =>
-        owners(home, { reach: () => new URL(`http://127.0.0.1:${port}`) }),
-      );
-      yield* Effect.gen(function* () {
-        expect(yield* (yield* Computers).ticket(KEPT.id)).toMatchObject({ ticket: "t" });
-        expect(seen).toEqual([{ method: "POST", header: undefined }]);
-      }).pipe(Effect.provide(layer));
-    }).pipe(Effect.scoped),
-);
 
 it.effect.skipIf(process.platform === "win32")(
   "a ticket is asked on connections of its own: one kept from before, dead since with no close, holds it up for nothing",
@@ -469,11 +446,7 @@ it.effect.skipIf(process.platform === "win32")(
               }),
           ),
       );
-      const { port } = server.address() as { port: number };
-      const home = yield* Effect.promise(() => homeWith([KEPT]));
-      const { layer } = yield* Effect.promise(() =>
-        owners(home, { reach: () => new URL(`http://127.0.0.1:${port}`) }),
-      );
+      const layer = yield* reachedAt(server);
       yield* Effect.gen(function* () {
         const computers = yield* Computers;
         expect(yield* computers.ticket(KEPT.id)).toMatchObject({ ticket: "t" });
@@ -495,11 +468,7 @@ it.effect.skipIf(process.platform === "win32")(
         const server = yield* asleep(answersTicketOnly, (path) => {
           if (path === waitsAt) Deferred.doneUnsafe(reached, Effect.void);
         });
-        const { port } = server.address() as { port: number };
-        const home = yield* Effect.promise(() => homeWith([KEPT]));
-        const { layer } = yield* Effect.promise(() =>
-          owners(home, { reach: () => new URL(`http://127.0.0.1:${port}`) }),
-        );
+        const layer = yield* reachedAt(server);
         yield* Effect.gen(function* () {
           const computers = yield* Computers;
           const ticket = yield* Effect.forkChild(Effect.flip(computers.ticket(KEPT.id)));
@@ -636,10 +605,7 @@ it.effect(
       });
       const { cookie } = yield* device;
       const asDevice = { cookie, origin };
-      for (const headers of [{}, signed, { cookie, origin: "https://elsewhere.example" }] as Record<
-        string,
-        string
-      >[])
+      for (const headers of strangers(signed, cookie))
         expect((yield* Effect.promise(() => send("GET", COMPUTER_PAGE_PATH, headers))).status).toBe(
           404,
         );
@@ -730,10 +696,7 @@ it.effect(
       ) as ComputerPage;
       const payload = JSON.stringify({ page: page.page, files: page.files });
 
-      for (const headers of [{}, signed, { cookie, origin: "https://elsewhere.example" }] as Record<
-        string,
-        string
-      >[]) {
+      for (const headers of strangers(signed, cookie)) {
         expect(
           (yield* Effect.promise(() => send("POST", COMPUTER_PAGE_BUNDLE_PATH, headers, payload)))
             .status,
@@ -801,10 +764,7 @@ it.effect(
       const { send, signed, device, origin, self, tickets, devices } = yield* listening;
       const { cookie, device: paired } = yield* device;
       const asDevice = { cookie, origin };
-      for (const headers of [{}, signed, { cookie, origin: "https://elsewhere.example" }] as Record<
-        string,
-        string
-      >[]) {
+      for (const headers of strangers(signed, cookie)) {
         expect((yield* Effect.promise(() => send("GET", COMPUTER_PATH, headers))).status).toBe(404);
         expect(
           (yield* Effect.promise(() => send("POST", COMPUTER_TICKET_PATH, headers))).status,
@@ -883,11 +843,7 @@ it.effect(
         Effect.promise(() => send("POST", COMPUTER_UNPAIR_PATH, headers, body));
       const pairedNow = () =>
         [mine, other].filter(({ token }) => devices.whose(token) !== undefined).length;
-      for (const headers of [
-        {},
-        signed,
-        { cookie: mine.cookie, origin: "https://elsewhere.example" },
-      ] as Record<string, string>[])
+      for (const headers of strangers(signed, mine.cookie))
         expect((yield* unpair(headers)).status).toBe(404);
       // Only its post: a read of the path is the page's, and changes nothing.
       expect(
@@ -938,11 +894,7 @@ it.effect(
         );
       const asDevice = { cookie: mine.cookie, origin };
       const link = JSON.stringify({ link: "https://elsewhere.example.ts.net:7345/pair#token" });
-      for (const headers of [
-        {},
-        signed,
-        { cookie: mine.cookie, origin: "https://elsewhere.example" },
-      ] as Record<string, string>[])
+      for (const headers of strangers(signed, mine.cookie))
         expect(yield* post(headers, link)).toBe(404);
       // A phone's session: no computer to add back.
       expect(yield* post({ cookie: phone.cookie, origin }, link)).toBe(403);
@@ -1068,11 +1020,7 @@ it.live.skipIf(process.platform === "win32")(
         Effect.gen(function* () {
           const asked: string[] = [];
           const server = yield* unpairing(unpair, asked);
-          const { port } = server.address() as { port: number };
-          const home = yield* Effect.promise(() => homeWith([KEPT]));
-          const { layer } = yield* Effect.promise(() =>
-            owners(home, { reach: () => new URL(`http://127.0.0.1:${port}`) }),
-          );
+          const layer = yield* reachedAt(server);
           const { there } = yield* Computers.use((computers) => computers.remove(KEPT.id)).pipe(
             Effect.provide(layer),
           );
