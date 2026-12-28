@@ -831,7 +831,6 @@ export function WindowFrame({
       data-tiled={tiled || undefined}
       data-system-end={(inRow && inRow.end > 0) || undefined}
       data-mini={mini || undefined}
-      data-managed=""
       data-zoomed={zoomed || undefined}
       data-flash={flashing || undefined}
       data-recording={recording ? "" : undefined}

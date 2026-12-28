@@ -34,7 +34,6 @@ flushSync(() =>
         role="dialog"
         aria-label="A window"
         className="floating-window"
-        data-managed=""
         style={{ left: 300, top: 200, width: 400, height: 300 }}
       >
         {/* What a window holds fixed is placed in the window, as a menu is. */}
