@@ -233,6 +233,17 @@ const terminal = (home: string, code: string) =>
     ),
     (pty) => Effect.ignore(pty.end),
   );
+it.live.skipIf(!posix)("a terminal whose program ignores the hang-up closes, and is gone", () =>
+  Effect.gen(function* () {
+    const home = yield* root();
+    const pty = yield* terminal(home, `process.on('SIGHUP',()=>{});setInterval(()=>{},1000);process.stdout.write(String(process.pid))`);
+    yield* pty.started;
+    const pid = Number(Buffer.from((yield* pty.read) ?? "", "base64").toString());
+    expect(alive(pid)).toBe(true);
+    yield* pty.end;
+    expect(alive(pid)).toBe(false);
+  }),
+);
 it.live("a second PTY write is PTY_BUSY while the first waits", () =>
   Effect.gen(function* () {
     const home = yield* root();
