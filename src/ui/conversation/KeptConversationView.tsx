@@ -12,8 +12,13 @@ import { conversationPlace } from "./place.ts";
 import { ConversationTranscript } from "./Transcript.tsx";
 import { WaitingMessages } from "./WaitingMessages.tsx";
 
-const NOOP_HOST: Omit<ConversationHost, "connection"> = {
-  timeFormat: "12h",
+/** How the person reads and sends, which is this device's to say. */
+export type KeptPreferences = Pick<
+  ConversationHost,
+  "send" | "timeFormat" | "toolCalls" | "wrapCode"
+>;
+
+const NOOP_HOST: Omit<ConversationHost, "connection" | keyof KeptPreferences> = {
   allowed: false,
   allowedActions: () => null,
   openAllowed: () => {},
@@ -50,6 +55,7 @@ export function KeptConversationView({
   kept,
   caption,
   now,
+  preferences,
   onOpenLink,
   onOpenAttachment,
 }: {
@@ -58,6 +64,7 @@ export function KeptConversationView({
   kept: KeptJournal;
   caption?: string | undefined;
   now: number;
+  preferences: KeptPreferences;
   onOpenLink(url: string): void | Promise<void>;
   onOpenAttachment(): void;
 }) {
@@ -65,6 +72,7 @@ export function KeptConversationView({
   const host = useMemo<ConversationHost>(
     () => ({
       ...(parentHost ?? NOOP_HOST),
+      ...preferences,
       connection: {
         computer,
         name: computerName,
@@ -73,7 +81,7 @@ export function KeptConversationView({
         confirmations: undefined,
       },
     }),
-    [parentHost, computer, computerName],
+    [parentHost, preferences, computer, computerName],
   );
   const where = useMemo(() => conversationPlace(computer, kept.owner), [computer, kept.owner]);
   const target = useMemo(() => targetOf(kept), [kept]);
@@ -153,6 +161,7 @@ function KeptConversationInteractive({
       onDraftChange: outbox.setDraft,
       waitsWhileAway: true,
       attachments: attaching.composer,
+      gluons: attaching.gluons,
       availability: { kind: "ready" },
       label: `Message ${kept.name}`,
       onSend: async (text, context, gluons) => {
@@ -228,16 +237,19 @@ export function AwayConversationView({
   computerName,
   empty,
   now,
+  preferences,
 }: {
   computer: string;
   computerName: string;
   empty: ReactNode;
   now: number;
+  preferences: KeptPreferences;
 }) {
   const parentHost = useContext(ConversationHostContext);
   const host = useMemo<ConversationHost>(
     () => ({
       ...(parentHost ?? NOOP_HOST),
+      ...preferences,
       connection: {
         computer,
         name: computerName,
@@ -246,7 +258,7 @@ export function AwayConversationView({
         confirmations: undefined,
       },
     }),
-    [parentHost, computer, computerName],
+    [parentHost, preferences, computer, computerName],
   );
   return (
     <ComputerAwayContext.Provider value={true}>
@@ -302,6 +314,7 @@ function AwayConversationInner({
       onDraftChange: outbox.setDraft,
       waitsWhileAway: true,
       attachments: attaching.composer,
+      gluons: attaching.gluons,
       availability: { kind: "ready" },
       label: "Message Matter",
       onSend: async (text, context, gluons) => {

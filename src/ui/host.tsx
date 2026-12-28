@@ -23,6 +23,7 @@ export {
 export {
   AwayConversationView,
   KeptConversationView,
+  type KeptPreferences,
 } from "./conversation/KeptConversationView.tsx";
 export { KeptPerComputer } from "./conversation/kept-per-computer.tsx";
 export { type SentAnswer, sendAnswer } from "./conversation/lost-answers.ts";
