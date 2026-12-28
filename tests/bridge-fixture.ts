@@ -5,6 +5,7 @@ import { type AgentView, type Entry, isQueued, keepEntry } from "../src/agent/vi
 import type { PageBridge } from "../src/contract/channels.ts";
 import { APP_SERVED } from "../src/contract/start.ts";
 import type { AboutBridge, UpdatesBridge } from "../src/renderer/bridges.ts";
+import type { Connection } from "../src/renderer/connections.ts";
 import type {
   AgentControlResult,
   AgentWindowRequest,
@@ -460,6 +461,20 @@ export function agentBridge(overrides: Partial<AgentBridge> = {}): AgentBridge {
     ...overrides,
   };
 }
+
+/** Another computer as the page holds it, live unless `state` says: `matter`
+ * on the computer that bridge says it is. */
+export const heldAs = (
+  matter: DesktopBridge,
+  agent?: AgentBridge,
+  state: Connection["state"] = { kind: "live" },
+): Connection => ({
+  computer: matter.computer,
+  matter,
+  agent,
+  base: `/computers/${matter.computer.id}`,
+  state,
+});
 
 /** No conversation to read: a test of something else. */
 export const noConversation: AgentBridge["conversation"] = {

@@ -3,13 +3,12 @@
 // its own state, whose IDs collide with the other's.
 import * as Schema from "effect/Schema";
 import type { AgentBridge } from "../src/agent/bridge.ts";
-import type { Connection } from "../src/renderer/connections.ts";
 import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
 import type { DesktopBridge, QuarkSourceView } from "../src/sdk/desktop.ts";
 import type { LiveUpdate } from "../src/sdk/live-frame.ts";
 import { defineService } from "../src/sdk/service.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
-import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
+import { agentBridge, desktopBridge, heldAs } from "./bridge-fixture.ts";
 import { quarkOf, stateOf, WITH_WINDOW } from "./window-fixture.ts";
 
 export const STUDIO = "00000000-0000-4000-8000-0000000000aa";
@@ -93,10 +92,4 @@ export function computer(
   return { matter, agent, watched, seen, changed };
 }
 
-export const reached = (there: ReturnType<typeof computer>): Connection => ({
-  computer: there.matter.computer,
-  matter: there.matter,
-  agent: there.agent,
-  base: `/computers/${there.matter.computer.id}`,
-  state: { kind: "live" },
-});
+export const reached = (there: ReturnType<typeof computer>) => heldAs(there.matter, there.agent);

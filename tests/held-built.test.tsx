@@ -37,7 +37,7 @@ import type { QuarkClient, QuarkDescriptor, QuarkUiModule } from "../src/sdk/con
 import { defineService } from "../src/sdk/service.ts";
 import { internalPortOf, testWindowPort } from "../src/testing/window-port.ts";
 import type { WindowLocation } from "../src/ui/window-location.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
+import { desktopBridge, heldAs } from "./bridge-fixture.ts";
 import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 import { answering, pageStorage, scriptedPhone } from "./phone-fixture.ts";
 import { HERE, stateOf } from "./window-fixture.ts";
@@ -143,16 +143,7 @@ const matterOf = (
   );
   return desktopBridge({ computer, state: async () => state });
 };
-const studioOf = (): Connection => {
-  const matter = matterOf("studio", { id: STUDIO, name: "studio", icon: "desktop" });
-  return {
-    computer: matter.computer,
-    matter,
-    agent: undefined,
-    base: `/computers/${STUDIO}`,
-    state: { kind: "live" },
-  };
-};
+const studioOf = () => heldAs(matterOf("studio", { id: STUDIO, name: "studio", icon: "desktop" }));
 const terminals = defineService("terminals", {
   names: Schema.Array(Schema.String),
   save: { input: { edits: Schema.Finite }, output: Schema.Struct({ saved: Schema.Finite }) },

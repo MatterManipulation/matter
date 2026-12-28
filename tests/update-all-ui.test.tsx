@@ -24,7 +24,7 @@ import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { started } from "../src/renderer/window-area.ts";
 import type { DesktopBridge, InstalledQuarkSummary, QuarkReview } from "../src/sdk/desktop.ts";
 import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
-import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
+import { agentBridge, desktopBridge, heldAs } from "./bridge-fixture.ts";
 import { root, rootPerTest } from "./page-root.ts";
 import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
@@ -479,13 +479,8 @@ const matterOn = (id: string, name: string, version: string, ready?: string) =>
       }),
     },
   });
-const heldOf = (matter: DesktopBridge, away = false): Connection => ({
-  computer: matter.computer,
-  matter,
-  agent: agentBridge(),
-  base: `/computers/${matter.computer.id}`,
-  state: { kind: away ? "away" : "live" },
-});
+const heldOf = (matter: DesktopBridge, away = false) =>
+  heldAs(matter, agentBridge(), { kind: away ? "away" : "live" });
 /** The menu's item of this name. */
 const menuItem = (name: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')].find(

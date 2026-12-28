@@ -18,7 +18,7 @@ import { settingsChosenAtom, settingsTargetAtom } from "../src/renderer/shell/se
 import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { PAIRING_LINK_MS } from "../src/sdk/devices.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
+import { desktopBridge, heldAs } from "./bridge-fixture.ts";
 import { buttonIn, press as pressed } from "./page-controls.ts";
 import { root, rootPerTest } from "./page-root.ts";
 
@@ -85,13 +85,7 @@ function computerOf(who: typeof STUDIO, link: string) {
 async function remoteAccessAt(at: typeof STUDIO) {
   const studio = computerOf(STUDIO, STUDIO_LINK);
   const mini = computerOf(MINI, MINI_LINK);
-  const miniConnection: Connection = {
-    computer: MINI,
-    matter: mini.matter,
-    agent: undefined,
-    base: `/computers/${MINI.id}`,
-    state: { kind: "live" },
-  };
+  const miniConnection = heldAs(mini.matter);
   await act(async () =>
     root.render(
       <ShellAtoms

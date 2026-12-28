@@ -39,6 +39,7 @@ import { WAIT_HELD_MS } from "../src/ui/shown-wait.ts";
 import {
   agentBridge,
   desktopBridge,
+  heldAs,
   noBranching,
   noCopyBack,
   noTakeBack,
@@ -105,13 +106,7 @@ function computer(reached: typeof STUDIO, person: string, agents: AgentPreferenc
       continueAt: async () => ({ ok: true }),
     },
   } as unknown as AgentBridge;
-  const connection: Connection = {
-    computer: matter.computer,
-    matter,
-    agent,
-    base: `/computers/${reached.id}`,
-    state: { kind: "live" },
-  };
+  const connection = heldAs(matter, agent);
   return { connection, asked };
 }
 
@@ -1010,13 +1005,7 @@ test("offline roster computers stay selectable in SettingsComputer and Settings 
     computer: { id: STUDIO.id, name: STUDIO.name, icon: "desktop" },
     state: () => new Promise(() => {}),
   });
-  const slowConn: Connection = {
-    computer: slowMatter.computer,
-    matter: slowMatter,
-    agent: undefined,
-    base: `/computers/${STUDIO.id}`,
-    state: { kind: "live" },
-  };
+  const slowConn = heldAs(slowMatter);
   await act(async () => {
     registry.set(connectionsAtom, connections(null, [slowConn, mini.connection]));
     registry.set(settingsChosenAtom, STUDIO.id);
@@ -1246,18 +1235,9 @@ test("opening Home over Settings on a phone before Remove answers unconfirmed st
   onTestFinished(() => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
   });
-  const heldConnections = [STUDIO, MINI].map((each): Connection => {
-    const matter = desktopBridge({
-      computer: { id: each.id, name: each.name, icon: "desktop" },
-    });
-    return {
-      computer: matter.computer,
-      matter,
-      agent: agentBridge(),
-      base: `/computers/${each.id}`,
-      state: { kind: "live" },
-    };
-  });
+  const heldConnections = [STUDIO, MINI].map(({ id, name }) =>
+    heldAs(desktopBridge({ computer: { id, name, icon: "desktop" } }), agentBridge()),
+  );
   const { device, currentConnections, answer } = delayedPhoneRemove(
     [STUDIO, MINI],
     heldConnections,

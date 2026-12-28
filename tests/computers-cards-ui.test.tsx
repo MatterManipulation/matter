@@ -19,7 +19,7 @@ import { MATTER_SERVER } from "../src/sdk/matter-names.ts";
 import { defineUi } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
-import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
+import { agentBridge, desktopBridge, heldAs } from "./bridge-fixture.ts";
 import { buttonIn } from "./page-controls.ts";
 import { root, rootPerTest } from "./page-root.ts";
 import { HERE, quarkOf, quarkWindow, stateOf, WITH_WINDOW } from "./window-fixture.ts";
@@ -118,13 +118,7 @@ function computer(id: string, name: string) {
 }
 type Computer = ReturnType<typeof computer>;
 
-const reached = (there: Computer): Connection => ({
-  computer: there.matter.computer,
-  matter: there.matter,
-  agent: there.agent,
-  base: `/computers/${there.matter.computer.id}`,
-  state: { kind: "live" },
-});
+const reached = (there: Computer) => heldAs(there.matter, there.agent);
 
 /** What Board's builder on `installation` asks: to tidy, which its action allows. */
 const tidying = (installation: string, askedAt = 1): QuarkAgentWaiting => ({

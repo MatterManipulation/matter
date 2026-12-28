@@ -26,7 +26,7 @@ import { fileUrl } from "../src/sdk/disk.ts";
 import type { GluonAddress } from "../src/sdk/gluons.ts";
 import { defineUi, type PlaceProps } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
-import { agentBridge, desktopBridge, noConversation } from "./bridge-fixture.ts";
+import { agentBridge, desktopBridge, heldAs, noConversation } from "./bridge-fixture.ts";
 import { messageBox, writeIn } from "./message-box-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE, quarkOf, quarkWindow, stateOf, WITH_WINDOW } from "./window-fixture.ts";
@@ -111,13 +111,7 @@ function studioComputer(
       apps: `app://mcp-apps/computers/${STUDIO}`,
     },
   });
-  const elsewhere: Connection = {
-    computer: studio.bridge.computer,
-    matter: studio.bridge,
-    agent: undefined,
-    base: `/computers/${STUDIO}`,
-    state: { kind: "live" },
-  };
+  const elsewhere = heldAs(studio.bridge);
   return { studio, elsewhere };
 }
 

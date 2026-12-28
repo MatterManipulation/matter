@@ -21,7 +21,7 @@ import { act } from "react";
 import { afterEach, expect, onTestFinished, test } from "vitest";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
 import { Conversation } from "../src/renderer/Conversation.tsx";
-import { type Connection, connections, type PlacedQuark } from "../src/renderer/connections.ts";
+import { connections, type PlacedQuark } from "../src/renderer/connections.ts";
 import { KeptOrAway } from "../src/renderer/KeptConversation.tsx";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
 import { onOf } from "../src/renderer/quark-peers.ts";
@@ -49,6 +49,7 @@ import {
   agentBridge,
   conversationHost,
   desktopBridge,
+  heldAs,
   noBranching,
   noConversation,
   noCopyBack,
@@ -468,13 +469,8 @@ test("Clear in Settings is there as soon as anything is kept, though Chat was op
 });
 
 /** A computer the page holds, live or away, with no agents of its own. */
-const holding = (computer: typeof STUDIO, away: boolean): Connection => ({
-  computer,
-  matter: desktopBridge(),
-  agent: undefined,
-  base: `/computers/${computer.id}`,
-  state: { kind: away ? "away" : "live" },
-});
+const holding = (computer: typeof STUDIO, away: boolean) =>
+  heldAs(desktopBridge({ computer }), undefined, { kind: away ? "away" : "live" });
 
 /** A phone keeping a Matter conversation of the Studio's, the Studio away and
  * the Mini connected, its Clear drawn under the page's registry. */
@@ -585,13 +581,10 @@ test("Matter's conversation the phone kept holds while its computer's agent is f
   const phone = scriptedPhone([answering(STUDIO)]);
   const device = phoneDevice(phone.bridge, pageStorage(), null, at.kept);
   // The Studio answered: its connection is live, its agent not read yet.
-  const studio = {
-    computer: STUDIO,
-    matter: desktopBridge(),
-    agent: agentBridge({ view: () => new Promise(() => {}) }),
-    base: `/computers/${STUDIO.id}`,
-    state: { kind: "live" as const },
-  };
+  const studio = heldAs(
+    desktopBridge({ computer: STUDIO }),
+    agentBridge({ view: () => new Promise(() => {}) }),
+  );
   await act(async () =>
     root.render(
       <ShellAtoms device={device} held={connections(null, [studio])}>
