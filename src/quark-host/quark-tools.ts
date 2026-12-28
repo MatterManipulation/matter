@@ -59,17 +59,7 @@ const identifiedTool = (tool: Tool, identity: boolean): Tool =>
  * would refuse. Its structured content still reaches the agent. A tool with a
  * card names its MCP App, for a client that shows them. */
 export function toolDefinition(
-  {
-    name,
-    title,
-    icons,
-    description,
-    inputSchema,
-    annotations,
-    execution,
-    _meta,
-    card,
-  }: AgentTool["operation"],
+  { name, title, description, inputSchema, annotations, _meta, card }: AgentTool["operation"],
   quark: string,
   identity = false,
 ): Tool {
@@ -89,11 +79,9 @@ export function toolDefinition(
     {
       name,
       title,
-      ...(icons ? { icons } : {}),
       description,
       inputSchema: listedJsonSchema(inputSchema),
       ...(listedAnnotations ? { annotations: listedAnnotations } : {}),
-      ...(execution && execution.taskSupport !== "forbidden" ? { execution } : {}),
       ...(Object.keys(meta).length ? { _meta: meta } : {}),
     },
     identity,

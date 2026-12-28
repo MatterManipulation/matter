@@ -342,10 +342,7 @@ test("a package's parts go together: a window and settings need a UI, tools a ba
     ),
   ).toHaveLength(5);
   expect(
-    partsProblems(
-      { backend: false, renderer: false, themes: false, skills: true },
-      { window: false, backgrounds: false, settingsPages: false, secrets: false },
-    ),
+    partsProblems({ backend: false, renderer: false, themes: false, skills: true }, {}),
   ).toEqual([]);
   await expect(
     Effect.runPromise(

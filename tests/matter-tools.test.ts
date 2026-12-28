@@ -311,7 +311,6 @@ test("a listed quark tool keeps discovery and card metadata, with routing policy
     permission: "send",
     timeoutMs: 60_000,
     card: "sent",
-    execution: { taskSupport: "forbidden" },
     _meta: {
       "matter/permission": "send",
       "matter/timeoutMs": 60_000,
@@ -321,7 +320,6 @@ test("a listed quark tool keeps discovery and card metadata, with routing policy
     },
   };
   const listed = toolDefinition(operation, "sample");
-  expect(listed).not.toHaveProperty("execution");
   expect(listed._meta).toEqual({
     "matter/asksThePerson": true,
     custom: { kept: true },

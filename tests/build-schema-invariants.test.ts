@@ -76,9 +76,7 @@ test("MCP tool metadata survives manifest parsing and strips unknown annotation 
     member: "read",
     inputSchema: { type: "object" },
     outputSchema: { type: "object", properties: { answer: { type: "string" } }, extra: true },
-    icons: [{ src: "icon.svg", sizes: ["16x16"], theme: "dark", extra: true }],
     annotations: { readOnlyHint: true, extra: true },
-    execution: { taskSupport: "forbidden" },
     _meta: { anything: { kept: true } },
     extra: true,
   };
@@ -89,7 +87,6 @@ test("MCP tool metadata survives manifest parsing and strips unknown annotation 
   expect(parsed).toEqual({
     ...operation,
     extra: undefined,
-    icons: [{ src: "icon.svg", sizes: ["16x16"], theme: "dark" }],
     annotations: { readOnlyHint: true },
   });
   expect(
