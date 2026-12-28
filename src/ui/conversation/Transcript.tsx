@@ -138,28 +138,14 @@ export interface ConversationPlace {
  * with its tool calls in the order they came, how turns ended, and what the
  * agent waits for the person to decide. */
 export function ConversationTranscript({
-  entries,
-  active,
-  requests = NO_REQUESTS,
   onOpenLink,
   onOpenAttachment,
-  name,
-  color,
-  empty,
-  children,
-  onFollowing,
-  sent,
-  boxRests,
-  owner,
-  readOnly,
   onQuote,
-  onPutBack,
-  schedules,
   actions,
-  where,
-  queueWaits,
   kept = false,
+  ...rest
 }: ConversationTranscriptProps) {
+  const { entries, owner, where } = rest;
   const [problem, setProblem] = useState<import("../../sdk/errors.ts").Problem>();
   /** What the device kept lacks the row the person left: the live read opens
    * it anew, there or at the latest. */
@@ -219,27 +205,11 @@ export function ConversationTranscript({
                     <OpenAttachment.Provider value={openAttachment}>
                       <TranscriptBody
                         key={lacked && !kept ? "live" : "opened"}
-                        entries={entries}
-                        active={active}
-                        requests={requests}
-                        name={name}
-                        color={color}
-                        empty={empty}
+                        {...rest}
                         problem={problem}
-                        {...(onFollowing ? { onFollowing } : {})}
-                        {...(sent !== undefined ? { sent } : {})}
-                        {...(boxRests !== undefined ? { boxRests } : {})}
-                        {...(owner ? { owner } : {})}
-                        {...(readOnly ? { readOnly } : {})}
                         {...(onQuote && !kept ? { onQuote } : {})}
-                        {...(onPutBack ? { onPutBack } : {})}
-                        {...(schedules ? { schedules } : {})}
-                        {...(where ? { where } : {})}
-                        {...(queueWaits ? { queueWaits } : {})}
                         outOfView={outOfView}
-                      >
-                        {children}
-                      </TranscriptBody>
+                      />
                     </OpenAttachment.Provider>
                   </OpenExternal.Provider>
                 </OpenPath.Provider>
@@ -304,9 +274,8 @@ function TranscriptBody({
   const earlier = useContext(EarlierContext);
   const computerAway = useComputerAway();
   const older = earlier?.older;
-  const host = useContext(ConversationHostContext);
-  const resumeMode = host?.resumeMode;
-  const openResumeSettings = host?.openResumeSettings;
+  const resumeMode = conversationHost?.resumeMode;
+  const openResumeSettings = conversationHost?.openResumeSettings;
   const { waiting, held, cutOffHeld } = useContext(TranscriptActionsContext);
   const rows = useMemo(() => {
     const all = rowsOf(entries, quarkTools, resumeMode, cutOffHeld);
@@ -621,57 +590,16 @@ function TranscriptBody({
                                 />
                               );
                             if (row.kind === "matter")
-                              return row.entry.quark ? (
-                                <QuarkMessage
+                              return (
+                                <OtherMessage
                                   key={row.key}
                                   id={row.key}
-                                  agent={row.entry.to?.name}
-                                  quark={row.entry.quark}
-                                  writer={row.entry.writer}
-                                  iconUrl={quarks?.senderIcon(row.entry.quark.id)}
-                                  text={row.entry.text}
-                                  context={row.entry.context}
-                                  gluons={row.entry.gluons}
+                                  message={row.entry}
+                                  iconUrl={
+                                    row.entry.quark && quarks?.senderIcon(row.entry.quark.id)
+                                  }
                                   showSource={showSource}
-                                  delivery={row.entry.delivery}
-                                  at={row.entry.at}
-                                />
-                              ) : row.entry.from.kind === "agent" &&
-                                row.entry.writer !== undefined ? (
-                                <UserMessage
-                                  key={row.key}
-                                  row={row.key}
-                                  sender={row.entry.from.name}
-                                  text={row.entry.text}
-                                  showSource={showSource}
-                                  {...(row.entry.attachments
-                                    ? { attachments: row.entry.attachments }
-                                    : {})}
-                                  {...(row.entry.context ? { context: row.entry.context } : {})}
-                                  {...(row.entry.gluons ? { gluons: row.entry.gluons } : {})}
-                                  delivery={row.entry.delivery}
-                                  at={row.entry.at}
-                                />
-                              ) : row.entry.from.kind === "agent" ? (
-                                <AgentMessage
-                                  key={row.key}
-                                  id={row.key}
-                                  text={row.entry.text}
-                                  from={row.entry.from}
-                                  to={row.entry.to?.name}
-                                  delivery={row.entry.delivery}
-                                  at={row.entry.at}
-                                />
-                              ) : (
-                                <MatterMessage
-                                  key={row.key}
-                                  id={row.key}
-                                  text={row.entry.text}
-                                  data={row.entry.data}
-                                  task={row.entry.task}
                                   newest={row === latestTask}
-                                  delivery={row.entry.delivery}
-                                  at={row.entry.at}
                                 />
                               );
                             if (row.kind === "agent") {
@@ -795,52 +723,14 @@ function TranscriptBody({
               {queued.map((message) => (
                 <Fragment key={message.id}>
                   {message.from.kind !== "person" ? (
-                    message.quark ? (
-                      <QuarkMessage
-                        key={message.id}
-                        id={message.id}
-                        agent={message.to?.name}
-                        quark={message.quark}
-                        writer={message.writer}
-                        iconUrl={quarks?.senderIcon(message.quark.id)}
-                        text={message.text}
-                        context={message.context}
-                        gluons={message.gluons}
-                        showSource={showSource}
-                        waiting
-                      />
-                    ) : message.from.kind === "agent" && message.writer !== undefined ? (
-                      <UserMessage
-                        key={message.id}
-                        row={message.id}
-                        sender={message.from.name}
-                        text={message.text}
-                        showSource={showSource}
-                        {...(message.attachments ? { attachments: message.attachments } : {})}
-                        {...(message.context ? { context: message.context } : {})}
-                        {...(message.gluons ? { gluons: message.gluons } : {})}
-                        waiting
-                        at={message.at}
-                      />
-                    ) : message.from.kind === "agent" ? (
-                      <AgentMessage
-                        key={message.id}
-                        id={message.id}
-                        text={message.text}
-                        from={message.from}
-                        to={message.to?.name}
-                        waiting
-                      />
-                    ) : (
-                      <MatterMessage
-                        key={message.id}
-                        id={message.id}
-                        text={message.text}
-                        data={message.data}
-                        task={message.task}
-                        waiting
-                      />
-                    )
+                    <OtherMessage
+                      key={message.id}
+                      id={message.id}
+                      message={message}
+                      iconUrl={message.quark && quarks?.senderIcon(message.quark.id)}
+                      showSource={showSource}
+                      waiting
+                    />
                   ) : (
                     <UserMessage
                       key={message.id}
@@ -942,6 +832,70 @@ function TranscriptBody({
         onWheel={wheelOverRail}
       />
     </div>
+  );
+}
+
+/** A message no person sent, as its sender's reads: a quark's, an agent's or
+ * Matter's own. While it waits for its turn it says no delivery, and no time
+ * but an agent's over its bubble. */
+function OtherMessage({
+  id,
+  message,
+  iconUrl,
+  showSource,
+  newest = false,
+  waiting = false,
+}: {
+  id: string;
+  message: JournalMessage;
+  iconUrl: string | undefined;
+  showSource(entry: string): boolean | Promise<boolean>;
+  /** It tells of the newest task that ended. */
+  newest?: boolean;
+  waiting?: boolean;
+}) {
+  const { from, text, attachments, context, gluons, at } = message;
+  const stands = waiting ? { waiting } : { delivery: message.delivery, at };
+  if (message.quark)
+    return (
+      <QuarkMessage
+        id={id}
+        agent={message.to?.name}
+        quark={message.quark}
+        writer={message.writer}
+        iconUrl={iconUrl}
+        text={text}
+        context={context}
+        gluons={gluons}
+        showSource={showSource}
+        {...stands}
+      />
+    );
+  if (from.kind === "agent" && message.writer !== undefined)
+    return (
+      <UserMessage
+        row={id}
+        sender={from.name}
+        text={text}
+        showSource={showSource}
+        {...(attachments ? { attachments } : {})}
+        {...(context ? { context } : {})}
+        {...(gluons ? { gluons } : {})}
+        {...stands}
+        at={at}
+      />
+    );
+  if (from.kind === "agent")
+    return <AgentMessage id={id} text={text} from={from} to={message.to?.name} {...stands} />;
+  return (
+    <MatterMessage
+      id={id}
+      text={text}
+      data={message.data}
+      task={message.task}
+      newest={newest}
+      {...stands}
+    />
   );
 }
 
