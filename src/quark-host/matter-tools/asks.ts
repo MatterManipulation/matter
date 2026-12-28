@@ -14,6 +14,7 @@ import {
 import type { SecretAskReply } from "../../sdk/secret-requests.ts";
 import type { Caller } from "../callers.ts";
 import type { PortFailure } from "../ports.ts";
+import { SCRIPT_LIMITS } from "../script-sandbox.ts";
 import {
   answeredMain,
   answeredOtherwise,
@@ -187,6 +188,8 @@ const scheduleAskReplySchema: Schema.Codec<ScheduleAskReply> = Schema.Union([
 ]);
 /** The person decides however long they take; writing their answer has this long. */
 const SCHEDULE_ASK_MS = 30_000;
+/** Setting one may run its script twice first, each a run's whole time. */
+const SCHEDULE_SET_MS = SCHEDULE_ASK_MS + 2 * SCRIPT_LIMITS.runMs;
 
 /** An agent outside Matter has no conversation of Matter's to schedule in. */
 class ScheduleNoConversation extends matterFailure<ScheduleNoConversation>()(
@@ -213,8 +216,14 @@ const scheduleNow = (ask: ScheduleAsk, kit: ToolKit) =>
 
 /** One of an agent's asks of its schedules that waits for the person, as a
  * task once it does: its reply as the agent reads it. */
-const scheduleTask = (tool: string, ask: ScheduleAsk, request: McpRequest, kit: ToolKit) =>
-  asTask(tool, SCHEDULE_ASK_MS, scheduleAskReplySchema)(request, kit, (main, context) =>
+const scheduleTask = (
+  tool: string,
+  ask: ScheduleAsk,
+  request: McpRequest,
+  kit: ToolKit,
+  ms = SCHEDULE_ASK_MS,
+) =>
+  asTask(tool, ms, scheduleAskReplySchema)(request, kit, (main, context) =>
     main.schedule(ask, context),
   );
 
@@ -280,7 +289,7 @@ export const askTools = {
       idempotentHint: false,
       openWorldHint: false,
     },
-    deadlineMs: SCHEDULE_ASK_MS,
+    deadlineMs: SCHEDULE_SET_MS,
     run: ({ id, text, repeat, on, script, uses }, request, kit) =>
       // Bound to the caller's life as it calls: one made again meanwhile doesn't get it.
       Effect.flatMap(scheduling(request.caller), (conversation) => {
@@ -298,7 +307,7 @@ export const askTools = {
               : undefined;
         // The input's check gives one or the other.
         if (!ask) return Effect.die(new Error("A schedule set past its input's check"));
-        return scheduleTask(MATTER_TOOLS.scheduleSet, ask, request, kit);
+        return scheduleTask(MATTER_TOOLS.scheduleSet, ask, request, kit, SCHEDULE_SET_MS);
       }),
   }),
   // It waits for the person, so it answers with a task once it does.
