@@ -133,6 +133,8 @@ const SHELL_READS = [
   "src/process-exit.ts",
   "src/platforms.ts",
   "src/listeners.ts",
+  "src/file-step.ts",
+  "src/without-key.ts",
 ];
 /** Every file the shell's roots reach, type imports included, past the
  * contract and the SDK (theirs to keep), each edge that reaches a file the
@@ -197,8 +199,8 @@ test("the server reaches no Electron and no file of the shell's, type imports in
 
 /** What `src/home/` may reach beside its own folder and `src/sdk/`: the
  * contract files it shares with layers above it, the kit's one type of a
- * window's place (a file of types alone), and the root-level process and
- * listener helpers it already uses. */
+ * window's place (a file of types alone), and the root-level process,
+ * listener and file helpers it already uses. */
 const HOME_READS = [
   "src/contract/computer-agents.ts",
   "src/contract/computer-agents-schema.ts",
@@ -209,6 +211,7 @@ const HOME_READS = [
   "src/contract/secrets.ts",
   "src/contract/synced-items.ts",
   "src/contract/window-area.ts",
+  "src/file-step.ts",
   "src/job-objects.ts",
   "src/listeners.ts",
   "src/owned-process.ts",
