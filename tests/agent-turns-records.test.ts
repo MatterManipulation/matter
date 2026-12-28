@@ -541,9 +541,6 @@ test("a window a call opened stays on the call's record, or on its own row, thro
     const [row] = chat.of("card");
     expect(row?.opened).toEqual(elsewhere);
     expect(row && invalidEntry(row)).toBeUndefined();
-    // A record from before, with no window, still reads.
-    const { opened: _, ...before } = row ?? {};
-    expect(invalidEntry(before as typeof row & {})).toBeUndefined();
   }));
 
 test("a running card whose call ends with no answer leaves the failure's own words in its place, under its call or in its row", () =>

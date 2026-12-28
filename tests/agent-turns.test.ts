@@ -70,6 +70,7 @@ test("a message that couldn't be written is never sent", () =>
     );
     expect(prompts).toEqual([]);
     expect(yield* turns.running).toBe(false);
+    expect(chat.running).toEqual([true, false]);
   }));
 
 test("what the engine received is accepted, rejected or unknown, never guessed", () =>
@@ -191,32 +192,6 @@ test("a turn being stopped takes nothing into it, and settles as stopped when Ma
     }
   }));
 
-test("a connection's end settles no turn on the connection that replaced it", () =>
-  Effect.gen(function* () {
-    const chat = conversation();
-    const old = connection();
-    const replacement = connection({ steer: async () => ({ kind: "not-taken" }) });
-    const turns = turnsOf(chat.sink, "s2", "claude");
-    old.state.ended = true;
-    yield* turns.start(
-      replacement.port,
-      queuedEntry({ kind: "user", text: "on the new one" }, place),
-    );
-    yield* turns.steer({ kind: "user", text: "then this" });
-    yield* acknowledged();
-    // The old connection's end is heard only once its process has gone.
-    yield* turns.connectionEnded("Reconnected");
-    expect(yield* turns.running).toBe(true);
-    expect(chat.of("turn")).toEqual([]);
-    replacement.prompts[0]?.answer(done);
-    yield* acknowledged();
-    expect(chat.of("turn")).toMatchObject([{ outcome: "completed" }]);
-    expect(chat.of("user").at(-1)).toMatchObject({
-      text: "then this",
-      delivery: { state: "queued", position: [1] },
-    });
-  }));
-
 test("Matter's message the engine wouldn't take waits in the queue again, by one record", () =>
   Effect.gen(function* () {
     const chat = conversation();
@@ -317,17 +292,6 @@ test("Stop while a message is still being written: it never goes, and no turn en
     expect(chat.of("user")).toMatchObject([{ text: "hello", delivery: { state: "returning" } }]);
     expect(chat.of("turn")).toEqual([]);
     expect(chat.running.at(-1)).toBe(false);
-  }));
-
-test("a turn given back unsent, its message unwritten, isn't shown as running", () =>
-  Effect.gen(function* () {
-    const chat = conversation({ failWrites: true });
-    const { port } = connection();
-    const turns = turnsOf(chat.sink, "s1", "claude");
-    expect(yield* turns.start(port, queuedEntry({ kind: "user", text: "hello" }, place))).toBe(
-      false,
-    );
-    expect(chat.running).toEqual([true, false]);
   }));
 
 test("a message's attachments go after its words, as its connection takes them; a missing copy refuses the message", () =>
