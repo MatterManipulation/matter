@@ -13,7 +13,7 @@ import type { GluonChange, GluonRef, GluonState } from "../src/sdk/gluons.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { installQuark, loadInstalledQuarks } from "./home.ts";
 import type { QuarkHost, Supervisor } from "./host-fixture.ts";
-import { launch, testHost, testSupervisor } from "./host-fixture.ts";
+import { launch, testHost, testSupervisor, untilHost } from "./host-fixture.ts";
 import { callNow, callNowOn } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -49,21 +49,8 @@ function published(check: () => void): Promise<void> {
     changed();
   });
 }
-function ready(supervisor: Supervisor): Promise<void> {
-  return new Promise((resolve) => {
-    const check = () => {
-      if (supervisor.state.hostStatus === "ready") {
-        stop();
-        resolve();
-      }
-    };
-    const stop = supervisor.subscribe(check);
-    onTestFinished(() => {
-      stop();
-    });
-    check();
-  });
-}
+const ready = (supervisor: Supervisor) =>
+  untilHost(supervisor.host, (state) => state.hostStatus === "ready");
 
 const hosts: QuarkHost[] = [];
 afterEach(async () => {
