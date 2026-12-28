@@ -105,8 +105,7 @@ const describedOf = (waiting: readonly ConversationRequest[]) =>
  * over it, and the live row (`live`) says it as running; a finished one marks
  * only what went wrong. */
 function ToolCard({ call }: { call: ToolEntry }) {
-  const onStep = useContext(LiveStep);
-  const live = onStep?.id === call.id;
+  const live = useContext(LiveStep) === call.id;
   const host = useContext(ConversationHostContext);
   const owner = useContext(AnswerOwner);
   const [open, setOpen] = useOpen(`step:${call.id}`, (calls) => calls.has(call.id));
@@ -516,7 +515,6 @@ export function WorkRun({
         <AgentFlow
           key={first.key}
           parts={thoughts}
-          opened
           thinking={active ? thoughts.at(-1)?.key : undefined}
         />,
       );
@@ -629,7 +627,6 @@ function WorkRunRow({
       <FindFold foldKey={foldKey} open={open} className="conversation-tool-fold">
         <AgentFlow
           parts={inside}
-          opened
           thinking={working && thought?.kind === "thought" ? thought.key : undefined}
         />
       </FindFold>

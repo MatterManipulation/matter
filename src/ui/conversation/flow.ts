@@ -487,7 +487,7 @@ function readRows(
       (end?.outcome === "cancelled" && row.turn !== null && lastRowOf.get(row.turn) === row);
     if (end && row.turn !== null && settles && !running && start !== undefined && says)
       row.took = workedTime(start, end.at, waits.get(row.turn) ?? []);
-    row.parts = foldParts(row.parts, true);
+    row.parts = foldParts(row.parts);
   }
   const cutOff = cutOffTurn(
     entries,
