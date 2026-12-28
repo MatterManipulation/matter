@@ -196,11 +196,10 @@ it.live(
   () =>
     Effect.promise(async () => {
       const tools = (await sourceMcpTools()) as Tool[];
-      // Read every fixture service, including Tally's service declared in its entry.
-      const modules = import.meta.glob<Record<string, unknown>>(
-        ["./fixtures/**/src/service.ts", "./fixtures/effect-sdk/tally/src/index.ts"],
-        { eager: true },
-      );
+      // Read every fixture service.
+      const modules = import.meta.glob<Record<string, unknown>>("./fixtures/**/src/service.ts", {
+        eager: true,
+      });
       for (const [file, exports] of Object.entries(modules))
         for (const service of Object.values(exports)) {
           if (!service || typeof service !== "object" || !(SERVICE in service)) continue;
