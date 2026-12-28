@@ -71,6 +71,7 @@ import {
 } from "./bridge-fixture.ts";
 import { boxText, messageBox, press as pressIn, writeIn } from "./message-box-fixture.ts";
 import { useOwnHost } from "./own-host.ts";
+import { pressKey, typeInto } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE } from "./window-fixture.ts";
 
@@ -469,10 +470,7 @@ test("first run: install, then sign in, with the sign-in page and a pasted code"
   const code = container.querySelector<HTMLInputElement>(
     'input[aria-label="Code from the sign-in page"]',
   );
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(code, " abc ");
-    code?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(code, " abc ");
   await act(async () => button("Send code")?.click());
   expect(agent.asked.at(-1)).toEqual({ type: "sign-in-code", engine: "claude", code: "abc" });
 });
@@ -485,10 +483,7 @@ test("a sign-in code shows as sent until main answers, and one main can't take s
   });
   const code = () =>
     container.querySelector<HTMLInputElement>('input[aria-label="Code from the sign-in page"]');
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(code(), "abc");
-    code()?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(code(), "abc");
   const alerts = () => [...container.querySelectorAll('[role="alert"]')].map((a) => a.textContent);
   agent.main.refusing = true;
   await click(button("Send code"));
@@ -853,18 +848,12 @@ test("Escape closes only what is on top: a dialog that came up over an open menu
   });
   await click(picker());
   await act(async () => ask());
-  const pressEscape = () =>
-    act(async () => {
-      (document.activeElement ?? document.body).dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      );
-    });
   const dialog = () => document.querySelector('[role="dialog"][aria-label="Asked"]');
   const menu = () => container.querySelector('[role="dialog"][aria-label="Agent and model"]');
   expect([dialog(), menu()].map(Boolean)).toEqual([true, true]);
-  await pressEscape();
+  await pressKey("Escape");
   expect([dialog(), menu()].map(Boolean)).toEqual([false, true]);
-  await pressEscape();
+  await pressKey("Escape");
   expect(menu()).toBeNull();
 });
 
@@ -1021,11 +1010,6 @@ const fieldLabelled = (scope: Element | undefined, text: string) => {
   if (!(field instanceof HTMLInputElement)) throw new Error(`No field labelled ${text}`);
   return field;
 };
-const typeIn = (field: HTMLInputElement | HTMLTextAreaElement, text: string) =>
-  act(async () => {
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set?.call(field, text);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
 /** A quark's agent, whose requests draw in its own conversation, not Matter's. */
 const ADA: RequestCaller = {
   kind: "quark-agent",
@@ -1069,7 +1053,7 @@ test("a quark's secret Matter's agent asked for shows in its conversation, and t
   expect(field.type).toBe("password");
   await armed();
   expect(button(card.confirmLabel)?.disabled).toBe(true);
-  await typeIn(field, "ghp_typed");
+  await typeInto(field, "ghp_typed");
   await click(button(card.confirmLabel));
   expect(held.answers).toEqual([{ id: "mine", decision: "confirmed", inputValue: "ghp_typed" }]);
   // Main takes it out of what waits, whichever card answered: it leaves here too.

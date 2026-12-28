@@ -13,6 +13,7 @@ import {
   type GluonShowing,
 } from "../src/ui/gluons/host.ts";
 import { QuarkScopeContext } from "../src/ui/scope.tsx";
+import { typeInto } from "./page-controls.ts";
 import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 
 beforeEach(() => {
@@ -229,12 +230,7 @@ test("the picker shows each quark's gluons with held ones checked, toggles them,
   expect(groups()).toEqual(["Code: fix (saved), Checkout"]);
 
   const search = container.querySelector<HTMLInputElement>('input[aria-label="Search"]');
-  await act(async () => {
-    if (!search) return;
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-    set?.call(search, "chec");
-    search.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(search, "chec");
   expect(asked).toEqual([""]);
   await act(async () => vi.advanceTimersByTime(SEARCH_PAUSE_MS));
   expect(asked).toEqual(["", "chec"]);
@@ -259,10 +255,7 @@ test("the picker's Enter acts on the list its search answered, never on the one 
     act(async () => {
       field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, "fi");
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(field, "fi");
   // Typed, and its search not yet answered: the held first row of the list
   // before stays held, and no row is the one Enter would take.
   await enter();

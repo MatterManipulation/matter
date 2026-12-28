@@ -1,10 +1,12 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import type { Approves } from "../src/door/devices.ts";
+import { type Approves, Devices, type Pairing } from "../src/door/devices.ts";
+import { ADDRESS_PORT } from "../src/home/door-ports.ts";
 import type { ConfirmationRequest } from "../src/sdk/confirmations.ts";
 import { ConfirmationAnswers } from "../src/server/confirmation-answers.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
+import { NAME } from "./tailscale-fixture.ts";
 
 /** Whoever asked for the link says yes at once: a test of what pairing does
  * after the person's answer. */
@@ -12,6 +14,22 @@ export const yes: Approves = () => Effect.succeed(true);
 
 /** The code a pairing device shows. */
 export const CODE = "4821";
+
+export const tokenOf = (link: string) => new URL(link).hash.slice(1);
+/** What a device sends as it pairs by a link's `token`, at the fixture's address. */
+export const pairing = (token: string, name = "iPhone, Safari"): Pairing => ({
+  token,
+  origin: `https://${NAME}:${ADDRESS_PORT}`,
+  name,
+  code: CODE,
+});
+/** A device paired by a link of its own, at the person's yes. */
+export const pairedAs = (name?: string) =>
+  Devices.use((devices) =>
+    Effect.flatMap(devices.link("terminal", yes), (link) =>
+      devices.redeem(pairing(tokenOf(link), name)),
+    ),
+  );
 
 /** The card that waits for the person, once one does. */
 export const aCard = Effect.flatMap(Confirmations, (confirmations) =>

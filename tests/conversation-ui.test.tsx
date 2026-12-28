@@ -29,6 +29,7 @@ import { ConversationTranscript } from "../src/ui/conversation/Transcript.tsx";
 import type { GluonShowing } from "../src/ui/gluons/host.ts";
 import {
   agentBridge,
+  agentState,
   conversationHost,
   gluonHost,
   noConversation,
@@ -36,6 +37,7 @@ import {
 } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
 import { boxText, drafted, messageBox } from "./message-box-fixture.ts";
+import { typeInto } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 
 afterEach(() => {
@@ -70,16 +72,6 @@ const stream: AgentEntry[] = [
   { kind: "reply", id: "r", at: 2, turn: "t", text: "Reading." },
 ];
 
-/** An agent's state with the controls a test gives it. */
-const agentState = (more: Partial<AgentState> = {}): AgentState => ({
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-  ...more,
-});
 const writer: ConversationAddress = {
   kind: "quark",
   installation: "installation",
@@ -685,10 +677,7 @@ test("approval, question and mode actions go through Matter for the exact displa
   expect(records.map((record) => record.allowed)).toEqual([true, false]);
   const field = container.querySelector<HTMLInputElement>("input");
   if (!field) throw new Error("No task name field");
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, "Alpha");
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(field, "Alpha");
   // The question moved up as the approval went, so it waits its moment again.
   await act(async () => vi.advanceTimersByTime(700));
   await click(button("Send"));

@@ -7,6 +7,7 @@ import { PAGES_PARTITION, type PageTheme } from "../src/sdk/pages.ts";
 import { AgentConversationView } from "../src/ui/conversation/AgentConversationView.tsx";
 import { type ConversationHost, ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { agentBridge, conversationHost, idleComposer } from "./bridge-fixture.ts";
+import { pressKey } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 
 beforeEach(() => {
@@ -124,12 +125,6 @@ const opened = () => [...lifted].find((dialog) => dialog.open);
 const named = (name: string) =>
   document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
 const press = (control: HTMLElement | null) => act(async () => control?.click());
-const pressEscape = () =>
-  act(async () => {
-    (document.activeElement ?? document.body).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
-    );
-  });
 
 test("a page draws in a frame of the pages' own session, with nothing of Matter's in it, in the theme", async () => {
   const { host, served } = pagesHost();
@@ -194,7 +189,7 @@ test("Open full size lifts the same frame over Matter's page, its close focused,
   expect(document.querySelectorAll("webview")).toHaveLength(1);
   expect(document.activeElement).toBe(named("Close"));
   expect(dialog?.textContent).toContain("Sales by month");
-  await pressEscape();
+  await pressKey("Escape");
   expect(opened()).toBeUndefined();
   expect(frameIn(figure()).frame).toBe(frame);
   expect(document.activeElement).toBe(named("Open full size"));

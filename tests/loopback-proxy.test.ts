@@ -18,6 +18,7 @@ import { Computers } from "../src/server/computers.ts";
 import { WebDesk } from "../src/server/desks.ts";
 import { LoopbackProxy, loopbackProxy } from "../src/server/loopback-proxy.ts";
 import { OwnPorts } from "../src/server/own-ports.ts";
+import { closedPort } from "./loopback-fixture.ts";
 import { served } from "./served-door.ts";
 
 const SECRET = Redacted.make("the-views-credential");
@@ -510,16 +511,6 @@ it.live("the listener going down ends every carrier it holds", () =>
     }),
   ),
 );
-
-/** A loopback port no one listens on now: one listened on and closed. */
-const closedPort = () =>
-  new Promise<number>((found) => {
-    const server = createServer();
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => found(port));
-    });
-  });
 
 it.live(
   "a top-level page that can't load fails as a load, and a page's own request is answered 502",

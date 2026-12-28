@@ -32,8 +32,10 @@ import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { wireMatterState } from "../src/server/wire-state.ts";
 import { testFrame } from "../src/testing/test-frame.ts";
 import { useEscapeLayer, WindowFrameContext } from "../src/ui/host.tsx";
+import { typeInto as type } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
+import { quarkOf } from "./window-fixture.ts";
 
 /** The panel after the page, where a skill's files go. */
 let place: HTMLDivElement;
@@ -173,13 +175,6 @@ const choose = async (label: string, item: string) => {
   await act(async () => found.click());
 };
 
-const type = (field: HTMLInputElement | HTMLTextAreaElement, text: string) =>
-  act(async () => {
-    const proto = field instanceof HTMLInputElement ? HTMLInputElement : HTMLTextAreaElement;
-    Object.getOwnPropertyDescriptor(proto.prototype, "value")?.set?.call(field, text);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-
 test("the list shows the person's skills after Teach a skill, one Matter can't read said so", async () => {
   const skills = bridgeOf([BROKEN, READY]);
   const { onOpen, onAsk } = await render(skills);
@@ -286,25 +281,12 @@ const skilled = (
   title: string,
   source: QuarkDescriptor["source"],
   skills: { name: string; description: string }[],
-): QuarkDescriptor => ({
-  manifest: {
+) =>
+  quarkOf(
     id,
-    title,
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    description: title,
-    icon: "icon.svg",
-    operations: [],
-    skills,
-  },
-  installation: `i-${id}`,
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: "none",
-  source,
-  skillsFolder: `/packages/${id}/skills`,
-});
+    { title, skills },
+    { installation: `i-${id}`, source, skillsFolder: `/packages/${id}/skills` },
+  );
 
 test("quarks' skills come from main's answer, the window's quarks carrying none of them", async () => {
   const held = [

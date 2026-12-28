@@ -22,7 +22,7 @@ import { Confirmations } from "../src/server/confirmations.ts";
 import { onAKnockCard } from "../src/server/devices-handlers.ts";
 import { type Handled, registerDoorHandlers } from "../src/server/door-handlers.ts";
 import { owners } from "./main-owners.ts";
-import { aCard, answered, CODE, yes } from "./pairing-fixture.ts";
+import { aCard, answered, CODE, pairedAs, yes } from "./pairing-fixture.ts";
 import { NAME, served, tailscaleIn } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { heardOn, testSides } from "./test-connection.ts";
@@ -245,13 +245,7 @@ it.effect.skipIf(process.platform === "win32")(
         Effect.gen(function* () {
           const devices = yield* Devices;
           const connections = yield* Connections;
-          const token = new URL(yield* devices.link("terminal", yes)).hash.slice(1);
-          const paired = yield* devices.redeem({
-            token,
-            origin: ORIGIN,
-            name: "iPhone, Safari",
-            code: CODE,
-          });
+          const paired = yield* pairedAs();
           const connected = Effect.map(devices.view, (view) =>
             view.ok ? view.devices.map((each) => each.connected) : [],
           );
@@ -301,13 +295,7 @@ it.effect.skipIf(process.platform === "win32")(
       yield* onDoor(home, () =>
         Effect.gen(function* () {
           const devices = yield* Devices;
-          const token = new URL(yield* devices.link("terminal", yes)).hash.slice(1);
-          const paired = yield* devices.redeem({
-            token,
-            origin: ORIGIN,
-            name: "iPhone, Safari",
-            code: CODE,
-          });
+          const paired = yield* pairedAs();
           yield* devices.serve(true);
           // Admitted while on; the switch told off before its connection hears it.
           const admitted = deviceAdmitted(

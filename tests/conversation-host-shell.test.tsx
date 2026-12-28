@@ -26,6 +26,7 @@ import {
 import { desktopBridge } from "./bridge-fixture.ts";
 import { useOwnHost } from "./own-host.ts";
 import { container as element, newRoot, root, rootPerTest } from "./page-root.ts";
+import { stateOf } from "./window-fixture.ts";
 
 rootPerTest();
 
@@ -36,11 +37,6 @@ const serving = (id: string) =>
     status: "ready",
     manifest: { id, operations: [], services: { [`${id}.shell`]: {} } },
   }) as unknown as QuarkDescriptor;
-const stateOf = (...quarks: QuarkDescriptor[]): MatterState => ({
-  quarks,
-  permissions: { installations: {}, seeWindows: true },
-  hostStatus: "ready",
-});
 
 /** The host Matter's page gives its conversations while main says its quarks
  * are `state` (`null`: main hasn't said yet), as the page holds it now, and

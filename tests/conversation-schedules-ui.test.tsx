@@ -5,12 +5,18 @@ import { ConversationHostContext, QuarkScopeContext } from "@matter/ui/host";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { AgentControlResult } from "../src/sdk/agent-controls.ts";
-import type { AgentState } from "../src/sdk/agent-state.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
 import type { ScheduleDraft, ScheduleView } from "../src/sdk/schedules.ts";
 import { AgentConversationView } from "../src/ui/conversation/AgentConversationView.tsx";
-import { agentBridge, conversationHost, idleComposer, noConversation } from "./bridge-fixture.ts";
+import {
+  agentBridge,
+  agentState,
+  conversationHost,
+  idleComposer,
+  noConversation,
+} from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
+import { buttonIn, press, pressKey, typeInto } from "./page-controls.ts";
 import { root, rootPerTest } from "./page-root.ts";
 
 /** What the panel asked of Matter, in order. */
@@ -90,14 +96,7 @@ rootPerTest(hostedRoot);
 
 const ignore = () => {};
 const MATTER = { kind: "matter" } as const;
-const ready: AgentState = {
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-};
+const ready = agentState();
 const planning: ScheduleView = {
   id: "0b6f2a4e-8f7b-4c1e-9d2a-3e5f6a7b8c9d",
   conversation: MATTER,
@@ -123,18 +122,8 @@ async function show(conversation: ConversationAddress = MATTER) {
 }
 
 /** A button anywhere on the page, the editor's dialog too, by its accessible name. */
-const button = (name: string) =>
-  [...document.querySelectorAll("button")].find(
-    (each) =>
-      each.getAttribute("aria-label") === name ||
-      (!each.hasAttribute("aria-label") && each.textContent?.trim() === name),
-  );
-const click = (name: string) =>
-  act(async () => {
-    const found = button(name);
-    if (!found) throw new Error(`No button ${name}`);
-    found.click();
-  });
+const button = (name: string) => buttonIn(document, name);
+const click = (name: string) => press(button(name));
 /** Picks `item` from the schedule's "…" menu. */
 const fromMenu = async (schedule: string, item: string) => {
   await click(`More for ${schedule}`);
@@ -166,13 +155,7 @@ const field = (label: string) => {
   if (!control) throw new Error(`No field ${label}`);
   return control as HTMLInputElement | HTMLTextAreaElement;
 };
-const type = (label: string, value: string) =>
-  act(async () => {
-    const control = field(label);
-    const prototype = Object.getPrototypeOf(control) as object;
-    Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(control, value);
-    control.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+const type = (label: string, value: string) => typeInto(field(label), value);
 /** Picks how the schedule repeats. */
 const pick = (label: string) =>
   act(async () => {
@@ -180,12 +163,6 @@ const pick = (label: string) =>
       (each) => each.textContent?.trim() === label,
     );
     found?.querySelector("input")?.click();
-  });
-const pressEscape = () =>
-  act(async () => {
-    (document.activeElement ?? document.body).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    );
   });
 /** Opens the new schedule's editor from the + menu, as Schedule… does. */
 const scheduleFromPlus = async () => {
@@ -195,7 +172,7 @@ const scheduleFromPlus = async () => {
 
 test("with none yet, there is no clock: the + menu's Schedule… opens the editor, which refuses an empty message and saves a time on chosen days", async () => {
   await show();
-  expect(button("Schedules")).toBeUndefined();
+  expect(button("Schedules")).toBeNull();
   await scheduleFromPlus();
   const dialog = editor("New schedule");
   expect(dialog).not.toBeNull();
@@ -219,7 +196,7 @@ test("with none yet, there is no clock: the + menu's Schedule… opens the edito
   ]);
   expect(editor("New schedule")).toBeNull();
   await act(async () => tell([{ ...planning, text: "Plan my day" }]));
-  expect(button("Schedules")).toBeDefined();
+  expect(button("Schedules")).not.toBeNull();
 });
 
 test("the clock lists the conversation's schedules as rows: the switch turns one off at once, Edit opens the editor filled, Run now and Delete ask Matter", async () => {
@@ -273,7 +250,7 @@ test("a schedule being saved holds the editor until Matter answers, and a refusa
   await click("New schedule");
   await type("Message", "Check the build");
   await click("Save");
-  await pressEscape();
+  await pressKey("Escape");
   expect(editor("New schedule")).not.toBeNull();
   expect(field("Message").matches(":disabled")).toBe(true);
   await act(async () => release());
@@ -282,7 +259,7 @@ test("a schedule being saved holds the editor until Matter answers, and a refusa
   );
   expect(field("Message").value).toBe("Check the build");
   expect(field("Message").matches(":disabled")).toBe(false);
-  await pressEscape();
+  await pressKey("Escape");
   expect(editor("New schedule")).toBeNull();
   expect(asked).toHaveLength(1);
 });

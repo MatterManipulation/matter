@@ -11,7 +11,6 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -23,10 +22,7 @@ import type { ComputerToolCall } from "../src/agent/protocol.ts";
 import type { ComputerHelpersAnswer, ComputerToolAnswer } from "../src/contract/computer-agents.ts";
 import { COMPUTER_PATH } from "../src/contract/computer-paths.ts";
 import { Devices } from "../src/door/devices.ts";
-import { ThisComputer } from "../src/home/computer.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
-import { Home } from "../src/home/home.ts";
-import { HomeFiles } from "../src/home/home-files.ts";
 import { startHome } from "../src/home/home-format.ts";
 import { MATTER_AGENT } from "../src/quark-host/callers.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
@@ -36,7 +32,7 @@ import { type AgentAskFailure, Computers } from "../src/server/computers.ts";
 import { ConfirmationAnswers } from "../src/server/confirmation-answers.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
-import { Updates } from "../src/updates/updates.ts";
+import { computersOver, homeThatAdded } from "./computers-fixture.ts";
 import { agentRequest, testTools } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
 import { call, helperHarness, row } from "./helper-harness.ts";
@@ -44,7 +40,7 @@ import { installQuark } from "./home.ts";
 import { owners } from "./main-owners.ts";
 import { editPackage } from "./package-fixture.ts";
 import { CODE } from "./pairing-fixture.ts";
-import { fakeTailscale, tailscaleIn } from "./tailscale-fixture.ts";
+import { tailscaleIn } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const MAC = { id: "0b9e8d7c-6a5f-4e3d-8c2b-1a0f9e8d7c6b", name: "mac" };
@@ -181,23 +177,10 @@ const theMac = theMacWith("none");
  * address and its session there. */
 const thisComputer = (mac: { port: number; origin: string; session: string }) =>
   Effect.promise(async () => {
-    const home = await tempFolder("x-join-studio");
-    await writeFile(join(home, "computer.json"), JSON.stringify(STUDIO));
-    await writeFile(
-      join(home, "computers.json"),
-      JSON.stringify({
-        computers: [{ ...MAC, origin: mac.origin, session: mac.session }],
-      }),
-    );
-    const runtime = ManagedRuntime.make(
-      Computers.layerWith(() => new URL(`http://127.0.0.1:${mac.port}`)).pipe(
-        Layer.provideMerge(Updates.layerOff("0.0.0-test", false)),
-        Layer.provideMerge(ThisComputer.layer),
-        Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-        Layer.provideMerge(HomeFiles.layer),
-        Layer.provide(Home.layerTest(home)),
-      ),
-    );
+    const home = await homeThatAdded("x-join-studio", STUDIO, [
+      { ...MAC, origin: mac.origin, session: mac.session },
+    ]);
+    const runtime = ManagedRuntime.make(computersOver(home, mac.port));
     onTestFinished(() => runtime.dispose());
     // What the agent process asks main, main asks the Mac.
     const ask: HelpersDeps["elsewhere"]["ask"] = (computer, asked) =>

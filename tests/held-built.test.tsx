@@ -33,19 +33,14 @@ import { connectionsAtom, deviceAtom, ShellAtoms } from "../src/renderer/shell/r
 import { QuarkGluon } from "../src/renderer/ViewSlot.tsx";
 import type { RunPort } from "../src/renderer/window-port.ts";
 import { QUARK_PACKAGE } from "../src/sdk/build/package-manifest.ts";
-import type {
-  MatterState,
-  QuarkClient,
-  QuarkDescriptor,
-  QuarkUiModule,
-} from "../src/sdk/contracts.ts";
+import type { QuarkClient, QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
 import { defineService } from "../src/sdk/service.ts";
 import { internalPortOf, testWindowPort } from "../src/testing/window-port.ts";
 import type { WindowLocation } from "../src/ui/window-location.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
+import { desktopBridge, heldAs } from "./bridge-fixture.ts";
 import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 import { answering, pageStorage, scriptedPhone } from "./phone-fixture.ts";
-import { HERE } from "./window-fixture.ts";
+import { HERE, stateOf } from "./window-fixture.ts";
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -154,23 +149,13 @@ const matterOf = (
   name: "mac" | "studio",
   computer: Computer = { id: HERE, name: "mac", icon: "desktop" },
 ) => {
-  const state: MatterState = {
-    quarks: [installed(built.terminal, `terminal-${name}`), installed(built.code, `code-${name}`)],
-    permissions: { installations: {}, seeWindows: true },
-    hostStatus: "ready",
-  };
+  const state = stateOf(
+    installed(built.terminal, `terminal-${name}`),
+    installed(built.code, `code-${name}`),
+  );
   return desktopBridge({ computer, state: async () => state });
 };
-const studioOf = (): Connection => {
-  const matter = matterOf("studio", { id: STUDIO, name: "studio", icon: "desktop" });
-  return {
-    computer: matter.computer,
-    matter,
-    agent: undefined,
-    base: `/computers/${STUDIO}`,
-    state: { kind: "live" },
-  };
-};
+const studioOf = () => heldAs(matterOf("studio", { id: STUDIO, name: "studio", icon: "desktop" }));
 const terminals = defineService("terminals", {
   names: Schema.Array(Schema.String),
   save: { input: { edits: Schema.Finite }, output: Schema.Struct({ saved: Schema.Finite }) },

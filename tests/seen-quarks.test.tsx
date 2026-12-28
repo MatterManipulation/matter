@@ -17,33 +17,20 @@ import { ShownWindow, type WindowActions, WindowContents } from "../src/renderer
 import { QuarkGluon, type SlotPlace, SlotPlaceContext } from "../src/renderer/ViewSlot.tsx";
 import { started, type WindowId } from "../src/renderer/window-area.ts";
 import { windowView } from "../src/renderer/window-view.ts";
-import type { QuarkClient, QuarkDescriptor } from "../src/sdk/contracts.ts";
+import type { QuarkClient } from "../src/sdk/contracts.ts";
 import type { GluonRef } from "../src/sdk/gluons.ts";
 import { defineUi } from "../src/sdk/ui.ts";
 import { defineViews } from "../src/sdk/views.ts";
 import { useWindowInSight } from "../src/ui/window-actions.tsx";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { testSides } from "./test-connection.ts";
+import { quarkOf } from "./window-fixture.ts";
 
-const source: QuarkDescriptor = {
-  manifest: {
-    id: "source",
-    title: "Source",
-    version: "1",
-    kit: "2026.11.30.05",
-    icon: "icon.svg",
-    description: "Offers items",
-    operations: [],
-    gluons: { item: { title: "Item", place: "main", param: "id" } },
-  },
-  installation: "source-1",
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: "none",
-  source: { kind: "folder", path: "/source" },
-  rendererUrl: "source-ui",
-};
+const source = quarkOf(
+  "source",
+  { gluons: { item: { title: "Item", place: "main", param: "id" } } },
+  { installation: "source-1", rendererUrl: "source-ui" },
+);
 const item: GluonRef = {
   quark: { id: "source", installation: "source-1", title: "Source" },
   kind: "item",

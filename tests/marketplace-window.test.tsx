@@ -14,6 +14,7 @@ import {
   source,
   url,
 } from "./marketplace-window-fixture.ts";
+import { buttonIn, press } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 
 rootPerTest();
@@ -78,15 +79,8 @@ function Harness({ bridge }: { bridge: DesktopBridge }) {
     </ShellAtoms>
   );
 }
-const button = (name: string) =>
-  [...document.body.querySelectorAll("button")].find(
-    (each) => (each.getAttribute("aria-label") ?? each.textContent) === name,
-  );
-async function click(name: string) {
-  const found = button(name);
-  if (!found) throw new Error(`No button ${name}`);
-  await act(async () => found.click());
-}
+const button = (name: string) => buttonIn(document, name);
+const click = (name: string) => press(button(name));
 const status = () =>
   [...container.querySelectorAll('[role="status"]')].map((each) => each.textContent).join(" ");
 const alert = () =>
@@ -107,7 +101,7 @@ test("opening reads unread marketplaces, shows the wait, and a late initial snap
   };
   await render(f.bridge);
   expect(status()).not.toBe("");
-  expect(button("Install PDF")).toBeUndefined();
+  expect(button("Install PDF")).toBeNull();
   await act(async () => f.markets({ marketplaces: [marketplace] }));
   expect(button("Install PDF")?.disabled).toBe(false);
   await act(async () => initial.resolve({ marketplaces: [] }));
@@ -130,7 +124,7 @@ for (const code of [
     ]);
     await render(f.bridge);
     expect(alert()).toContain(`Fixture: ${code}`);
-    expect(button("Ask Matter to fix it")).toBeUndefined();
+    expect(button("Ask Matter to fix it")).toBeNull();
   });
 
 test("Install… shows its wait, opens the review, whose agent review keeps it open, and only accepting installs", async () => {
@@ -154,7 +148,7 @@ test("Install… shows its wait, opens the review, whose agent review keeps it o
   expect(output("Conversation draft")).toContain(review.folder);
   expect(output("Conversation draft")).toContain(url);
   expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
-  expect(button("Open PDF")).toBeUndefined();
+  expect(button("Open PDF")).toBeNull();
   await click("Install");
   expect(document.body.querySelector('[role="dialog"]')).toBeNull();
   expect(status()).toContain("PDF");
@@ -164,7 +158,7 @@ test("Install… shows its wait, opens the review, whose agent review keeps it o
   });
   await click("Open PDF");
   expect(output("Opened quark")).toBe("pdf");
-  expect(button("Install PDF")).toBeUndefined();
+  expect(button("Install PDF")).toBeNull();
 });
 
 test("a page shows only its own answer after navigation, and renders README links as the conversation does", async () => {
@@ -248,7 +242,7 @@ test.each(["snapshot", "read"] as const)(
     };
     await render(f.bridge);
     expect(alert()).toContain("Fixture bridge refused");
-    expect(button("Install PDF")).toBeUndefined();
+    expect(button("Install PDF")).toBeNull();
     expect(status()).toBe("");
     if (method === "read") {
       f.bridge.marketplaces.read = async () => {
@@ -268,7 +262,7 @@ test("reloading hides the old list at once and a failed read never restores it",
     options?.url === url && options.again ? reloading.promise : Promise.resolve();
   await render(f.bridge);
   await click("Reload Team");
-  expect(button("About PDF")).toBeUndefined();
+  expect(button("About PDF")).toBeNull();
   expect(status()).not.toBe("");
   await act(async () => {
     f.markets({
@@ -285,7 +279,7 @@ test("reloading hides the old list at once and a failed read never restores it",
     reloading.resolve();
   });
   expect(alert()).toContain("Fixture repository gone");
-  expect(button("About PDF")).toBeUndefined();
+  expect(button("About PDF")).toBeNull();
   expect(button("Reload Team")?.disabled).toBe(false);
   await act(async () => f.markets({ marketplaces: [marketplace] }));
   f.bridge.marketplaces.read = async () => {
@@ -294,7 +288,7 @@ test("reloading hides the old list at once and a failed read never restores it",
   await click("Reload Team");
   // The request never reached main: it says so, and the list as last read stays.
   expect(alert()).toContain("Fixture reload refused");
-  expect(button("About PDF")).toBeDefined();
+  expect(button("About PDF")).not.toBeNull();
 });
 
 test("an update's cancelled review is discarded, and a failed install can be reviewed again", async () => {
@@ -320,7 +314,7 @@ test("an update's cancelled review is discarded, and a failed install can be rev
     return { ok: false, problem: { code: "BUILD_FAILED", message: "Fixture build failed" } };
   };
   await render(f.bridge);
-  expect(button("Install PDF")).toBeUndefined();
+  expect(button("Install PDF")).toBeNull();
   await click("Update PDF");
   await click("Cancel");
   expect(document.body.querySelector('[role="dialog"]')).toBeNull();
@@ -336,7 +330,7 @@ test("a listed quark offers Install only once the installed quarks are known", a
   const probing = deferred<QuarksSnapshot>();
   f.bridge.quarks.snapshot = () => probing.promise;
   await render(f.bridge);
-  expect(button("Install PDF")).toBeUndefined();
+  expect(button("Install PDF")).toBeNull();
   expect(status()).not.toBe("");
   await act(async () => probing.resolve({ installed: [], building: [], failed: [] }));
   expect(button("Install PDF")?.disabled).toBe(false);
@@ -387,8 +381,8 @@ test("a completed removal preserves a marketplace selected while it was pending"
       marketplaces: [other, { ...marketplace, url: "https://example.org/new.git", name: "New" }],
     }),
   );
-  expect(button("About PDF")).toBeUndefined();
-  expect(button("Reload Friends")).toBeDefined();
+  expect(button("About PDF")).toBeNull();
+  expect(button("Reload Friends")).not.toBeNull();
 });
 
 test("an installed quark whose listed version needs a newer kit keeps Open and says its update needs a newer Matter", async () => {
@@ -404,6 +398,6 @@ test("an installed quark whose listed version needs a newer kit keeps Open and s
   });
   await render(f.bridge);
   expect(document.body.textContent).toContain("Update needs a newer Matter");
-  expect(button("Open PDF")).toBeDefined();
-  expect(button("Update PDF")).toBeUndefined();
+  expect(button("Open PDF")).not.toBeNull();
+  expect(button("Update PDF")).toBeNull();
 });
