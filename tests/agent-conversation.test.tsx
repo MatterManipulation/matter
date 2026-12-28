@@ -156,14 +156,6 @@ function matter(
   return { asked, bring, bridge };
 }
 
-const draw = (key: string) =>
-  act(async () =>
-    root.render(
-      <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
-        <AgentConversation agent={{ key, name: "Guide" }} onOpenLink={() => {}} />
-      </QuarkScopeContext.Provider>,
-    ),
-  );
 const shown = () => container.textContent ?? "";
 
 test("a quark's window shows the agent its quark made again under the key, never one's news in the other's journal", async () => {
@@ -177,11 +169,11 @@ test("a quark's window shows the agent its quark made again under the key, never
         }
       : { ok: true },
   );
-  await draw("guide");
+  await conversation("guide");
   expect(shown()).toContain("From the first");
   // Its quark deletes it and makes it again, whose news is numbered afresh.
   life = { record: "life-b", seq: 6, entries: [said("b1", "From the second")] };
-  await bring("inst-t", {
+  await bring("inst-k", {
     type: "agents-change",
     record: "life-b",
     change: { key: "guide", seq: 6, entries: [said("b1", "From the second")] },
@@ -189,13 +181,13 @@ test("a quark's window shows the agent its quark made again under the key, never
   expect(shown()).toContain("From the second");
   expect(shown()).not.toContain("From the first");
   // The first one's last news, late, is no longer the window's.
-  await bring("inst-t", {
+  await bring("inst-k", {
     type: "agents-change",
     record: "life-a",
     change: { key: "guide", seq: 7, entries: [said("a2", "The first's last")] },
   });
   expect(shown()).not.toContain("The first's last");
-  await typeInto("Message Guide", "Hello");
+  await typeInto("Message Ada", "Hello");
   await act(async () => buttonNamed("Send")?.click());
   expect(asked.at(-1)).toMatchObject({
     owner: { record: "life-b" },
@@ -242,33 +234,34 @@ const buttonNamed = (name: string) =>
     (item) => (item.getAttribute("aria-label") ?? item.textContent?.trim()) === name,
   ) ?? null;
 
-/** Draws the agent as a quark's window in Matter's page does. */
-const drawInMatter = (key: string, host: ConversationHost) =>
-  act(async () =>
-    root.render(
-      <ConversationHostContext.Provider value={host}>
-        <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
-          <AgentConversation agent={{ key, name: "Guide" }} onOpenLink={() => {}} />
-        </QuarkScopeContext.Provider>
-      </ConversationHostContext.Provider>,
-    ),
-  );
-
-test("the item open beside follows the newer one its owner names, and that one's newer in turn", async () => {
-  const round = (id: string, title: string): GluonRef => ({
-    quark: { id: "review", installation: "inst-r", title: "Review" },
-    kind: "round",
+const gluonsOf =
+  (title: string, kind: string) =>
+  (id: string, name: string): GluonRef => ({
+    quark: { id: title.toLowerCase(), installation: `inst-${title.toLowerCase()}`, title },
+    kind,
     id,
-    title,
+    title: name,
   });
-  // What the owner says of each round now: a later round supersedes it once it is made.
-  const said = new Map<string, GluonShowing>([
-    ["r-1", { state: "live", title: "Logo, round 1", needsYou: false }],
-  ]);
+const round = gluonsOf("Review", "round");
+const screen = gluonsOf("Screens", "screen");
+const live = (title: string, more: { newer?: string; needsYou?: boolean } = {}): GluonShowing => ({
+  state: "live",
+  title,
+  needsYou: false,
+  ...more,
+});
+
+/** A conversation whose turns each brought items by one tool call (`turns`), and
+ * their owner's side of them: what it says of each first (`says`), and `say` for
+ * its later news. `watched` lists each watch it was asked for. */
+function withItems(key: string, turns: GluonRef[][], says: Record<string, GluonShowing>) {
+  const said = new Map(Object.entries(says));
   const tellers = new Map<string, Set<(showing: GluonShowing) => void>>();
+  const watched: string[] = [];
   const host = {
     ...gluonHost(),
     watch(gluon: GluonRef, listener: (showing: GluonShowing) => void) {
+      watched.push(gluon.id);
       const heard = tellers.get(gluon.id) ?? new Set();
       tellers.set(gluon.id, heard.add(listener));
       listener(said.get(gluon.id) ?? { state: "opening" });
@@ -276,55 +269,64 @@ test("the item open beside follows the newer one its owner names, and that one's
     },
     Box: ({ gluon }: { gluon: GluonRef }) => <p>{`The box of ${gluon.id}`}</p>,
   };
-  const say = (id: string, showing: GluonShowing) => {
-    said.set(id, showing);
-    for (const tell of tellers.get(id) ?? []) tell(showing);
-  };
-  matter(() => ({
-    ok: true,
-    snapshot: {
-      seq: 0,
-      state: ready,
-      entries: [
-        {
-          kind: "tool",
-          id: "c1",
-          at: 2,
-          turn: "t1",
-          title: "Post a round",
-          status: "completed",
-          gluons: [round("r-1", "Logo, round 1")],
-        },
-        { kind: "turn", id: "t1", at: 3, outcome: "completed" },
-      ] as AgentEntry[],
+  const entries = turns.flatMap((gluons, index): AgentEntry[] => {
+    const turn = `t${index}`;
+    const at = index * 2;
+    return [
+      { kind: "tool", id: `c${index}`, at, turn, title: "Show", status: "completed", gluons },
+      { kind: "turn", id: turn, at: at + 1, outcome: "completed" },
+    ];
+  });
+  const { bridge } = matter(() => ({ ok: true, snapshot: { seq: 0, state: ready, entries } }));
+  return {
+    bridge,
+    watched,
+    opened: host.opened,
+    say(id: string, showing: GluonShowing) {
+      said.set(id, showing);
+      for (const tell of tellers.get(id) ?? []) tell(showing);
     },
-  }));
-  await act(async () =>
-    root.render(
-      <GluonHostContext.Provider value={host}>
-        <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
-          <AgentConversation agent={{ key: "rounds", name: "Guide" }} onOpenLink={() => {}} />
-        </QuarkScopeContext.Provider>
-      </GluonHostContext.Provider>,
-    ),
+    draw: (props: Partial<AgentConversationProps> = {}) =>
+      act(async () =>
+        root.render(
+          <GluonHostContext.Provider value={host}>
+            <QuarkScopeContext.Provider value={{ id: "team", installation: "inst-k" }}>
+              <AgentConversation agent={{ key, name: "Ada" }} onOpenLink={() => {}} {...props} />
+            </QuarkScopeContext.Provider>
+          </GluonHostContext.Provider>,
+        ),
+      ),
+  };
+}
+/** Each item open beside, by its label and the box it holds. */
+const beside = () =>
+  [...container.querySelectorAll("aside")].map((panel) => [
+    panel.getAttribute("aria-label"),
+    panel.querySelector(".conversation-held-view")?.textContent,
+  ]);
+const pane = () => container.querySelector<HTMLElement>("aside");
+const tabButtons = () =>
+  [...(pane()?.querySelectorAll<HTMLButtonElement>("header button") ?? [])].filter(
+    (btn) => !btn.getAttribute("aria-label"),
   );
-  const beside = () =>
-    [...container.querySelectorAll("aside")].map((panel) => [
-      panel.getAttribute("aria-label"),
-      panel.querySelector(".conversation-held-view")?.textContent,
-    ]);
+
+test("the item open beside follows the newer one its owner names, and that one's newer in turn", async () => {
+  const { say, draw } = withItems("rounds", [[round("r-1", "Logo, round 1")]], {
+    "r-1": live("Logo, round 1"),
+  });
+  await draw();
   await act(async () => buttonNamed("Open Logo, round 1 beside")?.click());
   expect(beside()).toEqual([["Logo, round 1", "The box of r-1"]]);
   // The agent makes round 2: the panel goes to it by itself.
   await act(async () => {
-    say("r-2", { state: "live", title: "Logo, round 2", needsYou: false });
-    say("r-1", { state: "live", title: "Logo, round 1", needsYou: false, newer: "r-2" });
+    say("r-2", live("Logo, round 2"));
+    say("r-1", live("Logo, round 1", { newer: "r-2" }));
   });
   expect(beside()).toEqual([["Logo, round 2", "The box of r-2"]]);
   // And round 3 supersedes round 2: it follows again.
   await act(async () => {
-    say("r-3", { state: "live", title: "Logo, round 3", needsYou: false });
-    say("r-2", { state: "live", title: "Logo, round 2", needsYou: false, newer: "r-3" });
+    say("r-3", live("Logo, round 3"));
+    say("r-2", live("Logo, round 2", { newer: "r-3" }));
   });
   expect(beside()).toEqual([["Logo, round 3", "The box of r-3"]]);
   // The call's card in the transcript stays round 1's, open again as it is no longer the one beside.
@@ -334,60 +336,12 @@ test("the item open beside follows the newer one its owner names, and that one's
 });
 
 test("the item open beside stops on the last new one when `newer` leads back to one it showed", async () => {
-  const round = (id: string, title: string): GluonRef => ({
-    quark: { id: "review", installation: "inst-r", title: "Review" },
-    kind: "round",
-    id,
-    title,
-  });
   // Each round names the other as newer: a loop its owner got wrong.
-  const said = new Map<string, GluonShowing>([
-    ["r-a", { state: "live", title: "Round A", needsYou: false, newer: "r-b" }],
-    ["r-b", { state: "live", title: "Round B", needsYou: false, newer: "r-a" }],
-  ]);
-  const watched: string[] = [];
-  const host = {
-    ...gluonHost(),
-    watch(gluon: GluonRef, listener: (showing: GluonShowing) => void) {
-      watched.push(gluon.id);
-      listener(said.get(gluon.id) ?? { state: "opening" });
-      return () => {};
-    },
-    Box: ({ gluon }: { gluon: GluonRef }) => <p>{`The box of ${gluon.id}`}</p>,
-  };
-  matter(() => ({
-    ok: true,
-    snapshot: {
-      seq: 0,
-      state: ready,
-      entries: [
-        {
-          kind: "tool",
-          id: "c1",
-          at: 2,
-          turn: "t1",
-          title: "Post a round",
-          status: "completed",
-          gluons: [round("r-a", "Round A")],
-        },
-        { kind: "turn", id: "t1", at: 3, outcome: "completed" },
-      ] as AgentEntry[],
-    },
-  }));
-  await act(async () =>
-    root.render(
-      <GluonHostContext.Provider value={host}>
-        <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
-          <AgentConversation agent={{ key: "rounds", name: "Guide" }} onOpenLink={() => {}} />
-        </QuarkScopeContext.Provider>
-      </GluonHostContext.Provider>,
-    ),
-  );
-  const beside = () =>
-    [...container.querySelectorAll("aside")].map((panel) => [
-      panel.getAttribute("aria-label"),
-      panel.querySelector(".conversation-held-view")?.textContent,
-    ]);
+  const { watched, draw } = withItems("rounds", [[round("r-a", "Round A")]], {
+    "r-a": live("Round A", { newer: "r-b" }),
+    "r-b": live("Round B", { newer: "r-a" }),
+  });
+  await draw();
   await act(async () => buttonNamed("Open Round A beside")?.click());
   // A goes on to B, and B's way back to A is not taken: the panel stays on B.
   expect(beside()).toEqual([["Round B", "The box of r-b"]]);
@@ -402,73 +356,18 @@ test("the item open beside stops on the last new one when `newer` leads back to 
 });
 
 test("items opened beside stay as tabs, mount only the front box, watch back tabs, and close to a neighbour", async () => {
-  const item = (id: string, title: string): GluonRef => ({
-    quark: { id: "screens", installation: "inst-s", title: "Screens" },
-    kind: "screen",
-    id,
-    title,
+  const items = [
+    screen("s-1", "Chat — Active"),
+    screen("s-2", "Matter for Desktop"),
+    screen("s-3", "Settings"),
+  ];
+  const { say, opened, draw } = withItems("tabs", [items], {
+    "s-1": { state: "live", title: "Chat — Active", status: "Screens", needsYou: false },
+    "s-2": live("Matter for Desktop"),
+    "s-3": live("Settings"),
   });
-  const first = item("s-1", "Chat — Active");
-  const second = item("s-2", "Matter for Desktop");
-  const third = item("s-3", "Settings");
-  const said = new Map<string, GluonShowing>([
-    ["s-1", { state: "live", title: "Chat — Active", status: "Screens", needsYou: false }],
-    ["s-2", { state: "live", title: "Matter for Desktop", needsYou: false }],
-    ["s-3", { state: "live", title: "Settings", needsYou: false }],
-  ]);
-  const tellers = new Map<string, Set<(showing: GluonShowing) => void>>();
-  const opened: string[] = [];
-  const host = {
-    ...gluonHost(),
-    watch(gluon: GluonRef, listener: (showing: GluonShowing) => void) {
-      const heard = tellers.get(gluon.id) ?? new Set();
-      tellers.set(gluon.id, heard.add(listener));
-      listener(said.get(gluon.id) ?? { state: "opening" });
-      return () => void heard.delete(listener);
-    },
-    Box: ({ gluon }: { gluon: GluonRef }) => <p>{`The box of ${gluon.id}`}</p>,
-    open: (gluon: GluonRef) => void opened.push(gluon.id),
-  };
-  const say = (id: string, showing: GluonShowing) => {
-    said.set(id, showing);
-    for (const tell of tellers.get(id) ?? []) tell(showing);
-  };
-  matter(() => ({
-    ok: true,
-    snapshot: {
-      seq: 0,
-      state: ready,
-      entries: [
-        {
-          kind: "tool",
-          id: "c1",
-          at: 2,
-          turn: "t1",
-          title: "Show screens",
-          status: "completed",
-          gluons: [first, second, third],
-        },
-        { kind: "turn", id: "t1", at: 3, outcome: "completed" },
-      ] as AgentEntry[],
-    },
-  }));
-  await act(async () =>
-    root.render(
-      <GluonHostContext.Provider value={host}>
-        <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
-          <AgentConversation agent={{ key: "tabs", name: "Guide" }} onOpenLink={() => {}} />
-        </QuarkScopeContext.Provider>
-      </GluonHostContext.Provider>,
-    ),
-  );
-  const pane = () => container.querySelector<HTMLElement>("aside");
-  const tabButtons = () =>
-    [...(pane()?.querySelectorAll<HTMLButtonElement>("header button") ?? [])].filter(
-      (btn) => !btn.getAttribute("aria-label"),
-    );
-  const opener = container.querySelector<HTMLTextAreaElement>(
-    'textarea[aria-label="Message Guide"]',
-  );
+  await draw();
+  const opener = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message Ada"]');
   opener?.focus();
   await act(async () => buttonNamed("Open Chat — Active beside")?.click());
   await act(async () => buttonNamed("Open Matter for Desktop beside")?.click());
@@ -484,7 +383,7 @@ test("items opened beside stay as tabs, mount only the front box, watch back tab
   expect(pane()?.textContent).not.toContain("The box of s-2");
 
   // A back tab stays watched and shows its waiting state in the strip.
-  await act(async () => say("s-2", { state: "live", title: "Matter for Desktop", needsYou: true }));
+  await act(async () => say("s-2", live("Matter for Desktop", { needsYou: true })));
   expect(tabButtons()[1]?.textContent).toContain("Waits for you");
 
   // Pressing a back tab switches to it without duplicating tabs; ways act on the front tab.
@@ -514,59 +413,11 @@ test("items opened beside stay as tabs, mount only the front box, watch back tab
 });
 
 test("newer updates a back tab in place, and opening a side question closes all tabs without remembering them", async () => {
-  const item = (id: string, title: string): GluonRef => ({
-    quark: { id: "review", installation: "inst-r", title: "Review" },
-    kind: "round",
-    id,
-    title,
+  const items = [round("r-1", "Logo, round 1"), round("other", "Notes")];
+  const { bridge, say, draw } = withItems("back-newer", [items], {
+    "r-1": live("Logo, round 1"),
+    other: live("Notes"),
   });
-  const round1 = item("r-1", "Logo, round 1");
-  const other = item("other", "Notes");
-  const said = new Map<string, GluonShowing>([
-    ["r-1", { state: "live", title: "Logo, round 1", needsYou: false }],
-    ["other", { state: "live", title: "Notes", needsYou: false }],
-  ]);
-  const tellers = new Map<string, Set<(showing: GluonShowing) => void>>();
-  const host = {
-    ...gluonHost(),
-    watch(gluon: GluonRef, listener: (showing: GluonShowing) => void) {
-      const heard = tellers.get(gluon.id) ?? new Set();
-      tellers.set(gluon.id, heard.add(listener));
-      listener(said.get(gluon.id) ?? { state: "opening" });
-      return () => void heard.delete(listener);
-    },
-    Box: ({ gluon }: { gluon: GluonRef }) => <p>{`The box of ${gluon.id}`}</p>,
-  };
-  const say = (id: string, showing: GluonShowing) => {
-    said.set(id, showing);
-    for (const tell of tellers.get(id) ?? []) tell(showing);
-  };
-  const { bridge } = matter(() => ({
-    ok: true,
-    snapshot: {
-      seq: 0,
-      state: ready,
-      entries: [
-        {
-          kind: "reply",
-          id: "rep-1",
-          at: 1,
-          turn: "t1",
-          text: "Here are both.",
-        },
-        {
-          kind: "tool",
-          id: "c1",
-          at: 2,
-          turn: "t1",
-          title: "Attach items",
-          status: "completed",
-          gluons: [round1, other],
-        },
-        { kind: "turn", id: "t1", at: 3, outcome: "completed" },
-      ] as AgentEntry[],
-    },
-  }));
   Object.defineProperty(window, "matterAgent", {
     configurable: true,
     value: {
@@ -592,28 +443,15 @@ test("newer updates a back tab in place, and opening a side question closes all 
       },
     },
   });
-  await act(async () =>
-    root.render(
-      <GluonHostContext.Provider value={host}>
-        <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
-          <AgentConversation agent={{ key: "back-newer", name: "Guide" }} onOpenLink={() => {}} />
-        </QuarkScopeContext.Provider>
-      </GluonHostContext.Provider>,
-    ),
-  );
-  const pane = () => container.querySelector<HTMLElement>("aside");
-  const tabButtons = () =>
-    [...(pane()?.querySelectorAll<HTMLButtonElement>("header button") ?? [])].filter(
-      (btn) => !btn.getAttribute("aria-label"),
-    );
+  await draw();
   await act(async () => buttonNamed("Open Logo, round 1 beside")?.click());
   await act(async () => buttonNamed("Open Notes beside")?.click());
   expect(pane()?.getAttribute("aria-label")).toBe("Notes");
 
   // Back tab r-1 gets a newer item while Notes stays in front.
   await act(async () => {
-    say("r-2", { state: "live", title: "Logo, round 2", needsYou: false });
-    say("r-1", { state: "live", title: "Logo, round 1", needsYou: false, newer: "r-2" });
+    say("r-2", live("Logo, round 2"));
+    say("r-1", live("Logo, round 1", { newer: "r-2" }));
   });
   expect(pane()?.getAttribute("aria-label")).toBe("Notes");
   expect(tabButtons().map((btn) => btn.textContent)).toEqual(["Logo, round 2", "Notes"]);
@@ -636,49 +474,15 @@ test("newer updates a back tab in place, and opening a side question closes all 
 });
 
 test("a window's own Beside takes every item's: its open card, its chip's peek and its large view open there, the conversation opens no pane, and the item shown there is pressed", async () => {
-  const item = (id: string, title: string): GluonRef => ({
-    quark: { id: "screens", installation: "inst-s", title: "Screens" },
-    kind: "screen",
-    id,
-    title,
+  const older = screen("s-old", "Old screen");
+  const newer = screen("s-new", "New screen");
+  const { draw } = withItems("window-beside", [[older], [newer]], {
+    "s-old": live("Old screen"),
+    "s-new": live("New screen"),
   });
-  const older = item("s-old", "Old screen");
-  const newer = item("s-new", "New screen");
-  const host = {
-    ...gluonHost(),
-    watch(gluon: GluonRef, listener: (showing: GluonShowing) => void) {
-      listener({ state: "live", title: gluon.title, needsYou: false });
-      return () => {};
-    },
-    Box: ({ gluon }: { gluon: GluonRef }) => <p>{`The box of ${gluon.id}`}</p>,
-  };
-  const tool = (id: string, turn: string, at: number, gluon: GluonRef): AgentEntry[] => [
-    { kind: "tool", id, at, turn, title: "Show a screen", status: "completed", gluons: [gluon] },
-    { kind: "turn", id: turn, at: at + 1, outcome: "completed" },
-  ];
-  matter(() => ({
-    ok: true,
-    snapshot: {
-      seq: 0,
-      state: ready,
-      entries: [...tool("c1", "t1", 2, older), ...tool("c2", "t2", 4, newer)],
-    },
-  }));
   const opened: string[] = [];
   const drawWith = (shown: string | undefined) =>
-    act(async () =>
-      root.render(
-        <GluonHostContext.Provider value={host}>
-          <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
-            <AgentConversation
-              agent={{ key: "window-beside", name: "Guide" }}
-              onOpenLink={() => {}}
-              beside={{ shown, open: (gluon) => void opened.push(gluon.id) }}
-            />
-          </QuarkScopeContext.Provider>
-        </GluonHostContext.Provider>,
-      ),
-    );
+    draw({ beside: { shown, open: (gluon) => void opened.push(gluon.id) } });
   const anywhere = (name: string) =>
     [...document.querySelectorAll("button")].find(
       (each) => each.getAttribute("aria-label") === name,
@@ -730,8 +534,9 @@ test("a refused start in a conversation shows the engine's words with both Sign 
         }
       : { ok: true },
   );
-  await drawInMatter(
+  await conversation(
     "guide",
+    {},
     conversationHost({
       signInAction: (engine) => () => {
         signedIn.push(engine);
@@ -772,7 +577,7 @@ test("a start its engine refused as too old says how to update it, with no Try a
         }
       : { ok: true },
   );
-  await drawInMatter("guide", conversationHost({ tooOld: (engine) => engine === "claude" }));
+  await conversation("guide", {}, conversationHost({ tooOld: (engine) => engine === "claude" }));
   const alert = container.querySelector('[role="alert"]');
   expect(alert?.textContent).toContain("Update Claude Code in Settings → Providers");
   expect([...(alert?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([]);
@@ -798,22 +603,14 @@ test("a message on its way shows at once and stays on its way when its window op
         })
       : answer(owner, request);
   const typeAndSend = async () => {
-    await typeInto("Message Keeper", "Once");
+    await typeInto("Message Ada", "Once");
     await act(async () => buttonNamed("Send")?.click());
   };
-  const drawKeeper = () =>
-    act(async () =>
-      root.render(
-        <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
-          <AgentConversation agent={{ key: "keeper", name: "Keeper" }} onOpenLink={() => {}} />
-        </QuarkScopeContext.Provider>,
-      ),
-    );
-  await drawKeeper();
+  await conversation("keeper");
   await typeAndSend();
   // Closed and opened again while it goes: it is still on its way.
   await act(async () => root.render(null));
-  await drawKeeper();
+  await conversation("keeper");
   expect(shown()).toContain("Once");
   await act(async () => keep?.());
   expect(sends).toBe(1);
@@ -849,6 +646,25 @@ const journals =
           problem: { code: "AGENT_NOT_OPEN", message: `No agent ${owner.key} is open.` },
         };
   };
+/** A person's message `m1`, waiting to go. */
+const waits = (text: string): AgentEntry => ({
+  kind: "message",
+  id: "m1",
+  at: 2,
+  from: { kind: "person" },
+  text,
+  delivery: { state: "queued", position: [1] },
+});
+const claudeReadying: ConversationHost["engineReadiness"] = (engine) =>
+  engine === "claude"
+    ? {
+        kind: "readying",
+        why: "Getting Claude ready",
+        detail: "A one-time download",
+        queued: "Waits for Claude",
+      }
+    : undefined;
+const gettingReady = conversationHost({ engineReadiness: claudeReadying });
 /** The box named `label` holding `text`, as the person typed it. */
 const typeInto = async (label: string, text: string) => {
   const field = await messageBox(container, label);
@@ -1015,25 +831,7 @@ test("while its engine gets ready to start, the conversation says so once, under
   // its first open, a quark's first message from a box, and a conversation
   // reopened after an update pinned a newer SDK, which has its history.
   const downloading = "Getting Claude ready";
-  const host = conversationHost({
-    engineReadiness: (engine) =>
-      engine === "claude"
-        ? {
-            kind: "readying",
-            why: downloading,
-            detail: "A one-time download",
-            queued: "Waits for Claude",
-          }
-        : undefined,
-  });
-  const waitingToGo: AgentEntry = {
-    kind: "message",
-    id: "m1",
-    at: 2,
-    from: { kind: "person" },
-    text: "Plan my week",
-    delivery: { state: "queued", position: [1] },
-  };
+  const waitingToGo = waits("Plan my week");
   for (const [key, entries, connection] of [
     ["fresh", [], "connecting"],
     ["sent", [waitingToGo], "connecting"],
@@ -1042,7 +840,7 @@ test("while its engine gets ready to start, the conversation says so once, under
     ["again", [waitingToGo], "failed"],
   ] as const) {
     matter(journals({ [key]: { state: { ...ready, connection }, entries: [...entries] } }));
-    await conversation(key, {}, host);
+    await conversation(key, {}, gettingReady);
     // Said once, by the conversation: the box keeps its own words for the next message.
     expect((await messageBox(container, "Message Ada")).placeholder, key).not.toContain(
       downloading,
@@ -1057,60 +855,25 @@ test("while its engine gets ready to start, the conversation says so once, under
   matter(
     journals({ plain: { state: { ...ready, connection: "connecting" }, entries: [waitingToGo] } }),
   );
-  await conversation("plain", {}, conversationHost());
+  let begun = false;
+  const later = conversationHost({
+    engineReadiness: (engine, connection) =>
+      begun ? claudeReadying?.(engine, connection) : undefined,
+  });
+  await conversation("plain", {}, later);
   expect((await messageBox(container, "Message Ada")).placeholder).toBe("Connecting to Claude…");
   expect(shown()).toContain("Starting");
-});
-
-test("a message starting says Claude is getting ready as soon as it is, not only when that was so as the row first drew", async () => {
-  let gettingReady = false;
-  const host = conversationHost({
-    engineReadiness: (engine) =>
-      engine === "claude" && gettingReady
-        ? {
-            kind: "readying",
-            why: "Getting Claude ready",
-            detail: "A one-time download",
-            queued: "Waits for Claude",
-          }
-        : undefined,
-  });
-  const waitingToGo: AgentEntry = {
-    kind: "message",
-    id: "m1",
-    at: 2,
-    from: { kind: "person" },
-    text: "Plan my week",
-    delivery: { state: "queued", position: [1] },
-  };
-  matter(
-    journals({
-      starts: { state: { ...ready, connection: "connecting" }, entries: [waitingToGo] },
-    }),
-  );
-  await conversation("starts", {}, host);
-  expect(shown()).toContain("Starting");
-  gettingReady = true;
-  await conversation("starts", {}, host);
-  expect(shown()).toContain("Getting Claude ready…");
+  // A download that begins now shows on the row already drawn, under the same host.
+  begun = true;
+  await conversation("plain", {}, later);
+  expect(shown()).toContain(`${downloading}…`);
   expect(shown()).not.toContain("Starting");
 });
 
-test("while Claude gets ready, a conversation's Send is taken: the message waits in the conversation, saying it waits for Claude, and the conversation says Claude is getting ready in a line of its own", async () => {
-  const host = conversationHost({
-    engineReadiness: (engine) =>
-      engine === "claude"
-        ? {
-            kind: "readying",
-            why: "Getting Claude ready",
-            detail: "A one-time download",
-            queued: "Waits for Claude",
-          }
-        : undefined,
-  });
+test("while Claude gets ready, a conversation's Send is taken, and the conversation says Claude is getting ready in a line of its own", async () => {
   for (const connection of ["stopped", "connecting"] as const) {
     const { asked } = matter(journals({ open: { state: { ...ready, connection } } }));
-    await conversation("open", {}, host);
+    await conversation("open", {}, gettingReady);
     // Said in its own line, not only in the box's placeholder.
     const line = container.querySelector("[data-first-use]");
     expect(line?.textContent, connection).toContain("Getting Claude ready");
@@ -1121,45 +884,10 @@ test("while Claude gets ready, a conversation's Send is taken: the message waits
     expect(asked.filter(({ request }) => request.op === "send").length, connection).toBe(1);
     await act(async () => root.render(null));
   }
-  // What was sent waits in the conversation, saying why, until Claude is ready.
-  const waiting: AgentEntry = {
-    kind: "message",
-    id: "m1",
-    at: 2,
-    from: { kind: "person" },
-    text: "Make me a habit tracker",
-    delivery: { state: "queued", position: [1] },
-  };
-  matter(
-    journals({
-      sent: { state: { ...ready, connection: "connecting" }, entries: [waiting] },
-    }),
-  );
-  await conversation("sent", {}, host);
-  expect(shown()).toContain("Make me a habit tracker");
-  expect(shown()).toContain("Waits for Claude");
 });
 
 test("a message waiting for Claude to get ready has the one shape every waiting message has: a dashed bubble, why it waits, Edit and Remove, and the box keeps Send", async () => {
-  const host = conversationHost({
-    engineReadiness: (engine) =>
-      engine === "claude"
-        ? {
-            kind: "readying",
-            why: "Getting Claude ready",
-            detail: "A one-time download",
-            queued: "Waits for Claude",
-          }
-        : undefined,
-  });
-  const waiting: AgentEntry = {
-    kind: "message",
-    id: "m1",
-    at: 2,
-    from: { kind: "person" },
-    text: "Make me a habit tracker",
-    delivery: { state: "queued", position: [1] },
-  };
+  const waiting = waits("Make me a habit tracker");
   const taken: string[] = [];
   const takeBack: AgentControlsBridge["takeBack"] = async (_owner, id) => {
     taken.push(id);
@@ -1169,7 +897,7 @@ test("a message waiting for Claude to get ready has the one shape every waiting 
     journals({ sent: { state: { ...ready, connection: "connecting" }, entries: [waiting] } }),
     takeBack,
   );
-  await conversation("sent", {}, host);
+  await conversation("sent", {}, gettingReady);
   const row = container.querySelector(".conversation-waiting-message");
   expect(row?.textContent).toContain("Make me a habit tracker");
   expect(row?.textContent).toContain("Waits for Claude");
@@ -1181,13 +909,13 @@ test("a message waiting for Claude to get ready has the one shape every waiting 
   expect(buttonNamed("Send")?.disabled).toBe(false);
   // Edit puts it back in the box, taken out of the queue.
   await act(async () => root.render(null));
-  await conversation("sent", {}, host);
+  await conversation("sent", {}, gettingReady);
   await press("Edit");
   expect(taken).toEqual(["m1"]);
   expect(boxText(await messageBox(container, "Message Ada"))).toContain("Make me a habit tracker");
   // Remove takes it out of the queue, and puts nothing in the box.
   await act(async () => root.render(null));
-  await conversation("sent", {}, host);
+  await conversation("sent", {}, gettingReady);
   await press("Remove");
   expect(taken).toEqual(["m1", "m1"]);
   expect(asked.filter(({ request }) => request.op === "stop")).toEqual([]);
@@ -1213,14 +941,7 @@ test("a download that failed leaves a message sent meanwhile waiting, with the f
           }
         : undefined,
   });
-  const waiting: AgentEntry = {
-    kind: "message",
-    id: "m1",
-    at: 2,
-    from: { kind: "person" },
-    text: "Make me a habit tracker",
-    delivery: { state: "queued", position: [1] },
-  };
+  const waiting = waits("Make me a habit tracker");
   matter(journals({ kept: { state: { ...ready, connection: "stopped" }, entries: [waiting] } }));
   await conversation("kept", {}, host);
   expect(shown()).toContain("Make me a habit tracker");
