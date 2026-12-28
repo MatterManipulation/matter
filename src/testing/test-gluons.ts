@@ -3,7 +3,7 @@
 // touching `@matter/ui/host`. Defaults never fabricate success: an unspecified
 // watch reports `{ state: "removed" }`, an unspecified search settles with no
 // quarks, and unconfigured `turnOn` / `retry` reject explicitly.
-import { GluonHostContext } from "@matter/ui/host";
+import { GluonHostContext, type GluonShowing } from "@matter/ui/host";
 import {
   type ComponentType,
   type ContextType,
@@ -13,7 +13,6 @@ import {
 } from "react";
 import type { GluonRef } from "../sdk/gluons.ts";
 import type { Problem } from "../sdk/problems.ts";
-import type { GluonShowing } from "../ui/gluons/showing.ts";
 import { testFailure } from "./window-port.ts";
 
 type GluonHost = NonNullable<ContextType<typeof GluonHostContext>>;
