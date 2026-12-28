@@ -24,7 +24,6 @@ import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
 import { Attention } from "../src/server/attention.ts";
 import { OpenDesk, UpdateDesk } from "../src/server/desks.ts";
 import { Dictation } from "../src/server/dictation.ts";
-import { deskVerify } from "../src/server/installer-layers.ts";
 import { AppDocuments, appPage } from "../src/server/mcp-apps.ts";
 import { QuarkNotices } from "../src/server/quark-notifications.ts";
 import { Looks } from "../src/server/themes.ts";
@@ -342,7 +341,7 @@ test("the loader's check of an update, asked of the desk: a manifest it accepts 
   /** What the server's check of `sent` answers: the manifest, or its failure. */
   const verify = (sent: string) =>
     run(
-      UpdateDesk.use((desk) => deskVerify(desk)(sent)).pipe(
+      UpdateDesk.use((desk) => desk.verify(sent)).pipe(
         Effect.catch((failure) => Effect.succeed(failure)),
       ),
     );
@@ -359,7 +358,7 @@ test("the loader's check of an update, asked of the desk: a manifest it accepts 
   const tampered = JSON.stringify({ ...JSON.parse(text), electron: 44 });
   expect(await verify(tampered)).toMatchObject({
     code: "UPDATE_UNTRUSTED",
-    words: "The update Matter downloaded isn't one it can trust",
+    message: "The update Matter downloaded isn't one it can trust",
     report: "latest.json: Its signature by release-1 doesn't match",
   });
 });
