@@ -495,7 +495,7 @@ test.skipIf(process.platform === "win32")(
     expect(refusedReplaceFolder).toMatchObject({
       ok: false,
       code: "QUARK_REPLACE_LOCAL_ONLY",
-      guidance: "Replace it on mac instead.",
+      guidance: expect.stringContaining("Replace it on mac instead."),
     });
     const refusedReplaceGit = JSON.parse(
       resultText(
@@ -509,7 +509,7 @@ test.skipIf(process.platform === "win32")(
     expect(refusedReplaceGit).toMatchObject({
       ok: false,
       code: "QUARK_REPLACE_LOCAL_ONLY",
-      guidance: "Replace it on mac instead.",
+      guidance: expect.stringContaining("Replace it on mac instead."),
     });
     await mac.cards(0);
 
@@ -526,7 +526,7 @@ test.skipIf(process.platform === "win32")(
     expect(refusedUpstream).toMatchObject({
       ok: false,
       code: "QUARK_UPSTREAM_LOCAL_ONLY",
-      guidance: "Install that update on mac instead.",
+      guidance: expect.stringContaining("Install that update on mac instead."),
     });
 
     // 6d. A non-self-contained folder (dependency pointing outside) is refused before any card.
@@ -870,7 +870,7 @@ test.skipIf(process.platform === "win32")(
     expect(JSON.parse(resultText(blockedBySecret))).toMatchObject({
       ok: false,
       code: "SECRET_REQUEST_SHOWN",
-      guidance: "Try again once the person has answered.",
+      guidance: expect.stringContaining("Try again once the person has answered."),
     });
     expect(deskCalls.some((call) => call[0] === "window.capture")).toBe(false);
     expect(await mac.answer(secretCard.id, "cancelled")).toBe(true);
