@@ -120,6 +120,19 @@ const card = toolCard(
   { points: [3, 5] },
 );
 
+/** Where a card or a gluon is drawn: a page of this computer with Graph ready, unless `over` says else. */
+const slotPlace = (over: Partial<SlotPlace> = {}): SlotPlace => ({
+  quarks: [graph],
+  runtimes: { "graph-1": ready() },
+  here: true,
+  computer: { id: "here", name: "", icon: "desktop" },
+  client: () => client,
+  open: ignore,
+  callTool: refuse,
+  turnOn: async () => {},
+  ...over,
+});
+
 /** A conversation as Matter's page draws it, its cards drawn by the quarks `place` has. */
 function conversation(entries: Parameters<typeof publicEntries>[0], place: SlotPlace) {
   return (
@@ -172,19 +185,15 @@ test("a call's card draws from its record when the conversation opens again, wit
   const reopened = await Effect.runPromise(Transcript.open(file));
   const opened: string[] = [];
   const called: unknown[] = [];
-  const place: SlotPlace = {
+  const place = slotPlace({
     quarks: [{ ...graph, run: 1 }],
     runtimes: { "graph-1": { ...ready(), run: 1 } as Runtime },
-    here: true,
-    computer: { id: "here", name: "", icon: "desktop" },
-    client: () => client,
     open: (quark) => opened.push(quark),
     callTool: async (...call) => {
       called.push(call.slice(0, 4));
       return { content: [{ type: "text", text: "9 builds" }] };
     },
-    turnOn: async () => {},
-  };
+  });
   await act(async () => root.render(conversation(reopened.list(), place)));
   expect(container.querySelector("figcaption")?.textContent).toBe(
     "7 days, 2 points, for matter-agent",
@@ -271,19 +280,14 @@ test("a card calls the run that drew it; held across a restart, its call names t
     act(async () =>
       root.render(
         <SlotPlaceContext.Provider
-          value={{
+          value={slotPlace({
             quarks: [{ ...graph, run }],
             runtimes: { "graph-1": { ...ready(), run } as Runtime },
-            here: true,
-            computer: { id: "here", name: "", icon: "desktop" },
-            client: () => client,
-            open: ignore,
             callTool: async (...call) => {
               called.push(call.slice(0, 2));
               return { content: [{ type: "text", text: "9 builds" }] };
             },
-            turnOn: async () => {},
-          }}
+          })}
         >
           <QuarkCard card={card} />
         </SlotPlaceContext.Provider>,
@@ -323,16 +327,6 @@ test("a call whose MCP server declares an app shows it under the call; a quark's
     resource: "ui://weather/forecast",
     session: "s",
   };
-  const place: SlotPlace = {
-    quarks: [graph],
-    runtimes: { "graph-1": ready() },
-    here: true,
-    computer: { id: "here", name: "", icon: "desktop" },
-    client: () => client,
-    open: ignore,
-    callTool: refuse,
-    turnOn: async () => {},
-  };
   await act(async () =>
     root.render(
       <ConversationHostContext.Provider
@@ -345,7 +339,7 @@ test("a call whose MCP server declares an app shows it under the call; a quark's
           ),
         })}
       >
-        <SlotPlaceContext.Provider value={place}>
+        <SlotPlaceContext.Provider value={slotPlace()}>
           <ConversationTranscript
             entries={publicEntries([tool("s:1", { app }), tool("s:2", { app, card })])}
             name="Matter's agent"
@@ -457,16 +451,7 @@ const nightly: GluonRef = {
 };
 
 test("a gluon whose drawing fails says so in its own place, and Try again draws it afresh", async () => {
-  const place: SlotPlace = {
-    quarks: [runs],
-    runtimes: { "graph-1": runsReady() },
-    here: true,
-    computer: { id: "here", name: "", icon: "desktop" },
-    client: () => client,
-    open: ignore,
-    callTool: refuse,
-    turnOn: async () => {},
-  };
+  const place = slotPlace({ quarks: [runs], runtimes: { "graph-1": runsReady() } });
   runBreaks = true;
   const quiet = console.error;
   console.error = () => {};
@@ -509,16 +494,11 @@ test("a card and a gluon drawn while their quark runs go when its binding loses 
     act(async () =>
       root.render(
         <SlotPlaceContext.Provider
-          value={{
+          value={slotPlace({
             quarks: [runs],
             runtimes: { "graph-1": runtime },
-            here: true,
-            computer: { id: "here", name: "", icon: "desktop" },
-            client: () => client,
-            open: ignore,
             callTool: async () => ({ content: [{ type: "text", text: "9 builds" }] }),
-            turnOn: async () => {},
-          }}
+          })}
         >
           <QuarkGluon fill={false} gluon={nightly} framed={false} />
           <QuarkCard card={card} />
