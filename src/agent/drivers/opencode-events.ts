@@ -14,6 +14,16 @@ import { approvalOf, mcpOf, questionOf, questionTool, toolKindOf } from "./openc
 import type { Event, Failure, Tokens } from "./opencode-wire.ts";
 import { shownPath } from "./shown-path.ts";
 
+type ExecutionEnded = Extract<
+  Event,
+  {
+    type:
+      | "session.execution.succeeded"
+      | "session.execution.failed"
+      | "session.execution.interrupted";
+  }
+>;
+
 /**
  * The session's correlation table, and how each of OpenCode's events moves
  * it: a pure step from the table and one event to the next table, the events
@@ -406,18 +416,7 @@ function steerDelivered(table: Table, inbox: string, message: string): Step | un
 
 /** The execution that ran Matter's compaction ended: one that didn't say the
  * compaction ended failed it, which its line says too. */
-function compactionRan(
-  table: Table,
-  event: Extract<
-    Event,
-    {
-      type:
-        | "session.execution.succeeded"
-        | "session.execution.failed"
-        | "session.execution.interrupted";
-    }
-  >,
-): Step {
+function compactionRan(table: Table, event: ExecutionEnded): Step {
   const left: Table = {
     ...compacting(table, undefined),
     turn: { kind: "idle" },
@@ -717,15 +716,7 @@ const CAUSES: Record<string, AgentFailureCause> = {
 };
 
 function endOf(
-  event: Extract<
-    Event,
-    {
-      type:
-        | "session.execution.succeeded"
-        | "session.execution.failed"
-        | "session.execution.interrupted";
-    }
-  >,
+  event: ExecutionEnded,
   spent: readonly Tokens[],
   ended: number,
   model: string,

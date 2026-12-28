@@ -14,6 +14,7 @@ import {
   type Child,
   codexState,
   type Item,
+  type SubagentState,
   type ThreadSettings,
   type Turn,
 } from "./codex-state.ts";
@@ -44,12 +45,6 @@ export interface Owner {
   turn: string | null;
   parent?: string;
 }
-type SubagentState = Extract<
-  EngineEvent,
-  {
-    kind: "subagent";
-  }
->["state"];
 /** What one of the engine's notifications means to Matter: its events, which
  * say when a turn starts and ends, and what they don't. */
 export interface Taken {

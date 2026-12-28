@@ -14,7 +14,7 @@ import { matterFailureOf } from "../sdk/coded-error.ts";
 import type { ContextItem } from "../sdk/context-items.ts";
 import type { Problem } from "../sdk/errors.ts";
 import type { GluonRef } from "../sdk/gluons.ts";
-import type { Conversation } from "./conversation.ts";
+import type { Conversation, Movable } from "./conversation.ts";
 import type { ConversationError } from "./conversation-failures.ts";
 import { FeedClosed } from "./conversation-failures.ts";
 import type { EngineSession } from "./engine-session.ts";
@@ -24,19 +24,8 @@ import { keepEntry, makePlaces } from "./view.ts";
 type FedSession = Pick<EngineSession, "view" | "transcript" | "open" | "send">;
 /** What a conversation's window asks of its session. */
 type WindowSession = FedSession &
-  Pick<
-    EngineSession,
-    | "stop"
-    | "sendNow"
-    | "retryWrites"
-    | "setOption"
-    | "reconnect"
-    | "load"
-    | "leave"
-    | "close"
-    | "release"
-    | "continueCutOff"
-  >;
+  Movable &
+  Pick<EngineSession, "stop" | "sendNow" | "retryWrites" | "setOption" | "reconnect">;
 
 /** What one batch of a conversation's news says: the records it changed, and
  * the place of each in the journal (`makePlaces`). */

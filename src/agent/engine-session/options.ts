@@ -64,34 +64,9 @@ interface Port
   hold(draft: MessageDraft): Effect.Effect<void, SessionError>;
   record(entry: Entry, durable: boolean): Effect.Effect<boolean, SessionError>;
 }
-/** A session's mode and options, as the person and its engine change them. */
-export interface SessionOptions {
-  readonly setMode: (mode: string) => Effect.Effect<void, SessionError>;
-  /** A mode a card's option chooses: only one the conversation offers. */
-  readonly chooseOffered: (mode: string) => Effect.Effect<void, SessionError>;
-  readonly plan: (on: boolean) => Effect.Effect<void, SessionError>;
-  readonly followAccess: () => Effect.Effect<void, SessionError>;
-  readonly showMode: (live: Live) => Effect.Effect<void>;
-  readonly reported: (live: Live, mode: string) => Effect.Effect<void, SessionError>;
-  readonly applyChoices: (live: Live, saved: SessionFile) => Effect.Effect<void, SessionError>;
-  readonly setOption: (id: string, value: string) => Effect.Effect<void, SessionError>;
-  readonly setChoice: (
-    target: ChoiceTarget,
-    choice: AgentChoice | undefined,
-  ) => Effect.Effect<void>;
-  /** Saves the choices its switches offer, so they show before it connects. */
-  readonly cacheAdvertised: () => Effect.Effect<void, SessionFailure<"AGENT_SWITCHES_NOT_SAVED">>;
-  readonly applyPending: (live: Live) => Effect.Effect<void, SessionError>;
-  readonly follow: (except?: string) => Effect.Effect<void, SessionError>;
-  readonly advertised: (options: readonly EngineOption[]) => Effect.Effect<void, SessionError>;
-  readonly setOptions: (options: readonly EngineOption[]) => Effect.Effect<void>;
-  readonly implement: (id: string, access?: AgentAccess) => Effect.Effect<void, SessionError>;
-}
 const START_MODE_GUIDANCE =
   "Choose its permissions below, or another way for agents to work in Settings → Providers.";
-export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (
-  port: Port,
-): Effect.fn.Return<SessionOptions> {
+export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (port: Port) {
   /** Plans whose Implement is under way: a second press finds it taken. */
   const implementing = yield* Ref.make<ReadonlySet<string>>(new Set());
   const spawn = <A, E>(effect: Effect.Effect<A, E>) =>
@@ -597,6 +572,7 @@ export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (
       Effect.andThen(setChoice(target, { state: "failed", value, problem: problemOf(failure) })),
       Effect.andThen(Effect.fail(failure)),
     );
+  /** Saves the choices its switches offer, so they show before it connects. */
   const cacheAdvertised = Effect.fn("SessionOptions.cacheAdvertised")(function* () {
     const view = yield* port.view;
     const advertised = {

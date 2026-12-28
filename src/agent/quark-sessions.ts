@@ -110,57 +110,7 @@ import type { ConversationError } from "./conversation-failures.ts";
 import type { QuarkAgentChange, QuarkAgentSnapshot } from "./conversation-news.ts";
 
 /** What one agent runs on: the Matter agent's session service, with hooks for its news. */
-export type QuarkSession = Pick<
-  EngineSession,
-  | "view"
-  | "transcript"
-  | "load"
-  | "continueCutOff"
-  | "open"
-  | "send"
-  | "fromMatter"
-  | "carried"
-  | "uncarried"
-  | "underCall"
-  | "turnNow"
-  | "scheduled"
-  | "note"
-  | "limitOf"
-  | "lastIs"
-  | "letGo"
-  | "appDocument"
-  | "appCall"
-  | "appClosed"
-  | "stop"
-  | "sendNow"
-  | "setOption"
-  | "setMode"
-  | "plan"
-  | "followAccess"
-  | "implement"
-  | "compact"
-  | "continueTurn"
-  | "stopSubagent"
-  | "stopCommand"
-  | "takeBack"
-  | "copyBack"
-  | "page"
-  | "answer"
-  | "reply"
-  | "answerQuestion"
-  | "retryWrites"
-  | "signedIn"
-  | "reconnect"
-  | "rest"
-  | "close"
-  | "release"
-  | "leave"
-  | "helperBound"
-  | "helperRow"
-  | "helperAsks"
-  | "helperWait"
-  | "subagent"
->;
+export type QuarkSession = Omit<EngineSession, "use" | "firstWords">;
 /** What every session of one agent tells, whichever engine it is on: they
  * reach the agent, never the session that was current when it was made. */
 export interface SessionHooks {

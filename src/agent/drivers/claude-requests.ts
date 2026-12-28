@@ -1,4 +1,5 @@
 import type {
+  CanUseTool,
   ElicitationRequest,
   ElicitationResult,
   PermissionResult,
@@ -20,17 +21,10 @@ import {
 } from "./engine.ts";
 
 /** What `canUseTool` says about one request, as far as Matter shows it. */
-export interface PermissionAsk {
-  requestId: string;
-  toolUseID: string;
-  /** The engine's own sentence for the request, when it gave one. */
-  title?: string;
-  suggestions?: PermissionUpdate[];
-  /** The remembered rule would grant more than this request asks. */
-  suppressAlwaysAllowRule?: boolean;
-  /** No single stray key may allow it. */
-  defaultToNo?: boolean;
-}
+export type PermissionAsk = Pick<
+  Parameters<CanUseTool>[2],
+  "requestId" | "toolUseID" | "title" | "suggestions" | "suppressAlwaysAllowRule" | "defaultToNo"
+>;
 
 const ALLOW = "allow";
 const ALWAYS = "always";
