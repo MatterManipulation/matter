@@ -21,7 +21,7 @@ import { factsAtom } from "../src/renderer/shell/computers.ts";
 import { connectionsAtom, ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { opened, started, type WindowArea } from "../src/renderer/window-area.ts";
-import type { MatterState, QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
+import type { QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { defineUi } from "../src/sdk/ui.ts";
@@ -35,7 +35,7 @@ import { agentBridge, desktopBridge, matterConversation, noSchedules } from "./b
 import { messageBox, press, writeIn } from "./message-box-fixture.ts";
 import { buttonIn as button, typeInto } from "./page-controls.ts";
 import { container, newRoot, root, rootPerTest } from "./page-root.ts";
-import { HERE, quarkWindow } from "./window-fixture.ts";
+import { HERE, quarkWindow, stateOf } from "./window-fixture.ts";
 
 const STUDIO = {
   id: "00000000-0000-4000-8000-0000000000aa",
@@ -140,11 +140,7 @@ function theStudio() {
   const toWaiting = new Set<(waiting: QuarkAgentWaiting[]) => void>();
   let snapshots = 0;
   let retired: (() => void) | undefined;
-  const state: MatterState = {
-    quarks: [board("board-studio")],
-    permissions: { installations: {}, seeWindows: true },
-    hostStatus: "ready",
-  };
+  const state = stateOf(board("board-studio"));
   const connection = (): Connection => {
     let gone = false;
     retired = () => {

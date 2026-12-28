@@ -10,6 +10,7 @@ import type { LiveUpdate } from "../src/sdk/live-frame.ts";
 import { defineService } from "../src/sdk/service.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
+import { quarkOf, stateOf, WITH_WINDOW } from "./window-fixture.ts";
 
 export const STUDIO = "00000000-0000-4000-8000-0000000000aa";
 const Item = Schema.Struct({ id: Schema.String, title: Schema.String });
@@ -26,28 +27,12 @@ export const AT_COMMIT: Extract<QuarkSourceView, { kind: "git" }> = {
   commit: "a".repeat(40),
   tree: "b".repeat(40),
 };
-const board = (installation: string, source: QuarkSourceView): QuarkDescriptor => ({
-  manifest: {
-    id: "board",
-    title: "Board",
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    backend: { entry: "matter/backend.mjs" },
-    renderer: "ui.js",
-    window: { width: 600, height: 400 },
-    icon: "icon.svg",
-    views: viewsManifest(views),
-    description: "A board for tests.",
-    operations: [],
-  },
-  installation,
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: 1,
-  source,
-  rendererUrl: `/quarks/board/${installation}/ui.js`,
-});
+const board = (installation: string, source: QuarkSourceView) =>
+  quarkOf(
+    "board",
+    { ...WITH_WINDOW, title: "Board", views: viewsManifest(views) },
+    { installation, run: 1, source, rendererUrl: `/quarks/board/${installation}/ui.js` },
+  );
 
 /** A computer's Matter running Board at `source`, whose state is `listed`:
  * each watch the window's port makes is answered with it. */
@@ -66,11 +51,7 @@ export function computer(
   const watched: string[] = [];
   /** What this computer was last told the page shows of its quarks. */
   const seen: string[][] = [];
-  let state: MatterState = {
-    quarks: [{ ...board(`board-${name}`, source), ...more.quark } as QuarkDescriptor],
-    permissions: { installations: {}, seeWindows: true },
-    hostStatus: "ready",
-  };
+  let state = stateOf({ ...board(`board-${name}`, source), ...more.quark } as QuarkDescriptor);
   const told = new Set<(state: MatterState) => void>();
   const matter: DesktopBridge = desktopBridge({
     computer: { id, name, icon: "desktop" },

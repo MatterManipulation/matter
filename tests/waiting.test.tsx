@@ -11,7 +11,6 @@ import {
   type ConfirmationResolution,
   MATTER_REQUESTER,
 } from "../src/sdk/confirmations.ts";
-import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { secretCard } from "../src/server/agent-secrets.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
@@ -21,7 +20,7 @@ import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { buttonIn, press, pressKey } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
-import { quarkWindow } from "./window-fixture.ts";
+import { quarkOf, quarkWindow, WITH_WINDOW } from "./window-fixture.ts";
 
 const NOW = Date.now();
 const asked = (minutesAgo: number) => NOW - minutesAgo * 60_000;
@@ -378,27 +377,11 @@ test("a quark agent's question its window draws waits there while the person can
   });
   const theme = question("theme", "Which theme?");
   const palette = question("palette", "Which palette?");
-  const board: QuarkDescriptor = {
-    manifest: {
-      id: "board",
-      title: "Board",
-      version: "0.1.0",
-      kit: "2026.11.30.05",
-      icon: "icon.svg",
-      description: "Board.",
-      renderer: "ui.js",
-      window: { width: 600, height: 400 },
-      views: ONE_SCREEN_VIEWS,
-      operations: [],
-    },
-    installation: "board",
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: { kind: "folder", path: "/quarks/board" },
-    rendererUrl: "app://matter/quarks/board/ui.js",
-  };
+  const board = quarkOf(
+    "board",
+    { ...WITH_WINDOW, title: "Board", views: ONE_SCREEN_VIEWS },
+    { run: 1, rendererUrl: "app://matter/quarks/board/ui.js" },
+  );
   // Board's window draws its agent's conversation with one of its questions,
   // and a dialog that covers it.
   const Conversation = () => {

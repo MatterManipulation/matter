@@ -40,30 +40,20 @@ import { type TestMain, testEndpoint } from "./endpoint-on.ts";
 import { testHost } from "./host-fixture.ts";
 import { outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
+import { quarkOf, WITH_WINDOW } from "./window-fixture.ts";
 
 function quark(id: string, title: string, views?: Parameters<typeof viewsManifest>[0]) {
-  return {
-    manifest: {
-      id,
+  return quarkOf(
+    id,
+    {
+      ...WITH_WINDOW,
       title,
-      version: "1.0.0",
-      kit: "2026.11.30.05",
-      backend: { entry: "matter/backend.mjs" },
-      renderer: "ui.js",
-      window: { width: 600, height: 400 },
-      icon: "icon.svg",
-      views: viewsManifest(views ?? defineViews({ main: { title, params: Schema.Struct({}) } })),
       description: `${title}.`,
-      operations: [],
+      backend: { entry: "matter/backend.mjs" },
+      views: viewsManifest(views ?? defineViews({ main: { title, params: Schema.Struct({}) } })),
     },
-    installation: id,
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: { kind: "folder", path: `/quarks/${id}` },
-    rendererUrl: `app://matter/quarks/${id}/ui.js`,
-  } satisfies QuarkDescriptor;
+    { run: 1, rendererUrl: `app://matter/quarks/${id}/ui.js` },
+  ) as QuarkDescriptor & { run: number };
 }
 
 const pagesViews = defineViews({

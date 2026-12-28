@@ -19,7 +19,7 @@ import type {
 } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import type { AgentState } from "../src/sdk/agent-state.ts";
-import type { MatterState, QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
+import type { QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
 import type { ConversationTarget } from "../src/sdk/conversations.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { fileUrl } from "../src/sdk/disk.ts";
@@ -29,7 +29,7 @@ import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { agentBridge, desktopBridge, noConversation } from "./bridge-fixture.ts";
 import { messageBox, writeIn } from "./message-box-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
-import { HERE, quarkWindow } from "./window-fixture.ts";
+import { HERE, quarkOf, quarkWindow, stateOf, WITH_WINDOW } from "./window-fixture.ts";
 
 const STUDIO = "00000000-0000-4000-8000-0000000000aa";
 const views = defineViews({
@@ -70,38 +70,18 @@ const threadUi: QuarkUiModule = {
 };
 
 /** Code as a computer's Matter describes it: the same ID on every computer, its own installation. */
-const code = (installation: string, revision: string): QuarkDescriptor => ({
-  manifest: {
-    id: "code",
-    title: "Code",
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    backend: { entry: "matter/backend.mjs" },
-    renderer: "ui.js",
-    window: { width: 600, height: 400 },
-    icon: "icon.svg",
-    views: viewsManifest(views),
-    description: "Code for tests.",
-    operations: [],
-  },
-  installation,
-  revision,
-  enabled: true,
-  status: "ready",
-  run: 1,
-  source: { kind: "folder", path: "/quarks/code" },
-  rendererUrl: `/quarks/code/ui.js?revision=${revision}`,
-});
+const code = (installation: string, revision: string) =>
+  quarkOf(
+    "code",
+    { ...WITH_WINDOW, title: "Code", views: viewsManifest(views) },
+    { installation, revision, run: 1, rendererUrl: `/quarks/code/ui.js?revision=${revision}` },
+  );
 
 /** A computer's Matter with Code, recording the calls its bridge is asked. */
 function computer(quark: QuarkDescriptor, overrides: Partial<DesktopBridge> = {}) {
   const calls: unknown[] = [];
   const watched: GluonAddress[][] = [];
-  const state: MatterState = {
-    quarks: [quark],
-    permissions: { installations: {}, seeWindows: true },
-    hostStatus: "ready",
-  };
+  const state = stateOf(quark);
   const bridge = desktopBridge({
     state: async () => state,
     call: async (_quark, call) => {

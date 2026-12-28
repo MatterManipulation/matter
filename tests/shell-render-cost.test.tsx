@@ -9,7 +9,7 @@ import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { started } from "../src/renderer/window-area.ts";
 import type { ConversationNews } from "../src/sdk/agent-controls.ts";
-import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
+import type { MatterState } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import type { DictationState } from "../src/sdk/dictation.ts";
 import { ARRIVING_MS } from "../src/ui/conversation/markdown/arrivals.ts";
@@ -19,7 +19,7 @@ import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { commits } from "./render-count-fixture.ts";
-import { quarkWindow } from "./window-fixture.ts";
+import { quarkOf, quarkWindow, stateOf, WITH_WINDOW } from "./window-fixture.ts";
 
 beforeEach(() => {
   localStorage.clear();
@@ -58,29 +58,12 @@ const ready: AgentView = {
     commands: [],
   },
 };
-function quark(id: string): QuarkDescriptor {
-  return {
-    manifest: {
-      id,
-      title: id,
-      version: "1",
-      kit: "2026.11.30.05",
-      renderer: "ui.js",
-      icon: "icon.svg",
-      window: { width: 600, height: 400 },
-      views: ONE_SCREEN_VIEWS,
-      description: id,
-      operations: [],
-    },
-    installation: id,
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: { kind: "folder", path: `/quarks/${id}` },
-    rendererUrl: `app://matter/quarks/${id}/ui.js`,
-  };
-}
+const quark = (id: string) =>
+  quarkOf(
+    id,
+    { ...WITH_WINDOW, views: ONE_SCREEN_VIEWS },
+    { run: 1, rendererUrl: `app://matter/quarks/${id}/ui.js` },
+  );
 function BoardView() {
   return <p>Board content</p>;
 }
@@ -128,11 +111,7 @@ async function mount() {
   window.matterAgent = agent;
   const board = quark("board");
   const other = quark("other");
-  const state: MatterState = {
-    quarks: [board, other],
-    hostStatus: "ready",
-    permissions: { installations: {}, seeWindows: true },
-  };
+  const state = stateOf(board, other);
   let push: ((next: MatterState) => void) | undefined;
   let dictate: ((next: DictationState) => void) | undefined;
   const desktop = bridge(state);

@@ -18,7 +18,7 @@ import { appearanceSnapshot } from "./appearance-fixture.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
 import { buttonIn, press } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
-import { quarkWindow } from "./window-fixture.ts";
+import { quarkOf, quarkWindow, WITH_WINDOW } from "./window-fixture.ts";
 
 const views = defineViews({
   place: {
@@ -43,34 +43,16 @@ const placeUi: QuarkUiModule = {
   default: defineUi({ views, components: { place: PlaceView } }),
 };
 
-function quark(
+const quark = (
   id: string,
   title: string,
   own: ReturnType<typeof viewsManifest> = viewsManifest(views),
-): QuarkDescriptor {
-  return {
-    manifest: {
-      id,
-      title,
-      version: "1.0.0",
-      kit: "2026.11.30.05",
-      backend: { entry: "matter/backend.mjs" },
-      renderer: "ui.js",
-      window: { width: 600, height: 400 },
-      icon: "icon.svg",
-      views: own,
-      description: `${title} for tests.`,
-      operations: [],
-    },
-    installation: id,
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: { kind: "folder", path: `/quarks/${id}` },
-    rendererUrl: `app://matter/quarks/${id}/ui.js`,
-  };
-}
+) =>
+  quarkOf(
+    id,
+    { ...WITH_WINDOW, title, views: own },
+    { run: 1, rendererUrl: `app://matter/quarks/${id}/ui.js` },
+  );
 
 /** A desktop bridge whose window requests the test sends, as main would. */
 function desktop(

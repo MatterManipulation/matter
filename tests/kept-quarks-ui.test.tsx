@@ -15,11 +15,11 @@ import { keepingQuarksAtom } from "../src/renderer/shell/keep-quarks.ts";
 import { keepQuarks, keptQuarksAtom } from "../src/renderer/shell/kept-quarks.ts";
 import { connectionsAtom, deviceAtom } from "../src/renderer/shell/registry.tsx";
 import { started } from "../src/renderer/window-area.ts";
-import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
+import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
-import { HERE, quarkWindow } from "./window-fixture.ts";
+import { HERE, quarkWindow, stateOf } from "./window-fixture.ts";
 
 const STUDIO = computerNamed("studio", 2);
 const KEY = `matter:ui:quarks:v1:${STUDIO.id}`;
@@ -63,11 +63,7 @@ function heldStudio(
   quarks: QuarkDescriptor[],
   device = phoneDevice(scriptedPhone([answering(STUDIO)]).bridge, pageStorage()),
 ) {
-  const state: MatterState = {
-    quarks,
-    permissions: { installations: {}, seeWindows: true },
-    hostStatus: "ready",
-  };
+  const state = stateOf(...quarks);
   const studio: Connection = {
     computer: STUDIO,
     matter: desktopBridge({ computer: STUDIO, state: async () => state }),

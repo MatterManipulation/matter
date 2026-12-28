@@ -29,7 +29,6 @@ import {
 import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { started } from "../src/renderer/window-area.ts";
 import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
-import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { FIRST_OPEN, ONBOARDED } from "../src/sdk/onboarding.ts";
 import type { Person } from "../src/sdk/person.ts";
 import type { AgentPreferences } from "../src/sdk/preferences.ts";
@@ -47,30 +46,18 @@ import {
 import { buttonIn, press as pressed, typeInto as type } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
+import { quarkOf, stateOf, WITH_WINDOW } from "./window-fixture.ts";
 
 const STUDIO = computerNamed("studio", 1);
 const MINI = computerNamed("mini", 2);
 
 /** A board on a computer: the same quark ID on both, each its own installation. */
-const board = (computer: string): QuarkDescriptor => ({
-  manifest: {
-    id: "board",
-    title: `Board of ${computer}`,
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    icon: "icon.svg",
-    description: "A board.",
-    renderer: "ui.js",
-    window: { width: 600, height: 400 },
-    operations: [],
-  },
-  installation: `board-${computer}`,
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: "none",
-  source: { kind: "folder", path: "/quarks/board" },
-});
+const board = (computer: string) =>
+  quarkOf(
+    "board",
+    { ...WITH_WINDOW, title: `Board of ${computer}` },
+    { installation: `board-${computer}` },
+  );
 
 /** A computer the phone holds, and everything asked of it. */
 function computer(reached: typeof STUDIO, person: string, agents: AgentPreferences = {}) {
@@ -82,11 +69,7 @@ function computer(reached: typeof STUDIO, person: string, agents: AgentPreferenc
   };
   const matter = desktopBridge({
     computer: { id: reached.id, name: reached.name, icon: "desktop" },
-    state: async () => ({
-      quarks: [board(reached.name)],
-      permissions: { installations: {}, seeWindows: true },
-      hostStatus: "ready",
-    }),
+    state: async () => stateOf(board(reached.name)),
     person: {
       snapshot: { name: person },
       save: async (next) => {

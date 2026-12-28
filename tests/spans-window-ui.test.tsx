@@ -30,7 +30,7 @@ import { oneScreen } from "./one-screen.ts";
 import { buttonIn, typeInto } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { AT_COMMIT, computer, items, reached, STUDIO, views } from "./spans-fixture.tsx";
-import { HERE, quarkWindow } from "./window-fixture.ts";
+import { HERE, quarkOf, quarkWindow, WITH_WINDOW } from "./window-fixture.ts";
 
 /** Each sidebar and page a copy of the code mounted, once committed. */
 let mounted: { side: Set<symbol>; page: Set<symbol> };
@@ -354,25 +354,16 @@ test("a window that reads everywhere draws its installation's new code as it is 
         />,
       ),
     );
-  const mac: QuarkDescriptor = {
-    manifest: {
-      id: "board",
-      title: "Board",
-      version: "1",
-      kit: "2026.11.30.05",
-      icon: "icon.svg",
-      description: "A board for tests.",
-      window: { width: 600, height: 400 },
-      operations: [],
+  const mac = quarkOf(
+    "board",
+    { ...WITH_WINDOW, title: "Board" },
+    {
+      installation: "board-mac",
+      run: 1,
+      source: AT_COMMIT,
+      rendererUrl: "/quarks/board/board-mac/ui.js",
     },
-    installation: "board-mac",
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: AT_COMMIT,
-    rendererUrl: "/quarks/board/board-mac/ui.js",
-  };
+  );
   const rebuilt = { ...mac, revision: "r2", rendererUrl: `${mac.rendererUrl}?revision=r2` };
   await draw(mac, ready(mac, code("first")));
   expect(page()).toBe("first");
