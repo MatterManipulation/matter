@@ -22,9 +22,6 @@ import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { quarkWindow } from "./window-fixture.ts";
 
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-HTMLCanvasElement.prototype.toDataURL = () => "";
-
 const NOW = Date.now();
 const asked = (minutesAgo: number) => NOW - minutesAgo * 60_000;
 

@@ -20,8 +20,6 @@ import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 import { AT_COMMIT, computer, items, reached, STUDIO, views } from "./spans-fixture.tsx";
 import { HERE, quarkWindow } from "./window-fixture.ts";
 
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-
 /** Board's code with a place that acts: it reads everywhere, goes to each
  * computer's place, and asks its client. */
 function actsCode(): QuarkUiModule {

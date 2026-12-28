@@ -16,17 +16,13 @@ import { ARRIVING_MS } from "../src/ui/conversation/markdown/arrivals.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
-import { layoutStubs } from "./message-box-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { commits } from "./render-count-fixture.ts";
 import { quarkWindow } from "./window-fixture.ts";
 
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-HTMLCanvasElement.prototype.toDataURL = () => "";
 beforeEach(() => {
   localStorage.clear();
-  layoutStubs();
   commits.length = 0;
 });
 afterEach(() => {

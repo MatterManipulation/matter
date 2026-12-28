@@ -32,11 +32,9 @@ import { forgetConversations } from "../src/ui/conversation/per-conversation.ts"
 import { WAIT_HELD_MS } from "../src/ui/shown-wait.ts";
 import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge, matterConversation, noSchedules } from "./bridge-fixture.ts";
-import { layoutStubs, messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { messageBox, press, writeIn } from "./message-box-fixture.ts";
 import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
-
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const STUDIO = {
   id: "00000000-0000-4000-8000-0000000000aa",
@@ -221,7 +219,6 @@ beforeEach(() => {
   localStorage.clear();
   forgetConversations();
   forgetLostAnswers();
-  layoutStubs();
   mounts = 0;
   ports.clear();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

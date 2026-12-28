@@ -20,11 +20,8 @@ import { defineUi } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
-import { layoutStubs } from "./message-box-fixture.ts";
 import { root, rootPerTest } from "./page-root.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
-
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const STUDIO = "00000000-0000-4000-8000-0000000000aa";
 
@@ -175,7 +172,6 @@ const deploy = (askedAt: number, id = "deploy"): ConfirmationRequest => ({
 beforeEach(() => {
   localStorage.clear();
   forgetConversations();
-  layoutStubs();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });
 afterEach(() => {

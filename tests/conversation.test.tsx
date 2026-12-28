@@ -68,19 +68,12 @@ import {
   noSchedules,
   noTakeBack,
 } from "./bridge-fixture.ts";
-import {
-  boxText,
-  layoutStubs,
-  messageBox,
-  press as pressIn,
-  writeIn,
-} from "./message-box-fixture.ts";
+import { boxText, messageBox, press as pressIn, writeIn } from "./message-box-fixture.ts";
 import { useOwnHost } from "./own-host.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE } from "./window-fixture.ts";
 
 beforeEach(() => {
-  layoutStubs();
   // Only the waits: dates stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });

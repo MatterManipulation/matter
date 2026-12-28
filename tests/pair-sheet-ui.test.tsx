@@ -21,8 +21,6 @@ import { PAIRING_LINK_MS } from "../src/sdk/devices.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
 import { root, rootPerTest } from "./page-root.ts";
 
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-
 const STUDIO = {
   id: "5b7c2b6e-6f6c-4b39-9b8f-2f1b4b8c1a01",
   name: "studio",

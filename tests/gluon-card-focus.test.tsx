@@ -3,7 +3,7 @@
 import { AgentConversation } from "@matter/ui";
 import { GluonHostContext, QuarkScopeContext } from "@matter/ui/host";
 import { act } from "react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import type { AgentControlsBridge } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import type { AgentState } from "../src/sdk/agent-state.ts";
@@ -19,12 +19,8 @@ import {
   noTakeBack,
 } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
-import { layoutStubs } from "./message-box-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 
-beforeEach(() => {
-  layoutStubs();
-});
 afterEach(() => {
   forgetConversations();
   delete window.matterAgent;

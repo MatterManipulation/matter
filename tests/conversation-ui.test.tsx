@@ -2,7 +2,7 @@
 
 import { ConversationHostContext, GluonHostContext } from "@matter/ui/host";
 import { act, type ReactElement, useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type {
   AgentControlResult,
   AgentControlsBridge,
@@ -37,12 +37,9 @@ import {
   noTakeBack,
 } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
-import { boxText, drafted, layoutStubs, messageBox } from "./message-box-fixture.ts";
+import { boxText, drafted, messageBox } from "./message-box-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 
-beforeEach(() => {
-  layoutStubs();
-});
 afterEach(() => {
   delete window.matterAgent;
   vi.useRealTimers();

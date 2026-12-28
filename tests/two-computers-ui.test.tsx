@@ -27,11 +27,9 @@ import type { GluonAddress } from "../src/sdk/gluons.ts";
 import { defineUi, type PlaceProps } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { agentBridge, desktopBridge, noConversation } from "./bridge-fixture.ts";
-import { layoutStubs, messageBox, writeIn } from "./message-box-fixture.ts";
+import { messageBox, writeIn } from "./message-box-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
-
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const STUDIO = "00000000-0000-4000-8000-0000000000aa";
 const views = defineViews({
@@ -309,7 +307,6 @@ const conversationUi: QuarkUiModule = {
 };
 
 test("a reply sent in the Studio's thread, taken there with its answer lost as the socket goes, goes again to the Studio under its ID and never to this computer, and the Studio's journal holds it once", async () => {
-  layoutStubs();
   const hereAgents = agentsWith("code-here", "t1", async () => ({ ok: true }));
   // The Studio takes the message, and its socket goes before the answer comes
   // back; sent again, the Studio answers, as it does a message it already took.
@@ -414,7 +411,6 @@ function farPieces(
   studioState: Connection["state"] = { kind: "live" },
   hereAsks?: ConversationAsks,
 ) {
-  layoutStubs();
   const row: AgentEntry = {
     kind: "tool",
     id: "row-1",

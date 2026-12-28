@@ -18,7 +18,7 @@ import {
 import type * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act } from "react";
-import { afterEach, beforeEach, expect, onTestFinished, test } from "vitest";
+import { afterEach, expect, onTestFinished, test } from "vitest";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
 import { Conversation } from "../src/renderer/Conversation.tsx";
 import { type Connection, connections, type PlacedQuark } from "../src/renderer/connections.ts";
@@ -56,11 +56,9 @@ import {
   noTakeBack,
 } from "./bridge-fixture.ts";
 import { keeping } from "./kept-fixture.ts";
-import { layoutStubs, messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { messageBox, press, writeIn } from "./message-box-fixture.ts";
 import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
-
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const STUDIO = computerNamed("studio", 2);
 const MINI = computerNamed("mini", 3);
@@ -76,9 +74,6 @@ const board = {
   run: 1,
 };
 
-beforeEach(() => {
-  layoutStubs();
-});
 afterEach(() => {
   forgetConversations();
 });

@@ -7,7 +7,7 @@ import { NewConversation, RunOn } from "@matter/ui";
 import { ConversationHostContext, QuarkScopeContext } from "@matter/ui/host";
 import * as Schema from "effect/Schema";
 import { act } from "react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import { engineChoice } from "../src/agent/engines.ts";
 import { defineViews } from "../src/sdk/views.ts";
 import { useHere } from "../src/sdk/window/everywhere.tsx";
@@ -17,7 +17,7 @@ import { keptDraft } from "../src/ui/conversation/kept-drafts.ts";
 import { intoDraft } from "../src/ui/conversation/outbox.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { conversationHost } from "./bridge-fixture.ts";
-import { layoutStubs, messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { messageBox, press, writeIn } from "./message-box-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 
 const ONE = [engineChoice("claude")];
@@ -27,9 +27,6 @@ const views = defineViews({
   thread: { title: "Thread", params: Schema.Struct({ id: Schema.String }) },
 });
 
-beforeEach(() => {
-  layoutStubs();
-});
 afterEach(() => {
   forgetConversations();
 });

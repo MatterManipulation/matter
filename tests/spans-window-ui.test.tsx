@@ -31,8 +31,6 @@ import { container, root, rootPerTest } from "./page-root.ts";
 import { AT_COMMIT, computer, items, reached, STUDIO, views } from "./spans-fixture.tsx";
 import { HERE, quarkWindow } from "./window-fixture.ts";
 
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-
 /** Each sidebar and page a copy of the code mounted, once committed. */
 let mounted: { side: Set<symbol>; page: Set<symbol> };
 const mounts = () => ({ side: mounted.side.size, page: mounted.page.size });

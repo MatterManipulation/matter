@@ -19,9 +19,6 @@ import { desktopBridge } from "./bridge-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { quarkWindow } from "./window-fixture.ts";
 
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-HTMLCanvasElement.prototype.toDataURL = () => "";
-
 const views = defineViews({
   place: {
     title: "Place",

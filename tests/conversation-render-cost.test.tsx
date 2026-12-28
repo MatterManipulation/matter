@@ -24,8 +24,9 @@ import {
   noSchedules,
   noTakeBack,
 } from "./bridge-fixture.ts";
-import { layoutStubs } from "./message-box-fixture.ts";
 import { commits } from "./render-count-fixture.ts";
+// For the canvas and the text box jsdom lacks.
+import "./page-root.ts";
 
 /** Every text Matter read as Markdown for its words, as a helper's line is read. */
 const reads = vi.hoisted((): string[] => []);
@@ -103,7 +104,6 @@ async function streamWords(history: AgentEntry[], asking: boolean, words0 = "Rea
   const questions = () => (asking ? [{ ...QUESTION }] : []);
   const drawn = commits.length;
   root = createRoot(container);
-  layoutStubs();
   const live: AgentEntry[] = [
     {
       kind: "message",

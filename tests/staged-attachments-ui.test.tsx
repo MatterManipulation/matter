@@ -29,11 +29,8 @@ import {
 } from "../src/ui/conversation/staged-attachments.ts";
 import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge, matterConversation, noSchedules } from "./bridge-fixture.ts";
-import { layoutStubs, messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { messageBox, press, writeIn } from "./message-box-fixture.ts";
 import { container, newRoot, root, rootPerTest } from "./page-root.ts";
-
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-HTMLCanvasElement.prototype.toDataURL = () => "";
 
 const HERE = "00000000-0000-4000-8000-000000000001";
 const STUDIO = {
@@ -283,7 +280,6 @@ async function attachInComposer(file: File) {
 }
 
 beforeEach(() => {
-  layoutStubs();
   localStorage.clear();
   stagedStore = memoryStagedStore();
   setStagedAttachmentStore(stagedStore);

@@ -19,20 +19,14 @@ import { ConfirmModal } from "../src/ui/index.tsx";
 import { tabStops } from "../src/ui/tab-stops.ts";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
-import { boxText, layoutStubs, messageBox } from "./message-box-fixture.ts";
+import { boxText, messageBox } from "./message-box-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { quarkWindow } from "./window-fixture.ts";
 
-// jsdom has no canvas, so the stage backdrop paints nothing here.
-// Assigned rather than spied on: afterEach restores every spy.
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-HTMLCanvasElement.prototype.toDataURL = () => "";
-
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  layoutStubs();
 });
 
 afterEach(() => {

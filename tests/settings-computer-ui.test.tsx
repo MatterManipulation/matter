@@ -47,8 +47,6 @@ import {
 import { container, root, rootPerTest } from "./page-root.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-
 const STUDIO = computerNamed("studio", 1);
 const MINI = computerNamed("mini", 2);
 

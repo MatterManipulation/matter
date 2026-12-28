@@ -21,7 +21,6 @@ import {
   ConversationTranscript,
 } from "../src/ui/conversation/Transcript.tsx";
 import { conversationHost } from "./bridge-fixture.ts";
-import { layoutStubs } from "./message-box-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE } from "./window-fixture.ts";
 
@@ -34,7 +33,6 @@ beforeEach(() => {
       if (owner) runFind(owner);
     },
   );
-  layoutStubs();
 });
 afterEach(() => {
   releaseKeys();
