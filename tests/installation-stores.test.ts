@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { Connections } from "../src/door/connections.ts";
 import { NotificationAnswers } from "../src/home/notifications.ts";
 import { Permissions } from "../src/home/permissions.ts";
@@ -19,7 +19,7 @@ import { Confirmations } from "../src/server/confirmations.ts";
 import { QuarkNotices } from "../src/server/quark-notifications.ts";
 import { confirmationQueue } from "./confirmation-queue.ts";
 import { fixture } from "./fixture.ts";
-import { holdRename, renames } from "./held-rename.ts";
+import { holdRename } from "./held-rename.ts";
 import { loadInstalledQuarks, removeQuark, runOnHome } from "./home.ts";
 import type { Supervisor } from "./host-fixture.ts";
 import { installedQuark, quarkLogsInto, quarkStates, quietAttention } from "./main-parts.ts";
@@ -27,10 +27,6 @@ import { installedQuark, quarkLogsInto, quarkStates, quietAttention } from "./ma
 vi.mock("node:fs/promises", async (original) =>
   (await import("./held-rename.ts")).renaming(await original()),
 );
-afterEach(() => {
-  renames.before = undefined;
-  renames.removing = undefined;
-});
 
 import { launch, testHost, testSupervisor } from "./host-fixture.ts";
 import { callNow } from "./page-call.ts";

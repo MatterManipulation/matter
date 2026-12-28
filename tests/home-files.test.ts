@@ -8,20 +8,15 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { afterEach, vi } from "vitest";
+import { vi } from "vitest";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles, makeLanes } from "../src/home/home-files.ts";
-import { holdRename, renames } from "./held-rename.ts";
+import { holdRename } from "./held-rename.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 vi.mock("node:fs/promises", async (original) =>
   (await import("./held-rename.ts")).renaming(await original()),
 );
-afterEach(() => {
-  renames.before = undefined;
-  renames.removing = undefined;
-});
-
 const noteSchema = Schema.Struct({ note: Schema.String });
 const FILE = "note.json";
 

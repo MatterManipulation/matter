@@ -8,14 +8,14 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
-import { afterEach, vi } from "vitest";
+import { vi } from "vitest";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
 import { InstalledQuarks, type InstallTarget } from "../src/home/registry.ts";
 import { identityOf } from "../src/quark-host/identity.ts";
 import { initialState, packageFileOf } from "../src/quark-host/state.ts";
 import { QUARK_PACKAGE } from "../src/sdk/build/package-manifest.ts";
-import { holdRename, renames } from "./held-rename.ts";
+import { holdRename } from "./held-rename.ts";
 import { installOver, onHome } from "./home.ts";
 import { editPackage, writePackage } from "./package-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -23,11 +23,6 @@ import { tempFolder } from "./temp-folder.ts";
 vi.mock("node:fs/promises", async (original) =>
   (await import("./held-rename.ts")).renaming(await original()),
 );
-afterEach(() => {
-  renames.before = undefined;
-  renames.removing = undefined;
-});
-
 // One layer per test: every concurrent change shares its registry lane.
 const inRegistry = <A, E>(
   use: (home: string) => Effect.Effect<A, E, InstalledQuarks | Scope.Scope>,
