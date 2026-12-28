@@ -12,7 +12,7 @@ import * as References from "effect/References";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { MATTER_AGENT, outsideCaller, quarkCaller } from "../src/quark-host/callers.ts";
 import { taskReport } from "../src/quark-host/task-report.ts";
 import { type Task, Tasks, toolResult } from "../src/quark-host/tasks.ts";
@@ -23,14 +23,9 @@ import { testEndpoint } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
 import type { QuarkHost } from "./host-fixture.ts";
 import { testHost } from "./host-fixture.ts";
-import { outsideSession } from "./outside-session.ts";
+import { mcpRequest, outsideSession } from "./outside-session.ts";
 import { callNow } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** How long a call runs here before it becomes a task: Matter's 30 s, shortened. */
 const AFTER_MS = 200;
@@ -49,34 +44,19 @@ async function served(member: string) {
         signal,
       ),
   });
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
   const endpoint = await testEndpoint(host, installed.home, { matter: true });
   const { tasks } = endpoint;
   const ended: Task[] = [];
   tasks.onEnded((task) => ended.push(task));
-  cleanups.push(() => endpoint.close());
+  onTestFinished(() => endpoint.close());
   const token = (await readFile(join(installed.home, "mcp-token"), "utf8")).trim();
   /** A tool call, as an agent makes it: one outside Matter's, or Matter's own. */
   const session = await outsideSession(endpoint.url, token);
   const call = async (name: string, args: unknown = {}, as: "other" | "matter" = "other") => {
-    const response = await fetch(endpoint.url, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${as === "matter" ? endpoint.agentToken : token}`,
-        ...(as === "matter" ? {} : session),
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name, arguments: args },
-      }),
-    });
-    expect(response.status).toBe(200);
-    const result = (await response.json()).result as { content: { text: string }[] };
+    const from = as === "matter" ? { token: endpoint.agentToken } : { token, session };
+    const result = await mcpRequest(endpoint.url, from, "tools/call", { name, arguments: args });
     return JSON.parse(result.content[0]?.text ?? "null");
   };
   const state = async () =>

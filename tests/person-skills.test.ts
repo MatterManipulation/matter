@@ -46,6 +46,7 @@ import { SkillsSync } from "../src/server/skills-sync.ts";
 import { ownSkillsIn } from "./own-skills.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
+import { quarkOf } from "./window-fixture.ts";
 
 /** Each agent's own skills folder, beside the person's in each test's home. */
 const ownOf = (root: string) => ownSkillsIn(dirname(root));
@@ -233,25 +234,18 @@ test("the quarks' skills listed are those agents get, from main's whole manifest
     id: string,
     status: QuarkDescriptor["status"],
     source: QuarkDescriptor["source"],
-  ): QuarkDescriptor => ({
-    manifest: {
+  ) =>
+    quarkOf(
       id,
-      title: id,
-      version: "1.0.0",
-      kit: "2026.11.30.05",
-      description: id,
-      icon: "icon.svg",
-      operations: [],
-      skills: [{ name: `${id}-skill`, description: `About ${id}` }],
-    },
-    installation: `i-${id}`,
-    revision: "r1",
-    enabled: status !== "disabled",
-    status,
-    run: "none",
-    source,
-    skillsFolder: `/packages/${id}/skills`,
-  });
+      { skills: [{ name: `${id}-skill`, description: `About ${id}` }] },
+      {
+        installation: `i-${id}`,
+        enabled: status !== "disabled",
+        status,
+        source,
+        skillsFolder: `/packages/${id}/skills`,
+      },
+    );
   expect(
     quarkSkillListings([
       skilled("themes", "ready", { kind: "matter" }),

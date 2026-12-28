@@ -4,7 +4,6 @@ import { AgentConversation } from "@matter/ui";
 import { GluonHostContext, QuarkScopeContext } from "@matter/ui/host";
 import { act, useContext, useEffect } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import type { AgentState } from "../src/sdk/agent-state.ts";
 import { type GluonRef, gluonKey } from "../src/sdk/gluons.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { dismissTop } from "../src/ui/escape-core.ts";
@@ -13,23 +12,16 @@ import { BesideContext } from "../src/ui/gluons/beside.ts";
 import { GluonLarge } from "../src/ui/gluons/GluonLarge.tsx";
 import type { GluonShowing } from "../src/ui/gluons/host.ts";
 import { LargeContext } from "../src/ui/gluons/large.ts";
-import { agentBridge, gluonHost, noConversation } from "./bridge-fixture.ts";
+import { agentBridge, agentState, gluonHost, noConversation } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
-import { layoutStubs } from "./message-box-fixture.ts";
+import { pressKey } from "./page-controls.ts";
+import "./page-root.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
+// For the canvas and the text box jsdom lacks.
 
 const panel = { collapsed: false, width: undefined, resize: () => {}, present: () => () => {} };
 
-const ready: AgentState = {
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-};
+const ready = agentState();
 
 const screenItem = (id: string, title: string): GluonRef => ({
   quark: { id: "screens", installation: "inst-s", title: "Screens" },
@@ -68,7 +60,6 @@ beforeEach(() => {
     dialogs: { body, layer: sheets },
   };
   root = hostedRoot(container);
-  layoutStubs();
   window.matterAgent = agentBridge({
     conversation: {
       ...noConversation,
@@ -129,13 +120,6 @@ const button = (name: string, within: ParentNode = document) =>
   [...within.querySelectorAll("button")].find(
     (each) => (each.getAttribute("aria-label") ?? each.textContent?.trim()) === name,
   ) ?? null;
-
-const pressEscape = (target: Element | null = document.activeElement) =>
-  act(async () => {
-    (target ?? document.body).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
-    );
-  });
 
 /** Buttons inside the conversation that read `LargeContext` and `BesideContext`. */
 function ContextTrigger({ items }: { items: readonly GluonRef[] }) {
@@ -200,7 +184,7 @@ test("LargeContext opens the item in a dialog sheet over the conversation, and E
   expect(document.querySelector('[aria-label="Shown large"]')?.textContent).toBe(gluonKey(alpha));
   expect(document.activeElement).toBe(button("Close Chat — Active", dialog ?? document));
 
-  await pressEscape();
+  await pressKey("Escape");
   await act(async () => {});
   expect(sheets.querySelector('[role="dialog"]')).toBeNull();
   expect(mounted.get(gluonKey(alpha))).toBeUndefined();
@@ -293,7 +277,7 @@ test("an item open beside is not drawn twice while large and returns to the pane
   expect(mounted.get(gluonKey(alpha))).toBe(1);
 
   // Closing large gives alpha's box back to the pane beside.
-  await pressEscape();
+  await pressKey("Escape");
   expect(sheets.querySelector('[role="dialog"]')).toBeNull();
   expect(aside()?.textContent).toContain(`Live view of ${alpha.id}`);
   expect(mounted.get(gluonKey(alpha))).toBe(1);

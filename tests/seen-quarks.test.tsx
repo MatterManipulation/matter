@@ -7,7 +7,6 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
 import { act, StrictMode } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, vi } from "vitest";
 import { Connection } from "../src/door/connection.ts";
 import { pollerOf } from "../src/quark-host/poller.ts";
@@ -18,34 +17,20 @@ import { ShownWindow, type WindowActions, WindowContents } from "../src/renderer
 import { QuarkGluon, type SlotPlace, SlotPlaceContext } from "../src/renderer/ViewSlot.tsx";
 import { started, type WindowId } from "../src/renderer/window-area.ts";
 import { windowView } from "../src/renderer/window-view.ts";
-import type { QuarkClient, QuarkDescriptor } from "../src/sdk/contracts.ts";
+import type { QuarkClient } from "../src/sdk/contracts.ts";
 import type { GluonRef } from "../src/sdk/gluons.ts";
 import { defineUi } from "../src/sdk/ui.ts";
 import { defineViews } from "../src/sdk/views.ts";
 import { useWindowInSight } from "../src/ui/window-actions.tsx";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { testSides } from "./test-connection.ts";
+import { quarkOf } from "./window-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-const source: QuarkDescriptor = {
-  manifest: {
-    id: "source",
-    title: "Source",
-    version: "1",
-    kit: "2026.11.30.05",
-    icon: "icon.svg",
-    description: "Offers items",
-    operations: [],
-    gluons: { item: { title: "Item", place: "main", param: "id" } },
-  },
-  installation: "source-1",
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: "none",
-  source: { kind: "folder", path: "/source" },
-  rendererUrl: "source-ui",
-};
+const source = quarkOf(
+  "source",
+  { gluons: { item: { title: "Item", place: "main", param: "id" } } },
+  { installation: "source-1", rendererUrl: "source-ui" },
+);
 const item: GluonRef = {
   quark: { id: "source", installation: "source-1", title: "Source" },
   kind: "item",
@@ -113,8 +98,6 @@ interface Scene {
   at?: SlotPlace;
 }
 
-let root: Root;
-let container: HTMLDivElement;
 let sent: string[][];
 /** What the computer counts, and its end, from the first draw on. */
 let counted: { leases: SeenLeases; end: () => void } | undefined;
@@ -132,19 +115,15 @@ beforeEach(() => {
       disconnect() {}
     },
   );
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   sent = [];
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
+afterEach(() => {
   counted?.end();
   counted = undefined;
-  container.remove();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+rootPerTest();
 
 /** The real window projection and drawing, without an Electron or quark process. */
 function draw(

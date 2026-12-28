@@ -3,8 +3,6 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 const PIXEL = "Mozilla/5.0 (Linux; Android 15; Pixel 9) Mobile Safari/537.36";
 
 /** The page's download parts on a phone, the bucket holding `uploaded`. The

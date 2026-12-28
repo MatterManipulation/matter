@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { ChooserUnavailable } from "../src/contract/desk.ts";
 import { Connection } from "../src/door/connection.ts";
 import { Home } from "../src/home/home.ts";
@@ -44,6 +44,7 @@ import { ServedPackages } from "../src/server/served-packages.ts";
 import { Looks } from "../src/server/themes.ts";
 import { confirmationQueue } from "./confirmation-queue.ts";
 import { doorCalls } from "./door-calls.ts";
+import { gitIn } from "./git-in.ts";
 import { buildEnvironment, launch } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
 import { quarkIpcWorld } from "./quark-ipc-world.ts";
@@ -52,10 +53,6 @@ import { sourceOnly, tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
 
 type World = Awaited<ReturnType<typeof quarkIpcWorld>>;
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 test("installing, accepting and removing reach the registry, the host and the quark's data", async () => {
   const root = await tempFolder("ipc");
@@ -67,8 +64,7 @@ test("installing, accepting and removing reach the registry, the host and the qu
     recursive: true,
     filter: sourceOnly,
   });
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args]);
+  const git = (...args: string[]) => gitIn(work, ...args);
   git("add", "-A");
   git("commit", "-q", "-m", "Greeter");
   git("push", "-q", url, "HEAD:refs/heads/main");
@@ -82,7 +78,7 @@ test("installing, accepting and removing reach the registry, the host and the qu
     installed: async () => (await loadedOn(home)).quarks,
     commit: (write) => (world as World).commit(write),
   });
-  cleanups.push(() => installer.leave());
+  onTestFinished(() => installer.leave());
   const data = join(home, "quarks", "greeter");
   const files = () => readdir(data).catch(() => undefined);
   /** The quark's data as each change reached the host, before it stopped what the change took. */
@@ -209,7 +205,7 @@ test("while an install builds, turning a quark off and restarting the quarks ans
     // As main has it: only storing the built package is a change.
     commit: (write) => (world as World).commit(write),
   });
-  cleanups.push(() => installer.stop());
+  onTestFinished(() => installer.stop());
   world = await quarkIpcWorld(home, installer, { pickFolder: () => folder });
   const answered: string[] = [];
   const call = async (channel: string, ...args: unknown[]) => {
@@ -224,7 +220,7 @@ test("while an install builds, turning a quark off and restarting the quarks ans
     release = resolve;
   });
   // Whatever fails below, the build is let go before the installer stops.
-  cleanups.push(async () => release());
+  onTestFinished(async () => release());
   const building = new Promise<void>((resolve) => {
     reached = resolve;
   });
@@ -276,7 +272,7 @@ test("an install that fails stays in the quarks, by whoever started it, until th
       building ??= now;
     },
   });
-  cleanups.push(() => installer.stop());
+  onTestFinished(() => installer.stop());
   const failed = async () => (await snapshotOn(home, [], installer.status())).failed;
   const backend = join(folder, "src/index.ts");
   const code = await readFile(backend, "utf8");
@@ -345,7 +341,7 @@ test("a chooser that can't open says so in Settings, as a failure the person rea
     ...buildEnvironment,
     installed: async () => (await loadedOn(home)).quarks,
   });
-  cleanups.push(() => installer.stop());
+  onTestFinished(() => installer.stop());
   const { call, runs } = await quarkIpcWorld(home, installer, {
     pickFolder: () => new ChooserUnavailable(),
   });
@@ -373,7 +369,7 @@ test("a folder whose quark takes up the data a removed one left asks the person 
     installed: async () => (await loadedOn(home)).quarks,
     commit: (write) => (world as World).commit(write),
   });
-  cleanups.push(() => installer.stop());
+  onTestFinished(() => installer.stop());
   const queue = confirmationQueue();
   world = await quarkIpcWorld(home, installer, {
     pickFolder: () => folder,
@@ -440,7 +436,7 @@ test("Start again builds again one whose build failed, and starts any other", as
       Layer.succeed(Looks, {} as Looks["Service"]),
     ),
   );
-  cleanups.push(() => runtime.dispose());
+  onTestFinished(() => runtime.dispose());
   const answering = await runtime.runPromise(
     doorCalls<QuarkSet | QuarkChanges | Rebuilds | Installer | QuarkStates | Looks>(() => {}).pipe(
       Scope.provide(Effect.runSync(Scope.make())),
@@ -518,7 +514,7 @@ function liveInstallRuntime(home: string) {
     Layer.provideMerge(base),
   );
   const runtime = ManagedRuntime.make(layer);
-  cleanups.push(() => runtime.dispose());
+  onTestFinished(() => runtime.dispose());
   return runtime;
 }
 
@@ -646,10 +642,7 @@ test("a Git update that installs but fails to start still caches its source and 
   const home = join(root, "home");
   const work = join(root, "work");
   const url = join(root, "stored.git");
-  const runGit = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
+  const runGit = (...args: string[]) => gitIn(work, ...args);
   execFileSync("git", ["init", "-q", "-b", "main", work]);
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", url]);
   await cp(resolve("templates/examples/stored"), work, { recursive: true, filter: sourceOnly });
@@ -665,7 +658,7 @@ test("a Git update that installs but fails to start still caches its source and 
   const runtime = liveInstallRuntime(home);
   await runtime.runPromise(QuarkHost.use((host) => host.start));
   const connScope = await runtime.runPromise(Scope.make());
-  cleanups.push(() => runtime.runPromise(Scope.close(connScope, Exit.void)));
+  onTestFinished(() => runtime.runPromise(Scope.close(connScope, Exit.void)));
   const connection = await runtime.runPromise(
     Connection.make({ device: "a-device" }, testSides().sides).pipe(Scope.provide(connScope)),
   );

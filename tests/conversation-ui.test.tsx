@@ -2,7 +2,7 @@
 
 import { ConversationHostContext, GluonHostContext } from "@matter/ui/host";
 import { act, type ReactElement, useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type {
   AgentControlResult,
   AgentControlsBridge,
@@ -28,6 +28,7 @@ import { ConversationTranscript } from "../src/ui/conversation/Transcript.tsx";
 import type { GluonShowing } from "../src/ui/gluons/host.ts";
 import {
   agentBridge,
+  agentState,
   conversationHost,
   gluonHost,
   noBranching,
@@ -37,24 +38,15 @@ import {
   noTakeBack,
 } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
-import { boxText, drafted, layoutStubs, messageBox } from "./message-box-fixture.ts";
+import { boxText, drafted, messageBox } from "./message-box-fixture.ts";
+import { typeInto } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-let container: HTMLDivElement;
-let root: ReturnType<typeof hostedRoot>;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = hostedRoot(container);
-  layoutStubs();
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   delete window.matterAgent;
   vi.useRealTimers();
 });
+rootPerTest(hostedRoot);
 const render = (element: ReactElement) => act(async () => root.render(element));
 function button(name: string, scope: ParentNode = container) {
   const found = [...scope.querySelectorAll<HTMLButtonElement>("button")].find(
@@ -92,16 +84,6 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-/** An agent's state with the controls a test gives it. */
-const agentState = (more: Partial<AgentState> = {}): AgentState => ({
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-  ...more,
-});
 const writer: ConversationAddress = {
   kind: "quark",
   installation: "installation",
@@ -740,10 +722,7 @@ test("approval, question and mode actions go through Matter for the exact displa
   expect(records.map((record) => record.allowed)).toEqual([true, false]);
   const field = container.querySelector<HTMLInputElement>("input");
   if (!field) throw new Error("No task name field");
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, "Alpha");
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(field, "Alpha");
   // The question moved up as the approval went, so it waits its moment again.
   await act(async () => vi.advanceTimersByTime(700));
   await click(button("Send"));

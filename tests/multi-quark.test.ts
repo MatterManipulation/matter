@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createConnection } from "node:net";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
 import type { MatterState } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
@@ -15,11 +15,6 @@ import { callNowOn } from "./page-call.ts";
 import { pidOf } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.reverse()) await cleanup();
-  cleanups.length = 0;
-});
 async function pair(options: Parameters<typeof fixture>[1] = {}) {
   const root = await tempFolder("two-quarks");
   await fixture(root, { id: "alpha" });
@@ -31,7 +26,7 @@ async function start(home: string) {
     home,
     processes: processRecords(home),
   });
-  cleanups.push(() => supervisor.close());
+  onTestFinished(() => supervisor.close());
   supervisor.start();
   // Starting the host takes longer while the whole suite runs.
   await expect.poll(() => supervisor.state.hostStatus, { timeout: 15_000 }).toBe("ready");
@@ -39,7 +34,7 @@ async function start(home: string) {
 }
 async function bind(id: string, desktop: DesktopBridge) {
   const binding = bindFixture(id, desktop);
-  cleanups.push(() => binding.dispose());
+  onTestFinished(() => binding.dispose());
   await binding.ready();
   return { binding, service: binding.service };
 }
@@ -117,7 +112,7 @@ test("one quark's process crashing fails only that quark and its children; the o
     if (state.quarks.find((quark) => quark.manifest.id === "alpha")?.status !== "ready")
       void alpha.binding.rebind(false);
   });
-  cleanups.push(async () => unsubscribe());
+  onTestFinished(async () => unsubscribe());
   const first = await alpha.service.startChild({});
   const second = await beta.service.startChild({});
   expect(await listening(first.port)).toBe(true);
@@ -171,7 +166,7 @@ async function alphaReady(home: string) {
     home,
     processes: processRecords(home),
   });
-  cleanups.push(() => supervisor.close());
+  onTestFinished(() => supervisor.close());
   const ready = (state: MatterState) =>
     state.hostStatus === "ready" &&
     state.quarks.find((quark) => quark.manifest.id === "alpha")?.status === "ready";

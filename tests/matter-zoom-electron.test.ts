@@ -2,18 +2,11 @@
 // wherever the focus is and whatever page is drawn in it, and it is kept
 // across a look change, a load and a restart, the density multiplying it.
 // The same menu's Quit key, Cmd+Q on a Mac and Ctrl+Q elsewhere, asks Quit.
-import { spawn } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { join } from "node:path";
-import { build } from "esbuild";
-import { expect, onTestFinished, test } from "vitest";
-import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
-import { programEnv } from "../src/program-path.ts";
+import { expect, test } from "vitest";
+import { bundleMain, drawable, jsonLines, runElectron } from "./electron-page.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const electron = createRequire(import.meta.url)("electron") as string;
-const sandbox = process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
 
 interface Said {
   step: string;
@@ -22,38 +15,15 @@ interface Said {
   firstPaint: number;
 }
 
-const run = (main: string, env: Record<string, string>) =>
-  new Promise<Said[]>((done, failed) => {
-    const child = spawn(electron, [...sandbox, main], {
-      env: programEnv(process.env, env),
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    onTestFinished(() => void child.kill("SIGKILL"));
-    let text = "";
-    child.stdout.on("data", (chunk) => {
-      text += chunk;
-    });
-    child.once("close", (code) => {
-      const said = text.split("\n").filter((line) => line.startsWith("{"));
-      if (code === 0) done(said.map((line) => JSON.parse(line) as Said));
-      else failed(new Error(`The fixture ended (${code}): ${text}`));
-    });
-  });
+const run = async (main: string, env: Record<string, string>): Promise<Said[]> =>
+  jsonLines(await runElectron([main], env));
 
-test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
+test.skipIf(!drawable)(
   "the person's zoom is Matter's page's alone, by its keys, and stays theirs",
   async () => {
     const folder = await tempFolder("matter-zoom");
     const main = join(folder, "main.cjs");
-    await build({
-      entryPoints: ["tests/fixtures/matter-zoom/main.ts"],
-      outfile: main,
-      bundle: true,
-      platform: "node",
-      format: "cjs",
-      external: ["electron"],
-      logLevel: "silent",
-    });
+    await bundleMain("tests/fixtures/matter-zoom/main.ts", main);
     const userData = join(folder, "electron");
     const home = join(folder, "home");
     const env = { ZOOM_USER_DATA: userData, ZOOM_HOME: home };

@@ -6,7 +6,7 @@ import { dirname, join, posix, resolve, win32 } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { InstalledQuarks } from "../src/home/registry.ts";
 import { gitSourceInput } from "../src/installer/sources.ts";
 import {
@@ -19,7 +19,6 @@ import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn, type TestInstaller } from "./installer-services.ts";
 import { writePackage } from "./package-fixture.ts";
 import {
-  cleanups,
   FIXTURE,
   failure,
   lockPackages,
@@ -29,10 +28,6 @@ import {
   world,
 } from "./shared-quarks-world.ts";
 import { sourceOnly, tempFolder } from "./temp-folder.ts";
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 describe("refusals leave no package or registry entry behind", () => {
   const localPackage = async (root: string) => {
@@ -349,7 +344,7 @@ describe("installing a quark from a folder", () => {
     const w = await world();
     // Editor links stay in the source; the build writes only its scratch copy.
     const folder = resolve("artifacts", `own-packages-${randomUUID()}`, "greeter");
-    cleanups.push(() => rm(dirname(folder), { recursive: true, force: true }));
+    onTestFinished(() => rm(dirname(folder), { recursive: true, force: true }));
     await cp(FIXTURE, folder, { recursive: true, filter: sourceOnly });
     await mkdir(join(folder, "node_modules", "@matter"), { recursive: true });
     await symlink(

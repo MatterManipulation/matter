@@ -1,6 +1,6 @@
 import { cp, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { workshopOf } from "../src/home/conversation-files.ts";
 import { type Problem, problemOf } from "../src/sdk/errors.ts";
 import { loadInstalledQuarks } from "./home.ts";
@@ -8,11 +8,6 @@ import { buildEnvironment, testHost } from "./host-fixture.ts";
 import { installerOn, keepWorkshop } from "./installer-services.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { EXAMPLES, workshop } from "./workshop-fixture.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 test("every example installs and runs in Matter, the provider before its consumer", async () => {
   const { home } = await workshop();
@@ -28,7 +23,7 @@ test("every example installs and runs in Matter, the provider before its consume
     await installer.installFolder(join(workshopOf(home), "examples", name), { by: "person" });
   // No key is kept yet, as in a new home.
   const host = testHost(await loadInstalledQuarks(home), home, { secrets: async () => null });
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
   expect(
     Object.fromEntries(

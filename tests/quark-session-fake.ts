@@ -8,7 +8,6 @@ import type { Entry, MessageDraft, PageDraft } from "../src/home/transcript.ts";
 import type { AgentStamp } from "../src/sdk/agent-stamp.ts";
 import type { CutOffKind } from "../src/sdk/cut-off.ts";
 
-/** A session that writes what it's sent at once, as a journal that never fails would. */
 /** A person's message as the fake session took it. */
 type SentMessage = {
   id?: string;
@@ -18,6 +17,7 @@ type SentMessage = {
   gluons?: unknown[];
 };
 
+/** A session that writes what it's sent at once, as a journal that never fails would. */
 export class FakeSession implements QuarkSession {
   get view() {
     return Effect.sync(() => this.current);
@@ -37,9 +37,6 @@ export class FakeSession implements QuarkSession {
   opened = 0;
   restarted: string[] = [];
   rested = 0;
-  stopped = 0;
-  /** The journal refuses writes, as a full disk does: nothing is kept. */
-  failing = false;
   note() {
     return Effect.void;
   }
@@ -54,7 +51,6 @@ export class FakeSession implements QuarkSession {
   continueCutOff() {
     return Effect.sync(() => {});
   }
-  stoppedSubagents: string[] = [];
   helperBound() {
     return Effect.succeed(undefined);
   }
@@ -70,10 +66,8 @@ export class FakeSession implements QuarkSession {
   subagent() {
     return Effect.succeed({ text: "No helpers in this test", failed: true });
   }
-  stopSubagent(call: string) {
-    return Effect.sync(() => {
-      this.stoppedSubagents.push(call);
-    }).pipe(Effect.as(undefined));
+  stopSubagent(_call: string) {
+    return Effect.succeed(undefined);
   }
   stopCommand(_call: string) {
     return Effect.void;
@@ -115,11 +109,8 @@ export class FakeSession implements QuarkSession {
       this.opened += 1;
     });
   }
-  retried = 0;
   retryWrites() {
-    return Effect.sync(() => {
-      this.retried += 1;
-    });
+    return Effect.void;
   }
   underCall(shown: UnderCall) {
     return Effect.sync(() => {
@@ -175,10 +166,6 @@ export class FakeSession implements QuarkSession {
     return Effect.sync(() => {
       this.sent.push(message);
       const id = message.id ?? "none";
-      if (this.failing) {
-        this.current = { ...this.current, transcriptProblem: { message: "No space left" } };
-        return;
-      }
       if (this.refuse)
         return this.hooks.kept(id, { code: "TRANSCRIPT_RECORD_INVALID", message: this.refuse });
       this.written.push({ kind: "note", id, at: 0, text: message.text, tone: "info" });
@@ -208,9 +195,7 @@ export class FakeSession implements QuarkSession {
     });
   }
   stop() {
-    return Effect.sync(() => {
-      this.stopped += 1;
-    });
+    return Effect.void;
   }
   sendNow() {
     return Effect.sync(() => {});
@@ -218,10 +203,10 @@ export class FakeSession implements QuarkSession {
   forksChanged() {
     return Effect.sync(() => {});
   }
-  /** When the limit that ended `turn` resets, as Claude read it. */
   lastIs(_turn: string) {
     return Effect.succeed(undefined);
   }
+  /** When the limit that ended `turn` resets, as Claude read it. */
   limitOf(turn: string) {
     return Effect.succeed({ at: 1000, turn, engine: "claude" as const });
   }
@@ -311,10 +296,7 @@ export class FakeSession implements QuarkSession {
       this.closedCutOff = cutOff;
     });
   }
-  left = false;
   leave() {
-    return Effect.sync(() => {
-      this.left = true;
-    });
+    return Effect.void;
   }
 }

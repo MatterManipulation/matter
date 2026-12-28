@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { PassThrough, Readable } from "node:stream";
 import type {
@@ -13,7 +12,6 @@ import type {
   SDKRateLimitInfo,
   SDKUserMessage,
   SlashCommand,
-  SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -455,28 +453,16 @@ export function hostFor(
 
 /** A process as Matter's launcher hands it over: it prints what it is given
  * and exits, or, given nothing, prints nothing until it is ended. */
-class FakeProcess extends EventEmitter {
-  stdin = new PassThrough();
+class FakeProcess {
   stdout: Readable;
-  killed = false;
-  exitCode: number | null = null;
-  looks = 0;
   /** Ended with every process it started, as the launcher's `end` does. */
   ended = false;
   readonly exited = Deferred.makeUnsafe<Ended>();
   constructor(output: string | undefined) {
-    super();
     this.stdout = output === undefined ? new PassThrough() : Readable.from([output]);
     this.stdout.once("end", () =>
       Deferred.doneUnsafe(this.exited, Exit.succeed({ code: 0, signal: null })),
     );
-  }
-  kill() {
-    this.killed = true;
-    return true;
-  }
-  async track() {
-    this.looks += 1;
   }
   async end() {
     this.ended = true;
@@ -489,8 +475,8 @@ function launcher(status: object | "silent" = { loggedIn: true, email: "person@e
   const started: FakeProcess[] = [];
   return {
     started,
-    spawn: (options: SpawnOptions) => {
-      const auth = options.args[0] === "auth";
+    spawn: (args: readonly string[]) => {
+      const auth = args[0] === "auth";
       const child = new FakeProcess(
         !auth || status === "silent" ? undefined : JSON.stringify(status),
       );
@@ -515,24 +501,16 @@ export function driverWith(
   const launchService: EngineLauncher["Service"] = {
     launch: (options) =>
       Effect.gen(function* () {
-        const child = processes.spawn({
-          ...options,
-          args: [...options.args],
-          env: { ...options.env },
-          signal: new AbortController().signal,
-        });
+        const child = processes.spawn(options.args);
         yield* Effect.addFinalizer(() => Effect.promise(() => child.end()));
         return {
           output: Stream.fromAsyncIterable(child.stdout, () => undefined).pipe(
             Stream.map((data) => Buffer.from(data)),
             Stream.orDie,
           ),
-          write: (data: string | Uint8Array) =>
-            Effect.sync(() => {
-              child.stdin.write(data);
-            }),
+          write: () => Effect.void,
           exited: Deferred.await(child.exited),
-          track: Effect.promise(() => child.track()),
+          track: Effect.void,
         };
       }),
   };

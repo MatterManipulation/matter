@@ -11,8 +11,6 @@ import { useConversationActions } from "../src/ui/conversation/use-conversation-
 import { agentBridge, conversationHost } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 afterEach(() => {
   delete window.matterAgent;
 });

@@ -14,7 +14,7 @@ import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { afterEach, expect } from "vitest";
+import { expect, onTestFinished } from "vitest";
 import type { UnderCall } from "../src/agent/protocol.ts";
 import { endpointCredentials, endpointToken, saveEndpoint } from "../src/home/mcp.ts";
 import { processRecords } from "../src/home/processes.ts";
@@ -39,10 +39,6 @@ import { outsideSession } from "./outside-session.ts";
 import { callNowOn } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 async function root() {
   const folder = await tempFolder("endpoint");
   return folder;
@@ -62,7 +58,7 @@ async function matter(
     home,
     processes: processRecords(home),
   });
-  cleanups.push(() => supervisor.close());
+  onTestFinished(() => supervisor.close());
   supervisor.start();
   if (started) await untilHost(supervisor, "ready");
   const config = join(home, "mcp.json");
@@ -124,14 +120,14 @@ async function matter(
         requestInit: { headers: { authorization: `Bearer ${token}` } },
       }),
     );
-    cleanups.push(() => agent.close());
+    onTestFinished(() => agent.close());
     return agent;
   };
   /** A session's stream, as an MCP client opens it once connected: the
    * messages Matter sends on it, as they come, and whether Matter ended it. */
   const listen = async (session?: Record<string, string>) => {
     const stop = new AbortController();
-    cleanups.push(async () => stop.abort());
+    onTestFinished(async () => stop.abort());
     const response = await fetch(url, {
       signal: stop.signal,
       headers: {
@@ -195,11 +191,10 @@ it.live(
   () =>
     Effect.promise(async () => {
       const tools = (await sourceMcpTools()) as Tool[];
-      // Read every fixture service, including Tally's service declared in its entry.
-      const modules = import.meta.glob<Record<string, unknown>>(
-        ["./fixtures/**/src/service.ts", "./fixtures/effect-sdk/tally/src/index.ts"],
-        { eager: true },
-      );
+      // Read every fixture service.
+      const modules = import.meta.glob<Record<string, unknown>>("./fixtures/**/src/service.ts", {
+        eager: true,
+      });
       for (const [file, exports] of Object.entries(modules))
         for (const service of Object.values(exports)) {
           if (!service || typeof service !== "object" || !(SERVICE in service)) continue;
@@ -306,12 +301,6 @@ it.live(
       // Asking for a representation cannot make an unserved operation callable.
       const unknown = { name: "matter_not_served", arguments: {} };
       expect(await rpc("tools/call", unknown, headers)).toEqual(await rpc("tools/call", unknown));
-      console.info("MCP representation bytes", {
-        ordinary: Buffer.byteLength(JSON.stringify(ordinary)),
-        requested: Buffer.byteLength(JSON.stringify(requested)),
-        operations: Buffer.byteLength(JSON.stringify(plain)),
-        requestedOperations: Buffer.byteLength(JSON.stringify(annotated)),
-      });
     }),
 );
 
@@ -475,7 +464,7 @@ it.live(
       await new Promise<void>((resolve) =>
         holder.listen(Number(new URL(first.url).port), "127.0.0.1", resolve),
       );
-      cleanups.push(() => new Promise((resolve) => holder.close(resolve)));
+      onTestFinished(() => new Promise<void>((resolve) => holder.close(() => resolve())));
       const third = await matter(installed, home);
       expect(third.url).not.toBe(first.url);
       expect(JSON.parse(await readFile(third.config, "utf8")).url).toBe(third.url);
@@ -533,7 +522,7 @@ it.live(
       await first.supervisor.close();
       const holder = createServer();
       await new Promise<void>((resolve) => holder.listen(port, "127.0.0.1", resolve));
-      cleanups.push(() => new Promise((resolve) => holder.close(resolve)));
+      onTestFinished(() => new Promise<void>((resolve) => holder.close(() => resolve())));
       const second = await matter(installed, home);
       expect(second.url).not.toBe(first.url);
       expect(await send({ id: 4, method: "tools/list" })).toMatchObject({
@@ -616,7 +605,7 @@ it.live("an endpoint record Matter can't read stops its endpoint, and stays as i
     const config = join(home, "mcp.json");
     await writeFile(config, "{ not json");
     const supervisor = testSupervisor(installed, { launch, home, processes: processRecords(home) });
-    cleanups.push(() => supervisor.close());
+    onTestFinished(() => supervisor.close());
     await expect(supervisor.mcpEndpoint()).rejects.toMatchObject({ code: "HOME_FILE_UNREADABLE" });
     expect(await readFile(config, "utf8")).toBe("{ not json");
     // One it can't open at all is no different.
@@ -638,7 +627,7 @@ it.live(
         home,
         processes: processRecords(home),
       });
-      cleanups.push(() => supervisor.close());
+      onTestFinished(() => supervisor.close());
       const states: string[] = [];
       supervisor.subscribe((state) => states.push(state.hostStatus));
       supervisor.start();
@@ -967,7 +956,7 @@ async function bridgeProcess(home: string) {
   const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) =>
     bridge.once("exit", (code, signal) => resolve({ code, signal })),
   );
-  cleanups.push(async () => {
+  onTestFinished(async () => {
     if (bridge.exitCode === null && bridge.signalCode === null) bridge.kill("SIGKILL");
     await exited;
   });
@@ -1023,7 +1012,7 @@ async function standIn(home: string, { reply = "", answersEnd = true } = {}) {
   });
   endpoint.listen(0, "127.0.0.1");
   await once(endpoint, "listening");
-  cleanups.push(async () => {
+  onTestFinished(async () => {
     endpoint.closeAllConnections();
     await new Promise((resolve) => endpoint.close(resolve));
   });

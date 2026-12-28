@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Writable } from "node:stream";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import {
   endSession,
   groupLeader,
@@ -14,11 +14,6 @@ import {
 import { GATE, GATE_SHELL } from "../src/quark-host/owned-command.ts";
 import { isSignallable, pidIn, pidOf } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => void)[] = [];
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
-});
 
 /** Signal 0 only asks whether the process exists. */
 function alive(pid: number): boolean {
@@ -57,7 +52,7 @@ async function leading({ exits = false, contained = "at once" as "at once" | "la
   const pid = await new Promise<number>((resolve) =>
     leader.stdout.once("data", (data: Buffer) => resolve(pidIn(data.toString()))),
   );
-  cleanups.push(() => {
+  onTestFinished(() => {
     end(pid);
     if (leader.pid) end(leader.pid);
   });
@@ -155,7 +150,7 @@ test.runIf(process.platform === "win32")(
     const member = await new Promise<number>((resolve) =>
       owner.stdout.once("data", (data: Buffer) => resolve(pidIn(data.toString()))),
     );
-    cleanups.push(() => end(member));
+    onTestFinished(() => end(member));
     expect(alive(member)).toBe(true);
     owner.kill("SIGKILL");
     await expect.poll(() => alive(member)).toBe(false);
@@ -181,7 +176,7 @@ test.skipIf(process.platform === "win32")(
       // A group killed with its "go" unread resets the pipe on Linux, as the command's own is.
       control.on("error", () => {});
       // A watcher left alive ends its group once its pipe closes.
-      cleanups.push(() => control.destroy());
+      onTestFinished(() => void control.destroy());
       return {
         pid: pidOf(gate),
         group: groupOf(gate),
@@ -280,7 +275,7 @@ test.skipIf(process.platform === "win32")(
       stdio: "ignore",
     });
     const pid = pidOf(stranger);
-    cleanups.push(() => end(pid));
+    onTestFinished(() => end(pid));
     let listed = false;
     const signalled: number[] = [];
     await endSession(999_999, {

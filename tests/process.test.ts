@@ -3,7 +3,7 @@ import { request } from "node:http";
 import { createConnection } from "node:net";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
 import { QuarkSecrets } from "../src/home/secrets.ts";
 import { testEndpoint } from "./endpoint-on.ts";
@@ -15,11 +15,6 @@ import { outsideSession } from "./outside-session.ts";
 import { pidOf } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.reverse()) await cleanup();
-  cleanups.length = 0;
-});
 async function makeFixture(options?: Parameters<typeof fixture>[1]) {
   const root = await tempFolder("process");
   return fixture(root, options);
@@ -38,7 +33,7 @@ function listening(port: number): Promise<boolean> {
 test("a quark's own process: typed replication, cancellation, its loss with its children, and a fresh start", async () => {
   const { home, installed } = await makeFixture();
   const supervisor = testSupervisor(installed, { launch, home, processes: processRecords(home) });
-  cleanups.push(() => supervisor.close());
+  onTestFinished(() => supervisor.close());
   supervisor.start();
   await expect.poll(() => supervisor.state.hostStatus).toBe("ready");
   const binding = bindFixture("fixture", bridgeForSupervisor(supervisor));
@@ -46,7 +41,7 @@ test("a quark's own process: typed replication, cancellation, its loss with its 
   const unsubscribe = supervisor.subscribe((state) => {
     if (state.quarks[0]?.status !== "ready") void binding.rebind(false);
   });
-  cleanups.push(async () => {
+  onTestFinished(async () => {
     unsubscribe();
     await binding.dispose();
   });
@@ -84,9 +79,9 @@ test("MCP authentication, origin and host validation, input schemas, and read-on
   const { home, installed } = await makeFixture();
   const host = testHost(installed, home);
   await host.start();
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   const mcp = await testEndpoint(host, home);
-  cleanups.push(() => mcp.close());
+  onTestFinished(() => mcp.close());
   const token = (await readFile(join(home, "mcp-token"), "utf8")).trim();
   const headers = {
     authorization: `Bearer ${token}`,
@@ -147,14 +142,14 @@ test("fresh empty home starts without quarks", async () => {
   const home = join(root, "absent", "home");
   const host = testHost([], home);
   await host.start();
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   expect(host.state).toEqual({
     quarks: [],
     permissions: { installations: {}, seeWindows: true },
     hostStatus: "ready",
   });
   const mcp = await testEndpoint(host, home);
-  cleanups.push(() => mcp.close());
+  onTestFinished(() => mcp.close());
   const config = JSON.parse(await readFile(join(home, "mcp.json"), "utf8"));
   expect(config.url).toBe(mcp.url);
 });
@@ -180,7 +175,7 @@ test("a quark's native secret actions roundtrip through the scoped store, and it
       return undefined;
     },
   });
-  cleanups.push(() => supervisor.close());
+  onTestFinished(() => supervisor.close());
   const ready = new Promise<void>((resolve) => {
     const stop = supervisor.subscribe((state) => {
       if (state.hostStatus === "ready") {
@@ -192,7 +187,7 @@ test("a quark's native secret actions roundtrip through the scoped store, and it
   supervisor.start();
   await ready;
   const binding = bindFixture("fixture", bridgeForSupervisor(supervisor));
-  cleanups.push(() => binding.dispose());
+  onTestFinished(() => binding.dispose());
   const service = binding.service;
   await binding.ready();
 
@@ -233,11 +228,11 @@ test("losing a quark's process aborts its pending native secret request and igno
       return "late-secret";
     },
   });
-  cleanups.push(() => supervisor.close());
+  onTestFinished(() => supervisor.close());
   supervisor.start();
   await expect.poll(() => supervisor.state.hostStatus).toBe("ready");
   const binding = bindFixture("fixture", bridgeForSupervisor(supervisor));
-  cleanups.push(() => binding.dispose());
+  onTestFinished(() => binding.dispose());
   const service = binding.service;
   await binding.ready();
   const pid = (await service.getState({})).pid;

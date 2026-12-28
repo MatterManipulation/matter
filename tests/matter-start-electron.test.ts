@@ -12,12 +12,10 @@
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, readlink, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import * as Duration from "effect/Duration";
 import { expect, onTestFinished, test } from "vitest";
-import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
 import { APP_SERVED } from "../src/contract/start.ts";
 import { isRecorded, procProcess, seen, startTime } from "../src/home/processes.ts";
 import { hasExited } from "../src/proc-stat.ts";
@@ -26,11 +24,10 @@ import { programEnv } from "../src/program-path.ts";
 import { fileUrl } from "../src/sdk/disk.ts";
 import { STOP_BOUND } from "../src/server/server-start.ts";
 import { DRAWN, devtools } from "./devtools.ts";
-import { outsideSession } from "./outside-session.ts";
+import { electron, sandbox } from "./electron-page.ts";
+import { mcpRequest, outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const electron = createRequire(import.meta.url)("electron") as string;
-const sandbox = process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
 /** The app's own entry, `main` in package.json, as `pnpm build` leaves it. */
 const entry = resolve("dist/desktop/boot.cjs");
 const run = promisify(execFile);
@@ -201,22 +198,11 @@ test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
     // page, which answers it with a request of its own.
     const config = JSON.parse(await readFile(join(home, "mcp.json"), "utf8"));
     const token = (await readFile(join(home, "mcp-token"), "utf8")).trim();
-    const response = await fetch(config.url, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${token}`,
-        ...(await outsideSession(config.url, token)),
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: "matter_windows", arguments: {} },
-      }),
+    const session = await outsideSession(config.url, token);
+    const result = await mcpRequest(config.url, { token, session }, "tools/call", {
+      name: "matter_windows",
+      arguments: {},
     });
-    const { result } = (await response.json()) as { result: { content: { text: string }[] } };
     expect(JSON.parse(result.content[0]?.text ?? "null")).toMatchObject({
       windows: [],
       layout: expect.any(Object),

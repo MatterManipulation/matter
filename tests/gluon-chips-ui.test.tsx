@@ -4,8 +4,7 @@
 // drawn there alone.
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import { type GluonRef, gluonKey } from "../src/sdk/gluons.ts";
 import { ConversationHostContext } from "../src/ui/conversation/host.ts";
@@ -16,20 +15,10 @@ import { type GluonHost, GluonHostContext } from "../src/ui/gluons/host.ts";
 import { type Large, LargeContext } from "../src/ui/gluons/large.ts";
 import type { GluonShowing } from "../src/ui/gluons/showing.ts";
 import { conversationHost, gluonHost } from "./bridge-fixture.ts";
+import { press, pressKey } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 const code = { id: "code", installation: "i-code", title: "Code" };
 const thread = (id: string, title: string): GluonRef => ({
@@ -142,10 +131,6 @@ const named = (name: string) => buttons().find((each) => each.getAttribute("aria
 /** A chip's press: the button whose words are the item's title and status. */
 const chip = (title: string) =>
   buttons().find((each) => each.textContent?.startsWith(title) && each.closest("li"));
-const press = async (button: HTMLButtonElement | undefined) => {
-  if (!button) throw new Error("No such button");
-  await act(async () => button.click());
-};
 const peek = (title: string) => document.querySelector(`[role="dialog"][aria-label="${title}"]`);
 const boxes = (title: string) =>
   [...document.querySelectorAll("p")].filter((each) => each.textContent === `The box of ${title}`)
@@ -199,11 +184,7 @@ test("a press away or Escape puts the peek away", async () => {
   });
   expect(peek("Old fix")).toBeNull();
   await press(chip("Old fix"));
-  await act(async () => {
-    (document.activeElement ?? document.body).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    );
-  });
+  await pressKey("Escape");
   expect(peek("Old fix")).toBeNull();
   expect(chip("Old fix")?.getAttribute("aria-expanded")).toBe("false");
 });

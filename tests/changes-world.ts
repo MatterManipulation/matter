@@ -1,6 +1,5 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -26,6 +25,7 @@ import { QuarkSet } from "../src/server/quarks.ts";
 import { Scheduler } from "../src/server/scheduler.ts";
 import { ServedPackages } from "../src/server/served-packages.ts";
 import { Looks } from "../src/server/themes.ts";
+import { loggedTo } from "./logged-to.ts";
 
 /** A quark as the registry would load it, by its ID alone. */
 export const quark = (id: string) =>
@@ -148,13 +148,7 @@ export function changesWorld(
       ),
     ),
     Layer.provideMerge(homeOwners),
-    Layer.provideMerge(
-      Logger.layer([
-        Logger.make(({ message }) =>
-          logged.push((Array.isArray(message) ? message : [message]).join(" ")),
-        ),
-      ]),
-    ),
+    Layer.provideMerge(loggedTo(logged)),
   );
   const runtime = ManagedRuntime.make(layer);
   onTestFinished(() => runtime.dispose());

@@ -1,16 +1,14 @@
 import { execFileSync, spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, onTestFinished, test } from "vitest";
 import { startTime } from "../src/home/processes.ts";
 import { groupLeader, groupOf } from "../src/process-group.ts";
 import { agentOn } from "./agent-on.ts";
 import { pidOf } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const cleanups: (() => unknown)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+afterEach(() => {
   for (const name of ["FAKE_AGENT_LOG", "FAKE_AGENT_DIES", "FAKE_AGENT_OWNS"])
     delete process.env[name];
 });
@@ -28,7 +26,7 @@ const ended = (pid: number) => {
 async function newAgent(home: string) {
   process.env.FAKE_AGENT_LOG = join(home, "sent.jsonl");
   const agent = await agentOn({ home });
-  cleanups.push(() => agent.close());
+  onTestFinished(() => agent.close());
   return agent;
 }
 
@@ -45,7 +43,7 @@ async function agentWithWorker(name: string) {
     { ...groupLeader, stdio: ["pipe", "pipe", "ignore"] },
   );
   const group = groupOf(worker);
-  cleanups.push(() => group.kill());
+  onTestFinished(() => group.kill());
   await new Promise((ready) => worker.stdout.once("data", ready));
   const pid = pidOf(worker);
   process.env.FAKE_AGENT_OWNS = JSON.stringify({ pid, started: await startTime(pid) });

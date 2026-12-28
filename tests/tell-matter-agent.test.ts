@@ -3,7 +3,7 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import type { QuarkAgentSnapshot } from "../src/agent/conversation-news.ts";
 import type { ConversationItem, ToAgent } from "../src/agent/protocol.ts";
 import { publicSnapshot } from "../src/agent/public-agent.ts";
@@ -40,11 +40,6 @@ vi.mock("../src/agent/agent-wire.ts", () => ({
   log: { write: () => {} },
 }));
 
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
 /** Boots Matter's real agent service in a throwaway home with no engines installed,
  * wired beneath `hostPortsLayer`'s `OwnAgents` port. */
 async function booted() {
@@ -53,7 +48,7 @@ async function booted() {
   const prev = { PATH: process.env.PATH, HOME: process.env.HOME };
   process.env.PATH = emptyBin;
   process.env.HOME = home;
-  cleanups.push(async () => {
+  onTestFinished(async () => {
     for (const [key, value] of Object.entries(prev))
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
@@ -72,7 +67,7 @@ async function booted() {
   const agent = await Effect.runPromise(
     makeAgent(start, () => Effect.void).pipe(Effect.provide(files), Scope.provide(scope)),
   );
-  cleanups.push(async () => {
+  onTestFinished(async () => {
     await Effect.runPromise(agent.quit().pipe(Effect.ensuring(Scope.close(scope, Exit.void))));
   });
 
@@ -241,7 +236,7 @@ test("tasks-working sets background and Waiting standing only on the matching qu
 test("a quark hand-off maps agent-process absence failures to AGENT_UNAVAILABLE", async () => {
   const home = await tempFolder("tell-matter-unavail");
   const scope = await Effect.runPromise(Scope.make());
-  cleanups.push(() => Effect.runPromise(Scope.close(scope, Exit.void)));
+  onTestFinished(() => Effect.runPromise(Scope.close(scope, Exit.void)));
   const homeLayer = HomeFiles.layer.pipe(Layer.provide(Home.opened(home)));
   const installed = Effect.runSync(Ref.make([]));
 

@@ -21,28 +21,28 @@ const STEPS: readonly string[] = [
 /** The version this code writes: one for each step. */
 export const VERSION = STEPS.length;
 
-export class NotesTooNew extends CodedError<NotesTooNew>()("NOTES_TOO_NEW", {
+class NotesTooNew extends CodedError<NotesTooNew>()("NOTES_TOO_NEW", {
   fields: { saved: Schema.Int },
   message: ({ saved }) =>
     `notes.db was saved by a newer version of this quark, as version ${saved}, and this one reads up to version ${VERSION}. It is untouched.`,
   guidance: "Update the quark, and it opens the file again.",
 }) {}
 /** A database this code never wrote: populated at version 0, or below it. */
-export class NotesUnknown extends CodedError<NotesUnknown>()("NOTES_UNKNOWN", {
+class NotesUnknown extends CodedError<NotesUnknown>()("NOTES_UNKNOWN", {
   fields: { saved: Schema.Int },
   message: "notes.db isn't a database this quark keeps. It is untouched.",
 }) {}
-export class NotesUnreadable extends CodedError<NotesUnreadable>()("NOTES_UNREADABLE", {
+class NotesUnreadable extends CodedError<NotesUnreadable>()("NOTES_UNREADABLE", {
   fields: { cause: Schema.Defect() },
   message: "notes.db can't be opened. It is untouched.",
 }) {}
-export class NotesNotCopied extends CodedError<NotesNotCopied>()("NOTES_NOT_COPIED", {
+class NotesNotCopied extends CodedError<NotesNotCopied>()("NOTES_NOT_COPIED", {
   fields: { cause: Schema.Defect() },
   message: "notes.db couldn't be copied before updating it. It is untouched.",
 }) {}
 /** A step failed: the database is at its last whole step, and `copy`, where
  * it was older, holds it as it was. */
-export class NotesNotMigrated extends CodedError<NotesNotMigrated>()("NOTES_NOT_MIGRATED", {
+class NotesNotMigrated extends CodedError<NotesNotMigrated>()("NOTES_NOT_MIGRATED", {
   fields: { copy: Schema.optionalKey(Schema.String), cause: Schema.Defect() },
   message: ({ copy }) =>
     copy === undefined

@@ -51,12 +51,7 @@ export function sessionFiles(name: string, places: Places): string[] {
  * responses carry the driver's IDs. A recording ending in `exit` is Pi
  * ending on its own; one that doesn't stays open until its scope ends.
  */
-export function recordedPi(
-  names: readonly (string | Item[])[],
-  places: Places,
-  /** Runs once each command the driver wrote is replayed, as the recording's did. */
-  written: (record: PiRecord) => Effect.Effect<void> = () => Effect.void,
-) {
+export function recordedPi(names: readonly (string | Item[])[], places: Places) {
   const queue = [...names];
   const launched: Launch[] = [];
   const remainders: (() => Item[])[] = [];
@@ -133,7 +128,7 @@ export function recordedPi(
             if (typeof wantId === "string" && typeof gotId === "string") ids.set(wantId, gotId);
             at += 1;
             flush();
-            return written(got);
+            return Effect.void;
           }),
         exited: Deferred.await(exited),
         track: Effect.void,

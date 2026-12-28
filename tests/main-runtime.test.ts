@@ -24,7 +24,7 @@ import { QuarkChanges } from "../src/server/quark-changes.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
 import { fixture } from "./fixture.ts";
 import { owners, written } from "./main-owners.ts";
-import { outsideSession } from "./outside-session.ts";
+import { mcpRequest, outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
 
@@ -121,17 +121,8 @@ test("Matter's endpoint offers an outside agent Matter's own tools from the star
   await runtime.context();
   const config = JSON.parse(await readFile(join(home, "mcp.json"), "utf8"));
   const token = (await readFile(join(home, "mcp-token"), "utf8")).trim();
-  const response = await fetch(config.url, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      ...(await outsideSession(config.url, token)),
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-  });
-  const { result } = await response.json();
+  const session = await outsideSession(config.url, token);
+  const result = await mcpRequest(config.url, { token, session }, "tools/list");
   expect(result.tools.map((tool: { name: string }) => tool.name)).toEqual(
     expect.arrayContaining(["matter_quark_install", "matter_quark_install_folder"]),
   );

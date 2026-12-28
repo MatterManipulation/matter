@@ -12,7 +12,6 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { request } from "node:http";
-import { createRequire } from "node:module";
 import { connect, createServer, type Socket } from "node:net";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
@@ -23,7 +22,6 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { expect, onTestFinished, test } from "vitest";
-import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
 import { UNPAIRED, UNPAIRED_CLOSE } from "../src/contract/start.ts";
 import { Connections } from "../src/door/connections.ts";
 import { Devices } from "../src/door/devices.ts";
@@ -35,14 +33,13 @@ import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
 import { DRAWN, devtools } from "./devtools.ts";
+import { drawable, electron, sandbox } from "./electron-page.ts";
 import { fixture } from "./fixture.ts";
 import { owners } from "./main-owners.ts";
 import { answered } from "./pairing-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
 
-const electron = createRequire(import.meta.url)("electron") as string;
-const sandbox = process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
 /** Matter's page as `pnpm build` leaves it. */
 const uiRoot = resolve("dist/renderer");
 /** A fixture's tailnet name: no test reads a real tailnet's. */
@@ -277,7 +274,7 @@ async function pairedPage() {
   return { runtime, ask, front, evaluate, navigated, pairWith, token, cookies, port };
 }
 
-test.skipIf(process.platform === "win32" || (process.platform === "linux" && !process.env.DISPLAY))(
+test.skipIf(process.platform === "win32" || !drawable)(
   "a paired page with no preload starts on its own over HTTP, draws from the snapshot, and comes back by itself once its socket is lost",
   async () => {
     const { front, evaluate, navigated } = await pairedPage();
@@ -306,7 +303,7 @@ test.skipIf(process.platform === "win32" || (process.platform === "linux" && !pr
   },
 );
 
-test.skipIf(process.platform === "win32" || (process.platform === "linux" && !process.env.DISPLAY))(
+test.skipIf(process.platform === "win32" || !drawable)(
   "a device paired by its link answers a quark's card; unpaired, its page says so and gets nothing more; its link and its cookie elsewhere are refused",
   async () => {
     const { runtime, ask, front, evaluate, pairWith, token, cookies, port } = await pairedPage();

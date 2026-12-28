@@ -1,4 +1,3 @@
-import { createServer as createHttpServer } from "node:http";
 import { connect, createServer, Server, type Socket } from "node:net";
 import { networkInterfaces } from "node:os";
 import { WebSocket } from "@effect/platform-node/NodeWS";
@@ -21,6 +20,7 @@ import { listeners } from "../src/listeners.ts";
 import { Computers } from "../src/server/computers.ts";
 import { FORWARDS_MAX, LoopbackPorts } from "../src/server/loopback-ports.ts";
 import { OwnPorts } from "../src/server/own-ports.ts";
+import { closedPort, onLoopback, portOf } from "./loopback-fixture.ts";
 import { served } from "./served-door.ts";
 
 const STUDIO = "0f9a3c1e-2b4d-4e6f-8a1b-3c5d7e9f1a2b";
@@ -82,23 +82,15 @@ const studio = (own: readonly number[] = [], most?: number) =>
 
 /** A server of a quark's there, which takes only its own token: a page, and
  * a stream that never ends by itself. */
-const streaming = Effect.acquireRelease(
-  Effect.promise(async () => {
-    const server = createHttpServer((request, response) => {
-      const token = new URL(request.url ?? "/", "http://x").searchParams.get("token");
-      if (token !== DEVICE_TOKEN) return void response.writeHead(403).end();
-      response.writeHead(200);
-      response.write("frame");
-    });
-    await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
-    return { server, port: (server.address() as { port: number }).port };
-  }),
-  ({ server }) =>
-    Effect.sync(() => {
-      server.closeAllConnections();
-      server.close();
-    }),
-);
+const streaming = Effect.gen(function* () {
+  const server = yield* onLoopback((request, response) => {
+    const token = new URL(request.url ?? "/", "http://x").searchParams.get("token");
+    if (token !== DEVICE_TOKEN) return void response.writeHead(403).end();
+    response.writeHead(200);
+    response.write("frame");
+  });
+  return { server, port: portOf(server) };
+});
 
 /** The Mac's own: studio added and laptop off, changed as the test says;
  * what it dials on studio counted. */
@@ -333,16 +325,7 @@ it.live(
     Effect.scoped(
       Effect.gen(function* () {
         const there = yield* streaming;
-        const closed = yield* Effect.promise(
-          () =>
-            new Promise<number>((found) => {
-              const server = createServer();
-              server.listen(0, "127.0.0.1", () => {
-                const { port } = server.address() as { port: number };
-                server.close(() => found(port));
-              });
-            }),
-        );
+        const closed = yield* Effect.promise(closedPort);
         const { ports, own, dialled } = yield* mac((yield* studio([there.port])).port);
         const window = yield* page;
         const refused = (computer: string, port: number) =>

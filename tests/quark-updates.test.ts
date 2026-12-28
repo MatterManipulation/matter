@@ -10,7 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { Connection } from "../src/door/connection.ts";
 import { makeBuildQueue } from "../src/installer/build-queue.ts";
 import { gitFailures } from "../src/installer/git.ts";
@@ -22,16 +22,12 @@ import { problemOf } from "../src/sdk/errors.ts";
 import { KIT } from "../src/sdk/kit-version.ts";
 import { OFFICIAL_MARKETPLACE, officialRepositoryUrl } from "../src/sdk/marketplace.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
+import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerLayer, installerOn, type TestInstaller } from "./installer-services.ts";
 import { sourceOnly, tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** Two Greeters in one repository, installed from it, and a way to publish a new version. */
 async function world({
@@ -45,10 +41,7 @@ async function world({
   const root = await tempFolder("quark-updates");
   const work = join(root, "work");
   const url = join(root, "quarks.git");
-  const run = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
+  const run = (...args: string[]) => gitIn(work, ...args);
   execFileSync("git", ["init", "-q", "-b", "main", work]);
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", url]);
   const edit = async (folder: string, change: (manifest: Record<string, unknown>) => void) => {
@@ -97,7 +90,7 @@ async function world({
       }),
     changed: () => seen.push(installer.progress.map((build) => build.quark)),
   });
-  cleanups.push(() => installer.stop());
+  onTestFinished(() => installer.stop());
   for (const path of ["greeter", "other"])
     await installer.accept((await installer.prepare({ url, path })).id);
   seen.length = 0;
@@ -519,10 +512,6 @@ describe("taking updates together, interrupted", () => {
  * `resolve` and `at` read by URL. */
 async function thirdPartyListWorld(listRef?: string) {
   const root = await tempFolder("list-updates");
-  const gitIn = (cwd: string, ...args: string[]) =>
-    execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
   const makeRepo = async (name: string, folder: string | undefined, id: string, title: string) => {
     const work = join(root, `${name}-work`);
     const url = join(root, `${name}.git`);
@@ -610,7 +599,7 @@ async function thirdPartyListWorld(listRef?: string) {
     keptBuilds: true,
     installed: () => loadInstalledQuarks(home),
   });
-  cleanups.push(() => installer.stop());
+  onTestFinished(() => installer.stop());
   return { root, home, alpha, beta, listUrl, listSpec, publishList, installer, watched, gitIn };
 }
 
