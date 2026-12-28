@@ -6,8 +6,12 @@ import { expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Scheduler from "effect/Scheduler";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { Processes } from "../src/sdk/backend/services.ts";
@@ -161,6 +165,31 @@ it.live(
       gone(pid);
     }),
 );
+
+for (const kind of ["command", "pty"] as const)
+  it.live(`testProcesses' scope ends a ${kind} still running, started outside it`, () =>
+    Effect.gen(function* () {
+      const owner = yield* Scope.make();
+      const processes = yield* Layer.buildWithScope(testProcesses, owner);
+      const sleeping = ["sh", ["-c", "echo $$; exec sleep 600"]] as const;
+      const output = yield* (
+        kind === "command"
+          ? Effect.map(Processes.command(...sleeping), ({ stdout }) => Stream.decodeText(stdout))
+          : Effect.map(Processes.pty(...sleeping, { cols: 80, rows: 24 }), (pty) => pty.output)
+      ).pipe(Effect.provide(processes));
+      const pid = Number(yield* output.pipe(Stream.take(1), Stream.mkString));
+      expect(pid).toBeGreaterThan(1);
+      // Whatever the close does, the test leaves nothing running.
+      yield* Effect.addFinalizer(() =>
+        Effect.ignore(Effect.try(() => process.kill(pid, "SIGKILL"))),
+      );
+      const closing = yield* Effect.forkDetach(Scope.close(owner, Exit.void));
+      expect(yield* Fiber.await(closing).pipe(Effect.timeoutOption("5 seconds"))).toEqual(
+        Option.some(Exit.void),
+      );
+      gone(pid);
+    }),
+  );
 
 /** All of `program`'s stdout, as text. */
 const stdoutOf = (program: { readonly stdout: Stream.Stream<Uint8Array, unknown> }) =>
