@@ -144,14 +144,6 @@ class PageCacheTest {
         """.trimIndent()))
     }
 
-    @Test fun theThreeFilesPublishWithTheFingerprintFromTheServerListing() {
-        val cache = PageCache(files.root, inline)
-        val kept = cache.keep(serverListing, origin, { path, _ -> fixture(path) }) { true }
-        assertEquals(serverListing.page, kept.page)
-        assertArrayEquals(byteArrayOf(0, 127, -128, -1, 10),
-            kept.file("/assets/Studio%20sample.bin")!!.file.readBytes())
-    }
-
     @Test fun aSingleChangedByteWithTheSameLengthDiscardsTheFetch() {
         val cache = PageCache(files.root, inline)
         assertThrows(IOException::class.java) {

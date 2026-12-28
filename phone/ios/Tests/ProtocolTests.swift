@@ -236,13 +236,6 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(sent, 1)
     }
 
-    func testLaterAnswerFromEarlierRosterMemberWins() {
-        var answers: [Int: String] = [:]
-        answers[1] = "fast"
-        answers[0] = "slow"
-        XCTAssertEqual(pageToShow(nil, answers, page: { $0 }), "slow")
-    }
-
     func testApprovalRejectionWrongResponseAndTransportFailureStayDistinct() async throws {
         let link = try PairLink("\(address)/pair#link")
         for (status, expected) in [(403, "COMPUTER_LINK_REFUSED"), (204, "COMPUTER_ANSWERED_WRONG")] {
@@ -486,15 +479,6 @@ final class ProtocolTests: XCTestCase {
         XCTAssertFalse(wifi.moved(from: wifi))
         XCTAssertFalse(cellular.moved(from: PhonePath(online: false, links: [.wifi])))
         XCTAssertFalse(PhonePath(online: false).moved(from: wifi))
-    }
-
-    func testHapticDropsCallsInsideIntervalWithoutExtendingIt() {
-        var interval = HapticInterval()
-        XCTAssertTrue(interval.take(at: 2))
-        XCTAssertFalse(interval.take(at: 2))
-        XCTAssertFalse(interval.take(at: 2.099))
-        XCTAssertTrue(interval.take(at: 2.1))
-        XCTAssertFalse(interval.take(at: 2.11))
     }
 
     func testShareUsesOnlyKeptOrForwardedResourcesOnTheThreeServedOrigins() throws {

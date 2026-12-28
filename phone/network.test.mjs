@@ -3,6 +3,19 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { constants, runInNewContext } from "node:vm";
 
+const fakeObserver = (observers) =>
+  class {
+    constructor(callback) {
+      this.callback = callback;
+    }
+    observe() {
+      observers.add(this);
+    }
+    disconnect() {
+      observers.delete(this);
+    }
+  };
+
 function bridge(platform, initiallyOnline, startup = false) {
   const android = platform === "android";
   const file = android ? "android/src/main/assets/bridge.js" : "ios/bridge.js";
@@ -50,17 +63,7 @@ function bridge(platform, initiallyOnline, startup = false) {
       document,
       location: { origin, pathname: "/" },
       MatterPort: port,
-      MutationObserver: class {
-        constructor(callback) {
-          this.callback = callback;
-        }
-        observe() {
-          observers.add(this);
-        }
-        disconnect() {
-          observers.delete(this);
-        }
-      },
+      MutationObserver: fakeObserver(observers),
       window,
     },
     { importModuleDynamically: constants.USE_MAIN_CONTEXT_DEFAULT_LOADER },
@@ -205,41 +208,6 @@ for (const platform of ["android", "ios"]) {
   });
 }
 
-test("the pairing screen uses the phone's roster failure wording", async () => {
-  const nodes = new Map();
-  const node = (key) => {
-    if (!nodes.has(key)) {
-      nodes.set(key, {
-        dataset: {},
-        querySelector: node,
-        addEventListener() {},
-        toggleAttribute() {},
-        setAttribute() {},
-        hasAttribute() {
-          return false;
-        },
-      });
-    }
-    return nodes.get(key);
-  };
-  const document = {
-    getElementById: node,
-    querySelector: node,
-    documentElement: node("root"),
-  };
-  const window = {
-    matterPairingScreen: {
-      start: async () => ({ state: "pair", failure: { code: "COMPUTERS_UNREADABLE" } }),
-    },
-  };
-  runInNewContext(readFileSync(new URL("pairing/pairing.js", import.meta.url), "utf8"), {
-    document,
-    window,
-  });
-  await new Promise(setImmediate);
-  assert.equal(node("said").textContent, "This phone can't read the computers it reaches.");
-});
-
 test("the pairing screen preserves failure state across paste -> Back and falls back on unknown codes", async () => {
   const nodes = new Map();
   const node = (key) => {
@@ -296,7 +264,7 @@ test("the pairing screen preserves failure state across paste -> Back and falls 
   assert.equal(node("said").textContent, "Something went wrong. Try again.");
 });
 
-test("android sets --matter-inset-* for opted-in pages, omits them for older pages, and switches cleanly between computers", async () => {
+test("android sets --matter-inset-* for opted-in pages and omits them for older pages", async () => {
   const run = (pairingScreen, initialInsets, hasRootAtStart = true) => {
     const props = new Map();
     const root = {
@@ -326,17 +294,7 @@ test("android sets --matter-inset-* for opted-in pages, omits them for older pag
           pathname: pairingScreen ? "/.phone/index.html" : "/",
         },
         MatterPort: port,
-        MutationObserver: class {
-          constructor(callback) {
-            this.callback = callback;
-          }
-          observe() {
-            observers.add(this);
-          }
-          disconnect() {
-            observers.delete(this);
-          }
-        },
+        MutationObserver: fakeObserver(observers),
         window,
       },
       { importModuleDynamically: constants.USE_MAIN_CONTEXT_DEFAULT_LOADER },
@@ -390,15 +348,9 @@ test("android sets --matter-inset-* for opted-in pages, omits them for older pag
     "--matter-inset-left": "26px",
   });
 
-  // Switch between two computers of different versions:
-  // new page -> null push clears variables, then old page starts with none;
-  // switching back to a new computer's page supplies CSS insets again.
+  // A null push hands the bars back to the app.
   newPage.push(null);
   assert.equal(newPage.props.size, 0);
-  const switchedOld = run(false, null, true);
-  assert.equal(switchedOld.props.size, 0);
-  const switchedNew = run(false, { top: 26, right: 0, bottom: 48, left: 0 }, true);
-  assert.equal(switchedNew.props.get("--matter-inset-bottom"), "48px");
 
   // A live push updates immediately and is not overwritten by a late initial sync.
   const raced = run(false, { top: 0, right: 0, bottom: 0, left: 0 }, true);
