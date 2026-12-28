@@ -14,11 +14,10 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import * as Effect from "effect/Effect";
 import { groupLeader, groupOf } from "../src/process-group.ts";
-import { beginSession } from "../src/sdk/build/mcp-bridge.ts";
 import { LAYOUTS } from "./app-layout.mjs";
 import { namespacesRestricted } from "./linux-sandbox.mjs";
+import { endpointCaller } from "./package-check-reads.ts";
 import { askMatterToQuit } from "./quit-matter.ts";
 
 const windows = process.platform === "win32";
@@ -327,30 +326,8 @@ export function screen(file) {
 export async function tool(home, name, args = {}) {
   const { url } = JSON.parse(await readFile(join(home, "mcp.json"), "utf8"));
   const token = (await readFile(join(home, "mcp-token"), "utf8")).trim();
-  const session = await Effect.runPromise(beginSession({ url, token }));
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      "mcp-session-id": session,
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name, arguments: args },
-    }),
-    signal: AbortSignal.timeout(60_000),
-  });
-  const text = await response.text();
-  const body = text.startsWith("event:")
-    ? (text.split("\n").find((line) => line.startsWith("data:")) ?? "").slice(5)
-    : text;
-  const { result } = JSON.parse(body);
-  if (!result || result.isError) throw new Error(`${name} failed: ${body}`);
-  return result.content;
+  // Asked while Matter starts too, so a call that hangs ends well before what waits on it.
+  return endpointCaller({ url, token }, 60_000)(name, args);
 }
 
 /** Waits until Matter's window shows and its endpoint answers; then what its
@@ -364,8 +341,8 @@ export async function opened(port, home, child, ms = 120_000) {
       if (!pages.some((page) => page.url === "app://matter/index.html")) return undefined;
       if (!existsSync(join(home, "mcp.json"))) return undefined;
       try {
-        const [said] = await tool(home, "matter_computers");
-        return JSON.parse(said.text).updates ?? said.text;
+        const said = await tool(home, "matter_computers");
+        return said.updates ?? JSON.stringify(said);
       } catch {
         return undefined;
       }
