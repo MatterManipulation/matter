@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { QuarksPanel as Panel } from "../src/renderer/QuarksPanel.tsx";
 import { QuarkUpdateNotice } from "../src/renderer/QuarkUpdate.tsx";
 import { ReviewCard } from "../src/renderer/ReviewCard.tsx";
@@ -15,20 +14,13 @@ import type {
   QuarksSnapshot,
 } from "../src/sdk/desktop.ts";
 import { desktopBridge, installChannel } from "./bridge-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   shown.length = 0;
   opened.length = 0;
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 const commit = "3f2a1c9e0b5d7a8c6f4e2d1b0a9c8e7f6d5c4b3a";
 const url = "git@bitbucket.org:team/quarks.git";

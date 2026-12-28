@@ -2,7 +2,6 @@
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act, type ReactNode, useContext, useRef } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type {
   QuarkSkillListing,
@@ -33,25 +32,18 @@ import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { wireMatterState } from "../src/server/wire-state.ts";
 import { testFrame } from "../src/testing/test-frame.ts";
 import { useEscapeLayer, WindowFrameContext } from "../src/ui/host.tsx";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
-let container: HTMLDivElement;
 /** The panel after the page, where a skill's files go. */
 let place: HTMLDivElement;
-let root: Root;
 
+rootPerTest();
 beforeEach(() => {
-  container = document.createElement("div");
   place = document.createElement("div");
-  document.body.append(container, place);
-  root = createRoot(container);
+  document.body.append(place);
 });
-
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-  place.remove();
-});
+afterEach(() => place.remove());
 
 const READY: YourSkill = {
   name: "release-notes",

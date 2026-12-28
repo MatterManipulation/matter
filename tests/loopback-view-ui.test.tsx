@@ -7,10 +7,10 @@ import {
   QuarkPeersContext,
 } from "@matter/ui/host";
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { LoopbackView } from "../src/sdk/loopback-view.tsx";
 import type { Computer, On } from "../src/sdk/window/everywhere.tsx";
+import { container, root, rootPerTest } from "./page-root.ts";
 
 const STUDIO = "0f9a3c1e-2b4d-4e6f-8a1b-3c5d7e9f1a2b";
 const studio: Computer = { on: "studio-run" as On, name: "studio", icon: "desktop", here: false };
@@ -20,19 +20,11 @@ const PEERS = {
 } as unknown as QuarkPeers;
 const here: Computer = { on: "here" as On, name: "mac", icon: "laptop", here: true };
 
-let container: HTMLDivElement;
-let root: Root;
 let asked: string[];
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   asked = [];
 });
-afterEach(() => {
-  act(() => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 /** A host whose `show` answers as `answer` does, and `check` as `checked`
  * does (it reaches the page by default), each ask, check and hide kept. */
@@ -97,7 +89,6 @@ test("away, it says whose address it is and draws that computer's page in its ow
     `check ${STUDIO} http://localhost:5173/`,
     `hide ${STUDIO}`,
   ]);
-  root = createRoot(container);
 });
 
 test("an address a dev server prints for every address shows that computer's localhost", async () => {

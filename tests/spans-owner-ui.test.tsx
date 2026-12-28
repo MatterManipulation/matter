@@ -7,7 +7,6 @@ import { NewConversation, RunOn } from "@matter/ui";
 import { ConversationHostContext, QuarkScopeContext } from "@matter/ui/host";
 import * as Schema from "effect/Schema";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { engineChoice } from "../src/agent/engines.ts";
 import { defineViews } from "../src/sdk/views.ts";
@@ -19,6 +18,7 @@ import { intoDraft } from "../src/ui/conversation/outbox.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { conversationHost } from "./bridge-fixture.ts";
 import { layoutStubs, messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
 const ONE = [engineChoice("claude")];
 /** Code's start, which opens with no params, beside a place that needs one. */
@@ -27,19 +27,13 @@ const views = defineViews({
   thread: { title: "Thread", params: Schema.Struct({ id: Schema.String }) },
 });
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   layoutStubs();
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   forgetConversations();
 });
+rootPerTest();
 
 /** A window of Code on the Mac, whose own run isn't bound (no entry of its
  * own), or whose computer is `away` (its entry kept, its run waiting). */

@@ -13,23 +13,18 @@ import { conversationPlace, forgetKeptPlaces } from "../src/ui/conversation/plac
 import { agentBridge, noConversation } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
 import { layoutStubs } from "./message-box-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE } from "./window-fixture.ts";
 
-let container: HTMLDivElement;
-let root: ReturnType<typeof hostedRoot>;
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = hostedRoot(container);
   layoutStubs();
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   forgetConversations();
   forgetKeptPlaces();
   delete window.matterAgent;
 });
+rootPerTest(hostedRoot);
 
 const state: AgentState = {
   engine: "claude",

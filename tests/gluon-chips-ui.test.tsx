@@ -4,8 +4,7 @@
 // drawn there alone.
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import { type GluonRef, gluonKey } from "../src/sdk/gluons.ts";
 import { ConversationHostContext } from "../src/ui/conversation/host.ts";
@@ -16,18 +15,9 @@ import { type GluonHost, GluonHostContext } from "../src/ui/gluons/host.ts";
 import { type Large, LargeContext } from "../src/ui/gluons/large.ts";
 import type { GluonShowing } from "../src/ui/gluons/showing.ts";
 import { conversationHost, gluonHost } from "./bridge-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 const code = { id: "code", installation: "i-code", title: "Code" };
 const thread = (id: string, title: string): GluonRef => ({

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, type RefObject, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import type { SendKey } from "../src/sdk/chat.ts";
 import type { ContextItem, Quote } from "../src/sdk/context-items.ts";
 import { GLUON_LIMITS, type GluonRef } from "../src/sdk/gluons.ts";
@@ -17,18 +16,9 @@ import { GLUON_DRAG } from "../src/ui/gluons/dragging.ts";
 import { type GluonHost, GluonHostContext } from "../src/ui/gluons/host.ts";
 import { conversationHost, gluonHost } from "./bridge-fixture.ts";
 import { boxText, drafted, messageBox, pasteInto, press, typeIn } from "./message-box-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 type Sent = { text: string; quoted: readonly ContextItem[]; gluons: readonly GluonRef[] };
 

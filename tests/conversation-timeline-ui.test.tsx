@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { act, type ReactElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { listenForShortcuts } from "../src/renderer/shortcuts/listener.ts";
 import { bindAll, matterCommands } from "../src/renderer/shortcuts/registry.ts";
@@ -23,10 +22,9 @@ import {
 } from "../src/ui/conversation/Transcript.tsx";
 import { conversationHost } from "./bridge-fixture.ts";
 import { layoutStubs } from "./message-box-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE } from "./window-fixture.ts";
 
-let container: HTMLDivElement;
-let root: Root;
 let releaseKeys: () => void;
 beforeEach(() => {
   releaseKeys = listenForShortcuts(
@@ -37,20 +35,16 @@ beforeEach(() => {
     },
   );
   layoutStubs();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
+afterEach(() => {
   releaseKeys();
   forgetConversations();
   forgetKeptPlaces();
-  container.remove();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
+rootPerTest();
 const render = (element: ReactElement) => act(async () => root.render(element));
 const click = (element: HTMLElement) => act(async () => element.click());
 const buttons = () =>

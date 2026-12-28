@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { act, StrictMode, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentBridge, AgentEvent, QuarkAgentWaiting } from "../src/agent/bridge.ts";
 import type { AgentView, ApprovalView, EngineView, SessionView } from "../src/agent/view.ts";
@@ -20,6 +19,7 @@ import { PendingPanel } from "../src/ui/conversation/RequestCards.tsx";
 import { ModalBackdrop, ModalPanel } from "../src/ui/index.tsx";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { quarkWindow } from "./window-fixture.ts";
 
 HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
@@ -126,23 +126,17 @@ function agent() {
   };
 }
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   // Only the waits: dates stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   delete window.matterAgent;
   forgetConversations();
   vi.useRealTimers();
 });
+rootPerTest();
 
 const start = async (bridge: DesktopBridge, agentBridge?: AgentBridge) => {
   await act(async () =>

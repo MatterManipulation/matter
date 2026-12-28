@@ -1,26 +1,20 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SkillDocument, SkillSource, SkillsBridge } from "../src/contract/skills.ts";
 import { SkillDocumentView } from "../src/renderer/settings/SkillDocumentView.tsx";
 import * as connection from "../src/renderer/shell/connection.tsx";
 import { SkillFileChanged } from "../src/server/skill-files.ts";
+import { container as element, root, rootPerTest } from "./page-root.ts";
 
-let element: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   vi.useFakeTimers();
-  element = document.createElement("div");
-  document.body.append(element);
-  root = createRoot(element);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  element.remove();
+afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
+rootPerTest();
 
 const initial: SkillDocument = {
   kind: "markdown",

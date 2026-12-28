@@ -3,8 +3,7 @@
 // exercising both configured success and explicit non-sunny defaults/outcomes.
 import { GluonBox, GluonList } from "@matter/ui";
 import { act, useRef } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import type { GluonRef } from "../src/sdk/gluons.ts";
 import { useLoopbackPort } from "../src/sdk/loopback-port.ts";
 import { LoopbackView } from "../src/sdk/loopback-view.tsx";
@@ -17,18 +16,9 @@ import {
   testWebPages,
   testWindowPort,
 } from "../src/testing/index.ts";
+import { container as host, root, rootPerTest } from "./page-root.ts";
 
-let host: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  host.remove();
-});
+rootPerTest();
 
 const item: GluonRef = {
   quark: { id: "draw", installation: "draw-1", title: "Draw" },

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { AgentControlsBridge } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
@@ -17,13 +16,9 @@ import {
   noSchedules,
   noTakeBack,
 } from "./bridge-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   document.documentElement.style.setProperty("--matter-text", "#c0caf5");
   document.documentElement.style.setProperty("--matter-accent", "#7aa2f7");
   const bridge: AgentControlsBridge = {
@@ -49,11 +44,10 @@ beforeEach(() => {
 });
 /** The dialogs shown modally: over all of Matter's page. */
 const lifted = new Set<HTMLDialogElement>();
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   delete (window as { matterAgent?: unknown }).matterAgent;
 });
+rootPerTest();
 
 const ignore = () => {};
 const agent = { id: "claude", name: "Claude" };

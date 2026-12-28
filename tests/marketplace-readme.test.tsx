@@ -1,23 +1,11 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { loadTokenizer } from "../src/ui/conversation/markdown/highlight.ts";
 import { ConversationMarkdown } from "../src/ui/conversation/Transcript.tsx";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-let container: HTMLDivElement;
-let root: Root;
-
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 async function renderMarkdown(text: string, readme?: string) {
   await act(async () =>

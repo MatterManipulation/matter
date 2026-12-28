@@ -20,21 +20,16 @@ import {
 } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
 import { layoutStubs } from "./message-box-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-let container: HTMLDivElement;
-let root: ReturnType<typeof hostedRoot>;
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = hostedRoot(container);
   layoutStubs();
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   forgetConversations();
   delete window.matterAgent;
 });
+rootPerTest(hostedRoot);
 
 const ready: AgentState = {
   engine: "claude",

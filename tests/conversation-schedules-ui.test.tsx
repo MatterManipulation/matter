@@ -18,9 +18,8 @@ import {
   noTakeBack,
 } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
+import { root, rootPerTest } from "./page-root.ts";
 
-let container: HTMLDivElement;
-let root: ReturnType<typeof hostedRoot>;
 /** What the panel asked of Matter, in order. */
 let asked: (
   | { add: ConversationAddress; draft: ScheduleDraft }
@@ -35,9 +34,6 @@ let holding: Promise<void> | undefined;
 let held: ScheduleView[];
 let tell: (schedules: ScheduleView[]) => void;
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = hostedRoot(container);
   asked = [];
   answer = { ok: true };
   holding = undefined;
@@ -101,11 +97,10 @@ beforeEach(() => {
   };
   Object.defineProperty(window, "matterAgent", { configurable: true, value: bridge });
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   delete (window as { matterAgent?: unknown }).matterAgent;
 });
+rootPerTest(hostedRoot);
 
 const ignore = () => {};
 const MATTER = { kind: "matter" } as const;

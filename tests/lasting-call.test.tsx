@@ -11,8 +11,7 @@
 import { type QuarkRuns, QuarkRunsContext, QuarkWindowContext } from "@matter/ui/host";
 import * as Schema from "effect/Schema";
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { windowPort } from "../src/renderer/window-port.ts";
 import { CodedError } from "../src/sdk/coded-error.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
@@ -23,6 +22,7 @@ import { On } from "../src/sdk/window/everywhere.tsx";
 import { type Lasted, type LastingCall, useLastingCall } from "../src/sdk/window/lasting.ts";
 import { testFailure, testPeers, testWindowPort } from "../src/testing/index.ts";
 import { internalPortOf } from "../src/testing/window-port.ts";
+import { root, rootPerTest } from "./page-root.ts";
 
 class Full extends CodedError<Full>()("BOARD_FULL", { message: "The board is full." }) {}
 
@@ -37,13 +37,7 @@ const Board = defineService("board", {
 type Save = LastingCall<{ edits: number }, { readonly saved: number }, Full>;
 type Sent = Promise<Lasted<{ readonly saved: number }, Full>>;
 
-let root: Root;
-beforeEach(() => {
-  root = createRoot(document.createElement("div"));
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-});
+rootPerTest();
 
 /** A part that hands the test each `save` it was given, sending once as it
  * is drawn where the test takes what it sent. */

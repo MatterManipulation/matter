@@ -4,8 +4,7 @@ import { AgentConversation } from "@matter/ui";
 import { GluonHostContext, QuarkScopeContext, QuarkWindowContext } from "@matter/ui/host";
 import * as Schema from "effect/Schema";
 import { act, useContext, useEffect, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import type { ComputersView } from "../src/contract/computers.ts";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
@@ -29,6 +28,7 @@ import { defineUi, type PlaceProps } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { agentBridge, desktopBridge, noConversation } from "./bridge-fixture.ts";
 import { layoutStubs, messageBox, writeIn } from "./message-box-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
 
 HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
@@ -143,18 +143,10 @@ function studioComputer(
   return { studio, elsewhere };
 }
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 const windows = () => [...container.querySelectorAll<HTMLElement>('[role="dialog"]')];
 const inWindow = (window: HTMLElement | undefined, label: string) =>

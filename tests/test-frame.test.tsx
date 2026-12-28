@@ -13,29 +13,21 @@ import {
 } from "@matter/ui";
 import { useEscapeLayer } from "@matter/ui/host";
 import { act, useRef, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { defineCommands } from "../src/sdk/quark-commands.ts";
 import { useCommand } from "../src/sdk/window/hooks.ts";
 import { testFrame, testPeers, testWindowPort } from "../src/testing/index.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
 const commands = defineCommands({
   publish: { title: "Publish", keys: ["Mod+P"] },
 });
 
-let container: HTMLDivElement;
-let root: Root;
 let did: string[];
 beforeEach(() => {
   did = [];
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 function Notes() {
   const [asking, setAsking] = useState(false);

@@ -3,8 +3,7 @@
 // own chooser answered by that computer, a dropped file's path or transfer,
 // and overwrite/drift checks when saving a file.
 import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { started } from "../src/renderer/window-area.ts";
@@ -17,6 +16,7 @@ import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
 import { defineUi } from "../src/sdk/ui.ts";
 import { On, useEverywhere, useNavigate } from "../src/sdk/window/everywhere.tsx";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
+import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 import { AT_COMMIT, computer, items, reached, STUDIO, views } from "./spans-fixture.tsx";
 import { HERE, quarkWindow } from "./window-fixture.ts";
 
@@ -99,19 +99,11 @@ const STUDIO_FOLDERS: Record<string, FolderListing> = {
   },
 };
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
   forgetConversations();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 /** The Mac's own window with the Studio reached, Board's window on the Mac. */
 async function both(
@@ -289,8 +281,7 @@ test("a file placed on another computer that is away, over 32 MB, or a folder, i
   await press("Place a file");
   await act(async () => {});
   expect(said()).toBe("COMPUTER_UNREACHABLE: studio isn't reachable.");
-  await act(async () => root.unmount());
-  root = createRoot(container);
+  await newRoot();
 
   const { studioAsked } = await both();
   await showOn("studio");

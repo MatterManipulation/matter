@@ -18,8 +18,7 @@ import { useAtomValue } from "@effect/atom-react/Hooks";
 import { type QuarkPeers, type QuarkRuns, QuarkRunsContext } from "@matter/ui/host";
 import * as Schema from "effect/Schema";
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import type { Computer } from "../src/contract/computers.ts";
 import type { Device } from "../src/renderer/bridges.ts";
 import { ComputerScope } from "../src/renderer/ComputerScope.tsx";
@@ -44,6 +43,7 @@ import { defineService } from "../src/sdk/service.ts";
 import { internalPortOf, testWindowPort } from "../src/testing/window-port.ts";
 import type { WindowLocation } from "../src/ui/window-location.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
+import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 import { answering, pageStorage, scriptedPhone } from "./phone-fixture.ts";
 import { HERE } from "./window-fixture.ts";
 
@@ -230,18 +230,10 @@ const conversationOn = (connection: Connection) => (
   />
 );
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 const drawn = async (page: ReactNode) => {
   await act(async () => root.render(page));
@@ -267,8 +259,7 @@ test("a built terminal held in a conversation names its computer, and is at it o
   expect(text(".held-computer")).toBe("studio");
   // The computer's installation, for the page's life (`onOf`).
   expect(text(".held-on")).toBe(`${STUDIO}/terminal-studio`);
-  await act(async () => root.unmount());
-  root = createRoot(container);
+  await newRoot();
   await drawn(
     <ShellAtoms bridge={matterOf("mac")} elsewhere={[studio]}>
       <OwnConversation />

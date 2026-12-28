@@ -5,8 +5,7 @@
 // ticked one alone, and restarts this computer last. A phone, which has no
 // computer of its own, says on home each connected computer's ready update.
 import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import type { PageBridge } from "../src/contract/channels.ts";
 import type { PressFor, ReachedComputer } from "../src/contract/computers.ts";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
@@ -27,6 +26,7 @@ import type { DesktopBridge, InstalledQuarkSummary, QuarkReview } from "../src/s
 import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 import { layoutStubs } from "./message-box-fixture.ts";
+import { root, rootPerTest } from "./page-root.ts";
 import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
 HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
@@ -42,17 +42,7 @@ const STUDIO = computer(4, "studio");
 const MINI = computer(2, "mini");
 const LAPTOP = computer(3, "laptop");
 
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
 const press = (label: string) =>

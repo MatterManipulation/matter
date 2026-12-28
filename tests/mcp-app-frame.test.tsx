@@ -1,24 +1,14 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
 import { APP_SERVED, browserStart } from "../src/contract/start.ts";
 import { McpAppFrame } from "../src/renderer/McpAppFrame.tsx";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 type AppTool = Extract<AgentEntry, { kind: "tool" }> & {
   app: NonNullable<Extract<AgentEntry, { kind: "tool" }>["app"]>;

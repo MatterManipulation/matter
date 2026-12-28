@@ -6,8 +6,7 @@
 // modules; their IDs collide, as each computer mints its own.
 import { SidebarLayout } from "@matter/ui";
 import { act, type ReactNode, useContext, useEffect, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { QuarkWindowView } from "../src/renderer/QuarkWindowView.tsx";
@@ -28,6 +27,7 @@ import { ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
 import { oneScreen } from "./one-screen.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { AT_COMMIT, computer, items, reached, STUDIO, views } from "./spans-fixture.tsx";
 import { HERE, quarkWindow } from "./window-fixture.ts";
 
@@ -161,20 +161,12 @@ function boardCode(): QuarkUiModule {
   };
 }
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
   forgetConversations();
   mounted = { side: new Set(), page: new Set() };
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 /** The Mac's own window with the Studio reached, Board's window on the Mac
  * (and `area`'s others, when given). */
