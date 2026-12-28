@@ -23,6 +23,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import type { QuarkClient } from "../sdk/contracts.ts";
+import { problemOf } from "../sdk/errors.ts";
 import { anyAllowed, quarkActions } from "./AllowedActions.tsx";
 import type { Device } from "./bridges.ts";
 import type { Connection } from "./connections.ts";
@@ -141,7 +142,9 @@ export function ComputerScope({
   // Turns a quark on, as Settings → Quarks does, from where it says it is off.
   const turnOn = useCallback(
     async (quark: string) => {
-      const result = await there.quarks.setEnabled(quark, true);
+      const result = await there.quarks
+        .setEnabled(quark, true)
+        .catch((cause: unknown) => ({ ok: false as const, problem: problemOf(cause) }));
       if (!result.ok) toast.error(result.problem.message);
     },
     [there],

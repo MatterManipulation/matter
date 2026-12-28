@@ -93,7 +93,7 @@ export function AddComputerSheet({
   const [knocking, setKnocking] = useState<
     | (Knocked & {
         readonly code: string;
-        readonly ended?: Problem;
+        readonly ended?: Problem | undefined;
         /** Asking which computer holds the card's address now, before naming it. */
         readonly finding?: true;
       })
@@ -192,14 +192,20 @@ export function AddComputerSheet({
     const code = freshCode();
     // A card's knock names whichever computer holds its address now, as
     // that computer's card will, never the name the card kept.
-    setKnocking({ ...knocked, code, ...(knocked.expects === undefined ? {} : { finding: true }) });
+    // Try again hands back the ask that ended: the end goes, or it would hide the new code.
+    setKnocking({
+      ...knocked,
+      code,
+      ended: undefined,
+      ...(knocked.expects === undefined ? {} : { finding: true }),
+    });
     void waitFor(
       async (signal) => {
         const at =
           knocked.expects === undefined
             ? knocked
             : { ...knocked, ...(await computers.knockAt(knocked.peer)) };
-        if (!signal.aborted) setKnocking({ ...at, code });
+        if (!signal.aborted) setKnocking({ ...at, code, ended: undefined });
         return computers.knock(at.peer, code, mine, knocked.expects ?? null, signal);
       },
       (failed) => {
