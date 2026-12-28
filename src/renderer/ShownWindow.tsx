@@ -1,13 +1,11 @@
-import type { CommandKeys, WindowLocation } from "@matter/ui/host";
+import type { WindowLocation } from "@matter/ui/host";
 import * as Equal from "effect/Equal";
 import { createContext, memo, type ReactNode, useContext } from "react";
 import type { Computer } from "../contract/computers.ts";
-import type { WindowRect } from "../sdk/windows.ts";
 import { QuarkOnScreen } from "./SeenQuarks.tsx";
-import type { SpansLine } from "./spans-line.ts";
 import type { SwapHandlers } from "./use-window-swap.ts";
 import { WindowBoundary } from "./WindowBoundary.tsx";
-import { WindowFrame } from "./WindowFrame.tsx";
+import { WindowFrame, type WindowFrameProps } from "./WindowFrame.tsx";
 import {
   moved,
   type WindowArea,
@@ -37,43 +35,19 @@ export interface WindowActions {
   /** Opens a quark's own window on another computer (from a multi-computer spans badge). */
   openThere?(quark: string, computer: string): void;
   swap: SwapHandlers;
-  showAsks: Parameters<typeof WindowFrame>[0]["showAsks"];
+  showAsks: WindowFrameProps["showAsks"];
 }
 
-interface ShownWindowProps {
-  id: WindowId;
-  title: string;
-  /** Its pane's tabs, itself alone when it shares none, and each one's title in its parts. */
-  tabs: WindowId[];
+/** What its frame is drawn with, less what this makes for it, and: */
+interface ShownWindowProps
+  extends Omit<
+    WindowFrameProps,
+    "children" | "titleOf" | "back" | "computer" | "swap" | "showAsks" | `on${string}`
+  > {
+  /** Each of its pane's tabs' title, in its parts. */
   titles: Readonly<Record<string, WindowTitle>>;
-  active: boolean;
-  /** Seen: on screen with no window in front overlapping it (`windowView`). */
-  inSight: boolean;
-  /** Where it stacks, its web pages with it (`window-bands.ts`). */
-  band: number;
-  tiled: boolean;
-  /** The small window, which moves and closes and no more. */
-  mini?: boolean;
-  /** The one window, edge to edge, its head a pill in the title row (`isCompact`). */
-  compact: boolean;
-  /** Its own buttons lead its header (`WindowFrame`). */
-  buttonsFirst?: boolean;
-  zoomed: boolean;
-  hidden: boolean;
-  flashing: boolean;
-  /** The person's Stop, while an agent records it. */
-  recording?: (() => void) | undefined;
-  geometry: WindowRect;
-  /** Its header's insets, while it is in the title row. */
-  header?: { start: number; end: number } | undefined;
-  sidebarCollapsed: boolean;
-  sidebarWidth: number | undefined;
-  endPanelCollapsed: boolean;
-  endPanelWidth: number | undefined;
   /** The view its own names as its parent, which the header's back arrow goes to. */
   back: { label: string; view: string } | undefined;
-  /** Some view of its quark names a parent: Back keeps its place among tabs. */
-  mayGoBack?: boolean | undefined;
   /** Its quark, whose overview its ? opens; none for Matter's own windows
    * and another computer's quarks. */
   quark: string | undefined;
@@ -90,14 +64,8 @@ interface ShownWindowProps {
         readonly choices: readonly Pick<Computer, "id" | "name">[];
       }
     | undefined;
-  /** The computer this window shows when not this device's own (for in-chrome away status). */
-  awayComputer?: string | undefined;
-  /** Multi-computer quark status line, folded into the window chrome. */
-  spans?: SpansLine | null | undefined;
   /** The quark ID to open on another computer from `spans.opens`. */
   spansQuark?: string | undefined;
-  /** The keys of its view's commands, by command (`useShortcuts`' `keysOf`). */
-  keys: Readonly<Record<string, CommandKeys>>;
   actions: WindowActions;
 }
 

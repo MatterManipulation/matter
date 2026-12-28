@@ -40,6 +40,7 @@ import { useShortcutRegistry } from "./shortcuts/use-shortcuts.tsx";
 import { updateCountAtom } from "./update-plan.ts";
 import { useTrying } from "./use-trying.ts";
 import { TitleIcon } from "./WindowFrame.tsx";
+import type { WindowId } from "./window-area.ts";
 import { WINDOW_LAYOUTS, type WindowLayout } from "./window-layout.ts";
 import { titleText, type WindowTitle } from "./window-places.ts";
 
@@ -59,7 +60,7 @@ function UpdatesGlyph() {
 
 /** An open window as home lists it: its title, and whether it is the one in front. */
 export interface HomeWindow {
-  readonly id: string;
+  readonly id: WindowId;
   readonly title: WindowTitle;
   readonly front: boolean;
   /** The computer it is saved on, whose name its row keeps while that one is away. */
@@ -307,8 +308,8 @@ export function MatterMenu({
   home?:
     | {
         readonly windows: readonly HomeWindow[];
-        onWindow(id: string): void;
-        onClose(id: string): void;
+        onWindow(id: WindowId): void;
+        onClose(id: WindowId): void;
         readonly search: ReactNode;
       }
     | undefined;

@@ -256,15 +256,10 @@ export function WorkspaceMark({
                       computer: area.computers[id],
                     })),
                     onWindow: (id) => {
-                      const shown = open.find((each) => each === id);
-                      if (!shown) return;
-                      raiseWindow(shown);
-                      registry.set(personOpenedAtom, shown);
+                      raiseWindow(id);
+                      registry.set(personOpenedAtom, id);
                     },
-                    onClose: (id) => {
-                      const shown = open.find((each) => each === id);
-                      if (shown) closeWindow(shown);
-                    },
+                    onClose: closeWindow,
                     search: (
                       <PublishedPaletteView
                         {...searchBox}
