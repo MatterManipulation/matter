@@ -39,6 +39,7 @@ import type { AgentControlsBridge, ConversationNews } from "../src/sdk/agent-con
 import type { AgentEntry, AgentSnapshot } from "../src/sdk/agent-entries.ts";
 import type { AgentState } from "../src/sdk/agent-state.ts";
 import type { ConversationTarget } from "../src/sdk/conversations.ts";
+import { forgetKeptDrafts, keepAttached } from "../src/ui/conversation/kept-drafts.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { conversationPlace, forgetKeptPlaces } from "../src/ui/conversation/place.ts";
 import {
@@ -939,4 +940,53 @@ test("reload while away on phone and desktop keeps two waiting messages and a st
   } finally {
     setStagedAttachmentStore(undefined);
   }
+});
+
+test("after Matter opens again while a computer is away, a draft that holds only an item of a quark still shows, in its box", async () => {
+  const phone = scriptedPhone([{ computer: STUDIO, ticket: () => new Promise(() => {}) }]);
+  const device = phoneDevice(phone.bridge, pageStorage(), null, undefined);
+  onTestFinished(() => forgetKeptDrafts());
+  const draw = async () => {
+    await act(async () =>
+      root.render(
+        <ShellAtoms
+          device={device}
+          starting={[
+            [factsAtom, { [STUDIO.id]: { reach: { kind: "unreachable" }, tryNow: () => {} } }],
+          ]}
+        >
+          <KeptOrAway computer={STUDIO.id} window="conversation" />
+        </ShellAtoms>,
+      ),
+    );
+    for (let i = 0; i < 4; i += 1) await act(async () => {});
+  };
+  // Nothing held: where the computer stands, alone.
+  await draw();
+  expect(container.textContent).toContain("studio isn't reachable.");
+  expect(container.querySelector("textarea")).toBeNull();
+
+  // What the last run kept, read as Matter opens.
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  forgetConversations();
+  keepAttached(
+    STUDIO.id,
+    { kind: "matter" },
+    {
+      files: [],
+      gluons: [
+        {
+          quark: { id: "notes", installation: "notes-studio", title: "Notes" },
+          kind: "note",
+          id: "n1",
+          title: "Launch plan",
+        },
+      ],
+    },
+  );
+  await draw();
+  expect(container.textContent).toContain("studio isn't reachable.");
+  expect(container.querySelector("textarea")).not.toBeNull();
+  expect(container.textContent).toContain("Launch plan");
 });
