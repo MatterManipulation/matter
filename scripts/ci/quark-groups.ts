@@ -10,7 +10,7 @@
 export const QUARK_GROUPS: readonly (readonly string[])[] = [
   ["code"],
   ["slides"],
-  ["deep-time", "screens"],
+  ["deep-time", "elsewhere", "screens"],
   ["jira", "devices", "pdf"],
   ["browser", "terminal", "draw", "projects"],
 ];
