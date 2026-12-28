@@ -24,6 +24,7 @@ import { installQuark, loadInstalledQuarks } from "./home.ts";
 import { KIT_COMMAND, testHost } from "./host-fixture.ts";
 import type { NativeAgentsHandler } from "./native-handlers.ts";
 import { callNow } from "./page-call.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 const runExec = promisify(execFile);
 const fixtures = {
@@ -249,10 +250,7 @@ it.effect("a key held again by a newer fork is released only by that fork", () =
 
 const startFixture = (name: BuiltFixture, agents?: NativeAgentsHandler) =>
   Effect.gen(function* () {
-    const root = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "matter-agents-"))),
-      (path) => removeTree(path).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
+    const root = yield* Effect.promise(() => tempFolder("agents"));
     const home = join(root, "home");
     const installed = yield* Effect.promise(async () => {
       await startHome(home);
