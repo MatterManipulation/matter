@@ -48,12 +48,18 @@ const uiRoot = resolve("dist/renderer");
 /** A fixture's tailnet name: no test reads a real tailnet's. */
 const NAME = "computer.example.ts.net";
 
-/** A blank window with no preload, which the test navigates. */
+/** A blank window with no preload, which the test navigates. It is the page
+ * on screen whatever covers it: on a Mac the app the person was in takes the
+ * front back about a second after the window shows, and a covered window is
+ * hidden to its page, whose comeback then waits for it to show
+ * (`src/renderer/come-back.ts`). */
 const WINDOW = `const { app, BrowserWindow } = require("electron");
 app.setPath("userData", require("node:path").join(__dirname, "profile"));
 app.whenReady().then(() =>
-  new BrowserWindow({ show: true, webPreferences: { contextIsolation: true, sandbox: true } })
-    .loadURL("about:blank"),
+  new BrowserWindow({
+    show: true,
+    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false },
+  }).loadURL("about:blank"),
 );`;
 
 /** Each socket's close code the page sees, recorded from its first script

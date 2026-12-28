@@ -43,7 +43,7 @@ async function main() {
         for (const scene of SCENES) {
           await page.executeJavaScript(`window.draw(${JSON.stringify(scene)})`);
           // Past the card's arrival and its answers' hold.
-          await page.executeJavaScript("new Promise((done) => setTimeout(done, 700))");
+          await page.executeJavaScript("window.ready()");
           const name = `${theme}-${width}-${scene}`;
           scenes.push({ name, scene, width, ...(await page.executeJavaScript("window.read()")) });
           if (shots) writeFileSync(join(shots, `${name}.png`), (await page.capturePage()).toPNG());

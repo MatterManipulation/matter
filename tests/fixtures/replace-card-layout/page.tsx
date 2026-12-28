@@ -4,6 +4,7 @@ import type { PreparedFolder } from "../../../src/installer/folders.ts";
 import { WaitingDialog } from "../../../src/renderer/WaitingDialog.tsx";
 import { MATTER_REQUESTER } from "../../../src/sdk/confirmations.ts";
 import { installQuestion } from "../../../src/server/install-questions.ts";
+import { atRest } from "../at-rest.ts";
 import "../../../src/renderer/index.css";
 
 // The card Matter's agent's replace puts to the person, as main writes it:
@@ -150,4 +151,4 @@ function read() {
   };
 }
 
-Object.assign(window, { draw, read, KEEPS });
+Object.assign(window, { atRest, draw, read, KEEPS });
