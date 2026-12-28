@@ -13,3 +13,14 @@ export const isSignallable = (pid: number): boolean => Number.isInteger(pid) && 
 /** The ID a process printed or wrote, as `pidOf`: empty output, which
  * `Number` reads as 0, is a failure. */
 export const pidIn = (text: string): number => pidOf({ pid: Number(text.trim()) });
+
+/** Whether a process with `pid` is there, asked of the system itself, apart
+ * from what Matter's own code answers. */
+export function alive(pid: number): boolean {
+  try {
+    return process.kill(pid, 0);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+    throw error;
+  }
+}

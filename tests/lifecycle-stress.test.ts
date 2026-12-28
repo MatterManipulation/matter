@@ -11,16 +11,8 @@ import { loadInstalledQuarks } from "./home.ts";
 import type { QuarkHost } from "./host-fixture.ts";
 import { testHost } from "./host-fixture.ts";
 import { callNow } from "./page-call.ts";
+import { alive } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 const call = (host: QuarkHost, member: string) =>
   callNow(host, "fixture", { service: "fixture.workspace", member, input: {} });

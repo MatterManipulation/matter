@@ -19,6 +19,7 @@ import { Greeter } from "./fixtures/greeter/src/service.ts";
 import { Probe } from "./fixtures/host-probe/src/service.ts";
 import { type QuarkHost, testHost } from "./host-fixture.ts";
 import { callNow } from "./page-call.ts";
+import { alive } from "./pids.ts";
 
 const folder = "tests/fixtures/host-probe";
 
@@ -136,15 +137,6 @@ const fileIn = (folder: string, file: string) =>
     if (existsSync(join(folder, file))) resume(Effect.void);
     return Effect.sync(() => watcher.close());
   });
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 it.live("a quark's backend runs on its host's one copy of Effect", () =>
   Effect.gen(function* () {

@@ -16,6 +16,7 @@ import type { UpdateView } from "../src/agent/view.ts";
 import { ledgerOf } from "../src/owned-process.ts";
 import type { Platform } from "../src/platforms.ts";
 import { unusedClaudeSdk } from "./fake-engine.ts";
+import { alive } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const posix = process.platform !== "win32";
@@ -119,15 +120,6 @@ const updating = Effect.fn("EngineUpdateTest.updating")(function* (onUpdate: str
 });
 
 const ended = (view: UpdateView | undefined) => view?.state !== "running";
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 it.live.runIf(posix)(
   "Update runs the program's own update command with nothing else on its line, and Matter then finds the new version, older no more",
   () =>
