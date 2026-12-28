@@ -34,7 +34,7 @@ it.effect("the window and agents change one list, which the quark keeps in its d
     });
     // The window adds one and ticks it off; an agent adds another.
     const added = yield* quark.call(List.add, { title: "From the window" });
-    yield* quark.call(List.toggle, { id: added.id });
+    yield* quark.call(List.setDone, { ids: [added.id], done: true });
     yield* quark.agent.call(List.add, { title: "From an agent" });
     expect(yield* quark.agent.call(List.items)).toMatchObject([
       { title: "From an agent", done: false },

@@ -184,7 +184,7 @@ it.live("the build lists method tools and agent forks", () =>
     ).toEqual([
       "matter_starter_items",
       "matter_starter_add",
-      "matter_starter_toggle",
+      "matter_starter_set_done",
       "matter_starter_remove",
     ]);
     // Only a quark that declares forks offers forks of its agents.

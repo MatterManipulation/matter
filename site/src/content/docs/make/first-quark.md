@@ -30,7 +30,7 @@ mkdir -p ~/quarks && cd ~/quarks
 matter-quark new reading-list
 ```
 
-This makes `~/quarks/reading-list/` from the starter: a list its window changes, with tools for agents to read it, add an item, tick one off and remove one. It sets the ID `reading-list` and the title `Reading list`, and installs the npm packages. Give it a `description` of your own in `quark.json`.
+This makes `~/quarks/reading-list/` from the starter: a list its window changes, with tools for agents to read it, add an item, mark items done and remove items. It sets the ID `reading-list` and the title `Reading list`, and installs the npm packages. Give it a `description` of your own in `quark.json`.
 
 | In the folder | For |
 | --- | --- |

@@ -14,7 +14,7 @@ it.effect("the Starter's window and agents change one list, kept from before", (
       data: { "list.json": JSON.stringify({ version: 1, data: { items: [kept] } }) },
     });
     const added = yield* quark.call(List.add, { title: " From the window " });
-    yield* quark.call(List.toggle, { id: added.id });
+    yield* quark.call(List.setDone, { ids: [added.id], done: true });
     yield* quark.agent.call(List.add, { title: "From an agent" });
     expect(yield* quark.agent.call(List.items)).toMatchObject([
       { title: "From an agent", done: false },

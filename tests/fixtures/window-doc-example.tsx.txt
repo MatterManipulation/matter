@@ -25,7 +25,7 @@ test("clicking Remove calls List.remove and shows its failure", async () => {
   await act(async () =>
     container.querySelector<HTMLButtonElement>('[aria-label="Remove One item"]')?.click(),
   );
-  expect(run.callsOf(List.remove)).toEqual([{ id: "one" }]);
-  expect(container.textContent).toContain("This item is no longer in the list.");
+  expect(run.callsOf(List.remove)).toEqual([{ ids: ["one"] }]);
+  expect(container.textContent).toContain("Nothing changed: an item is no longer in the list.");
   await act(async () => root.unmount());
 });
