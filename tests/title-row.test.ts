@@ -7,6 +7,8 @@ import {
   headerInsets,
   LEADING_BUTTONS_EXTRA,
   macLightsPosition,
+  ROW_CHIP_SIGN,
+  ROW_CHIP_WORDS_MIN,
   ROW_SYSTEM_GAP,
   rowEnds,
   rowMarkLeft,
@@ -229,6 +231,20 @@ test("360 wide with a 114px system area leaves a clear strip above every header"
   expect(only?.rect.width).toBe(336);
   expect(only?.rect.y).toBe(TITLE_ROW_HEIGHT);
   expect(only?.header).toBeUndefined();
+});
+
+test("the chip keeps words only when its budget holds their minimum", () => {
+  const bare = { start: 100, end: 1440 };
+  const decide = (room: number) =>
+    fitTitleRow(true, [{ x: 12, y: 12, width: room + 88, height: 600 }], bare);
+  expect(decide(HEADER_ROOM_MIN + ROW_CHIP_WORDS_MIN + 10 - 1).chip).toEqual({
+    maxWidth: ROW_CHIP_SIGN,
+    words: false,
+  });
+  expect(decide(HEADER_ROOM_MIN + ROW_CHIP_WORDS_MIN + 10).chip).toEqual({
+    maxWidth: ROW_CHIP_WORDS_MIN,
+    words: true,
+  });
 });
 
 test("a header led by its own Close, Minimize and Focus keeps the row only with room for that group's margins too", () => {
