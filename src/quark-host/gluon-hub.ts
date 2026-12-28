@@ -235,10 +235,11 @@ export class Gluons extends Context.Service<
             yield* Ref.update(watched, (all) =>
               new Map(all).set(key, { ...entry, watch: taken.watch }),
             );
+            // First: an answer's step runs in the describe the next one replaces, which ends it.
+            if (taken.told) yield* hearers.tell(key, taken.watch.state);
             if (taken.cancel !== undefined) yield* FiberMap.remove(describing, key);
             if (taken.ask !== undefined)
               yield* FiberMap.run(describing, key, describe(key, entry.gluon, taken.ask));
-            if (taken.told) yield* hearers.tell(key, taken.watch.state);
           });
         const ownersChanged = Effect.gen(function* () {
           for (const [key, entry] of yield* Ref.get(watched)) {
