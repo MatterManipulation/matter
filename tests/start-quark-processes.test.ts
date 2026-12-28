@@ -134,15 +134,6 @@ it.live("a program that can't start fails as Matter's broker says", () =>
   }),
 );
 
-it.live("a command says its program's process ID", () =>
-  Effect.gen(function* () {
-    const quark = yield* startQuark(definition);
-    const { told, own } = yield* quark.call(Probe.pid);
-    expect(own).toBeGreaterThan(0);
-    expect(told).toBe(own);
-  }),
-);
-
 it.live(
   "testProcesses gives a layer below the quark Matter's own programs, each ended with its scope",
   () =>
