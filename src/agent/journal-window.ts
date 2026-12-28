@@ -238,6 +238,12 @@ export function windowOf(held: MatterSnapshot): ConversationSnapshot {
 /** The most bytes of records told as what a window missed. */
 export const RESUME_BYTES = 1_048_576;
 
+/** Whether a window that heard `since` missed a record: one with no place yet, or told after it. */
+const missedBy =
+  (held: Pick<MatterSnapshot, "places" | "told">, since: HeardTo) =>
+  ({ id }: { readonly id: string }) =>
+    held.places[id] === undefined || (held.told[id] ?? 0) > since.seq;
+
 /** What of `journal` a window that heard `since` missed: one record for each
  * that changed, in order, so a message that moved comes before what came after
  * it. None where its numbers are another feed's, or it is too much: it reads
@@ -248,9 +254,7 @@ export function missedSince(
   since: HeardTo,
 ) {
   if (since.feed !== held.feed || since.seq > held.seq) return undefined;
-  const entries = journal.filter(
-    ({ id }) => held.places[id] === undefined || (held.told[id] ?? 0) > since.seq,
-  );
+  const entries = journal.filter(missedBy(held, since));
   const bytes = entries.reduce((sum, entry) => sum + bytesOf(entry), 0);
   if (bytes > RESUME_BYTES) return undefined;
   const places = Object.fromEntries(
@@ -277,11 +281,15 @@ export type WindowOrMissed = {
 );
 
 /** Computes either the minimal missed delta since `since` (`missedSince`) or a
- * trimmed cold window (`windowOf`). */
+ * trimmed cold window (`windowOf`). Only what was missed is mapped: a switch
+ * back to a long conversation does no work on the rest. */
 export function windowOrMissed(held: MatterSnapshot, since?: HeardTo): WindowOrMissed {
   const state = publicState(held.view, held.settled, held.engineChoice);
   const asks = asksOf(held.view);
-  const missed = since && missedSince(publicEntries(shownEntries(held)), held, since);
+  const missed =
+    since &&
+    since.feed === held.feed &&
+    missedSince(publicEntries(shownEntries(held).filter(missedBy(held, since))), held, since);
   if (missed)
     return {
       seq: held.seq,

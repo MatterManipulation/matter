@@ -483,6 +483,7 @@ function message(
  * write it isn't in the journal yet: it shows too, so nothing the person sent
  * looks gone. */
 export function shownEntries({ entries, view }: MatterSnapshot): Entry[] {
+  if (view.queued.length === 0) return entries;
   const written = new Set(entries.map((entry) => entry.id));
   return [...entries, ...view.queued.filter((entry) => !written.has(entry.id))];
 }
