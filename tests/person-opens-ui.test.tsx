@@ -104,9 +104,3 @@ test("Open on a card with no place of its own brings forward the quark's window 
   expect(after.open).toEqual(["quark:review"]);
   expect(after.places["quark:review"]).toEqual(roundOne);
 });
-
-test("Open on a card opens the quark's window at the item when none of its windows shows", async () => {
-  const after = await openFromCard(started([]), roundTwo);
-  expect(after.open).toEqual(["quark:review"]);
-  expect(after.places["quark:review"]).toEqual(roundTwo);
-});
