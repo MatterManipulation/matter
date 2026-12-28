@@ -452,7 +452,7 @@ export const watchPromptOutcome = Effect.fn("Antigravity.watchPromptOutcome")(fu
       const nowMs = yield* Clock.currentTimeMillis;
       const classified = classifyOutcome(stopReason, step, nowMs);
       if (classified?.resetSource === "heuristic")
-        yield* Effect.logDebug(
+        yield* Effect.logInfo(
           "Antigravity quota reset time read via prose Resets in heuristic (no structured reset field)",
         );
       return classified?.end;

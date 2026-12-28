@@ -802,7 +802,8 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
           const { signal } = options;
           if (withdrawn(signal)) return WITHDRAWN;
           const owner = stream.asks(options.toolUseID, name, input, options.agentID);
-          if (!owner) return { behavior: "deny", message: "No running subagent asked for " };
+          if (!owner)
+            return { behavior: "deny", message: `No running subagent asked for ${name}.` };
           if (name === "ExitPlanMode") return yield* plan(options.toolUseID, owner, input);
           if (name === "AskUserQuestion") {
             const questions = questionsOf(options.requestId, options.toolUseID, input);
