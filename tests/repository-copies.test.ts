@@ -14,6 +14,7 @@ import { makeGitTransport } from "../src/installer/git-transport.ts";
 import { makeSiteTransport, type Site } from "../src/installer/site-transport.ts";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
 import { officialRepositoryUrl } from "../src/sdk/marketplace.ts";
+import { gitIn } from "./git-in.ts";
 import { onLoopback, portOf } from "./loopback-fixture.ts";
 import { pinOf, signedListing, TEST_KEYS } from "./official-listing.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -42,10 +43,7 @@ const repository = Effect.promise(async () => {
   const root = await tempFolder("copies");
   const work = join(root, "work");
   const remote = join(root, "quarks.git");
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
+  const git = (...args: string[]) => gitIn(work, ...args);
   execFileSync("git", ["init", "-q", "-b", "main", work]);
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
   git("commit", "-q", "--allow-empty", "-m", "first");

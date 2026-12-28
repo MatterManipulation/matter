@@ -50,6 +50,7 @@ import { WindowDoor } from "../src/server/window-door.ts";
 import { Updates } from "../src/updates/updates.ts";
 import { fakeDesk } from "./desk-link-fake.ts";
 import { agentRequest, testTools } from "./endpoint-on.ts";
+import { gitIn } from "./git-in.ts";
 import { owners } from "./main-owners.ts";
 import { CODE } from "./pairing-fixture.ts";
 import { packTestKit } from "./prepared-kit.ts";
@@ -741,10 +742,7 @@ test.skipIf(process.platform === "win32")(
     await mkdir(join(work, "src"), { recursive: true });
     await writeFile(join(work, "quark.json"), await readFile(join(folder, "quark.json")));
     await writeFile(join(work, "src/index.ts"), await readFile(join(folder, "src/index.ts")));
-    const git = (...args: string[]) =>
-      execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-        encoding: "utf8",
-      }).trim();
+    const git = (...args: string[]) => gitIn(work, ...args);
     git("add", "-A");
     git("commit", "-q", "-m", "Initial");
     git("push", "-q", url, "HEAD:refs/heads/main");

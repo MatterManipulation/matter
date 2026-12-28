@@ -24,6 +24,7 @@ import { unmoved } from "../src/unmoved.ts";
 import { askOf, confirmationsOf } from "./confirmations-of.ts";
 import { type Answer, agentRequest, testTools } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
+import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks, removeQuark, setQuarkEnabled } from "./home.ts";
 import { buildEnvironment, testHost } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
@@ -332,10 +333,7 @@ describe("an agent builds a quark", () => {
     await writeFile(join(work, "watch", "README.md"), "# Watch\n");
     await mkdir(join(work, "watch", "screenshots"));
     await writeFile(join(work, "watch", "screenshots", "1.png"), "png bytes");
-    const git = (...args: string[]) =>
-      execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-        encoding: "utf8",
-      }).trim();
+    const git = (...args: string[]) => gitIn(work, ...args);
     git("add", "-A");
     git("commit", "-q", "-m", "Watch");
     git("push", "-q", url, "HEAD:refs/heads/main");
