@@ -6,6 +6,7 @@ import type { MessageDraft } from "../../../src/ui/conversation/message-draft.ts
 import type { ConversationRequest } from "../../../src/ui/conversation/types.ts";
 import { type WindowFrame, WindowFrameContext } from "../../../src/ui/frame.tsx";
 import { SidebarLayout, useSidebar } from "../../../src/ui/sidebar.tsx";
+import { atRest } from "../at-rest.ts";
 import "../../../src/renderer/index.css";
 
 const entries: AgentEntry[] = Array.from({ length: 12 }, (_, index) => [
@@ -297,6 +298,7 @@ async function carried(width?: number) {
   return said;
 }
 Object.assign(window, {
+  atRest,
   measure,
   carried,
   set: (next: Set) => change(next),
