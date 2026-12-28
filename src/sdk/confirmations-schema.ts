@@ -1,5 +1,4 @@
 import * as Schema from "effect/Schema";
-// Not in `confirmations.ts`: the window loads that, and holds no Effect Schema until Effect is a module it shares.
 import * as SchemaGetter from "effect/SchemaGetter";
 
 const resolutionSchema = Schema.Struct({

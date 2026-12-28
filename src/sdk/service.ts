@@ -11,7 +11,6 @@ export type Wire = Schema.ConstraintCodec<unknown, unknown, never, never>;
 /** A method's input, as fields: `{ on: Schema.Boolean }`. */
 export type WireFields = { readonly [key: string]: Wire };
 
-/** How a method shows to agents: it is a tool too, served by the same handler. */
 /** The most UTF-8 bytes a tool's description holds: what it is for and when
  * to use it, which every agent session lists for every tool visible to it. */
 export const TOOL_DESCRIPTION_BYTES = 240;
