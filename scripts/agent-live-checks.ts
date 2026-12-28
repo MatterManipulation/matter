@@ -427,7 +427,10 @@ export class LiveAgent {
         `it never ran its command; steps: ${started.map((one) => `${one.title} [${one.subagent?.state ?? one.status}]${one.parent ? " under a call" : ""}`).join(", ") || "none"}; said: ${said.at(-1)?.text.slice(0, 160) ?? "nothing"}`,
       );
     }
+    // The turn that started it is over first: what the agent says after the stop is of the stop.
+    await this.until("the asked turn to end", () => this.ended(asked.turn), 120_000);
     const heard = this.listed("matter").length;
+    const said = this.listed("agent").length;
     await this.ask({
       type: "conversation",
       to: { kind: "matter" },
@@ -449,7 +452,9 @@ export class LiveAgent {
           .slice(heard)
           .find((one) => one.text.includes("stopped")) ??
         (!other && engine === "claude"
-          ? this.listed("agent").find((one) => one.at > running.at && !one.parent)
+          ? this.listed("agent")
+              .slice(said)
+              .find((one) => !one.parent)
           : undefined),
       60_000,
     ).catch(() => undefined);
