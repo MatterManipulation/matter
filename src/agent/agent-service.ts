@@ -42,7 +42,7 @@ import {
 import { FIRST_OPEN_GREETING_ID, firstOpenGreeting } from "../sdk/first-open-greeting.ts";
 import { personLine } from "../sdk/person.ts";
 import { type AgentPreferences, autoCompactTarget, preference } from "../sdk/preferences.ts";
-import { CONNECTOR_ENGINES, type ConnectorEngine } from "../sdk/schedules.ts";
+import type { ConnectorEngine } from "../sdk/schedules.ts";
 import { EMIT_MS, engineEnv, env, platform, REST_MS } from "./agent-config.ts";
 import { ANNOUNCED, instructionsOf, keptAttachments, stackOf } from "./agent-context.ts";
 import { log, send } from "./agent-wire.ts";
@@ -57,6 +57,7 @@ import {
 } from "./conversation-failures.ts";
 import { makeConversationFeed, windowRequest } from "./conversation-feed.ts";
 import { makeCallDescriptions } from "./described-calls.ts";
+import { connectorEngine, onOwnEngine } from "./drivers/connector-calls.ts";
 import { type EngineDriver, EngineRefused, usedFor } from "./drivers/engine.ts";
 import { type Engine, makeEngine, type SignInWay } from "./engine.ts";
 import { commandToEnd, runEngineCommand } from "./engine-command.ts";
@@ -317,7 +318,10 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
   const runsOn = (agent: AgentConversation) =>
     Effect.gen(function* () {
       if (agent.kind === "quark") return yield* quarks.runsOn(agent);
-      const session = yield* agent.kind === "helper" ? own.sessionOf(agent) : matter.live();
+      // A helper stays on the engine it was made on (`HelperFixed`).
+      if (agent.kind === "helper")
+        return yield* inHome(loadEngine(yield* checked(() => helperFiles(start.home, agent))));
+      const session = yield* matter.live();
       return session ? (yield* session.view).engine : yield* matterEngine;
     }).pipe(Effect.orElseSucceed(() => undefined));
   const generate = makeQuickAnswers({
@@ -1081,33 +1085,30 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       case "integrations": {
         const { request } = message;
         if (request.kind === "tools" || request.kind === "call") {
-          const runs = yield* runsOn(request.agent);
-          const engine = CONNECTOR_ENGINES.find((each) => each === runs);
-          if (request.kind === "tools" && !engine) return { tools: [] } satisfies OwnConnectors;
-          // Asked where the call is made: the agent may have moved since it was listed.
-          if (!engine || (request.kind === "call" && request.engine !== engine))
-            return yield* new EngineRefused({
-              message: "The agent runs on another engine now, whose connectors these aren't",
-            });
-          return yield* RcMap.get(connectors, engine).pipe(
-            Effect.flatMap((open) =>
-              request.kind === "tools"
-                ? Effect.map(open.list, (tools): OwnConnectors => ({ engine, tools }))
-                : open.call(request.connector, request.tool, request.input),
+          const runs = runsOn(request.agent);
+          if (request.kind === "tools" && !connectorEngine(yield* runs))
+            return { tools: [] } satisfies OwnConnectors;
+          return yield* onOwnEngine(runs, request.kind === "call" && request.engine, (engine) =>
+            RcMap.get(connectors, engine).pipe(
+              Effect.flatMap((open) =>
+                request.kind === "tools"
+                  ? Effect.map(open.list, (tools): OwnConnectors => ({ engine, tools }))
+                  : open.call(request.connector, request.tool, request.input),
+              ),
+              Effect.scoped,
+              Effect.timeoutOrElse({
+                duration: "45 seconds",
+                orElse: () =>
+                  Effect.fail(
+                    new EngineRefused({
+                      message: `${engineSpec(engine).title} took too long to answer.`,
+                    }),
+                  ),
+              }),
+              // What failed, or was given up on, may be the engine itself: the
+              // next call starts it anew.
+              Effect.onError(() => RcMap.invalidate(connectors, engine)),
             ),
-            Effect.scoped,
-            Effect.timeoutOrElse({
-              duration: "45 seconds",
-              orElse: () =>
-                Effect.fail(
-                  new EngineRefused({
-                    message: `${engineSpec(engine).title} took too long to answer.`,
-                  }),
-                ),
-            }),
-            // What failed, or was given up on, may be the engine itself: the
-            // next call starts it anew.
-            Effect.onError(() => RcMap.invalidate(connectors, engine)),
           );
         }
         const run = implementations.integrations(request).pipe(

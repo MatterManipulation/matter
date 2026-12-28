@@ -3,6 +3,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { ConnectorTool } from "../../contract/integrations.ts";
 import type { JsonValue } from "../../sdk/json.ts";
+import { CONNECTOR_ENGINES, type ConnectorEngine } from "../../sdk/schedules.ts";
+import type { EngineId } from "../engines.ts";
 import { type CallFailure, type ConnectorCalls, EngineRefused } from "./engine.ts";
 import type { toolResult } from "./mcp-apps.ts";
 
@@ -44,4 +46,27 @@ export const connectorCalls = <Key, E extends CallFailure, F>(
       });
     return yield* scriptValue(name, yield* run(tool.key, input));
   }),
+});
+
+/** `engine`, where Matter reads its account's connectors. */
+export const connectorEngine = (engine: EngineId | undefined) =>
+  CONNECTOR_ENGINES.find((each) => each === engine);
+
+/** Does `work` through the engine an agent runs on, `wanted` where one is
+ * named. An agent that moved to another as it went gets no answer: what one
+ * provider's account holds isn't another's to see. */
+export const onOwnEngine = Effect.fnUntraced(function* <A, E, R>(
+  runsOn: Effect.Effect<EngineId | undefined>,
+  wanted: ConnectorEngine | false,
+  work: (engine: ConnectorEngine) => Effect.Effect<A, E, R>,
+) {
+  const moved = () =>
+    new EngineRefused({
+      message: "The agent runs on another engine now, whose connectors these aren't",
+    });
+  const engine = connectorEngine(yield* runsOn);
+  if (!engine || (wanted && wanted !== engine)) return yield* moved();
+  const answer = yield* work(engine);
+  if ((yield* runsOn) !== engine) return yield* moved();
+  return answer;
 });

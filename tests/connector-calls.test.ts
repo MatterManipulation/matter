@@ -3,7 +3,7 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, test } from "vitest";
 import { codexConnectors } from "../src/agent/drivers/codex-integrations.ts";
-import { connectorCalls } from "../src/agent/drivers/connector-calls.ts";
+import { connectorCalls, onOwnEngine } from "../src/agent/drivers/connector-calls.ts";
 import type { JsonRpcPeer } from "../src/agent/drivers/json-rpc.ts";
 
 const SEARCH = { connector: "Gmail", name: "search", key: "mcp__gmail__search" };
@@ -132,4 +132,36 @@ test("Codex's apps still starting are waited for, not read as gone", async () =>
   }).pipe(Effect.provide(TestClock.layer()));
   expect(await Effect.runPromise(listed)).toMatchObject([{ name: "gmail.search" }]);
   expect(reads).toBe(3);
+});
+
+test("an agent gets an answer only from the engine it runs on, before the call and after it", async () => {
+  let runs: "claude" | "codex" | "pi" = "claude";
+  const worked: string[] = [];
+  const ask = (wanted: "claude" | "codex" | false, meanwhile = () => {}) =>
+    Effect.runPromise(
+      Effect.result(
+        onOwnEngine(
+          Effect.sync(() => runs),
+          wanted,
+          (engine) =>
+            Effect.sync(() => {
+              worked.push(engine);
+              meanwhile();
+              return "mail";
+            }),
+        ),
+      ),
+    );
+  expect(await ask("claude")).toMatchObject({ _tag: "Success", success: "mail" });
+  expect(await ask(false)).toMatchObject({ _tag: "Success" });
+  expect(await ask("codex")).toMatchObject({ _tag: "Failure" });
+  runs = "pi";
+  expect(await ask(false)).toMatchObject({ _tag: "Failure" });
+  expect(worked).toEqual(["claude", "claude"]);
+  // It moves while its engine answers: the answer isn't the next one's to see.
+  runs = "claude";
+  const moved = await ask("claude", () => {
+    runs = "codex";
+  });
+  expect(moved).toMatchObject({ _tag: "Failure" });
 });
