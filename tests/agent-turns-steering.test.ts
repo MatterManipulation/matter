@@ -15,7 +15,6 @@ import {
   tool,
   turnOf,
   turnsOf,
-  wait,
 } from "./agent-turns-harness.ts";
 
 test("a message typed mid-turn is steered in, or waits in the queue for its own turn when the engine says so", () =>
@@ -31,12 +30,12 @@ test("a message typed mid-turn is steered in, or waits in the queue for its own 
       },
     });
     const turns = turnsOf(chat.sink, "s1", "claude");
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "first" }, place)));
+    yield* turns.start(port, queuedEntry({ kind: "user", text: "first" }, place));
     // Taken once written; the engine's reply settles it after.
     reply = new Promise((resolve) => {
       replied = resolve;
     });
-    yield* wait(turns.steer({ kind: "user", text: "also this" }));
+    yield* turns.steer({ kind: "user", text: "also this" });
     expect(chat.of("user").at(-1)).toMatchObject({
       text: "also this",
       delivery: { state: "sending" },
@@ -50,7 +49,7 @@ test("a message typed mid-turn is steered in, or waits in the queue for its own 
     // The engine has no turn running: the message was never sent, and waits
     // in the queue for a turn of its own, as one record.
     result = { kind: "not-taken" };
-    yield* wait(turns.steer({ kind: "user", text: "then this" }));
+    yield* turns.steer({ kind: "user", text: "then this" });
     yield* acknowledged();
     expect(prompts).toHaveLength(1);
     const [, , next] = chat.of("user");
@@ -61,7 +60,7 @@ test("a message typed mid-turn is steered in, or waits in the queue for its own 
     });
     // The engine went quiet before it said: unknown, never guessed.
     result = { kind: "unknown" };
-    yield* wait(turns.steer({ kind: "user", text: "one more" }));
+    yield* turns.steer({ kind: "user", text: "one more" });
     yield* acknowledged();
     expect(state.ended).toBe(false);
     expect(chat.of("user").at(-1)).toMatchObject({
@@ -75,8 +74,8 @@ test("a steer the engine runs as a turn of its own after the one it was sent int
     const chat = conversation();
     const { port, prompts } = connection({ steer: async () => ({ kind: "later" }) });
     const turns = turnsOf(chat.sink, "s1", "claude");
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "first" }, place)));
-    yield* wait(turns.steer({ kind: "user", text: "then this" }));
+    yield* turns.start(port, queuedEntry({ kind: "user", text: "first" }, place));
+    yield* turns.steer({ kind: "user", text: "then this" });
     yield* acknowledged();
     prompts[0]?.answer(done);
     yield* acknowledged();
@@ -84,11 +83,11 @@ test("a steer the engine runs as a turn of its own after the one it was sent int
     expect(yield* turns.running).toBe(false);
     expect(yield* turns.busy).toBe(true);
     const steered = chat.of("user").find((entry) => entry.text === "then this");
-    yield* wait(turns.update({ kind: "turn-started", turn: "t2", message: steered?.id }, port));
+    yield* turns.update({ kind: "turn-started", turn: "t2", message: steered?.id }, port);
     const own = chat.of("user").find((entry) => entry.text === "then this");
     expect(own?.delivery).toEqual({ state: "accepted", turn: "t2" });
     expect(chat.of("start").map((entry) => entry.turn)).toEqual([turnOf(chat.of("user")[0]), "t2"]);
-    yield* wait(turns.update({ kind: "turn-ended", turn: "t2", end: done }, port));
+    yield* turns.update({ kind: "turn-ended", turn: "t2", end: done }, port);
     expect(yield* turns.busy).toBe(false);
     expect(chat.of("turn").map((entry) => entry.outcome)).toEqual(["completed", "completed"]);
     expect(prompts).toHaveLength(1);
@@ -99,15 +98,13 @@ test("Stop stops a turn the engine began itself, and a message typed meanwhile i
     const chat = conversation();
     const { port, state } = connection({ steer: async () => ({ kind: "joined" }) });
     const turns = turnsOf(chat.sink, "s1", "claude");
-    yield* wait(turns.update({ kind: "turn-started", turn: "e1" }, port));
-    expect(yield* wait(turns.steer({ kind: "user", text: "also this" }))).toBe(true);
+    yield* turns.update({ kind: "turn-started", turn: "e1" }, port);
+    expect(yield* turns.steer({ kind: "user", text: "also this" })).toBe(true);
     yield* acknowledged();
     expect(chat.of("user")).toMatchObject([{ text: "also this", delivery: { state: "accepted" } }]);
-    yield* wait(turns.stop());
+    yield* turns.stop();
     expect(state.cancelled).toBe(1);
-    yield* wait(
-      turns.update({ kind: "turn-ended", turn: "e1", end: { outcome: "cancelled" } }, port),
-    );
+    yield* turns.update({ kind: "turn-ended", turn: "e1", end: { outcome: "cancelled" } }, port);
     expect(chat.of("turn")).toMatchObject([{ id: "e1", outcome: "cancelled" }]);
   }));
 
@@ -122,7 +119,7 @@ test("a steer the engine answers after the turn ended still waits for its own tu
         }),
     });
     const turns = turnsOf(chat.sink, "s1", "claude");
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "first" }, place)));
+    yield* turns.start(port, queuedEntry({ kind: "user", text: "first" }, place));
     const steering = yield* turns
       .steer({ kind: "user", text: "then this" })
       .pipe(Effect.forkIn(testScope, { startImmediately: true }));
@@ -151,7 +148,7 @@ test("Stop never loses a steer the engine didn't read: the person's goes back to
         }),
     });
     const turns = turnsOf(chat.sink, "s1", "claude");
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "first" }, place)));
+    yield* turns.start(port, queuedEntry({ kind: "user", text: "first" }, place));
     const steering = [
       turns.steer({ kind: "user", text: "then this" }),
       turns.steer({ kind: "matter", id: "matter:t-1", text: "Task t-1 finished." }),
@@ -164,7 +161,7 @@ test("Stop never loses a steer the engine didn't read: the person's goes back to
     ];
     yield* Effect.all(steering, { concurrency: 1 });
     yield* acknowledged();
-    yield* wait(turns.stop());
+    yield* turns.stop();
     // The engine's interrupt took them back unread.
     for (const reply of replies) reply({ kind: "not-taken" });
 
@@ -191,12 +188,12 @@ test("a steer still waiting for its reply when Matter quits starts nothing, what
         }),
     });
     const turns = turnsOf(chat.sink, "s1", "claude");
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "first" }, place)));
+    yield* turns.start(port, queuedEntry({ kind: "user", text: "first" }, place));
     const steering = yield* turns
       .steer({ kind: "user", text: "then this" })
       .pipe(Effect.forkIn(testScope, { startImmediately: true }));
     yield* acknowledged();
-    yield* wait(turns.interrupt("Matter quit"));
+    yield* turns.interrupt("Matter quit");
     expect(chat.of("user").at(-1)).toMatchObject({
       text: "then this",
       delivery: { state: "unknown" },
@@ -224,9 +221,9 @@ test("a message typed while the turn is stopping isn't steered into it", () =>
       },
     });
     const turns = turnsOf(chat.sink, "s1", "claude");
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "long job" }, place)));
-    yield* wait(turns.stop());
-    expect(yield* wait(turns.steer({ kind: "user", text: "do this instead" }))).toBe(false);
+    yield* turns.start(port, queuedEntry({ kind: "user", text: "long job" }, place));
+    yield* turns.stop();
+    expect(yield* turns.steer({ kind: "user", text: "do this instead" })).toBe(false);
     expect(steered).toEqual([]);
     prompts[0]?.answer({ outcome: "cancelled" });
     yield* acknowledged();
@@ -258,9 +255,9 @@ test("a steer whose turn ends while its attachments are read never goes into the
       },
     });
     const turns = turnsOf(c.sink, "s1", "claude");
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "first" }, place)));
+    yield* turns.start(port, queuedEntry({ kind: "user", text: "first" }, place));
     expect(
-      yield* wait(turns.steer({ kind: "user", id: "late", text: "look", attachments: [shot] })),
+      yield* turns.steer({ kind: "user", id: "late", text: "look", attachments: [shot] }),
     ).toBe(true);
     prompts[0]?.answer(done);
     yield* acknowledged();
@@ -285,14 +282,14 @@ test("Send now stops the turn and sends what waited when it was pressed as the n
           }),
       });
       const turns = turnsOf(chat.sink, "s1", "claude");
-      yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "run the tests" }, place)));
-      yield* wait(turns.update(tool("c1", { title: "npm test", status: "in_progress" }), port));
-      yield* wait(turns.steer({ kind: "user", id: "first", text: "skip the slow ones" }));
-      yield* wait(turns.steer({ kind: "user", id: "second", text: "and the flaky one" }));
+      yield* turns.start(port, queuedEntry({ kind: "user", text: "run the tests" }, place));
+      yield* turns.update(tool("c1", { title: "npm test", status: "in_progress" }), port);
+      yield* turns.steer({ kind: "user", id: "first", text: "skip the slow ones" });
+      yield* turns.steer({ kind: "user", id: "second", text: "and the flaky one" });
       yield* acknowledged();
       // What the view heard: each as it was held, then nothing once stopped.
       expect(chat.sendNow).toEqual([["first"], ["first", "second"]]);
-      expect(yield* wait(turns.sendNow(["first", "second"]))).toBe(true);
+      expect(yield* turns.sendNow(["first", "second"])).toBe(true);
       expect(chat.sendNow.at(-1)).toEqual([]);
       // The stopped turn ends before the engine says what became of them.
       prompts[0]?.answer({ outcome: "cancelled" });
@@ -331,14 +328,14 @@ test("a second Send now while the turn stops, as from another view, keeps what t
         }),
     });
     const turns = turnsOf(chat.sink, "s1", "claude");
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "run the tests" }, place)));
-    yield* wait(turns.update(tool("c1", { title: "npm test", status: "in_progress" }), port));
-    yield* wait(turns.steer({ kind: "user", id: "first", text: "skip the slow ones" }));
-    yield* wait(turns.steer({ kind: "user", id: "second", text: "and the flaky one" }));
+    yield* turns.start(port, queuedEntry({ kind: "user", text: "run the tests" }, place));
+    yield* turns.update(tool("c1", { title: "npm test", status: "in_progress" }), port);
+    yield* turns.steer({ kind: "user", id: "first", text: "skip the slow ones" });
+    yield* turns.steer({ kind: "user", id: "second", text: "and the flaky one" });
     yield* acknowledged();
-    expect(yield* wait(turns.sendNow(["first", "second"]))).toBe(true);
+    expect(yield* turns.sendNow(["first", "second"])).toBe(true);
     // The other view saw none waiting any more by then.
-    expect(yield* wait(turns.sendNow(["first"]))).toBe(true);
+    expect(yield* turns.sendNow(["first"])).toBe(true);
     prompts[0]?.answer({ outcome: "cancelled" });
     for (const answer of answers) answer({ kind: "not-taken" });
     yield* acknowledged();
@@ -364,17 +361,17 @@ test("Send now sends nothing the agent has gone on from, nor what the engine too
         }),
     });
     const turns = turnsOf(chat.sink, "s1", "claude");
-    yield* wait(turns.start(port, queuedEntry({ kind: "user", text: "run the tests" }, place)));
-    yield* wait(turns.update(tool("c1", { title: "npm test", status: "in_progress" }), port));
-    yield* wait(turns.steer({ kind: "user", id: "steer", text: "skip the slow ones" }));
+    yield* turns.start(port, queuedEntry({ kind: "user", text: "run the tests" }, place));
+    yield* turns.update(tool("c1", { title: "npm test", status: "in_progress" }), port);
+    yield* turns.steer({ kind: "user", id: "steer", text: "skip the slow ones" });
     // The agent's words before the call ends are its answer from before.
-    yield* wait(turns.update(text("Running…"), port));
+    yield* turns.update(text("Running…"), port);
     expect(chat.sendNow.at(-1)).toEqual(["steer"]);
-    yield* wait(turns.update(tool("c1", { title: "npm test", status: "completed" }), port));
-    yield* wait(turns.update(text("Skipping them.", "m2"), port));
+    yield* turns.update(tool("c1", { title: "npm test", status: "completed" }), port);
+    yield* turns.update(text("Skipping them.", "m2"), port);
     expect(chat.sendNow.at(-1)).toEqual([]);
     // A press now only stops: nothing waits to send.
-    expect(yield* wait(turns.sendNow(["steer"]))).toBe(true);
+    expect(yield* turns.sendNow(["steer"])).toBe(true);
     expect(yield* turns.stopping).toBe(true);
     expect(chat.entries.get("steer")).toMatchObject({ delivery: { state: "sending" } });
 
@@ -382,13 +379,9 @@ test("Send now sends nothing the agent has gone on from, nor what the engine too
     const codex = conversation();
     const taken = connection({ steer: async () => ({ kind: "joined" }) });
     const running = turnsOf(codex.sink, "s1", "codex");
-    yield* wait(
-      running.start(taken.port, queuedEntry({ kind: "user", text: "run the tests" }, place)),
-    );
-    yield* wait(
-      running.update(tool("c1", { title: "npm test", status: "in_progress" }), taken.port),
-    );
-    yield* wait(running.steer({ kind: "user", id: "taken", text: "skip the slow ones" }));
+    yield* running.start(taken.port, queuedEntry({ kind: "user", text: "run the tests" }, place));
+    yield* running.update(tool("c1", { title: "npm test", status: "in_progress" }), taken.port);
+    yield* running.steer({ kind: "user", id: "taken", text: "skip the slow ones" });
     yield* acknowledged();
     expect(codex.entries.get("taken")).toMatchObject({ delivery: { state: "accepted" } });
     // While its acknowledgement was on its way, and after, it never waited.
@@ -397,10 +390,11 @@ test("Send now sends nothing the agent has gone on from, nor what the engine too
     const pending = conversation();
     const unanswered = connection({ steer: () => new Promise<SteerOutcome>(() => {}) });
     const asking = turnsOf(pending.sink, "s1", "codex");
-    yield* wait(
-      asking.start(unanswered.port, queuedEntry({ kind: "user", text: "run the tests" }, place)),
+    yield* asking.start(
+      unanswered.port,
+      queuedEntry({ kind: "user", text: "run the tests" }, place),
     );
-    yield* wait(asking.steer({ kind: "user", id: "asked", text: "skip the slow ones" }));
+    yield* asking.steer({ kind: "user", id: "asked", text: "skip the slow ones" });
     yield* acknowledged();
     expect(pending.sendNow.flat()).toEqual([]);
   }));
