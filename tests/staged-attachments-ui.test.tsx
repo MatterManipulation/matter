@@ -22,7 +22,6 @@ import {
 import { waitingBack } from "../src/ui/conversation/outbox.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import {
-  clearStagedForComputer,
   memoryStagedStore,
   STAGED_MESSAGE_MAX_BYTES,
   type StagedAttachmentStore,
@@ -619,7 +618,6 @@ test("removing or unpairing a computer deletes its kept staged bytes", async () 
 
   await act(async () => {
     waitingBack(STUDIO.id);
-    clearStagedForComputer(STUDIO.id);
   });
   await settle();
   expect(stagedStore.records.size).toBe(0);

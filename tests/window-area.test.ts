@@ -133,6 +133,8 @@ test("only the current window-area format is accepted", () => {
     { ...current, ratios: { ...current.ratios, columns: 1 } },
     { ...current, extra: true },
     { ...current, active: "quark:closed" },
+    // A window it knows, Matter's own, that isn't open.
+    { ...current, active: "marketplace" },
     { ...current, open: ["quark:a"] },
     { ...current, quarks: { "quark:b": { quarkId: "a", number: 1 } } },
     // An open quark window with no computer.

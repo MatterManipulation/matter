@@ -19,14 +19,13 @@ import type { UnderCall } from "../src/agent/protocol.ts";
 import { endpointCredentials, endpointToken, saveEndpoint } from "../src/home/mcp.ts";
 import { processRecords } from "../src/home/processes.ts";
 import type { InstalledQuark } from "../src/home/registry.ts";
-import { contextBytes, jsonBytes, tooLarge } from "../src/quark-host/answer-size.ts";
+import { boundedResult } from "../src/quark-host/answer-size.ts";
 import { relay } from "../src/sdk/build/mcp-bridge.ts";
 import { validateToolSchema } from "../src/sdk/build/validate-tool-json-schema.ts";
 import { inputJsonSchema } from "../src/sdk/build/wire-json-schema.ts";
 import { commandLine } from "../src/sdk/commands.ts";
 import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
 import { MATTER_TOOL_NAMES, MATTER_TOOLS } from "../src/sdk/matter-names.ts";
-import { failureContent } from "../src/sdk/mcp-results.ts";
 import { personSkillsFolder } from "../src/sdk/person-skills-folder.ts";
 import { type AnyMethodRef, SERVICE } from "../src/sdk/service.ts";
 import { OWN_TOOLS_HEADER, TOOL_NAME_HEADER, TOOL_NAME_META } from "../src/sdk/tool-names.ts";
@@ -876,32 +875,19 @@ it.live("matter_quark_call runs under its tool's own deadline", () =>
   }),
 );
 
-/** The two limits on an agent answer, tested without launching a process per size. */
-function sized(answer: object, effect: "read" | "write" = "read") {
-  try {
-    tooLarge("fixture", jsonBytes(answer), 4 * 1024 * 1024, effect);
-    tooLarge("fixture", contextBytes(answer), 64 * 1024, effect);
-    return answer;
-  } catch (error) {
-    return failureContent(error);
-  }
-}
-
 it.effect("a write's answer too large for an agent says the write ran, at either limit", () =>
   Effect.sync(() => {
     for (const content of [
       { type: "text", text: "x".repeat(70_000) },
       { type: "image", data: "A".repeat(4_300_000), mimeType: "image/png" },
-    ]) {
-      const direct = sized({ content: [content] }, "write");
-      const through = sized({ content: [content] }, "write");
-      expect(data(direct)).toMatchObject({
+    ] as const) {
+      const answered = boundedResult("fixture", "write", { content: [content] });
+      expect(data(answered)).toMatchObject({
         ok: false,
         code: "RESULT_TOO_LARGE",
         // A write: calling it again would write again.
         effect: "write",
       });
-      expect(through).toEqual(direct);
     }
   }),
 );
@@ -910,24 +896,22 @@ it.effect(
   "an answer's images count only toward the call's limit: a page as an image goes through",
   () =>
     Effect.sync(() => {
-      const page = { type: "image", data: "A".repeat(1_400_000), mimeType: "image/png" };
-      const answer = { content: [page, { type: "text", text: "Page 3, with her comment" }] };
-      const direct = sized(answer);
-      const through = sized(answer);
-      expect(direct).toEqual(answer);
-      expect(through).toEqual(direct);
+      const page = { type: "image" as const, data: "A".repeat(1_400_000), mimeType: "image/png" };
+      const answer = {
+        content: [page, { type: "text" as const, text: "Page 3, with her comment" }],
+      };
+      expect(boundedResult("fixture", "read", answer)).toEqual(answer);
     }),
 );
 
 it.effect("an answer's text counts as the agent reads it, not as JSON escapes it", () =>
   Effect.sync(() => {
     // 40 KB of quotes, as JSON text often has, would be 80 KB escaped again.
-    const answer = { content: [{ type: "text", text: '"'.repeat(40_000) }] };
-    const direct = sized(answer);
-    expect(direct).toEqual(answer);
+    const answer = { content: [{ type: "text" as const, text: '"'.repeat(40_000) }] };
+    expect(boundedResult("fixture", "read", answer)).toEqual(answer);
     // Structured data arrives as JSON, escapes and all.
     const structured = { content: [], structuredContent: { text: '"'.repeat(40_000) } };
-    const refused = sized(structured);
+    const refused = boundedResult("fixture", "read", structured);
     expect(data(refused)).toMatchObject({ ok: false, code: "RESULT_TOO_LARGE" });
   }),
 );
@@ -939,8 +923,8 @@ it.effect("text anywhere in an answer counts toward its 64 KB, an embedded file'
       mimeType: "text/markdown",
       text: "x".repeat(70_000),
     };
-    const direct = sized({ content: [{ type: "resource", resource }] });
-    expect(data(direct)).toMatchObject({ ok: false, code: "RESULT_TOO_LARGE" });
+    const refused = boundedResult("fixture", "read", { content: [{ type: "resource", resource }] });
+    expect(data(refused)).toMatchObject({ ok: false, code: "RESULT_TOO_LARGE" });
   }),
 );
 

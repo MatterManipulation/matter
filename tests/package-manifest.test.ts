@@ -79,7 +79,7 @@ test("a source quark.json holds only what a person writes", async () => {
     { id: "one", title: "One" },
     { id: "one", title: "Again" },
   ];
-  for (const field of ["settings", "permissions"])
+  for (const field of ["settingsPages", "permissions"])
     expect(() => parseSourceManifest(written({ [field]: twice }))).toThrow(SourceProblems);
   // Every problem at once: a field the build derives, a wrong ID and a field it doesn't know.
   expect(() => parseSourceManifest(written({ backend: {}, notes: "x", id: "window" }))).toThrow(

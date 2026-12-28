@@ -136,11 +136,3 @@ test("unreadable storage and failed writes surface coded failures and leave the 
     }),
   ).toThrow(expect.objectContaining({ code: "WINDOW_AREA_WRITE_FAILED" }));
 });
-
-test("a record whose window in front isn't one of its open windows can't be read", () => {
-  // A window it knows, Matter's own, that isn't open.
-  const record = { ...mainRecord, active: "marketplace" };
-  expect(() => savedArea({ getItem: () => JSON.stringify(record) })).toThrow(
-    expect.objectContaining({ code: "WINDOW_AREA_UNREADABLE" }),
-  );
-});
