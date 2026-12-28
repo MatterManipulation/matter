@@ -44,6 +44,7 @@ import {
   noCopyBack,
   noTakeBack,
 } from "./bridge-fixture.ts";
+import { buttonIn, press as pressed, typeInto as type } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
@@ -227,20 +228,8 @@ const twoSeconds = () => act(async () => void vi.advanceTimersByTime(2_000));
 const studioSleeps = (mini: { connection: Connection }) =>
   act(async () => registry.set(connectionsAtom, connections(null, [mini.connection])));
 
-const button = (name: string) =>
-  [...document.querySelectorAll("button")].find((each) => each.textContent?.trim() === name);
-const press = (name: string) =>
-  act(async () => {
-    const found = button(name);
-    if (!found) throw new Error(`No button ${name}: ${document.body.textContent}`);
-    found.click();
-  });
-const type = (field: HTMLInputElement | HTMLTextAreaElement, text: string) =>
-  act(async () => {
-    const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
-    Object.getOwnPropertyDescriptor(proto.prototype, "value")?.set?.call(field, text);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+const button = (name: string) => buttonIn(document, name);
+const press = (name: string) => pressed(button(name));
 const nameField = () =>
   container.querySelector<HTMLInputElement>('input[autocomplete="given-name"]');
 /** Picks `name` in the computers' menu after the page's title. */
@@ -860,7 +849,7 @@ test("a check after setting up a connector shows itself, and says when it is sti
     checks[1]?.resolve({ ...account, items: [{ ...cloudflare, state: "ready" }] }),
   );
   expect(row()?.textContent).not.toContain("Not connected");
-  expect(button("Check again")).toBeUndefined();
+  expect(button("Check again")).toBeNull();
 });
 
 test("search stays usable while Codex loads the directory and shows the first page of matches", async () => {

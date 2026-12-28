@@ -33,6 +33,7 @@ import { WAIT_HELD_MS } from "../src/ui/shown-wait.ts";
 import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge, matterConversation, noSchedules } from "./bridge-fixture.ts";
 import { messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { buttonIn as button, typeInto } from "./page-controls.ts";
 import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
 
@@ -328,10 +329,6 @@ const windowWith = (selector: string) =>
   );
 const boardWindow = () => windowWith(".quark-window");
 const conversationWindow = () => windowWith(".conversation-window");
-const button = (scope: ParentNode | undefined, label: string) =>
-  [...(scope?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-    (each) => each.getAttribute("aria-label") === label || each.textContent === label,
-  );
 /** Each message waiting to send, as its row reads: its words, then its line. */
 const waitingRows = () =>
   [...container.querySelectorAll<HTMLElement>(".conversation-waiting-message")].map(
@@ -437,13 +434,7 @@ test("back, the same windows go on over the new connection: nothing drawn anew, 
 const card = () =>
   document.querySelector<HTMLElement>('[role="dialog"][aria-label="Waiting for you"]');
 const nameField = () => card()?.querySelector<HTMLInputElement>("input");
-const typeName = (text: string) =>
-  act(async () => {
-    const field = nameField();
-    if (!field) throw new Error("No field on the card");
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, text);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+const typeName = (text: string) => typeInto(nameField(), text);
 
 test("a card's half-typed answer stays through a drop, its Send waiting; back, it sends while that question still waits there", async () => {
   const studio = theStudio();

@@ -16,6 +16,7 @@ import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
 import { defineUi } from "../src/sdk/ui.ts";
 import { On, useEverywhere, useNavigate } from "../src/sdk/window/everywhere.tsx";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
+import { buttonIn, press as pressed, typeInto } from "./page-controls.ts";
 import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 import { AT_COMMIT, computer, items, reached, STUDIO, views } from "./spans-fixture.tsx";
 import { HERE, quarkWindow } from "./window-fixture.ts";
@@ -179,12 +180,7 @@ const workListing: FolderListing = {
   ],
 };
 
-const press = (label: string, scope: ParentNode = document) =>
-  act(async () =>
-    [...scope.querySelectorAll<HTMLButtonElement>("button")]
-      .find((button) => button.getAttribute("aria-label") === label || button.textContent === label)
-      ?.click(),
-  );
+const press = (label: string, scope: ParentNode = document) => pressed(buttonIn(scope, label));
 const said = () => container.querySelector(".said")?.textContent;
 /** Takes the window to `name`'s place, as a list's row of that computer does. */
 async function showOn(name: string) {
@@ -224,10 +220,7 @@ const rowsOf = () =>
 /** Types `path` into the sheet's path and presses Go. */
 async function goTo(path: string) {
   const field = sheet()?.querySelector<HTMLInputElement>('input[aria-label="Path"]');
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, path);
-    field?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(field, path);
   await press("Go", sheet() ?? document);
 }
 
@@ -356,14 +349,7 @@ test("a Name changed while Save's check waits drops that check: no question name
   await act(async () => {});
   // Save for notes.txt, which is there; the check waits.
   await press("Save", sheet() ?? document);
-  await act(async () => {
-    const field = nameField();
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-      field,
-      "plan.txt",
-    );
-    field?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(nameField(), "plan.txt");
   await act(async () => answer(workListing));
   expect(replacing()).toBeUndefined();
   expect(said()).toBe("");

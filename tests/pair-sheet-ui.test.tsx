@@ -19,6 +19,7 @@ import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { PAIRING_LINK_MS } from "../src/sdk/devices.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
+import { buttonIn, press as pressed } from "./page-controls.ts";
 import { root, rootPerTest } from "./page-root.ts";
 
 const STUDIO = {
@@ -123,14 +124,8 @@ async function remoteAccessAt(at: typeof STUDIO) {
   return { studio, mini };
 }
 
-const button = (name: string) =>
-  [...document.querySelectorAll("button")].find((each) => each.textContent?.trim() === name);
-const press = (name: string) =>
-  act(async () => {
-    const found = button(name);
-    if (!found) throw new Error(`No button ${name}: ${document.body.textContent}`);
-    found.click();
-  });
+const button = (name: string) => buttonIn(document, name);
+const press = (name: string) => pressed(button(name));
 /** Turns Settings to `computer`, as its picker on a computer's page does:
  * Connections, the device's page, is drawn for whichever it is at. */
 const turnTo = (computer: typeof STUDIO) =>
@@ -189,7 +184,7 @@ test("Done on an agent's sheet asked while Settings was at another computer ends
     registry.set(askedLinkAtom(STUDIO.id), { link: STUDIO_LINK, asked: Date.now() }),
   );
   // At Mini there is no Done of it to press.
-  expect(button("Done")).toBeUndefined();
+  expect(button("Done")).toBeNull();
   await turnTo(STUDIO);
   await studio.guard();
   await press("Done");

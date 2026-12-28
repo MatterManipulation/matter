@@ -12,6 +12,7 @@ import { forgetConversations } from "../src/ui/conversation/per-conversation.ts"
 import { conversationPlace, forgetKeptPlaces } from "../src/ui/conversation/place.ts";
 import { agentBridge, noConversation } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
+import { typeInto } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE } from "./window-fixture.ts";
 
@@ -462,12 +463,7 @@ test("Find hydrates trimmed tool outputs and matches text inside them", async ()
     'input[aria-label="Find in conversation"]',
   );
   expect(input).toBeTruthy();
-  await act(async () => {
-    if (!input) return;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-    setter?.call(input, "FIND_NEEDLE_IN_TRIMMED_OUTPUT");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(input, "FIND_NEEDLE_IN_TRIMMED_OUTPUT");
   await act(async () => {
     await Promise.resolve();
   });

@@ -20,6 +20,7 @@ import { defineUi } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
+import { buttonIn } from "./page-controls.ts";
 import { root, rootPerTest } from "./page-root.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
 
@@ -181,10 +182,6 @@ rootPerTest();
 
 const card = () =>
   document.querySelector<HTMLElement>('[role="dialog"][aria-label="Waiting for you"]');
-const buttonIn = (scope: ParentNode | null | undefined, label: string) =>
-  [...(scope?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-    (button) => button.getAttribute("aria-label") === label || button.textContent === label,
-  ) ?? null;
 const armed = () => act(async () => vi.advanceTimersByTime(700));
 
 /** The Mac's own window with the Studio reached. */

@@ -32,6 +32,7 @@ import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { wireMatterState } from "../src/server/wire-state.ts";
 import { testFrame } from "../src/testing/test-frame.ts";
 import { useEscapeLayer, WindowFrameContext } from "../src/ui/host.tsx";
+import { typeInto as type } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
@@ -172,13 +173,6 @@ const choose = async (label: string, item: string) => {
   if (!found) throw new Error(`no ${item} in ${label}`);
   await act(async () => found.click());
 };
-
-const type = (field: HTMLInputElement | HTMLTextAreaElement, text: string) =>
-  act(async () => {
-    const proto = field instanceof HTMLInputElement ? HTMLInputElement : HTMLTextAreaElement;
-    Object.getOwnPropertyDescriptor(proto.prototype, "value")?.set?.call(field, text);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
 
 test("the list shows the person's skills after Teach a skill, one Matter can't read said so", async () => {
   const skills = bridgeOf([BROKEN, READY]);

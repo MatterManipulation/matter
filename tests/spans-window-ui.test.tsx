@@ -27,6 +27,7 @@ import { ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
 import { oneScreen } from "./one-screen.ts";
+import { buttonIn, typeInto } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { AT_COMMIT, computer, items, reached, STUDIO, views } from "./spans-fixture.tsx";
 import { HERE, quarkWindow } from "./window-fixture.ts";
@@ -205,19 +206,9 @@ async function boardOnTheMac(
 
 const side = () => container.querySelector<HTMLElement>(".board-side");
 const page = () => container.querySelector("output")?.textContent;
-const buttonIn = (scope: ParentNode | null | undefined, label: string) =>
-  [...(scope?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-    (button) => button.getAttribute("aria-label") === label || button.textContent === label,
-  ) ?? null;
 
 /** What the person did in the sidebar: typed a search. */
-async function useTheSidebar() {
-  const search = side()?.querySelector<HTMLInputElement>('input[aria-label="Search"]');
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(search, "plan");
-    search?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
+const useTheSidebar = () => typeInto(side()?.querySelector('input[aria-label="Search"]'), "plan");
 
 /** Opens the Studio's item by its row in the window's sidebar. */
 async function openStudios(title: string) {

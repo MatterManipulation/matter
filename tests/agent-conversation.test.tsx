@@ -38,6 +38,7 @@ import {
 } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
 import { boxText, messageBox, writeIn } from "./message-box-fixture.ts";
+import { buttonIn, press as pressed } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE } from "./window-fixture.ts";
 
@@ -237,10 +238,7 @@ test("what one quark attaches to a conversation another quark's of the same name
   expect(shown()).not.toContain("board: plan.md");
 });
 
-const buttonNamed = (name: string) =>
-  [...container.querySelectorAll("button")].find(
-    (item) => (item.getAttribute("aria-label") ?? item.textContent?.trim()) === name,
-  ) ?? null;
+const buttonNamed = (name: string) => buttonIn(container, name);
 
 /** Draws the agent as a quark's window in Matter's page does. */
 const drawInMatter = (key: string, host: ConversationHost) =>
@@ -855,11 +853,7 @@ const typeInto = async (label: string, text: string) => {
   await writeIn(field, text);
   return field;
 };
-const press = async (name: string) => {
-  const button = buttonNamed(name);
-  if (!button) throw new Error(`No ${name} button`);
-  await act(async () => button.click());
-};
+const press = (name: string) => pressed(buttonNamed(name));
 /** Its alert's button: a message refused also has the pencil under it (`GiveBack`). */
 const inAlert = (name: string) =>
   [...container.querySelectorAll<HTMLButtonElement>('[role="alert"] button')].find(

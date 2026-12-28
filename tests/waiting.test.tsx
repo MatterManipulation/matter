@@ -19,6 +19,7 @@ import { PendingPanel } from "../src/ui/conversation/RequestCards.tsx";
 import { ModalBackdrop, ModalPanel } from "../src/ui/index.tsx";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
+import { buttonIn, press, pressKey } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { quarkWindow } from "./window-fixture.ts";
 
@@ -150,20 +151,8 @@ const position = () => dialog()?.querySelector('[role="status"]')?.textContent ?
 const item = () => dialog()?.querySelector<HTMLElement>(".waiting-detail") ?? null;
 const heading = () => dialog()?.querySelector("h2")?.textContent;
 const who = () => dialog()?.querySelector(".waiting-who")?.textContent;
-const buttonIn = (scope: ParentNode | null, label: string) =>
-  [...(scope?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-    (button) => button.getAttribute("aria-label") === label || button.textContent === label,
-  ) ?? null;
-const press = async (element: HTMLElement | null) => {
-  if (!element) throw new Error("Nothing to press");
-  await act(async () => element.click());
-};
 /** The moment an item's answers wait after it shows unpicked. */
 const armed = () => act(async () => vi.advanceTimersByTime(700));
-const key = (target: Element | null, name: string) =>
-  act(async () => {
-    target?.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
-  });
 
 test("everything waiting shows on one card, oldest first, and answering one moves to the next", async () => {
   const { bridge, answers, push } = desktop();
@@ -293,7 +282,7 @@ test("a request the person started has no Later and no note, and Escape cancels 
   expect(buttonIn(dialog(), "Later")).toBeNull();
   expect(buttonIn(dialog(), "Cancel")).not.toBeNull();
   expect(buttonIn(dialog(), "Add a note for the agent")).toBeNull();
-  await key(dialog(), "Escape");
+  await pressKey("Escape", dialog());
   expect(answers).toEqual([{ id: "mine", decision: "cancelled" }]);
 });
 
@@ -308,10 +297,10 @@ test("Enter on a dangerous request's item answers nothing and leaves the focus o
       danger: true,
     }),
   ]);
-  await key(item(), "ArrowRight");
+  await pressKey("ArrowRight", item());
   expect(heading()).toBe("Remove Notes?");
   await armed();
-  await key(item(), "Enter");
+  await pressKey("Enter", item());
   expect(answers).toEqual([]);
   expect(document.activeElement).toBe(item());
 });
@@ -556,7 +545,7 @@ test("Matter's card turning an allowed action on: who asks once, the call in one
     expect(text).toContain(said);
   // Its input is under Details, closed; the secret masked when it opens.
   expect(text).not.toContain("••••••");
-  const details = buttonIn(dialog(), "Details ");
+  const details = buttonIn(dialog(), "Details");
   expect(details?.getAttribute("aria-expanded")).toBe("false");
   await press(details);
   expect(dialog()?.textContent).toContain("token••••••");
@@ -612,7 +601,7 @@ test("Matter's card shows a path its call is given whole, in a line of its own, 
   expect(said).toContain("Export a document · document: Launch · version: 7f7a7300");
   expect(said).toContain(`path: ${path}`);
   // Under Details too, each value by its key.
-  await press(buttonIn(dialog(), "Details "));
+  await press(buttonIn(dialog(), "Details"));
   const named = [...(dialog()?.querySelectorAll("dt") ?? [])].map((each) => each.textContent);
   expect(named).toEqual(["path", "document", "version"]);
 });
@@ -668,6 +657,6 @@ test("Matter's card turning an action on that arrives while the person types lea
   await push([permissionCard()]);
   await armed();
   expect(document.activeElement).toBe(field);
-  for (const name of ["Enter", " "]) await key(field, name);
+  for (const name of ["Enter", " "]) await pressKey(name, field);
   expect(answers).toEqual([]);
 });
