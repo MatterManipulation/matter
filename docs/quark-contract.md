@@ -1187,7 +1187,7 @@ From `templates/examples/views/ui/styles.css`:
   background: none;
   color: var(--matter-text);
   font: inherit;
-  text-align: left;
+  justify-content: flex-start;
   cursor: pointer;
 }
 .reading-title:hover {
