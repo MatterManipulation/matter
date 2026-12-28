@@ -840,20 +840,16 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
     );
   /** The quark stopped: each of its agents closes, its turn interrupted and
    * its engine ended. Its records stay for the quark's next start. When
-   * `cutOff` is set (Matter quit/updated, or quark restarted/crashed), a turn
+   * `stopReason` is set (Matter quit/updated, or quark restarted/crashed), a turn
    * it runs carries on once it starts again (`cut-off.ts`). */
   const closeInstallation = (
     installation: string,
-    stop?: {
-      readonly cutOff?: CutOffKind;
-      readonly stopReason?: "quit" | "update" | "restart" | "crash";
-    },
+    stopReason?: "quit" | "update" | "restart" | "crash",
   ) =>
     lane(
       installation,
       Effect.suspend(() => {
-        if (!stop?.cutOff) return closeAllOf(installation, "stopped");
-        const { cutOff, stopReason } = stop;
+        if (!stopReason) return closeAllOf(installation, "stopped");
         return Effect.forEach(
           [...agents.ref.current.values()].filter(
             (running) => running.owner.installation === installation,
@@ -868,7 +864,7 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
                   : stopReason === "crash"
                     ? `${title} crashed`
                     : `${title} restarted`;
-            return close(running, why, cutOff);
+            return close(running, why, stopReason === "crash" ? "crash" : "clean");
           },
           { concurrency: 8, discard: true },
         );

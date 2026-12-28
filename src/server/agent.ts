@@ -56,7 +56,6 @@ import type {
   QuarkConversation,
   SideConversation,
 } from "../sdk/conversations.ts";
-import type { CutOffKind } from "../sdk/cut-off.ts";
 import { type Problem, problemOf } from "../sdk/errors.ts";
 import type { Person } from "../sdk/person.ts";
 import type { AgentPreferences } from "../sdk/preferences.ts";
@@ -630,27 +629,21 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
       if (closing) yield* FiberSet.awaitEmpty(closing.work);
       const now = yield* runningNow;
       const quitKind = yield* Ref.get(quits);
-      const closeInfo: {
-        cutOff?: CutOffKind;
-        stopReason?: "quit" | "update" | "restart" | "crash";
-      } =
-        quitKind === "update"
-          ? { cutOff: "clean", stopReason: "update" }
-          : quitKind === "quit"
-            ? { cutOff: "clean", stopReason: "quit" }
-            : reason?.kind === "crash"
-              ? { cutOff: "crash", stopReason: "crash" }
-              : reason?.kind === "stopped" &&
-                  (reason.follows === "again" || reason.follows === "quarks")
-                ? { cutOff: "clean", stopReason: "restart" }
-                : {};
+      const stopReason =
+        quitKind ||
+        (reason?.kind === "crash"
+          ? "crash"
+          : reason?.kind === "stopped" &&
+              (reason.follows === "again" || reason.follows === "quarks")
+            ? "restart"
+            : undefined);
       if (now && (yield* now.connected))
         yield* now
           .ask((id) => ({
             type: "quark-agents-close",
             id,
             installation,
-            ...closeInfo,
+            ...(stopReason ? { stopReason } : {}),
           }))
           .pipe(
             Effect.catch((error) =>

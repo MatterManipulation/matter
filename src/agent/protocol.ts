@@ -46,7 +46,6 @@ import type {
 } from "../sdk/conversations.ts";
 import { helperAddressSchema } from "../sdk/conversations-schema.ts";
 import type { CopyAsk, CopyOpened, CopyPlan } from "../sdk/copies-schema.ts";
-import type { CutOffKind } from "../sdk/cut-off.ts";
 import type { Problem } from "../sdk/errors.ts";
 import type { GluonRef } from "../sdk/gluons.ts";
 import { carriedGluonsSchema } from "../sdk/gluons-schema.ts";
@@ -292,14 +291,13 @@ export type ToAgent =
    * (`describeCall`): none when the tool has none, or its quark is slow,
    * fails or isn't running. */
   | { type: "describe-call"; id: string; line?: string }
-  /** The quark stopped: its agents close, their engines ended. `cutOff`:
+  /** The quark stopped: its agents close, their engines ended. `stopReason`:
    * Matter or its quark stopped, updated, restarted, or crashed, so a turn
    * they run carries on once it runs again (`cut-off.ts`). */
   | {
       type: "quark-agents-close";
       id: string;
       installation: string;
-      cutOff?: CutOffKind;
       stopReason?: "quit" | "update" | "restart" | "crash";
     }
   /** Which recorded agents of `installation` aren't open yet and have a

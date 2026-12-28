@@ -1190,15 +1190,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       case "describe-call":
         return yield* descriptions.answered(message);
       case "quark-agents-close":
-        return yield* quarks.closeInstallation(
-          message.installation,
-          message.cutOff
-            ? {
-                cutOff: message.cutOff,
-                ...(message.stopReason ? { stopReason: message.stopReason } : {}),
-              }
-            : undefined,
-        );
+        return yield* quarks.closeInstallation(message.installation, message.stopReason);
       case "quark-agents-cut-off":
         return yield* Effect.flatMap(continues(), (mode) =>
           quarks.cutOffKeys(message.installation, mode),
