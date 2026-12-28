@@ -32,7 +32,7 @@ async function main() {
       for (const scene of SCENES) {
         await contents.executeJavaScript(`window.draw(${JSON.stringify(scene)})`);
         // Past the card's arrival.
-        await contents.executeJavaScript("new Promise((done) => setTimeout(done, 700))");
+        await contents.executeJavaScript("window.atRest()");
         scenes.push({
           name: `${width}-${scene}`,
           scene,

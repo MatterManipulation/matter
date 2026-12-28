@@ -312,6 +312,7 @@ function AwayConversationInner({
     waiting.length > 0 ||
     held.draft.text.trim().length > 0 ||
     held.draft.chips.length > 0 ||
+    attaching.gluons.items.length > 0 ||
     attaching.staged().length > 0 ||
     attaching.ready().length > 0;
   // Once the box is open for queued work, keep it mounted even after the last

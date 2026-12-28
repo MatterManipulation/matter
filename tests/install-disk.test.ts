@@ -1,4 +1,4 @@
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { InstalledQuarks } from "../src/home/registry.ts";
@@ -138,6 +138,47 @@ test("a folder that replaces a quark and can't be copied otherwise answers that 
     await installer.stop();
   }
 });
+
+// Nobody's folder is closed to root, and Windows has no such modes.
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "a chosen folder Matter may not read, or go through to, says so; only one that isn't there is unavailable",
+  async () => {
+    const root = await tempFolder("install-disk");
+    const closed = join(root, "closed");
+    const inside = join(closed, "sample");
+    await writePackage(inside);
+    const file = join(root, "file");
+    await writeFile(file, "");
+    const home = join(root, "home");
+    const installer = installerOn({
+      home,
+      ...buildEnvironment,
+      installed: () => loadInstalledQuarks(home),
+    });
+    const refused = async (folder: string) =>
+      caught(installer.prepareFolder(folder, { by: "agent" }));
+    try {
+      for (const shut of [inside, closed]) {
+        await chmod(shut, 0o000);
+        try {
+          expect([shut, await refused(inside)]).toMatchObject([
+            shut,
+            {
+              code: "QUARK_FILES_UNREADABLE",
+              detail: { report: expect.stringContaining("permission denied") },
+            },
+          ]);
+        } finally {
+          await chmod(shut, 0o700);
+        }
+      }
+      for (const none of [join(root, "none"), file, join(file, "sample")])
+        expect([none, await refused(none)]).toMatchObject([none, { code: "NO_SUCH_FOLDER" }]);
+    } finally {
+      await installer.stop();
+    }
+  },
+);
 
 test.each([
   ["ENOSPC", "no space left on device"],

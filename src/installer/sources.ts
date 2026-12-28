@@ -370,8 +370,15 @@ export const readSourceText = Effect.fn("readSourceText")(function* (folder: str
   const text = yield* fileStep(() => readFile(join(folder, QUARK_FILE), "utf8")).pipe(
     Effect.catch(({ cause }) =>
       Effect.gen(function* () {
-        const found = yield* probe(() => stat(folder), undefined);
-        if (!found?.isDirectory()) return yield* new NoSuchFolder({ report: folder });
+        const directory = yield* fileStep(() => stat(folder)).pipe(
+          Effect.map((info) => info.isDirectory()),
+          Effect.catch(({ cause }) =>
+            missingFile(cause) || (cause as NodeJS.ErrnoException).code === "ENOTDIR"
+              ? Effect.succeed(false)
+              : Effect.fail(filesUnreadable(cause)),
+          ),
+        );
+        if (!directory) return yield* new NoSuchFolder({ report: folder });
         return yield* missingFile(cause) ? new NoQuarkFile() : filesUnreadable(cause);
       }),
     ),
