@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
-import { Button, ListState, ProblemNotice, StatusDot, Tooltip } from "@matter/ui";
+import { Button, ListState, ProblemNotice, StatusDot, Tooltip, usePopover } from "@matter/ui";
 import { ComputerGlyph } from "@matter/ui/host";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
@@ -21,43 +21,28 @@ import { refusal } from "./shell/main.ts";
 import { connectionsAtom, deviceAtom } from "./shell/registry.tsx";
 import { openSettingsAtom, SHOWN_NOW } from "./shell/settings.ts";
 import type { SpansLine } from "./spans-line.ts";
+import { useStill } from "./use-media.ts";
 import { useTrying } from "./use-trying.ts";
 
 const WAS_UNREACHABLE_PREFIX = "matter.was-unreachable:";
-/** Per-session cache hydrated once per computer ID from `sessionStorage` so
- * React StrictMode double-invocations and multiple mounted windows (`WindowPill`
- * + `AwayWindow`) all observe the same reload flag without consuming it away. */
-const wasUnreachableSession = new Map<string, boolean>();
 
+/** Whether computer `id` wasn't reachable as this page last went, kept until
+ * its reach settles: StrictMode's second call and every window read the same. */
 function readWasUnreachable(id: string | undefined): boolean {
-  if (!id) return false;
-  if (typeof sessionStorage !== "undefined") {
-    try {
-      const key = `${WAS_UNREACHABLE_PREFIX}${id}`;
-      if (sessionStorage.getItem(key) === "1") {
-        sessionStorage.removeItem(key);
-        wasUnreachableSession.set(id, true);
-        return true;
-      }
-    } catch {
-      // Storage unavailable in restricted environments.
-    }
+  try {
+    return id !== undefined && sessionStorage.getItem(WAS_UNREACHABLE_PREFIX + id) === "1";
+  } catch {
+    // A page with no storage of its own starts without it.
+    return false;
   }
-  return wasUnreachableSession.get(id) === true;
-}
-
-function clearWasUnreachable(id: string) {
-  wasUnreachableSession.delete(id);
 }
 
 function writeWasUnreachable(id: string, unreachable: boolean) {
-  if (typeof sessionStorage === "undefined") return;
   try {
-    const key = `${WAS_UNREACHABLE_PREFIX}${id}`;
-    if (unreachable) sessionStorage.setItem(key, "1");
-    else sessionStorage.removeItem(key);
+    if (unreachable) sessionStorage.setItem(WAS_UNREACHABLE_PREFIX + id, "1");
+    else sessionStorage.removeItem(WAS_UNREACHABLE_PREFIX + id);
   } catch {
-    // Storage unavailable in restricted environments.
+    // The next load only says "Connecting" first.
   }
 }
 
@@ -115,19 +100,15 @@ function useSteadyPresented(id: string | undefined): {
     (wasUnreachableAtReload && (record?.reach === undefined || record.reach.kind === "connecting"));
 
   useEffect(() => {
-    if (!id || typeof window === "undefined") return;
+    if (!id) return;
     const persist = () => writeWasUnreachable(id, unreachableNowRef.current);
-    window.addEventListener("beforeunload", persist);
     window.addEventListener("pagehide", persist);
-    return () => {
-      window.removeEventListener("beforeunload", persist);
-      window.removeEventListener("pagehide", persist);
-    };
+    return () => window.removeEventListener("pagehide", persist);
   }, [id]);
 
   useEffect(() => {
     if (id && record?.reach && record.reach.kind !== "connecting") {
-      clearWasUnreachable(id);
+      writeWasUnreachable(id, false);
       setWasUnreachableAtReload(false);
     }
   }, [id, record?.reach]);
@@ -161,11 +142,6 @@ const AWAY_LINE_MS = 2000;
 /** Matches `--matter-motion-leave` in `tokens.css` so the badge fades out
  * smoothly when the computer comes back, with zero layout shift. */
 const AWAY_LEAVE_MS = 120;
-
-const reducedMotion = () =>
-  typeof window !== "undefined" &&
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Concise status words when the header or pill already names the computer;
  * full words naming the computer when the header does not. */
@@ -263,35 +239,28 @@ export function useAwayStatus(computer: string | undefined): AwayDisplay {
     }
   }, [tryingNow, stillAway]);
 
+  // What is held stays as it was said; one opened cold says where it stands now.
+  const words =
+    held ??
+    (coldAway && presented ? { ...presented.words, waits, standing: standingKind, offline } : null);
+  // Held past its computer's return, it offers no try.
+  const triable = held === null || liveAway;
   const active: AwayStatus | null =
-    !presented || name === undefined
+    !presented || name === undefined || words === null
       ? null
-      : held !== null
-        ? {
-            name,
-            said: held.said,
-            check: held.check,
-            waits: held.waits,
-            standing: held.standing,
-            offline: held.offline,
-            tryNow: liveAway ? presented.tryNow : undefined,
-            tryingNow: liveAway && tryingNow,
-            tryFailedCount,
-          }
-        : coldAway
-          ? {
-              name,
-              said: presented.words.said,
-              check: presented.words.check,
-              waits: presented.waits === true,
-              standing: presented.standing.kind,
-              offline: presented.offline,
-              tryNow: presented.tryNow,
-              tryingNow,
-              tryFailedCount,
-            }
-          : null;
+      : {
+          name,
+          said: words.said,
+          check: words.check,
+          waits: words.waits,
+          standing: words.standing,
+          offline: words.offline,
+          tryNow: triable ? presented.tryNow : undefined,
+          tryingNow: triable && tryingNow,
+          tryFailedCount,
+        };
 
+  const still = useStill();
   const [leavingStatus, setLeavingStatus] = useState<AwayStatus | null>(null);
   const prevActive = useRef<AwayStatus | null>(null);
 
@@ -302,14 +271,14 @@ export function useAwayStatus(computer: string | undefined): AwayDisplay {
       setLeavingStatus(null);
       return;
     }
-    if (before === null || reducedMotion()) {
+    if (before === null || still) {
       setLeavingStatus(null);
       return;
     }
     setLeavingStatus(before);
     const timer = setTimeout(() => setLeavingStatus(null), AWAY_LEAVE_MS);
     return () => clearTimeout(timer);
-  }, [active]);
+  }, [active, still]);
 
   if (active !== null) return { status: active, leaving: false, active };
   if (leavingStatus !== null) return { status: leavingStatus, leaving: true, active: null };
@@ -335,36 +304,29 @@ export function AwayLiveRegion({
   });
 
   useEffect(() => {
-    if (active) {
-      if (active.tryingNow) {
-        const nextKey = `trying:${active.name}:${active.tryFailedCount}`;
-        if (last.current.key !== nextKey) {
-          last.current = { kind: "away", name: active.name, key: nextKey };
-          setAnnouncement(`Reconnecting to ${active.name}…`);
+    const next = active
+      ? {
+          kind: "away" as const,
+          name: active.name,
+          ...(active.tryingNow
+            ? {
+                key: `trying:${active.name}:${active.tryFailedCount}`,
+                words: `Reconnecting to ${active.name}…`,
+              }
+            : active.tryFailedCount > 0
+              ? {
+                  key: `failed:${active.name}:${active.tryFailedCount}`,
+                  words: `${active.name} still isn't reachable.`,
+                }
+              : { key: `away:${active.name}:${active.said}`, words: active.said }),
         }
-        return;
-      }
-      if (active.tryFailedCount > 0) {
-        const nextKey = `failed:${active.name}:${active.tryFailedCount}`;
-        if (last.current.key !== nextKey) {
-          last.current = { kind: "away", name: active.name, key: nextKey };
-          setAnnouncement(`${active.name} still isn't reachable.`);
-        }
-        return;
-      }
-      const nextKey = `away:${active.name}:${active.said}`;
-      if (last.current.key !== nextKey) {
-        last.current = { kind: "away", name: active.name, key: nextKey };
-        setAnnouncement(active.said);
-      }
-      return;
-    }
-    if (spans) {
-      const nextKey = `spans:${spans.words}`;
-      if (last.current.key !== nextKey) {
-        last.current = { kind: "spans", key: nextKey };
-        setAnnouncement(spans.words);
-      }
+      : spans
+        ? { kind: "spans" as const, key: `spans:${spans.words}`, words: spans.words }
+        : undefined;
+    if (next) {
+      if (last.current.key === next.key) return;
+      last.current = next;
+      setAnnouncement(next.words);
       return;
     }
     if (last.current.kind === "away") {
@@ -381,6 +343,22 @@ export function AwayLiveRegion({
     <span className="matter-sr-only" aria-live="polite" aria-atomic="true">
       {announcement}
     </span>
+  );
+}
+
+/** Try now's words, which give their place to dots while a try runs, so the button keeps its size. */
+export function TryNowWords({ trying }: { trying: boolean }) {
+  return (
+    <>
+      <span className="away-try-label" aria-hidden={trying || undefined}>
+        Try now
+      </span>
+      {trying && (
+        <span className="away-try-dots">
+          <WorkingDots />
+        </span>
+      )}
+    </>
   );
 }
 
@@ -482,14 +460,7 @@ export function AwayWindow({ computer }: { computer: string | undefined }) {
                 if (!tryingNow) shown.tryNow?.();
               }}
             >
-              <span className="away-try-label" aria-hidden={tryingNow || undefined}>
-                Try now
-              </span>
-              {tryingNow && (
-                <span className="away-try-dots">
-                  <WorkingDots />
-                </span>
-              )}
+              <TryNowWords trying={tryingNow} />
             </Button>
           )}
         </div>
@@ -582,27 +553,15 @@ export function AwayHeaderBadge({
     if (!active || active.waits) setOpen(false);
   }, [active]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !slotRef.current?.contains(event.target)) {
-        setOpen(false);
-      }
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        setOpen(false);
-        triggerRef.current?.focus({ preventScroll: true });
-      }
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [open]);
+  usePopover(
+    [slotRef],
+    open,
+    () => setOpen(false),
+    () => {
+      setOpen(false);
+      triggerRef.current?.focus({ preventScroll: true });
+    },
+  );
 
   const live = <AwayLiveRegion active={active} spans={spans} />;
 
@@ -689,14 +648,7 @@ export function AwayHeaderBadge({
                   if (!status.tryingNow) status.tryNow?.();
                 }}
               >
-                <span className="away-try-label" aria-hidden={status.tryingNow || undefined}>
-                  Try now
-                </span>
-                {status.tryingNow && (
-                  <span className="away-try-dots">
-                    <WorkingDots />
-                  </span>
-                )}
+                <TryNowWords trying={status.tryingNow} />
               </button>
             )}
           </div>
