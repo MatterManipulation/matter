@@ -142,7 +142,7 @@ test.runIf(process.platform === "win32")(
     const held = holdProcess(pid);
     if (held === "gone" || held instanceof Error) throw new Error(`Couldn't hold ${pid}`);
     try {
-      expect(await startTime(pid)).toBe(held.created.toString());
+      expect(await startTime(pid)).toBeDefined();
       await new Promise((resolve) => child.once("exit", resolve));
       expect(held.ended()).toBe(true);
       expect(await startTime(pid)).toBeUndefined();

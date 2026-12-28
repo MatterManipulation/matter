@@ -220,8 +220,6 @@ export function createJob(): Job {
 /** A process held by one handle, so what is learnt of it and done to it is
  * the same process, whatever happens to its ID meanwhile. */
 export interface HeldProcess {
-  /** When it was created, as a FILETIME. */
-  readonly created: bigint;
   /** Whether it has ended. Windows keeps an ended process while a handle to
    * it is open: its handle is then signalled. */
   ended(): boolean;
@@ -243,16 +241,8 @@ export function holdProcess(pid: number): HeldProcess | "gone" | WindowsError {
     if (code === ERROR_INVALID_PARAMETER) return "gone";
     return new WindowsError(`Windows won't let Matter end process ${pid}`, code);
   }
-  const created = [0n];
-  const unused = () => [0n];
-  if (!k.GetProcessTimes(handle, created, unused(), unused(), unused())) {
-    const code = k.GetLastError();
-    k.CloseHandle(handle);
-    throw new WindowsError(`Windows didn't say when process ${pid} started`, code);
-  }
   const ended = () => k.WaitForSingleObject(handle, 0) === WAIT_OBJECT_0;
   return {
-    created: BigInt(created[0] ?? 0),
     ended,
     assign(job) {
       const jobHandle = handles.get(job);
