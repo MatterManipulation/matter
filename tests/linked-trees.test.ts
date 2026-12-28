@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
@@ -15,6 +15,7 @@ import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
 import type { MessageDraft } from "../src/home/transcript.ts";
 import type { ComputerTree } from "../src/sdk/conversations.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 const DEVICE = "6f0c1a52-1111-4c2b-9a3e-1d2c3b4a5f60";
 const OTHER = "6f0c1a52-2222-4c2b-9a3e-1d2c3b4a5f60";
@@ -109,10 +110,7 @@ const homeLayer = (home: string) => HomeFiles.layer.pipe(Layer.provide(Home.laye
 /** The trees over a home of their own, with `fake` as Helpers. */
 const trees = (fake = fakeHelpers()) =>
   Effect.gen(function* () {
-    const home = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "linked-trees-"))),
-      (path) => Effect.promise(() => rm(path, { recursive: true, force: true })),
-    );
+    const home = yield* Effect.promise(() => tempFolder("linked-trees"));
     const files = yield* Layer.build(homeLayer(home));
     const closed: string[] = [];
     /** The trees as this home's Matter holds them, made again as it starts again. */

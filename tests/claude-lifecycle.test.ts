@@ -1,5 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ModelInfo } from "@anthropic-ai/claude-agent-sdk";
 import { getSessionInfo, query } from "@anthropic-ai/claude-agent-sdk";
@@ -27,6 +26,7 @@ import type { EngineEvent, EngineFirstUse, Use } from "../src/agent/drivers/engi
 import { EngineLauncher, usedFor } from "../src/agent/drivers/engine.ts";
 import { driverWith, fakeEngine, frame, limit } from "./claude-harness.ts";
 import { fakeHost, sdkSource } from "./fake-engine.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 it.effect("a failed set_model at startup names the step and keeps SDK details private", () =>
   Effect.gen(function* () {
@@ -228,8 +228,7 @@ it.effect(
   "under an organisation's MCP policy, reading what Claude offers leaves that policy's servers to it",
   () =>
     Effect.gen(function* () {
-      const folder = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "managed-mcp-")));
-      yield* Effect.addFinalizer(() => Effect.promise(() => rm(folder, { recursive: true })));
+      const folder = yield* Effect.promise(() => tempFolder("managed-mcp"));
       const policy = join(folder, "managed-mcp.json");
       yield* Effect.promise(() => writeFile(policy, JSON.stringify({ mcpServers: {} })));
       const read = fakeEngine();

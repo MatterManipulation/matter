@@ -1,6 +1,4 @@
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -13,8 +11,8 @@ import * as Scope from "effect/Scope";
 import { afterEach, vi } from "vitest";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles, makeLanes } from "../src/home/home-files.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { holdRename, renames } from "./held-rename.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 vi.mock("node:fs/promises", async (original) =>
   (await import("./held-rename.ts")).renaming(await original()),
@@ -27,10 +25,7 @@ afterEach(() => {
 const noteSchema = Schema.Struct({ note: Schema.String });
 const FILE = "note.json";
 
-const tempHome = Effect.acquireRelease(
-  Effect.promise(() => mkdtemp(join(tmpdir(), "matter-home-files-"))),
-  (home) => removeTree(home).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-);
+const tempHome = Effect.promise(() => tempFolder("home-files"));
 /** The home's files, in a scope of their own that the test closes. */
 const opened = (home: string) =>
   Effect.gen(function* () {

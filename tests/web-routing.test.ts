@@ -21,6 +21,7 @@ import { installQuark, loadInstalledQuarks } from "./home.ts";
 import { KIT_COMMAND, testHost } from "./host-fixture.ts";
 import type { NativeWebHandler } from "./native-handlers.ts";
 import { callNow } from "./page-call.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 const exec = promisify(execFile);
 let packageRoot: string;
@@ -42,10 +43,7 @@ afterAll(async () => {
 });
 const fixture = (request: NativeWebHandler) =>
   Effect.gen(function* () {
-    const root = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "matter-web-"))),
-      (root) => removeTree(root).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
+    const root = yield* Effect.promise(() => tempFolder("web"));
     const home = join(root, "home");
     const quarks = yield* Effect.promise(async () => {
       await startHome(home);
