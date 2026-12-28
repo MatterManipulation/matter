@@ -82,7 +82,7 @@ export function permissionCard(
       action,
       asks,
       askedBy: asker,
-      call: { title: operation.title, ...shownInput(input, operation.inputSchema) },
+      call: { title: operation.title, fields: shownInput(input, operation.inputSchema) },
       covers: coveredTools(manifest, permission),
     },
   };

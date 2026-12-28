@@ -540,7 +540,6 @@ const permissionCard = (asks = false) =>
           { name: "title", value: "Launch" },
           { name: "token", value: "••••••", masked: true },
         ],
-        more: 0,
       },
       covers: [
         { title: "Add a note", asks: false },
@@ -613,7 +612,6 @@ test("Matter's card shows a path its call is given whole, in a line of its own, 
             { name: "document", value: "Launch" },
             { name: "version", value: "7f7a7300" },
           ],
-          more: 12,
         },
       },
     },
@@ -623,8 +621,6 @@ test("Matter's card shows a path its call is given whole, in a line of its own, 
   // The call's one line by keys, the path left out of it, and the path whole.
   expect(said).toContain("Export a document · document: Launch · version: 7f7a7300");
   expect(said).toContain(`path: ${path}`);
-  // What the list has no room for is said before Details opens.
-  expect(said).toContain("Details leaves out 12 more values.");
   // Under Details too, each value by its key.
   await press(buttonIn(dialog(), "Details "));
   const named = [...(dialog()?.querySelectorAll("dt") ?? [])].map((each) => each.textContent);

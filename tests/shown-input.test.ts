@@ -5,9 +5,7 @@ import * as Schema from "effect/Schema";
 import { expect, test } from "vitest";
 import { MASKED, shownInput } from "../src/quark-host/shown-input.ts";
 import { inputJsonSchema } from "../src/sdk/build/wire-json-schema.ts";
-import type { JsonValue } from "../src/sdk/json.ts";
 
-const fieldsOf = (input: JsonValue, schema: unknown) => shownInput(input, schema).fields;
 const masked = (name: string) => ({ name, value: MASKED, masked: true });
 
 test("a schema the kit generates: a secret behind a reference and in a union's branch is masked, the rest shown", () => {
@@ -22,7 +20,7 @@ test("a schema the kit generates: a secret behind a reference and in a union's b
   });
   const schema = inputJsonSchema(input, 3, "sign in");
   expect(
-    fieldsOf(
+    shownInput(
       {
         name: "Ada",
         auth: { token: "t0k3n" },
@@ -41,7 +39,7 @@ test("a schema the kit generates: a secret behind a reference and in a union's b
 test("every branch is looked in: a key one branch marks is masked whichever branch the value fits", () => {
   for (const keyword of ["anyOf", "oneOf", "allOf"])
     expect(
-      fieldsOf(
+      shownInput(
         { key: "abc", label: "work" },
         {
           type: "object",
@@ -58,7 +56,7 @@ test("every branch is looked in: a key one branch marks is masked whichever bran
 test("where Matter can't tell what applies, the whole value is masked", () => {
   const value = { secret: { a: "1", b: "2" }, plain: "shown" };
   const at = (secret: unknown) =>
-    fieldsOf(value, {
+    shownInput(value, {
       type: "object",
       properties: { secret, plain: { type: "string" } },
     });
@@ -75,7 +73,7 @@ test("where Matter can't tell what applies, the whole value is masked", () => {
 
 test("pattern and additional properties, and items by position, are followed", () => {
   expect(
-    fieldsOf(
+    shownInput(
       { headers: { "x-api-key": "k", accept: "json" }, extra: "e", pairs: ["one", "two"] },
       {
         type: "object",
@@ -100,7 +98,7 @@ test("pattern and additional properties, and items by position, are followed", (
 });
 
 test("values read as words: text as it is, others as JSON, a long one cut", () => {
-  const fields = fieldsOf(
+  const fields = shownInput(
     { count: 3, on: true, none: null, note: "line one\nline two", long: "x".repeat(3000) },
     { type: "object" },
   );
@@ -115,7 +113,7 @@ test("values read as words: text as it is, others as JSON, a long one cut", () =
 
 test("a named property whose key a write-only pattern also matches is masked", () => {
   expect(
-    fieldsOf(
+    shownInput(
       { apiKey: "k", note: "shown" },
       {
         type: "object",
@@ -141,7 +139,7 @@ test("each value is named by its own key and never by its schema's title, and on
   });
   const schema = inputJsonSchema(input, 3, "export");
   expect(
-    fieldsOf(
+    shownInput(
       {
         document: "Launch",
         version: "7f7a7300",
@@ -166,12 +164,16 @@ test("each value is named by its own key and never by its schema's title, and on
   ]);
 });
 
-test("a list past what a card holds is counted, and a path the agent sent last is still first", () => {
-  const { fields, more } = shownInput(
+test("a list past what a card holds says how many it leaves out, right after the path the agent sent last", () => {
+  const fields = shownInput(
     { files: Array.from({ length: 600 }, (_, at) => `file-${at}`), path: "/home/ada" },
     { type: "object" },
   );
-  expect(fields[0]).toEqual({ name: "path", value: "/home/ada", path: true });
-  expect(more).toBeGreaterThan(0);
-  expect(fields.length + more).toBe(601);
+  const listed = fields.length - 1;
+  expect(listed).toBeLessThan(601);
+  expect(fields.slice(0, 3)).toEqual([
+    { name: "path", value: "/home/ada", path: true },
+    { name: "Not listed", value: `${601 - listed} more values` },
+    { name: "files.1", value: "file-0" },
+  ]);
 });

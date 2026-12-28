@@ -215,7 +215,7 @@ test("each kind of agent's direct call raises Matter's card, named for who asked
       declineLabel: "Keep off",
       permission: {
         askedBy: asker,
-        call: { title: "Record a name", fields: [{ name: "name", value: "Ada" }], more: 0 },
+        call: { title: "Record a name", fields: [{ name: "name", value: "Ada" }] },
       },
     });
     // The agent's turn stops, or its client goes: the card goes, unanswered.

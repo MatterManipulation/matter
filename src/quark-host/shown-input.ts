@@ -123,12 +123,9 @@ const said = (value: JsonValue) => {
   return points.length > LONGEST_VALUE ? `${points.slice(0, LONGEST_VALUE - 1).join("")}…` : text;
 };
 
-/** `input` as the card lists it, under its tool's input `schema`, and how many
- * of its values the list leaves out. */
-export function shownInput(
-  input: JsonValue | undefined,
-  schema: unknown,
-): { readonly fields: ShownField[]; readonly more: number } {
+/** `input` as the card lists it, under its tool's input `schema`, and
+ * how many values it leaves out, where it does. */
+export function shownInput(input: JsonValue | undefined, schema: unknown): ShownField[] {
   const fields: ShownField[] = [];
   /** `step` is the value's key in its object, or its place in its array. */
   const walk = (
@@ -160,6 +157,11 @@ export function shownInput(
   };
   if (input !== undefined) walk(input, [schema], "", undefined);
   // Where it goes first, whatever order the agent sent its fields in, so it is never left out.
-  const all = [...fields.filter((field) => field.path), ...fields.filter((field) => !field.path)];
-  return { fields: all.slice(0, MOST_FIELDS), more: Math.max(0, all.length - MOST_FIELDS) };
+  const paths = fields.filter((field) => field.path);
+  const all = [...paths, ...fields.filter((field) => !field.path)];
+  const more = all.length - MOST_FIELDS;
+  if (more <= 0) return all;
+  // Ahead of the values, where the card's one line has it before Details opens.
+  const left = { name: "Not listed", value: `${more} more ${more === 1 ? "value" : "values"}` };
+  return all.slice(0, MOST_FIELDS).toSpliced(paths.length, 0, left);
 }

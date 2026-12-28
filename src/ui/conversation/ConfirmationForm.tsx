@@ -432,11 +432,6 @@ function PermissionFacts({
           </dl>
         ) : null
       ) : null}
-      {call.more ? (
-        <p className="confirm-asks-first">
-          Details leaves out {call.more} more {call.more === 1 ? "value" : "values"}.
-        </p>
-      ) : null}
       <section className="confirm-stays-on" aria-labelledby={heading}>
         <h4 className="matter-sr-only" id={heading}>
           What stays on
