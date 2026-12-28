@@ -1,5 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -27,7 +25,7 @@ import { appUserModelId, MATTER_APP_ID, MATTER_PRODUCT_NAME } from "./app-id.ts"
 import { dockIcon } from "./dock-icon.ts";
 import { startingWindow } from "./electron-desks.ts";
 import { type QuitOwner, quitOwner } from "./end-matter.ts";
-import { failureBox, refusalDialog, refusedThenQuit } from "./failure-box.ts";
+import { failureBox, refusalDialog, refuseHome } from "./failure-box.ts";
 import { openingHome } from "./home-opening.ts";
 import { MainWindow } from "./main-window.ts";
 import { matterZoom, zoomFactorOf } from "./matter-zoom.ts";
@@ -73,10 +71,9 @@ const opening = openingHome({
   log: () => {},
 });
 const refused = opening.kind === "refused" ? opening.problem : undefined;
-const userData =
-  opening.kind === "ready" ? opening.userData : mkdtempSync(join(tmpdir(), "matter-refused-"));
 // The loader set Electron's folder, in the home, and took the lock before it
-// picked this code. A refused home uses the temporary folder above.
+// picked this code.
+const userData = opening.kind === "ready" ? opening.userData : refuseHome(opening.problem);
 app.setPath("userData", userData);
 protocol.registerSchemesAsPrivileged([
   // A page an agent shows: a secure context of its own, served by the pages' session alone.
@@ -212,21 +209,11 @@ const shellOf = (
     },
   });
 
-if (refused) {
-  app.on("quit", () => {
-    try {
-      rmSync(userData, { recursive: true, force: true });
-    } catch {
-      // Still held as Matter ends, as on Windows: the system's temporary folder keeps it.
-    }
-  });
-  void app.whenReady().then(() => {
-    console.error(`[matter] Matter couldn't start: ${failureAccount(refused)}`);
-    return refusedThenQuit("Matter couldn't start", refused, logShell);
-  });
-} else if (!app.requestSingleInstanceLock()) app.quit();
-// The loader took the lock before it picked: this asks again, and holds it.
-else run();
+if (!refused) {
+  if (!app.requestSingleInstanceLock()) app.quit();
+  // The loader took the lock before it picked: this asks again, and holds it.
+  else run();
+}
 
 /** Matter, once this is the one shell on its home. */
 function run() {
