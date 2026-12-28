@@ -73,7 +73,8 @@ test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
     const line = output.split("\n").find((each) => each.startsWith("CARD "));
     const scenes = JSON.parse(line?.slice(5) ?? "[]");
     expect(scenes).toHaveLength(18);
-    for (const { name, scene, width, card, viewport, sideways, scrolling, answers } of scenes) {
+    for (const each of scenes) {
+      const { name, scene, width, card, viewport, sideways, scrolling, answers, leftOut } = each;
       // The card inside the window, nothing of the page scrolling sideways.
       expect([name, card.left >= 0, card.right <= viewport.width, sideways]).toEqual([
         name,
@@ -84,6 +85,8 @@ test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       // A one-line call's card is small at a desktop's width.
       if (width === 1280 && scene === "waiting-one")
         expect([name, card.height <= 245]).toEqual([name, true]);
+      // What a long call's card doesn't list is said in full, with nothing pressed.
+      if (scene.startsWith("waiting-long")) expect([name, leftOut]).toEqual([name, true]);
       // Its content scrolls in one box at most: the answers never scroll away.
       expect([name, scrolling.length <= 1]).toEqual([name, true]);
       // Keep off first, then the yes, both in view and pressable where they are drawn.
