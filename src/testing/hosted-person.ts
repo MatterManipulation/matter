@@ -158,12 +158,11 @@ function agents(options: RunQuarkOptions, quark: InstalledQuark) {
     release: () => Effect.void,
     tell: (_from, to, text) =>
       checked(() => scripted.tell(to, text)).pipe(Effect.flatMap(answered)),
-    connectorTools: () => Effect.succeed([]),
+    connectorTools: () => Effect.succeed({ tools: [] }),
     callConnector: () => Effect.succeed(null),
     describe: describeAgent,
     access: () => Effect.succeed("asks" as const),
     engineOf: () => Effect.succeed(undefined),
-    runsOn: () => Effect.succeed(undefined),
     modeOf: () => Effect.succeed("asks"),
     helperAccess: () => Effect.succeed(undefined),
     // Its agents' news, as the test writes their journals; none changes how it works.

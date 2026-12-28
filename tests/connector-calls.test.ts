@@ -116,14 +116,10 @@ test("Codex's apps still starting are waited for, not read as gone", async () =>
     codexConnectors(
       {
         request: (method: string) =>
-          Effect.sync(
-            () =>
-              ({
-                "thread/start": { thread: { id: "t" } },
-                "config/read": { config: {} },
-                "mcpServerStatus/list": { data: [page()], nextCursor: null },
-              })[method],
-          ),
+          Effect.sync(() => {
+            if (method === "mcpServerStatus/list") return { data: [page()], nextCursor: null };
+            return method === "thread/start" ? { thread: { id: "t" } } : { config: {} };
+          }),
       } as unknown as JsonRpcPeer,
       "/folder",
     ),

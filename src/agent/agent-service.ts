@@ -12,6 +12,7 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import type { AgentConversation, OwnConnectors } from "../contract/integrations.ts";
 import { changeSession, saveSession } from "../home/agent-sessions.ts";
 import {
   type AgentSettings,
@@ -41,7 +42,7 @@ import {
 import { FIRST_OPEN_GREETING_ID, firstOpenGreeting } from "../sdk/first-open-greeting.ts";
 import { personLine } from "../sdk/person.ts";
 import { type AgentPreferences, autoCompactTarget, preference } from "../sdk/preferences.ts";
-import type { ConnectorEngine } from "../sdk/schedules.ts";
+import { CONNECTOR_ENGINES, type ConnectorEngine } from "../sdk/schedules.ts";
 import { EMIT_MS, engineEnv, env, platform, REST_MS } from "./agent-config.ts";
 import { ANNOUNCED, instructionsOf, keptAttachments, stackOf } from "./agent-context.ts";
 import { log, send } from "./agent-wire.ts";
@@ -311,6 +312,14 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
   });
   /** The engine the person chose for Matter's own agent, if any. */
   const matterEngine = Effect.suspend(() => inHome(loadEngine(matter.files)));
+  /** The engine an agent runs on now, a helper's its own, whose account's
+   * connectors alone it reads. None where Matter can't tell. */
+  const runsOn = (agent: AgentConversation) =>
+    Effect.gen(function* () {
+      if (agent.kind === "quark") return yield* quarks.runsOn(agent);
+      const session = yield* agent.kind === "helper" ? own.sessionOf(agent) : matter.live();
+      return session ? (yield* session.view).engine : yield* matterEngine;
+    }).pipe(Effect.orElseSucceed(() => undefined));
   const generate = makeQuickAnswers({
     preferences: inHome(loadAgentPreferences(start.home)),
     defaultEngine: matterEngine,
@@ -1071,11 +1080,19 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         return yield* helpers.computerAct(message.computer, message.act);
       case "integrations": {
         const { request } = message;
-        if (request.kind === "tools" || request.kind === "call")
-          return yield* RcMap.get(connectors, request.engine).pipe(
+        if (request.kind === "tools" || request.kind === "call") {
+          const runs = yield* runsOn(request.agent);
+          const engine = CONNECTOR_ENGINES.find((each) => each === runs);
+          if (request.kind === "tools" && !engine) return { tools: [] } satisfies OwnConnectors;
+          // Asked where the call is made: the agent may have moved since it was listed.
+          if (!engine || (request.kind === "call" && request.engine !== engine))
+            return yield* new EngineRefused({
+              message: "The agent runs on another engine now, whose connectors these aren't",
+            });
+          return yield* RcMap.get(connectors, engine).pipe(
             Effect.flatMap((open) =>
               request.kind === "tools"
-                ? open.list
+                ? Effect.map(open.list, (tools): OwnConnectors => ({ engine, tools }))
                 : open.call(request.connector, request.tool, request.input),
             ),
             Effect.scoped,
@@ -1084,14 +1101,15 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
               orElse: () =>
                 Effect.fail(
                   new EngineRefused({
-                    message: `${engineSpec(request.engine).title} took too long to answer.`,
+                    message: `${engineSpec(engine).title} took too long to answer.`,
                   }),
                 ),
             }),
             // What failed, or was given up on, may be the engine itself: the
             // next call starts it anew.
-            Effect.onError(() => RcMap.invalidate(connectors, request.engine)),
+            Effect.onError(() => RcMap.invalidate(connectors, engine)),
           );
+        }
         const run = implementations.integrations(request).pipe(
           Effect.provide(launcher),
           Effect.timeoutOrElse({

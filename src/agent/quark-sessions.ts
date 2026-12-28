@@ -333,6 +333,18 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
       ...(descriptor.access === "read" ? { untrustedFolder: true as const } : {}),
     };
   });
+  /** The engine the life `to` names runs on now: its open session's, which a
+   * pick waiting for a turn's end hasn't moved, else the one kept for it. None
+   * for a life that ended. */
+  const runsOn = Effect.fn("QuarkSessions.runsOn")(function* (to: QuarkConversation) {
+    const running = (yield* Ref.get(agents)).get(nameOf(to));
+    if (running)
+      return running.record === to.record ? (yield* sessionOf(running).view).engine : undefined;
+    const record = yield* inHome(loadRecord(deps.home, to.installation, to.key));
+    if (record?.id !== to.record) return undefined;
+    const files = agentFiles(deps.home, to.installation, to.key);
+    return (yield* inHome(loadEngine(files))) ?? record.descriptor.engine;
+  });
   /** Its news, with the state of the session it runs on now. */
   const emit = Effect.fn("QuarkSessions.emit")(function* (running: Running, news: FeedNews) {
     const { owner, record, conversation } = running;
@@ -912,6 +924,7 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
     deliver: deliverTo,
     parentOf,
     heldOf,
+    runsOn,
     fork,
     delete: deleteAgentOf,
     closeInstallation,

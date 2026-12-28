@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { ConnectorTool } from "../contract/integrations.ts";
+import type { OwnConnectors } from "../contract/integrations.ts";
 import type { CheckTool } from "../home/schedules.ts";
 import { AGENT_ENGINE_NAMES } from "../sdk/agents.ts";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
@@ -83,26 +83,27 @@ const FOUND_MAX = 40;
 const DESCRIPTION_MAX = 300;
 
 /** The connectors of the account `caller`'s own engine is signed in to, as
- * its scripts reach them. Each script run asks which engine that is, as the
- * conversation may have moved, and reads its list once. */
+ * its scripts reach them. Each script run reads their list once; which engine
+ * the agent runs on is asked again at each call, where it is made. */
 export const connectorsFor = (agents: OwnAgents["Service"], caller: Caller) => {
-  let kept: readonly ConnectorTool[] | undefined;
-  const runsOn = Effect.suspend(() =>
-    caller.kind === "agent" ? agents.runsOn(caller) : Effect.fail(new ConnectorsNotYours()),
+  let kept: OwnConnectors | undefined;
+  const asking = Effect.suspend(() =>
+    caller.kind === "agent"
+      ? Effect.succeed(caller.conversation)
+      : Effect.fail(new ConnectorsNotYours()),
   );
-  const listed = Effect.fnUntraced(function* (engine: ConnectorEngine) {
-    if ((yield* runsOn) !== engine)
-      return yield* new ConnectorElsewhere({ engine: AGENT_ENGINE_NAMES[engine] });
+  const listed = Effect.gen(function* () {
     kept ??= yield* agents
-      .connectorTools(engine)
-      .pipe(Effect.mapError(failedAt(AGENT_ENGINE_NAMES[engine])));
+      .connectorTools(yield* asking)
+      .pipe(Effect.mapError(failedAt("Connectors")));
     return kept;
   });
   return {
     tool: Effect.fnUntraced(function* ({ engine, connector, tool }: ConnectorAddress) {
-      const found = (yield* listed(engine)).find(
-        (each) => each.connector === connector && each.name === tool,
-      );
+      const own = yield* listed;
+      if (own.engine !== engine)
+        return yield* new ConnectorElsewhere({ engine: AGENT_ENGINE_NAMES[engine] });
+      const found = own.tools.find((each) => each.connector === connector && each.name === tool);
       if (!found)
         return yield* new ConnectorToolUnknown({
           engine: AGENT_ENGINE_NAMES[engine],
@@ -112,16 +113,21 @@ export const connectorsFor = (agents: OwnAgents["Service"], caller: Caller) => {
       return found;
     }),
     read: ({ engine, connector, tool }: ConnectorAddress, input: Record<string, JsonValue>) =>
-      agents
-        .callConnector({ engine, connector, tool, input })
-        .pipe(Effect.mapError(failedAt(connector))),
+      Effect.flatMap(asking, (agent) =>
+        agents
+          .callConnector({ agent, engine, connector, tool, input })
+          .pipe(Effect.mapError(failedAt(connector))),
+      ),
     /** Its engine's tools whose name or words hold every word of `words`. */
     find: Effect.fnUntraced(function* (words: string): Effect.fn.Return<JsonValue, CodedFailure> {
-      const own = yield* runsOn;
-      const engine = CONNECTOR_ENGINES.find((each) => each === own);
-      if (!engine) return { tools: [], missing: "This agent's engine has no account connectors." };
+      const { engine, tools } = yield* listed;
+      if (!engine)
+        return {
+          tools: [],
+          missing: "A script can't read your engine's connectors: use any it has yourself.",
+        };
       const wanted = words.toLowerCase().split(/\s+/).filter(Boolean);
-      const found = (yield* listed(engine))
+      const found = tools
         .map(({ connector, name, description, takes }) => ({
           name: `${engine}/${connector}/${name}`,
           ...(description ? { description: description.slice(0, DESCRIPTION_MAX) } : {}),

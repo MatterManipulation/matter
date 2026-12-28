@@ -89,14 +89,18 @@ async function checkBench() {
     Effect.map(OwnAgents, (none) =>
       OwnAgents.of({
         ...none,
-        runsOn: () => Effect.sync(() => engine),
-        connectorTools: (engine) => {
+        connectorTools: () => {
+          if (engine !== "claude" && engine !== "codex") return Effect.succeed({ tools: [] });
+          const own = engine;
           const now = connectors.get(engine) ?? [];
-          return now instanceof Error ? unmoved(() => Promise.reject(now)) : Effect.succeed(now);
+          return now instanceof Error
+            ? unmoved(() => Promise.reject(now))
+            : Effect.succeed({ engine: own, tools: now });
         },
         callConnector: (call) =>
           Effect.suspend(() => {
             called.push(call);
+            if (call.engine !== engine) return unmoved(() => Promise.reject(new Error("Moved")));
             const now = mail();
             return now instanceof Error ? unmoved(() => Promise.reject(now)) : Effect.succeed(now);
           }),
@@ -493,6 +497,7 @@ test("a check reads a connector through its engine, beside quarks, and wakes its
   await bench.pass(10);
   expect(bench.told).toEqual([{ text: `“${TEXT}” found something new.`, data: "Mail: b" }]);
   expect(bench.called.at(-1)).toEqual({
+    agent: { kind: "matter" },
     engine: "claude",
     connector: "Gmail",
     tool: "search_threads",
@@ -556,6 +561,20 @@ test("an agent finds and reads its own engine's connectors alone, and one moved 
   });
   bench.moveTo("opencode");
   expect(await find("gmail")).toMatchObject({ tools: [], missing: expect.any(String) });
+});
+
+test("a check whose agent moves to another engine as it runs stops at its next call of a connector", async () => {
+  const bench = await checkBench();
+  const script = `await call("${LIST}", {}); ${MAIL_SCRIPT}`;
+  await bench.set({ script, uses: [LIST, SEARCH] });
+  bench.mail(() => ({ threads: [{ id: "b" }] }));
+  bench.answers(() => {
+    bench.moveTo("codex");
+    return ["1"];
+  });
+  await bench.pass(10);
+  expect(bench.shown()[0]).toMatchObject({ on: false, last: { outcome: "stopped" } });
+  expect(bench.told).toMatchObject([{ text: expect.stringContaining("stopped") }]);
 });
 
 test("a check reads through the tools it names alone, and only every few minutes when it is one", async () => {

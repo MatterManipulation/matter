@@ -10,7 +10,11 @@ import type * as Scope from "effect/Scope";
 import type { ComputerToolCall, SubagentCall, UnderCall } from "../agent/protocol.ts";
 import type { SubagentResult } from "../agent/subagents.ts";
 import type { ComputerToolAnswer } from "../contract/computer-agents.ts";
-import type { ConnectorTool, IntegrationRequest } from "../contract/integrations.ts";
+import type {
+  AgentConversation,
+  IntegrationRequest,
+  OwnConnectors,
+} from "../contract/integrations.ts";
 import type { ComputerChange } from "../home/computer.ts";
 import type { PageDraft } from "../home/transcript.ts";
 import type { OwnAgentEvent } from "../sdk/agent-journal.ts";
@@ -44,7 +48,6 @@ import type {
   QuarkSwitchRequest,
 } from "../sdk/quark-installs.ts";
 import type { QuickAnswerRequest } from "../sdk/quick-answer.ts";
-import type { ConnectorEngine } from "../sdk/schedules.ts";
 import type { SecretAskReply } from "../sdk/secret-requests.ts";
 import type { WebEvent, WebRequest } from "../sdk/web.ts";
 import type { WindowReply, WindowRequest } from "../sdk/windows.ts";
@@ -181,11 +184,12 @@ export class OwnAgents extends Context.Service<
       to: Reachable,
       text: string,
     ) => Effect.Effect<void, PortFailure>;
-    /** The read-only tools of the connectors `engine`'s account brings, and a
-     * call of one, through that engine and with no turn of it. */
+    /** The read-only tools of the connectors the account of `agent`'s own
+     * engine brings, and a call of one, through that engine and with no turn
+     * of it: refused once the agent runs on another. */
     readonly connectorTools: (
-      engine: ConnectorEngine,
-    ) => Effect.Effect<readonly ConnectorTool[], PortFailure>;
+      agent: AgentConversation,
+    ) => Effect.Effect<OwnConnectors, PortFailure>;
     readonly callConnector: (
       call: Omit<Extract<IntegrationRequest, { kind: "call" }>, "kind">,
     ) => Effect.Effect<JsonValue, PortFailure>;
@@ -201,9 +205,6 @@ export class OwnAgents extends Context.Service<
      * records it (a helper's, its parent's); none for one Matter doesn't
      * run here, or whose engine it can't read. */
     readonly engineOf: (agent: Caller) => Effect.Effect<AgentEngine | undefined>;
-    /** The engine `agent` itself runs on now, a helper's its own: whose
-     * account's connectors it may read. None where Matter can't tell. */
-    readonly runsOn: (agent: Caller) => Effect.Effect<AgentEngine | undefined>;
     /** The known access of a linked helper running here (`undefined` when
      * read-only, plan, unknown or not yet seen). */
     readonly helperAccess: (
@@ -634,13 +635,12 @@ export const HostPorts = {
       request: () => Effect.fail(new AgentsUnreachable()),
       release: () => Effect.void,
       tell: () => Effect.fail(new AgentsNotThere()),
-      connectorTools: () => Effect.succeed([]),
+      connectorTools: () => Effect.succeed({ tools: [] }),
       callConnector: () => Effect.fail(new EnginesUnavailable()),
       describe: () => Effect.fail(new CallerUnknown()),
       // Without Matter's agents to say, it asks before each change.
       access: () => Effect.succeed("asks" as const),
       engineOf: () => Effect.succeed(undefined),
-      runsOn: () => Effect.succeed(undefined),
       modeOf: () => Effect.succeed("asks"),
       helperAccess: () => Effect.succeed(undefined),
       hear: () => Effect.void,
