@@ -38,6 +38,7 @@ import { UpdateDesk } from "../src/server/desks.ts";
 import { RemoteUpdate } from "../src/server/remote-update.ts";
 import { registerSettingsIpc } from "../src/server/settings-handlers.ts";
 import { UpdateChanged, UpdateNotReady, UpdateOtherHome, Updates } from "../src/updates/updates.ts";
+import { computersOver } from "./computers-fixture.ts";
 import { doorCalls } from "./door-calls.ts";
 import { listenerServices, listeningWith } from "./listener-fixture.ts";
 import { loggedTo } from "./logged-to.ts";
@@ -135,13 +136,7 @@ const computersWith = (port: number, release: string | undefined) =>
     yield* Effect.promise(() =>
       writeFile(join(home, "computers.json"), JSON.stringify({ computers: [STUDIO] })),
     );
-    return Computers.layerWith(() => new URL(`http://127.0.0.1:${port}`)).pipe(
-      Layer.provideMerge(updatesHere(release)),
-      Layer.provideMerge(ThisComputer.layer),
-      Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-      Layer.provideMerge(HomeFiles.layer),
-      Layer.provide(Home.layerTest(home)),
-    );
+    return computersOver(home, port, updatesHere(release));
   });
 
 /** `use`, with the computers of this computer on `release`, studio playing `plays`. */

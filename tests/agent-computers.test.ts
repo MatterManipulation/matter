@@ -1,28 +1,26 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { onTestFinished } from "vitest";
 import { COMPUTER_PATH, NOT_PAIRED_HEADER } from "../src/contract/computer-paths.ts";
-import { Devices } from "../src/door/devices.ts";
 import { PLATFORM, ThisComputer } from "../src/home/computer.ts";
-import { Home } from "../src/home/home.ts";
-import { HomeFiles } from "../src/home/home-files.ts";
 import { detectedIcon } from "../src/sdk/computer-icons.ts";
 import type { ConfirmationInput, ConfirmationOutcome } from "../src/sdk/confirmations.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { agentComputers } from "../src/server/agent-computers.ts";
 import { Computers } from "../src/server/computers.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
-import { Updates } from "../src/updates/updates.ts";
+import {
+  computersOver as computersLayer,
+  homeThatAdded,
+  keptComputers,
+} from "./computers-fixture.ts";
 import { onLoopback } from "./loopback-fixture.ts";
-import { fakeTailscale } from "./tailscale-fixture.ts";
-import { tempFolder } from "./temp-folder.ts";
 
 /** This computer, as its home keeps it. */
 const TOWER = { id: "00000000-0000-4000-8000-000000000001", name: "tower" };
@@ -94,33 +92,12 @@ const computersAt = (heard: (host: string) => void) =>
   });
 
 /** A home of this computer that has added `computers`. */
-async function homeWith(computers: readonly unknown[]) {
-  const home = await tempFolder("agent-computers");
-  await writeFile(join(home, "computer.json"), JSON.stringify(TOWER));
-  await writeFile(join(home, "computers.json"), JSON.stringify({ computers }));
-  return home;
-}
-
-/** Computers and this computer, over `home`, asking each computer at `port`. */
-const computersLayer = (home: string, port: number) =>
-  Computers.layerWith(() => new URL(`http://127.0.0.1:${port}`)).pipe(
-    // A development run here: another build there is outdated, neither side older.
-    Layer.provideMerge(Updates.layerOff("0.0.0-test", false)),
-    Layer.provideMerge(ThisComputer.layer),
-    Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-    Layer.provideMerge(HomeFiles.layer),
-    Layer.provide(Home.layerTest(home)),
-  );
+const homeWith = (computers: readonly unknown[]) =>
+  homeThatAdded("agent-computers", TOWER, computers);
 
 /** The ID of each computer `computers.json` holds now. */
 const keptIn = (home: string) =>
-  Effect.promise(async () =>
-    (
-      JSON.parse(await readFile(join(home, "computers.json"), "utf8")) as {
-        computers: { id: string }[];
-      }
-    ).computers.map((each) => each.id),
-  );
+  Effect.map(keptComputers(home), (kept) => kept.map((each) => each.id));
 
 /** The person's cards, each kept and answered `outcome` once `meanwhile` ran. */
 const cardsAnswering = (

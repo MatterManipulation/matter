@@ -1,14 +1,11 @@
 // This computer asking another's agents' routes (`Computers.tool`,
 // `Computers.follow`): what it sends, and how each answer reads.
-import { writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import {
   COMPUTER_ANSWER_MAX_BYTES,
@@ -16,16 +13,10 @@ import {
   COMPUTER_TOOL_PATH,
 } from "../src/contract/computer-agents.ts";
 import { COMPUTER_PATH, NOT_PAIRED_HEADER } from "../src/contract/computer-paths.ts";
-import { Devices } from "../src/door/devices.ts";
-import { ThisComputer } from "../src/home/computer.ts";
-import { Home } from "../src/home/home.ts";
-import { HomeFiles } from "../src/home/home-files.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { Computers } from "../src/server/computers.ts";
-import { Updates } from "../src/updates/updates.ts";
+import { homeThatAdded, computersOver as layerAt } from "./computers-fixture.ts";
 import { closedPort, onLoopback } from "./loopback-fixture.ts";
-import { fakeTailscale } from "./tailscale-fixture.ts";
-import { tempFolder } from "./temp-folder.ts";
 
 const STUDIO = { id: "00000000-0000-4000-8000-000000000001", name: "studio" };
 const MAC = {
@@ -85,20 +76,8 @@ const playing = (
     });
   });
 
-const layerAt = (home: string, port: number) =>
-  Computers.layerWith(() => new URL(`http://127.0.0.1:${port}`)).pipe(
-    Layer.provideMerge(Updates.layerOff("0.0.0-test", false)),
-    Layer.provideMerge(ThisComputer.layer),
-    Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-    Layer.provideMerge(HomeFiles.layer),
-    Layer.provide(Home.layerTest(home)),
-  );
-const homeWith = async (computers: readonly unknown[]) => {
-  const home = await tempFolder("computer-agents-client");
-  await writeFile(join(home, "computer.json"), JSON.stringify(STUDIO));
-  await writeFile(join(home, "computers.json"), JSON.stringify({ computers }));
-  return home;
-};
+const homeWith = (computers: readonly unknown[]) =>
+  homeThatAdded("computer-agents-client", STUDIO, computers);
 
 const ANSWER = { content: [{ type: "text", text: "Subagent started." }] };
 const START = {
