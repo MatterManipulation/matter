@@ -2,6 +2,7 @@
 import {
   Children,
   Fragment,
+  memo,
   type ReactNode,
   useCallback,
   useContext,
@@ -838,7 +839,7 @@ function TranscriptBody({
 /** A message no person sent, as its sender's reads: a quark's, an agent's or
  * Matter's own. While it waits for its turn it says no delivery, and no time
  * but an agent's over its bubble. */
-function OtherMessage({
+const OtherMessage = memo(function OtherMessage({
   id,
   message,
   iconUrl,
@@ -897,7 +898,7 @@ function OtherMessage({
       {...stands}
     />
   );
-}
+});
 
 export interface ConversationActivity {
   agent: AgentAuthor;

@@ -507,9 +507,11 @@ export function Nucleus({
   // Every arrow moves: the menu is rows, an item alone or the items a
   // `data-menu-row` holds side by side.
   const onMenuKey = (event: KeyboardEvent<HTMLElement>) => {
-    // Tab goes round inside the bar, which holds the keys while it is open;
-    // what the field took itself (Tab asking Matter) is the field's.
-    if (barred && event.key === "Tab" && !event.isDefaultPrevented()) {
+    // Taken already: by the field (Tab asking Matter), or by a menu open over
+    // the bar, whose letters move in it.
+    if (event.isDefaultPrevented()) return;
+    // Tab goes round inside the bar, which holds the keys while it is open.
+    if (barred && event.key === "Tab") {
       const stops = tabStops(event.currentTarget);
       if (document.activeElement === (event.shiftKey ? stops[0] : stops.at(-1))) {
         event.preventDefault();
