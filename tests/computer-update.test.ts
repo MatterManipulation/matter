@@ -178,9 +178,7 @@ const against = <A, E>(
     const server = yield* studio(plays, asked);
     const { port } = server.address() as { port: number };
     const layer = yield* computersWith(port, release ?? undefined);
-    return yield* Effect.gen(function* () {
-      return yield* use(yield* Computers);
-    }).pipe(Effect.provide(layer));
+    return yield* Computers.use(use).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped);
 
 const behind = (plays: Plays, release?: string | null) =>
@@ -989,17 +987,7 @@ it.live(
     Effect.gen(function* () {
       const server = yield* studio({ who: who(HERE) }, () => {});
       const { port } = server.address() as { port: number };
-      const home = yield* Effect.promise(() => tempFolder("computer-turn"));
-      yield* Effect.promise(() =>
-        writeFile(join(home, "computers.json"), JSON.stringify({ computers: [STUDIO] })),
-      );
-      const layer = Computers.layerWith(() => new URL(`http://127.0.0.1:${port}`)).pipe(
-        Layer.provideMerge(updatesHere(HERE)),
-        Layer.provideMerge(ThisComputer.layer),
-        Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-        Layer.provideMerge(HomeFiles.layer),
-        Layer.provide(Home.layerTest(home)),
-      );
+      const layer = yield* computersWith(port, HERE);
       yield* Effect.gen(function* () {
         const computers = yield* Computers;
         // What its helpers there finish takes as long as it takes.
@@ -1060,9 +1048,7 @@ const withNewerReady = <A, E>(
       Layer.provideMerge(HomeFiles.layer),
       Layer.provide(Home.layerTest(home)),
     );
-    return yield* Effect.gen(function* () {
-      return yield* use(yield* Computers);
-    }).pipe(Effect.provide(layer));
+    return yield* Computers.use(use).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped);
 
 it.live(
