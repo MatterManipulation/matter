@@ -3,6 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { expect } from "vitest";
 import { type Conversation, makeConversation } from "../src/agent/conversation.ts";
+import { OptionRefused } from "../src/agent/drivers/engine.ts";
 import { ConversationMovedOn } from "../src/agent/engine-session/message-errors.ts";
 import { afterLimit } from "../src/agent/limits.ts";
 import { conversationFiles } from "../src/home/conversation-files.ts";
@@ -13,7 +14,7 @@ import { tempFolder } from "./temp-folder.ts";
 
 const scenario = Effect.fn("limits.scenario")(function* (
   fallback?: LimitFallback,
-  fail?: "move" | "word",
+  fail?: "move" | "option" | "word",
 ) {
   const notes: string[] = [];
   const words: { engine: string; text: string; turn: string | undefined }[] = [];
@@ -47,9 +48,16 @@ const scenario = Effect.fn("limits.scenario")(function* (
         notes.push(`${tone}: ${text}`);
       }),
     setOption: (_id: string, value: string) =>
-      Effect.sync(() => {
-        model = value;
-      }),
+      fail === "option"
+        ? Effect.fail(
+            new OptionRefused({
+              message: "A refused choice",
+              detail: { report: "Native protocol detail" },
+            }),
+          )
+        : Effect.sync(() => {
+            model = value;
+          }),
     fromMatter: (message: { text: string }, turn?: string) =>
       fail === "word"
         ? Effect.fail(matterFailureOf({ code: "REFUSED", message: "The conversation moved on." }))
@@ -125,6 +133,19 @@ it.effect(
         resets: [{ engine: "claude", turn: "limited", at: 123 }],
         asked: ["claude:limited"],
       });
+    }).pipe(Effect.provide(wholeFiles)),
+);
+
+it.effect(
+  "a refused fallback model leaves a visible problem, logs the engine's report and keeps the reset",
+  () =>
+    Effect.gen(function* () {
+      const result = yield* scenario({ engine: "claude", model: "other" }, "option");
+      expect(result).toMatchObject({
+        notes: ["problem: Claude couldn't take over: A refused choice"],
+        resets: [{ engine: "claude", turn: "limited", at: 123 }],
+      });
+      expect(result.logs.join("\n")).toContain("Native protocol detail");
     }).pipe(Effect.provide(wholeFiles)),
 );
 
