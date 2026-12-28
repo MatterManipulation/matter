@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import { BrowserWindow } from "electron";
 import { drawn } from "../electron-main.ts";
+import { phoneScenes } from "../phone-page/scenes.ts";
 
 void drawn({ width: 360, height: 780, useContentSize: true }, async (window, file) => {
   const page = window.webContents;
@@ -212,43 +213,7 @@ void drawn({ width: 360, height: 780, useContentSize: true }, async (window, fil
   }
 
   // 3) Phone subagents (formerly phone-subagents).
-  const subagentsWindow = new BrowserWindow({
-    show: true,
-    width: 360,
-    height: 780,
-    useContentSize: true,
-    frame: false,
-    webPreferences: { backgroundThrottling: false },
-  });
-  let phoneSubagents: unknown;
-  try {
-    const web = subagentsWindow.webContents;
-    await subagentsWindow.loadFile(join(dir, "phone-subagents.html"));
-    web.debugger.attach("1.3");
-    await web.debugger.sendCommand("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
-    });
-    const subScenes = await web.executeJavaScript("window.scenes()");
-    const sized: unknown[] = [];
-    for (;;) {
-      const nextSize = await web.executeJavaScript("window.wants?.shift()");
-      if (!nextSize) break;
-      const [width, height, , scale] = nextSize;
-      if (scale)
-        await web.debugger.sendCommand("Emulation.setDeviceMetricsOverride", {
-          width,
-          height,
-          deviceScaleFactor: scale,
-          mobile: true,
-        });
-      else subagentsWindow.setContentSize(width, height);
-      sized.push(await web.executeJavaScript(`window.sized(...${JSON.stringify(nextSize)})`));
-    }
-    phoneSubagents = { ...subScenes, sized };
-  } finally {
-    subagentsWindow.destroy();
-  }
+  const phoneSubagents = await phoneScenes(join(dir, "phone-subagents.html"));
 
   process.stdout.write(
     `REST ${JSON.stringify({ rest: scenes, composerLayout, phoneSubagents })}\n`,

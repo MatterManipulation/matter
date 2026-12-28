@@ -45,6 +45,11 @@ app.whenReady().then(async () => {
       await contents.executeJavaScript("new Promise(done => requestAnimationFrame(() => done()))");
     }
   };
+  /** The person's press at a point; the pointer's move there is the caller's. */
+  const click = (contents: Electron.WebContents, at: { x: number; y: number }) => {
+    for (const type of ["mouseDown", "mouseUp"] as const)
+      contents.sendInputEvent({ type, button: "left", clickCount: 1, ...at });
+  };
   const window = new BrowserWindow({
     show: true,
     frame: false,
@@ -77,18 +82,7 @@ app.whenReady().then(async () => {
           }
           const position = { x: Math.round(point.x * zoom), y: Math.round(point.y * zoom) };
           window.webContents.sendInputEvent({ type: "mouseMove", ...position });
-          window.webContents.sendInputEvent({
-            type: "mouseDown",
-            button: "left",
-            clickCount: 1,
-            ...position,
-          });
-          window.webContents.sendInputEvent({
-            type: "mouseUp",
-            button: "left",
-            clickCount: 1,
-            ...position,
-          });
+          click(window.webContents, position);
           const pressed = await window.webContents.executeJavaScript(
             `window.chipPressed(${JSON.stringify(label)})`,
           );
@@ -127,18 +121,7 @@ app.whenReady().then(async () => {
             const position = { x: Math.round(point.x * zoom), y: Math.round(point.y * zoom) };
             window.webContents.sendInputEvent({ type: "mouseMove", ...position });
             const hover = await window.webContents.executeJavaScript(`window.rowHover(${index})`);
-            window.webContents.sendInputEvent({
-              type: "mouseDown",
-              button: "left",
-              clickCount: 1,
-              ...position,
-            });
-            window.webContents.sendInputEvent({
-              type: "mouseUp",
-              button: "left",
-              clickCount: 1,
-              ...position,
-            });
+            click(window.webContents, position);
             const press = await window.webContents.executeJavaScript(`window.rowPress(${index})`);
             results.push({ ...control, ...point, hover, ...press });
           }
@@ -195,18 +178,7 @@ app.whenReady().then(async () => {
           }
           const position = { x: Math.round(point.x * zoom), y: Math.round(point.y * zoom) };
           window.webContents.sendInputEvent({ type: "mouseMove", ...position });
-          window.webContents.sendInputEvent({
-            type: "mouseDown",
-            button: "left",
-            clickCount: 1,
-            ...position,
-          });
-          window.webContents.sendInputEvent({
-            type: "mouseUp",
-            button: "left",
-            clickCount: 1,
-            ...position,
-          });
+          click(window.webContents, position);
           presses.push({
             index,
             point,
@@ -225,18 +197,7 @@ app.whenReady().then(async () => {
         window.webContents.sendInputEvent({ type: "mouseMove", ...position });
         if (count === 2) await painted(window.webContents);
         const hovered = await window.webContents.executeJavaScript("window.readPaneTabs()");
-        window.webContents.sendInputEvent({
-          type: "mouseDown",
-          button: "left",
-          clickCount: 1,
-          ...position,
-        });
-        window.webContents.sendInputEvent({
-          type: "mouseUp",
-          button: "left",
-          clickCount: 1,
-          ...position,
-        });
+        click(window.webContents, position);
         paneTabs.push({
           density,
           width,
@@ -275,18 +236,7 @@ app.whenReady().then(async () => {
           await painted(native.webContents);
           const position = { x: Math.round(point.x * zoom), y: Math.round(point.y * zoom) };
           native.webContents.sendInputEvent({ type: "mouseMove", ...position });
-          native.webContents.sendInputEvent({
-            type: "mouseDown",
-            button: "left",
-            clickCount: 1,
-            ...position,
-          });
-          native.webContents.sendInputEvent({
-            type: "mouseUp",
-            button: "left",
-            clickCount: 1,
-            ...position,
-          });
+          click(native.webContents, position);
           belowNative.push({
             density,
             ...point,
@@ -318,18 +268,7 @@ app.whenReady().then(async () => {
           "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))",
         );
         viewer.webContents.sendInputEvent({ type: "mouseMove", ...at });
-        viewer.webContents.sendInputEvent({
-          type: "mouseDown",
-          button: "left",
-          clickCount: 1,
-          ...at,
-        });
-        viewer.webContents.sendInputEvent({
-          type: "mouseUp",
-          button: "left",
-          clickCount: 1,
-          ...at,
-        });
+        click(viewer.webContents, at);
       };
       await press("Open full size");
       const opened = await viewer.webContents.executeJavaScript("window.pageViewState(true)");
@@ -345,8 +284,7 @@ app.whenReady().then(async () => {
       const pressInside = async () => {
         const inside = await viewer.webContents.executeJavaScript("window.pageViewFramePoint()");
         viewer.webContents.sendInputEvent({ type: "mouseMove", ...inside });
-        for (const type of ["mouseDown", "mouseUp"] as const)
-          viewer.webContents.sendInputEvent({ type, button: "left", clickCount: 1, ...inside });
+        click(viewer.webContents, inside);
         await viewer.webContents.executeJavaScript(
           'new Promise(done => { const frame = document.querySelector("webview"); const held = () => document.activeElement === frame ? done() : requestAnimationFrame(held); held(); })',
         );
@@ -535,10 +473,7 @@ app.whenReady().then(async () => {
           hitsItem: boolean;
         }[];
         const about = items.find((item) => item.label?.startsWith("About"));
-        if (about) {
-          for (const type of ["mouseDown", "mouseUp"] as const)
-            web.sendInputEvent({ type, x: about.x, y: about.y, button: "left", clickCount: 1 });
-        }
+        if (about) click(web, { x: about.x, y: about.y });
         const after = await web.executeJavaScript("window.after()");
         sheetHead = { items, after };
       } finally {

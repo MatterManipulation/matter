@@ -29,8 +29,8 @@ import { marked as markedFor } from "../src/server/rebuilds.ts";
 import { bridgeForHost } from "./bridge-fixture.ts";
 import { testTools } from "./endpoint-on.ts";
 import { installQuark, loadInstalledQuarks } from "./home.ts";
-import { buildEnvironment, testHost, toolValue } from "./host-fixture.ts";
-import { installerOn } from "./installer-services.ts";
+import { testHost, toolValue } from "./host-fixture.ts";
+import { installerIn } from "./installer-services.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const FIXTURE = resolve("tests/fixtures/frozen-package");
@@ -199,11 +199,7 @@ test("an old SDK package is refused before loading and rebuilt from its Effect s
   expect(refused.state.quarks[0]?.status).not.toBe("ready");
   expect(refused.state.quarks[0]?.rebuild).toBeDefined();
   await refused.dispose();
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
+  const installer = installerIn(home);
   onTestFinished(() => installer.leave());
   expect((await installer.rebuild(frozen)).runtime).toBe(packageRuntime());
   const host = testHost(await loadInstalledQuarks(home), home);

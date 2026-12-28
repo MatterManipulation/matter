@@ -54,9 +54,7 @@ import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { Attachments } from "../src/server/attachments.ts";
 import { ComputerAgents } from "../src/server/computer-agents.ts";
 import { Computers, type Reach } from "../src/server/computers.ts";
-import { UpdateDesk } from "../src/server/desks.ts";
 import { PersonSkills } from "../src/server/person-skills.ts";
-import { RemoteUpdate } from "../src/server/remote-update.ts";
 import { listenedRoutes } from "../src/server/served-routes.ts";
 import { SkillsSync } from "../src/server/skills-sync.ts";
 import {
@@ -66,8 +64,7 @@ import {
   scanSkillsFolder,
   unpackSkillBundle,
 } from "../src/server/skills-sync-files.ts";
-import { Updates } from "../src/updates/updates.ts";
-import { listenerServices, listeningWith } from "./listener-fixture.ts";
+import { listenerServices, listeningWith, noAgents, noUpdates } from "./listener-fixture.ts";
 import { ownSkillsIn } from "./own-skills.ts";
 import { CODE, yes } from "./pairing-fixture.ts";
 import { served } from "./served-door.ts";
@@ -87,6 +84,10 @@ const exists = (path: string) =>
     () => true,
     () => false,
   );
+
+/** What a skill's SKILL.md holds in a peer's skills folder. */
+const skillText = (skillsRoot: string, name: string) =>
+  Effect.promise(() => readFile(join(skillsRoot, name, "SKILL.md"), "utf8"));
 
 const writeSkill = async (
   skillsRoot: string,
@@ -441,8 +442,6 @@ it.live(
   "sync routes refuse unauthenticated callers, paired phones, oversized bodies, unsupported protocols, and Remote access off",
   () =>
     Effect.gen(function* () {
-      const dir = yield* Effect.promise(() => tempFolder("skills-sync-routes"));
-      const skillsRoot = join(dir, "skills");
       const mockSync = SkillsSync.of({
         view: Effect.succeed({ ok: true, enabled: true, unshared: [], heldBack: [] }),
         heard: () => Effect.void,
@@ -547,25 +546,10 @@ it.live(
       );
       expect(afterUnpair.status).toBe(404);
       expect(saysNotPaired(afterUnpair.headers)).toBe(true);
-      expect(skillsRoot.length).toBeGreaterThan(0);
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 
 // ━━ 4. Two-home and three-home real-route sync proof ━━━━━━━━━━━━━━━━━━━━━━━━
-
-const noUpdates = RemoteUpdate.layerWith(Effect.succeed(0)).pipe(
-  Layer.provideMerge(Updates.layerOff("0.0.0-test", false)),
-  Layer.provide(
-    Layer.succeed(UpdateDesk, {
-      restart: Effect.die(new Error("no restart in skills sync test")),
-    } as unknown as UpdateDesk["Service"]),
-  ),
-);
-
-const noAgents = ComputerAgents.of({
-  tool: () => Effect.succeed("unpaired"),
-  follow: () => Effect.succeed("failed"),
-});
 
 /** Starts one lightweight real Matter HTTP peer (real Home, HomeFiles,
  * Devices, ThisComputer, Computers.layerWith, SkillsSync, listenedRoutes) on
@@ -780,6 +764,19 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 
+/** A tailnet of its own: starts peers on it that reach each other by name. */
+const tailnet = () => {
+  const ports = new Map<string, number>();
+  const reach: Reach = (origin) => {
+    const port = ports.get(new URL(origin).hostname);
+    return port === undefined ? new URL(origin) : new URL(`http://127.0.0.1:${port}`);
+  };
+  return (options: Omit<Parameters<typeof startPeer>[0], "reach">) =>
+    startPeer({ ...options, reach }).pipe(
+      Effect.tap((peer) => Effect.sync(() => ports.set(`${peer.name}.example.ts.net`, peer.port))),
+    );
+};
+
 const pairPeers = (
   client: { computers: Computers["Service"] },
   server: { devices: Devices["Service"] },
@@ -793,18 +790,9 @@ it.live(
   "two homes sync both ways over a one-way pairing: switch travels, newer wins, executable bit holds, held-back skill stays local, and removals never return",
   () =>
     Effect.gen(function* () {
-      const ports = new Map<string, number>();
-      const reach: Reach = (origin) => {
-        const host = new URL(origin).hostname;
-        const port = ports.get(host);
-        if (port === undefined) return new URL(origin);
-        return new URL(`http://127.0.0.1:${port}`);
-      };
-
-      const studio = yield* startPeer({ id: ID_B, name: "studio", reach });
-      ports.set("studio.example.ts.net", studio.port);
-      const mac = yield* startPeer({ id: ID_A, name: "mac", reach });
-      ports.set("mac.example.ts.net", mac.port);
+      const start = tailnet();
+      const studio = yield* start({ id: ID_B, name: "studio" });
+      const mac = yield* start({ id: ID_A, name: "mac" });
 
       // One-way pairing only: Mac added Studio; Studio did NOT add Mac.
       yield* pairPeers(mac, studio);
@@ -855,19 +843,9 @@ it.live(
       });
 
       // Both computers now hold studio-only, mac-only, and Studio's newer shared copy.
-      expect(
-        yield* Effect.promise(() =>
-          readFile(join(mac.skillsRoot, "studio-only", "SKILL.md"), "utf8"),
-        ),
-      ).toContain("From Studio.");
-      expect(
-        yield* Effect.promise(() => readFile(join(mac.skillsRoot, "shared", "SKILL.md"), "utf8")),
-      ).toContain("Studio newer copy.");
-      expect(
-        yield* Effect.promise(() =>
-          readFile(join(studio.skillsRoot, "mac-only", "SKILL.md"), "utf8"),
-        ),
-      ).toContain("From Mac.");
+      expect(yield* skillText(mac.skillsRoot, "studio-only")).toContain("From Studio.");
+      expect(yield* skillText(mac.skillsRoot, "shared")).toContain("Studio newer copy.");
+      expect(yield* skillText(studio.skillsRoot, "mac-only")).toContain("From Mac.");
       expect(
         yield* Effect.promise(() =>
           readFile(join(studio.skillsRoot, "mac-only", "scripts/run.sh"), "utf8"),
@@ -911,9 +889,7 @@ it.live(
       // Recreating `mac-only` on Studio revives it on Mac.
       yield* Effect.promise(() => writeSkill(studio.skillsRoot, "mac-only", "Revived on Studio."));
       yield* mac.sync.syncNow;
-      expect(
-        yield* Effect.promise(() => readFile(join(mac.skillsRoot, "mac-only", "SKILL.md"), "utf8")),
-      ).toContain("Revived on Studio.");
+      expect(yield* skillText(mac.skillsRoot, "mac-only")).toContain("Revived on Studio.");
 
       // Editing `shared` on Mac with an older file mtime (like extracting a zip
       // or switching Git branches) still mints a newer HLC version and wins on Studio.
@@ -923,11 +899,9 @@ it.live(
         }),
       );
       yield* mac.sync.syncNow;
-      expect(
-        yield* Effect.promise(() =>
-          readFile(join(studio.skillsRoot, "shared", "SKILL.md"), "utf8"),
-        ),
-      ).toContain("Zip-extracted edit with old mtime.");
+      expect(yield* skillText(studio.skillsRoot, "shared")).toContain(
+        "Zip-extracted edit with old mtime.",
+      );
 
       // A formerly shared skill that has become local-only must not
       // delete the peer's copy when removed here.
@@ -948,11 +922,7 @@ it.live(
       yield* Effect.orDie(mac.personSkills.remove(held.name, held.revision));
       yield* mac.sync.onActivity;
       yield* mac.sync.syncNow;
-      expect(
-        yield* Effect.promise(() =>
-          readFile(join(studio.skillsRoot, "shared", "SKILL.md"), "utf8"),
-        ),
-      ).toContain("Zip-extracted edit");
+      expect(yield* skillText(studio.skillsRoot, "shared")).toContain("Zip-extracted edit");
 
       // Turning sharing OFF on Studio propagates to Mac on next connect and leaves all files intact.
       yield* Effect.orDie(studio.sync.setEnabled(false));
@@ -976,14 +946,9 @@ it.live(
   "a skill kept on one computer leaves the others, never comes from them, and is shared again on request",
   () =>
     Effect.gen(function* () {
-      const ports = new Map<string, number>();
-      const reach: Reach = (origin) => {
-        const port = ports.get(new URL(origin).hostname);
-        return port === undefined ? new URL(origin) : new URL(`http://127.0.0.1:${port}`);
-      };
-      const studio = yield* startPeer({ id: ID_B, name: "studio", reach });
-      ports.set("studio.example.ts.net", studio.port);
-      const mac = yield* startPeer({ id: ID_A, name: "mac", reach });
+      const start = tailnet();
+      const studio = yield* start({ id: ID_B, name: "studio" });
+      const mac = yield* start({ id: ID_A, name: "mac" });
       yield* pairPeers(mac, studio);
       const macSync = mac.sync;
       if (!macSync || !studio.sync) throw new Error("missing SkillsSync");
@@ -1021,10 +986,8 @@ it.live(
       yield* Effect.promise(() => writeSkill(studio.skillsRoot, "work", "Another."));
       yield* studio.sync.onActivity;
       yield* macSync.syncNow;
-      const body = (root: string) =>
-        Effect.promise(() => readFile(join(root, "work", "SKILL.md"), "utf8"));
-      expect(yield* body(mac.skillsRoot)).toContain("For work.");
-      expect(yield* body(studio.skillsRoot)).toContain("Another.");
+      expect(yield* skillText(mac.skillsRoot, "work")).toContain("For work.");
+      expect(yield* skillText(studio.skillsRoot, "work")).toContain("Another.");
       yield* Effect.promise(() => rm(join(studio.skillsRoot, "work"), { recursive: true }));
       yield* studio.sync.onActivity;
 
@@ -1032,8 +995,8 @@ it.live(
       expect(yield* there("client")).toBe(true);
       // Its removal there is newer than this copy's files, which still go there.
       yield* keep("work", false);
-      expect(yield* body(mac.skillsRoot)).toContain("For work.");
-      expect(yield* body(studio.skillsRoot)).toContain("For work.");
+      expect(yield* skillText(mac.skillsRoot, "work")).toContain("For work.");
+      expect(yield* skillText(studio.skillsRoot, "work")).toContain("For work.");
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 
@@ -1041,18 +1004,10 @@ it.live(
   "three computers A-B-C converge without relaying: changes and removals pass from A through B to C and back",
   () =>
     Effect.gen(function* () {
-      const ports = new Map<string, number>();
-      const reach: Reach = (origin) => {
-        const port = ports.get(new URL(origin).hostname);
-        return port === undefined ? new URL(origin) : new URL(`http://127.0.0.1:${port}`);
-      };
-
-      const c = yield* startPeer({ id: ID_C, name: "linux", reach });
-      ports.set("linux.example.ts.net", c.port);
-      const b = yield* startPeer({ id: ID_B, name: "studio", reach });
-      ports.set("studio.example.ts.net", b.port);
-      const a = yield* startPeer({ id: ID_A, name: "mac", reach });
-      ports.set("mac.example.ts.net", a.port);
+      const start = tailnet();
+      const c = yield* start({ id: ID_C, name: "linux" });
+      const b = yield* start({ id: ID_B, name: "studio" });
+      const a = yield* start({ id: ID_A, name: "mac" });
 
       // A knows B, B knows C, A does NOT know C.
       yield* pairPeers(a, b);
@@ -1065,11 +1020,7 @@ it.live(
       yield* b.sync.syncNow;
 
       expect(yield* c.sync.view).toMatchObject({ ok: true, enabled: true });
-      expect(
-        yield* Effect.promise(() =>
-          readFile(join(c.skillsRoot, "chain-skill", "SKILL.md"), "utf8"),
-        ),
-      ).toContain("Created on A.");
+      expect(yield* skillText(c.skillsRoot, "chain-skill")).toContain("Created on A.");
 
       // Remove on C -> B syncs with C -> A syncs with B -> A deletes it too.
       const cListed = yield* Effect.orDie(c.personSkills.yours);
@@ -1089,18 +1040,10 @@ it.live(
   "an older Matter without sync routes reads as needsUpdate, while an unreachable computer is not listed, and a corrupt sync file pauses safely",
   () =>
     Effect.gen(function* () {
-      const ports = new Map<string, number>();
-      const reach: Reach = (origin) => {
-        const port = ports.get(new URL(origin).hostname);
-        return port === undefined ? new URL(origin) : new URL(`http://127.0.0.1:${port}`);
-      };
-
-      const older = yield* startPeer({ id: ID_B, name: "old-mac", reach, withSync: false });
-      ports.set("old-mac.example.ts.net", older.port);
-      const away = yield* startPeer({ id: ID_C, name: "sleeping", reach });
-      ports.set("sleeping.example.ts.net", away.port);
-      const mac = yield* startPeer({ id: ID_A, name: "mac", reach });
-      ports.set("mac.example.ts.net", mac.port);
+      const start = tailnet();
+      const older = yield* start({ id: ID_B, name: "old-mac", withSync: false });
+      const away = yield* start({ id: ID_C, name: "sleeping" });
+      const mac = yield* start({ id: ID_A, name: "mac" });
 
       yield* pairPeers(mac, older);
       yield* pairPeers(mac, away);

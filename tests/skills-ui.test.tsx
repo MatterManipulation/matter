@@ -175,6 +175,14 @@ const choose = async (label: string, item: string) => {
   await act(async () => found.click());
 };
 
+/** Opens the skill on screen for editing and types `text`. */
+async function edit(text: string) {
+  await act(async () => buttonNamed(container, "Edit").click());
+  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
+  if (!draft) throw new Error("no draft");
+  await type(draft, text);
+}
+
 test("the list shows the person's skills after Teach a skill, one Matter can't read said so", async () => {
   const skills = bridgeOf([BROKEN, READY]);
   const { onOpen, onAsk } = await render(skills);
@@ -377,10 +385,7 @@ test("skills only one agent has get a section, and are read and saved in that ag
   await render(skills, opened);
   const source = { kind: "personal", name: mine.name, only: "claude" };
   expect(skills.file).toHaveBeenLastCalledWith(source, "SKILL.md");
-  await act(async () => buttonNamed(container, "Edit").click());
-  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
-  if (!draft) throw new Error("no draft");
-  await type(draft, "Claude's words");
+  await edit("Claude's words");
   await act(async () => buttonNamed(container, "Done").click());
   expect(skills.save).toHaveBeenCalledWith(source, "SKILL.md", "r SKILL.md", "Claude's words");
 });
@@ -612,10 +617,7 @@ test("a skill removed elsewhere keeps its page while a change to it isn't saved"
     },
   };
   const { onUnsaved } = await render(bridge, opened);
-  await act(async () => buttonNamed(container, "Edit").click());
-  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
-  if (!draft) throw new Error("no draft");
-  await type(draft, "My unsaved words");
+  await edit("My unsaved words");
   expect(onUnsaved).toHaveBeenLastCalledWith(true);
   skills.yours.mockResolvedValue([]);
   await act(async () => push({ ok: true, enabled: true, heldBack: [], unshared: [] }));
@@ -700,10 +702,7 @@ test("Discard cancels Keep mine while it waits for the current file", async () =
   const skills = bridgeOf([{ ...READY, linked: false }]);
   skills.save.mockRejectedValueOnce({ code: "SKILL_FILE_CHANGED", message: "File changed" });
   await render(skills, { kind: "yours", name: READY.name });
-  await act(async () => buttonNamed(container, "Edit").click());
-  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
-  if (!draft) throw new Error("no draft");
-  await type(draft, "My edit");
+  await edit("My edit");
   await act(async () => buttonNamed(container, "Done").click());
 
   const latest = { kind: "markdown", content: "The other edit", revision: "two" } as const;
@@ -730,10 +729,7 @@ test("Keep mine restores the draft description when the other edit changed it", 
   });
   skills.save.mockRejectedValueOnce({ code: "SKILL_FILE_CHANGED", message: "File changed" });
   await render(skills, { kind: "yours", name: READY.name });
-  await act(async () => buttonNamed(container, "Edit").click());
-  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
-  if (!draft) throw new Error("no draft");
-  await type(draft, "My edit");
+  await edit("My edit");
   await act(async () => buttonNamed(container, "Done").click());
   skills.file.mockResolvedValue({
     kind: "markdown",

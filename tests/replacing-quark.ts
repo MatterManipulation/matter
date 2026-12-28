@@ -1,8 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { installQuark, loadInstalledQuarks } from "./home.ts";
-import { buildEnvironment } from "./host-fixture.ts";
-import { installerOn } from "./installer-services.ts";
+import { installQuark } from "./home.ts";
+import { installerIn } from "./installer-services.ts";
 import { writePackage } from "./package-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -27,10 +26,6 @@ export async function replacing() {
     }),
   );
   await writeFile(join(folder, "src/index.ts"), "");
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
+  const installer = installerIn(home);
   return { folder, installer };
 }

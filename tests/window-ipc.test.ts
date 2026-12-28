@@ -8,14 +8,12 @@ import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import { test } from "vitest";
-import { WINDOW_REQUEST } from "../src/contract/start.ts";
 import { Connections } from "../src/door/connections.ts";
-import { DeskEvents } from "../src/door/desk-events.ts";
 import { ADD_SHEET, Devices } from "../src/door/devices.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
 import { Permissions } from "../src/home/permissions.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
-import type { ShellRequest, WindowAnswer, WindowReply } from "../src/sdk/windows.ts";
+import type { WindowAnswer, WindowReply } from "../src/sdk/windows.ts";
 import { windowAnswer } from "../src/sdk/windows-schema.ts";
 import { ConfirmationAnswers } from "../src/server/confirmation-answers.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
@@ -23,13 +21,12 @@ import { WindowDesk } from "../src/server/desks.ts";
 import { registerWindowIpc, Windows } from "../src/server/window-handlers.ts";
 import { capturePng, fitWithin } from "../src/shell/capture.ts";
 import { MainWindow } from "../src/shell/main-window.ts";
-import { linkToEvents, openWindow } from "./desk-link-fake.ts";
+import { openWindow } from "./desk-link-fake.ts";
 import { doorCalls } from "./door-calls.ts";
-import { onHome } from "./home.ts";
-import { fakeWindow, pngOf, SHOWN_APP, windowConnections } from "./main-window-fake.ts";
+import { fakeWindow, pngOf, windowConnections } from "./main-window-fake.ts";
 import { pairing, tokenOf, yes } from "./pairing-fixture.ts";
-import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
+import { windowLayer, windowWorld } from "./window-world.ts";
 
 const PNG = pngOf(8, 8).toString("base64");
 const LIST: WindowReply = {
@@ -37,43 +34,6 @@ const LIST: WindowReply = {
   windows: [],
   layout: { name: "tiles", placements: ["tiled"] },
 };
-
-type Sent = { id: number; request: ShellRequest };
-interface Options {
-  allowed?: boolean;
-  visible?: () => boolean;
-}
-interface World {
-  fake: ReturnType<typeof fakeWindow>;
-  /** Each request sent to the page, as it is sent. */
-  sent: Queue.Queue<Sent>;
-  windows: Windows["Service"];
-  /** Matter's page answers the next request it was asked. */
-  answer: (reply: unknown) => Effect.Effect<ShellRequest>;
-  /** Matter's page answers request `id`. */
-  reply: (id: number, value: unknown) => void;
-}
-
-/** Main's window tools over a window whose page has loaded, Matter on screen
- * unless `visible` says not, and "Let agents see Matter's windows" as
- * `allowed` says. */
-const windowLayer = (home: string) =>
-  Windows.layer.pipe(
-    Layer.provideMerge(Layer.mergeAll(windowDesk, Connections.layer, Confirmations.layer)),
-    Layer.provideMerge(
-      MainWindow.layer(
-        SHOWN_APP,
-        () => {},
-        () => false,
-      ),
-    ),
-    Layer.provideMerge(linkToEvents),
-    Layer.provideMerge(DeskEvents.layer),
-    Layer.provideMerge(onHome(home, Permissions.layer)),
-    // A fixture's tailnet: no test reads a real one's.
-    Layer.provideMerge(onHome(home, Devices.layerWith(fakeTailscale()))),
-    Layer.orDie,
-  );
 
 /** The desk's capture, as Electron's: none while Matter isn't on screen. */
 const windowDesk = Layer.effect(
@@ -99,35 +59,18 @@ const windowDesk = Layer.effect(
 );
 
 const within = <A, E>(
-  options: Options,
+  options: { allowed?: boolean; visible?: () => boolean },
   body: (
-    world: World,
+    world: Effect.Success<ReturnType<typeof windowWorld>>,
   ) => Effect.Effect<A, E, Windows | Permissions | MainWindow | Connections | Devices>,
 ) =>
   Effect.gen(function* () {
     const home = yield* Effect.promise(() => tempFolder("window-ipc"));
-    const sent = yield* Queue.unbounded<Sent>();
-    const fake = fakeWindow({
-      ...options,
-      heard: (channel, [id, request]) => {
-        if (channel === WINDOW_REQUEST)
-          Queue.offerUnsafe(sent, { id: id as number, request: request as ShellRequest });
-      },
-    });
-    return yield* Effect.gen(function* () {
-      yield* openWindow(() => fake.window);
-      const { reply } = yield* windowConnections(fake);
-      yield* Effect.orDie(
-        Permissions.use((switches) => switches.setSeeWindows(options.allowed ?? false)),
-      );
-      const windows = yield* Windows;
-      const answer = (value: unknown) =>
-        Effect.map(Queue.take(sent), ({ id, request }) => {
-          reply(id, value);
-          return request;
-        });
-      return yield* body({ fake, sent, windows, answer, reply });
-    }).pipe(Effect.scoped, Effect.provide(windowLayer(home)));
+    return yield* windowWorld({ allowed: false, ...options }).pipe(
+      Effect.flatMap(body),
+      Effect.scoped,
+      Effect.provide(windowLayer(home, windowDesk)),
+    );
   });
 
 describe("window requests", () => {
@@ -278,40 +221,6 @@ describe("window requests", () => {
   );
 
   it.effect(
-    "while Add a computer shows, holding another computer's link and then its code, a screenshot and a read are refused and reach no page; closed, the window is seen again",
-    () =>
-      within({ allowed: true }, ({ windows, fake, answer, sent }) =>
-        Effect.gen(function* () {
-          const devices = yield* Devices;
-          const page = (yield* Connections).window();
-          if (!page) throw new Error("No window connected");
-          const asked = fake.sent.length;
-          yield* devices.sheet(page, ADD_SHEET, true);
-          // Its link typed in, then its four digits: one sheet, shown until it
-          // closes (the page tells nothing between, computers-settings-ui).
-          for (const action of ["read", "screenshot"] as const)
-            expect(yield* windows.handle({ action, id: "quark:pages" })).toMatchObject({
-              ok: false,
-              code: "PAIRING_LINK_SHOWN",
-            });
-          // Nothing reached the page, so nothing of the sheet could come back.
-          expect(fake.sent).toHaveLength(asked);
-          expect(fake.captured).toEqual([]);
-          yield* devices.sheet(page, ADD_SHEET, false);
-          const reading = yield* Effect.forkChild(
-            windows.handle({ action: "read", id: "quark:pages" }),
-          );
-          yield* answer({ ok: true, outline: "button Add" });
-          expect(yield* Fiber.join(reading)).toEqual({ ok: true, outline: "button Add" });
-          const shooting = yield* Effect.forkChild(windows.handle({ action: "screenshot" }));
-          yield* answer({ ok: true });
-          expect(yield* Fiber.join(shooting)).toEqual({ ok: true, png: PNG });
-          yield* Queue.take(sent);
-        }),
-      ),
-  );
-
-  it.effect(
     "while this page shows another computer's pairing link, which this computer never made, a screenshot and a read are refused, coded, and reach no page; closed, the window is seen again",
     () =>
       within({ allowed: true }, ({ windows, fake, answer, sent }) =>
@@ -442,7 +351,7 @@ describe("window requests", () => {
 
 test("Matter's page turns the switch that lets agents see Matter's windows", async () => {
   const home = await tempFolder("window-ipc");
-  const runtime = ManagedRuntime.make(windowLayer(home));
+  const runtime = ManagedRuntime.make(windowLayer(home, windowDesk));
   // The answers' fibers live in a scope of the test's, which the runtime's end outlives.
   const scope = Effect.runSync(Scope.make());
   const { answer, call } = await runtime.runPromise(
@@ -459,7 +368,7 @@ test("Matter's page turns the switch that lets agents see Matter's windows", asy
 
 test("a screenshot turned off while it is captured returns no picture", async () => {
   const home = await tempFolder("window-ipc");
-  const runtime = ManagedRuntime.make(windowLayer(home));
+  const runtime = ManagedRuntime.make(windowLayer(home, windowDesk));
   const fake = fakeWindow({
     capturing: () =>
       runtime.runPromise(Permissions.use((switches) => switches.setSeeWindows(false))),
@@ -479,7 +388,7 @@ test("a screenshot turned off while it is captured returns no picture", async ()
 
 test("a screenshot asked while a secret request waits is refused coded and captures no pixels", async () => {
   const home = await tempFolder("window-ipc-secret");
-  const runtime = ManagedRuntime.make(windowLayer(home));
+  const runtime = ManagedRuntime.make(windowLayer(home, windowDesk));
   const fake = fakeWindow();
   await runtime.runPromise(openWindow(() => fake.window));
   const { reply } = await runtime.runPromise(

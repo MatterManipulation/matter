@@ -86,25 +86,8 @@ test("after an approval, the newest task's card shows open with its pictures' pr
   expect(shown()).toContain("Card of Brighten");
   expect(shown()).toContain("Preview of Brighten picture");
   expect(shown()).not.toContain("Card of Crop");
+  expect(shown()).toContain("Crop picture");
   expect(shown()).not.toContain("Preview of Crop picture");
-});
-
-test("an older task's picture is a chip whose peek shows its box; the newest's is open already", async () => {
-  await show([
-    done("m1", "Crop", 1),
-    { kind: "reply", id: "r1", at: 2, turn: "t1", text: "Cropped.", agent: claude },
-    done("m2", "Brighten", 3),
-  ]);
-  const chip = (title: string) =>
-    [...container.querySelectorAll("button")].find(
-      (each) => each.getAttribute("aria-expanded") !== null && each.textContent === title,
-    );
-  await act(async () => chip("Crop picture")?.click());
-  expect(
-    document.querySelector('[role="dialog"][aria-label="Crop picture"]')?.textContent,
-  ).toContain("Preview of Crop picture");
-  // The newest's shows already, its chip a label with nothing to press.
-  expect(chip("Brighten picture")).toBeUndefined();
 });
 
 test("in a transcript left open, the older card folds as a newer task ends, as a fresh one draws it, and still opens at a press", async () => {

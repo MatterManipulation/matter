@@ -119,6 +119,10 @@ test("only the current window-area format is accepted", () => {
   const { sidebarWidths: _, ...missingRequired } = current;
   expect(restoredArea(current)).toEqual(EMPTY_AREA);
   expect(restoredArea({ ...current, arrangement: "floating" }).arrangement).toBe("floating");
+  const endPanelCollapsed = { "quark:a": false, "quark:closed": true };
+  expect(restoredArea({ ...current, endPanelCollapsed }).endPanelCollapsed).toEqual([
+    "quark:closed",
+  ]);
   for (const invalid of [
     null,
     "area",

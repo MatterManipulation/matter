@@ -3,8 +3,7 @@ import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { InstalledQuarks } from "../src/home/registry.ts";
 import { installQuark, loadInstalledQuarks, runOnHome } from "./home.ts";
-import { buildEnvironment } from "./host-fixture.ts";
-import { installerOn } from "./installer-services.ts";
+import { installerIn } from "./installer-services.ts";
 import { writePackage } from "./package-fixture.ts";
 import { replacing } from "./replacing-quark.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -122,11 +121,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     const file = join(root, "file");
     await writeFile(file, "");
     const home = join(root, "home");
-    const installer = installerOn({
-      home,
-      ...buildEnvironment,
-      installed: () => loadInstalledQuarks(home),
-    });
+    const installer = installerIn(home);
     const refused = async (folder: string) =>
       caught(installer.prepareFolder(folder, { by: "agent" }));
     try {

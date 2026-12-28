@@ -78,13 +78,7 @@ export default defineQuark({
         hold: Effect.fn("Probe.hold")(function* ({ pty }) {
           return yield* Effect.scoped(
             Effect.gen(function* () {
-              const code = node(
-                "process.stdout.write(String(process.pid)+'\\n');process.stdin.resume()",
-              );
-              const program = pty
-                ? yield* Processes.pty(process.execPath, code, { cols: 80, rows: 24 })
-                : yield* Processes.command(process.execPath, code);
-              const pid = yield* printedPid(program);
+              const pid = yield* scoped({ pty });
               yield* held.set({ pid });
               return yield* Effect.never;
             }),
@@ -113,17 +107,6 @@ export default defineQuark({
           const exit = yield* program.exited;
           return { stdout, stderr, code: exit.kind === "exited" ? exit.code : -1 };
         }),
-        pid: () =>
-          Effect.scoped(
-            Effect.gen(function* () {
-              const program = yield* Processes.command(
-                process.execPath,
-                node("process.stdout.write(String(process.pid))"),
-              );
-              const own = Number(yield* collect(program.stdout.pipe(Stream.decodeText())));
-              return { told: program.pid, own };
-            }),
-          ),
         limit: Effect.fn("Probe.limit")(function* ({ count }) {
           // Independent programs end together, not one after another.
           const scope = yield* Scope.fork(yield* Effect.scope, "parallel");

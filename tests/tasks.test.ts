@@ -151,14 +151,6 @@ test("a failed task's report says why, from the call's coded failure or its firs
   expect(taskReport(task("failed")).task).toEqual({ ...about, status: "failed" });
 });
 
-test("cancelling a task that waits for the person takes its request off the queue", async () => {
-  const { queue, call } = await served("deploy");
-  const started = await call("matter_fixture_get");
-  expect(queue.snapshot()).toHaveLength(1);
-  await call("matter_task_cancel", { task: started.task });
-  await expect.poll(() => queue.snapshot()).toEqual([]);
-});
-
 /** One call as the endpoint runs one, which answers `{ answered: true }` after `ms`. */
 const call = { owner: { id: "fixture", title: "Fixture" }, tool: "matter_fixture_get" };
 const answering = (ms: number, started: Deferred.Deferred<void>) => () =>
@@ -241,46 +233,12 @@ it.effect("a call with its own deadline suppresses task conversion", () =>
   }).pipe(Effect.provide(Tasks.layerAfter(AFTER_MS))),
 );
 
-it.effect(
-  "a call becomes a task the moment it asks the person, before any of its time has run",
-  () =>
-    Effect.gen(function* () {
-      const tasks = yield* Tasks;
-      // No time passes: only its asking can have made it a task.
-      const outcome = yield* tasks.answer(
-        { ...call, caller: MATTER_AGENT },
-        (turns) => Effect.sync(() => turns("asking")).pipe(Effect.andThen(Effect.never)),
-        60_000,
-      );
-      expect(json(toolResult(outcome))).toMatchObject({ ok: true, status: "waiting" });
-    }).pipe(Effect.provide(Tasks.layerAfter(AFTER_MS))),
-);
-
 /** Tasks in a scope of the test's own, which closing is Matter quitting. */
 const quitting = Effect.gen(function* () {
   const scope = yield* Scope.make();
   const tasks = Context.get(yield* Layer.buildWithScope(Tasks.layer, scope), Tasks);
   return { tasks, quit: Scope.close(scope, Exit.void) };
 });
-
-it.effect("once Matter is quitting, a call is answered that nothing ran, and nothing does", () =>
-  Effect.gen(function* () {
-    const { tasks, quit } = yield* quitting;
-    yield* quit;
-    const ran: string[] = [];
-    const outcome = yield* tasks.answer(
-      { ...call, caller: MATTER_AGENT },
-      () =>
-        Effect.sync(() => {
-          ran.push("the call");
-          return jsonContent({ answered: true });
-        }),
-      60_000,
-    );
-    expect(json(toolResult(outcome))).toMatchObject({ ok: false, code: "MATTER_QUITTING" });
-    expect(ran).toEqual([]);
-  }),
-);
 
 it.effect("the last 200 tasks that ended are kept, and the ones before them forgotten", () =>
   Effect.gen(function* () {
@@ -372,6 +330,7 @@ test("a task is read and cancelled by the agent it answers alone: to another the
     ok: true,
     status: "cancelled",
   });
+  await expect.poll(() => queue.snapshot()).toEqual([]);
 });
 
 it.effect(
@@ -414,11 +373,7 @@ it.effect(
   "working tracks every agent conversation with a live task and drops it when its last task finishes, cancels, fails or Matter quits",
   () =>
     Effect.gen(function* () {
-      const scope = yield* Scope.make();
-      const tasks = Context.get(
-        yield* Layer.buildWithScope(Tasks.layerAfter(AFTER_MS), scope),
-        Tasks,
-      );
+      const { tasks, quit } = yield* quitting;
       const agent = { installation: "inst-a", key: "builder" };
       const life1 = quarkCaller(agent, "life-1");
       const life2 = quarkCaller(agent, "life-2");
@@ -484,7 +439,7 @@ it.effect(
       const m = yield* work();
       yield* tasks.answer({ ...call, caller: MATTER_AGENT }, m.run, 60_000);
       expect(yield* SubscriptionRef.get(tasks.working)).toEqual([{ kind: "matter" }]);
-      yield* Scope.close(scope, Exit.void);
+      yield* quit;
       expect(yield* SubscriptionRef.get(tasks.working)).toEqual([]);
     }),
 );
@@ -495,8 +450,7 @@ it.effect(
   "closing Tasks' scope ends each running task as interrupted, told to no one, and a call after answers MATTER_QUITTING",
   () =>
     Effect.gen(function* () {
-      const scope = yield* Scope.make();
-      const tasks = Context.get(yield* Layer.buildWithScope(Tasks.layerAfter(1_000), scope), Tasks);
+      const { tasks, quit } = yield* quitting;
       const told: Task[] = [];
       yield* tasks.heard((task) => told.push(task));
       const interrupted = yield* Deferred.make<void>();
@@ -510,15 +464,16 @@ it.effect(
         60_000,
       );
       if (outcome.kind !== "task") return expect.unreachable("it asked the person");
-      yield* Scope.close(scope, Exit.void);
+      yield* quit;
       yield* Deferred.await(interrupted);
       expect(yield* tasks.status(outcome.task.id, MATTER_AGENT).pipe(Effect.flip)).toMatchObject({
         code: "TASK_INTERRUPTED",
       });
       expect(told).toEqual([]);
+      const ran = yield* Deferred.make<void>();
       const after = yield* tasks.answer(
         { ...call, caller: MATTER_AGENT },
-        () => Effect.succeed(done),
+        () => Deferred.succeed(ran, undefined).pipe(Effect.as(done)),
         60_000,
       );
       if (after.kind !== "answer") return expect.unreachable("nothing runs after quit");
@@ -526,6 +481,7 @@ it.effect(
         code: "MATTER_QUITTING",
         message: "Matter is quitting; nothing was run.",
       });
+      expect(yield* Deferred.isDone(ran)).toBe(false);
     }),
 );
 

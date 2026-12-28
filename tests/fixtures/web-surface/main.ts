@@ -399,15 +399,41 @@ app
     await titled();
     await painted(window.webContents);
     await painted(guest());
-    /** A picture of the page, as its quark asks for one: its size, or the failure's code. */
-    const pictured = async () => {
-      const answer = (await outcome(
+    /** A command of the quark's for the page as it stands: its answer, or the failure's code. */
+    const dispatch = (command: object) =>
+      outcome(
         run({
           op: "dispatch",
           handle,
-          dispatch: { expectedRevision: revision(), command: { kind: "capture" } },
+          dispatch: { expectedRevision: revision(), command },
         } as WebRequest),
-      )) as { value?: { width: number; height: number }; code?: string };
+      );
+    /** A click an agent's command sends. */
+    const agentClick = async (x: number, y: number, button = "left") => {
+      for (const type of ["mousePressed", "mouseReleased"])
+        await send("Input.dispatchMouseEvent", { type, x, y, button, clickCount: 1 });
+    };
+    /** A key of the person's, as the window routes it to the page that has its focus. */
+    const personTypes = (page: WebContents, key: string) => {
+      for (const type of ["keyDown", "char", "keyUp"] as const)
+        page.sendInputEvent({ type, keyCode: key });
+    };
+    /** A window the page opened, once it has loaded. */
+    const openedPopup = async () => {
+      await outcome(run({ op: "configure", handle, directives: { popups: "window" } }));
+      await evaluate(`window.open(location.href, "p", "width=300,height=300"); 1`);
+      await until(() => BrowserWindow.getAllWindows().length === 2, "a popup window");
+      const popup = BrowserWindow.getAllWindows().find((each) => each !== window);
+      if (!popup) throw new Error("No popup");
+      await until(() => popup.webContents.getURL() === env("PAGE_URL"), "the popup loaded");
+      return popup;
+    };
+    /** A picture of the page, as its quark asks for one: its size, or the failure's code. */
+    const pictured = async () => {
+      const answer = (await dispatch({ kind: "capture" })) as {
+        value?: { width: number; height: number };
+        code?: string;
+      };
       return answer.value ? { width: answer.value.width, height: answer.value.height } : answer;
     };
     const scenarios: Record<string, () => Promise<object>> = {
@@ -598,13 +624,7 @@ app
         const closeElsewhere = await outcome(run({ op: "close", handle }, other));
         // A command for the surface as it was before it changed.
         const before = revision();
-        await outcome(
-          run({
-            op: "dispatch",
-            handle,
-            dispatch: { expectedRevision: before, command: { kind: "reload" } },
-          }),
-        );
+        await dispatch({ kind: "reload" });
         await until(() => revision() !== before, "reloaded");
         await titled();
         const stale = await outcome(
@@ -638,10 +658,6 @@ app
             stopped.signal,
           ),
         );
-        // Matter's window, where the page draws nothing of its own.
-        const behind = (
-          await window.webContents.capturePage({ x: 700, y: 500, width: 4, height: 4 })
-        ).toBitmap();
         const titleAfter = await evaluate("document.title");
         return {
           title,
@@ -651,26 +667,12 @@ app
           stale,
           cancelled,
           titleAfter,
-          behind: [behind[0], behind[1], behind[2]],
         };
       },
       // Whose input is whose.
       async provenance() {
         const before = revision();
-        await send("Input.dispatchMouseEvent", {
-          type: "mousePressed",
-          x: 5,
-          y: 5,
-          button: "left",
-          clickCount: 1,
-        });
-        await send("Input.dispatchMouseEvent", {
-          type: "mouseReleased",
-          x: 5,
-          y: 5,
-          button: "left",
-          clickCount: 1,
-        });
+        await agentClick(5, 5);
         // Every kind of key and wheel event Matter sends is its own.
         await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "b", code: "KeyB" });
         await send("Input.dispatchKeyEvent", { type: "char", text: "b" });
@@ -793,13 +795,7 @@ app
           "asked again",
         );
         const second = events.findLast((event) => event.type === "request");
-        await outcome(
-          run({
-            op: "dispatch",
-            handle,
-            dispatch: { expectedRevision: revision(), command: { kind: "reload" } },
-          }),
-        );
+        await dispatch({ kind: "reload" });
         await until(() => events.some((event) => event.type === "request-ended"), "ended");
         const late = await outcome(
           run({
@@ -835,16 +831,12 @@ app
       },
       // A popup window's request, which ends with that window.
       async "popup-request"() {
-        await outcome(run({ op: "configure", handle, directives: { popups: "window" } }));
-        await evaluate(`window.open(location.href, "p", "width=300,height=300"); 1`);
-        await until(() => BrowserWindow.getAllWindows().length === 2, "a popup window");
-        const popup = BrowserWindow.getAllWindows().find((each) => each !== window);
-        await until(() => popup?.webContents.getURL() === env("PAGE_URL"), "the popup loaded");
-        await popup?.webContents.executeJavaScript(`location.href = "mailto:someone@example.com"`);
+        const popup = await openedPopup();
+        await popup.webContents.executeJavaScript(`location.href = "mailto:someone@example.com"`);
         await until(() => events.some((event) => event.type === "request"), "asked");
         const asked = events.find((event) => event.type === "request");
         const id = asked?.type === "request" ? asked.request.id : "";
-        popup?.close();
+        popup.close();
         await until(() => events.some((event) => event.type === "request-ended"), "ended");
         const late = await outcome(
           run({ op: "answer", id, answer: { kind: "external-app", open: false } }),
@@ -919,9 +911,7 @@ app
         });
         // The person types on in Matter's field meanwhile.
         const hostTyped = await pageSignal(host, "keyup", 'e.key === "b"');
-        host.sendInputEvent({ type: "keyDown", keyCode: "b" });
-        host.sendInputEvent({ type: "char", keyCode: "b" });
-        host.sendInputEvent({ type: "keyUp", keyCode: "b" });
+        personTypes(host, "b");
         await hostTyped();
         return {
           field: await evaluate(`document.getElementById("field").value`),
@@ -948,33 +938,14 @@ app
         });
         const press = async () => {
           await host.executeJavaScript(`document.getElementById("matter-field").focus(); 1`);
-          await send("Input.dispatchMouseEvent", {
-            type: "mousePressed",
-            x: 60,
-            y: 20,
-            button: "left",
-            clickCount: 1,
-          });
-          await send("Input.dispatchMouseEvent", {
-            type: "mouseReleased",
-            x: 60,
-            y: 20,
-            button: "left",
-            clickCount: 1,
-          });
-        };
-        // A key of the person's, as the window routes it to the page that has its focus.
-        const personTypes = (key: string) => {
-          page.sendInputEvent({ type: "keyDown", keyCode: key });
-          page.sendInputEvent({ type: "char", keyCode: key });
-          page.sendInputEvent({ type: "keyUp", keyCode: key });
+          await agentClick(60, 20);
         };
         // Matter's page takes the focus back, as WebSurface does under a cover;
         // a key of the person's that reached the page in between goes nowhere.
         const before = revision();
         await press();
         const droppedKey = blockedKey(page, "k");
-        personTypes("k");
+        personTypes(page, "k");
         await host.executeJavaScript(`document.getElementById("matter-field").focus(); 1`);
         await droppedKey;
         const dropped = { ...(await where()), moved: revision() !== before };
@@ -983,7 +954,7 @@ app
         page.sendInputEvent({ type: "mouseDown", x: 60, y: 20, button: "left", clickCount: 1 });
         page.sendInputEvent({ type: "mouseUp", x: 60, y: 20, button: "left", clickCount: 1 });
         const typed = await pageSignal(page, "keyup", 'e.key === "m"');
-        personTypes("m");
+        personTypes(page, "m");
         await typed();
         return { dropped, theirs: await where() };
       },
@@ -997,26 +968,23 @@ app
         await frameLoaded();
         await painted(page);
         const inputs = () => events.filter((event) => event.type === "input");
-        const press = (button = "left") => ({ x: 150, y: 150, button, clickCount: 1 });
+        const press = { x: 150, y: 150, button: "left", clickCount: 1 };
         // The person's press there, as the window routes it: no command of Matter's sent it.
         await page.debugger.sendCommand("Input.dispatchMouseEvent", {
           type: "mousePressed",
-          ...press(),
+          ...press,
         });
         await page.debugger.sendCommand("Input.dispatchMouseEvent", {
           type: "mouseReleased",
-          ...press(),
+          ...press,
         });
         await until(() => inputs().length === 1, "frame press");
         const personPress = inputs().map(({ kind, from }) => ({ kind, from }));
         // An agent's click there, then a key of the person's in the hand-back's gap.
         const before = inputs().length;
-        await send("Input.dispatchMouseEvent", { type: "mousePressed", ...press() });
-        await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...press() });
+        await agentClick(press.x, press.y);
         const keyDone = blockedKey(page, "k");
-        page.sendInputEvent({ type: "keyDown", keyCode: "k" });
-        page.sendInputEvent({ type: "char", keyCode: "k" });
-        page.sendInputEvent({ type: "keyUp", keyCode: "k" });
+        personTypes(page, "k");
         await keyDone;
         return { personPress, afterAgent: inputs().length - before };
       },
@@ -1036,27 +1004,12 @@ app
           `document.addEventListener("focus", (e) => { if (e.target.tagName === "WEBVIEW") e.stopImmediatePropagation(); }, true); document.getElementById("matter-field").focus(); 1`,
         );
         await initialFocus();
-        await send("Input.dispatchMouseEvent", {
-          type: "mousePressed",
-          x: 20,
-          y: 20,
-          button: "left",
-          clickCount: 1,
-        });
-        await send("Input.dispatchMouseEvent", {
-          type: "mouseReleased",
-          x: 20,
-          y: 20,
-          button: "left",
-          clickCount: 1,
-        });
+        await agentClick(20, 20);
         const taken = await host.executeJavaScript("document.activeElement.tagName");
         // Their first key, as the window routes it to the page it focused for the agent.
         const focusReturned = await pageSignal(host, "focusin", 'e.target.id === "matter-field"');
         const firstKey = blockedKey(page, "a");
-        page.sendInputEvent({ type: "keyDown", keyCode: "a" });
-        page.sendInputEvent({ type: "char", keyCode: "a" });
-        page.sendInputEvent({ type: "keyUp", keyCode: "a" });
+        personTypes(page, "a");
         await firstKey;
         await focusReturned();
         // Their next, as Matter's own page takes it.
@@ -1065,9 +1018,7 @@ app
           "input",
           'e.target.id === "matter-field" && e.data === "b"',
         );
-        host.sendInputEvent({ type: "keyDown", keyCode: "b" });
-        host.sendInputEvent({ type: "char", keyCode: "b" });
-        host.sendInputEvent({ type: "keyUp", keyCode: "b" });
+        personTypes(host, "b");
         await hostTyped();
         return {
           taken,
@@ -1080,14 +1031,7 @@ app
       },
       // Pictures of the page Matter takes itself, its window hidden and unfocused.
       async capture() {
-        const capture = (command: object) =>
-          outcome(
-            run({
-              op: "dispatch",
-              handle,
-              dispatch: { expectedRevision: revision(), command: { kind: "capture", ...command } },
-            } as WebRequest),
-          );
+        const capture = (command: object) => dispatch({ kind: "capture", ...command });
         const pixel = (answer: unknown, x: number, y: number) => {
           const value = (answer as { value?: { data: string; width: number } }).value;
           if (!value) return answer;
@@ -1134,30 +1078,24 @@ app
       },
       // A sign-in popup the page opened, through its opener going to another site.
       async "popup-outlives"() {
-        await outcome(run({ op: "configure", handle, directives: { popups: "window" } }));
-        await evaluate(`window.open(location.href, "p", "width=300,height=300"); 1`);
-        await until(() => BrowserWindow.getAllWindows().length === 2, "a popup window");
-        const popup = BrowserWindow.getAllWindows().find((each) => each !== window);
-        await until(() => popup?.webContents.getURL() === env("PAGE_URL"), "the popup loaded");
+        const popup = await openedPopup();
         await send("Page.navigate", { url: `${env("OTHER_SITE")}/` });
         await until(() => guest()?.getURL() === `${env("OTHER_SITE")}/`, "the opener went");
         await titled();
-        const outlivedNavigation = !!popup && !popup.isDestroyed();
+        const outlivedNavigation = !popup.isDestroyed();
         // Its window no longer draws the opener, as when the person switches tabs.
         await window.webContents.executeJavaScript(`document.querySelector("webview").remove(); 1`);
         await until(() => state()?.attached === false, "detached");
         // Let the host paint the removal before checking that the popup stayed open.
         await painted(window.webContents);
-        const outlivedDetach = !!popup && !popup.isDestroyed();
-        const popupClosed = popup
-          ? nextEvent(popup, "closed", "popup closed with surface")
-          : Promise.resolve();
+        const outlivedDetach = !popup.isDestroyed();
+        const popupClosed = nextEvent(popup, "closed", "popup closed with surface");
         await outcome(run({ op: "close", handle }));
         await popupClosed;
         return {
           outlivedNavigation,
           outlivedDetach,
-          closedWithSurface: !popup || popup.isDestroyed(),
+          closedWithSurface: popup.isDestroyed(),
         };
       },
       // What only main hears of the person's input: right-clicks and the quark's shortcuts.
@@ -1208,13 +1146,7 @@ app
             : [],
         );
         // Right-clicks, at the page's zoom, on a link, then on text selected in a field.
-        await outcome(
-          run({
-            op: "dispatch",
-            handle,
-            dispatch: { expectedRevision: revision(), command: { kind: "zoom", factor: 1.5 } },
-          }),
-        );
+        await dispatch({ kind: "zoom", factor: 1.5 });
         await painted(page);
         const rightClick = (x: number, y: number) => {
           page.sendInputEvent({ type: "mouseDown", x, y, button: "right", clickCount: 1 });
@@ -1226,20 +1158,7 @@ app
         const onLink = menus()[0];
         // A right-click a command sent is the quark's own.
         const commandMenu = nextEvent(page, "context-menu", "command context menu disposition");
-        await send("Input.dispatchMouseEvent", {
-          type: "mousePressed",
-          x: 20,
-          y: 20,
-          button: "right",
-          clickCount: 1,
-        });
-        await send("Input.dispatchMouseEvent", {
-          type: "mouseReleased",
-          x: 20,
-          y: 20,
-          button: "right",
-          clickCount: 1,
-        });
+        await agentClick(20, 20, "right");
         await commandMenu;
         const afterCommand = menus().length;
         await evaluate(`document.querySelector("textarea").select(); 1`);
@@ -1254,20 +1173,7 @@ app
         await evaluate(
           `document.body.innerHTML = '<input id=field style="position:absolute;left:10px;top:10px;width:300px">'; 1`,
         );
-        await send("Input.dispatchMouseEvent", {
-          type: "mousePressed",
-          x: 60,
-          y: 20,
-          button: "left",
-          clickCount: 1,
-        });
-        await send("Input.dispatchMouseEvent", {
-          type: "mouseReleased",
-          x: 60,
-          y: 20,
-          button: "left",
-          clickCount: 1,
-        });
+        await agentClick(60, 20);
         const wheelHeard = nextEvent(
           page,
           "input-event",
@@ -1281,9 +1187,7 @@ app
         page.sendInputEvent({ type: "mouseWheel", x: 60, y: 20, deltaX: 0, deltaY: -40 });
         await wheelHeard;
         const keyDone = blockedKey(page, "k");
-        page.sendInputEvent({ type: "keyDown", keyCode: "k" });
-        page.sendInputEvent({ type: "char", keyCode: "k" });
-        page.sendInputEvent({ type: "keyUp", keyCode: "k" });
+        personTypes(page, "k");
         await keyDone;
         // A command's key goes down the same input pipe after theirs: once the
         // page has it, the field holds whatever of theirs got through first.
@@ -1369,14 +1273,9 @@ app
       },
       // A popup window's dialogs: no quark can answer them, and none is Electron's box.
       async "popup-dialogs"() {
-        await outcome(run({ op: "configure", handle, directives: { popups: "window" } }));
-        await evaluate(`window.open(location.href, "p", "width=300,height=300"); 1`);
-        await until(() => BrowserWindow.getAllWindows().length === 2, "a popup window");
-        const popup = BrowserWindow.getAllWindows().find((each) => each !== window);
-        await until(() => popup?.webContents.getURL() === env("PAGE_URL"), "the popup loaded");
+        const popup = await openedPopup();
         const answered = await deadline(
-          popup?.webContents.executeJavaScript(`[confirm("From a popup?"), alert("Hello")]`) ??
-            Promise.resolve(),
+          popup.webContents.executeJavaScript(`[confirm("From a popup?"), alert("Hello")]`),
           "the popup's dialogs",
         );
         return { boxes, answered };

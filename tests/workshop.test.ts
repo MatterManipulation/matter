@@ -5,17 +5,13 @@ import { workshopOf } from "../src/home/conversation-files.ts";
 import { type Problem, problemOf } from "../src/sdk/errors.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment, testHost } from "./host-fixture.ts";
-import { installerOn, keepWorkshop } from "./installer-services.ts";
+import { installerIn, keepWorkshop } from "./installer-services.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { EXAMPLES, workshop } from "./workshop-fixture.ts";
 
 test("every example installs and runs in Matter, the provider before its consumer", async () => {
   const { home } = await workshop();
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
+  const installer = installerIn(home);
   const examples = EXAMPLES.filter(
     (name) => name !== "provider" && name !== "appearance" && name !== "skills",
   );
@@ -49,11 +45,7 @@ test("every example installs and runs in Matter, the provider before its consume
 
 test("a quark builds against Matter's runtime packages alone, under pnpm dev as in the app", async () => {
   const { home, folder } = await workshop();
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
+  const installer = installerIn(home);
   const quark = join(folder, "stash");
   await cp(join(folder, "examples", "starter"), quark, { recursive: true });
   const backend = join(quark, "src", "index.ts");
@@ -76,11 +68,7 @@ test("a quark builds against Matter's runtime packages alone, under pnpm dev as 
 
 test("an install builds a consumer against the installed provider, never the package file its package.json names", async () => {
   const { home, folder } = await workshop();
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
+  const installer = installerIn(home);
   const consumer = join(folder, "tally");
   await cp(join(folder, "examples", "consumer"), consumer, { recursive: true });
   // What npm installs from the provider's package file: its contract, with
@@ -198,11 +186,7 @@ test("a provider installed after the start is importable in the workshop once it
     const path = join(tally, file);
     await writeFile(path, (await readFile(path, "utf8")).replaceAll("example-provider", "tally"));
   }
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
+  const installer = installerIn(home);
   await installer.installFolder(tally, { by: "person" });
   const contract = join(folder, "node_modules", "@matter", "tally", ".kit", "counter.ts");
   await expect(readFile(contract, "utf8")).rejects.toThrow();

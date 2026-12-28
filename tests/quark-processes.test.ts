@@ -373,7 +373,7 @@ test("an update interrupts calls without replay and leaves other quarks serving"
   await expect
     .poll(() => callNow(host, "alpha", workspace("alpha", "getState")))
     .toMatchObject({ waiting: 1 });
-  await fixture(folder, { id: "alpha", marker: "replacement", activation: "delay" });
+  await fixture(folder, { id: "alpha", marker: "replacement", activation: "gated" });
   const applying = host.apply(await loadInstalledQuarks(home));
   await untilHost(host, (state) =>
     state.quarks.some((quark) => quark.manifest.id === "alpha" && quark.status === "starting"),

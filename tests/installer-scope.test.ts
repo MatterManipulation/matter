@@ -6,9 +6,8 @@ import { join, resolve, sep } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
 import { gitIn } from "./git-in.ts";
-import { loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
-import { installerOn } from "./installer-services.ts";
+import { installerIn, installerOn } from "./installer-services.ts";
 import { replacing } from "./replacing-quark.ts";
 import { sourceOnly, tempFolder } from "./temp-folder.ts";
 
@@ -51,11 +50,7 @@ test("a review's copy is kept in the home, and one a crash left there goes as Ma
   git("init", "-q", "-b", "main");
   git("add", "--force", ".");
   git("commit", "-qm", "Greeter");
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
+  const installer = installerIn(home);
   const review = await installer.prepare({ url: source });
   expect(existsSync(left)).toBe(false);
   expect(review.folder.startsWith(join(home, "cache", "reviews") + sep)).toBe(true);

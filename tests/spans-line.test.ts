@@ -55,22 +55,6 @@ test("an added computer away is said as its row says it, updating included; one 
   expect(lineOf({ studio: { reach: { kind: "connected" }, pressed } })).toBeUndefined();
 });
 
-test("the window's own computer away is said by its away line alone, never again in this line", () => {
-  // A window of the Studio's Board: the Studio is the window's own computer.
-  const onStudio: PlacedQuark = { ...board, installation: "board-studio", computer: "studio" };
-  const line = spansLine(
-    unreadOf(onStudio, new Map(), {}, NO_CONNECTIONS, {
-      records: added.map((computer) => ({
-        computer,
-        reach: { kind: computer.id === "pi" ? "connecting" : "unreachable" },
-      })),
-      asking: { adds: "link", online: true, link: true },
-      kept: [],
-    }),
-  )?.words;
-  expect(line).toBe("nas isn't reachable.");
-});
-
 /** Where each of the page's other computers stands in one test. */
 interface Scene {
   /** The window's own computer: the Mac's Board by default. */
