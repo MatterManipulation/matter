@@ -210,15 +210,3 @@ export function closedOrEnded<C extends ChildProcess, W, E, R>(
     ),
   );
 }
-
-/** Answers once `signal` aborts, for a caller outside Effect that cancels
- * with one: the host's calls, until it moves (`untilAborted`). */
-export const aborted = (signal: AbortSignal | undefined): Effect.Effect<void> =>
-  signal
-    ? Effect.callback<void>((resume) => {
-        if (signal.aborted) return resume(Effect.void);
-        const abort = () => resume(Effect.void);
-        signal.addEventListener("abort", abort, { once: true });
-        return Effect.sync(() => signal.removeEventListener("abort", abort));
-      })
-    : Effect.never;

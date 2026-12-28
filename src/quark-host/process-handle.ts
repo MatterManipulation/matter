@@ -10,6 +10,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import { identityOf, type QuarkIdentity } from "../contract/quark-identity.ts";
 import type { ProcessRecords } from "../home/processes.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import { ownProcess, type StopFailed } from "../owned-process.ts";
@@ -26,7 +27,6 @@ import { openChannel, processPort } from "./channel.ts";
 import { makeCommandBroker } from "./command-broker.ts";
 import { makeDeadlineWheel } from "./deadline-wheel.ts";
 import type { StopFollows } from "./failures.ts";
-import { identityOf, type QuarkIdentity } from "./identity.ts";
 import { ownAgentOf, type StampedAgent } from "./own-agent.ts";
 import { type AgentsReleaseReason, Confirmations, OwnAgents, unthrown, WebPages } from "./ports.ts";
 import {

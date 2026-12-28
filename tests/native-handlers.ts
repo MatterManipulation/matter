@@ -1,5 +1,5 @@
+import type { QuarkIdentity } from "../src/contract/quark-identity.ts";
 import type { StampedAgentsRequest } from "../src/quark-host/agents-broker.ts";
-import type { QuarkIdentity } from "../src/quark-host/identity.ts";
 import type { NativeSecretRequest } from "../src/quark-host/secret-broker.ts";
 import type {
   ConfirmationInput,

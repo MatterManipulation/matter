@@ -42,8 +42,6 @@ import { windowTools } from "./matter-tools/windows.ts";
 import { hopRefused } from "./one-hop.ts";
 import { quarkGuide } from "./quark-guide.ts";
 
-export type { ScheduleAsk, ScheduleAskReply, SecretAsk } from "./matter-tools/asks.ts";
-
 /** Matter's own tools, one entry each, listed beside the quarks' on the MCP
  * endpoint, in the order agents have always seen them. */
 const TOOLS = {
@@ -202,7 +200,6 @@ export class MatterTools extends Context.Service<
               return failureContent(
                 invalidInput(name, issuesText(parsed.failure), {
                   ...(inputSchema ? { detail: { inputSchema } } : {}),
-                  guidance: tool.inputGuidance,
                 }),
               );
             }

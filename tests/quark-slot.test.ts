@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import { identityKey, identityOf } from "../src/contract/quark-identity.ts";
 import { Home } from "../src/home/home.ts";
 import type { InstalledQuark } from "../src/home/registry.ts";
 import type { StopFailed } from "../src/owned-process.ts";
@@ -12,7 +13,6 @@ import { AgentTools } from "../src/quark-host/agent-tools.ts";
 import { Bindings } from "../src/quark-host/bindings.ts";
 import { CallAgents } from "../src/quark-host/call-agents.ts";
 import { Gluons } from "../src/quark-host/gluon-hub.ts";
-import { identityKey, identityOf } from "../src/quark-host/identity.ts";
 import {
   CleanupUnverified,
   type Ended,

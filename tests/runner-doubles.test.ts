@@ -6,7 +6,8 @@ import { defineQuark, implement, Person } from "@matter/sdk/backend";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { addressOf, reachableAt } from "../src/quark-host/agent-address.ts";
+import { reachableAt } from "../src/quark-host/agent-address.ts";
+import { addressOf } from "../src/quark-host/agent-address-format.ts";
 import { runQuark, startQuark } from "../src/testing/index.ts";
 import { Probe } from "./fixtures/runner-probe/src/service.ts";
 

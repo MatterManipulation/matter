@@ -17,11 +17,12 @@ import type {
   ResetLimit,
 } from "../src/agent/protocol.ts";
 import type { QuarkAgentOwner } from "../src/agent/quark-sessions.ts";
+import { matterLine } from "../src/home/matter-log-line.ts";
 import { processRecords, RecordedProcesses } from "../src/home/processes.ts";
 import type { MatterReport } from "../src/home/transcript.ts";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
-import { agentLog } from "../src/quark-host/quark-log.ts";
+import { agentLogFile, logWriter } from "../src/quark-host/quark-log.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
 import type { QuickAnswerRequest } from "../src/sdk/quick-answer.ts";
 import { Agent, AgentPorts, type QuarkAgentEvent } from "../src/server/agent.ts";
@@ -45,7 +46,7 @@ export interface AgentOptions {
 function agentLayer(options: AgentOptions) {
   const { home } = options;
   const records = processRecords(home);
-  const log = agentLog(home);
+  const log = logWriter();
   return Layer.mergeAll(
     Agent.layer({
       node: process.execPath,
@@ -73,7 +74,8 @@ function agentLayer(options: AgentOptions) {
           reads: Effect.succeed({ tools: [], asking: [] }),
           person: Effect.succeed({}),
           toolsMoved: Stream.empty,
-          log: (line, detail) => log.write(line, detail).pipe(Effect.ignore),
+          log: (line, detail) =>
+            log.append(agentLogFile(home), matterLine(line, detail)).pipe(Effect.ignore),
           paired: Effect.succeed([]),
           hold: (port) =>
             Effect.acquireRelease(

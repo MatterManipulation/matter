@@ -184,7 +184,6 @@ export const computersTools = {
         answeredMain,
       ),
   }),
-  // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.computerRemove]: matterTool<never>()({
     description:
       "Remove a computer once the person confirms: its windows close, and adding it again needs approval there. Answers with a task, then whether it still lists this one.",
@@ -206,7 +205,6 @@ export const computersTools = {
         (main, context) => main.computerRemove(name, context),
       ),
   }),
-  // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.computerUpdate]: matterTool<never>()({
     description: `Update Matter on a computer on an older release than this one, once the person confirms: it restarts, and what its agents run stops. ${MATTER_TOOLS.computers} says which can.`,
     input: updateInput,

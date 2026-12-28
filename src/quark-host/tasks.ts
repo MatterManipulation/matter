@@ -57,7 +57,6 @@ export interface Task {
   /** What its agent may read while the person decides. */
   toRead?: ToRead;
 }
-/** What a call is, before it is a task. */
 /** A call as Tasks runs it: whose, its tool, its caller, and whether it
  * only reads, which says how a refusal of its answer reads; a write unless
  * it says so, as a tool is. */

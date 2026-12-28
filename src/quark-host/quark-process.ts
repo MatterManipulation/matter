@@ -27,7 +27,8 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { type Implementation, QUARK, type QuarkDefinition } from "../sdk/backend/quark.ts";
+import { quarkDataDir } from "../home/home-path.ts";
+import type { Implementation } from "../sdk/backend/quark.ts";
 import { Call, Settings, type State, type Web } from "../sdk/backend/services.ts";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import type { LiveFrame } from "../sdk/live-frame.ts";
@@ -42,7 +43,6 @@ import {
 } from "../sdk/service.ts";
 import { callAnswered, whileCalled } from "./call-life.ts";
 import { type Channel, openChannel, processPort } from "./channel.ts";
-import { quarkDataDir } from "./data-folder.ts";
 import { followKey, type Opened, runFollows } from "./follows.ts";
 import { MethodInputInvalid, StateInputInvalid, WatchNameTaken } from "./input-failures.ts";
 import { loadQuark } from "./quark-loader.ts";
@@ -70,10 +70,6 @@ class NoBackend extends matterFailure<NoBackend>()("QUARK_START_FAILED", {
   unsent: ["title"],
   message: ({ title }) => `${title} is missing the code it needs to start.`,
   agentGuidance: ({ title }) => `${title} has no backend`,
-}) {}
-class BackendNotDefined extends matterFailure<BackendNotDefined>()("QUARK_START_FAILED", {
-  message: "The quark isn't set up to start.",
-  agentGuidance: `The backend must default-export defineQuark(…)`,
 }) {}
 class UsesUndeclared extends matterFailure<UsesUndeclared>()("QUARK_DECLARATION_CHANGED", {
   fields: { unlisted: Schema.Array(Schema.String) },
@@ -292,7 +288,7 @@ const startRun = Effect.fnUntraced(function* (
   if (!backend) return yield* Effect.fail(crossed(new NoBackend({ title: quark.manifest.title })));
   const dataDir = quarkDataDir(plan.home, quark.manifest.id);
   yield* Effect.promise(() => mkdir(dataDir, { recursive: true, mode: 0o700 }));
-  const loaded = yield* loadQuark(
+  const { definition } = yield* loadQuark(
     join(quark.directory, backend.entry),
     quark.directory,
     plan.resolveFrom,
@@ -304,8 +300,6 @@ const startRun = Effect.fnUntraced(function* (
       }),
     ),
   );
-  const definition = loaded.definition as QuarkDefinition;
-  if (!(QUARK in definition)) return yield* Effect.fail(crossed(new BackendNotDefined()));
   // What it uses is what its manifest says it uses: main routes by the
   // manifest, so a definition that drifted from it is built again first.
   const uses = new Set(

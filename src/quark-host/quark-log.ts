@@ -74,16 +74,6 @@ export function logWriter() {
   };
 }
 
-/** Matter's agent's log, `<home>/logs/_agent.log`. */
-export function agentLog(home: string) {
-  const writer = logWriter();
-  return {
-    settled: writer.settled,
-    write: (line: string, detail?: string) =>
-      writer.append(agentLogFile(home), matterLine(line, detail)),
-  };
-}
-
 /** Matter's own log, `<home>/logs/_matter.log`: what went wrong in main that no window shows. */
 export function matterLog(home: string) {
   const writer = logWriter();

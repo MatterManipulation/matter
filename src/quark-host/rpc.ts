@@ -2,7 +2,7 @@
 // (`channel.ts`): fixed envelopes, the same for every quark, so main never
 // imports a quark's code. A quark's own inputs, answers and states travel
 // inside them as JSON its manifest describes, which main checks before
-// forwarding (`quark-host.ts`) and the quark decodes with its own schemas.
+// forwarding (`router.ts`) and the quark decodes with its own schemas.
 
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";

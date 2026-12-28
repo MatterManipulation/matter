@@ -7,6 +7,12 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import {
+  type CallTarget,
+  idOf,
+  type QuarkIdentity,
+  sameIdentity,
+} from "../contract/quark-identity.ts";
 import type { Connection } from "../door/connection.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import type { AgentForkPlace, AgentForkRequest } from "../sdk/agents.ts";
@@ -24,7 +30,7 @@ import { holdOf } from "../sdk/setup.ts";
 import { jsonBytes, tooLarge } from "./answer-size.ts";
 import { Bindings } from "./bindings.ts";
 import { CallAgents } from "./call-agents.ts";
-import { type CallOptions, methodCallOf, type PermissionAsk } from "./call-options.ts";
+import type { CallOptions, PermissionAsk } from "./call-options.ts";
 import { type Caller, callerViewer } from "./callers.ts";
 import {
   askerChanged,
@@ -40,7 +46,6 @@ import {
   startingAgain,
   unknownQuark,
 } from "./failures.ts";
-import { type CallTarget, idOf, type QuarkIdentity, sameIdentity } from "./identity.ts";
 import { MethodInputInvalid } from "./input-failures.ts";
 import { JsonCheck } from "./json-check.ts";
 import { makeMatterCalls, PERSON } from "./matter-calls.ts";
@@ -634,9 +639,11 @@ export class Router extends Context.Service<
             yield* bindings.usedRoute(consumer.quark, provider, service);
             // A provider it may call hears what changes about the agent behind it too.
             if (within?.agent) yield* callAgents.reached(within.agent.known.id, provider);
-            const call = yield* Effect.try(() =>
-              methodCallOf({ service, member, ...(input === undefined ? {} : { input }) }),
-            ).pipe(Effect.mapError(({ cause }) => cause as Error));
+            const call: MethodCall = {
+              service,
+              member,
+              ...(input === undefined ? {} : { input: input as JsonValue }),
+            };
             const attempt = { mayHaveRun: false };
             return yield* into(provider, call, true, {
               sent: () => {

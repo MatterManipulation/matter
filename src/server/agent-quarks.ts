@@ -1,8 +1,8 @@
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { identityOf } from "../contract/quark-identity.ts";
 import { type InstalledQuark, sourceText } from "../home/registry.ts";
-import { identityOf } from "../quark-host/identity.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { MATTER_REQUESTER } from "../sdk/confirmations.ts";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";

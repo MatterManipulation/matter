@@ -239,7 +239,6 @@ const scheduleTask = (
 /** Matter's tools that ask the person for a quark's secret, and for the
  * schedules of the caller's own conversation. */
 export const askTools = {
-  // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.secretRequest]: matterTool<never>()({
     description:
       "Ask the person for one of a quark's secrets, such as an API token, on Matter's card: what they type goes to its store and never reaches you. Answers with a task while they decide.",
@@ -282,7 +281,6 @@ export const askTools = {
         return answeredMain(reply);
       }),
   }),
-  // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.scheduleSet]: matterTool<ScheduleNoConversation>()({
     description:
       "Set a schedule once the person agrees: a message to you at set times, or a recurring check, a Matter script over quarks and your Claude or Codex connectors that wakes you only for news. Changes one by id; answers with a task meanwhile.",
@@ -319,7 +317,6 @@ export const askTools = {
         return scheduleTask(MATTER_TOOLS.scheduleSet, ask, request, kit, SCHEDULE_SET_MS);
       }),
   }),
-  // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.scheduleRemove]: matterTool<ScheduleNoConversation>()({
     description:
       "Ask the person to remove one of this conversation's schedules by id. Answers with a task while they decide; its result names the schedule; ids are for calls.",

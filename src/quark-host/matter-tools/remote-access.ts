@@ -131,7 +131,6 @@ export const remoteAccessTools = {
         answeredMain,
       ),
   }),
-  // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.remoteAccessSet]: matterTool<never>()({
     description:
       "Open Matter to the person's devices through Tailscale, or close it, which lets out every device in through it (they stay paired), once they confirm. Answers with a task while they decide.",

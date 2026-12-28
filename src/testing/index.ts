@@ -9,6 +9,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { identityOf } from "../contract/quark-identity.ts";
 import { Home as HomePath } from "../home/home.ts";
 import { processRecords } from "../home/processes.ts";
 import { ledgerOf, ProcessLedger } from "../owned-process.ts";
@@ -17,7 +18,6 @@ import { type Caller, HOST_VIEWER, outsideCaller, quarkCaller } from "../quark-h
 import { endpointLayer } from "../quark-host/endpoint.ts";
 import { EndpointAccess } from "../quark-host/endpoint-access.ts";
 import { Gluons } from "../quark-host/gluon-hub.ts";
-import { identityOf } from "../quark-host/identity.ts";
 import { type HostPorts, MainRequests, PaletteSink } from "../quark-host/ports.ts";
 import { type HostServices, hostLayer, QuarkHost } from "../quark-host/quark-host.ts";
 import { QuarkLogs } from "../quark-host/quark-log.ts";
@@ -99,7 +99,7 @@ const hostedMatter = (
   portsWith: (
     palette: PaletteSink["Service"],
     decide: (
-      identity: import("../quark-host/identity.ts").QuarkIdentity,
+      identity: import("../contract/quark-identity.ts").QuarkIdentity,
       permission: string,
       on: boolean,
     ) => Effect.Effect<boolean, Error>,

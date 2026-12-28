@@ -57,12 +57,6 @@ const without = (all: Watches, key: string): Watches => {
   return next;
 };
 
-/**
- * Each connection's subscriptions to quarks' states, by its own names for
- * them (`Router.watch`): each frame, then once that it is lost, if it is,
- * reaches that connection alone. Its end ends them; a provider that stops
- * lets go of them unsaid.
- */
 /** Checks a state's input against what it declares, as a call's is. */
 const inputs = new JsonCheck();
 
@@ -91,6 +85,12 @@ function followProblem(
   return problem ? new StateInputInvalid({ member, problem }) : undefined;
 }
 
+/**
+ * Each connection's subscriptions to quarks' states, by its own names for
+ * them (`Router.watch`): each frame, then once that it is lost, if it is,
+ * reaches that connection alone. Its end ends them; a provider that stops
+ * lets go of them unsaid.
+ */
 export const makeWindowWatches = (unavailable: (quarkId: string) => Effect.Effect<never, Error>) =>
   Effect.gen(function* () {
     const states = yield* QuarkStates;

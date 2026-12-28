@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
+import type { QuarkIdentity } from "../contract/quark-identity.ts";
+import { identityOf } from "../contract/quark-identity.ts";
 import { type InstalledQuark, QuarkComesWithMatterError, sourceText } from "../home/registry.ts";
-import type { QuarkIdentity } from "../quark-host/identity.ts";
-import { identityOf } from "../quark-host/identity.ts";
 import { MATTER_REQUESTER } from "../sdk/confirmations.ts";
 import type { QuarkChange } from "../sdk/desktop.ts";
 import type { QuarkRemoveReply, QuarkRemoveRequest } from "../sdk/quark-installs.ts";

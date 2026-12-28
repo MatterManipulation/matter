@@ -13,7 +13,6 @@ import type { InstalledQuark } from "../src/home/registry.ts";
 import { ledgerOf, ProcessLedger, type StopFailed } from "../src/owned-process.ts";
 import { openChannel, type Port } from "../src/quark-host/channel.ts";
 import { type ProcessPages, SecretRequests, WebPages } from "../src/quark-host/ports.ts";
-import { untilAborted } from "../src/quark-host/process-calls.ts";
 import {
   openQuarkProcess,
   type QuarkProcess,
@@ -27,6 +26,7 @@ import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import { HOST_LIMITS } from "../src/sdk/limits.ts";
 import type { LiveFrame } from "../src/sdk/live-frame.ts";
 import { idleEvents, portsOf, type TestPorts } from "./host-ports.ts";
+import { untilAborted } from "./until-aborted.ts";
 
 const { fork, groupOf } = vi.hoisted(() => ({ fork: vi.fn(), groupOf: vi.fn() }));
 vi.mock("node:child_process", async (original) => ({
@@ -304,19 +304,6 @@ it.effect("a call with two cards open stays paused until the person has answered
     expect(yield* pending(held)).toBe(true);
     yield* TestClock.adjust(1);
     expect(yield* Effect.flip(Fiber.join(held))).toMatchObject({ code: "QUARK_TIMEOUT" });
-  }),
-);
-
-it.effect("a call stopped before it was made is never sent, and says it didn't run", () =>
-  Effect.gen(function* () {
-    const test = yield* running({ invoke: () => Effect.succeed({}) });
-    expect(yield* Effect.flip(test.call(100, AbortSignal.abort()))).toMatchObject({
-      code: "ABORTED",
-      detail: { mayHaveRun: false },
-    });
-    // The quark answers what follows, having heard nothing before it.
-    yield* test.heartbeat;
-    expect(yield* Queue.size(test.received)).toBe(0);
   }),
 );
 

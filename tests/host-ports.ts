@@ -4,6 +4,8 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { QuarkIdentity } from "../src/contract/quark-identity.ts";
+import { identityKey } from "../src/contract/quark-identity.ts";
 import {
   type KeyedListeners,
   keyedListeners,
@@ -13,8 +15,6 @@ import {
 import type { Reachable } from "../src/quark-host/agent-address.ts";
 import type { StampedAgentsRequest } from "../src/quark-host/agents-broker.ts";
 import type { AgentDescription, Caller, QuarkAgentCaller } from "../src/quark-host/callers.ts";
-import type { QuarkIdentity } from "../src/quark-host/identity.ts";
-import { identityKey } from "../src/quark-host/identity.ts";
 import {
   Confirmations,
   HostPorts,

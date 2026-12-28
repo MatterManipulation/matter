@@ -1,7 +1,7 @@
 // What main gives the quark host, each as a service the host requires: the
 // host imports nothing of main's, and a host without main (a quark's tests,
-// Matter's own) runs on `HostPorts.layerNone`, which answers each as the host
-// did when main gave it nothing.
+// Matter's own) runs on `HostPorts.layerNone`, whose ports each refuse, or do
+// nothing.
 import * as Context from "effect/Context";
 import type * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -15,6 +15,7 @@ import type {
   IntegrationRequest,
   OwnConnectors,
 } from "../contract/integrations.ts";
+import type { QuarkIdentity } from "../contract/quark-identity.ts";
 import type { ComputerChange } from "../home/computer.ts";
 import type { PageDraft } from "../home/transcript.ts";
 import type { OwnAgentEvent } from "../sdk/agent-journal.ts";
@@ -56,7 +57,6 @@ import type { Reachable } from "./agent-address.ts";
 import type { StampedAgentsRequest } from "./agents-broker.ts";
 import type { AgentDescription, AgentGone, Caller, QuarkAgentCaller } from "./callers.ts";
 import type { StopFollows } from "./failures.ts";
-import type { QuarkIdentity } from "./identity.ts";
 import type { LookChange, LookReply } from "./matter-tools/appearance.ts";
 import type { ScheduleAsk, ScheduleAskReply, SecretAsk } from "./matter-tools/asks.ts";
 import type {
@@ -614,8 +614,7 @@ class NoWindowToOpen extends matterFailure<NoWindowToOpen>()("NO_WINDOW", {
 }) {}
 
 export const HostPorts = {
-  /** A host that main gives nothing: each port refuses, or does nothing, as
-   * the host did when main's callback was absent. */
+  /** A host that main gives nothing: each port refuses, or does nothing. */
   layerNone: Layer.mergeAll(
     Layer.succeed(Confirmations, {
       // Every card times out: nobody is there to answer it.

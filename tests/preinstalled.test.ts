@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import { expect, test } from "vitest";
+import { quarkDataDir } from "../src/home/home-path.ts";
 import {
   type InstalledQuark,
   idTakenError,
@@ -9,7 +10,6 @@ import {
   InstalledQuarks as Registry,
 } from "../src/home/registry.ts";
 import { installPreinstalledQuarks } from "../src/installer/preinstalled.ts";
-import { quarkDataDir } from "../src/quark-host/data-folder.ts";
 import { QUARK_PACKAGE } from "../src/sdk/build/package-manifest.ts";
 import type { ConfirmationInput } from "../src/sdk/confirmations.ts";
 import { problemOf } from "../src/sdk/errors.ts";
