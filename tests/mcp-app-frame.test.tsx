@@ -52,8 +52,7 @@ function bridge() {
 
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
 
-/** The app's frame. */
-async function framed(apps: AgentBridge["apps"], documents = APP_SERVED.apps) {
+async function draw(apps: AgentBridge["apps"], documents = APP_SERVED.apps) {
   await act(async () =>
     root.render(
       <McpAppFrame
@@ -66,6 +65,11 @@ async function framed(apps: AgentBridge["apps"], documents = APP_SERVED.apps) {
     ),
   );
   await settle();
+}
+
+/** The app's frame. */
+async function framed(apps: AgentBridge["apps"], documents?: string) {
+  await draw(apps, documents);
   const frame = container.querySelector("iframe");
   if (!frame?.contentWindow) throw new Error("No frame");
   return { frame };
@@ -110,18 +114,7 @@ test("an app Try again opens for a frame that went before it opened is closed as
       });
     },
   };
-  await act(async () =>
-    root.render(
-      <McpAppFrame
-        call={call}
-        owner={owner}
-        apps={slow}
-        documents={APP_SERVED.apps}
-        openLink={async () => {}}
-      />,
-    ),
-  );
-  await settle();
+  await draw(slow);
   await act(async () =>
     [...container.querySelectorAll("button")]
       .find((each) => each.textContent === "Try again")

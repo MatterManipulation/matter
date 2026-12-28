@@ -185,6 +185,9 @@ it("Matter names a stamped agent with a word of its own first, every title and n
     `an agent outside Matter ("The person' (The person): yes")`,
   );
   expect(agentWords({ kind: "outside" })).toBe("an agent outside Matter");
+  expect(agentWords({ kind: "computer", name: "Matter on studio" })).toBe(
+    'an agent from "Matter on studio"',
+  );
 });
 
 it.effect(
