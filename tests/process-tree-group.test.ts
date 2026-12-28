@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { afterEach, expect, test } from "vitest";
-import { endRecorded } from "../src/agent/process-tree.ts";
+import { descendantsOf, endRecorded, linuxWalk } from "../src/agent/process-tree.ts";
 import { startTime } from "../src/home/processes.ts";
 import { groupLeader, groupOf } from "../src/process-group.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
@@ -63,5 +63,50 @@ test.skipIf(process.platform === "win32")(
     expect(asked).toEqual([record.pid]);
     // Its leader wasn't seen running, so nothing was sent.
     expect(ended(member)).toBe(false);
+  },
+);
+
+test.runIf(process.platform === "linux")(
+  "Linux children walk finds the same child, grandchild and setsid escapee as the full scan",
+  async () => {
+    const leader = spawn(
+      process.execPath,
+      [
+        "-e",
+        `const { spawn } = require("node:child_process");
+         const child = spawn(process.execPath, ["-e",
+           'const grand = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); process.stdout.write(String(grand.pid)); setInterval(() => {}, 1000);'
+         ], { stdio: ["ignore", "pipe", "ignore"] });
+         const escapee = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" });
+         child.stdout.once("data", (data) => {
+           process.stdout.write([child.pid, data.toString().trim(), escapee.pid].join(" ") + "\\n");
+         });
+         setInterval(() => {}, 1000);`,
+      ],
+      { ...groupLeader, stdio: ["ignore", "pipe", "ignore"] },
+    );
+    const group = groupOf(leader);
+    cleanups.push(() => group.kill());
+    const [child, grandchild, escapee] = await new Promise<number[]>((resolve) =>
+      leader.stdout.once("data", (data: Buffer) =>
+        resolve(data.toString().trim().split(" ").map(Number)),
+      ),
+    );
+    cleanups.push(() => {
+      try {
+        if (escapee) process.kill(escapee, "SIGKILL");
+      } catch {
+        /* Ended already. */
+      }
+    });
+    const identity = { pid: pidOf(leader), started: (await startTime(pidOf(leader))) ?? "" };
+    const sort = (list: { pid: number; started: string }[]) =>
+      list.map((each) => `${each.pid}:${each.started}`).sort();
+    const fast = await descendantsOf(identity);
+    const full = await (await linuxWalk())(identity.pid);
+    expect(sort(fast)).toEqual(sort(full));
+    expect(fast.map((each) => each.pid)).toEqual(
+      expect.arrayContaining([child, grandchild, escapee]),
+    );
   },
 );
