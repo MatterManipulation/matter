@@ -145,16 +145,29 @@ it.live("a quark's backend runs on its host's one copy of Effect", () =>
   }),
 );
 
+/** The host-probe installed on a home of its own, running. */
+const probeHost = Effect.gen(function* () {
+  const { home, quarks } = yield* installed(folder);
+  return yield* hostOf(quarks, home);
+});
+/** Calls the probe's `member` as its window does. */
+const probeCall = (host: QuarkHost) => (member: string, input: Record<string, number>) =>
+  Effect.promise(() => callNow(host, "host-probe", { service: "host-probe.probe", member, input }));
+/** The host-probe's run now, for a window's port. */
+const runOf = (host: QuarkHost) =>
+  Effect.gen(function* () {
+    const run = host.state.quarks.find((quark) => quark.manifest.id === "host-probe")?.run;
+    return typeof run !== "number" ? yield* Effect.die(new Error("It never started")) : run;
+  });
+
 it.live("a member whose JSON form isn't its type means the same to a window and to runQuark", () =>
   Effect.gen(function* () {
     const day = new Date(2 * 86_400_000);
     const tested = yield* runQuark({ folder });
     expect(yield* tested.call(Probe.later, { days: 2 })).toEqual(day);
     // The window's binding, over Matter's port to a running host.
-    const { home, quarks } = yield* installed(folder);
-    const host = yield* hostOf(quarks, home);
-    const run = host.state.quarks.find((quark) => quark.manifest.id === "host-probe")?.run;
-    if (typeof run !== "number") throw new Error("host-probe has no run");
+    const host = yield* probeHost;
+    const run = yield* runOf(host);
     const port = windowPort(bridgeForHost(host), "host-probe", run, () => {});
     yield* Effect.addFinalizer(() => Effect.sync(() => port.dispose()));
     expect(yield* portBinding(port).call(Probe.later, { days: 2 })).toEqual(day);
@@ -165,14 +178,10 @@ it.live(
   "one field of a 10,000-item list crosses as one small frame, from the quark to main and on to the window",
   () =>
     Effect.gen(function* () {
-      const { home, quarks } = yield* installed(folder);
-      const host = yield* hostOf(quarks, home);
+      const host = yield* probeHost;
       const updates: LiveUpdate[] = [];
       host.subscribeServices((update) => updates.push(update));
-      const call = (member: string, input: Record<string, number>) =>
-        Effect.promise(() =>
-          callNow(host, "host-probe", { service: "host-probe.probe", member, input }),
-        );
+      const call = probeCall(host);
       yield* call("fill", { n: 10_000 });
       // A name as long as a window's own, a UUID.
       const watch = "3f0e7c52-8a41-4d6b-9c1e-5b2a7d904f13";
@@ -198,14 +207,10 @@ it.live(
   "a state's subscription main ends lets go of its name in the quark: watched again under it, it opens anew",
   () =>
     Effect.gen(function* () {
-      const { home, quarks } = yield* installed(folder);
-      const host = yield* hostOf(quarks, home);
+      const host = yield* probeHost;
       const updates: LiveUpdate[] = [];
       host.subscribeServices((update) => updates.push(update));
-      const call = (member: string, input: Record<string, number>) =>
-        Effect.promise(() =>
-          callNow(host, "host-probe", { service: "host-probe.probe", member, input }),
-        );
+      const call = probeCall(host);
       yield* call("fill", { n: 3 });
       for (const round of [1, 2, 3]) {
         expect(host.watch("host-probe", "host-probe.probe", "list", "again").ok).toBe(true);
@@ -222,8 +227,7 @@ it.live(
   "two connections may use one name for a subscription: one's end ends its own, and the other's frames keep coming",
   () =>
     Effect.gen(function* () {
-      const { home, quarks } = yield* installed(folder);
-      const host = yield* hostOf(quarks, home);
+      const host = yield* probeHost;
       const windowFrames: string[] = [];
       host.subscribeServices((update) => {
         if ("frame" in update) windowFrames.push(update.watch);
@@ -234,10 +238,7 @@ it.live(
           ([path, update]) =>
             path === "matter.subscribeServices" && "frame" in (update as LiveUpdate),
         );
-      const call = (member: string, input: Record<string, number>) =>
-        Effect.promise(() =>
-          callNow(host, "host-probe", { service: "host-probe.probe", member, input }),
-        );
+      const call = probeCall(host);
       yield* call("fill", { n: 3 });
       expect(host.watch("host-probe", "host-probe.probe", "list", "list").ok).toBe(true);
       expect(other.watch("host-probe", "host-probe.probe", "list", "list").ok).toBe(true);
@@ -256,8 +257,7 @@ it.live(
   "a window's name for a subscription is refused while it is open, and a state the quark lacks is lost under the name it was asked by",
   () =>
     Effect.gen(function* () {
-      const { home, quarks } = yield* installed(folder);
-      const host = yield* hostOf(quarks, home);
+      const host = yield* probeHost;
       const lost = yield* Deferred.make<LiveUpdate>();
       const frames: string[] = [];
       host.subscribeServices((update) => {
@@ -292,10 +292,8 @@ it.live(
   "a call or a watch made for a run its quark has left is refused, and one for the run it is in goes through",
   () =>
     Effect.gen(function* () {
-      const { home, quarks } = yield* installed(folder);
-      const host = yield* hostOf(quarks, home);
-      const run = host.state.quarks.find((quark) => quark.manifest.id === "host-probe")?.run;
-      if (typeof run !== "number") return yield* Effect.die(new Error("It never started"));
+      const host = yield* probeHost;
+      const run = yield* runOf(host);
       const fill = (bound: number) =>
         Effect.tryPromise({
           try: () =>
@@ -332,13 +330,6 @@ it.live(
     }),
 );
 
-/** The host-probe's run now, for a window's port. */
-const runOf = (host: QuarkHost) =>
-  Effect.gen(function* () {
-    const run = host.state.quarks.find((quark) => quark.manifest.id === "host-probe")?.run;
-    return typeof run !== "number" ? yield* Effect.die(new Error("It never started")) : run;
-  });
-
 /** What a probe's member, with `input` for a state with an input, reads
  * on `port` once `holds` is true of it, or why it was lost. */
 const heard = (
@@ -370,8 +361,7 @@ it.live(
   "main checks a state with an input's input as a call's, never calls it, and a run has 64 open at most",
   () =>
     Effect.gen(function* () {
-      const { home, quarks } = yield* installed(folder);
-      const host = yield* hostOf(quarks, home);
+      const host = yield* probeHost;
       const watch = (name: string, input: unknown, member = "watched") =>
         host.watch("host-probe", "host-probe.probe", member, name, input);
       expect(watch("number", { id: 3 })).toMatchObject({
@@ -453,8 +443,7 @@ it.live(
   "a window's port follows a state with an input while it is read, per input, never offers Reload for its failure, and the window going away ends it",
   () =>
     Effect.gen(function* () {
-      const { home, quarks } = yield* installed(folder);
-      const host = yield* hostOf(quarks, home);
+      const host = yield* probeHost;
       const run = yield* runOf(host);
       const reloads: string[] = [];
       const port = windowPort(bridgeForHost(host), "host-probe", run, (why) => reloads.push(why));
@@ -485,8 +474,7 @@ it.live(
   "a reader that leaves a state with an input and comes back in one turn ends it at main and asks anew: a fresh handler, never two alive, nothing lost",
   () =>
     Effect.gen(function* () {
-      const { home, quarks } = yield* installed(folder);
-      const host = yield* hostOf(quarks, home);
+      const host = yield* probeHost;
       const port = windowPort(bridgeForHost(host), "host-probe", yield* runOf(host), () => {});
       yield* Effect.addFinalizer(() => Effect.sync(() => port.dispose()));
       type Tally = { opens: number; closes: number; alive: number; peak: number };
