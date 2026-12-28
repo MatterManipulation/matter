@@ -8,7 +8,6 @@ import { lettersOf } from "../../particles/ink.ts";
 import { useComputerId } from "../../shell/connection.tsx";
 import { onboardingAtom } from "../../shell/onboarding.ts";
 import { personAtom } from "../../shell/person.ts";
-import { firstOpenTrial } from "../first-open-trial.ts";
 import { CONTEXT_FRAMES, DARK, IntroDirector } from "./director.ts";
 import { ASK, BEATS, endFor, spokenAt, TITLE, TITLE_FORMS } from "./timeline.ts";
 
@@ -111,7 +110,6 @@ export function Intro({
       line: line.current?.getBoundingClientRect() ?? null,
     }));
     director.current = intro;
-    const trial = firstOpenTrial();
     let frame = 0;
     let alive = true;
     const said = { formed: false, mark: false, card: false, end: false, ending: false };
@@ -126,7 +124,7 @@ export function Intro({
       // a context lost and not given back goes on as where there was none
       if (intro.withoutContext()) return giveUp();
       // The word shows once its shaders are ready and the page has met what it draws later.
-      const preparing = intro.prepare(trial);
+      const preparing = intro.prepare();
       // The page composites the mark only while the blank canvas multiplies the sky: never once
       // the word may show.
       holder.toggleAttribute("data-darkening", preparing?.darkening === true);
@@ -171,7 +169,7 @@ export function Intro({
     const draw = (stamp: number) => {
       if (!alive) return;
       frame = requestAnimationFrame(draw);
-      if (intro.waiting(trial.everyFrame) && stamp - drawnAt < WAITING_MS) return;
+      if (intro.waiting() && stamp - drawnAt < WAITING_MS) return;
       drawnAt = stamp;
       run(stamp);
     };
