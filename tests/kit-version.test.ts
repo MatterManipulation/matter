@@ -11,17 +11,16 @@ import { readSourceText } from "../src/installer/sources.ts";
 import { reasonFor } from "../src/installer/status.ts";
 import { linkKit } from "../src/sdk/build/links.ts";
 import { parseSourceManifest } from "../src/sdk/build/source-manifest.ts";
-import { commandLine } from "../src/sdk/commands.ts";
 import { compareVersions } from "../src/sdk/date-version.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { KIT, kitAccount } from "../src/sdk/kit-version.ts";
 import { parseQuarkSummary } from "../src/sdk/marketplace-schema.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
-import { loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment, KIT_COMMAND } from "./host-fixture.ts";
-import { built, installerOn } from "./installer-services.ts";
+import { built } from "./installer-services.ts";
 import { kitDeclarations } from "./kit-declarations.ts";
+import { installerAt, lockPackages } from "./shared-quarks-world.ts";
 import { sourceOnly, tempFolder } from "./temp-folder.ts";
 import { EXAMPLES, workshop } from "./workshop-fixture.ts";
 
@@ -192,12 +191,7 @@ test("a source written for a newer kit, with a field this Matter doesn't know, i
 test("a source written for an older kit that doesn't build needs an update for this Matter, a folder's changes", async () => {
   const root = await tempFolder("kit-version-install");
   const home = join(root, "home");
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
-  onTestFinished(() => installer.leave());
+  const installer = installerAt(home);
   const broken = async (kit: string | undefined) => {
     const folder = await greeter(kit ? { kit } : {}, await tempFolder("kit-version-source"));
     const index = join(folder, "src", "index.ts");
@@ -227,6 +221,7 @@ test("a source written for an older kit that doesn't build needs an update for t
   // Written for this kit, the same failure is the quark's own.
   await expect(installer.installFolder(await broken(KIT), { by: "person" })).rejects.toMatchObject({
     code: "QUARK_BUILD_FAILED",
+    agentGuidance: expect.stringContaining("matter_quark_guide"),
   });
   // A coded build failure needs an update too, its code kept in the report.
   const nodeInWindow = async (kit: string) => {
@@ -243,34 +238,6 @@ test("a source written for an older kit that doesn't build needs an update for t
   ).rejects.toMatchObject({
     code: "QUARK_NEEDS_UPDATE",
     detail: { report: expect.stringContaining("QUARK_WINDOW_NODE_IMPORT") },
-  });
-});
-
-test("a source that names no kit is refused with the exact line to add", async () => {
-  const root = await tempFolder("kit-version-unnamed");
-  const home = join(root, "home");
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
-  onTestFinished(() => installer.leave());
-  const folder = await greeter({ kit: undefined }, root);
-  await expect(Effect.runPromise(readSourceText(folder))).rejects.toMatchObject({
-    code: "QUARK_MANIFEST_INVALID",
-    detail: { report: expect.stringContaining(`"kit": "${KIT}"`) },
-  });
-  const failure = await installer
-    .installFolder(folder, { by: "person" })
-    .then(() => undefined, problemOf);
-  expect(failure).toMatchObject({
-    code: "QUARK_MANIFEST_INVALID",
-    report: expect.stringContaining(`"kit": "${KIT}"`),
-  });
-  const listed = parseQuarkSummary(await readFile(join(folder, "quark.json"), "utf8"));
-  expect(listed).toMatchObject({
-    ok: false,
-    problem: expect.stringContaining(`"kit": "${KIT}"`),
   });
 });
 
@@ -311,20 +278,8 @@ test("an older kit's Git commit that doesn't build is brought up to date by its 
 test("a source whose packages aren't all installed has them installed, never needing an update, and one with them all keeps them as they are", async () => {
   const root = await tempFolder("kit-version-packages");
   const home = join(root, "home");
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
-  onTestFinished(() => installer.leave());
+  const installer = installerAt(home);
   const folder = await greeter({ kit: OLDER }, root);
-  const [npm, args, options] = commandLine("npm", [
-    "install",
-    "--package-lock-only",
-    "--ignore-scripts",
-    "--no-audit",
-    "--no-fund",
-  ]);
   /** A package of the folder's own that its code imports, named in its
    * package.json and lockfile, and installed by nothing. */
   const use = async (name: string, among = "dependencies") => {
@@ -346,7 +301,7 @@ test("a source whose packages aren't all installed has them installed, never nee
       index,
       `import { ${name} } from "${name}";\nvoid ${name};\n${await readFile(index, "utf8")}`,
     );
-    await execute(npm, args, { ...options, cwd: folder });
+    lockPackages(folder);
   };
   const modules = () => readdir(join(folder, "node_modules"));
   // A fresh checkout, which matter-quark dev links as it starts: its

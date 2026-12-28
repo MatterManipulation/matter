@@ -1,6 +1,6 @@
-import { mkdtemp, realpath } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import * as Effect from "effect/Effect";
 import { onTestFinished } from "vitest";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
@@ -17,6 +17,15 @@ export async function tempFolder(name: string): Promise<string> {
     ),
   );
   return folder;
+}
+
+/** Writes `files` (path to text) under `root`, and answers `root`. */
+export async function writeFiles(root: string, files: Record<string, string>): Promise<string> {
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), text);
+  }
+  return root;
 }
 
 /** For `cp`'s filter: a quark's source as Git keeps it, without what a test

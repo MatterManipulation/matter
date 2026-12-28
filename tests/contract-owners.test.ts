@@ -1,5 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { test } from "vitest";
@@ -7,7 +6,7 @@ import { CONTRACT_OWNER } from "../src/sdk/build/contract-identity.ts";
 import { checkUsedContractOwners } from "../src/sdk/build/contract-owners.ts";
 import { linkKit } from "../src/sdk/build/links.ts";
 import { buildQuarkPackage } from "../src/sdk/build/quark-build.ts";
-import { tempFolder } from "./temp-folder.ts";
+import { tempFolder, writeFiles } from "./temp-folder.ts";
 
 const COUNTER = `import { publicInterface } from "@matter/sdk";
 import * as Schema from "effect/Schema";
@@ -43,10 +42,7 @@ export default defineQuark({ services: [], uses: [counter.v1], start: Effect.suc
       type: "module",
       [CONTRACT_OWNER]: quark,
     });
-  for (const [file, text] of Object.entries(files)) {
-    await mkdir(dirname(join(folder, file)), { recursive: true });
-    await writeFile(join(folder, file), text);
-  }
+  await writeFiles(folder, files);
   await Effect.runPromise(linkKit(folder, resolve("node_modules")));
   return () =>
     Effect.runPromise(
