@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 import { ATTACHMENT_MAX_BYTES, ATTACHMENTS_PER_MESSAGE } from "../../sdk/attachments.ts";
+import { answer, ended, pageDatabase } from "./page-database.ts";
 
 // Files attached while a conversation's computer is away: their bytes wait in
 // the page's IndexedDB beside the persisted draft or waiting outbox message,
@@ -63,19 +64,6 @@ export function stagedStorageProblem(error: unknown): string {
   return "This device couldn't keep the file.";
 }
 
-const answer = <T>(request: IDBRequest<T>) =>
-  new Promise<T>((done, failed) => {
-    request.onsuccess = () => done(request.result);
-    request.onerror = () => failed(request.error);
-  });
-
-const ended = (transaction: IDBTransaction) =>
-  new Promise<void>((done, failed) => {
-    transaction.oncomplete = () => done();
-    transaction.onerror = () => failed(transaction.error);
-    transaction.onabort = () => failed(transaction.error);
-  });
-
 function decodeRecord(raw: unknown): StagedAttachmentRecord | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const record = raw as Record<string, unknown>;
@@ -105,23 +93,7 @@ function decodeRecord(raw: unknown): StagedAttachmentRecord | undefined {
 
 /** IndexedDB store for staged attachment bytes, opened lazily once. */
 function databaseStagedStore(factory: IDBFactory): StagedAttachmentStore {
-  let opened: Promise<IDBDatabase> | undefined;
-  const database = () => {
-    opened ??= new Promise<IDBDatabase>((done, failed) => {
-      const request = factory.open(DATABASE, 1);
-      request.onupgradeneeded = () => {
-        if (!request.result.objectStoreNames.contains(STORE)) {
-          request.result.createObjectStore(STORE);
-        }
-      };
-      request.onsuccess = () => done(request.result);
-      request.onerror = () => {
-        opened = undefined;
-        failed(request.error);
-      };
-    });
-    return opened;
-  };
+  const database = pageDatabase(factory, DATABASE, STORE);
   return {
     put: async (record) => {
       const transaction = (await database()).transaction(STORE, "readwrite");

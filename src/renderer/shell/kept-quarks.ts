@@ -1,7 +1,7 @@
 import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
 import { manifestObject } from "../../sdk/build/manifest.ts";
-import { windowStore } from "../../ui/conversation/window-store.ts";
+import { storage, windowStore } from "../../ui/conversation/window-store.ts";
 import type { KeptQuark, PlacedQuark } from "../connections.ts";
 
 // What the device keeps of each other computer's quarks, so the page draws its
@@ -38,14 +38,6 @@ const KEPT_COMPUTERS = 32;
 const KEPT_BYTES = 64 * 1024;
 const PREFIX = "matter:ui:quarks:v1:";
 const store = windowStore(PREFIX, keptSchema, KEPT_COMPUTERS);
-/** The page's storage, where it has one: none in a page that keeps nothing. */
-const storage = () => {
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return undefined;
-  }
-};
 
 /** `quark` as the device keeps it: a tile and a window's frame, nothing more. */
 const keptOf = (quark: PlacedQuark): Kept["quarks"][number] => ({
@@ -113,11 +105,7 @@ export function keepQuarks(computer: string, quarks: readonly PlacedQuark[]): vo
   if (JSON.stringify(readKept(computer)?.quarks) === text) return;
   const own = storage();
   if (text.length > KEPT_BYTES) {
-    try {
-      store.remove(computer, own);
-    } catch {
-      // Storage that refuses even that keeps what it had.
-    }
+    store.remove(computer, own);
     return;
   }
   store.write(computer, { at: Date.now(), quarks: list }, own);
@@ -125,11 +113,7 @@ export function keepQuarks(computer: string, quarks: readonly PlacedQuark[]): vo
 
 /** Drops what is kept of `computer`, from the storage and from this run's frame. */
 export function dropKeptQuarks(computer: string, refresh: (computer: string) => void): void {
-  try {
-    store.remove(computer, storage());
-  } catch {
-    // Storage that refuses even that keeps what it had.
-  }
+  store.remove(computer, storage());
   refresh(computer);
 }
 

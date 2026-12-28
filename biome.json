@@ -132,6 +132,7 @@
                       "!**/ui/conversation/asked-what.ts",
                       "!**/ui/conversation/unknown-outcome.ts",
                       "!**/ui/conversation/window-store.ts",
+                      "!**/ui/conversation/page-database.ts",
                       "!**/ui/conversation/QuestionForm.tsx",
                       "!**/ui/conversation/ConfirmationForm.tsx",
                       "!**/ui/conversation/Diff.tsx",

@@ -78,6 +78,12 @@ export interface Pushes<T> {
   subscribe(listener: (value: T) => void): () => void;
 }
 
+/** A computer the page holds no connection to says nothing. */
+export const SILENT: Pushes<never> = {
+  snapshot: () => new Promise(() => {}),
+  subscribe: () => () => {},
+};
+
 /** What the page knows of a fact main holds: nothing until main answers; why
  * a read was refused, until a push brings the fact; else its latest value. */
 export type Fact<T> = Atom.Atom<AsyncResult.AsyncResult<T, Problem>>;
