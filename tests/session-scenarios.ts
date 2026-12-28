@@ -1,6 +1,5 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Queue from "effect/Queue";
 import type { ApprovalRequest, Catalogue } from "../src/agent/drivers/engine.ts";
 
 export const catalogue: Catalogue = {
@@ -41,19 +40,5 @@ export const gate = Effect.gen(function* () {
     entered: Deferred.await(entered),
     release: Deferred.succeed(released, undefined),
     hold: Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(released))),
-  };
-});
-export const diskGate = Effect.gen(function* () {
-  const entered = yield* Queue.unbounded<void>();
-  const done = Promise.withResolvers<void>();
-  const release = Effect.sync(() => done.resolve());
-  yield* Effect.addFinalizer(() => release);
-  return {
-    entered: Queue.take(entered),
-    release,
-    hold: async () => {
-      Queue.offerUnsafe(entered, undefined);
-      await done.promise;
-    },
   };
 });

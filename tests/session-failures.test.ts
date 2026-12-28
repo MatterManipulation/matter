@@ -86,8 +86,6 @@ it.effect(
       const reason = (turn as { reason: string }).reason;
       expect(reason).toBe("The model didn't answer. Choose another model, or send again");
       expect(h.logs.some((line) => line.includes("Connection error."))).toBe(true);
-      expect(reason).toContain("Choose another model");
-      expect(reason).not.toContain("stopped unexpectedly");
       expect((yield* h.session.view).connection).toMatchObject({ state: "ready" });
       expect(h.of("note")).toEqual([]);
     }),
@@ -113,8 +111,6 @@ it.effect(
         "Claude needs you to sign in again. Sign in to Claude, or pick another agent",
       );
       expect(h.logs.some((line) => line.includes("OAuth refresh failed for anthropic"))).toBe(true);
-      expect(reason).toContain("sign in");
-      expect(reason).toContain("another agent");
       expect((yield* h.session.view).auth).toEqual({ state: "signedOut" });
     }),
 );

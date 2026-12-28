@@ -15,7 +15,7 @@ import {
 } from "../src/home/transcript.ts";
 import { CARD_DATA_LIMIT, toolCard } from "../src/sdk/cards.ts";
 import { APP_RESULT_LIMIT } from "../src/sdk/mcp-apps.ts";
-import { diskGate } from "./session-scenarios.ts";
+import { gate } from "./session-port-helpers.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 import { line, memoryFile, WRITE_FAILED } from "./transcript-file.ts";
@@ -519,7 +519,7 @@ it.effect(
     Effect.gen(function* () {
       const { file, value } = memoryFile();
       let first = true;
-      const held = yield* diskGate;
+      const held = yield* gate;
       const slow: TranscriptFile = {
         ...value,
         append: Effect.fn(function* (more) {
