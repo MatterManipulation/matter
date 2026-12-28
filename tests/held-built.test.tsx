@@ -54,6 +54,18 @@ globalThis.ResizeObserver ??= class {
 
 const STUDIO = "00000000-0000-4000-8000-0000000000aa";
 const ignore = () => {};
+/** A window's props that this file's windows give nothing to do. */
+const IDLE = {
+  client: {} as QuarkClient,
+  navigate: ignore,
+  open: ignore,
+  close: ignore,
+  name: ignore,
+  drawn: () => ignore,
+  onViewFailure: ignore,
+  onAskToFix: ignore,
+  onStartAgain: ignore,
+};
 
 /** A fixture quark built as Matter builds an installed one: its module, and
  * the manifest its package says. */
@@ -285,13 +297,12 @@ test("in a built window of another computer's, a built terminal and the window's
         connection={studio}
         draw={({ terminal, code }, runtimes) => (
           <QuarkWindowView
+            {...IDLE}
             id="quark:code"
             quark={code}
             runtime={runtimes[code.installation]}
-            client={{} as QuarkClient}
             location={{ view: "thread", params: { terminal: terminal.installation } }}
             navigate={(_id, next) => void moved.push(next)}
-            open={ignore}
             peers={{
               owner: {
                 on: onOf(STUDIO, code.installation),
@@ -308,12 +319,7 @@ test("in a built window of another computer's, a built terminal and the window's
               say: ignore,
             }}
             readsEverywhere={false}
-            close={ignore}
             name={(_id, given) => void named.push(given)}
-            drawn={() => ignore}
-            onViewFailure={ignore}
-            onAskToFix={ignore}
-            onStartAgain={ignore}
           />
         )}
       />
@@ -381,21 +387,13 @@ function BothTerminals() {
   );
   return (
     <QuarkWindowView
+      {...IDLE}
       id="quark:terminal"
       quark={own}
       runtime={runtimes[own.installation]}
-      client={{} as QuarkClient}
       location={{ view: "terminals", params: {} }}
-      navigate={ignore}
-      open={ignore}
       peers={peers}
       readsEverywhere
-      close={ignore}
-      name={ignore}
-      drawn={() => ignore}
-      onViewFailure={ignore}
-      onAskToFix={ignore}
-      onStartAgain={ignore}
     />
   );
 }
@@ -529,21 +527,13 @@ function MacTerminals({
   return (
     <QuarkRunsContext value={pageRuns}>
       <QuarkWindowView
+        {...IDLE}
         id="quark:terminal"
         quark={own}
         runtime={runtimes[own.installation]}
-        client={{} as QuarkClient}
         location={{ view: "terminals", params: {} }}
-        navigate={ignore}
-        open={ignore}
         peers={peers}
         readsEverywhere
-        close={ignore}
-        name={ignore}
-        drawn={() => ignore}
-        onViewFailure={ignore}
-        onAskToFix={ignore}
-        onStartAgain={ignore}
       />
     </QuarkRunsContext>
   );
