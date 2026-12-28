@@ -16,7 +16,7 @@ import type { ToolCard as KeptCard } from "../../sdk/cards.ts";
 import { type ContextItem, contextTitle } from "../../sdk/context-items.ts";
 import { type Problem, problemLine } from "../../sdk/errors.ts";
 import type { GluonRef } from "../../sdk/gluons.ts";
-import { firstLine } from "../../sdk/turn-answer.ts";
+import { firstLine, firstLineWithCode } from "../../sdk/turn-answer.ts";
 import { GluonRows } from "../gluons/GluonRows.tsx";
 import { Icon } from "../icons.tsx";
 import { QuarkIcon } from "../QuarkIcon.tsx";
@@ -189,28 +189,17 @@ export const UserMessage = memo(function UserMessage({
       {back && <GiveBack {...back} />}
     </>
   );
-  if (sender)
-    return (
-      <section
-        className="conversation-user"
-        aria-label={`Message from ${sender}`}
-        data-from="agent"
-        data-row={row}
-        data-entry={row}
-        data-waiting={waiting || waitsOnAgent ? "" : undefined}
-      >
-        {body}
-      </section>
-    );
+  const Frame = sender ? "section" : "div";
   return (
-    <div
+    <Frame
       className="conversation-user"
+      {...(sender ? { "aria-label": `Message from ${sender}`, "data-from": "agent" } : {})}
       data-row={row}
       data-entry={row}
       data-waiting={waiting || waitsOnAgent ? "" : undefined}
     >
       {body}
-    </div>
+    </Frame>
   );
 });
 
@@ -663,13 +652,7 @@ function PassingWords({
   }, [preview, text]);
   // Its first line as it reads, its code spans kept to draw as code and a
   // link or picture as its words.
-  const line = text
-    .split("\n")
-    .find((each) => each.trim())
-    ?.replace(/^\s*(?:#+|[-*>]|\d+\.)\s+/, "")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__)/g, "")
-    .trim();
+  const line = firstLineWithCode(text);
   // A fence opens a block, no line to read: the writer's name stands for it.
   const shown = line && !line.startsWith("```") ? line : undefined;
   if (!text.trim() && data === undefined) return null;

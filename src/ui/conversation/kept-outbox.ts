@@ -155,24 +155,6 @@ export function keepOutgoing(
   );
 }
 
-/** The conversations on `computer` whose kept messages include one waiting. */
-export function placesWaitingOn(computer: string): ConversationTarget[] {
-  const own = storage();
-  if (!own) return [];
-  try {
-    return store.keys(own).flatMap((key) => {
-      const kept = store.read(key, own);
-      return kept &&
-        key === placeKey(computer, kept.place) &&
-        kept.outgoing.some((each) => each.standing.state === "waiting")
-        ? [kept.place]
-        : [];
-    });
-  } catch {
-    return [];
-  }
-}
-
 /** Every conversation on `computer` holding any kept outgoing message. */
 export function placesOutgoingOn(computer: string): ConversationTarget[] {
   const own = storage();

@@ -274,12 +274,8 @@ export function Usage({
     undefined,
   );
   const reached = quota?.state === "reached";
-  const level =
-    reached || (fullest && fullest.usedPercent >= 100)
-      ? "reached"
-      : quota?.state === "near" || (fullest && fullest.usedPercent >= 80)
-        ? "near"
-        : "ok";
+  const fullness = tone(fullest?.usedPercent ?? 0, reached);
+  const level = fullness === "ok" && quota?.state === "near" ? "near" : fullness;
 
   const basePresets = usage ? targetPresets(usage.size) : [undefined];
   const presets: readonly (number | undefined)[] =
@@ -300,36 +296,20 @@ export function Usage({
       customCancelled.current = false;
       return;
     }
-    if (!engine || !targetStore || !usage) {
-      setEditingCustom(false);
-      setCustomError(undefined);
+    if (!engine || !targetStore || !usage) return;
+    const parsed = parseCompactTarget(customDraft, usage.size);
+    // Left empty, it is the engine's own again.
+    if (parsed !== undefined || !customDraft.trim()) targetStore.set(engine.id, parsed);
+    else if (!fromBlur) {
+      setCustomError(
+        `Enter ${formatCompactTarget(AUTO_COMPACT_MIN_TOKENS)}–${formatCompactTarget(maxCustom)}.`,
+      );
+      customInput.current?.focus();
       return;
     }
-    const trimmed = customDraft.trim();
-    if (!trimmed) {
-      targetStore.set(engine.id, undefined);
-      setCustomError(undefined);
-      setEditingCustom(false);
-      if (!fromBlur) panel.current?.focus();
-      return;
-    }
-    const parsed = parseCompactTarget(trimmed, usage.size);
-    if (parsed !== undefined) {
-      targetStore.set(engine.id, parsed);
-      setCustomError(undefined);
-      setEditingCustom(false);
-      if (!fromBlur) panel.current?.focus();
-      return;
-    }
-    if (fromBlur) {
-      setEditingCustom(false);
-      setCustomError(undefined);
-      return;
-    }
-    setCustomError(
-      `Enter ${formatCompactTarget(AUTO_COMPACT_MIN_TOKENS)}–${formatCompactTarget(maxCustom)}.`,
-    );
-    customInput.current?.focus();
+    setCustomError(undefined);
+    setEditingCustom(false);
+    if (!fromBlur) panel.current?.focus();
   };
 
   return (

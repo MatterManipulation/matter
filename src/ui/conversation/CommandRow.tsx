@@ -1,8 +1,8 @@
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import type { AgentState } from "../../sdk/agent-state.ts";
 import { Icon } from "../icons.tsx";
 import { Tooltip } from "../Tooltip.tsx";
-import { usePersonAct } from "./controls.ts";
+import { usePersonStop } from "./controls.ts";
 import { AnswerOwner } from "./host.ts";
 import { Elapsed } from "./marks.tsx";
 
@@ -28,23 +28,11 @@ export function CommandIcon() {
   );
 }
 
-/** The person's Stop of a command, wherever it is drawn: whether it is on
- * its way, and the refusal that stays until the next press. */
+/** The person's Stop of a command, wherever it is drawn. */
 export function useCommandStop(command: BackgroundCommand) {
   const owner = useContext(AnswerOwner);
-  const act = usePersonAct();
-  const [going, setGoing] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const stop = async () => {
-    if (!owner || going) return;
-    setProblem(undefined);
-    setGoing(true);
-    const result = await act(owner, { op: "stop-command", call: command.call });
-    if (result.ok) return;
-    setProblem(result.problem.message);
-    setGoing(false);
-  };
-  return { stops: owner !== undefined, going, problem, stop };
+  const stopping = usePersonStop(owner, { op: "stop-command", call: command.call });
+  return { stops: owner !== undefined, ...stopping };
 }
 
 /** A command's Stop: a small mark that says it under the pointer; `folded`,
