@@ -254,7 +254,7 @@
   font: 500 11.5px / 1.2 var(--matter-font);
   white-space: nowrap;
   color: var(--matter-text-secondary);
-  animation: away-chrome-in var(--matter-motion-arrive) var(--matter-ease-out);
+  animation: fade-in var(--matter-motion-arrive) var(--matter-ease-out);
   transition: opacity var(--matter-motion-leave) var(--matter-ease-in);
 }
 .window-pill-away[data-state="unreachable"],
@@ -302,7 +302,7 @@
   font: 600 12px / 1 var(--matter-font);
   white-space: nowrap;
   cursor: pointer;
-  animation: away-chrome-in var(--matter-motion-arrive) var(--matter-ease-out);
+  animation: fade-in var(--matter-motion-arrive) var(--matter-ease-out);
   transition:
     opacity var(--matter-motion-leave) var(--matter-ease-in),
     background var(--matter-motion-quick) var(--matter-ease-move);

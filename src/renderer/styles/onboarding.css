@@ -39,13 +39,7 @@
    on its thread and its words come in, so a step reads as the next page of
    one card rather than a new one dropping. */
 .onboarding-page {
-  animation: onboarding-page var(--matter-motion-arrive) var(--matter-ease-out) backwards;
-}
-@keyframes onboarding-page {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
+  animation: rise-in var(--matter-motion-arrive) var(--matter-ease-out) backwards;
 }
 .onboarding-title {
   margin: 4px 0 8px;
@@ -205,16 +199,6 @@
   outline: 1px solid var(--matter-accent);
   outline-offset: 1px;
 }
-/* The intro's words are drawn in grains; this says them to a screen reader. */
-.intro-spoken {
-  position: fixed;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 /* The intro, still, where it can't play: the word and the line under it. */
 .intro-still-name {
   text-align: center;
@@ -332,14 +316,9 @@
 }
 /* the dark comes on with the name, rather than at once */
 .intro-dim {
-  animation: intro-dark-in 1.2s ease-out;
+  animation: intro-title-in 1.2s ease-out;
 }
 @keyframes intro-title-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes intro-dark-in {
   from {
     opacity: 0;
   }

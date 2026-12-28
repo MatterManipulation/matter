@@ -280,7 +280,8 @@ export function Intro({
     <>
       <div ref={dim} className="intro-dim" style={{ opacity: DARK }} />
       <div ref={stage} />
-      <p ref={spoken} className="intro-spoken" aria-live="polite" />
+      {/* The intro's words are drawn in grains; this says them to a screen reader. */}
+      <p ref={spoken} className="matter-sr-only" aria-live="polite" />
       {/* The words are drawn in particles where these set them; the words themselves are for reading aloud. */}
       <div className="intro-title" data-hidden={finishing ? "" : undefined}>
         <h1 ref={word}>{TITLE}</h1>

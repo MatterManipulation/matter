@@ -146,14 +146,6 @@
 
 /* In-chrome computer status badge living inside desktop window headers,
    Settings headings, and far subagent headers — zero bars, zero shift. */
-@keyframes away-chrome-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
 .away-chrome-slot {
   position: relative;
   display: inline-flex;
@@ -162,7 +154,7 @@
   flex: none;
   margin-inline-start: 8px;
   -webkit-app-region: no-drag;
-  animation: away-chrome-in var(--matter-motion-arrive) var(--matter-ease-out);
+  animation: fade-in var(--matter-motion-arrive) var(--matter-ease-out);
   transition: opacity var(--matter-motion-leave) var(--matter-ease-in);
 }
 .away-chrome-slot[data-leaving] {

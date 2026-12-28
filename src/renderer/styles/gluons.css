@@ -607,7 +607,7 @@ button.matter-gluon-chip-main:focus-visible,
   box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
   color: var(--matter-text);
   font: 12.5px / 1.4 var(--matter-font);
-  animation: matter-gluon-peek-in var(--matter-motion-arrive) var(--matter-ease-out);
+  animation: fade-in var(--matter-motion-arrive) var(--matter-ease-out);
 }
 .matter-gluon-peek:focus {
   outline: none;
@@ -618,11 +618,6 @@ button.matter-gluon-chip-main:focus-visible,
 .matter-gluon-peek[data-side="above"] {
   top: auto;
   bottom: calc(var(--peek-above, 0px) + 6px);
-}
-@keyframes matter-gluon-peek-in {
-  from {
-    opacity: 0;
-  }
 }
 .matter-gluon-peek-body {
   flex: 1 1 auto;
