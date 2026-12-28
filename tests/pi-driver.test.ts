@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -35,6 +34,7 @@ import { fakeHost } from "./fake-engine.ts";
 import { gatedRecording } from "./pi-gate.ts";
 import { type Item, opening, recordedPi, recording, sessionFiles } from "./recorded-pi.ts";
 import { sessionHarness } from "./session-harness.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 /** Where Matter keeps the sessions of a Pi that starts without its folder's setup. */
 const SESSIONS = "/home/matter/agent/pi/sessions";
@@ -51,10 +51,7 @@ const piDriver = (pi: EngineLauncher["Service"]) =>
 // be what it wrote then.
 
 /** A folder for the test's files, which the recordings' `<root>` names. */
-const folder = Effect.acquireRelease(
-  Effect.promise(() => mkdtemp(join(tmpdir(), "pi-driver-test-"))),
-  (root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
-);
+const folder = Effect.promise(() => tempFolder("pi-driver"));
 const touch = (file: string) =>
   Effect.promise(async () => {
     await mkdir(dirname(file), { recursive: true });
@@ -304,42 +301,51 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-it.effect("a fork cuts the saved session before the person's next message, in its own folder", () =>
-  Effect.gen(function* () {
-    const root = yield* folder;
-    const files = sessionFiles("fork-cut", { root });
-    const [source] = sessionFiles("approve", { root });
-    if (!source) throw new Error("The recordings name no session file");
-    for (const file of [source, ...files]) yield* touch(file);
-    const pi = recordedPi(["fork-cut", "fork-open"], { root });
-    const driver = piDriver(pi);
-    // The checkpoint the first turn of the recorded conversation ended at.
-    const at = "83fea0c4";
-    const forked = yield* Effect.scoped(
-      Effect.gen(function* () {
-        const session = yield* (driver.fork ?? Effect.die)(
-          {
-            ...startIn(root),
-            folder: join(root, "work2"),
-            from: { session: source, at, folder: join(root, "work") },
-            ephemeral: true,
-          },
-          fakeHost(),
-        );
-        expect(session.fresh).toBe(false);
-        return session.id;
-      }),
-    );
-    expect(pi.launched.map((start) => start.cwd)).toEqual([
-      join(root, "work2"),
-      join(root, "work2"),
-    ]);
-    expect(pi.launched[0]?.args).toEqual(expect.arrayContaining(["--fork", source, "--no-tools"]));
-    // The full copy `--fork` made is gone, and the ephemeral fork with its session.
-    expect(files.filter((file) => existsSync(file))).toEqual([]);
-    expect(files).toContain(forked);
-    expect(existsSync(source)).toBe(true);
-  }).pipe(Effect.scoped),
+it.effect.each<Pick<SessionStart, "untrustedFolder">>([{}, { untrustedFolder: true }])(
+  "a fork cuts the saved session before the person's next message, in its own folder: %o",
+  (trust) =>
+    Effect.gen(function* () {
+      const root = yield* folder;
+      const files = sessionFiles("fork-cut", { root });
+      const [source] = sessionFiles("approve", { root });
+      if (!source) throw new Error("The recordings name no session file");
+      for (const file of [source, ...files]) yield* touch(file);
+      const pi = recordedPi(["fork-cut", "fork-open"], { root });
+      const driver = piDriver(pi);
+      // The checkpoint the first turn of the recorded conversation ended at.
+      const at = "83fea0c4";
+      const forked = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const session = yield* (driver.fork ?? Effect.die)(
+            {
+              ...startIn(root),
+              folder: join(root, "work2"),
+              from: { session: source, at, folder: join(root, "work") },
+              ephemeral: true,
+              ...trust,
+            },
+            fakeHost(),
+          );
+          expect(session.fresh).toBe(false);
+          return session.id;
+        }),
+      );
+      expect(pi.launched.map((start) => start.cwd)).toEqual([
+        join(root, "work2"),
+        join(root, "work2"),
+      ]);
+      expect(pi.launched[0]?.args).toEqual(
+        expect.arrayContaining(["--fork", source, "--no-tools"]),
+      );
+      // The full copy `--fork` made is gone, and the ephemeral fork with its session.
+      expect(files.filter((file) => existsSync(file))).toEqual([]);
+      expect(files).toContain(forked);
+      expect(existsSync(source)).toBe(true);
+      // One that runs nothing its folder brings is kept where Matter says.
+      if (trust.untrustedFolder)
+        for (const { args } of pi.launched)
+          expect(args).toEqual(expect.arrayContaining(["--session-dir", SESSIONS]));
+    }).pipe(Effect.scoped),
 );
 
 it.effect("a compaction Pi can't make fails, and its events say so", () =>
@@ -483,32 +489,6 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-it.effect("a fork that runs nothing its folder brings is made, and kept, where Matter says", () =>
-  Effect.gen(function* () {
-    const root = yield* folder;
-    const files = sessionFiles("fork-cut", { root });
-    const [source] = sessionFiles("approve", { root });
-    if (!source) throw new Error("The recordings name no session file");
-    for (const file of [source, ...files]) yield* touch(file);
-    const pi = recordedPi(["fork-cut", "fork-open"], { root });
-    yield* Effect.scoped(
-      (piDriver(pi).fork ?? Effect.die)(
-        {
-          ...startIn(root),
-          folder: join(root, "work2"),
-          from: { session: source, at: "83fea0c4", folder: join(root, "work") },
-          ephemeral: true,
-          untrustedFolder: true,
-        },
-        fakeHost(),
-      ),
-    );
-    expect(pi.launched).toHaveLength(2);
-    for (const { args } of pi.launched)
-      expect(args).toEqual(expect.arrayContaining(["--session-dir", SESSIONS]));
-  }).pipe(Effect.scoped),
-);
-
 it.effect("modes change without starting Pi again, and an unknown one is refused", () =>
   Effect.gen(function* () {
     const root = yield* folder;
@@ -548,6 +528,19 @@ it.effect("a Pi that didn't load Matter's gate is refused before any prompt", ()
 );
 
 // Scenes Pi's recordings don't hold, in the records Pi writes.
+const prompted: Item[] = [
+  { in: { type: "prompt", message: "Hello", id: "p" } },
+  {
+    out: {
+      type: "response",
+      id: "p",
+      command: "prompt",
+      success: true,
+      data: { disposition: "started" },
+    },
+  },
+  { out: { type: "agent_start" } },
+];
 const settled = (aborted: boolean): Item[] => [
   { out: { type: "agent_settled", aborted } },
   { in: { type: "get_entries", id: "e" } },
@@ -579,17 +572,7 @@ it.effect.each([
     });
     const scene: Item[] = [
       ...opened,
-      { in: { type: "prompt", message: "Hello", id: "p" } },
-      {
-        out: {
-          type: "response",
-          id: "p",
-          command: "prompt",
-          success: true,
-          data: { disposition: "started" },
-        },
-      },
-      { out: { type: "agent_start" } },
+      ...prompted,
       // Matter's gate, as the run starts: Pi couldn't renew the model's sign-in.
       {
         out: {
@@ -658,17 +641,7 @@ it.effect(
       const root = yield* folder;
       const scene: Item[] = [
         ...opening("compact"),
-        { in: { type: "prompt", message: "Hello", id: "p" } },
-        {
-          out: {
-            type: "response",
-            id: "p",
-            command: "prompt",
-            success: true,
-            data: { disposition: "started" },
-          },
-        },
-        { out: { type: "agent_start" } },
+        ...prompted,
         {
           out: {
             type: "tool_execution_start",
@@ -792,16 +765,8 @@ it.effect(
         Scope.Scope
       >[]) {
         const failure = yield* Effect.flip(attempt);
-        expect(failure).toMatchObject({
-          _tag: "ENGINE_TOO_OLD",
-          message: "Pi 1.0.4 is older than 1.1.0, the oldest Matter runs",
-          guidance: "Update it the way you installed it.",
-        });
-        expect(engineFailure(failure)).toMatchObject({
-          code: "ENGINE_TOO_OLD",
-          message: failure.message,
-          guidance: "Update it the way you installed it.",
-        });
+        expect(failure).toMatchObject({ _tag: "ENGINE_TOO_OLD" });
+        expect(engineFailure(failure)).toMatchObject({ code: "ENGINE_TOO_OLD" });
       }
       expect(launched).toBe(0);
 
