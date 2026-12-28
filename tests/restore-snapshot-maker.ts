@@ -3,43 +3,28 @@
 // runs the restorer's own validator (`validateSnapshot`) on its output.
 // Production code carries no writer side; this lives under `tests/` alone.
 import { createHash } from "node:crypto";
-import { constants as fsConstants } from "node:fs";
-import { lstat, mkdir, open, readdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import { readHeader } from "../src/home/home-format.ts";
 import { backupsFolder } from "../src/home/migrating.ts";
 import {
   BLOBS_FOLDER,
-  isReservedRoot,
   RESTORE_FILE,
   RESTORE_VERSION,
   type RestoreDirectoryEntry,
   type RestoreFileEntry,
   type RestoreInventoryV1,
   type RestoreRoot,
-  validateRelativePath,
   validateSnapshot,
 } from "../src/home/restore.ts";
 import { missingFile } from "../src/sdk/files.ts";
-
-const NOFOLLOW = fsConstants.O_NOFOLLOW ?? 0;
 
 const sortedNames = (names: readonly string[]) =>
   [...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
 async function readRegularBytes(path: string): Promise<{ bytes: Buffer; mode: number }> {
-  const st = await lstat(path);
-  if (st.isSymbolicLink() || !st.isFile())
-    throw new Error(`Snapshot maker refuses non-regular file: ${path}`);
-  const handle = await open(path, fsConstants.O_RDONLY | NOFOLLOW);
-  try {
-    const opened = await handle.stat();
-    if (!opened.isFile()) throw new Error(`Snapshot maker refuses non-regular file: ${path}`);
-    return { bytes: await handle.readFile(), mode: st.mode & 0o777 };
-  } finally {
-    await handle.close();
-  }
+  return { bytes: await readFile(path), mode: (await lstat(path)).mode & 0o777 };
 }
 
 async function storeBlob(blobsDir: string, written: Set<string>, bytes: Buffer): Promise<string> {
@@ -72,36 +57,7 @@ export async function makeRestoreSnapshot(
   const roots: RestoreRoot[] = [];
 
   for (const rootPath of rootPaths) {
-    const segments = validateRelativePath(rootPath);
-    if (typeof segments === "string")
-      throw new Error(`Invalid snapshot root "${rootPath}": ${segments}`);
-    const first = segments[0];
-    if (!first || isReservedRoot(first)) throw new Error(`Snapshot root "${rootPath}" is reserved`);
-
-    // Check ancestors for symlinks before inspecting the root.
-    let cursor = home;
-    let ancestorMissing = false;
-    for (let i = 0; i < segments.length - 1; i += 1) {
-      cursor = join(cursor, segments[i] as string);
-      let ancStat: Awaited<ReturnType<typeof lstat>> | undefined;
-      try {
-        ancStat = await lstat(cursor);
-      } catch (error) {
-        if (missingFile(error)) {
-          ancestorMissing = true;
-          break;
-        }
-        throw error;
-      }
-      if (ancStat.isSymbolicLink() || !ancStat.isDirectory())
-        throw new Error(`Snapshot ancestor "${cursor}" is not a real directory`);
-    }
-    if (ancestorMissing) {
-      roots.push({ path: rootPath, kind: "absent" });
-      continue;
-    }
-
-    const full = join(home, ...segments);
+    const full = join(home, rootPath);
     let st: Awaited<ReturnType<typeof lstat>> | undefined;
     try {
       st = await lstat(full);
@@ -114,14 +70,12 @@ export async function makeRestoreSnapshot(
       roots.push({ path: rootPath, kind: "absent" });
       continue;
     }
-    if (st.isSymbolicLink()) throw new Error(`Snapshot maker refuses symbolic link: ${full}`);
     if (st.isFile()) {
       const { bytes, mode } = await readRegularBytes(full);
       const sha256 = await storeBlob(blobsDir, writtenBlobs, bytes);
       roots.push({ path: rootPath, kind: "file", sha256, size: bytes.length, mode });
       continue;
     }
-    if (!st.isDirectory()) throw new Error(`Snapshot maker refuses unsupported file type: ${full}`);
 
     const directories: RestoreDirectoryEntry[] = [];
     const files: RestoreFileEntry[] = [];
@@ -130,17 +84,13 @@ export async function makeRestoreSnapshot(
         const entryPath = join(dir, name);
         const rel = relPrefix ? `${relPrefix}/${name}` : name;
         const entryStat = await lstat(entryPath);
-        if (entryStat.isSymbolicLink())
-          throw new Error(`Snapshot maker refuses symbolic link: ${entryPath}`);
         if (entryStat.isDirectory()) {
           directories.push({ path: rel, mode: entryStat.mode & 0o777 });
           await walk(entryPath, rel);
-        } else if (entryStat.isFile()) {
+        } else {
           const { bytes, mode } = await readRegularBytes(entryPath);
           const sha256 = await storeBlob(blobsDir, writtenBlobs, bytes);
           files.push({ path: rel, sha256, size: bytes.length, mode });
-        } else {
-          throw new Error(`Snapshot maker refuses unsupported file type: ${entryPath}`);
         }
       }
     };
