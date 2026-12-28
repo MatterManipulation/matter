@@ -1,4 +1,4 @@
-import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -182,17 +182,10 @@ export const recorded = (recorder: WebContents, bytes: number) =>
     return { bytes: made, durationMs: Math.max(0, result.durationMs) } satisfies Recorded;
   });
 
-/** Writes a recording's bytes to `path`, a file only it makes. */
-export const writeRecording = (path: string, bytes: Buffer) => {
-  const write = <A>(step: () => Promise<A>) =>
-    Effect.tryPromise({ try: step, catch: () => new RecorderFailed({ why: "encoder" }) });
-  return Effect.acquireUseRelease(
-    write(() => open(path, "wx")),
-    (file) => write(() => file.writeFile(bytes)),
-    (file) => write(() => file.close()).pipe(Effect.orDie),
-  ).pipe(
-    Effect.catchDefect((error) =>
-      error instanceof RecorderFailed ? Effect.fail(error) : Effect.die(error),
-    ),
-  );
-};
+/** Writes a recording's bytes to `path`, a file only it makes. A recording
+ * given up waits for the write, so none lands after its cleanup. */
+export const writeRecording = (path: string, bytes: Buffer) =>
+  Effect.tryPromise({
+    try: () => writeFile(path, bytes, { flag: "wx" }),
+    catch: () => new RecorderFailed({ why: "encoder" }),
+  }).pipe(Effect.uninterruptible);

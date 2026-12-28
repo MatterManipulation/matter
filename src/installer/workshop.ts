@@ -8,16 +8,23 @@ import * as Semaphore from "effect/Semaphore";
 import { workshopOf } from "../home/conversation-files.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import { writeDevelopment } from "../sdk/build/development.ts";
-import { errorOf, recover } from "../sdk/build/effects.ts";
+import { present, probe } from "../sdk/build/effects.ts";
 import { fillKit } from "../sdk/build/fill-kit.ts";
 import { isGenerated } from "../sdk/build/generated.ts";
 import { linkPackage } from "../sdk/build/package-link.ts";
 import { isSnapshot, readyFor, SNAPSHOT_READY } from "../sdk/build/snapshot-path.ts";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import { problemOf } from "../sdk/errors.ts";
-import { fileCause, missingFile, removeTree, replace } from "../sdk/files.ts";
+import { missingFile, removeTree, replace } from "../sdk/files.ts";
 import { type Contract, contractsOf, matterPackages } from "./build.ts";
-import { DiskFailed, diskFailed, type KitUnavailable, onDisk } from "./failures.ts";
+import {
+  allAsDiskFailed,
+  asDiskFailed,
+  DiskFailed,
+  diskFailed,
+  type KitUnavailable,
+  onDisk,
+} from "./failures.ts";
 import { writeNodeTools } from "./launchers.ts";
 import { collectSnapshots, removeSnapshot, selectSnapshot } from "./snapshots.ts";
 
@@ -52,11 +59,7 @@ const EXAMPLES_MARK = ".matter-examples";
 /** A folder being made, renamed into place once whole; one a crash left is removed at the next start. */
 const STAGING = ".matter-staging-";
 
-const exists = (path: string) =>
-  step(() => access(path)).pipe(
-    Effect.as(true),
-    Effect.catch(() => Effect.succeed(false)),
-  );
+const exists = (path: string) => present(() => access(path));
 
 /** Every way making the workshop fails. */
 export type WorkshopFailure = CodedFailure | KitUnavailable | DiskFailed;
@@ -104,9 +107,10 @@ export const makeWorkshop = (home: string, sources: WorkshopSources) =>
         work.pipe(
           Effect.tapError((error) =>
             // Never leave a last-good contract selection after a failed update.
-            writeDevelopment(home, { problem: problemOf(error) })
-              .pipe(recover((cause) => Effect.fail(diskFailed(errorOf(cause)))))
-              .pipe(Effect.ignore),
+            writeDevelopment(home, { problem: problemOf(error) }).pipe(
+              allAsDiskFailed,
+              Effect.ignore,
+            ),
           ),
         ),
       );
@@ -127,9 +131,7 @@ export const makeWorkshop = (home: string, sources: WorkshopSources) =>
             yield* step(() => mkdir(workshop, { recursive: true, mode: 0o700 }));
             for (const entry of yield* step(() => readdir(workshop)))
               if (entry.startsWith(STAGING))
-                yield* removeTree(join(workshop, entry)).pipe(
-                  Effect.mapError((failure) => diskFailed(fileCause(failure))),
-                );
+                yield* removeTree(join(workshop, entry)).pipe(asDiskFailed);
             const unplaced = yield* placeExamples(workshop, sources.matter).pipe(
               Effect.as(undefined),
               Effect.catch((error) => Effect.succeed(error)),
@@ -158,28 +160,19 @@ export const makeWorkshop = (home: string, sources: WorkshopSources) =>
  * reported. The immutable files those aliases name remain available. */
 const swapIn = Effect.fn("swapIn")(function* (made: string, target: string) {
   const aside = `${made}-old`;
-  const had = yield* replace(target, aside)
-    .pipe(Effect.mapError((failure) => diskFailed(fileCause(failure))))
-    .pipe(
-      Effect.as(true),
-      Effect.catchIf(
-        (error) => error instanceof DiskFailed && missingFile(error.cause),
-        () => Effect.succeed(false),
-      ),
-    );
-  yield* replace(made, target)
-    .pipe(Effect.mapError((failure) => diskFailed(fileCause(failure))))
-    .pipe(
-      Effect.onError(() =>
-        had
-          ? replace(aside, target)
-              .pipe(Effect.mapError((failure) => diskFailed(fileCause(failure))))
-              .pipe(Effect.ignore)
-          : Effect.void,
-      ),
-    );
-  if (had)
-    yield* removeTree(aside).pipe(Effect.mapError((failure) => diskFailed(fileCause(failure))));
+  const had = yield* replace(target, aside).pipe(
+    asDiskFailed,
+    Effect.as(true),
+    Effect.catchIf(
+      (error) => error instanceof DiskFailed && missingFile(error.cause),
+      () => Effect.succeed(false),
+    ),
+  );
+  yield* replace(made, target).pipe(
+    asDiskFailed,
+    Effect.onError(() => (had ? Effect.ignore(replace(aside, target)) : Effect.void)),
+  );
+  if (had) yield* removeTree(aside).pipe(asDiskFailed);
 });
 
 /** Makes a folder aside, then swaps it into place whole. */
@@ -193,9 +186,7 @@ const makeInPlace = <E>(
     return make(staging).pipe(
       Effect.andThen(swapIn(staging, join(workshop, name))),
       Effect.catchCause((cause) =>
-        removeTree(staging)
-          .pipe(Effect.mapError((failure) => diskFailed(fileCause(failure))))
-          .pipe(Effect.andThen(Effect.failCause(cause))),
+        removeTree(staging).pipe(asDiskFailed, Effect.andThen(Effect.failCause(cause))),
       ),
       Effect.uninterruptible,
     );
@@ -224,10 +215,7 @@ const placeExamples = Effect.fn("placeExamples")(function* (workshop: string, ma
       );
       yield* step(() => cp(join(matter, "quarks"), folder, { recursive: true, filter }));
       for (const entry of yield* step(() => readdir(folder, { withFileTypes: true })))
-        if (entry.isDirectory())
-          yield* fillKit(join(folder, entry.name)).pipe(
-            recover((cause) => Effect.fail(diskFailed(errorOf(cause)))),
-          );
+        if (entry.isDirectory()) yield* fillKit(join(folder, entry.name)).pipe(allAsDiskFailed);
       yield* step(() =>
         writeFile(
           join(folder, EXAMPLES_MARK),
@@ -242,9 +230,7 @@ const placeExamples = Effect.fn("placeExamples")(function* (workshop: string, ma
 const exampleContracts = Effect.fn("exampleContracts")(function* (examples: string) {
   const contracts: Contract[] = [];
   const read = Effect.fnUntraced(function* (file: string) {
-    const text = yield* step(() => readFile(file, "utf8")).pipe(
-      Effect.catch(() => Effect.succeed(undefined)),
-    );
+    const text = yield* probe(() => readFile(file, "utf8"), undefined);
     if (text === undefined) return undefined;
     // Keep the native JSON report and the existing serialized bytes.
     return yield* Effect.try({
@@ -292,9 +278,7 @@ const linkPackages = (
     );
     if (present?.isSymbolicLink())
       return yield* new DevelopmentLinked({ report: `${root} is a link` });
-    const made = yield* isSnapshot(snapshot, "development").pipe(
-      recover((cause) => Effect.fail(diskFailed(errorOf(cause)))),
-    );
+    const made = yield* isSnapshot(snapshot, "development").pipe(allAsDiskFailed);
     if (!made) {
       const staging = join(root, `.staging-${randomUUID()}`);
       yield* Effect.gen(function* () {
@@ -309,9 +293,7 @@ const linkPackages = (
             );
         yield* step(() => writeFile(join(staging, SNAPSHOT_READY), readyFor("development")));
         yield* removeSnapshot(snapshot);
-        yield* replace(staging, snapshot).pipe(
-          Effect.mapError((failure) => diskFailed(fileCause(failure))),
-        );
+        yield* replace(staging, snapshot).pipe(asDiskFailed);
       }).pipe(
         Effect.ensuring(removeTree(staging).pipe(Effect.catch(({ cause }) => Effect.die(cause)))),
       );
@@ -323,15 +305,11 @@ const linkPackages = (
           if (entry.startsWith("@")) {
             for (const name of yield* step(() => readdir(join(modules, entry)))) {
               const target = yield* step(() => realpath(join(modules, entry, name)));
-              yield* linkPackage(folder, `${entry}/${name}`, target).pipe(
-                recover((cause) => Effect.fail(diskFailed(errorOf(cause)))),
-              );
+              yield* linkPackage(folder, `${entry}/${name}`, target).pipe(allAsDiskFailed);
             }
           } else {
             const target = yield* step(() => realpath(join(modules, entry)));
-            yield* linkPackage(folder, entry, target).pipe(
-              recover((cause) => Effect.fail(diskFailed(errorOf(cause)))),
-            );
+            yield* linkPackage(folder, entry, target).pipe(allAsDiskFailed);
           }
         }
         yield* writeNodeTools(join(folder, ".bin"), packages, sources.node);
@@ -340,7 +318,7 @@ const linkPackages = (
     yield* writeDevelopment(home, {
       kit: relative(home, packages),
       packages: relative(home, modules),
-    }).pipe(recover((cause) => Effect.fail(diskFailed(errorOf(cause)))));
+    }).pipe(allAsDiskFailed);
     yield* selectSnapshot(snapshot);
     if (collect) yield* collectSnapshots(root, snapshot);
   });

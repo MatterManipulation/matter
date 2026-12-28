@@ -172,7 +172,6 @@ const withHeldSave = <A, E>(
       readFile: unused,
       writeFile: unused,
       changeFile: unused,
-      writtenFile: unused,
     });
     return yield* Effect.gen(function* () {
       const switches = yield* Permissions;

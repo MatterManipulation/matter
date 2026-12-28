@@ -127,11 +127,11 @@ export interface Listing {
   quarks: ListingEntry[];
 }
 
-/** Why a listing isn't read: no key is set to check it with, its
- * signatures don't check, it is of a later version, or its fields don't fit. */
+/** Why a listing isn't read: its signatures don't check, it is of a later
+ * version, or its fields don't fit. */
 export type ListingRefusal = {
   ok: false;
-  kind: "keyless" | "untrusted" | "newer" | "invalid";
+  kind: "untrusted" | "newer" | "invalid";
   report: string;
 };
 

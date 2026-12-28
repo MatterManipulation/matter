@@ -192,6 +192,19 @@ test.each([
     skipRemote: new Set(["alpha"]),
     expected: [],
   },
+  {
+    case: "held-back skill both sides have is not pushed over the peer's older copy",
+    local: { alpha: { hash: HASH_2, version: [200, 0, ID_A] as ItemVersion } },
+    remote: { alpha: { hash: HASH_1, version: [100, 0, ID_B] as ItemVersion } },
+    skipRemote: new Set(["alpha"]),
+    expected: [],
+  },
+  {
+    case: "equal versions with different content are left alone",
+    local: { alpha: { hash: HASH_1, version: [100, 0, ID_A] as ItemVersion } },
+    remote: { alpha: { hash: HASH_2, version: [100, 0, ID_A] as ItemVersion } },
+    expected: [],
+  },
 ])("reconcileItems: $case", ({ local, remote, skipLocal, skipRemote, expected }) => {
   expect(
     reconcileItems(local, remote, {

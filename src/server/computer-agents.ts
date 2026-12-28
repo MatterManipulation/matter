@@ -153,7 +153,7 @@ const inTree = (device: string, tree: string | undefined) => (caller: Caller) =>
 
 /**
  * What another computer's Matter asks here for its agents, as a paired
- * device: one call of one of `COMPUTER_TOOLS`, run by Matter's own tool
+ * device: one call `computerToolAskedSchema` allows, run by Matter's own tool
  * runner with that computer as its caller, and the follow of the trees of
  * helpers it started here (`LinkedTrees`, in the agent process). The door's
  * two routes are its thin adapters (`served-routes.ts`): they refuse another

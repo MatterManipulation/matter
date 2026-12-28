@@ -7,7 +7,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import type { ProcessRecords } from "../home/processes.ts";
-import { isStopFailed } from "../owned-process.ts";
+import { stopFailed } from "../owned-process.ts";
 import { endSession, groupLeader, type ProcessGroup } from "../process-group.ts";
 import { type Coded, type CodedFailure, isCodedFailure } from "../sdk/coded-error.ts";
 import { failureAccount } from "../sdk/errors.ts";
@@ -205,17 +205,11 @@ export const startPty = Effect.fnUntraced(function* (
               [
                 // An end unverified fails coded; anything else is a bug.
                 Effect.promise(() => helper?.group.kill() ?? Promise.resolve()).pipe(
-                  Effect.catchDefect((error) =>
-                    isStopFailed(error) ? Effect.fail(error) : Effect.die(error),
-                  ),
+                  Effect.catchDefect(stopFailed),
                 ),
                 Effect.promise(() =>
                   session ? endSession(session.leader) : Promise.resolve(),
-                ).pipe(
-                  Effect.catchDefect((error) =>
-                    isStopFailed(error) ? Effect.fail(error) : Effect.die(error),
-                  ),
-                ),
+                ).pipe(Effect.catchDefect(stopFailed)),
                 Deferred.await(exited),
               ],
               { concurrency: "unbounded" },

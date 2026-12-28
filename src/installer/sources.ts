@@ -3,6 +3,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { type GitQuarkSource, QuarkPlatformUnsupported } from "../home/registry.ts";
+import { probe } from "../sdk/build/effects.ts";
 import { isBuiltPackage, readSource } from "../sdk/build/package-manifest.ts";
 import { QUARK_FILE } from "../sdk/build/source-manifest.ts";
 import { type Coded, matterFailure } from "../sdk/coded-error.ts";
@@ -136,7 +137,8 @@ export function gitSourceInput(raw: unknown): GitSourceInput {
   return input;
 }
 
-const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+/** A full commit ID, of either of Git's object formats. */
+export const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
 export interface ResolvedRef {
   /** The branch or tag name, or the commit when the source names one; absent
@@ -271,7 +273,8 @@ const folderTree = Effect.fn("folderTree")(function* (
   return object;
 });
 
-const ENTRY_KINDS: Record<string, "file" | "link" | "submodule"> = {
+/** What an entry of a Git tree is, by its mode. */
+export const ENTRY_KINDS: Record<string, "file" | "link" | "submodule"> = {
   "100644": "file",
   "100755": "file",
   "120000": "link",
@@ -369,14 +372,8 @@ export const readSourceText = Effect.fn("readSourceText")(function* (folder: str
   }).pipe(
     Effect.catch(({ cause }) =>
       Effect.gen(function* () {
-        const directory = yield* Effect.tryPromise({
-          try: () => stat(folder),
-          catch: (cause) => new FileError({ cause }),
-        }).pipe(
-          Effect.map((info) => info.isDirectory()),
-          Effect.catch(() => Effect.succeed(false)),
-        );
-        if (!directory) return yield* new NoSuchFolder({ report: folder });
+        const found = yield* probe(() => stat(folder), undefined);
+        if (!found?.isDirectory()) return yield* new NoSuchFolder({ report: folder });
         return yield* missingFile(cause) ? new NoQuarkFile() : filesUnreadable(cause);
       }),
     ),
@@ -407,19 +404,10 @@ const LOCAL_SPEC = /^(?:file|link|portal):(.*)$/;
 export const checkSelfContained = Effect.fn("checkSelfContained")(function* (folder: string) {
   // Read before either is: a link could name any file on this computer.
   for (const name of [QUARK_FILE, "package.json"])
-    if (
-      (yield* Effect.tryPromise({
-        try: () => lstat(join(folder, name)),
-        catch: (cause) => new FileError({ cause }),
-      }).pipe(Effect.catch(() => Effect.succeed(undefined))))?.isSymbolicLink()
-    )
+    if ((yield* probe(() => lstat(join(folder, name)), undefined))?.isSymbolicLink())
       return yield* new SourceFileIsLink({ file: name });
-  const text = yield* Effect.tryPromise({
-    try: () => readFile(join(folder, "package.json"), "utf8"),
-    catch: (cause) => new FileError({ cause }),
-  }).pipe(Effect.catch(() => Effect.succeed(undefined)));
+  const text = yield* probe(() => readFile(join(folder, "package.json"), "utf8"), undefined);
   if (text === undefined) return;
-  // Keep the native JSON report and the existing serialized bytes.
   const manifest = yield* Effect.try({
     // @effect-diagnostics-next-line globalJsonInEffect:off
     try: () => JSON.parse(text) as Record<string, unknown>,

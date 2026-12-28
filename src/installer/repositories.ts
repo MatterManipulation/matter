@@ -10,9 +10,10 @@ import * as Semaphore from "effect/Semaphore";
 import type { HomeFileUnreadable } from "../home/file.ts";
 import { Home } from "../home/home.ts";
 import { type GitQuarkSource, InstalledQuarks } from "../home/registry.ts";
+import { optional } from "../sdk/build/effects.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { problemOf, problemText } from "../sdk/errors.ts";
-import { FileError, missingFile, replace } from "../sdk/files.ts";
+import { FileError, replace } from "../sdk/files.ts";
 import {
   OFFICIAL_MARKETPLACE,
   officialRepository,
@@ -277,16 +278,7 @@ const make = (site: Site, keys: ReadonlyMap<string, string>) =>
                   : [],
             ),
           );
-          const kept = yield* Effect.tryPromise({
-            try: () => readdir(root),
-            catch: (cause) => new FileError({ cause }),
-          }).pipe(
-            Effect.catchIf(
-              ({ cause }) => missingFile(cause),
-              () => Effect.succeed([] as string[]),
-            ),
-            Effect.catch(({ cause }) => Effect.die(cause)),
-          );
+          const kept = (yield* optional(() => readdir(root))) ?? [];
           yield* Effect.forEach(
             kept.filter((store) => !wanted.has(store)),
             (store) =>
