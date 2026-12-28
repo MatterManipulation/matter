@@ -34,7 +34,8 @@ import { Poller } from "../src/sdk/backend/services.ts";
 import { TEST_BUILDS_VARIABLE } from "../src/sdk/build/test-target.ts";
 import type { QuarkManifest } from "../src/sdk/contracts.ts";
 import { SiteUnreached } from "../src/updates/site.ts";
-import { onHome, runOnHome } from "./home.ts";
+import { loadInstalledQuarks, onHome, runOnHome } from "./home.ts";
+import { buildEnvironment } from "./host-fixture.ts";
 import { TEST_KEYS } from "./official-listing.ts";
 import { testSides } from "./test-connection.ts";
 
@@ -365,6 +366,10 @@ export function installerOn(options: InstallerOptions) {
     stop: () => runtime.dispose(),
   };
 }
+
+/** The installer over `home` alone, building with this checkout's packages. */
+export const installerIn = (home: string) =>
+  installerOn({ home, ...buildEnvironment, installed: () => loadInstalledQuarks(home) });
 
 export type TestInstaller = ReturnType<typeof installerOn>;
 

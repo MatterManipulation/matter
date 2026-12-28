@@ -19,7 +19,7 @@ import { Kit } from "../src/server/kit.ts";
 import { builtElsewhere, nextToBuild, Rebuilds } from "../src/server/rebuilds.ts";
 import { homeFilesOn, loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment, testHost } from "./host-fixture.ts";
-import { installerOn } from "./installer-services.ts";
+import { installerIn, installerOn } from "./installer-services.ts";
 import { callNow } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -336,11 +336,7 @@ test("a folder's quark is built again when it was built for another runtime, kee
   const home = join(root, "home");
   const folder = join(root, "greeter");
   await cp(resolve("tests/fixtures/greeter"), folder, { recursive: true });
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
+  const installer = installerIn(home);
   onTestFinished(() => installer.leave());
   const file = join(home, "installed.json");
   /** The registry with the greeter's stored manifest changed by `change`. */

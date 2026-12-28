@@ -18,8 +18,7 @@ import { Confirmations } from "../src/server/confirmations.ts";
 import { unmoved } from "../src/unmoved.ts";
 import { confirmationsOf } from "./confirmations-of.ts";
 import { installQuark, loadInstalledQuarks, removeQuark, setQuarkEnabled } from "./home.ts";
-import { buildEnvironment } from "./host-fixture.ts";
-import { installerOn, runInstaller } from "./installer-services.ts";
+import { installerIn, runInstaller } from "./installer-services.ts";
 import { writePackage } from "./package-fixture.ts";
 import { loadedOn, snapshotOn } from "./quarks-snapshot.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -236,11 +235,7 @@ test("a package with another ID fails without installing either ID", async () =>
 test("Matter refuses to build again a quark it comes with", async () => {
   const { home, directory, run } = await fixture();
   await run(installPreinstalledQuarks(directory));
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
+  const installer = installerIn(home);
   await expect(installer.rebuild(await installedSample(home))).rejects.toMatchObject({
     code: "QUARK_PREINSTALLED",
   });
