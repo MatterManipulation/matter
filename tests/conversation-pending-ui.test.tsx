@@ -5,6 +5,7 @@ import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import { type ConversationHost, ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { type PendingAsk, PendingPanel } from "../src/ui/conversation/RequestCards.tsx";
 import { conversationHost } from "./bridge-fixture.ts";
+import { buttonIn, press as pressed, typeInto } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 
 let acts: unknown[];
@@ -64,15 +65,8 @@ async function show(
   );
 }
 const panel = () => container.querySelector('section[aria-label="Waiting for your answer"]');
-const button = (text: string) =>
-  [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-    (each) => (each.getAttribute("aria-label") ?? each.textContent?.trim()) === text,
-  );
-const press = async (text: string) => {
-  const found = button(text);
-  if (!found) throw new Error(`No button ${text}`);
-  await act(async () => found.click());
-};
+const button = (name: string) => buttonIn(container, name);
+const press = (text: string) => pressed(button(text));
 const armed = () => act(async () => vi.advanceTimersByTime(700));
 
 test("four waiting show as one, the oldest first, and the next once it is answered", async () => {
@@ -92,9 +86,9 @@ test("four waiting show as one, the oldest first, and the next once it is answer
   expect(panel()?.textContent).not.toContain("pnpm test");
   expect(panel()?.textContent).toContain("1 of 4");
   // One filled button and one quiet one, at the row's end; the rest in its menu.
-  expect(button("Allow")).toBeDefined();
-  expect(button("Decline")).toBeDefined();
-  expect(button("Allow for this conversation")).toBeUndefined();
+  expect(button("Allow")).not.toBeNull();
+  expect(button("Decline")).not.toBeNull();
+  expect(button("Allow for this conversation")).toBeNull();
   await armed();
   await press("Allow");
   expect(acts).toEqual([{ op: "answer", approval: "a", option: "once" }]);
@@ -151,11 +145,7 @@ test("the person answering when an agent answers first is told who did, and what
   await armed();
   const typed = container.querySelector<HTMLInputElement>("input[type=text], textarea");
   if (!typed) throw new Error("No field for the person's own words");
-  await act(async () => {
-    const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(typed), "value")?.set;
-    set?.call(typed, "FreeBSD, please");
-    typed.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(typed, "FreeBSD, please");
   // The card can go before the answer's record arrives (another order than
   // Matter's own, which shows the answer first): nothing is drawn meanwhile,
   // and the person's words are kept.
@@ -170,8 +160,8 @@ test("the person answering when an agent answers first is told who did, and what
     "FreeBSD, please",
   );
   // Held: it offers nothing to send, and nothing reaches the agent.
-  expect(button("Send")).toBeUndefined();
-  expect(button("Decline")).toBeUndefined();
+  expect(button("Send")).toBeNull();
+  expect(button("Decline")).toBeNull();
   expect(acts).toEqual([]);
   await press("Close");
   expect(panel()).toBeNull();

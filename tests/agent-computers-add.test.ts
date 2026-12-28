@@ -1,6 +1,3 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
-import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -17,16 +14,14 @@ import { Devices } from "../src/door/devices.ts";
 import { makeDoor } from "../src/door/dispatch.ts";
 import { sessionCookieName } from "../src/door/session.ts";
 import { ThisComputer } from "../src/home/computer.ts";
-import { Home } from "../src/home/home.ts";
-import { HomeFiles } from "../src/home/home-files.ts";
 import { agentComputers } from "../src/server/agent-computers.ts";
 import { Computers } from "../src/server/computers.ts";
 import { registerComputersIpc } from "../src/server/computers-handlers.ts";
 import { FoundComputers } from "../src/server/found-computers.ts";
-import { Updates } from "../src/updates/updates.ts";
+import { computersOver, homeThatAdded, keptComputers } from "./computers-fixture.ts";
+import { onLoopback } from "./loopback-fixture.ts";
 import { CODE } from "./pairing-fixture.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
-import { tempFolder } from "./temp-folder.ts";
 
 /** What no reply or log line may carry: the link's token, its host, and
  * the session (a host is read in lower case). */
@@ -43,42 +38,26 @@ const STUDIO = { id: "00000000-0000-4000-8000-0000000000aa", name: "studio" };
 
 /** The other computer's Matter on loopback: its pairing pairs the link
  * `GOOD` at its person's yes and refuses any other, and it says who it is. */
-const otherComputer = Effect.acquireRelease(
-  Effect.promise(
-    () =>
-      new Promise<Server>((listening) => {
-        const server = createServer((request, response) => {
-          if (request.method === "POST" && request.url === PAIR_PATH) {
-            let body = "";
-            request.on("data", (part: Buffer) => {
-              body += part.toString();
-            });
-            request.on("end", () => {
-              const token = new URLSearchParams(body).get("token");
-              if (token === CUT) return request.socket.destroy();
-              if (token !== GOOD) return response.writeHead(403).end();
-              response
-                .writeHead(204, { "set-cookie": `${sessionCookieName(PORT)}=${SESSION}; Path=/` })
-                .end();
-            });
-            return;
-          }
-          if (request.url === COMPUTER_PATH)
-            return response.end(JSON.stringify({ ...STUDIO, build: "tests" }));
-          response.writeHead(404).end();
-        });
-        server.listen(0, "127.0.0.1", () => listening(server));
-      }),
-  ),
-  (server) =>
-    Effect.promise(
-      () =>
-        new Promise<void>((closed) => {
-          server.closeAllConnections();
-          server.close(() => closed());
-        }),
-    ),
-);
+const otherComputer = onLoopback((request, response) => {
+  if (request.method === "POST" && request.url === PAIR_PATH) {
+    let body = "";
+    request.on("data", (part: Buffer) => {
+      body += part.toString();
+    });
+    request.on("end", () => {
+      const token = new URLSearchParams(body).get("token");
+      if (token === CUT) return request.socket.destroy();
+      if (token !== GOOD) return response.writeHead(403).end();
+      response
+        .writeHead(204, { "set-cookie": `${sessionCookieName(PORT)}=${SESSION}; Path=/` })
+        .end();
+    });
+    return;
+  }
+  if (request.url === COMPUTER_PATH)
+    return response.end(JSON.stringify({ ...STUDIO, build: "tests" }));
+  response.writeHead(404).end();
+});
 
 /**
  * This computer with no computer added, the other computer at its address,
@@ -89,23 +68,17 @@ const world = ({ windowOpen = true }: { windowOpen?: boolean } = {}) =>
   Effect.gen(function* () {
     const server = yield* otherComputer;
     const { port } = server.address() as { port: number };
-    const home = yield* Effect.promise(() => tempFolder("agent-computers-add"));
-    yield* Effect.promise(async () => {
-      await writeFile(
-        join(home, "computer.json"),
-        JSON.stringify({ id: "00000000-0000-4000-8000-000000000001", name: "tower" }),
-      );
-      await writeFile(join(home, "computers.json"), JSON.stringify({ computers: [] }));
-    });
+    const home = yield* Effect.promise(() =>
+      homeThatAdded(
+        "agent-computers-add",
+        { id: "00000000-0000-4000-8000-000000000001", name: "tower" },
+        [],
+      ),
+    );
     const reach = () => new URL(`http://127.0.0.1:${port}`);
     const context = yield* Layer.build(
       FoundComputers.layerWith(fakeTailscale(), reach).pipe(
-        Layer.provideMerge(Computers.layerWith(reach)),
-        Layer.provideMerge(Updates.layerOff("0.0.0-test", false)),
-        Layer.provideMerge(ThisComputer.layer),
-        Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-        Layer.provideMerge(HomeFiles.layer),
-        Layer.provide(Home.layerTest(home)),
+        Layer.provideMerge(computersOver(home, reach)),
       ),
     );
     const pushed: unknown[] = [];
@@ -156,13 +129,7 @@ const world = ({ windowOpen = true }: { windowOpen?: boolean } = {}) =>
 
 /** The computers `computers.json` holds now, by name. */
 const added = (home: string) =>
-  Effect.promise(async () =>
-    (
-      JSON.parse(await readFile(join(home, "computers.json"), "utf8")) as {
-        computers: { name: string }[];
-      }
-    ).computers.map((each) => each.name),
-  );
+  Effect.map(keptComputers(home), (kept) => kept.map((each) => each.name));
 
 /** What an agent read, or the log said, has nothing of the link, its host or the session. */
 const nothingOfTheLink = (...said: unknown[]) =>

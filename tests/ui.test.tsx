@@ -22,7 +22,7 @@ import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture
 import { boxText, messageBox } from "./message-box-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
-import { quarkWindow } from "./window-fixture.ts";
+import { quarkOf, quarkWindow, WITH_WINDOW } from "./window-fixture.ts";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -141,31 +141,22 @@ function bridge(
   });
 }
 
-function descriptor(): QuarkDescriptor {
-  return {
-    manifest: {
-      id: "board",
+const descriptor = () =>
+  quarkOf(
+    "board",
+    {
+      ...WITH_WINDOW,
       title: "Board",
-      version: "0.1.0",
-      kit: "2026.11.30.05",
       backend: { entry: "matter/backend.mjs" },
-      renderer: "ui.js",
       window: { width: 980, height: 640 },
       views: ONE_SCREEN_VIEWS,
-      icon: "icon.svg",
-      description: "Inspect your status board.",
-      operations: [],
     },
-    installation: "board",
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: { kind: "folder", path: "/quarks/board" },
-    rendererUrl: "app://matter/quarks/board/ui.js",
-    iconUrl: "app://matter/quarks/board/icon.svg",
-  };
-}
+    {
+      run: 1,
+      rendererUrl: "app://matter/quarks/board/ui.js",
+      iconUrl: "app://matter/quarks/board/icon.svg",
+    },
+  );
 
 /** A quark that draws two backgrounds and has no window, and Matter with it,
  * the saved background `backdrop`. */

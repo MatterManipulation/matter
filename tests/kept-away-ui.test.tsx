@@ -21,7 +21,7 @@ import { factsAtom } from "../src/renderer/shell/computers.ts";
 import { connectionsAtom, ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { opened, started, type WindowArea } from "../src/renderer/window-area.ts";
-import type { MatterState, QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
+import type { QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { defineUi } from "../src/sdk/ui.ts";
@@ -30,11 +30,12 @@ import { keptDraft } from "../src/ui/conversation/kept-drafts.ts";
 import { forgetLostAnswers } from "../src/ui/conversation/lost-answers.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { WAIT_HELD_MS } from "../src/ui/shown-wait.ts";
-import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
+import { INSTALLED, installedView, sessionOn, viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge, matterConversation, noSchedules } from "./bridge-fixture.ts";
 import { messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { buttonIn as button, typeInto } from "./page-controls.ts";
 import { container, newRoot, root, rootPerTest } from "./page-root.ts";
-import { HERE, quarkWindow } from "./window-fixture.ts";
+import { HERE, quarkWindow, stateOf } from "./window-fixture.ts";
 
 const STUDIO = {
   id: "00000000-0000-4000-8000-0000000000aa",
@@ -120,16 +121,7 @@ const naming = {
 function theStudio() {
   const calls: unknown[] = [];
   const conversation = matterConversation();
-  const ready = viewOf({
-    engines: {
-      claude: INSTALLED,
-      codex: INSTALLED,
-      opencode: INSTALLED,
-      pi: INSTALLED,
-      antigravity: INSTALLED,
-    },
-    session: sessionOn("claude"),
-  });
+  const ready = installedView(sessionOn("claude"));
   conversation.view(ready);
   conversation.entries([{ kind: "start", id: "start", at: 1, turn: "t", engine: "claude" }]);
   conversation.entries([
@@ -139,11 +131,7 @@ function theStudio() {
   const toWaiting = new Set<(waiting: QuarkAgentWaiting[]) => void>();
   let snapshots = 0;
   let retired: (() => void) | undefined;
-  const state: MatterState = {
-    quarks: [board("board-studio")],
-    permissions: { installations: {}, seeWindows: true },
-    hostStatus: "ready",
-  };
+  const state = stateOf(board("board-studio"));
   const connection = (): Connection => {
     let gone = false;
     retired = () => {
@@ -328,10 +316,6 @@ const windowWith = (selector: string) =>
   );
 const boardWindow = () => windowWith(".quark-window");
 const conversationWindow = () => windowWith(".conversation-window");
-const button = (scope: ParentNode | undefined, label: string) =>
-  [...(scope?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-    (each) => each.getAttribute("aria-label") === label || each.textContent === label,
-  );
 /** Each message waiting to send, as its row reads: its words, then its line. */
 const waitingRows = () =>
   [...container.querySelectorAll<HTMLElement>(".conversation-waiting-message")].map(
@@ -437,13 +421,7 @@ test("back, the same windows go on over the new connection: nothing drawn anew, 
 const card = () =>
   document.querySelector<HTMLElement>('[role="dialog"][aria-label="Waiting for you"]');
 const nameField = () => card()?.querySelector<HTMLInputElement>("input");
-const typeName = (text: string) =>
-  act(async () => {
-    const field = nameField();
-    if (!field) throw new Error("No field on the card");
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, text);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+const typeName = (text: string) => typeInto(nameField(), text);
 
 test("a card's half-typed answer stays through a drop, its Send waiting; back, it sends while that question still waits there", async () => {
   const studio = theStudio();

@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { chmod, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -6,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
+import { gitIn } from "./git-in.ts";
 import { installQuark, loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerIn, installerOn } from "./installer-services.ts";
@@ -69,10 +69,7 @@ test("a review's copy is kept in the home, and one a crash left there goes as Ma
   await writeFile(join(left, "quark", "quark.json"), "{}");
   const source = join(root, "greeter");
   await cp(resolve("tests/fixtures/greeter"), source, { recursive: true, filter: sourceOnly });
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", source, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      stdio: "pipe",
-    });
+  const git = (...args: string[]) => gitIn(source, ...args);
   git("init", "-q", "-b", "main");
   git("add", "--force", ".");
   git("commit", "-qm", "Greeter");
