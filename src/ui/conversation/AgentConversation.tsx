@@ -65,9 +65,6 @@ import { COMPUTER_AWAY, COMPUTER_DIDNT_ANSWER } from "./unknown-outcome.ts";
 import { useConversationActions } from "./use-conversation-actions.ts";
 import { usePageInFront, type WaitingFor, WaitingMessages } from "./WaitingMessages.tsx";
 
-/** One of this quark's agents, its journal the conversation: the person's
- * messages go straight to it. */
-
 /** An act on the turn shown before the conversation is read again. */
 const NOT_READ_AGAIN = {
   code: "AGENT_NOT_OPEN",
@@ -110,6 +107,10 @@ export type AgentConversationProps = {
   beside?: Beside;
 };
 
+const noChanges = () => () => {};
+
+const none = () => undefined;
+
 /**
  * A conversation the person has with one of this quark's agents in its window,
  * as Matter draws its own: what was said, the person's messages with what they
@@ -117,10 +118,6 @@ export type AgentConversationProps = {
  * problems and switches. The quark's backend opens the agent; this draws it.
  * Draws inside a quark's window.
  */
-const noChanges = () => () => {};
-
-const none = () => undefined;
-
 export function AgentConversation({ agent, onOpenFile, ...rest }: AgentConversationProps) {
   const scope = useContext(QuarkScopeContext);
   const { key, name, color, mark } = agent;
@@ -291,16 +288,15 @@ export function ConversationAt({
     (messages: string[]) => turnRequest({ op: "send-now", messages }),
     [turnRequest],
   );
-  /** Sends the person's message, as every message goes: into the running
+  const hand = useHand();
+  const agent = host?.connection.agent;
+  const away = useComputerAway();
+  /** Sends a message the outbox holds, as every message goes: into the running
    * turn when the engine takes it, else for a turn of its own; always under
    * its own ID, which the conversation never takes twice. Any files staged on
    * this device while its computer was away are uploaded via the attach route
-   * first and deleted here once accepted. */
-  const hand = useHand();
-  const agent = host?.connection.agent;
-  /** Sends a message the outbox holds; one a finger's press sent answers in
+   * first and deleted here once accepted. One a finger's press sent answers in
    * the hand once it is taken, never one refused. */
-  const away = useComputerAway();
   const deliver = useCallback(
     (id: string, finger = false, auto = false) =>
       void outbox.deliver(

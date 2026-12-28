@@ -110,10 +110,7 @@ export function HeldBeside({
             <Button
               size="sm"
               aria-label={`Open ${frontTitle} in ${active.quark.title}`}
-              icon={
-                // A box with an arrow out of it: its own window.
-                <Icon name="ownWindow" />
-              }
+              icon={<Icon name="ownWindow" />}
               onClick={() => host.open(active)}
             />
           </Tooltip>
