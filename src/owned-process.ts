@@ -90,7 +90,7 @@ export interface Owned<C extends ChildProcess> {
 
 export const isStopFailed = (error: unknown): error is StopFailed =>
   isCodedFailure(error) && error.code === "PROCESS_STOP_FAILED";
-const stopFailed = (error: unknown): Effect.Effect<never, StopFailed> =>
+export const stopFailed = (error: unknown): Effect.Effect<never, StopFailed> =>
   isStopFailed(error) ? Effect.fail(error) : Effect.die(error);
 
 /**

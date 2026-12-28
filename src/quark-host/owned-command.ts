@@ -10,7 +10,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 import type { ProcessRecords } from "../home/processes.ts";
-import { isStopFailed, type StopFailed } from "../owned-process.ts";
+import { type StopFailed, stopFailed } from "../owned-process.ts";
 import { groupLeader, groupOf, type ProcessGroup } from "../process-group.ts";
 import { folderProblem, programAt, programEnv } from "../program-path.ts";
 import { type Coded, type CodedFailure, isCodedFailure } from "../sdk/coded-error.ts";
@@ -219,9 +219,7 @@ export const startCommand = Effect.fnUntraced(function* (
               [
                 // Its group's end unverified fails coded; anything else is a bug.
                 Effect.promise(() => ownership?.group.kill() ?? Promise.resolve()).pipe(
-                  Effect.catchDefect((error) =>
-                    isStopFailed(error) ? Effect.fail(error) : Effect.die(error),
-                  ),
+                  Effect.catchDefect(stopFailed),
                 ),
                 Deferred.await(exited),
               ],

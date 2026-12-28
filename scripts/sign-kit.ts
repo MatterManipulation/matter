@@ -250,15 +250,6 @@ const trySignalGroup = (
   }
 };
 
-const groupEmpty = (pid: number): boolean => {
-  try {
-    process.kill(-pid, 0);
-    return false;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ESRCH";
-  }
-};
-
 export interface RunCancellableOptions {
   readonly cwd?: string;
   readonly env?: NodeJS.ProcessEnv;
@@ -362,10 +353,10 @@ export function runCancellable(
             } else if (detached && child.pid !== undefined) {
               const pid = child.pid;
               const deadline = abortAt + graceMs;
-              while (!groupEmpty(pid) && !idTaken(pid) && Date.now() < deadline) {
+              while (idTaken(-pid) && !idTaken(pid) && Date.now() < deadline) {
                 await new Promise((done) => setTimeout(done, 50));
               }
-              if (!groupEmpty(pid) && !idTaken(pid)) {
+              if (idTaken(-pid) && !idTaken(pid)) {
                 try {
                   await group.kill();
                 } catch (error) {
