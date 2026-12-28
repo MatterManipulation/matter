@@ -45,6 +45,7 @@ import { detectedIcon } from "../src/sdk/computer-icons.ts";
 import { asThisPage, Computers } from "../src/server/computers.ts";
 import { type Handled, registerDoorHandlers } from "../src/server/door-handlers.ts";
 import { IMPORT_MAP, listenerServices, listening, NAME } from "./listener-fixture.ts";
+import { closedPort } from "./loopback-fixture.ts";
 import { owners } from "./main-owners.ts";
 import { CODE, yes } from "./pairing-fixture.ts";
 import { tailscaleIn } from "./tailscale-fixture.ts";
@@ -215,16 +216,6 @@ const strangers = (
   signed,
   { cookie, origin: "https://elsewhere.example" },
 ];
-
-/** A port nothing listens on: one the system gave and took back. */
-const closedPort = () =>
-  new Promise<number>((resolve) => {
-    const server = createServer();
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => resolve(port));
-    });
-  });
 
 it.effect.skipIf(process.platform === "win32")(
   "only Matter's window lists, adds, removes and buys: a device paired here is told who this computer is and nothing of the computers it reaches",

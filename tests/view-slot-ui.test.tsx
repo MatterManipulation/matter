@@ -27,6 +27,7 @@ import { ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { ConversationTranscript } from "../src/ui/conversation/Transcript.tsx";
 import { conversationHost, desktopBridge } from "./bridge-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
+import { quarkOf, WITH_WINDOW } from "./window-fixture.ts";
 
 const port = windowPort(desktopBridge(), "graph", 1, () => {});
 rootPerTest();
@@ -84,29 +85,16 @@ const ready = (url = "graph-ui"): Runtime => ({
     port,
   },
 });
-const graph: QuarkDescriptor = {
-  manifest: {
-    id: "graph",
+const graph = quarkOf(
+  "graph",
+  {
+    ...WITH_WINDOW,
     title: "Graph",
-    version: "1",
-    kit: "2026.11.30.05",
-    icon: "icon.svg",
-    description: "Charts builds",
-    window: { width: 600, height: 400 },
     views: viewsManifest(views),
-    cards: {
-      chart: { title: "Build chart" },
-    },
-    operations: [],
+    cards: { chart: { title: "Build chart" } },
   },
-  installation: "graph-1",
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: "none",
-  source: { kind: "folder", path: "/graph" },
-  rendererUrl: "graph-ui",
-};
+  { installation: "graph-1", rendererUrl: "graph-ui" },
+);
 const client = {} as QuarkClient;
 const card = toolCard(
   {

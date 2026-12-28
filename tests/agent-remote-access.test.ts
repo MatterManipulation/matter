@@ -19,7 +19,7 @@ import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { agentRemoteAccess } from "../src/server/agent-remote-access.ts";
 import { askOf } from "./confirmations-of.ts";
 import { agentRequest, jsonOf, testTools } from "./endpoint-on.ts";
-import { CODE, yes } from "./pairing-fixture.ts";
+import { pairedAs, yes } from "./pairing-fixture.ts";
 import { fakeTailscale, NAME } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -222,17 +222,8 @@ test("the read lists each paired device by its name, the day it last opened Matt
   const { phone, mac } = await world.run(
     Effect.gen(function* () {
       const devices = yield* Devices;
-      const pair = (name: string) =>
-        Effect.flatMap(devices.link("terminal", yes), (link) =>
-          devices.redeem({
-            token: new URL(link).hash.slice(1),
-            origin: ADDRESS,
-            name,
-            code: CODE,
-          }),
-        );
-      const phone = (yield* pair("iPhone, Safari")).device;
-      const mac = (yield* pair("Mac, Firefox")).device;
+      const phone = (yield* pairedAs()).device;
+      const mac = (yield* pairedAs("Mac, Firefox")).device;
       yield* devices.rename(phone.id, "Ada's phone");
       // A page of the Mac stays open: its scope is never closed.
       yield* Scope.provide(devices.opened(mac.id), yield* Scope.make());

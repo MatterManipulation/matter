@@ -15,6 +15,7 @@ import { type GluonHost, GluonHostContext } from "../src/ui/gluons/host.ts";
 import { type Large, LargeContext } from "../src/ui/gluons/large.ts";
 import type { GluonShowing } from "../src/ui/gluons/showing.ts";
 import { conversationHost, gluonHost } from "./bridge-fixture.ts";
+import { press, pressKey } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 
 rootPerTest();
@@ -130,10 +131,6 @@ const named = (name: string) => buttons().find((each) => each.getAttribute("aria
 /** A chip's press: the button whose words are the item's title and status. */
 const chip = (title: string) =>
   buttons().find((each) => each.textContent?.startsWith(title) && each.closest("li"));
-const press = async (button: HTMLButtonElement | undefined) => {
-  if (!button) throw new Error("No such button");
-  await act(async () => button.click());
-};
 const peek = (title: string) => document.querySelector(`[role="dialog"][aria-label="${title}"]`);
 const boxes = (title: string) =>
   [...document.querySelectorAll("p")].filter((each) => each.textContent === `The box of ${title}`)
@@ -187,11 +184,7 @@ test("a press away or Escape puts the peek away", async () => {
   });
   expect(peek("Old fix")).toBeNull();
   await press(chip("Old fix"));
-  await act(async () => {
-    (document.activeElement ?? document.body).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    );
-  });
+  await pressKey("Escape");
   expect(peek("Old fix")).toBeNull();
   expect(chip("Old fix")?.getAttribute("aria-expanded")).toBe("false");
 });

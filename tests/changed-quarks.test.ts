@@ -18,6 +18,7 @@ import { LISTING_PATH } from "../src/sdk/marketplace-site.ts";
 import { agentInstalls } from "../src/server/agent-installs.ts";
 import { unmoved } from "../src/unmoved.ts";
 import { askOf } from "./confirmations-of.ts";
+import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
@@ -259,10 +260,6 @@ describe("a quark the person changed from Matter's marketplace", () => {
       const quarkUrl = join(w.root, "third-party-greeter.git");
       const listWork = join(w.root, "third-party-list");
       const listUrl = join(w.root, "third-party-list.git");
-      const gitIn = (cwd: string, ...args: string[]) =>
-        execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-          encoding: "utf8",
-        }).trim();
       execFileSync("git", ["init", "-q", "-b", "main", quarkWork]);
       execFileSync("git", ["init", "-q", "--bare", "-b", "main", quarkUrl]);
       execFileSync("git", ["init", "-q", "-b", "main", listWork]);

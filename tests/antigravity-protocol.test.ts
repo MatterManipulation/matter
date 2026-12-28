@@ -15,7 +15,6 @@ import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
-import * as Logger from "effect/Logger";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { afterAll, describe, expect, test } from "vitest";
@@ -35,6 +34,7 @@ import {
 } from "../src/agent/drivers/antigravity-turns.ts";
 import { EngineLauncher, EngineRefused, type Launch } from "../src/agent/drivers/engine.ts";
 import { fakeHost } from "./fake-engine.ts";
+import { loggedTo } from "./logged-to.ts";
 import { driverOn, recordedAgy, recording, startIn, tempOf } from "./recorded-agy.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -402,11 +402,7 @@ The password of the garden shed is in references/password.md.
       symlinkSync(join(pkg, "local-skill.md"), join(skills, "local", "SKILL.md"), "file");
 
       const logged: string[] = [];
-      const copied = yield* copySkills(temp, [skills]).pipe(
-        Effect.provide(
-          Logger.layer([Logger.make(({ message }) => void logged.push(String(message)))]),
-        ),
-      );
+      const copied = yield* copySkills(temp, [skills]).pipe(Effect.provide(loggedTo(logged)));
 
       const shedCopy = join(copied, ".agents", "skills", "matter-garden.shed");
       const linkedCopy = join(copied, ".agents", "skills", "matter-garden.linked");

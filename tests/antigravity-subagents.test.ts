@@ -4,7 +4,6 @@ import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Logger from "effect/Logger";
 import * as Stream from "effect/Stream";
 import { describe, expect, test } from "vitest";
 import {
@@ -17,6 +16,7 @@ import {
 } from "../src/agent/drivers/antigravity-turns.ts";
 import type { EngineEvent } from "../src/agent/drivers/engine.ts";
 import { fakeHost } from "./fake-engine.ts";
+import { loggedTo } from "./logged-to.ts";
 import { driverOn, recordedAgy, recording, sends, startIn } from "./recorded-agy.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -186,12 +186,7 @@ for (const [how, make] of Object.entries(unread))
       const said = logged.filter((line) => line.includes("records"));
       expect(said).toHaveLength(1);
       expect(logged.join("\n")).not.toMatch(/alder|birch|[0-9a-f]{8}-/i);
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(
-        Logger.layer([Logger.make(({ message }) => void logged.push(String(message)))]),
-      ),
-    );
+    }).pipe(Effect.scoped, Effect.provide(loggedTo(logged)));
   });
 
 describe("a subagent past its first report", () => {

@@ -4,22 +4,22 @@ import "./render-count-fixture.ts";
 
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { AgentView } from "../src/agent/view.ts";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { started } from "../src/renderer/window-area.ts";
 import type { ConversationNews } from "../src/sdk/agent-controls.ts";
-import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
+import type { MatterState } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import type { DictationState } from "../src/sdk/dictation.ts";
 import { ARRIVING_MS } from "../src/ui/conversation/markdown/arrivals.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
+import { installedView, runningSession } from "./agent-store-fixture.tsx";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { commits } from "./render-count-fixture.ts";
-import { quarkWindow } from "./window-fixture.ts";
+import { quarkOf, quarkWindow, stateOf, WITH_WINDOW } from "./window-fixture.ts";
 
 beforeEach(() => {
   localStorage.clear();
@@ -32,55 +32,13 @@ afterEach(() => {
 });
 rootPerTest();
 
-const installed = {
-  program: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-  get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
-  install: { state: "installed", version: "1" },
-  signIn: { state: "idle" },
-} as const;
-const ready: AgentView = {
-  engines: {
-    claude: installed,
-    codex: installed,
-    opencode: installed,
-    pi: installed,
-    antigravity: installed,
-  },
-  session: {
-    engine: "claude",
-    auth: { state: "signedIn", label: "Claude" },
-    connection: { state: "ready" },
-    options: [],
-    running: true,
-    queued: [],
-    approvals: [],
-    questions: [],
-    commands: [],
-  },
-};
-function quark(id: string): QuarkDescriptor {
-  return {
-    manifest: {
-      id,
-      title: id,
-      version: "1",
-      kit: "2026.11.30.05",
-      renderer: "ui.js",
-      icon: "icon.svg",
-      window: { width: 600, height: 400 },
-      views: ONE_SCREEN_VIEWS,
-      description: id,
-      operations: [],
-    },
-    installation: id,
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: { kind: "folder", path: `/quarks/${id}` },
-    rendererUrl: `app://matter/quarks/${id}/ui.js`,
-  };
-}
+const ready = installedView(runningSession());
+const quark = (id: string) =>
+  quarkOf(
+    id,
+    { ...WITH_WINDOW, views: ONE_SCREEN_VIEWS },
+    { run: 1, rendererUrl: `app://matter/quarks/${id}/ui.js` },
+  );
 function BoardView() {
   return <p>Board content</p>;
 }
@@ -128,11 +86,7 @@ async function mount() {
   window.matterAgent = agent;
   const board = quark("board");
   const other = quark("other");
-  const state: MatterState = {
-    quarks: [board, other],
-    hostStatus: "ready",
-    permissions: { installations: {}, seeWindows: true },
-  };
+  const state = stateOf(board, other);
   let push: ((next: MatterState) => void) | undefined;
   let dictate: ((next: DictationState) => void) | undefined;
   const desktop = bridge(state);

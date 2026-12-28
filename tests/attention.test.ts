@@ -6,7 +6,7 @@ import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
 import { test } from "vitest";
 import { turnFailure } from "../src/agent/engine-failures.ts";
-import type { AgentView, EngineView, SessionView } from "../src/agent/view.ts";
+import type { SessionView } from "../src/agent/view.ts";
 import { Connections } from "../src/door/connections.ts";
 import { DeskEvents } from "../src/door/desk-events.ts";
 import { ViewPreferences } from "../src/home/preferences.ts";
@@ -21,6 +21,7 @@ import {
   QUIET_MS,
   QuietTurns,
 } from "../src/server/attention.ts";
+import { installedView, runningSession } from "./agent-store-fixture.tsx";
 import { quarkStates } from "./main-parts.ts";
 import { heardOn, testSides } from "./test-connection.ts";
 
@@ -33,37 +34,8 @@ const request = (id: string, title: string, from = "Board"): ConfirmationRequest
   askedAt: 0,
 });
 /** Matter's agent with these waiting on the person. */
-const agent = (
-  approvals: SessionView["approvals"],
-  questions: SessionView["questions"] = [],
-): AgentView => {
-  const installed: EngineView = {
-    program: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-    get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
-    install: { state: "installed", version: "1" },
-    signIn: { state: "idle" },
-  };
-  return {
-    engines: {
-      claude: installed,
-      codex: installed,
-      opencode: installed,
-      pi: installed,
-      antigravity: installed,
-    },
-    session: {
-      engine: "claude",
-      auth: { state: "signedIn", label: "Claude Max" },
-      connection: { state: "ready" },
-      options: [],
-      running: true,
-      queued: [],
-      approvals,
-      questions,
-      commands: [],
-    },
-  };
-};
+const agent = (approvals: SessionView["approvals"], questions: SessionView["questions"] = []) =>
+  installedView(runningSession({ approvals, questions }));
 
 /** The Dock, the notifications posted, how often the person was drawn to
  * Matter, the sounds played, the cards shown, and where a click took them,

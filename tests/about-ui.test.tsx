@@ -23,6 +23,7 @@ import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
 import type { UpdatesView } from "../src/sdk/updates.ts";
 import { ComputerAwayContext } from "../src/ui/host.tsx";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
+import { buttonIn, press as click, typeInto as setInputValue } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 
 afterEach(() => {
@@ -75,25 +76,7 @@ function makeAboutBridge(overrides: Partial<AboutBridge> = {}): AboutBridge {
 }
 
 const text = () => container.textContent ?? "";
-const buttonByLabel = (label: string) =>
-  [...container.querySelectorAll("button")].find(
-    (b) => b.getAttribute("aria-label") === label || b.textContent?.trim() === label,
-  ) ?? null;
-
-async function click(element: Element | null) {
-  if (!(element instanceof HTMLElement)) throw new Error("Button not found");
-  await act(async () => {
-    element.click();
-  });
-}
-
-async function setInputValue(input: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-  await act(async () => {
-    setter?.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
+const buttonByLabel = (label: string) => buttonIn(container, label);
 
 async function renderAbout(overrides: Partial<Parameters<typeof AboutSettings>[0]> = {}) {
   const openExternal = vi.fn();

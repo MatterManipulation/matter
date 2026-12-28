@@ -28,6 +28,7 @@ import { Confirmations } from "../src/server/confirmations.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
 import { fixture } from "./fixture.ts";
 import { owners, written } from "./main-owners.ts";
+import { mcpRequest } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { heardOn, testSides } from "./test-connection.ts";
 
@@ -147,21 +148,10 @@ test("quitting, Matter's endpoint answers MATTER_QUITTING from its routes' end u
     // Matter's agent is asked to quit after the endpoint's routes have closed
     // and before its listener does; it holds its answer while the test asks.
     await written(told, JSON.stringify({ type: "quit" }));
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${agentToken}`,
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: "matter_windows", arguments: {} },
-      }),
+    const result = await mcpRequest(url, { token: agentToken }, "tools/call", {
+      name: "matter_windows",
+      arguments: {},
     });
-    const { result } = (await response.json()) as { result: { content: { text: string }[] } };
     expect(JSON.parse(result.content[0]?.text ?? "null")).toMatchObject({
       ok: false,
       code: "MATTER_QUITTING",
