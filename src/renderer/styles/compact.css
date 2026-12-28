@@ -746,13 +746,6 @@
 .nucleus-menu[data-home] .nucleus-tile[data-tone]::after {
   right: calc(50% - 18px);
 }
-/* A notice is solid: nothing behind it reads through its words. */
-.app-root[data-compact] [data-sonner-toaster][data-sonner-theme] {
-  --normal-bg: var(--matter-solid-window);
-  --success-bg: color-mix(in srgb, var(--matter-ok) 10%, var(--matter-solid-window));
-  --error-bg: color-mix(in srgb, var(--matter-danger) 10%, var(--matter-solid-window));
-}
-
 /* A drawer lying over the window dims what it lies over, as a sheet's scrim
    does; a tap there puts it away (SidebarLayout). */
 .app-root[data-compact]
