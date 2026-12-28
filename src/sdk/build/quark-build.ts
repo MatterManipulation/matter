@@ -471,7 +471,8 @@ export const checkSkills = Effect.fn("checkSkills")(function* (directory: string
     if (qualified.length > QUALIFIED_SKILL_MAX)
       return yield* new SkillNameTooLong({ skill: entry.name, qualified });
     const description = field("description");
-    if (!description)
+    // A block's marker (`>-`): its text is on the lines below, which nothing here reads.
+    if (!description || /^[>|][-+0-9]*$/.test(description))
       throw new Error(`${id}: skills/${entry.name}/SKILL.md needs a one-line description`);
     skills.push({ name: entry.name, description });
   }

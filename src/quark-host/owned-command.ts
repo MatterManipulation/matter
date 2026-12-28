@@ -148,7 +148,8 @@ export const startCommand = Effect.fnUntraced(function* (
 ) {
   // Node's callbacks run what they hear here, in the turn they hear it.
   const run = yield* FiberSet.makeRuntime<never>();
-  /** Its start's or its stop's deadline, one at a time. */
+  /** Its start's or its stop's deadline, one at a time. `finish` leaves it alone: it may
+   * be what runs `finish`, and would stop itself. */
   const deadline = yield* FiberHandle.make<void>();
   const phase = yield* Ref.make<Phase>("starting");
   const started = yield* Deferred.make<number, CodedFailure>();
@@ -204,7 +205,6 @@ export const startCommand = Effect.fnUntraced(function* (
       const was = yield* Ref.get(phase);
       if (was === "ending" || was === "ended") return;
       yield* Ref.set(phase, "ending");
-      yield* FiberHandle.clear(deadline);
       if (was === "starting")
         yield* Deferred.fail(
           started,

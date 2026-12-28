@@ -8,6 +8,7 @@ import { EndpointAccess } from "../quark-host/endpoint-access.ts";
 import type { QuarkIdentity } from "../quark-host/identity.ts";
 import type { AgentsReleaseReason } from "../quark-host/ports.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
+import { failureAccount } from "../sdk/errors.ts";
 import { Agent } from "./agent.ts";
 import { ForksInProgress } from "./forks-in-progress.ts";
 
@@ -57,7 +58,16 @@ export const resumeQuarkAgents = Effect.fn("Agent.resumeQuarkAgents")(function* 
   const access = yield* EndpointAccess;
   const keys = yield* agent
     .cutOffQuarkAgents(identity.installation)
-    .pipe(Effect.catch(() => Effect.succeed([] as readonly string[])));
+    .pipe(
+      Effect.catch((error) =>
+        Effect.as(
+          Effect.logWarning(
+            `${title}'s interrupted agents couldn't be read: ${failureAccount(error)}`,
+          ),
+          [] as readonly string[],
+        ),
+      ),
+    );
   yield* Effect.forEach(
     keys,
     (key) =>
@@ -67,7 +77,11 @@ export const resumeQuarkAgents = Effect.fn("Agent.resumeQuarkAgents")(function* 
           { installation: identity.installation, key, quark: { id: identity.id, title } },
           { op: "get", token },
         );
-      }).pipe(Effect.catch(() => Effect.void)),
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning(`${title}'s agent ${key} couldn't reopen: ${failureAccount(error)}`),
+        ),
+      ),
     { concurrency: 4, discard: true },
   );
 });

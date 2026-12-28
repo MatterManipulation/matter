@@ -7,7 +7,7 @@ import { isBuiltPackage, readSource } from "../sdk/build/package-manifest.ts";
 import { QUARK_FILE } from "../sdk/build/source-manifest.ts";
 import { type Coded, matterFailure } from "../sdk/coded-error.ts";
 import { problemText } from "../sdk/errors.ts";
-import { FileError, removeTree } from "../sdk/files.ts";
+import { FileError, missingFile, removeTree } from "../sdk/files.ts";
 import { newerKitRefusal } from "../sdk/kit-version.ts";
 import { OFFICIAL_MARKETPLACE, officialRepository, officialSpelling } from "../sdk/marketplace.ts";
 import { type GitSourceInput, gitSourceInputSchema } from "../sdk/quark-installs.ts";
@@ -24,6 +24,7 @@ import {
 } from "./git.ts";
 import {
   fetchedQuark,
+  filesUnreadable,
   notPlainFile,
   QUARK_FILES_LIMITS,
   type QuarkTar,
@@ -366,7 +367,7 @@ export const readSourceText = Effect.fn("readSourceText")(function* (folder: str
     try: () => readFile(join(folder, QUARK_FILE), "utf8"),
     catch: (cause) => new FileError({ cause }),
   }).pipe(
-    Effect.catch(() =>
+    Effect.catch(({ cause }) =>
       Effect.gen(function* () {
         const directory = yield* Effect.tryPromise({
           try: () => stat(folder),
@@ -375,9 +376,8 @@ export const readSourceText = Effect.fn("readSourceText")(function* (folder: str
           Effect.map((info) => info.isDirectory()),
           Effect.catch(() => Effect.succeed(false)),
         );
-        return yield* Effect.fail(
-          directory ? new NoQuarkFile() : new NoSuchFolder({ report: folder }),
-        );
+        if (!directory) return yield* new NoSuchFolder({ report: folder });
+        return yield* missingFile(cause) ? new NoQuarkFile() : filesUnreadable(cause);
       }),
     ),
   );

@@ -1,8 +1,8 @@
 /* What more than one page draws: the theme and font pickers, the official
    quarks, and the reference pages' parts. */
 /* ── Themes and fonts ── */
-.theme-cards,
-.font-cards {
+.prose .theme-cards,
+.prose .font-cards {
   display: grid;
   grid-auto-rows: 1fr;
   gap: var(--site-gap);
@@ -15,10 +15,10 @@
   margin: 0;
   padding: 0;
 }
-.theme-cards {
+.prose .theme-cards {
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
 }
-.font-cards {
+.prose .font-cards {
   grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
 }
 .theme-card,

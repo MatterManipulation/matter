@@ -163,3 +163,17 @@ test("each value is named by its own key and never by its schema's title, and on
     { name: "target", value: "/home/ada/elsewhere.svg" },
   ]);
 });
+
+test("a list past what a card holds says how many it leaves out, right after the path the agent sent last", () => {
+  const fields = shownInput(
+    { files: Array.from({ length: 600 }, (_, at) => `file-${at}`), path: "/home/ada" },
+    { type: "object" },
+  );
+  const listed = fields.length - 1;
+  expect(listed).toBeLessThan(601);
+  expect(fields.slice(0, 3)).toEqual([
+    { name: "path", value: "/home/ada", path: true },
+    { name: "Not listed", value: `${601 - listed} more values` },
+    { name: "files.1", value: "file-0" },
+  ]);
+});

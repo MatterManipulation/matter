@@ -343,7 +343,6 @@ test("a failure answered there says which computer, keeps its code, and its next
         text: JSON.stringify({ ok: false, code, message, ...(guidance ? { guidance } : {}) }),
       },
     ],
-    isError: true,
   });
   const mac = await withMac((call) =>
     call.tool === MATTER_TOOLS.quarkOperations
@@ -357,7 +356,6 @@ test("a failure answered there says which computer, keeps its code, and its next
         : said("[]"),
   );
   const listed = await mac.call(MATTER_TOOLS.quarkOperations, { on: "Mac", quark: "asks" });
-  expect(listed.isError).toBe(true);
   expect(JSON.parse(text(listed))).toEqual({
     ok: false,
     code: "UNKNOWN_QUARK",

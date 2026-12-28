@@ -242,6 +242,30 @@ it.effect(
 );
 
 it.effect(
+  "a change while its quark describes it still tells the answer, the same again after it or not",
+  () =>
+    Effect.gen(function* () {
+      const { hub, requests } = yield* hostBoundary;
+      const heard = mailbox<GluonState | null>();
+      const gluon = address();
+      yield* hub.watch(gluon, heard.put);
+      for (const [now, next] of [
+        ["One", "One"],
+        ["Two", "Three"],
+      ] as const) {
+        const first = yield* requests.take();
+        yield* hub.changed(gluon.quark, gluon.kind, gluon.id);
+        first.answer({ title: now });
+        const second = yield* requests.take();
+        expect(yield* heard.take()).toEqual(titled(now));
+        second.answer({ title: next });
+        if (next !== now) expect(yield* heard.take()).toEqual(titled(next));
+        yield* hub.changed(gluon.quark, gluon.kind, gluon.id);
+      }
+    }).pipe(Effect.scoped),
+);
+
+it.effect(
   "a whole-kind change describes only watched items of that owner's kind and installation",
   () =>
     Effect.gen(function* () {

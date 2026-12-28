@@ -14,7 +14,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import type { HomeFileUnreadable, Unsaved } from "../home/file.ts";
+import { diskFull, type HomeFileUnreadable, type Unsaved } from "../home/file.ts";
 import { loadListingFloor, saveListingFloor } from "../home/listing-floor.ts";
 import type { GitQuarkSource } from "../home/registry.ts";
 import { type Coded, isCodedFailure, matterFailure } from "../sdk/coded-error.ts";
@@ -607,7 +607,8 @@ const download = (
       catch: (error) =>
         isSiteFailed(error) || isMismatch(error)
           ? error
-          : unreachable(`Downloading the archive of ${commit} failed: ${problemText(error)}`),
+          : (diskFull(error) ??
+            unreachable(`Downloading the archive of ${commit} failed: ${problemText(error)}`)),
     });
     if (!expected) return;
     if (bytes !== expected.size)

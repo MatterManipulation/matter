@@ -229,7 +229,7 @@ const watcher = watchFolder(
 watcher.alone(readFolders());
 
 createInterface({ input: process.stdin }).on("line", async (line) => {
-  if (line.trim() !== "rs") return;
+  if (line.trim() !== "rs" || restarting) return;
   restarting = true;
   await stop();
   restarting = false;
