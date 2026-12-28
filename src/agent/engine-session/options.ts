@@ -41,8 +41,8 @@ interface Port
     | "gate"
     | "closed"
     | "view"
-    | "scope"
     | "lane"
+    | "spawn"
     | "set"
     | "updateSession"
     | "chosenMode"
@@ -69,11 +69,6 @@ const START_MODE_GUIDANCE =
 export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (port: Port) {
   /** Plans whose Implement is under way: a second press finds it taken. */
   const implementing = yield* Ref.make<ReadonlySet<string>>(new Set());
-  const spawn = <A, E>(effect: Effect.Effect<A, E>) =>
-    effect.pipe(
-      Effect.catchCause((cause) => Effect.logWarning(cause)),
-      Effect.forkIn(port.scope),
-    );
   /** The person's permission mode, applied at every connect: the engine
    * must accept it, or the session doesn't start. The driver resolving is the
    * engine's confirmation. */
@@ -374,7 +369,7 @@ export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (po
         waited.state === "needsChoice" &&
         waited.option === (target.kind === "mode" ? "mode" : target.id)
       )
-        yield* spawn(port.open());
+        yield* port.spawn(port.open());
       return;
     }
     yield* applyPicked(live, target, value);
@@ -382,7 +377,7 @@ export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (po
     const held = (yield* port.view).connection.state === "needsChoice";
     if (held) yield* applyChoices(live, yield* port.updateSession((file) => file));
     else if (target.kind === "option") yield* follow(target.id);
-    yield* spawn(held ? port.goOn() : port.drain());
+    yield* port.spawn(held ? port.goOn() : port.drain());
   });
   /** The person's pick, on the engine: a model takes each other choice it
    * doesn't offer back to its default (`afterModel`), whether it applies at

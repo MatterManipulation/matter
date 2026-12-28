@@ -95,6 +95,7 @@ interface Port
     | "view"
     | "title"
     | "lane"
+    | "spawn"
     | "set"
     | "unread"
     | "told"
@@ -147,13 +148,6 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     Scope.close(link.scope, Exit.void).pipe(
       Effect.tap(() => Effect.sync(() => link.early.splice(0))),
     );
-  const spawn = <A, E>(work: Effect.Effect<A, E>) =>
-    work.pipe(
-      Effect.catchCause((cause) =>
-        Effect.logWarning("Session connection background work failed", cause),
-      ),
-      Effect.forkIn(port.scope, { startImmediately: true }),
-    );
 
   /** What waits in the conversation's queue shows, and goes once the engine
    * is ready. What the session hasn't read is the file's to say until it
@@ -177,7 +171,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     // Never connected, it offers its engine's catalogue: a pick before the first
     // turn is then a choice of its own, kept and applied as it connects. Nothing
     // starts for it.
-    if (!saved?.advertised && port.deps.catalogue) yield* spawn(offerCatalogue());
+    if (!saved?.advertised && port.deps.catalogue) yield* port.spawn(offerCatalogue());
     yield* port.showQueue();
   }).pipe(Effect.withSpan("SessionConnection.load"));
   /** What its engine advertises, shown while it rests, with each saved choice
@@ -277,7 +271,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       }
     });
     if (ending.how === "ended" || ending.how === "replaced") {
-      yield* spawn(port.lane(settle));
+      yield* port.spawn(port.lane(settle));
       return;
     }
     if (scopeEnd) yield* Fiber.await(scopeEnd);
@@ -315,7 +309,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       yield* port.identified(event);
       return;
     }
-    yield* spawn(
+    yield* port.spawn(
       port.lane(
         Effect.gen(function* () {
           if (link.ended && !link.exited) return;
@@ -493,7 +487,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     const session = yield* Scope.provide(operation, link.scope);
     yield* Stream.runForEach(session.events, (value) => event(start, link, value)).pipe(
       Effect.catchTag("ENGINE_ENDED", (error) =>
-        spawn(engineEnded(link, String(error.detail?.report ?? error.message))).pipe(Effect.asVoid),
+        port.spawn(engineEnded(link, String(error.detail?.report ?? error.message))),
       ),
       Effect.forkIn(link.scope, { startImmediately: true }),
     );
@@ -638,7 +632,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
         }),
       ),
     );
-    if ((yield* liveNow)?.link === link) yield* spawn(goOn);
+    if ((yield* liveNow)?.link === link) yield* port.spawn(goOn);
   });
   /** What a live start does next: a fork that owes its summary compacts, and
    * then, or else, what waits goes. */
