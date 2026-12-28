@@ -21,7 +21,7 @@ import {
 } from "../sdk/conversations.ts";
 import type { CutOffKind } from "../sdk/cut-off.ts";
 import { type Conversation, makeConversation } from "./conversation.ts";
-import type { ConversationDelivery } from "./conversation-delivery.ts";
+import { type ConversationDelivery, deliver } from "./conversation-delivery.ts";
 import type { ConversationError } from "./conversation-failures.ts";
 import {
   HelperFixed,
@@ -36,12 +36,13 @@ import {
   makeConversationFeed,
   windowRequest,
 } from "./conversation-feed.ts";
+import type { MatterSnapshot } from "./conversation-news.ts";
 import type { EngineSession } from "./engine-session.ts";
 import type { EngineId } from "./engines.ts";
 import { lastCheckpoint, makeFork } from "./forks.ts";
 import type { ConversationItem } from "./protocol.ts";
 import { answeredOf, settledOf } from "./public-agent.ts";
-import { deliver, type MatterSnapshot, type SessionHooks } from "./quark-sessions.ts";
+import type { SessionHooks } from "./quark-sessions.ts";
 import { sessionShown } from "./view.ts";
 
 /** A conversation a fork or a side question is made from, as its holder

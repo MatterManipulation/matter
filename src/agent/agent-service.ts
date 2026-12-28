@@ -48,6 +48,7 @@ import { ANNOUNCED, instructionsOf, keptAttachments, stackOf } from "./agent-con
 import { log, send } from "./agent-wire.ts";
 import { makeClaudeSdk, type SdkReadiness } from "./claude-sdk-fetch.ts";
 import { type Conversation, makeConversation } from "./conversation.ts";
+import { deliver } from "./conversation-delivery.ts";
 import type { ConversationError } from "./conversation-failures.ts";
 import {
   AgentGone,
@@ -56,6 +57,7 @@ import {
   OwnConversationGone,
 } from "./conversation-failures.ts";
 import { makeConversationFeed, windowRequest } from "./conversation-feed.ts";
+import type { MatterSnapshot } from "./conversation-news.ts";
 import { makeCallDescriptions } from "./described-calls.ts";
 import { connectorEngine, onOwnEngine } from "./drivers/connector-calls.ts";
 import { type EngineDriver, EngineRefused, usedFor } from "./drivers/engine.ts";
@@ -113,8 +115,6 @@ import type {
 } from "./protocol.ts";
 import { answeredOf, publicOptions, settledOf } from "./public-agent.ts";
 import {
-  deliver,
-  type MatterSnapshot,
   makeQuarkSessions,
   type QuarkSession,
   type QuarkSessions,

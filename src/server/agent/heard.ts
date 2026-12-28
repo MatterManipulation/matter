@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { AgentEvent } from "../../agent/bridge.ts";
+import type { MatterChange } from "../../agent/conversation-news.ts";
 import type {
   ComputerAsk,
   CopiesAsk,
@@ -13,7 +14,6 @@ import type {
   ResetLimit,
   ToAgent,
 } from "../../agent/protocol.ts";
-import type { MatterChange } from "../../agent/quark-sessions.ts";
 import type { KeyedListeners, Listeners } from "../../listeners.ts";
 import type {
   ConversationAddress,

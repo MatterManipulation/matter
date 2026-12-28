@@ -28,6 +28,7 @@ import {
   type AgentDescriptor,
   AgentEngine,
   type AgentForkPlace,
+  type AgentOrigin,
   agentMessageTextSchema,
 } from "../sdk/agents.ts";
 import type { Attachment } from "../sdk/attachments.ts";
@@ -55,16 +56,12 @@ import type { ServerIdentity } from "../sdk/mcp-apps.ts";
 import type { Person } from "../sdk/person.ts";
 import type { AgentPreferences } from "../sdk/preferences.ts";
 import type { ResetRule } from "../sdk/schedules.ts";
+import type { MatterChange, QuarkAgentChange } from "./conversation-news.ts";
 import type { AppResource } from "./drivers/engine.ts";
 import { AGENT_ACCESS, type EngineId, UPDATE_MANAGERS } from "./engines.ts";
 import type { WindowOrMissed } from "./journal-window.ts";
 import type { ProcessIdentity } from "./process-tree.ts";
-import type {
-  MatterChange,
-  QuarkAgentChange,
-  QuarkAgentOwner,
-  QuarkOrigin,
-} from "./quark-sessions.ts";
+import type { QuarkAgentOwner } from "./quark-sessions.ts";
 import { subagentResultSchema } from "./subagents.ts";
 import type { AgentView } from "./view.ts";
 
@@ -482,7 +479,7 @@ export type QuarkAgentRequest =
       message: {
         id: string;
         text: string;
-        from: QuarkOrigin;
+        from: AgentOrigin;
         context?: ContextItem[];
         gluons?: GluonRef[];
         attachments?: Attachment[];

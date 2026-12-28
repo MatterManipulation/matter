@@ -7,7 +7,7 @@ import * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
 import * as TestClock from "effect/testing/TestClock";
 import { afterEach, onTestFinished, test } from "vitest";
-import type { QuarkAgentSnapshot } from "../src/agent/quark-sessions.ts";
+import type { QuarkAgentSnapshot } from "../src/agent/conversation-news.ts";
 import type { Problem } from "../src/sdk/errors.ts";
 import {
   type OpenAgent,

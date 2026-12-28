@@ -53,11 +53,6 @@ import {
   AgentNotOpen,
   AgentOptionUnavailable,
 } from "./conversation-failures.ts";
-import type { LimitedTurn } from "./limits.ts";
-import { draftOf, fixed, folderOf, startedAs } from "./quark-session-descriptor.ts";
-
-export { deliver } from "./conversation-delivery.ts";
-
 import {
   type ConversationFeed,
   type FeedNews,
@@ -69,10 +64,12 @@ import type { OptionsReadFailure } from "./engine-options.ts";
 import type { EngineSession } from "./engine-session.ts";
 import { engineSpec } from "./engines.ts";
 import { makeFork } from "./forks.ts";
+import type { LimitedTurn } from "./limits.ts";
 import type { Parent } from "./own-conversations.ts";
 import type { AskedDescriptor, ConversationItem } from "./protocol.ts";
 import { answeredOf, settledOf } from "./public-agent.ts";
 import { checkFork } from "./quark-fork-check.ts";
+import { draftOf, fixed, folderOf, startedAs } from "./quark-session-descriptor.ts";
 
 /** One of a quark's agents: the installation that runs it and the key it
  * chose, with the quark's ID and title to say who set it up. */
@@ -84,26 +81,15 @@ export interface QuarkAgentOwner {
 const nameOf = (owner: Pick<QuarkAgentOwner, "installation" | "key">) =>
   `${owner.installation}/${owner.key}`;
 
-/** Who a message is from, as a quark may say. Matter stamps tasks' and its own. */
-export type QuarkOrigin = AgentOrigin;
-
 /** A message to one of a quark's agents, by its ID. */
 interface QuarkMessage {
   id: string;
   text: string;
-  from: QuarkOrigin;
+  from: AgentOrigin;
   context?: ContextItem[];
   gluons?: GluonRef[];
   attachments?: Attachment[];
 }
-
-export type {
-  AgentAbout,
-  MatterChange,
-  MatterSnapshot,
-  QuarkAgentChange,
-  QuarkAgentSnapshot,
-} from "./conversation-news.ts";
 
 import { checked, makeFolder } from "../home/file.ts";
 import type { ConversationError } from "./conversation-failures.ts";

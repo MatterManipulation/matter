@@ -7,6 +7,7 @@ import { publicAttachment } from "../sdk/attachments.ts";
 import { continuedTurn } from "../sdk/cut-off.ts";
 import { problemLine } from "../sdk/problems.ts";
 import { silentTurns } from "../sdk/turn-answer.ts";
+import type { MatterChange, MatterSnapshot, QuarkAgentChange } from "./conversation-news.ts";
 import {
   ACCESS_WORDS,
   AGENT_ACCESS,
@@ -16,7 +17,6 @@ import {
   PLAN_DESCRIPTION,
   writerWords,
 } from "./engines.ts";
-import type { MatterChange, MatterSnapshot, QuarkAgentChange } from "./quark-sessions.ts";
 import type { TurnCheckpoint } from "./turns.ts";
 import type { SessionView } from "./view.ts";
 

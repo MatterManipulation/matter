@@ -1,8 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type { QuarkAgentSnapshot } from "../agent/conversation-news.ts";
 import { ENGINE_CHOICES } from "../agent/engines.ts";
 import { publicSnapshot } from "../agent/public-agent.ts";
-import type { QuarkAgentSnapshot } from "../agent/quark-sessions.ts";
 import type { StampedAgentsRequest } from "../quark-host/agents-broker.ts";
 import { EndpointAccess } from "../quark-host/endpoint-access.ts";
 import type { QuarkIdentity } from "../quark-host/identity.ts";
