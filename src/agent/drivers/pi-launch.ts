@@ -7,7 +7,7 @@ import type { EngineLauncher } from "./engine.ts";
 import { EngineStartFailed, EngineTooOld } from "./engine.ts";
 import { PI_OLDEST } from "./pi-engine.ts";
 import { ENDPOINT_TOKEN, ENDPOINT_URL, PI_GATE_COMMAND, PI_GATE_SOURCE } from "./pi-gate.ts";
-import { connect, type PiCommandFailed, type PiRecord } from "./pi-rpc.ts";
+import { connect, field, type PiConnection, text } from "./pi-rpc.ts";
 
 /** How Matter starts Pi: the program, and the environment Matter itself was
  * started with. */
@@ -34,13 +34,6 @@ export const sessionFolderArgs = (
   start: { readonly untrustedFolder?: true },
 ): string[] => (start.untrustedFolder ? ["--session-dir", deps.sessions] : []);
 
-const field = (record: unknown, key: string): unknown =>
-  typeof record === "object" && record !== null ? (record as PiRecord)[key] : undefined;
-const text = (record: unknown, key: string): string | undefined => {
-  const value = field(record, key);
-  return typeof value === "string" ? value : undefined;
-};
-
 /** The gate's file, in a folder of its own for the scope. */
 const gateFile = Effect.gen(function* () {
   const prepare = <A>(step: () => Promise<A>) =>
@@ -58,11 +51,18 @@ const gateFile = Effect.gen(function* () {
   return { file };
 });
 
-export const unreadable = (what: string) => (failure: PiCommandFailed) =>
-  new EngineStartFailed({
-    message: "Pi didn't start",
-    detail: { report: `${what}: ${failure.error}` },
-  });
+/** What Pi answers a read made as it starts, by the read's `type`. */
+export const asked = (connection: PiConnection, type: string) =>
+  connection.request({ type }).pipe(
+    Effect.catchTag("PiCommandFailed", (failure) =>
+      Effect.fail(
+        new EngineStartFailed({
+          message: "Pi didn't start",
+          detail: { report: `${type}: ${failure.error}` },
+        }),
+      ),
+    ),
+  );
 
 /** A project folder's own code inside Pi (its `.pi` extensions, settings,
  * MCP servers and packages) would run outside Matter's gate: Pi trusts no
@@ -100,13 +100,7 @@ export const launchPi = Effect.fn("Pi.launch")(function* (
       },
     }),
   );
-  const commands = yield* connection
-    .request({ type: "get_commands" })
-    .pipe(
-      Effect.catchTag("PiCommandFailed", (failure) =>
-        Effect.fail(unreadable("get_commands")(failure)),
-      ),
-    );
+  const commands = yield* asked(connection, "get_commands");
   const loaded = (field(commands, "commands") as unknown[] | undefined)?.some(
     (command) =>
       text(command, "name") === PI_GATE_COMMAND &&
