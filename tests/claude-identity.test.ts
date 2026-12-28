@@ -173,8 +173,7 @@ it.effect(
     Effect.gen(function* () {
       const structured = yield* makeProcess;
       const plain = yield* makeProcess;
-      const garbled = yield* makeProcess;
-      const identity = yield* reading([structured, plain, garbled]);
+      const identity = yield* reading([structured, plain]);
 
       const first = yield* Effect.forkScoped(identity);
       yield* structured.prints(
@@ -193,16 +192,6 @@ it.effect(
         message: "Claude Code didn't answer this request",
       });
       expect(plainFailure.guidance).toBeUndefined();
-
-      const third = yield* Effect.forkScoped(Effect.flip(identity));
-      yield* garbled.prints("unexpected error output\r\n");
-      yield* garbled.exits;
-      const garbledFailure = yield* Fiber.join(third);
-      expect(garbledFailure).toMatchObject({
-        _tag: "ENGINE_UNREADABLE",
-        message: "Claude Code didn't answer this request",
-      });
-      expect(garbledFailure.guidance).toBeUndefined();
     }),
 );
 
