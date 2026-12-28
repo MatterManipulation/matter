@@ -1,7 +1,6 @@
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/web/src/components/chat/ModelPickerContent.tsx
 
 import {
-  createContext,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
@@ -45,14 +44,8 @@ const SHIELD = <Icon name="access" className="conversation-switch-icon" />;
 /** A star, outlined, or filled once starred (by CSS, from `aria-pressed`). */
 const STAR = <Icon name="star" />;
 
-/** The picker's foot while it is open: its parts that outlive it draw their controls there. */
 export interface AgentPickerHandle {
   open(): void;
-}
-const Foot = createContext<HTMLElement | null>(null);
-function InFoot({ children }: { children: ReactNode }) {
-  const into = useContext(Foot);
-  return into ? createPortal(children, into) : null;
 }
 
 /** An agent the rail offers, as far as the picker knows it. */
@@ -625,42 +618,39 @@ export function AgentPicker({
           choice={effortChoice.choice}
         />
       )}
-      <Foot.Provider value={into}>
-        {permissions && (
-          <Choice
-            label="Permissions"
-            icon={SHIELD}
-            value={permissions.value}
-            values={permissions.values}
-            {...(permissions.choice ? { choice: permissions.choice } : {})}
-            needed={needed === "mode"}
-            disabled={false}
+      {permissions && (
+        <Choice
+          label="Permissions"
+          icon={SHIELD}
+          value={permissions.value}
+          values={permissions.values}
+          {...(permissions.choice ? { choice: permissions.choice } : {})}
+          needed={needed === "mode"}
+          into={into}
+          onPick={permissions.onPick}
+        />
+      )}
+      {rest.map((option) =>
+        isToggle(option) ? (
+          <FootSwitch
+            key={option.id}
+            option={option}
             into={into}
-            onPick={permissions.onPick}
+            onPick={(value) => onOption(option.id, value)}
           />
-        )}
-        {rest.map((option) =>
-          isToggle(option) ? (
-            <FootSwitch
-              key={option.id}
-              option={option}
-              onPick={(value) => onOption(option.id, value)}
-            />
-          ) : (
-            <Choice
-              key={option.id}
-              label={option.name}
-              value={runs(option, option.value) ?? option.value}
-              values={option.values}
-              {...(option.choice ? { choice: option.choice } : {})}
-              needed={needed === option.id}
-              disabled={false}
-              into={into}
-              onPick={(value) => onOption(option.id, value)}
-            />
-          ),
-        )}
-      </Foot.Provider>
+        ) : (
+          <Choice
+            key={option.id}
+            label={option.name}
+            value={runs(option, option.value) ?? option.value}
+            values={option.values}
+            {...(option.choice ? { choice: option.choice } : {})}
+            needed={needed === option.id}
+            into={into}
+            onPick={(value) => onOption(option.id, value)}
+          />
+        ),
+      )}
     </>
   );
 }
@@ -808,9 +798,12 @@ function Row({
  * means, such as what it costs, under its name, to weigh before pressing it. */
 function FootSwitch({
   option,
+  into,
   onPick,
 }: {
   option: ConversationOption;
+  /** The picker's foot, or nowhere while it is shut: how its change goes is said all the same. */
+  into: HTMLElement | null;
   onPick(value: string): Promise<void>;
 }) {
   const local = useChoice(option.value, option.choice, onPick);
@@ -819,22 +812,24 @@ function FootSwitch({
   const busy = local.sending || option.choice?.state === "applying";
   return (
     <>
-      <InFoot>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-disabled={busy || undefined}
-          className="conversation-switch conversation-foot-switch"
-          data-meaning={meaning ? "" : undefined}
-          onClick={() => {
-            if (!busy) void local.pick(on ? "off" : "on");
-          }}
-        >
-          <span className="conversation-switch-value">{option.name}</span>
-          {meaning && <span className="conversation-foot-switch-line">{meaning}</span>}
-        </button>
-      </InFoot>
+      {into &&
+        createPortal(
+          <button
+            type="button"
+            role="switch"
+            aria-checked={on}
+            aria-disabled={busy || undefined}
+            className="conversation-switch conversation-foot-switch"
+            data-meaning={meaning ? "" : undefined}
+            onClick={() => {
+              if (!busy) void local.pick(on ? "off" : "on");
+            }}
+          >
+            <span className="conversation-switch-value">{option.name}</span>
+            {meaning && <span className="conversation-foot-switch-line">{meaning}</span>}
+          </button>,
+          into,
+        )}
       <Feedback
         label={option.name}
         value={`${option.name} ${on ? "on" : "off"}`}

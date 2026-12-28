@@ -139,12 +139,7 @@ export function stepsSummary(steps: readonly Part[], quarkTools?: QuarkTools): F
   const declined = calls.filter((call) => outcomeOf(call) === "declined").length;
   const thoughts = steps.filter((part) => part.kind === "thought").length;
   return [
-    ...workGroups(ran, quarkTools).map(({ text, count, failed, declined }) => ({
-      text,
-      count,
-      failed,
-      declined,
-    })),
+    ...workGroups(ran, quarkTools),
     ...(thoughts
       ? [
           {

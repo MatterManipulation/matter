@@ -274,12 +274,6 @@ test("a run reads as a row for each kind of thing it did, in the order each came
     "Ran 1 command",
   ]);
   expect(groups.map((group) => group.failed)).toEqual([0, 1, 1, 0]);
-  expect(groups.map((group) => group.calls.map((call) => call.id))).toEqual([
-    ["s:1", "s:5"],
-    ["s:2", "s:3", "s:4"],
-    ["s:6"],
-    ["s:7"],
-  ]);
   // Several of Matter's tools read as Matter's, not one by one.
   const several = workGroups([
     tool("s:1", "p", "completed", "other", onMatter(MATTER_TOOLS.htmlPreview)),

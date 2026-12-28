@@ -503,15 +503,6 @@ export function useAttachments(conversation: DraftPlace) {
       ready: () => readyOf(held.items),
       staged: () => stagedOf(held.items),
       giveBack,
-      /** Whether the draft carries nothing, attached or added, so a refused
-       * message's can come back whole. */
-      carriesNothing: () => held.items.length === 0 && held.gluons.length === 0,
-      /** A refused message's attachments and gluons, back in a draft that
-       * carries nothing (`carriesNothing`). */
-      restore: (went: { attachments: readonly Attachment[]; gluons: readonly GluonRef[] }) => {
-        draft.attachments.restore(went.attachments);
-        setGluons(went.gluons);
-      },
       /** What went with a message, as `ready()`, `staged()` and `gluons` gave
        * it, or a copy kept with a queued message: it leaves. */
       sent: (went: {
