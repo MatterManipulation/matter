@@ -39,17 +39,19 @@ const scriptedEffect = <A, E>(effect: Effect.Effect<A, E>) =>
     Effect.catch((error) => (isCodedFailure(error) ? Effect.fail(error) : Effect.die(error))),
   );
 
+/** Writes the person's answer to a card that asks to allow an action, and
+ * answers whether it was still theirs to decide. */
+export type Decide = (
+  identity: QuarkIdentity,
+  permission: string,
+  on: boolean,
+) => Effect.Effect<boolean, Error>;
+
 /** The person's cards. As Matter's queue does, one whose request ended
  * closes unanswered. */
 function cards(answer: RunQuarkOptions["answer"]) {
   const asked: Asked[] = [];
-  const confirmations = (
-    permit: (
-      identity: QuarkIdentity,
-      permission: string,
-      on: boolean,
-    ) => Effect.Effect<boolean, Error>,
-  ) =>
+  const confirmations = (permit: Decide) =>
     Confirmations.of({
       ask: (identity, input, _caller, offer) =>
         Effect.sync(() => {
@@ -304,14 +306,7 @@ export function standIns(options: RunQuarkOptions, quark: InstalledQuark) {
   const shell = windowsOf(quark);
   const notified: Notification[] = [];
   /** What the host is given: each stand-in as the port it stands in for. */
-  const ports = (
-    palette: PaletteSink["Service"],
-    permit: (
-      identity: QuarkIdentity,
-      permission: string,
-      on: boolean,
-    ) => Effect.Effect<boolean, Error>,
-  ): Context.Context<HostPorts> =>
+  const ports = (palette: PaletteSink["Service"], permit: Decide): Context.Context<HostPorts> =>
     Context.empty().pipe(
       Context.add(Confirmations, person.confirmations(permit)),
       Context.add(SecretRequests, secretsOf(id, options.secrets)),

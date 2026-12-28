@@ -73,13 +73,6 @@ export interface TestGluonsOptions {
   readonly retry?: (gluon: GluonRef) => Promise<void>;
 }
 
-/**
- * Stand-in for Matter's gluon host in a window test: `wrap(children)` provides
- * the host around a view that draws `GluonBox` or `GluonList`; `opened`
- * records every gluon opened. Unspecified watches report `{ state: "removed" }`,
- * unspecified searches settle with no quarks, and unconfigured `turnOn` and
- * `retry` reject rather than silently succeeding.
- */
 export function testGluons(options: TestGluonsOptions = {}) {
   const opened: GluonRef[] = [];
   const iconOf = options.iconOf ?? (() => "");
