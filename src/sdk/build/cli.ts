@@ -23,14 +23,14 @@ import { saveOnboarding } from "../../home/onboarding.ts";
 import { ledgerOf, ownProcess, ProcessLedger } from "../../owned-process.ts";
 import { isCodedFailure, matterFailure, matterFailureOf } from "../coded-error.ts";
 import { problemText } from "../errors.ts";
-import { removeTree, replace } from "../files.ts";
+import { missingFile, removeTree, replace } from "../files.ts";
 import { KIT, kitAccount, kitChangesSince, kitStanding, newerKitRefusal } from "../kit-version.ts";
 import { MATTER_TOOLS } from "../matter-names.ts";
 import { ONBOARDED } from "../onboarding.ts";
 import { searchKeysLabel } from "../search-keys.ts";
 import { jsonText, parseJson } from "./build-json.ts";
 import { readDevelopment } from "./development.ts";
-import { checked, errorOf, probe, recover, writing } from "./effects.ts";
+import { checked, errorOf, reading, recover, writing } from "./effects.ts";
 import { isGenerated, STAGING } from "./generated.ts";
 import { launcherLine } from "./launcher-line.ts";
 import { commandPackages, linkKit, linkRepository } from "./links.ts";
@@ -95,7 +95,12 @@ const outputFolder = Effect.fn("outputFolder")(function* (
   const output = resolve(flag ?? join(folder, "dist"));
   if (folder === output || folder.startsWith(`${output}${sep}`))
     throw new Error(`${output} holds the quark's own files; choose another folder for --out`);
-  const entries = yield* probe(() => readdir(output), []);
+  const entries = yield* reading(() => readdir(output)).pipe(
+    Effect.catch(({ cause }) => {
+      if (missingFile(cause)) return Effect.succeed([]);
+      throw new Error(`${output} can't be read as a folder; choose an empty folder`);
+    }),
+  );
   if (entries.length && !(yield* isBuiltPackage(output)))
     throw new Error(`${output} holds files matter-quark didn't build; choose an empty folder`);
   return output;
