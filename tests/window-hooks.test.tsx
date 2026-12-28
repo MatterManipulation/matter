@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-// Named apart from the old useRead(load, deps), whose lint options biome.json still holds.
 import { useAtomValue } from "@effect/atom-react/Hooks";
 import type { QuarkWindowPort } from "@matter/ui/host";
 import { QuarkWindowContext } from "@matter/ui/host";
@@ -18,7 +17,7 @@ import type { WireFailure } from "../src/sdk/errors.ts";
 import type { LiveFrame, LiveUpdate } from "../src/sdk/live-frame.ts";
 import { defineService } from "../src/sdk/service.ts";
 import { atomOf, bound } from "../src/sdk/window/atoms.ts";
-import { useRead as useKeyedRead, useLive } from "../src/sdk/window/hooks.ts";
+import { useLive, useRead } from "../src/sdk/window/hooks.ts";
 import { WAIT_SHOWN_AFTER_MS } from "../src/ui/shown-wait.ts";
 import { oneScreen } from "./one-screen.ts";
 import { waitingLines } from "./waiting-lines.ts";
@@ -289,7 +288,7 @@ test("a read begun beside a view that waits for its states is asked of main once
     },
   };
   function Standing() {
-    return <span>{useKeyedRead(Panels.standing, { thread: "t1" }).kind}</span>;
+    return <span>{useRead(Panels.standing, { thread: "t1" }).kind}</span>;
   }
   function Both() {
     const n = useLive(Counter.state).n;
@@ -345,7 +344,7 @@ function panelsRead() {
     for (const hear of [...heard]) hear();
   };
   function Read() {
-    const read = useKeyedRead(Panels.standing, { thread: "t1" });
+    const read = useRead(Panels.standing, { thread: "t1" });
     const last = "last" in read && read.last !== undefined ? " with last" : "";
     return <output>{`${read.kind}${last}`}</output>;
   }
@@ -499,7 +498,7 @@ function deviceLog() {
       },
       () => id,
     );
-    const log = useKeyedRead(Devices.log, { id: chosen });
+    const log = useRead(Devices.log, { id: chosen });
     const words =
       log.kind === "ready"
         ? log.value.lines.join(" ")

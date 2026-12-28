@@ -37,6 +37,7 @@ import { launch, testSupervisor } from "./host-fixture.ts";
 import type { TestPorts } from "./host-ports.ts";
 import { outsideSession } from "./outside-session.ts";
 import { callNowOn } from "./page-call.ts";
+import { steadyPort } from "./steady-port.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 async function root() {
@@ -428,27 +429,13 @@ it.live(
     }),
 );
 
-/** A free port below the range the system hands out for port 0, so no other
- * test's server takes it in the moment between two Matters. */
-async function quietPort(): Promise<number> {
-  for (;;) {
-    const port = 20_000 + Math.floor(Math.random() * 20_000);
-    const free = await new Promise<boolean>((resolve) => {
-      const probe = createServer();
-      probe.once("error", () => resolve(false));
-      probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
-    });
-    if (free) return port;
-  }
-}
-
 it.live(
   "the next Matter on a home takes the port its endpoint had, or another while that one is taken",
   () =>
     Effect.promise(async () => {
       const { home, installed } = await fixture(await root());
       // As an earlier Matter on this home left it.
-      const port = await quietPort();
+      const port = await steadyPort();
       await writeFile(
         join(home, "mcp.json"),
         JSON.stringify({ url: `http://127.0.0.1:${port}/mcp` }),

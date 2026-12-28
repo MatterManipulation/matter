@@ -92,35 +92,25 @@ test("a client calls the door over a socket, carries bytes and undefined, cancel
     asked.push([path, ...args]);
     return "/Users/someone/picked";
   });
-  const matter = {
-    pickFile: (...args: unknown[]) => client.call("matter.pickFile", args),
-    pickDirectory: (...args: unknown[]) => client.call("matter.pickDirectory", args),
-    readImage: (...args: unknown[]) => client.call("matter.readImage", args),
-    state: () => client.call("matter.state", []),
-    onShowWaiting: (listener: (...args: unknown[]) => void) =>
-      client.listen("matter.onShowWaiting", listener),
-    dictation: { preview: (...args: unknown[]) => client.call("matter.dictation.preview", args) },
-    quarks: { discard: (...args: unknown[]) => client.call("matter.quarks.discard", args) },
-  };
   await client.snapshot;
 
   // A call and its reply; `undefined` crosses as itself, which the schema takes.
-  expect(await matter.pickFile(undefined)).toBe("nothing asked");
-  expect(await matter.pickFile({ title: "Open" })).toBe("asked: Open");
+  expect(await client.call("matter.pickFile", [undefined])).toBe("nothing asked");
+  expect(await client.call("matter.pickFile", [{ title: "Open" }])).toBe("asked: Open");
   // Bytes both ways: the PCM arrives as a real Float32Array, which its schema checks with `instanceof`.
   const pcm = new Float32Array([0.5, -0.25, 1]);
-  await matter.dictation.preview(TAKE, pcm);
+  await client.call("matter.dictation.preview", [TAKE, pcm]);
   expect(previews).toEqual([pcm]);
   expect(previews[0]).toBeInstanceOf(Float32Array);
-  const image = await matter.readImage({ src: "picture.png" });
+  const image = await client.call("matter.readImage", [{ src: "picture.png" }]);
   const { bytes } = image as { bytes: Uint8Array };
   expect(bytes).toBeInstanceOf(Uint8Array);
   expect([...bytes]).toEqual([137, 80, 78, 71]);
-  expect(await matter.readImage({ src: "none" })).toBeUndefined();
+  expect(await client.call("matter.readImage", [{ src: "none" }])).toBeUndefined();
   // A push, to the connection that asked.
   const pushed: unknown[] = [];
-  matter.onShowWaiting((waits) => pushed.push(waits));
-  await matter.state();
+  client.listen("matter.onShowWaiting", (waits) => pushed.push(waits));
+  await client.call("matter.state", []);
   expect(pushed).toEqual([null]);
   // A cancel: the handler is interrupted, and the call answers ABORTED.
   const abort = new AbortController();
@@ -139,10 +129,14 @@ test("a client calls the door over a socket, carries bytes and undefined, cancel
     added.mock.calls.map(([, listener]) => listener),
   );
   // The server calls the client, and replies with the client's answer.
-  expect(await matter.pickDirectory("Choose a folder")).toBe("/Users/someone/picked");
+  expect(await client.call("matter.pickDirectory", ["Choose a folder"])).toBe(
+    "/Users/someone/picked",
+  );
   expect(asked).toEqual([["desk.pickDirectory", "Choose a folder"]]);
   // The connection's end interrupts what it asked.
-  const discarding = expect(matter.quarks.discard("greeter")).rejects.toMatchObject({
+  const discarding = expect(
+    client.call("matter.quarks.discard", ["greeter"]),
+  ).rejects.toMatchObject({
     message: "Matter's connection closed",
   });
   await ended.started();
