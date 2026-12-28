@@ -1,4 +1,4 @@
-import type { AgentEngine } from "./agents.ts";
+import { AGENT_ENGINE_NAMES, type AgentEngine } from "./agents.ts";
 import { type ClockStyle, clockText } from "./clock.ts";
 import type { ConversationAddress } from "./conversations.ts";
 
@@ -59,6 +59,16 @@ export interface ResetRule {
   turn: string;
   engine: AgentEngine;
 }
+/** The engines whose account's connectors Matter calls with no turn. */
+export const CONNECTOR_ENGINES = ["claude", "codex"] as const satisfies readonly AgentEngine[];
+export type ConnectorEngine = (typeof CONNECTOR_ENGINES)[number];
+/** A connector a check reads, as its card and row name it: each engine has
+ * its own account, so its own Gmail. */
+export const connectorTitle = ({ engine, name }: { engine: ConnectorEngine; name: string }) =>
+  `${name} in ${AGENT_ENGINE_NAMES[engine]}`;
+/** A connector as what a check reads is named across Matter: `claude/Gmail`. */
+export const sourceOf = ({ engine, name }: { engine: ConnectorEngine; name: string }) =>
+  `${engine}/${name}`;
 /** How any schedule runs: as someone set it, or Continue at reset's. */
 export type ScheduleRule = ScheduleRepeat | ResetRule;
 
@@ -72,8 +82,9 @@ export interface ScheduleView {
   conversation: ConversationAddress;
   /** What its conversation's agent is called, for a quark's agent. */
   agent?: string;
-  /** It is a check: the quarks whose tools it reads, by ID. */
-  check?: { quarks: string[] };
+  /** It is a check: the quarks it reads, by ID, and the connectors, each by
+   * its name and the engine whose account brings it. */
+  check?: { quarks: string[]; connectors: { engine: ConnectorEngine; name: string }[] };
   /** The turn its last run started is still at work. */
   running?: true;
   /** When it runs next, while it is on. */

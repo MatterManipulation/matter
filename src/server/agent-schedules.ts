@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { Check } from "../home/schedules.ts";
 import type { Caller } from "../quark-host/callers.ts";
+import { sourcesOf } from "../quark-host/connectors.ts";
 import { type ScriptAsk, scheduleIdInput } from "../quark-host/matter-tools/asks.ts";
 import type { ScheduleAsk, ScheduleAskReply } from "../quark-host/matter-tools.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
@@ -16,7 +17,13 @@ import { callLine } from "../sdk/described-call.ts";
 import { problemOf } from "../sdk/errors.ts";
 import type { JsonValue } from "../sdk/json.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
-import { repeatText, type ScheduleView, scheduleName } from "../sdk/schedules.ts";
+import {
+  connectorTitle,
+  repeatText,
+  type ScheduleView,
+  scheduleName,
+  sourceOf,
+} from "../sdk/schedules.ts";
 import type { ScheduleDraft, ScheduleRepeat } from "../sdk/schedules-schema.ts";
 import { isThrown } from "../unmoved.ts";
 import { type AskContext, personDecides } from "./agent-asks.ts";
@@ -63,16 +70,19 @@ export function scheduleCard(
  * itself knows of it, never that it is a script. */
 function checkCard(
   { text, repeat }: Pick<ScheduleDraft, "text" | "repeat">,
-  reads: readonly string[],
+  reads: readonly { readonly source: string; readonly title: string }[],
   clock: ClockStyle,
   act: "Start" | "Restart" | "Change",
 ): ConfirmationInput {
   const often = repeatText(repeat, clock);
-  const from = new Intl.ListFormat(clock.locale ?? "en", { type: "conjunction" }).format(reads);
+  const from = new Intl.ListFormat(clock.locale ?? "en", { type: "conjunction" }).format(
+    reads.map(({ title }) => title),
+  );
   return {
     title: `${act} “${scheduleName(text)}”?`,
     summary: `Checks ${from} ${often.charAt(0).toLowerCase()}${often.slice(1)} and tells you here when there's something new. It can't change anything.`,
     rows: [],
+    reads: reads.map(({ source }) => source),
     confirmLabel: act,
   };
 }
@@ -212,7 +222,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
       const tried = request.check && (yield* triedCheck(request.check, null, request));
       const refusal = yield* personDecides(
         tried
-          ? checkCard({ text, repeat }, yield* titlesOf(tried.check), context.clock, "Start")
+          ? checkCard({ text, repeat }, yield* readsOf(tried.check), context.clock, "Start")
           : scheduleCard("add", { text, repeat, on }, context.clock),
         "this schedule",
         MATTER_REQUESTER,
@@ -261,7 +271,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
         !schedule.on &&
         schedule.last?.outcome === "stopped" &&
         sameDraft(next, { ...shown, on: true }) &&
-        tried.check.uses.every(({ quark }) => was.uses.some((use) => use.quark === quark));
+        within(sourcesOf(tried.check.uses), sourcesOf(was.uses));
       const refusal = mended
         ? undefined
         : yield* personDecides(
@@ -269,7 +279,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
             check && next.on
               ? checkCard(
                   next,
-                  yield* titlesOf(check),
+                  yield* readsOf(check),
                   context.clock,
                   schedule.on ? "Change" : "Restart",
                 )
@@ -348,14 +358,31 @@ const triedCheck = Effect.fnUntraced(function* (
   return { check, wake };
 });
 
-/** The quarks a check reads from, as the person knows them. */
-const titlesOf = ({ uses }: Check) =>
+type Sources = ReturnType<typeof sourcesOf>;
+/** Whether every quark and connector of `now` is among those of `approved`. */
+const within = (now: Sources, approved: Sources) =>
+  now.quarks.every((quark) => approved.quarks.includes(quark)) &&
+  now.connectors.every(({ engine, name }) =>
+    approved.connectors.some((each) => each.engine === engine && each.name === name),
+  );
+
+/** What a check reads, as the person knows it: each quark by its title, and
+ * each connector by its name and engine: two accounts may each have a Gmail. */
+const readsOf = ({ uses }: Check) =>
   Effect.map(
     QuarkStates.use((states) => SubscriptionRef.get(states.state)),
-    ({ quarks }) =>
-      quarks.flatMap(({ manifest }) =>
-        uses.some(({ quark }) => quark === manifest.id) ? [manifest.title] : [],
-      ),
+    ({ quarks }) => {
+      const sources = sourcesOf(uses);
+      return [
+        ...quarks.flatMap(({ manifest: { id, title } }) =>
+          sources.quarks.includes(id) ? [{ source: id, title }] : [],
+        ),
+        ...sources.connectors.map((each) => ({
+          source: sourceOf(each),
+          title: connectorTitle(each),
+        })),
+      ];
+    },
   );
 
 /** A run-now approval names only a schedule of the stamped caller's own conversation. */

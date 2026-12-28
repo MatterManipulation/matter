@@ -31,12 +31,13 @@ export interface ScheduledMessage {
   continues?: { turn: string; engine: AgentEngine };
 }
 
-/** A quark's tool as a check uses it: its name, whose it is, and what it
- * takes and says it answers, as they were when the check was last set or
- * switched on. */
+/** A tool as a check uses it: its name, and what it takes and says it
+ * answers, as they were when the check was last set or switched on. */
 export interface CheckTool {
   name: string;
-  quark: string;
+  /** Whose it is; none for a connector's, whose name says (`connectorNamed`). */
+  quark?: string;
+  /** Null where a connector's engine doesn't say. */
   takes: JsonValue;
   gives?: JsonValue;
 }
@@ -111,7 +112,7 @@ const checkSchema = Schema.Struct({
   uses: Schema.Array(
     Schema.Struct({
       name: text(256),
-      quark: text(256),
+      quark: Schema.optionalKey(text(256)),
       takes: Schema.Json,
       gives: Schema.optionalKey(Schema.Json),
     }),
@@ -161,7 +162,7 @@ const checkOf = ({ script, uses, last, proven }: Check): Check => ({
   script,
   uses: uses.map(({ name, quark, takes, gives }) => ({
     name,
-    quark,
+    ...(quark === undefined ? {} : { quark }),
     takes,
     ...(gives === undefined ? {} : { gives }),
   })),

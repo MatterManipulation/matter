@@ -501,14 +501,30 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       reported.filter((server) => (server.source ?? server.scope) === "claudeai"),
     ),
   );
-  const connectors = Effect.gen(function* () {
-    let rows = yield* accountServers;
+  const settledServers = Effect.gen(function* () {
+    const rows = yield* accountServers;
     // The SDK answers initialize before claude.ai discovery. Give it one
     // settling read, even when the first reply contains local servers only.
-    if (!rows.length || rows.some((server) => server.status === "pending")) {
-      yield* Effect.sleep("2500 millis");
-      rows = yield* accountServers;
-    }
+    if (rows.length && !rows.some((server) => server.status === "pending")) return rows;
+    yield* Effect.sleep("2500 millis");
+    return yield* accountServers;
+  });
+  /** The account's connectors' read-only tools. Claude Code says no more of
+   * a tool than its name and marks: its own agents know what each takes. */
+  const connectorTools = Effect.map(settledServers, (rows) =>
+    rows.flatMap(({ name, tools }) =>
+      (tools ?? [])
+        .filter(({ annotations }) => annotations?.readOnly === true)
+        .map((tool) => ({
+          connector: name.replace(/^claude\.ai /, ""),
+          name: tool.name,
+          ...(tool.description ? { description: tool.description } : {}),
+          key: claudeToolName(name, tool.name),
+        })),
+    ),
+  );
+  const connectors = Effect.gen(function* () {
+    const rows = yield* settledServers;
     return {
       email: accountEmail,
       connectors: rows.map(
@@ -790,6 +806,30 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     );
   });
 
+  /** A connector's tool called for a script, whose agent reads why it failed. */
+  const callConnector = Effect.fn("ClaudeSession.callConnector")(function* (
+    tool: string,
+    args: Record<string, unknown>,
+  ) {
+    const { response } = yield* Effect.tryPromise({
+      try: async () => {
+        if (!engine.request) throw new Error("This Claude Code can't call a connector for Matter.");
+        return await engine.request({
+          subtype: "mcp_call",
+          tool,
+          arguments: args,
+          result_not_for_model: true,
+          soft_error_result: true,
+        });
+      },
+      catch: (cause) =>
+        new EngineRefused({ message: cause instanceof Error ? cause.message : String(cause) }),
+    });
+    return yield* Schema.decodeUnknownEffect(toolResult)(response).pipe(
+      Effect.mapError((cause) => unreadable(cause)),
+    );
+  });
+
   /** The engine withdrew a request, or the session closed, while it waited:
    * no answer reaches the engine. */
   function withdrawn(signal: AbortSignal): boolean {
@@ -973,6 +1013,8 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     fresh: start.from === undefined,
     catalogue,
     connectors,
+    connectorTools,
+    callConnector,
     prompt,
     underCall,
     steer,

@@ -117,6 +117,9 @@ export interface ConversationHost {
   ): { readonly drawn: ReactNode } | { readonly cannot: string };
   /** The conversation's computer, through the connection its window is of. */
   connection: ConversationConnection;
+  /** The icon of what a check reads: a quark by its ID, or a connector
+   * (`claude/Gmail`), as this computer has them. */
+  sourceIcon?(source: string): ReactNode;
   /** How the person reads clock times (Settings → General). */
   timeFormat: TimeFormat;
   /** Whether agents may act as the person anywhere now: any allowed action is on. */

@@ -7,10 +7,12 @@ import { CHECK_LIMITS, type Check, type CheckTool } from "../home/schedules.ts";
 import { mapJsonSchema } from "../sdk/build/json-schema-walk.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { issuesText } from "../sdk/errors.ts";
-import type { JsonValue } from "../sdk/json.ts";
+import { isJsonObject, type JsonValue } from "../sdk/json.ts";
 import { type AgentTool, AgentTools } from "./agent-tools.ts";
 import { jsonBytes } from "./answer-size.ts";
 import { type Caller, callerViewer } from "./callers.ts";
+import { connectorNamed, connectorsFor } from "./connectors.ts";
+import { OwnAgents } from "./ports.ts";
 import { callProblem, runScript, ScriptFailed } from "./script-sandbox.ts";
 import { foundSchema, Scripts } from "./scripts.ts";
 
@@ -44,39 +46,85 @@ class CheckToolsChanged extends matterFailure<CheckToolsChanged>()("CHECK_TOOLS_
     `${tools.join(", ")} changed since this check was set: its \`takes\` there is how it was. Read how it is now, fix the script if it needs it, and set the check again.`,
 }) {}
 
-/** `Scripts` over the quarks' tools (`AgentTools`). Apart from the service,
- * which Matter's own tools take: they load before those of quarks. */
+/** A tool as a script reaches it, a quark's or a connector's. */
+interface ScriptTool {
+  readonly used: CheckTool;
+  /** Whose it is, as the person knows it. */
+  readonly from: string;
+  readonly read: (input: JsonValue) => Effect.Effect<JsonValue | undefined, Error>;
+}
+/** The one call of a script that is no tool: what connectors there are. */
+const FIND = "tools";
+const findInput = Schema.Struct({ find: Schema.optionalKey(Schema.String) });
+
+/** `Scripts` over the quarks' tools (`AgentTools`) and the connectors of the
+ * engines' accounts. Apart from the service, which Matter's own tools take:
+ * they load before those of quarks. */
 export const scriptsLayer = Layer.effect(
   Scripts,
   Effect.gen(function* () {
     const agentTools = yield* AgentTools;
-    const readTool = Effect.fnUntraced(function* (name: string, caller: Caller) {
-      const tool = yield* agentTools.tool(name, callerViewer(caller));
-      if (tool.operation.effect !== "read") return yield* new ToolNotRead({ tool: name });
-      return tool;
-    });
-    const asUsed = ({ quark, operation }: AgentTool): CheckTool => ({
-      name: operation.name,
-      quark: quark.manifest.id,
-      takes: unworded(operation.inputSchema),
-      ...(operation.outputSchema ? { gives: unworded(operation.outputSchema) } : {}),
-    });
+    const agents = yield* OwnAgents;
+    /** What one script reaches, for `caller`: only what reads. */
+    const reaching = (caller: Caller) => {
+      const connectors = connectorsFor(agents, caller);
+      const tool = Effect.fnUntraced(function* (name: string) {
+        const address = connectorNamed(name);
+        if (address) {
+          const { takes, gives } = yield* connectors.tool(address);
+          return {
+            used: {
+              name,
+              takes: takes === undefined ? null : unworded(takes),
+              ...(gives === undefined ? {} : { gives: unworded(gives) }),
+            },
+            from: address.connector,
+            read: (input) =>
+              isJsonObject(input)
+                ? connectors.read(address, input)
+                : Effect.fail(new ScriptFailed({ problem: `${name} takes an object.` })),
+          } satisfies ScriptTool;
+        }
+        const found: AgentTool = yield* agentTools.tool(name, callerViewer(caller));
+        const { quark, operation } = found;
+        if (operation.effect !== "read") return yield* new ToolNotRead({ tool: name });
+        return {
+          used: {
+            name: operation.name,
+            quark: quark.manifest.id,
+            takes: unworded(operation.inputSchema),
+            ...(operation.outputSchema ? { gives: unworded(operation.outputSchema) } : {}),
+          },
+          from: quark.manifest.title,
+          read: (input) => agentTools.value(found, input, caller),
+        } satisfies ScriptTool;
+      });
+      return { tool, find: connectors.find };
+    };
     return Scripts.of({
-      run: (script, last, caller) =>
-        runScript(script, last, (name, input) =>
-          Effect.flatMap(readTool(name, caller), (tool) => agentTools.value(tool, input, caller)),
-        ),
-      tools: (names, caller) =>
-        Effect.forEach(new Set(names), (name) => Effect.map(readTool(name, caller), asUsed)),
+      run: (script, last, caller) => {
+        const reach = reaching(caller);
+        return runScript(script, last, (name, input) =>
+          name === FIND
+            ? Schema.decodeUnknownEffect(findInput)(input).pipe(
+                Effect.flatMap(({ find = "" }) => reach.find(find)),
+              )
+            : Effect.flatMap(reach.tool(name), ({ read }) => read(input)),
+        );
+      },
+      tools: (names, caller) => {
+        const reach = reaching(caller);
+        return Effect.forEach(new Set(names), (name) =>
+          Effect.map(reach.tool(name), ({ used }) => used),
+        );
+      },
       check: Effect.fn("Scripts.check")(function* (check: Check, caller: Caller) {
-        const tools = new Map<string, AgentTool>();
+        const reach = reaching(caller);
+        const tools = new Map<string, ScriptTool>();
         for (const used of check.uses) {
-          const tool = yield* readTool(used.name, caller);
-          if (!isDeepStrictEqual(asUsed(tool), used))
-            return yield* new CheckToolsChanged({
-              quark: tool.quark.manifest.title,
-              tools: [used.name],
-            });
+          const tool = yield* reach.tool(used.name);
+          if (!isDeepStrictEqual(tool.used, used))
+            return yield* new CheckToolsChanged({ quark: tool.from, tools: [used.name] });
           tools.set(used.name, tool);
         }
         // A script may catch a failed call and go on, which would read as
@@ -84,11 +132,7 @@ export const scriptsLayer = Layer.effect(
         let missed: string | undefined;
         const returned = yield* runScript(check.script, check.last, (name, input) => {
           const tool = tools.get(name);
-          return (
-            tool
-              ? agentTools.value(tool, input, caller)
-              : Effect.fail(new ToolNotNamed({ tool: name }))
-          ).pipe(
+          return (tool ? tool.read(input) : Effect.fail(new ToolNotNamed({ tool: name }))).pipe(
             Effect.tapError((error) =>
               Effect.sync(() => {
                 missed ??= `${name}: ${callProblem(error)}`;

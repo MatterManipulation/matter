@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 import type { AgentEngine } from "../sdk/agents.ts";
+import type { JsonValue } from "../sdk/json.ts";
+import type { ConnectorEngine } from "../sdk/schedules.ts";
 
 export const integrationEngine = Schema.Literals([
   "codex",
@@ -96,8 +98,29 @@ export const connectorAction = Schema.Union([
   }),
 ]);
 export type ConnectorAction = typeof connectorAction.Type;
+/** The read-only tools of the account's connectors, for Matter's scripts:
+ * each connector by the name the person knows it by. An engine that says
+ * nothing of what a tool takes leaves it out. */
+export const connectorTools = Schema.Array(
+  Schema.Struct({
+    connector: Schema.String,
+    name: Schema.String,
+    description: Schema.optionalKey(Schema.String),
+    takes: Schema.optionalKey(Schema.Json),
+    gives: Schema.optionalKey(Schema.Json),
+  }),
+);
+export type ConnectorTool = (typeof connectorTools.Type)[number];
 export type IntegrationRequest =
   | { kind: "list"; engine: IntegrationEngine; directory?: true; plugins?: true }
+  | { kind: "tools"; engine: ConnectorEngine }
+  | {
+      kind: "call";
+      engine: ConnectorEngine;
+      connector: string;
+      tool: string;
+      input: Record<string, JsonValue>;
+    }
   | { kind: "logos"; engine: "codex"; ids: readonly string[] }
   | ConnectorAction;
 

@@ -41,6 +41,7 @@ import type { HomeFiles } from "../home/home-files.ts";
 import { loadRecord } from "../home/quark-agents.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import { reachableAt } from "../quark-host/agent-address.ts";
+import { connectorNamed } from "../quark-host/connectors.ts";
 import type { Router } from "../quark-host/router.ts";
 import type { Tasks } from "../quark-host/tasks.ts";
 import type { TakenBack } from "../sdk/agent-controls.ts";
@@ -173,7 +174,21 @@ export function registerAgentIpc(
       .integrations({ kind: "logos", engine: "codex", ids })
       .pipe(Effect.flatMap(Schema.decodeUnknownEffect(connectorLogos))),
   );
-  answer("matter.integrations.icon", (key) => icons.read(key));
+  /** The logos of the connectors checks read, by `claude/Gmail`, once found. */
+  const sourceLogos = new Map<string, string>();
+  answer("matter.integrations.icon", (key) =>
+    Effect.gen(function* () {
+      const source = connectorNamed(`${key}/any`);
+      if (!source) return yield* icons.read(key);
+      const kept = sourceLogos.get(key);
+      if (kept) return kept;
+      const list = icons.list(source.engine, yield* connectorsOf(agent, source.engine));
+      const icon = list.items.find(({ name }) => name === source.connector)?.icon;
+      const logo = icon ? yield* icons.read(icon) : null;
+      if (logo) sourceLogos.set(key, logo);
+      return logo;
+    }),
+  );
   answer("matter.integrations.list", (source) =>
     Effect.gen(function* () {
       if (source === "codex-directory" || source === "codex-directory-again") {

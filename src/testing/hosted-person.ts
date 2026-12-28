@@ -158,6 +158,8 @@ function agents(options: RunQuarkOptions, quark: InstalledQuark) {
     release: () => Effect.void,
     tell: (_from, to, text) =>
       checked(() => scripted.tell(to, text)).pipe(Effect.flatMap(answered)),
+    connectorTools: () => Effect.succeed([]),
+    callConnector: () => Effect.succeed(null),
     describe: describeAgent,
     access: () => Effect.succeed("asks" as const),
     engineOf: () => Effect.succeed(undefined),

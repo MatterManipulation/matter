@@ -33,6 +33,7 @@ import { McpAppFrame } from "./McpAppFrame.tsx";
 import { WEB_PAGES_ON_THE_COMPUTER } from "./on-the-computer.tsx";
 import { quarkToolIndex, sameIndex } from "./quark-tools.ts";
 import type { SettingsTarget } from "./SettingsView.tsx";
+import { SourceIcon } from "./SourceIcon.tsx";
 import { agentViewOfAtom } from "./shell/agent.ts";
 import { savedAppearanceAtom } from "./shell/appearance.ts";
 import { dictationViewAtom } from "./shell/facts.ts";
@@ -274,6 +275,7 @@ export function useConversationHost({
         confirmations: there.confirmations,
         base: connection.base,
       },
+      sourceIcon: (source) => ofPage(<SourceIcon source={source} />),
       timeFormat,
       toolCalls,
       wrapCode,

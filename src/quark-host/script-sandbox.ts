@@ -214,6 +214,8 @@ function accountOf({ name, message, stack }: Pick<Error, "name" | "message" | "s
 /** A tool's failure as the script's error says it: its words, then the
  * agent's next step. */
 export function callProblem(error: Error): string {
-  const { message, guidance, code } = problemOf(error);
-  return [code ? `${message} (${code})` : message, guidance].filter(Boolean).join(" ");
+  const { message, guidance, agentGuidance, code } = problemOf(error);
+  return [code ? `${message} (${code})` : message, agentGuidance ?? guidance]
+    .filter(Boolean)
+    .join(" ");
 }

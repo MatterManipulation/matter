@@ -16,10 +16,10 @@ export const scriptField = Schema.String.check(
 /** Matter's tool that runs an agent's script over quarks' read-only tools. */
 export const scriptTools = {
   [MATTER_TOOLS.script]: matterTool<CodedFailure>()({
-    description: `Run JavaScript over quarks' read-only tools: many reads in one call, only what it returns reaching you.`,
+    description: `Run JavaScript over the read-only tools of quarks and of the person's Claude and Codex connectors, such as Gmail: many reads in one call, only what it returns reaching you.`,
     input: Schema.Struct({
       script: scriptField.annotate({
-        description: `An async function's body: \`await call("matter_code_list_threads", {})\` answers a tool's value, ${SCRIPT_LIMITS.calls} calls at most. No files, network, timers or imports.`,
+        description: `An async function's body: \`await call("matter_code_list_threads", {})\` answers a tool's value, ${SCRIPT_LIMITS.calls} calls at most. \`call("tools", { find: "gmail search" })\` lists connectors' tools, called by the name it gives. No files, network, timers or imports.`,
       }),
       last: Schema.optionalKey(Schema.Json).annotate({
         description: "What it reads as `last`, else null.",

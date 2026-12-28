@@ -43,7 +43,7 @@ export function ScheduleRow({
   clock: ClockStyle;
   /** The conversation it writes to, named, which a press opens: Settings lists every one's. */
   conversation?: { name: string; icon?: ReactNode; onOpen(): void } | undefined;
-  /** The quarks a check reads from, as the person knows them. */
+  /** The quarks and connectors a check reads, as the person knows them. */
   reads?: readonly { name: string; icon?: ReactNode }[];
   onEdit(schedule: ScheduleView): void;
 }) {
@@ -129,8 +129,12 @@ export function ScheduleRow({
       {...menu.target}
     >
       {conversation && (
-        <span className="schedule-row-icon" aria-hidden="true">
-          {reads[0]?.icon ?? <Icon name="clock" />}
+        <span className="schedule-row-icons" aria-hidden="true">
+          {(reads.length ? reads : [{ name: "", icon: undefined }]).map((each) => (
+            <span className="schedule-row-icon" key={each.name}>
+              {each.icon ?? <Icon name="clock" />}
+            </span>
+          ))}
         </span>
       )}
       <div className="schedule-row-words">

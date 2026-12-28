@@ -4,6 +4,7 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import * as RcMap from "effect/RcMap";
 import * as Record from "effect/Record";
 import * as Ref from "effect/Ref";
 import * as References from "effect/References";
@@ -40,6 +41,7 @@ import {
 import { FIRST_OPEN_GREETING_ID, firstOpenGreeting } from "../sdk/first-open-greeting.ts";
 import { personLine } from "../sdk/person.ts";
 import { type AgentPreferences, autoCompactTarget, preference } from "../sdk/preferences.ts";
+import type { ConnectorEngine } from "../sdk/schedules.ts";
 import { EMIT_MS, engineEnv, env, platform, REST_MS } from "./agent-config.ts";
 import { ANNOUNCED, instructionsOf, keptAttachments, stackOf } from "./agent-context.ts";
 import { log, send } from "./agent-wire.ts";
@@ -227,6 +229,13 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
     },
     ledger: recordedLedger(records),
     log: (text) => log.write(text),
+  });
+  /** Each engine's connectors, held open a little after their last call: a
+   * script makes several, and each start takes seconds. */
+  const connectors = yield* RcMap.make({
+    lookup: (engine: ConnectorEngine) =>
+      implementations.connectors(engine).pipe(Effect.provide(launcher)),
+    idleTimeToLive: "20 seconds",
   });
   /** Drivers share the launcher; each launch retains its conversation's owner. */
   const driver = Effect.fn("Agent.driver")(function* (engine: EngineId, owner?: QuarkAgentKey) {
@@ -1062,6 +1071,26 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         return yield* helpers.computerAct(message.computer, message.act);
       case "integrations": {
         const { request } = message;
+        if (request.kind === "tools" || request.kind === "call")
+          return yield* RcMap.get(connectors, request.engine).pipe(
+            Effect.flatMap((open) =>
+              request.kind === "tools"
+                ? open.list
+                : open.call(request.connector, request.tool, request.input),
+            ),
+            // What failed may be the engine itself: the next call starts it anew.
+            Effect.tapError(() => RcMap.invalidate(connectors, request.engine)),
+            Effect.scoped,
+            Effect.timeoutOrElse({
+              duration: "45 seconds",
+              orElse: () =>
+                Effect.fail(
+                  new EngineRefused({
+                    message: `${engineSpec(request.engine).title} took too long to answer.`,
+                  }),
+                ),
+            }),
+          );
         const run = implementations.integrations(request).pipe(
           Effect.provide(launcher),
           Effect.timeoutOrElse({

@@ -27,6 +27,7 @@ import {
 import type { Entry } from "../home/transcript-schema.ts";
 import type { Listeners } from "../listeners.ts";
 import type { Caller } from "../quark-host/callers.ts";
+import { sourcesOf } from "../quark-host/connectors.ts";
 import type { Scripts } from "../quark-host/scripts.ts";
 import type { CodedFailure } from "../sdk/coded-error.ts";
 import type { MatterState } from "../sdk/contracts.ts";
@@ -330,9 +331,7 @@ const make = Effect.gen(function* () {
           ...(agent ? { agent } : {}),
           text: textOf(schedule),
           repeat: schedule.repeat,
-          ...(schedule.check
-            ? { check: { quarks: [...new Set(schedule.check.uses.map(({ quark }) => quark))] } }
-            : {}),
+          ...(schedule.check ? { check: sourcesOf(schedule.check.uses) } : {}),
           ...(running.has(schedule.id) ? { running: true as const } : {}),
           on: schedule.on,
           ...(due ? { next: due.at } : {}),
@@ -604,7 +603,7 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${kept && isMe
   const readinessFor = (schedule: Schedule) =>
     Effect.flatMap(ports.readiness(schedule.conversation), (readiness) =>
       readiness.kind === "ready" && schedule.check
-        ? ports.quarksReady(schedule.check.uses.map(({ quark }) => quark))
+        ? ports.quarksReady(sourcesOf(schedule.check.uses).quarks)
         : Effect.succeed(readiness),
     );
 

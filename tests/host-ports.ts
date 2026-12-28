@@ -169,6 +169,8 @@ export function portsOf(given: TestPorts = {}): Context.Context<HostPorts> {
         ? (identity) => unmoved(() => releaseAgents(identity))
         : agents.release,
       tell: tellAgent ? (from, to, text) => unmoved(() => tellAgent(from, to, text)) : agents.tell,
+      connectorTools: () => Effect.succeed([]),
+      callConnector: () => Effect.succeed(null),
       describe: describeAgent ? (agent) => unmoved(() => describeAgent(agent)) : agents.describe,
       access: agentAccess ? (agent) => unmoved(() => agentAccess(agent)) : agents.access,
       helperAccess: agents.helperAccess,

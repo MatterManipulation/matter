@@ -4,6 +4,8 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import { connectorTools } from "../contract/integrations.ts";
 import { loadAgentSettings } from "../home/agent-settings.ts";
 import { loadEngine, matterConversation } from "../home/conversation-files.ts";
 import { Home } from "../home/home.ts";
@@ -22,6 +24,7 @@ import * as Ports from "../quark-host/ports.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
 import { isCodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import { failureAccount } from "../sdk/errors.ts";
+import type { JsonValue } from "../sdk/json.ts";
 import { Agent } from "./agent.ts";
 import { QuietTurns } from "./attention.ts";
 import { Confirmations } from "./confirmations.ts";
@@ -195,6 +198,17 @@ const agentsPort = Layer.effect(
             { id: randomUUID(), text, quark: from, record: to.record },
           );
         }),
+      connectorTools: (engine) =>
+        agent
+          .integrations({ kind: "tools", engine })
+          .pipe(
+            Effect.flatMap(Schema.decodeUnknownEffect(connectorTools)),
+            Effect.catchTag("SchemaError", Effect.die),
+          ),
+      callConnector: (call) =>
+        agent
+          .integrations({ kind: "call", ...call })
+          .pipe(Effect.map((value) => (value ?? null) as JsonValue)),
       // Another quark's agent, for a quark it calls: its record, and whose it is.
       describe: (caller) =>
         Effect.gen(function* () {

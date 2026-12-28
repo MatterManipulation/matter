@@ -12,10 +12,11 @@ import type { ClockStyle } from "../../sdk/clock.ts";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
 import type { ConversationAddress } from "../../sdk/conversations.ts";
 import type { ShownConversation } from "../../sdk/desktop.ts";
-import type { ScheduleView } from "../../sdk/schedules.ts";
+import { connectorTitle, type ScheduleView, sourceOf } from "../../sdk/schedules.ts";
 import { MatterSign } from "../../ui/conversation/marks.tsx";
 import { QuarkIcon } from "../../ui/QuarkIcon.tsx";
 import { NavIcon } from "../nav-icon.tsx";
+import { SourceIcon } from "../SourceIcon.tsx";
 import { PageActions } from "./Setting.tsx";
 
 /** The conversation a schedule writes to, as its row names it, and where a
@@ -43,13 +44,18 @@ function conversationOf(
   };
 }
 
-/** The quarks a check reads from, as its row names them. */
-const readsOf = ({ check }: ScheduleView, quarks: readonly QuarkDescriptor[]) =>
-  quarks.flatMap(({ manifest, iconUrl }) =>
+/** The quarks and connectors a check reads, as its row names them. */
+const readsOf = ({ check }: ScheduleView, quarks: readonly QuarkDescriptor[]) => [
+  ...quarks.flatMap(({ manifest }) =>
     check?.quarks.includes(manifest.id)
-      ? [{ name: manifest.title, ...(iconUrl ? { icon: <QuarkIcon url={iconUrl} /> } : {}) }]
+      ? [{ name: manifest.title, icon: <SourceIcon source={manifest.id} /> }]
       : [],
-  );
+  ),
+  ...(check?.connectors ?? []).map((connector) => ({
+    name: connectorTitle(connector),
+    icon: <SourceIcon source={sourceOf(connector)} />,
+  })),
+];
 
 /** Settings → Schedules: every conversation's schedules, grouped by what each
  * is doing and soonest first, each a row naming the conversation it writes

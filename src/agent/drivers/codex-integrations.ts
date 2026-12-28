@@ -3,10 +3,19 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Connector, ConnectorAction, ConnectorList } from "../../contract/integrations.ts";
+import type { JsonValue } from "../../sdk/json.ts";
 import { FOLLOW_BACKOFF } from "../follow-pace.ts";
+import { parse } from "./codex-decode.ts";
 import * as codex from "./codex-schemas.ts";
-import { type CallFailure, EngineRefused, EngineUnreadable } from "./engine.ts";
+import { connectorCalls, type ListedConnectorTool } from "./connector-calls.ts";
+import {
+  type CallFailure,
+  type ConnectorCalls,
+  EngineRefused,
+  EngineUnreadable,
+} from "./engine.ts";
 import type { JsonRpcPeer } from "./json-rpc.ts";
+import { toolResult } from "./mcp-apps.ts";
 
 /** Only Codex's ChatGPT setup route for this exact app, with no tracking
  * or credentials. A missing link leaves the directory itself available. */
@@ -107,6 +116,64 @@ export const codexIntegrations = Effect.fn("Codex.integrations")(function* (
     Effect.orElseSucceed(() => undefined),
   );
   return { ...account, items: [...items.values()] };
+});
+
+/** Codex's own server for the account's apps: every connector's tools. Its
+ * other servers are this computer's, and one may mark a tool that runs any
+ * code read-only (`node_repl`), so none of theirs is listed. */
+const APPS_SERVER = "codex_apps";
+const appMeta = Schema.Struct({ connector_name: Schema.NonEmptyString });
+const readOnly = Schema.Struct({ readOnlyHint: Schema.Literal(true) });
+const threadStarted = Schema.Struct({ thread: Schema.Struct({ id: Schema.String }) });
+
+/** The account's connectors in a thread no one prompts, which Codex keeps nowhere. */
+export const codexConnectors = Effect.fn("Codex.connectors")(function* (
+  peer: JsonRpcPeer,
+  folder: string,
+): Effect.fn.Return<ConnectorCalls, CallFailure> {
+  const { thread } = yield* peer.request(
+    "thread/start",
+    { cwd: folder, ephemeral: true, approvalPolicy: "never", sandbox: "read-only" },
+    threadStarted,
+  );
+  const list = Effect.gen(function* () {
+    const tools: ListedConnectorTool<string>[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: typeof codex.mcpServersPage.Type = yield* peer.request(
+        "mcpServerStatus/list",
+        {
+          threadId: thread.id,
+          detail: "toolsAndAuthOnly",
+          serverName: APPS_SERVER,
+          ...(cursor ? { cursor } : {}),
+        },
+        codex.mcpServersPage,
+      );
+      for (const server of page.data)
+        for (const tool of server.name === APPS_SERVER ? Object.values(server.tools) : []) {
+          const app = parse(appMeta, tool?._meta).data;
+          if (!tool || !app || !parse(readOnly, tool.annotations).success) continue;
+          tools.push({
+            connector: app.connector_name,
+            name: tool.name,
+            ...(typeof tool.description === "string" ? { description: tool.description } : {}),
+            ...(tool.inputSchema == null ? {} : { takes: tool.inputSchema as JsonValue }),
+            ...(tool.outputSchema == null ? {} : { gives: tool.outputSchema as JsonValue }),
+            key: tool.name,
+          });
+        }
+      cursor = page.nextCursor;
+    } while (cursor);
+    return tools;
+  });
+  return connectorCalls(list, (tool, input) =>
+    peer.request(
+      "mcpServer/tool/call",
+      { threadId: thread.id, server: APPS_SERVER, tool, arguments: input },
+      toolResult,
+    ),
+  );
 });
 
 /** Every app the account could add. It says nothing about which are connected:

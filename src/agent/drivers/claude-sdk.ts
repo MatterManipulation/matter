@@ -90,6 +90,8 @@ interface McpCalls {
     tool: string;
     arguments: Record<string, unknown>;
     result_not_for_model: true;
+    /** The tool's own failure comes as its result, `isError`, in its words. */
+    soft_error_result?: true;
   }): Promise<{ response?: unknown }>;
 }
 

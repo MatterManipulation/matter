@@ -6,11 +6,11 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 
 ## Unreleased
 
-## Kit 2026.12.27.23
+## Kit 2026.12.28.11
 
 The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.22.01:
 
-- `ScheduleRepeat` may be `{ kind: "minutes", every }`, for a check: a schedule whose script Matter runs in the agent's place. `ScheduleView` carries optional `check`, `agent` and `running`, and its `last` may be `checked` or `stopped`. Nothing for a quark to change.
+- `ScheduleRepeat` may be `{ kind: "minutes", every }`, for a check: a schedule whose script Matter runs in the agent's place. `ScheduleView` carries optional `check` (the quarks and connectors it reads), `agent` and `running`, and its `last` may be `checked` or `stopped`. Nothing for a quark to change.
 - A quark's `read: true` tools can be called by an agent's script again and again with no agent at work, so a tool marked so must only read.
 
 Since 2026.12.19.19:

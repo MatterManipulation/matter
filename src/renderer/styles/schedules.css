@@ -39,6 +39,18 @@
   width: 16px;
   height: 16px;
 }
+.schedule-row-icons {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+/* A connector's logo is placed in its row in Settings → Providers alone. */
+:is(.schedule-row-icon, .confirm-reads) .integration-icon {
+  position: static;
+  transform: none;
+  width: 18px;
+  height: 18px;
+}
 .schedule-row-words {
   display: flex;
   flex: 1 1 0;

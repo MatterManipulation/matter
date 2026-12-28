@@ -5,9 +5,11 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, onTestFinished, test } from "vitest";
+import type { ConnectorTool } from "../src/contract/integrations.ts";
 import { Schedules } from "../src/home/schedules.ts";
 import { type AgentTool, AgentTools } from "../src/quark-host/agent-tools.ts";
 import { MATTER_AGENT } from "../src/quark-host/callers.ts";
+import { HostPorts, OwnAgents } from "../src/quark-host/ports.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { SCRIPT_LIMITS } from "../src/quark-host/script-sandbox.ts";
 import { Scripts } from "../src/quark-host/scripts.ts";
@@ -17,6 +19,7 @@ import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { agentSchedules } from "../src/server/agent-schedules.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { Scheduler, SchedulerPorts } from "../src/server/scheduler.ts";
+import { unmoved } from "../src/unmoved.ts";
 import { confirmationQueue } from "./confirmation-queue.ts";
 import { type Answer, agentRequest, testTools } from "./endpoint-on.ts";
 import { onHome } from "./home.ts";
@@ -24,6 +27,14 @@ import { tempFolder } from "./temp-folder.ts";
 
 const LIST = "matter_code_list";
 const SEND = "matter_code_send";
+const SEARCH = "claude/Gmail/search_threads";
+const GMAIL: ConnectorTool = { connector: "Gmail", name: "search_threads" };
+/** Mail that wasn't there last time. */
+const MAIL_SCRIPT = `
+  const { threads } = await call("${SEARCH}", { query: "in:inbox" });
+  const ids = threads.map(({ id }) => id);
+  const fresh = ids.filter((id) => !(last ?? []).includes(id));
+  return { remember: ids, ...(fresh.length ? { wake: "Mail: " + fresh.join(", ") } : {}) };`;
 const MINUTES = 60_000;
 const TEXT = "Pull requests that need me";
 /** News is what wasn't there last time. */
@@ -66,6 +77,28 @@ async function checkBench() {
         return now instanceof Error ? Effect.fail(now) : Effect.succeed({ ids: now });
       }),
   } as unknown as AgentTools["Service"]);
+  /** The accounts' connectors, as their engines list and answer them. */
+  const connectors = new Map<string, ConnectorTool[] | Error>([["claude", [GMAIL]]]);
+  let mail: () => JsonValue | Error = () => ({ threads: [{ id: "a" }] });
+  const called: unknown[] = [];
+  const own = Layer.effect(
+    OwnAgents,
+    Effect.map(OwnAgents, (none) =>
+      OwnAgents.of({
+        ...none,
+        connectorTools: (engine) => {
+          const now = connectors.get(engine) ?? [];
+          return now instanceof Error ? unmoved(() => Promise.reject(now)) : Effect.succeed(now);
+        },
+        callConnector: (call) =>
+          Effect.suspend(() => {
+            called.push(call);
+            const now = mail();
+            return now instanceof Error ? unmoved(() => Promise.reject(now)) : Effect.succeed(now);
+          }),
+      }),
+    ),
+  ).pipe(Layer.provide(HostPorts.layerNone));
   const queue = confirmationQueue();
   const runtime = ManagedRuntime.make(
     onHome(
@@ -75,6 +108,7 @@ async function checkBench() {
           Layer.mergeAll(
             Schedules.layer,
             agentTools,
+            own,
             Layer.effect(
               QuarkStates,
               Effect.map(
@@ -134,6 +168,14 @@ async function checkBench() {
     calls: () => calls,
     answers: (next: () => string[] | Error) => {
       ids = next;
+    },
+    /** A script run once, as matter_script runs it. */
+    script: (script: string) =>
+      runtime.runPromise(Scripts.use((scripts) => scripts.run(script, null, MATTER_AGENT))),
+    connectors,
+    called,
+    mail: (next: () => JsonValue | Error) => {
+      mail = next;
     },
     unreachable: () => {
       reaches = false;
@@ -414,6 +456,76 @@ test("a check never becomes a one-off, nor a one-off a check", async () => {
     code: "SCHEDULE_CHECK_ONCE",
   });
   expect(bench.cards()).toEqual([]);
+});
+
+test("a check reads a connector through its engine, beside quarks, and wakes its agent only for news", async () => {
+  const bench = await checkBench();
+  const { card, answer } = await bench.set({ script: MAIL_SCRIPT, uses: [SEARCH] });
+  expect(card).toMatchObject({
+    summary:
+      "Checks Gmail in Claude every 10 minutes and tells you here when there's something new. It can't change anything.",
+  });
+  expect(answer).toMatchObject({ found: "Mail: a" });
+  expect(bench.shown()[0]?.check).toEqual({
+    quarks: [],
+    connectors: [{ engine: "claude", name: "Gmail" }],
+  });
+  await bench.pass(10);
+  expect(bench.told).toEqual([]);
+  bench.mail(() => ({ threads: [{ id: "b" }, { id: "a" }] }));
+  await bench.pass(10);
+  expect(bench.told).toEqual([{ text: `“${TEXT}” found something new.`, data: "Mail: b" }]);
+  expect(bench.called.at(-1)).toEqual({
+    engine: "claude",
+    connector: "Gmail",
+    tool: "search_threads",
+    input: { query: "in:inbox" },
+  });
+  // Mended with a quark it never read, it asks again.
+  bench.mail(() => new Error("Signed out"));
+  await bench.pass(10);
+  expect(bench.shown()[0]?.last).toMatchObject({
+    reason: "Stopped: It ran into a problem.",
+    detail: expect.stringContaining("Signed out"),
+  });
+  bench.mail(() => ({ threads: [] }));
+  const more = await bench.set(
+    { id: answer.added, script: MAIL_SCRIPT, uses: [SEARCH, LIST] },
+    "cancelled",
+  );
+  expect(more.card).toMatchObject({
+    summary: expect.stringContaining("Checks Code and Gmail in Claude"),
+  });
+  expect((await bench.set({ id: answer.added, script: MAIL_SCRIPT, uses: [SEARCH] })).card).toBe(
+    undefined,
+  );
+});
+
+test("a connector's tool that isn't listed as read-only is never called, and one that goes stops its check", async () => {
+  const bench = await checkBench();
+  const send = "claude/Gmail/send_message";
+  expect(
+    (await bench.set({ script: `await call("${send}", {})`, uses: [send] })).answer,
+  ).toMatchObject({ code: "CONNECTOR_TOOL_UNKNOWN" });
+  expect(bench.called).toEqual([]);
+  await bench.set({ script: MAIL_SCRIPT, uses: [SEARCH] });
+  bench.connectors.set("claude", []);
+  await bench.pass(10);
+  expect(bench.shown()[0]).toMatchObject({
+    on: false,
+    last: { reason: "Stopped: Gmail isn't connected in Claude, or can't do this." },
+  });
+});
+
+test("a script finds connectors' tools by words, and hears which engine couldn't say", async () => {
+  const bench = await checkBench();
+  bench.connectors.set("codex", new Error("Nobody is signed in to Codex"));
+  const find = (words: string) => bench.script(`return call("tools", { find: "${words}" })`);
+  expect(await find("gmail search")).toEqual({
+    tools: [{ name: SEARCH }],
+    missing: ["Codex: Nobody is signed in to Codex"],
+  });
+  expect(await find("calendar")).toMatchObject({ tools: [] });
 });
 
 test("a check reads through the tools it names alone, and only every few minutes when it is one", async () => {
