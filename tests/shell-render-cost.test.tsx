@@ -4,7 +4,6 @@ import "./render-count-fixture.ts";
 
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { AgentView } from "../src/agent/view.ts";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { started } from "../src/renderer/window-area.ts";
@@ -14,6 +13,7 @@ import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import type { DictationState } from "../src/sdk/dictation.ts";
 import { ARRIVING_MS } from "../src/ui/conversation/markdown/arrivals.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
+import { installedView, runningSession } from "./agent-store-fixture.tsx";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
@@ -32,32 +32,7 @@ afterEach(() => {
 });
 rootPerTest();
 
-const installed = {
-  program: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-  get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
-  install: { state: "installed", version: "1" },
-  signIn: { state: "idle" },
-} as const;
-const ready: AgentView = {
-  engines: {
-    claude: installed,
-    codex: installed,
-    opencode: installed,
-    pi: installed,
-    antigravity: installed,
-  },
-  session: {
-    engine: "claude",
-    auth: { state: "signedIn", label: "Claude" },
-    connection: { state: "ready" },
-    options: [],
-    running: true,
-    queued: [],
-    approvals: [],
-    questions: [],
-    commands: [],
-  },
-};
+const ready = installedView(runningSession());
 const quark = (id: string) =>
   quarkOf(
     id,

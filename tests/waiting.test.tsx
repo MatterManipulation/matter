@@ -2,7 +2,7 @@
 import { act, StrictMode, useState } from "react";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentBridge, AgentEvent, QuarkAgentWaiting } from "../src/agent/bridge.ts";
-import type { AgentView, ApprovalView, EngineView, SessionView } from "../src/agent/view.ts";
+import type { ApprovalView } from "../src/agent/view.ts";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { started } from "../src/renderer/window-area.ts";
@@ -16,6 +16,7 @@ import { secretCard } from "../src/server/agent-secrets.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { PendingPanel } from "../src/ui/conversation/RequestCards.tsx";
 import { ModalBackdrop, ModalPanel } from "../src/ui/index.tsx";
+import { installedView, runningSession } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { buttonIn, press, pressKey } from "./page-controls.ts";
@@ -71,24 +72,6 @@ function desktop() {
   };
 }
 
-const installed: EngineView = {
-  program: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-  get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
-  install: { state: "installed", version: "1" },
-  signIn: { state: "idle" },
-};
-const session: SessionView = {
-  engine: "claude",
-  auth: { state: "signedIn", label: "Claude Max" },
-  connection: { state: "ready" },
-  options: [],
-  running: true,
-  queued: [],
-  approvals: [],
-  questions: [],
-  commands: [],
-};
-
 /** Matter's agent as the window hears it. */
 function agent() {
   let listener: ((event: AgentEvent) => void) | undefined;
@@ -107,16 +90,7 @@ function agent() {
     bridge,
     approvals: (approvals: ApprovalView[]) =>
       act(async () => {
-        const view: AgentView = {
-          engines: {
-            claude: installed,
-            codex: installed,
-            opencode: installed,
-            pi: installed,
-            antigravity: installed,
-          },
-          session: { ...session, approvals },
-        };
+        const view = installedView(runningSession({ approvals }));
         conversation.view(view);
         listener?.({ type: "view", view });
       }),

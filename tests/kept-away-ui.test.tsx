@@ -30,7 +30,7 @@ import { keptDraft } from "../src/ui/conversation/kept-drafts.ts";
 import { forgetLostAnswers } from "../src/ui/conversation/lost-answers.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { WAIT_HELD_MS } from "../src/ui/shown-wait.ts";
-import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
+import { INSTALLED, installedView, sessionOn, viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge, matterConversation, noSchedules } from "./bridge-fixture.ts";
 import { messageBox, press, writeIn } from "./message-box-fixture.ts";
 import { buttonIn as button, typeInto } from "./page-controls.ts";
@@ -121,16 +121,7 @@ const naming = {
 function theStudio() {
   const calls: unknown[] = [];
   const conversation = matterConversation();
-  const ready = viewOf({
-    engines: {
-      claude: INSTALLED,
-      codex: INSTALLED,
-      opencode: INSTALLED,
-      pi: INSTALLED,
-      antigravity: INSTALLED,
-    },
-    session: sessionOn("claude"),
-  });
+  const ready = installedView(sessionOn("claude"));
   conversation.view(ready);
   conversation.entries([{ kind: "start", id: "start", at: 1, turn: "t", engine: "claude" }]);
   conversation.entries([
