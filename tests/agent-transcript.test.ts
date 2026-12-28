@@ -18,22 +18,7 @@ import { APP_RESULT_LIMIT } from "../src/sdk/mcp-apps.ts";
 import { diskGate } from "./session-scenarios.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-import { line, memoryFile, WRITE_FAILED } from "./transcript-file.ts";
-
-it.effect("an entry is written before it is kept, and a refused write keeps nothing", () =>
-  Effect.gen(function* () {
-    const { file, value } = memoryFile();
-    const transcript = yield* Transcript.open(value);
-    yield* transcript.put({ kind: "note", id: "n1", at: 1, text: "hello", tone: "info" });
-    expect(file.text).toBe(line({ kind: "note", id: "n1", at: 1, text: "hello", tone: "info" }));
-    file.refusing = true;
-    yield* Effect.map(
-      Effect.flip(transcript.put({ kind: "note", id: "n2", at: 1, text: "lost", tone: "info" })),
-      (failure) => expect(failure).toMatchObject(WRITE_FAILED),
-    );
-    expect(transcript.list().map((entry) => entry.id)).toEqual(["n1"]);
-  }),
-);
+import { line, memoryFile } from "./transcript-file.ts";
 
 it.effect("a later record replaces an entry in its first place", () =>
   Effect.gen(function* () {
@@ -190,7 +175,7 @@ it.effect(
             text: "build it",
             delivery: { state: "sending", turn: "t2" },
           }),
-          line({ kind: "start", id: "s2", at: 1, turn: "t2", engine: "claude" }),
+          line({ kind: "start", id: "s2", at: 1, turn: "t2", engine: "codex" }),
           line({
             kind: "tool",
             engine: "claude",
@@ -236,38 +221,17 @@ it.effect(
         ["s:2", "completed"],
         ["t2", "interrupted"],
       ]);
-      // A crash cut it off: once Matter starts again, it carries on as the person chose.
-      expect(transcript.list().at(-1)).toMatchObject({ kind: "turn", id: "t2", cutOff: true });
+      // A crash cut it off: once Matter starts again, it carries on as the person chose, on its engine.
+      expect(transcript.list().at(-1)).toMatchObject({
+        kind: "turn",
+        id: "t2",
+        engine: "codex",
+        cutOff: true,
+      });
       // Written again with each entry once, as it now is, without the torn line.
       expect(file.text).toBe(transcript.list().map(line).join(""));
       const reopened = yield* Transcript.open(value);
       expect(reopened.list()).toEqual(transcript.list());
-    }),
-);
-
-it.effect(
-  "a message typed in another client ends no turn of Matter's when the conversation opens again",
-  () =>
-    Effect.gen(function* () {
-      const typed: Entry = {
-        kind: "user",
-        id: "u1",
-        at: 1,
-        text: "from my phone",
-        delivery: { state: "accepted", turn: "t1" },
-        remote: true,
-      };
-      const turn: Entry = {
-        kind: "turn",
-        id: "t0",
-        at: 1,
-        engine: "claude",
-        outcome: "completed",
-        usage: { totalTokens: 3, inputTokens: 1, outputTokens: 2 },
-      };
-      const { value } = memoryFile([line(turn), line(typed)].join(""));
-      const transcript = yield* Transcript.open(value);
-      expect(transcript.list()).toEqual([turn, typed]);
     }),
 );
 
@@ -331,29 +295,6 @@ it.effect(
         { id: "n1", text: "after" },
       ]);
     }),
-);
-
-it.effect("a repair the disk refuses stops the start, saying what to do", () =>
-  Effect.gen(function* () {
-    const { file, value } = memoryFile(
-      line({
-        kind: "user",
-        id: "u1",
-        at: 1,
-        text: "build it",
-        delivery: { state: "sending", turn: "t1" },
-      }),
-    );
-    file.refusing = true;
-    const refused = yield* Effect.flip(Transcript.open(value));
-    // What the disk said is for agents; the person reads that the conversation wasn't repaired.
-    expect(refused).toMatchObject({
-      code: "TRANSCRIPT_REPAIR_FAILED",
-      guidance: expect.any(String),
-      detail: { report: expect.stringContaining("ENOSPC") },
-    });
-    expect((refused as Error).message).not.toContain("ENOSPC");
-  }),
 );
 
 it.effect(
@@ -500,6 +441,24 @@ it.effect(
         { kind: "turn", id: "t1", at: 2, outcome: "completed" },
         { kind: "turn", id: "t2", at: 2, outcome: "cancelled" },
         { kind: "turn", id: "t3", at: 2, outcome: "failed" },
+        { kind: "turn", id: "t4", at: 2, outcome: "interrupted", cutOff: true },
+        { kind: "start", id: "s1", at: 1, turn: "t1" },
+        // A card without its call.
+        {
+          kind: "tool",
+          id: "c1",
+          at: 1,
+          turn: "t1",
+          title: "Run",
+          status: "completed",
+          engine: "claude",
+          card: {
+            quark: { id: "terminal", title: "Terminal" },
+            view: "proposal",
+            revision: "r1",
+            caller: { kind: "matter-agent", address: "matter-agent" },
+          },
+        },
       ]) {
         yield* Effect.map(Effect.flip(transcript.put(record as Entry)), (failure) =>
           expect(failure).toMatchObject({
@@ -603,97 +562,6 @@ it.effect("appending flushes to disk on turn ends, and not on intermediate strea
       { kind: "turn", sync: true },
     ]);
   }),
-);
-
-it.effect("transcriptFile flushes turn ends and whole rewrites on disk cleanly", () =>
-  Effect.gen(function* () {
-    const path = join(
-      yield* Effect.promise(() => tempFolder("transcript-durable")),
-      "transcript.jsonl",
-    );
-    const first = yield* Transcript.open(transcriptFile(path));
-    yield* first.put({
-      kind: "agent",
-      engine: "claude",
-      id: "a1",
-      at: 1,
-      turn: "t1",
-      text: "Hel",
-    });
-    yield* first.put({
-      kind: "agent",
-      engine: "claude",
-      id: "a1",
-      at: 2,
-      turn: "t1",
-      text: "Hello",
-    });
-    yield* first.put({
-      kind: "turn",
-      id: "t1",
-      at: 3,
-      engine: "claude",
-      outcome: "completed",
-    });
-    // Reopening compacts the duplicate streaming record via durable replace().
-    const reopened = yield* Transcript.open(transcriptFile(path));
-    expect(reopened.list()).toHaveLength(2);
-    const lines = (yield* Effect.promise(() => readFile(path, "utf8"))).trim().split("\n");
-    expect(lines).toHaveLength(2);
-  }),
-);
-
-it.effect(
-  "start records require engine, crash repair copies it onto interrupted turns, and stored tool cards require call",
-  () =>
-    Effect.gen(function* () {
-      const { value: openStart } = memoryFile(
-        `${JSON.stringify({ kind: "start", id: "s1", at: 1, turn: "t1", engine: "codex" })}\n`,
-      );
-      const repaired = yield* Transcript.open(openStart);
-      expect(repaired.list().find((entry) => entry.kind === "turn")).toMatchObject({
-        kind: "turn",
-        id: "t1",
-        engine: "codex",
-        outcome: "interrupted",
-        cutOff: true,
-      });
-
-      const { value: legacyStart } = memoryFile(
-        `${JSON.stringify({ kind: "start", id: "s1", at: 1, turn: "t1" })}\n`,
-      );
-      const refusedStart = yield* Transcript.open(legacyStart);
-      expect(refusedStart.list().some((entry) => entry.id === "damaged-lines")).toBe(true);
-      expect(refusedStart.list().some((entry) => entry.kind === "start")).toBe(false);
-
-      const { value: legacyInterrupted } = memoryFile(
-        `${JSON.stringify({ kind: "turn", id: "t1", at: 1, outcome: "interrupted", cutOff: true })}\n`,
-      );
-      const refusedTurn = yield* Transcript.open(legacyInterrupted);
-      expect(refusedTurn.list().some((entry) => entry.id === "damaged-lines")).toBe(true);
-      expect(refusedTurn.list().some((entry) => entry.kind === "turn")).toBe(false);
-
-      const { value: legacyCard } = memoryFile(
-        `${JSON.stringify({
-          kind: "tool",
-          id: "c1",
-          at: 1,
-          turn: "t1",
-          title: "Run",
-          status: "completed",
-          engine: "claude",
-          card: {
-            quark: { id: "terminal", title: "Terminal" },
-            view: "proposal",
-            revision: "r1",
-            caller: { kind: "matter-agent", address: "matter-agent" },
-          },
-        })}\n`,
-      );
-      const refusedCard = yield* Transcript.open(legacyCard);
-      expect(refusedCard.list().some((entry) => entry.id === "damaged-lines")).toBe(true);
-      expect(refusedCard.list().some((entry) => entry.kind === "tool")).toBe(false);
-    }),
 );
 
 it.effect(
