@@ -5,7 +5,7 @@
 // the download page.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import * as Schema from "effect/Schema";
 import type { Platform } from "../src/platforms.ts";
 import { compareVersions, isVersion } from "../src/sdk/date-version.ts";
@@ -179,7 +179,7 @@ export function outsideRepository(root: string, out: string): boolean {
     throw new Error(`${dirname(out)} doesn't exist: make the folder for the private key first`);
   }
   const inside = relative(realpathSync(root), join(folder, basename(out)));
-  return inside.startsWith("..") || isAbsolute(inside);
+  return inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
 }
 
 /** A test build's throwaway keys, given as MATTER_TEST_RELEASE_KEYS (a JSON

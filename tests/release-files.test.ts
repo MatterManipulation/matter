@@ -186,6 +186,7 @@ test("a private key goes only outside the repository, by where its folder really
   expect(outsideRepository(root, join(outside, "release-1.pem"))).toBe(true);
   expect(outsideRepository(root, join(root, "release-1.pem"))).toBe(false);
   expect(outsideRepository(root, join(root, "scripts", "release-1.pem"))).toBe(false);
+  expect(outsideRepository(root, join(root, "..release-1.pem"))).toBe(false);
   if (process.platform !== "win32") {
     // A path outside by its text that leads into the repository.
     symlinkSync(join(root, "scripts"), join(outside, "into-repository"));
