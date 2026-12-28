@@ -48,6 +48,29 @@ export interface WorldHost {
   readonly stops?: StopFollows[];
 }
 
+/** The services a change only passes through: the kit is ready, and nothing
+ * is painted, held or cloned. */
+export const quietServices = Layer.mergeAll(
+  Layer.effect(
+    Kit,
+    Effect.gen(function* () {
+      return {
+        packages: Effect.succeed(""),
+        state: yield* SubscriptionRef.make({ status: "ready" as const }),
+        workshopProblem: yield* SubscriptionRef.make(undefined),
+        startWorkshop: () => Effect.void,
+        workshopChanged: () => Effect.void,
+      } as unknown as Kit["Service"];
+    }),
+  ),
+  Layer.succeed(Looks, { refresh: () => Effect.void } as unknown as Looks["Service"]),
+  Layer.succeed(AgentSecrets, {
+    across: (_quarks: unknown, take: Effect.Effect<unknown>) => take,
+    changed: () => Effect.void,
+  } as unknown as AgentSecrets["Service"]),
+  Layer.succeed(Repositories, { collect: Effect.void } as unknown as Repositories["Service"]),
+);
+
 /**
  * `QuarkChanges` over a home of the test's own, as main builds it: the
  * registry's set is `installed` (what a write leaves), the host is `host`,
@@ -107,23 +130,7 @@ export function changesWorld(
     Layer.succeed(InstalledQuarks, {
       collectPackages: () => Effect.void,
     } as unknown as InstalledQuarks["Service"]),
-    Layer.effect(
-      Kit,
-      Effect.gen(function* () {
-        return {
-          state: yield* SubscriptionRef.make({ status: "ready" as const }),
-          workshopProblem: yield* SubscriptionRef.make(undefined),
-          startWorkshop: () => Effect.void,
-          workshopChanged: () => Effect.void,
-        } as unknown as Kit["Service"];
-      }),
-    ),
-    Layer.succeed(Looks, { refresh: () => Effect.void } as unknown as Looks["Service"]),
-    Layer.succeed(AgentSecrets, {
-      across: (_quarks: unknown, take: Effect.Effect<unknown>) => take,
-      changed: () => Effect.void,
-    } as unknown as AgentSecrets["Service"]),
-    Layer.succeed(Repositories, { collect: Effect.void } as unknown as Repositories["Service"]),
+    quietServices,
     Layer.succeed(Agent, {
       quarksInstalled: () => said("agents"),
     } as unknown as Agent["Service"]),
