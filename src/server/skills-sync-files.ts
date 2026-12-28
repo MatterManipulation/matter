@@ -20,6 +20,7 @@ import {
 } from "../contract/skills-sync.ts";
 import type { ItemVersion } from "../contract/synced-items.ts";
 import { STRICT } from "../home/file.ts";
+import { failureAccount } from "../sdk/errors.ts";
 import { FileError, missingFile, portable, removeTree, replace } from "../sdk/files.ts";
 import { skillFolder } from "./person-skills.ts";
 
@@ -675,7 +676,7 @@ export const applySkillBundle = (
     }).pipe(
       Effect.uninterruptible,
       Effect.ensuring(Effect.ignore(removeTree(staged))),
-      Effect.catch((cause) => Effect.succeed({ kind: "failed" as const, cause })),
+      Effect.catch(({ cause }) => Effect.succeed({ kind: "failed" as const, cause })),
     );
 
     if (swapped !== undefined) return swapped;
@@ -687,6 +688,12 @@ export const applySkillBundle = (
     const stat = post.kind !== "heldBack" && post.hash === bundle.header.hash ? post.stat : "";
     return { kind: "applied" as const, stat };
   });
+
+const notRemoved = (name: string) => (error: FileError) =>
+  Effect.as(
+    Effect.logWarning(`Skills sync couldn't remove ${name}: ${failureAccount(error.cause)}`),
+    "failed" as const,
+  );
 
 export type RemoveSkillOutcome = "removed" | "heldBack" | "changedLocally" | "failed";
 
@@ -708,7 +715,7 @@ export const removeSkillSafely = (
         (failure) => missingFile(failure.cause),
         () => Effect.succeed(undefined),
       ),
-      Effect.catch(() => Effect.succeed("failed" as const)),
+      Effect.catch(notRemoved(name)),
     );
     if (info === undefined) return "removed" as const;
     if (info === "failed") return "failed" as const;
@@ -736,10 +743,7 @@ export const removeSkillSafely = (
       }
       yield* Effect.ignore(removeTree(trash));
       return "removed" as const;
-    }).pipe(
-      Effect.uninterruptible,
-      Effect.catch(() => Effect.succeed("failed" as const)),
-    );
+    }).pipe(Effect.uninterruptible, Effect.catch(notRemoved(name)));
   });
 
 // ━━ Lightweight folder watcher ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

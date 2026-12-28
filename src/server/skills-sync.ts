@@ -638,6 +638,10 @@ export class SkillsSync extends Context.Service<
                       return false;
                     }
                     const outcome = yield* applySkillBundle(skillsRoot, bundle, prev);
+                    if (outcome.kind === "failed")
+                      yield* Effect.logWarning(
+                        `Skills sync couldn't write pulled skill ${skillName}: ${failureAccount(outcome.cause)}`,
+                      );
                     if (outcome.kind !== "applied") return false;
                     const exec = bundle.files.filter((f) => f.exec).map((f) => f.path);
                     const nextRecord: SkillsSyncRecord = {
@@ -983,6 +987,9 @@ export class SkillsSync extends Context.Service<
                 };
               }
               if (applied.kind === "failed") {
+                yield* Effect.logWarning(
+                  `Skills sync couldn't write incoming skill ${name}: ${failureAccount(applied.cause)}`,
+                );
                 return { kind: "failed" as const, propagate: false };
               }
 

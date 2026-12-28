@@ -108,7 +108,15 @@ export const makeSlotLifecycle = Effect.gen(function* () {
               Effect.raceFirst(
                 agents
                   .ready(identityOf(quark), quark.manifest.title)
-                  .pipe(Effect.catchCause(() => Effect.void)),
+                  .pipe(
+                    Effect.catchCause((cause) =>
+                      Cause.hasInterruptsOnly(cause)
+                        ? Effect.void
+                        : Effect.logWarning(
+                            `${quark.manifest.title}'s agents couldn't reopen: ${failureAccount(Cause.squash(cause))}`,
+                          ),
+                    ),
+                  ),
                 Effect.asVoid(Deferred.await(running.ended)),
               ),
             );
