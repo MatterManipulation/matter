@@ -246,22 +246,39 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
       const was = yield* scheduler.checkOf(schedule.id);
       if (next.repeat.kind === "minutes" && !request.check && !was)
         return yield* new ScheduleTooOften({});
-      const tried = request.check && (yield* triedCheck(request.check, was?.last ?? null, request));
+      // One switched on again is tried as it is, as one set again is.
+      const again =
+        request.check ??
+        (was && next.on && !schedule.on
+          ? { script: was.script, uses: was.uses.map(({ name }) => name) }
+          : undefined);
+      const tried = again && (yield* triedCheck(again, was?.last ?? null, request));
       const check = tried?.check ?? was;
-      const refusal = yield* personDecides(
-        // A pause reads as any schedule's.
-        check && next.on
-          ? checkCard(
-              next,
-              yield* titlesOf(check),
-              context.clock,
-              schedule.on ? "Change" : "Restart",
-            )
-          : scheduleChangeCard({ ...schedule, ...shown }, next, context.clock),
-        "this change",
-        MATTER_REQUESTER,
-        context,
-      );
+      // Its agent mended what stopped, and all the person approved is as it
+      // was: its name, how often, and the quarks it reads.
+      const mended =
+        was !== undefined &&
+        tried !== undefined &&
+        schedule.last?.outcome === "stopped" &&
+        schedule.last.mendable === true &&
+        sameDraft(next, { ...shown, on: true }) &&
+        tried.check.uses.every(({ quark }) => was.uses.some((use) => use.quark === quark));
+      const refusal = mended
+        ? undefined
+        : yield* personDecides(
+            // A pause reads as any schedule's.
+            check && next.on
+              ? checkCard(
+                  next,
+                  yield* titlesOf(check),
+                  context.clock,
+                  schedule.on ? "Change" : "Restart",
+                )
+              : scheduleChangeCard({ ...schedule, ...shown }, next, context.clock),
+            "this change",
+            MATTER_REQUESTER,
+            context,
+          );
       if (refusal) return refusal;
       // Exactly what the card showed, over exactly what it showed it was.
       yield* scheduler.update(schedule.id, next, shown, tried?.check);
@@ -269,6 +286,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
         ok: true as const,
         name: scheduleName(next.text),
         changed: schedule.id,
+        ...(mended ? { unasked: true as const } : {}),
         ...(tried?.wake === undefined ? {} : { found: tried.wake }),
       };
     }

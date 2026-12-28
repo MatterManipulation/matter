@@ -99,6 +99,7 @@ const scheduleBase = {
         at: instant,
         reason: text(1_000),
         detail: Schema.String,
+        mendable: Schema.optionalKey(Schema.Literal(true)),
       }),
     ]),
   ),

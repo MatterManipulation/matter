@@ -154,7 +154,8 @@ type ListedSchedule = typeof listedScheduleSchema.Type;
 export type ScheduleAskReply =
   | { ok: true; schedules: ListedSchedule[] }
   | { ok: true; name: string; added: string; found?: string }
-  | { ok: true; name: string; changed: string; found?: string }
+  /** `unasked`: a check its agent mended restarted with no card, so the agent says so. */
+  | { ok: true; name: string; changed: string; unasked?: true; found?: string }
   | { ok: true; name: string; removed: string }
   | { ok: true; name: string; sent: string }
   | { ok: true; name: string; checked: string }
@@ -175,6 +176,7 @@ const scheduleAskReplySchema: Schema.Codec<ScheduleAskReply> = Schema.Union([
     ok: Schema.Literal(true),
     name: Schema.String,
     changed: Schema.String,
+    unasked: Schema.optionalKey(Schema.Literal(true)),
     found: Schema.optionalKey(Schema.String),
   }),
   Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, removed: Schema.String }),
@@ -268,7 +270,8 @@ export const askTools = {
       "Set a schedule once the person agrees: a message to you at set times, or to watch something for them, a script that wakes you only for news. Changes one by id; answers with a task while they decide.",
     input: scheduleSetInput,
     // Checked: `src/server/agent-schedules.ts` "add" and "change" save
-    // only after `personDecides` returns no refusal, and a change refuses a
+    // only after `personDecides` returns no refusal, but for a check Matter
+    // stopped that restarts as the person approved it; and a change refuses a
     // schedule not the conversation's unasked.
     asksThePerson: true,
     annotations: {

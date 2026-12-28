@@ -46,8 +46,9 @@ export type ScheduleLast =
   /** A check ran and found nothing new. */
   | { outcome: "checked"; at: number }
   /** A check failed, or a tool it uses changed: it is off until someone
-   * restarts it. `detail` is its agent's to read, never the person's. */
-  | { outcome: "stopped"; at: number; reason: string; detail: string };
+   * restarts it. `detail` is its agent's to read, never the person's.
+   * `mendable`: its agent may restart it as it was approved, asking nobody. */
+  | { outcome: "stopped"; at: number; reason: string; detail: string; mendable?: true };
 
 /** Continue at reset's one run: "continue" at the instant (milliseconds)
  * the usage limit that failed `turn` resets, whatever the clock's zone,
@@ -127,9 +128,10 @@ export function repeatText(repeat: ScheduleRule, style: ClockStyle): string {
 }
 
 /** When a schedule runs next, from `now`, as its row says it: "in 1m",
- * "in 12m", "in 2h", "in 3d". */
+ * "in 12m", "in 2h", "in 3d". A window's `now` can be half a minute old, so
+ * it rounds: a check every 5 minutes never says 6. */
 export function nextRunText(next: number, now: number): string {
-  const minutes = Math.max(1, Math.ceil((next - now) / 60_000));
+  const minutes = Math.max(1, Math.round((next - now) / 60_000));
   if (minutes < 60) return `in ${minutes}m`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `in ${hours}h`;

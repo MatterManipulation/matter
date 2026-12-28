@@ -154,6 +154,17 @@ async function checkBench() {
       await runtime.runPromise(TestClock.adjust(minutes * MINUTES));
       await runtime.runPromise(scheduler.idle);
     },
+    /** The person's switch in Settings, off. */
+    pause: () =>
+      runtime.runPromise(
+        Effect.flatMap(scheduler.views, ([view]) =>
+          scheduler.update(view?.id ?? "", {
+            text: TEXT,
+            repeat: { kind: "minutes", every: 10 },
+            on: false,
+          }),
+        ),
+      ),
     shown: () => runtime.runSync(scheduler.views),
     kept: () => runtime.runPromise(Schedules.use((schedules) => schedules.current)),
   };
@@ -222,13 +233,91 @@ test("a check whose tool changed doesn't run: it stops, and its agent is told on
     },
   ]);
 
+  // Mended as it was approved, it restarts with no card.
+  expect(bench.told[0]?.text).toContain("restarts without asking");
   const again = await bench.set({ id: answer.added });
-  expect(again.card).toMatchObject({ title: `Restart “${TEXT}”?`, confirmLabel: "Restart" });
+  expect(again.card).toBeUndefined();
+  expect(again.answer).toMatchObject({ changed: answer.added, unasked: true });
   // Why it stopped is over at once, not at its next run.
   expect(bench.shown()[0]).toMatchObject({ on: true });
   expect(bench.shown()[0]?.last).toBeUndefined();
   await bench.pass(10);
   expect(bench.shown()[0]).toMatchObject({ on: true, last: { outcome: "checked" } });
+});
+
+/** A check that looked once and was then stopped by a failure, now over. */
+async function stoppedBench() {
+  const bench = await checkBench();
+  const { answer } = await bench.set({});
+  const id = answer.added as string;
+  await bench.pass(10);
+  const fail = async () => {
+    bench.answers(() => new Error("GitHub said 502"));
+    await bench.pass(10);
+    bench.answers(() => ["1"]);
+    expect(bench.shown()[0]).toMatchObject({ on: false, last: { outcome: "stopped" } });
+  };
+  await fail();
+  return { bench, id, fail };
+}
+
+test("a mended check that would do more than the person approved waits on their card", async () => {
+  const { bench, id } = await stoppedBench();
+  const NOTES = "matter_notes_list";
+  const notes = codeTool(NOTES, "read", { type: "object" });
+  bench.tools.set(NOTES, {
+    ...notes,
+    quark: { manifest: { id: "notes", title: "Notes" } },
+  } as unknown as AgentTool);
+  for (const more of [
+    { text: "Something else" },
+    { repeat: { kind: "minutes", every: 5 } },
+    { uses: [LIST, NOTES] },
+  ]) {
+    const { card } = await bench.set({ id, ...more }, "cancelled");
+    expect(card).toMatchObject({ confirmLabel: "Restart" });
+    expect(bench.shown()[0]).toMatchObject({ on: false, text: TEXT });
+  }
+});
+
+test("a check that stops again before one good look waits for the person, so it can't wake its agent over and over", async () => {
+  const { bench, id, fail } = await stoppedBench();
+  expect((await bench.set({ id })).card).toBeUndefined();
+  await fail();
+  expect(bench.told[1]?.text).not.toContain("without asking");
+  expect((await bench.set({ id })).card).toMatchObject({ confirmLabel: "Restart" });
+  // Once it has looked well again, it is its agent's to mend again.
+  await bench.pass(10);
+  await fail();
+  expect((await bench.set({ id })).card).toBeUndefined();
+});
+
+test("a check the person paused stays theirs to start, though Run now stopped it", async () => {
+  const bench = await checkBench();
+  const id = (await bench.set({})).answer.added as string;
+  await bench.pass(10);
+  await bench.pause();
+  bench.answers(() => new Error("GitHub said 502"));
+  await bench.call(MATTER_TOOLS.scheduleRun, { id });
+  bench.answers(() => ["1"]);
+  expect(bench.shown()[0]).toMatchObject({ on: false, last: { outcome: "stopped" } });
+  expect((await bench.set({ id }, "cancelled")).card).toMatchObject({ confirmLabel: "Restart" });
+});
+
+test("switching a stopped check on tries it first: one still failing stays off, and news since is told", async () => {
+  const { bench, id } = await stoppedBench();
+  bench.answers(() => new Error("GitHub said 502"));
+  expect(await bench.call(MATTER_TOOLS.scheduleSet, { id, on: true })).toMatchObject({
+    ok: false,
+    code: "SCRIPT_FAILED",
+  });
+  expect(bench.shown()[0]).toMatchObject({ on: false });
+  bench.answers(() => ["1", "2"]);
+  expect(await bench.call(MATTER_TOOLS.scheduleSet, { id, on: true })).toMatchObject({
+    unasked: true,
+    found: "New: 2",
+  });
+  expect(bench.shown()[0]).toMatchObject({ on: true });
 });
 
 test("a check that fails stops with its reason, and one that fails as it is set never reaches the person", async () => {

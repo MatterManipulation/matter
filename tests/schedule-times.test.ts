@@ -149,6 +149,7 @@ test("a row says when a schedule runs next by the minute, the hour, then the day
   const now = Date.parse("2026-10-26T10:00:00Z");
   const minute = 60_000;
   expect(nextRunText(now + 30_000, now)).toBe("in 1m");
+  expect(nextRunText(now + 5 * minute + 20_000, now)).toBe("in 5m");
   expect(nextRunText(now + 12 * minute, now)).toBe("in 12m");
   expect(nextRunText(now + 2 * 60 * minute + 5 * minute, now)).toBe("in 2h");
   expect(nextRunText(now + 3 * 24 * 60 * minute + minute, now)).toBe("in 3d");

@@ -467,6 +467,12 @@ const make = Effect.gen(function* () {
         kept.map((schedule) => (schedule.id === id ? { ...schedule, last } : schedule)),
       ),
     );
+  /** Whether a check stopping now is its agent's to restart unasked: it was
+   * on, and had a run go by since it was last started. One the person
+   * paused, or that stops again at its first run, waits for the person, so
+   * none wakes its agent over and over. */
+  const mendable = ({ on, last }: Schedule) =>
+    on && last !== undefined && last.outcome !== "stopped";
   /** What a check's run did, written once with what it remembers: only while
    * the check is still the one that ran. A stopped one is off. One that found
    * nothing again, and remembers the same, writes nothing. */
@@ -492,7 +498,10 @@ const make = Effect.gen(function* () {
               ? { ...schedule, last }
               : {
                   ...schedule,
-                  last,
+                  last:
+                    last.outcome === "stopped" && mendable(schedule)
+                      ? { ...last, mendable: true }
+                      : last,
                   ...(last.outcome === "stopped" ? { on: false } : {}),
                   check: { ...schedule.check, last: remember },
                 },
@@ -555,6 +564,8 @@ const make = Effect.gen(function* () {
         detail: [message, agentGuidance ?? guidance].filter(Boolean).join(" "),
       };
       yield* noteCheck(schedule.id, check, last);
+      const kept = (yield* store.current).find((each) => each.id === schedule.id)?.last;
+      const unasked = kept?.outcome === "stopped" && kept.mendable;
       yield* sent(
         schedule,
         `${occurrence}:stopped`,
@@ -562,7 +573,7 @@ const make = Effect.gen(function* () {
         tell({
           id: `${occurrence}:stopped`,
           text: `${name} stopped: ${message}
-Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.`,
+Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again.${unasked ? " With the same text and repeat it restarts without asking the person: tell them in a sentence what changed." : ""}`,
         }),
       );
       return last;
