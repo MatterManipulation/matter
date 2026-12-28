@@ -70,14 +70,7 @@ export interface ServerOptions {
  * reads the quarks' skills with `matter_skill`.
  */
 function inlineLayer(inherited: string | undefined, folders: readonly string[]) {
-  let theirs: unknown = {};
-  if (inherited !== undefined) {
-    try {
-      theirs = JSON.parse(inherited);
-    } catch {
-      return undefined;
-    }
-  }
+  const theirs = inherited === undefined ? {} : Option.getOrUndefined(json(inherited));
   if (typeof theirs !== "object" || theirs === null || Array.isArray(theirs)) return undefined;
   // Added at the end of their text, which stays as they wrote it: the last of
   // two keys holds.
@@ -299,13 +292,7 @@ const listening = (launched: Launched) =>
     );
   });
 
-const parsed = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-};
+const parsed = (text: string): unknown => Option.getOrElse(json(text), () => text);
 
 /** The server's events, each frame's JSON; a frame that isn't JSON ends the stream. */
 const eventsAt = (url: string, authorization: string): Stream.Stream<unknown> =>

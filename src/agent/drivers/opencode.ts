@@ -52,7 +52,6 @@ import {
   EngineLauncher,
   EngineRefused,
   EngineSessionGone,
-  EngineStartFailed,
   type ForkStart,
   inOwnScope,
   MODEL_OPTION,
@@ -68,6 +67,7 @@ import {
   catalogueOf,
   Done,
   EFFORT_OPTION,
+  eventsOpened,
   type Failure,
   goneWhen,
   listedModels,
@@ -318,41 +318,7 @@ export const driverFromServer = Effect.gen(function* () {
         Queue.bounded<unknown, Cause.Done>(256),
         Queue.shutdown,
       );
-      const connected = yield* Deferred.make<void, EngineStartFailed>();
-      const notConnected = (report: string) =>
-        Deferred.fail(
-          connected,
-          new EngineStartFailed({ message: "OpenCode didn't start", detail: { report } }),
-        );
-      yield* connection.events.pipe(
-        Stream.runForEach((event) =>
-          Schema.is(Wire.Envelope)(event) && event.type === "server.connected"
-            ? Deferred.succeed(connected, undefined)
-            : Queue.offer(raw, event),
-        ),
-        // A stream that closes before it opened fails the start; after, its end is the session's.
-        Effect.ensuring(Effect.andThen(notConnected("its event stream closed"), Queue.end(raw))),
-        Effect.forkScoped,
-      );
-      yield* Effect.raceFirst(
-        Deferred.await(connected),
-        connection.exited.pipe(
-          Effect.flatMap((how) =>
-            notConnected(how).pipe(Effect.andThen(Deferred.await(connected))),
-          ),
-        ),
-      ).pipe(
-        Effect.timeoutOrElse({
-          duration: "60 seconds",
-          orElse: () =>
-            Effect.fail(
-              new EngineStartFailed({
-                message: "OpenCode didn't start",
-                detail: { report: "its event stream didn't open within a minute" },
-              }),
-            ),
-        }),
-      );
+      yield* eventsOpened(connection, (event) => Queue.offer(raw, event), Queue.end(raw));
       if (start.endpoint)
         yield* call(
           connection,

@@ -741,8 +741,14 @@ export const providerUnreachable = (error: Failure) =>
 /** HTTP's status for payment required: OpenCode types an empty balance as
  * `provider.quota` too, but it answers it with this, and it never resets. */
 const PAYMENT_REQUIRED = 402;
-export const noCredit = (error: Failure) =>
+const noCredit = (error: Failure) =>
   error.type === "provider.quota" && error.status === PAYMENT_REQUIRED;
+
+/** Whether its provider refused for a limit that lifts by itself. */
+export const limited = (error: Failure) => {
+  const cause = CAUSES[error.type];
+  return !noCredit(error) && (cause === "usageLimit" || cause === "rateLimited");
+};
 
 const failedEnd = (error: Failure, name: string): TurnEnd => {
   if (noCredit(error))
