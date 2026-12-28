@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useRef, useState } from "react";
 import type { AgentControlResult } from "../../sdk/agent-controls.ts";
 import type { AgentEntry } from "../../sdk/agent-entries.ts";
 import type { CutOffHoldReason } from "../../sdk/cut-off.ts";
@@ -110,13 +110,6 @@ function useRun() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem>();
   const running = useRef(false);
-  const mounted = useRef(true);
-  useEffect(
-    () => () => {
-      mounted.current = false;
-    },
-    [],
-  );
   const run = async (action: () => Promise<AgentControlResult>) => {
     if (running.current) return;
     running.current = true;
@@ -132,7 +125,6 @@ function useRun() {
         }),
       );
     running.current = false;
-    if (!mounted.current) return;
     if (!result.ok) setProblem(result.problem);
     setBusy(false);
   };
@@ -250,7 +242,7 @@ export function UsageLimit({
   /** A helper's own: its box has no agent or model to choose. */
   helper?: boolean;
 }) {
-  const actions = useContext(TranscriptActionsContext);
+  const { cancelSchedule, continueAt } = useContext(TranscriptActionsContext);
   const now = useNow();
   const clock = useClockStyle();
   const { busy, problem, run } = useRun();
@@ -271,17 +263,13 @@ export function UsageLimit({
     ) : scheduled ? (
       <>
         <span>Continues then</span>
-        {actions.cancelSchedule && (
+        {cancelSchedule && (
           <button
             type="button"
             className="conversation-continue-cancel"
             aria-label={`Cancel continuing at ${when}`}
             aria-disabled={busy || undefined}
-            onClick={() =>
-              void run(
-                () => actions.cancelSchedule?.(scheduled.id) ?? Promise.resolve({ ok: true }),
-              )
-            }
+            onClick={() => void run(() => cancelSchedule(scheduled.id))}
           >
             Cancel
           </button>
@@ -291,14 +279,12 @@ export function UsageLimit({
       latest &&
       resetsAt !== undefined &&
       resetsAt > now &&
-      actions.continueAt && (
+      continueAt && (
         <button
           type="button"
           className="conversation-continue-at"
           aria-disabled={busy || undefined}
-          onClick={() =>
-            void run(() => actions.continueAt?.(end.id) ?? Promise.resolve({ ok: true }))
-          }
+          onClick={() => void run(() => continueAt(end.id))}
         >
           Continue then
         </button>
@@ -381,7 +367,7 @@ export function HeldCutOff({
   end: TurnEnd;
   reason: CutOffHoldReason;
 }) {
-  const actions = useContext(TranscriptActionsContext);
+  const { continueCutOff } = useContext(TranscriptActionsContext);
   const openSettings = useContext(ConversationHostContext)?.openResumeSettings;
   const { busy, problem, run } = useRun();
   const label =
@@ -393,16 +379,14 @@ export function HeldCutOff({
   return (
     <div className="conversation-continue" data-row={row}>
       <span data-tone="warn">{label}</span>
-      {(actions.continueCutOff || openSettings) && (
+      {(continueCutOff || openSettings) && (
         <span className="conversation-continue-actions">
-          {actions.continueCutOff && (
+          {continueCutOff && (
             <button
               type="button"
               className="conversation-continue-at"
               aria-disabled={busy || undefined}
-              onClick={() =>
-                void run(() => actions.continueCutOff?.(end.id) ?? Promise.resolve({ ok: true }))
-              }
+              onClick={() => void run(() => continueCutOff(end.id))}
             >
               {busy ? "Continuing…" : "Continue"}
             </button>
