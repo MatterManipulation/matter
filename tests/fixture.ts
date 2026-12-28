@@ -1,5 +1,6 @@
 import { cp, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { createConnection } from "node:net";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as Schema from "effect/Schema";
@@ -169,6 +170,17 @@ export async function fixture(root: string, options: FixtureOptions = {}) {
   startHome(home);
   await installQuark(home, source);
   return { source, home, installed: await loadInstalledQuarks(home) };
+}
+/** Whether something accepts a connection on a loopback port. */
+export function listening(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = createConnection({ host: "127.0.0.1", port });
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once("error", () => resolve(false));
+  });
 }
 export function bridgeForSupervisor(
   supervisor: import("./host-fixture.ts").Supervisor,

@@ -1,6 +1,5 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { createConnection } from "node:net";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
@@ -12,7 +11,7 @@ import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import { bridgeForHost } from "./bridge-fixture.ts";
 import { confirmationQueue } from "./confirmation-queue.ts";
 import { testEndpoint } from "./endpoint-on.ts";
-import { fixture } from "./fixture.ts";
+import { fixture, listening } from "./fixture.ts";
 import { bindFixture } from "./fixture-client.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { launch, testHost, testSupervisor, toolValue, untilHost } from "./host-fixture.ts";
@@ -28,16 +27,6 @@ afterEach(async () => {
 async function root() {
   const folder = await tempFolder("processes");
   return folder;
-}
-function listening(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = createConnection({ host: "127.0.0.1", port });
-    socket.once("connect", () => {
-      socket.destroy();
-      resolve(true);
-    });
-    socket.once("error", () => resolve(false));
-  });
 }
 const call = (member: string, args: unknown = {}) => ({
   service: "fixture.workspace",
