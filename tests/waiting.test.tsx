@@ -580,7 +580,7 @@ test("Matter's card that leaves values out says so in a line of its own, ahead o
     },
   ]);
   await armed();
-  expect(buttonIn(dialog(), "Details ")?.getAttribute("aria-expanded")).toBe("false");
+  expect(buttonIn(dialog(), "Details")?.getAttribute("aria-expanded")).toBe("false");
   const lines = [...(dialog()?.querySelectorAll("p") ?? [])].map((each) => each.textContent);
   expect(lines).toContain(summary);
   expect(lines.indexOf(summary)).toBeLessThan(lines.indexOf("path: /p0"));
