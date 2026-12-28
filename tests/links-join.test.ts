@@ -10,7 +10,6 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
 import type { Helpers, ParentSession } from "../src/agent/helpers.ts";
 import { makeLinkedTrees, rootOf } from "../src/agent/linked-trees.ts";
@@ -27,7 +26,14 @@ import { HomeFiles } from "../src/home/home-files.ts";
 import type { Entry } from "../src/home/transcript.ts";
 import { type CodedFailure, matterFailureOf } from "../src/sdk/coded-error.ts";
 import type { ComputerTree } from "../src/sdk/conversations.ts";
-import { call, helperHarness, row } from "./helper-harness.ts";
+import {
+  call,
+  type HelperHarness,
+  helperHarness,
+  parentTurn,
+  row,
+  rowOf,
+} from "./helper-harness.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const DEVICE = "7c1f2a3b-4d5e-4f60-8a9b-0c1d2e3f4a5b";
@@ -406,24 +412,15 @@ const theMac = Effect.gen(function* () {
   };
 });
 
-type H = Effect.Success<ReturnType<typeof helperHarness>>;
-
-/** The row of the call `id` in the parent's journal, as written now. */
-const rowOf = (h: H, id: string) =>
-  Effect.map(h.parent.session.transcript(), (entries) => {
-    const entry = entries.find((each) => each.id === row(id));
-    return entry?.kind === "tool" ? entry.subagent : undefined;
-  });
-
 /** This computer's ID for the helper whose row is the call `id`. */
-const helperOf = (h: H, id: string) =>
+const helperOf = (h: HelperHarness, id: string) =>
   Effect.map(rowOf(h, id), (subagent) => {
     const helper = subagent?.helper;
     return typeof helper === "object" ? helper.helper : "";
   });
 
 /** What its starter was told of the helper `helper`, in order. */
-const toldOf = (h: H, helper: string) =>
+const toldOf = (h: HelperHarness, helper: string) =>
   h.parent
     .of("matter")
     .filter((entry) => entry.id.startsWith(`elsewhere:${helper}:`))
@@ -431,19 +428,11 @@ const toldOf = (h: H, helper: string) =>
 
 /** Settles until an entry of the parent's matches, the clock moving as a
  * follow's floor needs, then that entry. */
-const reaches = (h: H, matches: (entry: Entry) => boolean) =>
+const reaches = (h: HelperHarness, matches: (entry: Entry) => boolean) =>
   Effect.andThen(
     settleUntil(Effect.map(h.parent.session.transcript(), (entries) => entries.some(matches))),
     h.parent.whenEntry(matches),
   );
-
-/** A turn of the parent's own, for a wait to run in. */
-const parentTurn = Effect.fn(function* (h: H, text: string) {
-  yield* h.parent.session.send({ text });
-  const c = h.connected.current ?? (yield* h.parent.opened);
-  h.connected.current = c;
-  return { c, p: yield* Queue.take(c.prompts) };
-});
 
 it.effect(
   "X restarted with A ended and its end taken, B at work: A's row stays ended, B's works, and a wait on A answers at once",

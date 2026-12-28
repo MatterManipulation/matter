@@ -34,6 +34,23 @@ export const approval = (id = "a", call?: string): ApprovalRequest => ({
     { id: "no", name: "No", kind: "reject_once" },
   ],
 });
+/** A question an agent asks, its caller may answer it. */
+export const question = {
+  kind: "agent" as const,
+  id: "q1",
+  fields: [
+    {
+      key: "target",
+      title: "Which target?",
+      kind: "choice" as const,
+      required: true,
+      options: [
+        { value: "linux", title: "Linux" },
+        { value: "mac", title: "macOS" },
+      ],
+    },
+  ],
+};
 export const gate = Effect.gen(function* () {
   const entered = yield* Deferred.make<void>();
   const released = yield* Deferred.make<void>();
