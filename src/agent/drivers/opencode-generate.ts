@@ -4,8 +4,15 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { EngineEnded, EngineRefused, type GeneratedAnswer, type GenerateRun } from "./engine.ts";
 import { call, listedModels, located, modelRef, modelValue, refusing } from "./opencode-calls.ts";
+import { noCredit, providerUnreachable } from "./opencode-events.ts";
 import type { OpenCodeServer } from "./opencode-server.ts";
 import * as Wire from "./opencode-wire.ts";
+
+const unanswered = (failure: Wire.Failure) =>
+  new EngineRefused({
+    message: "OpenCode couldn't generate an answer",
+    detail: { report: failure.message },
+  });
 
 export const opencodeGenerate = (server: OpenCodeServer["Service"]) =>
   Effect.fn("OpenCode.generate")((input: GenerateRun) =>
@@ -78,9 +85,18 @@ export const opencodeGenerate = (server: OpenCodeServer["Service"]) =>
                   kind: "text",
                   text: [...texts.values()].join(""),
                 });
+              // OpenCode retries a provider that refuses its connection; the
+              // fallback answers sooner.
+              if (
+                record.type === "session.retry.scheduled" &&
+                record.data.error &&
+                providerUnreachable(record.data.error)
+              )
+                yield* Deferred.fail(answer, unanswered(record.data.error));
               if (record.type === "session.execution.failed") {
                 const failure = record.data.error;
                 if (
+                  !noCredit(failure) &&
                   [
                     "provider.rate-limit",
                     "provider.quota",
@@ -92,14 +108,7 @@ export const opencodeGenerate = (server: OpenCodeServer["Service"]) =>
                   ].includes(failure.type)
                 )
                   yield* Deferred.succeed(answer, { kind: "limit" });
-                else
-                  yield* Deferred.fail(
-                    answer,
-                    new EngineRefused({
-                      message: "OpenCode couldn't generate an answer",
-                      detail: { report: failure.message },
-                    }),
-                  );
+                else yield* Deferred.fail(answer, unanswered(failure));
               }
             }),
           ),

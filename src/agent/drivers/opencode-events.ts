@@ -743,16 +743,18 @@ const PROVIDER = "provider.";
 /** OpenCode exposes the transport family, but puts the native network code in
  * its message. Only an explicit refused/unresolvable code ends retries;
  * timeouts and overload retain OpenCode's retry policy. */
-const providerUnreachable = (error: Failure) =>
+export const providerUnreachable = (error: Failure) =>
   error.type === "provider.transport" &&
   /\b(?:ECONNREFUSED|ENOTFOUND|EAI_NONAME|ERR_NAME_NOT_RESOLVED)\b/.test(error.message);
 
 /** HTTP's status for payment required: OpenCode types an empty balance as
  * `provider.quota` too, but it answers it with this, and it never resets. */
 const PAYMENT_REQUIRED = 402;
+export const noCredit = (error: Failure) =>
+  error.type === "provider.quota" && error.status === PAYMENT_REQUIRED;
 
 const failedEnd = (error: Failure, name: string): TurnEnd => {
-  if (error.type === "provider.quota" && error.status === PAYMENT_REQUIRED)
+  if (noCredit(error))
     return { outcome: "failed", noCredit: true, report: `${error.type}: ${error.message}` };
   if (providerUnreachable(error))
     return {
