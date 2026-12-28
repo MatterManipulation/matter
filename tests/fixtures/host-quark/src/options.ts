@@ -7,10 +7,9 @@ export interface FixtureOptions {
   twoWordTool?: boolean;
   /** What its one tool declares it does, as its manifest says; `get`'s own (a read) by default. */
   operationEffect?: "read" | "write";
-  /** How its start goes: it throws, throws a coded failure with guidance
-   * for agents alone (`coded`), never ends, takes 300 ms, or waits until a
-   * test writes `release` into its data folder. */
-  activation?: "throw" | "coded" | "hang" | "delay" | "gated";
+  /** How its start goes: `coded` throws a failure with guidance for agents
+   * alone; `gated` waits for a file `release` in its data folder. */
+  activation?: "throw" | "coded" | "hang" | "gated";
   /** Its start reads its token secret, as a quark that sets itself up from one does. */
   secretAtStart?: boolean;
   /** Declares a settings row for its token secret (`Setting.secret`). */
@@ -37,12 +36,7 @@ export interface FixtureOptions {
   /** The fingerprint it exports for each one's `getState`, `FIXTURE_FINGERPRINT` by default. */
   fingerprint?: string;
   cleanupDependency?: boolean;
-  /** Declares this permission, which its tool asks under, and serves
-   * `confirmThenAllowed`; `confirmWhenReleased`, which asks once `release`
-   * is called, `waiting` while it holds; `confirmAfterRelease`, which
-   * answers at once and asks, outside any call, once `release` is called;
-   * and `confirmTwice`, two cards at once, whose first `dropOne` closes
-   * unanswered. */
+  /** Declares this permission, which its tool asks under. */
   permission?: string;
   /** A workspace method that asks under `permission` too. */
   gated?: { member: string };
