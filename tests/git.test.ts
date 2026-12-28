@@ -26,6 +26,7 @@ import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
 import { hasExited, procStatFields } from "../src/proc-stat.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { GIT_REF_PATTERN, gitSourceInputSchema } from "../src/sdk/quark-installs.ts";
+import { gitIn } from "./git-in.ts";
 import { isSignallable, pidIn, pidOf } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -122,19 +123,19 @@ async function repositories(name: string) {
   const dir = await tempFolder(name);
   const work = join(dir, "work");
   const remote = join(dir, "quarks.git");
-  const gitIn = (folder: string, args: readonly string[], input?: string) =>
-    execFileSync("git", ["-C", folder, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-      input,
-    }).trim();
   execFileSync("git", ["init", "-q", "-b", "main", work]);
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
   return {
     dir,
     work,
     remote,
-    commit: (...args: string[]) => gitIn(work, args),
-    inRemote: (args: string[], input?: string) => gitIn(remote, args, input),
+    commit: (...args: string[]) => gitIn(work, ...args),
+    /** Git in the remote, given `input` to read: what is planted there is made object by object. */
+    inRemote: (args: string[], input?: string) =>
+      execFileSync("git", ["-C", remote, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+        encoding: "utf8",
+        input,
+      }).trim(),
   };
 }
 
