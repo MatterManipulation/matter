@@ -6,8 +6,7 @@
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act, type ReactNode, useContext } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { backgroundCatalogue } from "../src/renderer/backgrounds.tsx";
 import { deviceOf } from "../src/renderer/bridges.ts";
 import { type Connection, connections, ownConnection } from "../src/renderer/connections.ts";
@@ -20,9 +19,7 @@ import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { PAIRING_LINK_MS } from "../src/sdk/devices.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
+import { root, rootPerTest } from "./page-root.ts";
 
 const STUDIO = {
   id: "5b7c2b6e-6f6c-4b39-9b8f-2f1b4b8c1a01",
@@ -33,19 +30,11 @@ const MINI = { id: "5b7c2b6e-6f6c-4b39-9b8f-2f1b4b8c1a02", name: "mini", icon: "
 const STUDIO_LINK = "https://studio.example.ts.net:4000/pair#studio-token";
 const MINI_LINK = "https://mini.example.ts.net:4000/pair#mini-token";
 
-let container: HTMLDivElement;
-let root: Root;
 let registry: AtomRegistry.AtomRegistry;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 function Registry() {
   registry = useContext(RegistryContext);

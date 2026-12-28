@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import type { Site } from "../src/installer/site-transport.ts";
 import { reasonFor } from "../src/installer/status.ts";
 import { problemOf } from "../src/sdk/errors.ts";
@@ -21,10 +21,6 @@ const OFFICIAL = OFFICIAL_MARKETPLACE.url;
 const URL = officialRepositoryUrl("quark-greeter");
 const ADDRESS = "https://site.test";
 const LIST_COMMIT = "c".repeat(40);
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /**
  * Matter's marketplace as Matter's site serves it once the `quarks`
@@ -120,7 +116,7 @@ async function world() {
       ...buildEnvironment,
       installed: () => loadInstalledQuarks(home),
     });
-    cleanups.push(() => made.stop());
+    onTestFinished(() => made.stop());
     return made;
   };
   const noGit = () => {

@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import type { FromAgent, ToAgent } from "../src/agent/protocol.ts";
 import type { AgentView } from "../src/agent/view.ts";
 import { saveAgentSettings } from "../src/home/agent-settings.ts";
@@ -131,11 +131,6 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const cleanups: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
 /** Claude installed where its installer puts it, and who is signed in. */
 function claude(options: { signedIn: boolean }) {
   mkdirSync(join(user, ".local", "bin"), { recursive: true });
@@ -187,7 +182,7 @@ async function boot(options: { held?: boolean } = {}) {
   const agent = await Effect.runPromise(
     makeAgent(start, () => Effect.void).pipe(Effect.provide(files), Scope.provide(scope)),
   );
-  cleanups.push(async () => {
+  onTestFinished(async () => {
     await Effect.runPromise(agent.quit().pipe(Effect.ensuring(Scope.close(scope, Exit.void))));
   });
   let asked = 0;

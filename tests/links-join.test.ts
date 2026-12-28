@@ -4,9 +4,6 @@
 // fake that writes their rows and tells their starter as Helpers does. What
 // is held on each side, X's restarts and Y's answers meet here as they do
 // between two Matters.
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -31,6 +28,7 @@ import type { Entry } from "../src/home/transcript.ts";
 import { type CodedFailure, matterFailureOf } from "../src/sdk/coded-error.ts";
 import type { ComputerTree } from "../src/sdk/conversations.ts";
 import { call, helperHarness, row } from "./helper-harness.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 const DEVICE = "7c1f2a3b-4d5e-4f60-8a9b-0c1d2e3f4a5b";
 const MAC = { id: "0d9c3a4e-8f5b-4c1d-9a2e-6b7f8c9d0e1f", name: "Mac", device: DEVICE };
@@ -69,10 +67,7 @@ type Away = "unreachable" | "silent" | "unpaired" | undefined;
  * answered there.
  */
 const theMac = Effect.gen(function* () {
-  const home = yield* Effect.acquireRelease(
-    Effect.promise(() => mkdtemp(join(tmpdir(), "links-join-"))),
-    (path) => Effect.promise(() => rm(path, { recursive: true, force: true })),
-  );
+  const home = yield* Effect.promise(() => tempFolder("links-join"));
   const files = yield* Layer.build(HomeFiles.layer.pipe(Layer.provide(Home.layerTest(home))));
   let changed = Deferred.makeUnsafe<void>();
   const rows = new Map<string, { call: string; row: HelperRow }>();

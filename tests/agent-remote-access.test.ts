@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Scope from "effect/Scope";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { Devices } from "../src/door/devices.ts";
 import type { Served, TailnetFailure } from "../src/door/tailnet.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
@@ -25,11 +25,6 @@ import { tempFolder } from "./temp-folder.ts";
 
 const PORT = ADDRESS_PORT;
 const ADDRESS = `https://${NAME}:${PORT}`;
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** Matter's remote access tools as the endpoint serves them, over Devices on
  * a home of its own listening on `PORT`, through a Tailscale of the test's
@@ -68,7 +63,7 @@ async function bench({
       Layer.provide(Home.layerTest(home)),
     ),
   );
-  cleanups.push(() => runtime.dispose());
+  onTestFinished(() => runtime.dispose());
   const devices = await runtime.runPromise(Devices);
   // No Matter window: the pairing tool says so (its sheet: agent-pairing.test.ts).
   const remote = agentRemoteAccess(devices, { window: () => undefined, approves: yes }, platform);
@@ -91,7 +86,7 @@ async function bench({
       },
     },
   });
-  cleanups.push(() => tools.dispose());
+  onTestFinished(() => tools.dispose());
   const json = async (tool: string, input: unknown) =>
     JSON.parse(
       ((await tools.call(tool, input, agentRequest(MATTER_AGENT))).content[0] as { text: string })
@@ -218,7 +213,7 @@ test("taken and unknown Serve configurations report their structured kind beside
     response.end("other");
   });
   await new Promise<void>((resolve) => otherProgram.listen(0, "127.0.0.1", () => resolve()));
-  cleanups.push(() => new Promise<void>((resolve) => otherProgram.close(() => resolve())));
+  onTestFinished(() => new Promise<void>((resolve) => otherProgram.close(() => resolve())));
   const otherPort = (otherProgram.address() as AddressInfo).port;
   const taken = await bench({ taken: { port: otherPort } });
   expect(await taken.read()).toMatchObject({ kind: "taken", on: false });

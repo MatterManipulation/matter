@@ -3,16 +3,13 @@
 import { ModalBackdrop, ModalPanel } from "@matter/ui";
 import { WebPagesContext } from "@matter/ui/host";
 import { act, createRef, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { WebPages } from "../src/renderer/WebPages.tsx";
 import { webPages } from "../src/renderer/web-pages-engine.ts";
 import type { WindowId } from "../src/renderer/window-area.ts";
 import { WINDOW_BAND } from "../src/renderer/window-bands.ts";
 import { WebSurface, type WebSurfaceRef } from "../src/sdk/web-surface.tsx";
-
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
+import { container, root, rootPerTest } from "./page-root.ts";
 
 /** What a page's placement asks of a browser and jsdom lacks. Nothing has a
  * box in jsdom, so a page is never drawn over its slot there and nothing is
@@ -36,8 +33,6 @@ const HANDLE = "ab".repeat(16);
 const CODE = "quark:code" as WindowId;
 const BROWSER = "quark:browser" as WindowId;
 
-let container: HTMLDivElement;
-let root: Root;
 /** Draws `children` as the host's windows, in a layout it names. */
 let draw: (children: ReactNode, layout?: string) => Promise<void>;
 /** What Matter's page told main, and what its shell was asked. */
@@ -47,14 +42,12 @@ let fromMain: {
   focusBack?: (handle: string) => void;
 };
 
+rootPerTest();
 beforeEach(() => {
   pageDom();
   entered = [];
   quiet = 0;
   fromMain = {};
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   const web = {
     shortcuts: async () => {},
     shown: async () => {},
@@ -91,10 +84,6 @@ beforeEach(() => {
         </WebPagesContext>,
       ),
     );
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
 });
 
 const guests = () => [...document.querySelectorAll<HTMLElement>("webview")];

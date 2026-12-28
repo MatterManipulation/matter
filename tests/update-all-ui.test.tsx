@@ -5,8 +5,7 @@
 // ticked one alone, and restarts this computer last. A phone, which has no
 // computer of its own, says on home each connected computer's ready update.
 import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import type { PageBridge } from "../src/contract/channels.ts";
 import type { PressFor, ReachedComputer } from "../src/contract/computers.ts";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
@@ -26,11 +25,8 @@ import { started } from "../src/renderer/window-area.ts";
 import type { DesktopBridge, InstalledQuarkSummary, QuarkReview } from "../src/sdk/desktop.ts";
 import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
-import { layoutStubs } from "./message-box-fixture.ts";
+import { root, rootPerTest } from "./page-root.ts";
 import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const HERE = "2026.11.21.09";
 const NEWER = "2026.11.22.10";
@@ -43,17 +39,7 @@ const STUDIO = computer(4, "studio");
 const MINI = computer(2, "mini");
 const LAPTOP = computer(3, "laptop");
 
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
 const press = (label: string) =>
@@ -535,7 +521,6 @@ const IMAC = computer(5, "imac");
 
 test("a phone's home counts its connected computers' ready updates on one line, and its review says where each one restarts", async () => {
   phoneWidth();
-  layoutStubs();
   const later = "2026.11.24.12";
   const studio = matterOn(STUDIO.id, "studio", HERE, NEWER);
   const mini = matterOn(MINI.id, "mini", "2026.11.20.08");
@@ -570,7 +555,6 @@ test("a phone's home counts its connected computers' ready updates on one line, 
 });
 
 test("Matter's window counts the ready updates on its bar for its one review", async () => {
-  layoutStubs();
   const mac = matterOn("00000000-0000-4000-8000-000000000009", "mac", HERE, NEWER);
   const studio = matterOn(STUDIO.id, "studio", HERE, "2026.11.23.11");
   const agent = agentBridge();

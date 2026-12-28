@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { type InstalledQuark, readManifest } from "../src/home/registry.ts";
 import { AgentTools } from "../src/quark-host/agent-tools.ts";
 import {
@@ -34,11 +34,6 @@ import { testEndpoint } from "./endpoint-on.ts";
 import { testHost } from "./host-fixture.ts";
 import { outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 async function buildOwner(root: string) {
   const source = join(root, "source");
@@ -197,7 +192,7 @@ test("ownAgents tools are visible and callable only to that quark's own agents a
       name: `Agent ${key}`,
     }),
   });
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
 
   // Engine read/asking gates still recognize ownAgents tools for the owning quark's own agents.
@@ -205,7 +200,7 @@ test("ownAgents tools are visible and callable only to that quark's own agents a
   expect(askingTools(host.state.quarks)).toContain("matter_owner_internal_confirm");
 
   const ep = await testEndpoint(host, home, { matter: true });
-  cleanups.push(() => ep.close());
+  onTestFinished(() => ep.close());
 
   const outsideHeaders = await outsideSession(ep.url, ep.token);
   const ownToken = ep.issueAgentToken({ installation: "owner-inst", key: "worker" });

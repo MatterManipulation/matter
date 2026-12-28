@@ -3,7 +3,6 @@
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act, useContext, useLayoutEffect } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
@@ -29,11 +28,8 @@ import {
 } from "../src/ui/conversation/staged-attachments.ts";
 import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge, matterConversation, noSchedules } from "./bridge-fixture.ts";
-import { layoutStubs, messageBox, press, writeIn } from "./message-box-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-HTMLCanvasElement.prototype.toDataURL = () => "";
+import { messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 
 const HERE = "00000000-0000-4000-8000-000000000001";
 const STUDIO = {
@@ -147,8 +143,6 @@ function theStudio() {
   };
 }
 
-let container: HTMLDivElement;
-let root: Root;
 let registry: AtomRegistry.AtomRegistry | undefined;
 let stagedStore: ReturnType<typeof memoryStagedStore>;
 
@@ -285,24 +279,19 @@ async function attachInComposer(file: File) {
 }
 
 beforeEach(() => {
-  layoutStubs();
   localStorage.clear();
   stagedStore = memoryStagedStore();
   setStagedAttachmentStore(stagedStore);
   forgetConversations();
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
   registry = undefined;
 });
 
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   forgetConversations();
   setStagedAttachmentStore(undefined);
   localStorage.clear();
 });
+rootPerTest();
 
 test("add file while away -> send -> come back: file uploads via attach route, message goes once, kept bytes deleted", async () => {
   const studio = theStudio();
@@ -551,7 +540,7 @@ test("page reloaded while away keeps staged file and waiting message, then uploa
   for (const [id, record] of savedBlobs) stagedStore.records.set(id, record);
 
   // Reopen page while studio is STILL live again (computer came back between close and reopen).
-  root = createRoot(container);
+  await newRoot();
   await draw(studio);
 
   expect(studio.attached).toHaveLength(1);
@@ -587,7 +576,7 @@ test("unsent staged file in draft survives page reload and uploads automatically
   for (const [id, record] of savedBlobs) stagedStore.records.set(id, record);
 
   // Reopen while studio is live: staged draft chip auto-promotes via attach route.
-  root = createRoot(container);
+  await newRoot();
   await draw(studio);
 
   expect(studio.attached).toHaveLength(1);

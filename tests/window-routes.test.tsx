@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import * as Schema from "effect/Schema";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { saveArea, savedArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
@@ -17,11 +16,8 @@ import type { AgentWindow, ShellRequest, WindowReply } from "../src/sdk/windows.
 import { windowAnswer } from "../src/sdk/windows-schema.ts";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { quarkWindow } from "./window-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-HTMLCanvasElement.prototype.toDataURL = () => "";
 
 const views = defineViews({
   place: {
@@ -118,19 +114,13 @@ function desktop(
   return { bridge, ask, askTogether };
 }
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   vi.restoreAllMocks();
 });
+rootPerTest();
 
 const button = (label: string) =>
   [...container.querySelectorAll("button")].find((item) => item.textContent === label) ?? null;

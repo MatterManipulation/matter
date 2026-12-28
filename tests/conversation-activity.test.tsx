@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentEvent, QuarkAgentActivity } from "../src/agent/bridge.ts";
 import type { AgentView } from "../src/agent/view.ts";
@@ -9,8 +8,8 @@ import { MatterMenu } from "../src/renderer/MatterMenu.tsx";
 import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import type { ConfirmationRequest } from "../src/sdk/confirmations.ts";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const NOW = 1_800_000_000_000;
 const installed = {
   program: { by: "person", version: "1", path: "/usr/local/bin/agent" },
@@ -53,20 +52,14 @@ const code: QuarkAgentActivity = {
   engine: "codex",
   activity: { state: "working", since: NOW - 180_000 },
 };
-let root: Root;
-let container: HTMLDivElement;
 beforeEach(() => {
   vi.spyOn(Date, "now").mockReturnValue(NOW);
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
+rootPerTest();
 const menuItem = (name: string) =>
   container.querySelector<HTMLButtonElement>(`[role="menuitem"][aria-label="${name}"]`);
 const rows = () => [

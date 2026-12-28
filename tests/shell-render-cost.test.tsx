@@ -3,7 +3,6 @@
 import "./render-count-fixture.ts";
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentView } from "../src/agent/view.ts";
 import { saveArea } from "../src/home/window-area.ts";
@@ -17,31 +16,21 @@ import { ARRIVING_MS } from "../src/ui/conversation/markdown/arrivals.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
-import { layoutStubs } from "./message-box-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { commits } from "./render-count-fixture.ts";
 import { quarkWindow } from "./window-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-HTMLCanvasElement.prototype.toDataURL = () => "";
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
-  layoutStubs();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   commits.length = 0;
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   delete window.matterAgent;
   forgetConversations();
   vi.restoreAllMocks();
 });
+rootPerTest();
 
 const installed = {
   program: { by: "person", version: "1", path: "/usr/local/bin/agent" },

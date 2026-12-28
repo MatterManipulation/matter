@@ -2,7 +2,7 @@
 
 import { ComputerAwayContext, QuarkScopeContext } from "@matter/ui/host";
 import { act } from "react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import { journalWindow } from "../src/agent/journal-window.ts";
 import type { ConversationNews, ConversationRead, JournalPage } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
@@ -12,26 +12,15 @@ import { forgetConversations } from "../src/ui/conversation/per-conversation.ts"
 import { conversationPlace, forgetKeptPlaces } from "../src/ui/conversation/place.ts";
 import { agentBridge, noConversation } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
-import { layoutStubs } from "./message-box-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE } from "./window-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-let container: HTMLDivElement;
-let root: ReturnType<typeof hostedRoot>;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = hostedRoot(container);
-  layoutStubs();
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   forgetConversations();
   forgetKeptPlaces();
   delete window.matterAgent;
 });
+rootPerTest(hostedRoot);
 
 const state: AgentState = {
   engine: "claude",

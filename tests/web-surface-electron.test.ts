@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { drawable, otherSite, pageUrl, surface } from "./web-surface.ts";
+import { drawable } from "./electron-page.ts";
+import { otherSite, pageUrl, surface } from "./web-surface.ts";
 
 describe.skipIf(!drawable)("a web surface in Electron", () => {
   test("a quark's commands reach its own page's domains alone, in the revision it expects, and not once its call ended", async () => {

@@ -15,10 +15,8 @@ import type { GluonShowing } from "../src/ui/gluons/host.ts";
 import { LargeContext } from "../src/ui/gluons/large.ts";
 import { agentBridge, gluonHost, noConversation } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
-import { layoutStubs } from "./message-box-fixture.ts";
-
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
+// For the canvas and the text box jsdom lacks.
+import "./page-root.ts";
 
 const panel = { collapsed: false, width: undefined, resize: () => {}, present: () => () => {} };
 
@@ -68,7 +66,6 @@ beforeEach(() => {
     dialogs: { body, layer: sheets },
   };
   root = hostedRoot(container);
-  layoutStubs();
   window.matterAgent = agentBridge({
     conversation: {
       ...noConversation,

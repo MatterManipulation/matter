@@ -1,7 +1,7 @@
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { packageRuntime } from "../src/installer/package-runtime.ts";
 import { Repositories } from "../src/installer/repositories.ts";
 import { identityOf } from "../src/quark-host/identity.ts";
@@ -9,11 +9,7 @@ import { KIT } from "../src/sdk/kit-version.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { buildEnvironment, testHost } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
-import { cleanups, packages, registry, secondVersion, world } from "./shared-quarks-world.ts";
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import { packages, registry, secondVersion, world } from "./shared-quarks-world.ts";
 
 describe("installing a quark from Git", () => {
   test("is built again at the commit it records, however its branch moved", async () => {
@@ -28,7 +24,7 @@ describe("installing a quark from Git", () => {
       keptBuilds: true,
       installed: () => loadInstalledQuarks(w.home),
     });
-    cleanups.push(() => next.leave());
+    onTestFinished(() => next.leave());
     expect(await next.rebuild(before)).toMatchObject({
       version: "1.0.0",
       runtime: packageRuntime(),
@@ -70,7 +66,7 @@ describe("installing a quark from Git", () => {
     const installed = await loadInstalledQuarks(w.home);
     expect(installed[0]?.error).toBeUndefined();
     const host = testHost(installed, w.home);
-    cleanups.push(() => host.dispose());
+    onTestFinished(() => host.dispose());
     await host.start();
     expect(host.state.quarks[0]).toMatchObject({ status: "ready", manifest: { id: "greeter" } });
   });
@@ -124,7 +120,7 @@ describe("installing a quark from Git", () => {
       keptBuilds: true,
       installed: () => loadInstalledQuarks(w.home),
     });
-    cleanups.push(() => next.leave());
+    onTestFinished(() => next.leave());
     expect(await next.rebuild(before)).toMatchObject({ id: "greeter", runtime: packageRuntime() });
   });
 
@@ -174,7 +170,7 @@ describe("installing a quark from Git", () => {
         keptBuilds: true,
         installed: () => loadInstalledQuarks(w.home),
       });
-      cleanups.push(() => next.leave());
+      onTestFinished(() => next.leave());
       return next;
     };
     await again().rebuild(before);
@@ -201,7 +197,7 @@ describe("installing a quark from Git", () => {
       ...buildEnvironment,
       installed: () => loadInstalledQuarks(w.home),
     });
-    cleanups.push(() => next.leave());
+    onTestFinished(() => next.leave());
     await expect(next.rebuild(before)).rejects.toMatchObject({ code: expect.any(String) });
     const [failure] = next.failed;
     expect(failure).toMatchObject({ quark: "greeter", kind: "rebuild" });
@@ -229,7 +225,7 @@ describe("installing a quark from Git", () => {
       ...buildEnvironment,
       installed: () => loadInstalledQuarks(w.home),
     });
-    cleanups.push(() => next.leave());
+    onTestFinished(() => next.leave());
     await expect(next.rebuild(stale)).rejects.toMatchObject({ code: "QUARK_CHANGED" });
     expect(next.failed).toEqual([]);
   });
@@ -284,7 +280,7 @@ describe("installing a quark from Git", () => {
 
     // The new tool is there, and Matter holds it until the person turns on its switch.
     const host = testHost(await loadInstalledQuarks(w.home), w.home);
-    cleanups.push(() => host.dispose());
+    onTestFinished(() => host.dispose());
     await host.start();
     await expect(host.query("matter_greeter_greet", { name: "Ada" })).rejects.toMatchObject({
       code: "PERMISSION_OFF",

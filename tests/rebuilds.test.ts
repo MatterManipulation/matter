@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { Home } from "../src/home/home.ts";
 import { saveDescriptor } from "../src/home/quark-agents.ts";
 import { type InstalledQuark, packageHash } from "../src/home/registry.ts";
@@ -22,11 +22,6 @@ import { buildEnvironment, testHost } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
 import { callNow } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** A rebuild as a test answers it, and the set shown again. */
 type Rebuild = (quark: InstalledQuark) => Promise<QuarkChange>;
@@ -48,7 +43,7 @@ function pass(
   } = {},
 ) {
   const home = mkdtempSync(join(tmpdir(), "matter-rebuilds-"));
-  cleanups.push(() => rm(home, { recursive: true, force: true }));
+  onTestFinished(() => rm(home, { recursive: true, force: true }));
   // Its agents' records, written before any pass reads them.
   const agents = Effect.forEach(options.agents ?? [], (installation) =>
     saveDescriptor(
@@ -75,7 +70,7 @@ function pass(
       ),
     ),
   );
-  cleanups.push(() => runtime.dispose());
+  onTestFinished(() => runtime.dispose());
   const of = (rebuild: Rebuild, reload: Reload) => ({
     rebuild: (quark: InstalledQuark) => Effect.promise(() => rebuild(quark)),
     reload: Effect.promise(reload) as Effect.Effect<QuarkChange>,
@@ -346,7 +341,7 @@ test("a folder's quark is built again when it was built for another runtime, kee
     ...buildEnvironment,
     installed: () => loadInstalledQuarks(home),
   });
-  cleanups.push(() => installer.leave());
+  onTestFinished(() => installer.leave());
   const file = join(home, "installed.json");
   /** The registry with the greeter's stored manifest changed by `change`. */
   const stored = async (change: (manifest: Record<string, unknown>) => Record<string, unknown>) => {
@@ -490,7 +485,7 @@ export default defineQuark({ services: [], uses: [counter.v1], start: Effect.suc
       // What the host may run, as main gives it: another kit's packages wait.
       installed: async () => rebuilt.mark(await loadInstalledQuarks(home)),
     });
-    cleanups.push(() => installer.leave());
+    onTestFinished(() => installer.leave());
     return installer;
   };
   const old = installerOf();
@@ -540,7 +535,7 @@ export default defineQuark({ services: [], uses: [counter.v1], start: Effect.suc
   );
   expect(asked).toEqual(["example-provider", "example-consumer"]);
   const host = testHost(await loadInstalledQuarks(home), home);
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
   expect(host.state.quarks.map((each) => [each.manifest.id, each.error ?? each.status])).toEqual([
     ["example-consumer", "ready"],

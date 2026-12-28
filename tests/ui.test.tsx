@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { act, type ReactElement, use, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AgentView } from "../src/agent/view.ts";
 import { saveArea } from "../src/home/window-area.ts";
@@ -20,36 +19,22 @@ import { ConfirmModal } from "../src/ui/index.tsx";
 import { tabStops } from "../src/ui/tab-stops.ts";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
-import { boxText, layoutStubs, messageBox } from "./message-box-fixture.ts";
+import { boxText, messageBox } from "./message-box-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { quarkWindow } from "./window-fixture.ts";
-
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-// jsdom has no canvas, so the stage backdrop paints nothing here.
-// Assigned rather than spied on: afterEach restores every spy.
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-HTMLCanvasElement.prototype.toDataURL = () => "";
-
-let container: HTMLDivElement;
-let root: Root;
 
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  layoutStubs();
 });
 
-afterEach(async () => {
+afterEach(() => {
   delete window.matterAgent;
   forgetConversations();
-  await act(async () => root.unmount());
-  container.remove();
   vi.restoreAllMocks();
 });
+rootPerTest();
 
 /** Matter quit with these quarks' first windows open. */
 const leftOpen = (...quarkIds: string[]) =>

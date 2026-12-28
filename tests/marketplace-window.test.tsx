@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { MarketplaceWindow } from "../src/renderer/MarketplaceWindow.tsx";
 import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import type { DesktopBridge, QuarksSnapshot } from "../src/sdk/desktop.ts";
@@ -15,19 +14,9 @@ import {
   source,
   url,
 } from "./marketplace-window-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

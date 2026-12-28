@@ -1,5 +1,4 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import * as Effect from "effect/Effect";
 import { EngineLauncher, EngineStartFailed, type Launch } from "../src/agent/drivers/engine.ts";
@@ -9,6 +8,7 @@ import type { ProcessIdentity } from "../src/agent/process-tree.ts";
 import { ledgerOf } from "../src/owned-process.ts";
 import { type Platform, platformOf } from "../src/platforms.ts";
 import { fakeHost, unusedClaudeSdk } from "./fake-engine.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 /** A ledger for `--version`'s short processes, which end by themselves. */
 const unrecorded = ledgerOf(() => () => {});
@@ -33,10 +33,7 @@ export const computer = Effect.fn("EngineComputer.make")(function* (
     pathName?: string;
   } = {},
 ) {
-  const root = yield* Effect.acquireRelease(
-    Effect.promise(() => mkdtemp(join(tmpdir(), "engine-own-"))),
-    (root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
-  );
+  const root = yield* Effect.promise(() => tempFolder("engine-own"));
   const home = join(root, "matter");
   const tools = join(root, "tools");
   const userHome = join(root, "home");

@@ -5,8 +5,7 @@
 // the computer leaves the device's roster.
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, onTestFinished, test } from "vitest";
+import { beforeEach, expect, onTestFinished, test } from "vitest";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { type Connection, connections, type PlacedQuark } from "../src/renderer/connections.ts";
@@ -18,11 +17,9 @@ import { connectionsAtom, deviceAtom } from "../src/renderer/shell/registry.tsx"
 import { started } from "../src/renderer/window-area.ts";
 import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const STUDIO = computerNamed("studio", 2);
 const KEY = `matter:ui:quarks:v1:${STUDIO.id}`;
@@ -56,18 +53,10 @@ const board: QuarkDescriptor = {
 const ICON = `/computers/${STUDIO.id}/quarks/board/icon.svg?revision=r1`;
 const RENDERER = `/computers/${STUDIO.id}/quarks/board/ui.js?revision=r1`;
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 /** The Studio held live, telling the page `quarks` as its state. */
 function heldStudio(

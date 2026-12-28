@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { GluonRef } from "../src/sdk/gluons.ts";
 import { GluonList, UNDO_MS } from "../src/ui/gluons/GluonList.tsx";
@@ -14,22 +13,15 @@ import {
   type GluonShowing,
 } from "../src/ui/gluons/host.ts";
 import { QuarkScopeContext } from "../src/ui/scope.tsx";
+import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   localStorage.clear();
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   vi.useRealTimers();
 });
+rootPerTest();
 
 const code = { id: "code", installation: "i-code", title: "Code" };
 const graph = { id: "graph", installation: "i-graph", title: "Architecture" };
@@ -132,8 +124,7 @@ test("a row folds open into its owner's box, its way to the owner's window at th
   await press("Open Checkout in Code");
   expect(opened).toEqual(["checkout"]);
 
-  await act(async () => root.unmount());
-  root = createRoot(container);
+  await newRoot();
   await draw([session], host);
   expect(shown()).toContain("Box of checkout");
 });
@@ -156,12 +147,10 @@ test("a box open when its item goes or fails stays open until the person closes 
   await press("fix (saved)Code can't read it");
   expect(shown()).not.toContain("Box of fix");
   // Nor one left open that went while the list wasn't drawn.
-  await act(async () => root.unmount());
-  root = createRoot(container);
+  await newRoot();
   await draw([session, fix], fakeHost({ fix: live("Fix login") }).host);
   await press("Fix login");
-  await act(async () => root.unmount());
-  root = createRoot(container);
+  await newRoot();
   await draw([session, fix], fakeHost({ fix: { state: "gone" } }).host);
   expect(shown()).toContain("No longer in Code");
   expect(shown()).not.toContain("Box of fix");

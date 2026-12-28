@@ -3,7 +3,6 @@
 // own computer, whichever is in front.
 import * as Schema from "effect/Schema";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentBridge, QuarkAgentWaiting } from "../src/agent/bridge.ts";
 import { saveArea } from "../src/home/window-area.ts";
@@ -21,11 +20,8 @@ import { defineUi } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
-import { layoutStubs } from "./message-box-fixture.ts";
+import { root, rootPerTest } from "./page-root.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const STUDIO = "00000000-0000-4000-8000-0000000000aa";
 
@@ -173,22 +169,15 @@ const deploy = (askedAt: number, id = "deploy"): ConfirmationRequest => ({
   askedAt,
 });
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
   forgetConversations();
-  layoutStubs();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   vi.useRealTimers();
 });
+rootPerTest();
 
 const card = () =>
   document.querySelector<HTMLElement>('[role="dialog"][aria-label="Waiting for you"]');

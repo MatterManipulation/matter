@@ -7,7 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { afterEach, describe, test, vi } from "vitest";
+import { describe, test, vi } from "vitest";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
 import type { InstalledQuark } from "../src/home/registry.ts";
@@ -37,11 +37,6 @@ const modes = process.platform !== "win32";
 vi.mock("node:fs/promises", async (original) =>
   (await import("./held-rename.ts")).renaming(await original()),
 );
-afterEach(() => {
-  renames.before = undefined;
-  renames.removing = undefined;
-});
-
 /** A whole turn of the event loop, in which every fiber that can run does. */
 const turn = Effect.promise(() => new Promise<void>((done) => setImmediate(done)));
 

@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { QuestionField } from "../src/sdk/agent-questions.ts";
 import type { AnswerBox, AnswerSlot } from "../src/ui/conversation/answer-box.ts";
@@ -9,21 +8,14 @@ import {
   QuestionForm,
   type QuestionReply,
 } from "../src/ui/conversation/QuestionForm.tsx";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-let container: HTMLDivElement;
-let root: Root;
+rootPerTest();
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  container = document.createElement("div");
   container.className = "conversation";
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   vi.useRealTimers();
 });
 

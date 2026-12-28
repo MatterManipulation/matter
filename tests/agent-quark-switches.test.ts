@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { MATTER_AGENT } from "../src/quark-host/callers.ts";
 import type {
   ConfirmationInput,
@@ -19,11 +19,6 @@ import { agentRequest, testTools } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
 import { installQuark, loadInstalledQuarks, setQuarkEnabled } from "./home.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** Matter's quark switch and Start again as the endpoint serves them, over
  * a home with one quark, Notes, and main's registry; the person's answers
@@ -80,7 +75,7 @@ async function bench(
     state: { hostStatus: "ready", quarks: [] } as never,
     main: { quarkSwitches: switches, quarkRestarts: restarts },
   });
-  cleanups.push(() => tools.dispose());
+  onTestFinished(() => tools.dispose());
   const json = async (name: string, input: unknown, caller = MATTER_AGENT) =>
     JSON.parse(
       ((await tools.call(name, input, agentRequest(caller))).content[0] as { text: string }).text,

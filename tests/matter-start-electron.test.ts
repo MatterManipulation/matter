@@ -12,12 +12,10 @@
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, readlink, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import * as Duration from "effect/Duration";
 import { expect, onTestFinished, test } from "vitest";
-import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
 import { APP_SERVED } from "../src/contract/start.ts";
 import { isRecorded, procProcess, seen, startTime } from "../src/home/processes.ts";
 import { hasExited } from "../src/proc-stat.ts";
@@ -26,11 +24,10 @@ import { programEnv } from "../src/program-path.ts";
 import { fileUrl } from "../src/sdk/disk.ts";
 import { STOP_BOUND } from "../src/server/server-start.ts";
 import { DRAWN, devtools } from "./devtools.ts";
+import { electron, sandbox } from "./electron-page.ts";
 import { outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const electron = createRequire(import.meta.url)("electron") as string;
-const sandbox = process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
 /** The app's own entry, `main` in package.json, as `pnpm build` leaves it. */
 const entry = resolve("dist/desktop/boot.cjs");
 const run = promisify(execFile);

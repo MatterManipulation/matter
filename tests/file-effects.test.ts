@@ -1,12 +1,12 @@
-import { mkdtemp, readdir, readFile, rename, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { afterEach, vi } from "vitest";
-import { removeTree, replace, writeWhole } from "../src/sdk/files.ts";
+import { replace, writeWhole } from "../src/sdk/files.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 vi.mock("node:fs/promises", async (original) => {
   const actual = await original<typeof import("node:fs/promises")>();
@@ -54,10 +54,7 @@ it.live(
       );
       vi.mocked(rename).mockImplementation(actual.rename);
       vi.mocked(writeFile).mockImplementation(actual.writeFile);
-      const folder = yield* Effect.acquireRelease(
-        Effect.promise(() => mkdtemp(join(tmpdir(), "file-effects-"))),
-        (path) => removeTree(path).pipe(Effect.orDie),
-      );
+      const folder = yield* Effect.promise(() => tempFolder("file-effects"));
       const file = join(folder, "note");
       yield* writeWhole(file, "old");
       const entered = yield* Deferred.make<void>();

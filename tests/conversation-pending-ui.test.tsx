@@ -1,22 +1,15 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import { type ConversationHost, ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { type PendingAsk, PendingPanel } from "../src/ui/conversation/RequestCards.tsx";
 import { conversationHost } from "./bridge-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-let container: HTMLDivElement;
-let root: Root;
 let acts: unknown[];
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   acts = [];
   Object.defineProperty(window, "matterAgent", {
     configurable: true,
@@ -28,12 +21,11 @@ beforeEach(() => {
     },
   });
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   delete (window as { matterAgent?: unknown }).matterAgent;
   vi.useRealTimers();
 });
+rootPerTest();
 
 const command = (id: string, askedAt: number, input: string): PendingAsk => ({
   request: {

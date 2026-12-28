@@ -9,8 +9,6 @@ import { FolderChooserSheet } from "../src/renderer/FolderChooser.tsx";
 import { choosingAtom } from "../src/renderer/shell/chooser.ts";
 import type { FolderListing } from "../src/sdk/folders.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 test("a file shown in its folder is brought into view", async () => {
   // Arrange
   const seen: (string | null)[] = [];

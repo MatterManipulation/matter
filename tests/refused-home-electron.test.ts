@@ -1,12 +1,10 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { join } from "node:path";
-import { build } from "esbuild";
 import { expect, onTestFinished, test } from "vitest";
-import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
 import { programEnv } from "../src/program-path.ts";
+import { bundleMain, drawable, electron, sandbox } from "./electron-page.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 /** How long a refusal's output or quit may take here: Electron's own, unhurried. */
@@ -24,21 +22,11 @@ async function startRefusedLoader(
   code: string,
 ): Promise<{ outcome: unknown; temporary: string }> {
   const folder = await tempFolder("refused-home");
-  await build({
-    entryPoints: ["src/shell/boot.ts"],
-    outfile: join(folder, "boot.cjs"),
-    bundle: true,
-    platform: "node",
-    format: "cjs",
-    external: ["electron"],
-    logLevel: "silent",
-  });
+  await bundleMain("src/shell/boot.ts", join(folder, "boot.cjs"));
   // The system's temporary folder, this test's own: Electron's files for a
   // refused home go there, and are removed as Matter quits.
   const temporary = join(folder, "tmp");
   await mkdir(temporary);
-  const electron = createRequire(import.meta.url)("electron") as string;
-  const sandbox = process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
   const child = spawn(electron, [...sandbox, join(folder, "boot.cjs")], {
     stdio: ["ignore", "ignore", "pipe"],
     env: programEnv(process.env, {
@@ -81,7 +69,7 @@ async function startRefusedLoader(
 // Matter's own loader, as the app runs it, on a home another Matter wrote:
 // refused, it says so on stderr and in the box a failed start uses, and a
 // close asked while nobody answers that box ends Matter, the home as it was.
-test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
+test.skipIf(!drawable)(
   "a refused home's box doesn't hold Matter: asked to close while nobody answers it, Matter quits and leaves the home as it was",
   async () => {
     // A home from before the public release, which this Matter refuses unchanged.
@@ -106,7 +94,7 @@ test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
   },
 );
 
-test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
+test.skipIf(!drawable)(
   "a home holding only bin/ is refused unchanged and exits cleanly on SIGINT",
   async () => {
     const home = await tempFolder("refused-home-bin");

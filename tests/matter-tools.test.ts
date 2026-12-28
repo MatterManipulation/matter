@@ -7,7 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { REMOVE_ASK_MS, REMOVE_SETTLE_MS, UNPAIR_THERE_MS } from "../src/contract/computers.ts";
 import { makeDeadlineWheel } from "../src/quark-host/deadline-wheel.ts";
 import { JsonCheck } from "../src/quark-host/json-check.ts";
@@ -40,11 +40,6 @@ import { type TestMain, testEndpoint } from "./endpoint-on.ts";
 import { testHost } from "./host-fixture.ts";
 import { outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 function quark(id: string, title: string, views?: Parameters<typeof viewsManifest>[0]) {
   return {
@@ -194,7 +189,7 @@ async function endpoint(
   const root = await tempFolder("tools");
   const host = testHost([], root);
   await host.start();
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   const asked: WindowRequest[] = [];
   const windows = async (request: WindowRequest) => {
     asked.push(request);
@@ -213,7 +208,7 @@ async function endpoint(
       ...(kit ? { kit } : {}),
     },
   });
-  cleanups.push(() => mcp.close());
+  onTestFinished(() => mcp.close());
   const token = (await readFile(join(root, "mcp-token"), "utf8")).trim();
   const session = await outsideSession(mcp.url, token);
   const rpc = async (method: string, params?: unknown) => {

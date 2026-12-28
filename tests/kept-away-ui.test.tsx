@@ -10,7 +10,6 @@ import { QuarkWindowContext } from "@matter/ui/host";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
 import { act, useContext, useEffect, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentBridge, QuarkAgentWaiting } from "../src/agent/bridge.ts";
 import type { ComputersView } from "../src/contract/computers.ts";
@@ -33,11 +32,9 @@ import { forgetConversations } from "../src/ui/conversation/per-conversation.ts"
 import { WAIT_HELD_MS } from "../src/ui/shown-wait.ts";
 import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge, matterConversation, noSchedules } from "./bridge-fixture.ts";
-import { layoutStubs, messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const STUDIO = {
   id: "00000000-0000-4000-8000-0000000000aa",
@@ -218,25 +215,18 @@ function Held() {
   return null;
 }
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
   forgetConversations();
   forgetLostAnswers();
-  layoutStubs();
   mounts = 0;
   ports.clear();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   vi.useRealTimers();
 });
+rootPerTest();
 
 const settle = () => act(async () => {});
 /** Time passing on the page's clock. */
@@ -638,7 +628,7 @@ test("a waiting message is found by the page opened again, and goes once under t
   await act(async () => root.unmount());
   forgetConversations();
   for (const [key, value] of all) localStorage.setItem(key, value);
-  root = createRoot(container);
+  await newRoot();
   await draw(studio);
   await settle();
   expect(sends(studio).map((each) => each.op === "send" && each.id)).toEqual([

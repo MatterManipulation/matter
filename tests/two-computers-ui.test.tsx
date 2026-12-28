@@ -4,8 +4,7 @@ import { AgentConversation } from "@matter/ui";
 import { GluonHostContext, QuarkScopeContext, QuarkWindowContext } from "@matter/ui/host";
 import * as Schema from "effect/Schema";
 import { act, useContext, useEffect, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import type { ComputersView } from "../src/contract/computers.ts";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
@@ -28,11 +27,9 @@ import type { GluonAddress } from "../src/sdk/gluons.ts";
 import { defineUi, type PlaceProps } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { agentBridge, desktopBridge, noConversation } from "./bridge-fixture.ts";
-import { layoutStubs, messageBox, writeIn } from "./message-box-fixture.ts";
+import { messageBox, writeIn } from "./message-box-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const STUDIO = "00000000-0000-4000-8000-0000000000aa";
 const views = defineViews({
@@ -144,18 +141,10 @@ function studioComputer(
   return { studio, elsewhere };
 }
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 const windows = () => [...container.querySelectorAll<HTMLElement>('[role="dialog"]')];
 const inWindow = (window: HTMLElement | undefined, label: string) =>
@@ -318,7 +307,6 @@ const conversationUi: QuarkUiModule = {
 };
 
 test("a reply sent in the Studio's thread, taken there with its answer lost as the socket goes, goes again to the Studio under its ID and never to this computer, and the Studio's journal holds it once", async () => {
-  layoutStubs();
   const hereAgents = agentsWith("code-here", "t1", async () => ({ ok: true }));
   // The Studio takes the message, and its socket goes before the answer comes
   // back; sent again, the Studio answers, as it does a message it already took.
@@ -423,7 +411,6 @@ function farPieces(
   studioState: Connection["state"] = { kind: "live" },
   hereAsks?: ConversationAsks,
 ) {
-  layoutStubs();
   const row: AgentEntry = {
     kind: "tool",
     id: "row-1",

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { Permissions } from "../src/home/permissions.ts";
 import { identityOf } from "../src/quark-host/identity.ts";
 import { reachNew } from "../src/quark-host/matter-tools/installs.ts";
@@ -30,11 +30,6 @@ import { installerOn } from "./installer-services.ts";
 import { loadedOn, snapshotOn } from "./quarks-snapshot.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
 /** Matter's install path without Electron: the installer, a running host with
  * one other quark, and Matter's tools answering as they do on the MCP endpoint. */
 async function workbench(afterMs?: number, { keptBuilds }: { keptBuilds?: true } = {}) {
@@ -56,7 +51,7 @@ async function workbench(afterMs?: number, { keptBuilds }: { keptBuilds?: true }
   const runPermissionsSync = Effect.runSyncWith(await run(Effect.context<Permissions>()));
   let running = await loadInstalledQuarks(home);
   const host = testHost(running, home);
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
   // A restart of the other quark would show as another status.
   const seen = new Set<string | undefined>();
@@ -126,7 +121,7 @@ async function workbench(afterMs?: number, { keptBuilds }: { keptBuilds?: true }
     ...(afterMs === undefined ? {} : { afterMs }),
     main: { installs: install, removals: remove, marketplaces: market },
   });
-  cleanups.push(() => tools.dispose());
+  onTestFinished(() => tools.dispose());
   const { tasks } = tools;
   // An agent outside Matter calls, as the endpoint names it.
   const request = { ...agentRequest(), asker: Effect.succeed({ kind: "outside" as const }) };

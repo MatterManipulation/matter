@@ -6,7 +6,6 @@ import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import * as Effect from "effect/Effect";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act, type ReactNode, useContext } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { toast } from "sonner";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
@@ -45,10 +44,8 @@ import {
   noCopyBack,
   noTakeBack,
 } from "./bridge-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const STUDIO = computerNamed("studio", 1);
 const MINI = computerNamed("mini", 2);
@@ -134,20 +131,14 @@ function computer(reached: typeof STUDIO, person: string, agents: AgentPreferenc
   return { connection, asked };
 }
 
-let container: HTMLDivElement;
-let root: Root;
 let registry: AtomRegistry.AtomRegistry;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
+afterEach(() => {
   toast.dismiss();
-  container.remove();
 });
+rootPerTest();
 
 /** The page's registry, as the test drives it. */
 function Registry() {

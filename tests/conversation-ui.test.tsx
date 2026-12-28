@@ -2,7 +2,7 @@
 
 import { ConversationHostContext, GluonHostContext } from "@matter/ui/host";
 import { act, type ReactElement, useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type {
   AgentControlResult,
   AgentControlsBridge,
@@ -37,24 +37,14 @@ import {
   noTakeBack,
 } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
-import { boxText, drafted, layoutStubs, messageBox } from "./message-box-fixture.ts";
+import { boxText, drafted, messageBox } from "./message-box-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-let container: HTMLDivElement;
-let root: ReturnType<typeof hostedRoot>;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = hostedRoot(container);
-  layoutStubs();
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   delete window.matterAgent;
   vi.useRealTimers();
 });
+rootPerTest(hostedRoot);
 const render = (element: ReactElement) => act(async () => root.render(element));
 function button(name: string, scope: ParentNode = container) {
   const found = [...scope.querySelectorAll<HTMLButtonElement>("button")].find(

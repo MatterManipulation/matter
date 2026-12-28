@@ -25,8 +25,6 @@ import { useLive } from "../src/sdk/window/hooks.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 const counter = defineService("workspace", {
   state: Schema.Struct({ n: Schema.Number }),
   bump: {},

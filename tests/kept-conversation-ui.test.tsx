@@ -18,8 +18,7 @@ import {
 import type * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, onTestFinished, test } from "vitest";
+import { afterEach, expect, onTestFinished, test } from "vitest";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
 import { Conversation } from "../src/renderer/Conversation.tsx";
 import { type Connection, connections, type PlacedQuark } from "../src/renderer/connections.ts";
@@ -57,11 +56,9 @@ import {
   noTakeBack,
 } from "./bridge-fixture.ts";
 import { keeping } from "./kept-fixture.ts";
-import { layoutStubs, messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const STUDIO = computerNamed("studio", 2);
 const MINI = computerNamed("mini", 3);
@@ -77,19 +74,10 @@ const board = {
   run: 1,
 };
 
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  layoutStubs();
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   forgetConversations();
 });
+rootPerTest();
 
 const ready: AgentState = {
   engine: "claude",
@@ -733,8 +721,7 @@ test("over a kept copy, the phone pill says where its computer stands with a sep
   expect(pillAway()).toBe("Reconnecting to studio");
   expect(tryNow?.getAttribute("aria-busy")).toBe("true");
   // The same shape while it initially connects.
-  await act(async () => root.unmount());
-  root = createRoot(container);
+  await newRoot();
   await renderPhone(false);
   expect(pillAway()).toBe("Connecting to studio");
   expect(foot()).toMatch(/^Kept [^.]+$/);
@@ -872,8 +859,7 @@ test("reload while away on phone and desktop keeps two waiting messages and a st
 
     // Simulate reload while unreachable: beforeunload persists unreachable hint; remount starts with connecting reach.
     window.dispatchEvent(new Event("beforeunload"));
-    await act(async () => root.unmount());
-    root = createRoot(container);
+    await newRoot();
 
     // 1. Phone remount (has kept journal): both waiting messages + file shown, editable, removable, and pill/card stays Not reachable.
     await act(async () =>
@@ -900,8 +886,7 @@ test("reload while away on phone and desktop keeps two waiting messages and a st
     const desktopDevice = phoneDevice(phone.bridge, pageStorage(), null, undefined);
     // Mark unreachable before reload for desktop test.
     window.sessionStorage.setItem(`matter.was-unreachable:${STUDIO.id}`, "1");
-    await act(async () => root.unmount());
-    root = createRoot(container);
+    await newRoot();
     await act(async () =>
       root.render(
         <ShellAtoms

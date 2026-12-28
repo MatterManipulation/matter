@@ -99,9 +99,7 @@ it.effect("an end a quiet minute after the last reopen counts from the first try
   }),
 );
 
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+afterEach(() => {
   for (const name of [
     "FAKE_AGENT_LOG",
     "FAKE_AGENT_DIES",
@@ -117,7 +115,7 @@ test("two requests at once start one agent process", async () => {
   const log = join(home, "sent.jsonl");
   process.env.FAKE_AGENT_LOG = log;
   const agent = await agentOn({ home });
-  cleanups.push(() => agent.close());
+  onTestFinished(() => agent.close());
   await Promise.all([agent.request({ type: "open" }), agent.request({ type: "open" })]);
   const starts = async () =>
     (await readFile(log, "utf8"))
@@ -143,7 +141,7 @@ test("the agent process dying fails what waits for it AGENT_ENDED, keeps what it
     delete process.env.FAKE_AGENT_THROWS;
   });
   const agent = await agentOn({ home });
-  cleanups.push(() => agent.close());
+  onTestFinished(() => agent.close());
   await agent.request({ type: "open" });
   const ledger = async () => JSON.parse(await readFile(join(home, "processes.json"), "utf8"));
   expect(await ledger()).toHaveLength(1);
@@ -171,7 +169,7 @@ test("an engine's server port is held while the agent process says it listens, a
   process.env.FAKE_AGENT_DIES = "1";
   const held = new Set<number>();
   const agent = await agentOn({ home, held });
-  cleanups.push(() => agent.close());
+  onTestFinished(() => agent.close());
   await agent.request({ type: "open" });
   await expect.poll(() => [...held], { timeout: 10_000 }).toEqual([41234]);
   const ended = new Promise((resolve) =>
@@ -187,7 +185,7 @@ test("a quark's close doesn't wait for its agent's subagent wait, which its agen
   const log = join(home, "sent.jsonl");
   process.env.FAKE_AGENT_LOG = log;
   const agent = await agentOn({ home });
-  cleanups.push(() => agent.close());
+  onTestFinished(() => agent.close());
   const to = {
     kind: "quark",
     installation: "inst-a",
@@ -209,7 +207,7 @@ test("a subagent wait whose request dropped is cancelled in the agent process, b
   const log = join(home, "sent.jsonl");
   process.env.FAKE_AGENT_LOG = log;
   const agent = await agentOn({ home });
-  cleanups.push(() => agent.close());
+  onTestFinished(() => agent.close());
   const sent = async () =>
     (await readFile(log, "utf8").catch(() => ""))
       .split("\n")
@@ -238,7 +236,7 @@ test("a report of Matter's reaches its agent even when the agent process ends be
   const log = join(home, "sent.jsonl");
   process.env.FAKE_AGENT_LOG = log;
   const agent = await agentOn({ home });
-  cleanups.push(() => agent.close());
+  onTestFinished(() => agent.close());
   const ended: (Problem | undefined)[] = [];
   agent.subscribe((event) => {
     if (event.type === "ended") ended.push(event.problem);
@@ -276,7 +274,7 @@ test("choosing an engine answers where the pick went without replaying kept repo
   const log = join(home, "sent.jsonl");
   process.env.FAKE_AGENT_LOG = log;
   const agent = await agentOn({ home });
-  cleanups.push(() => agent.close());
+  onTestFinished(() => agent.close());
   const sent = async () =>
     (await readFile(log, "utf8").catch(() => ""))
       .split("\n")
@@ -308,7 +306,7 @@ test("a message is taken once the agent process says it is kept; one it ends bef
   const home = await tempFolder("agent-sends");
   process.env.FAKE_AGENT_LOG = join(home, "sent.jsonl");
   const agent = await agentOn({ home });
-  cleanups.push(() => agent.close());
+  onTestFinished(() => agent.close());
   await expect(send(agent, "hello")).resolves.toBeUndefined();
   // The next agent process ends before it says.
   process.env.FAKE_AGENT_DIES = "1";
@@ -322,7 +320,7 @@ test("an agent that couldn't start says why in the person's words, and the windo
   const why = "Matter's agent settings can't be read. Fix or remove them.";
   process.env.FAKE_AGENT_FAILS = why;
   const agent = await agentOn({ home });
-  cleanups.push(() => agent.close());
+  onTestFinished(() => agent.close());
   const ended: (Problem | undefined)[] = [];
   agent.subscribe((event) => {
     if (event.type === "ended") ended.push(event.problem);

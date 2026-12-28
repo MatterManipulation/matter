@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { QuarkAgentActivity } from "../src/agent/bridge.ts";
 import {
   type AboutCommands,
@@ -34,24 +33,12 @@ import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
 import type { UpdatesView } from "../src/sdk/updates.ts";
 import { ComputerAwayContext } from "../src/ui/host.tsx";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
-let container: HTMLDivElement;
-let root: Root;
-
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   toast.dismiss();
 });
+rootPerTest();
 
 const DEFAULT_COMMANDS: AboutCommands = {
   binDir: "/home/user/.matter/bin",

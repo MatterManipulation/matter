@@ -1,16 +1,18 @@
 import { spawn } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import type { Readable } from "node:stream";
-import { build } from "esbuild";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
 import { groupLeader, groupOf, type ProcessGroup } from "../src/process-group.ts";
-import { programEnv } from "../src/program-path.ts";
-import { themeVariables } from "../src/sdk/appearance.ts";
-import { appearanceSnapshot } from "./appearance-fixture.ts";
+import {
+  bundleMain,
+  bundlePage,
+  bundleShellPage,
+  jsonLines,
+  runElectron,
+  themeStyle,
+} from "./electron-page.ts";
 import type { chipPoint, chipPressed } from "./fixtures/shared-parts/chip-controls.tsx";
 import type { readFingerTargets } from "./fixtures/shared-parts/finger-targets.tsx";
 import type { askState, pageViewState } from "./fixtures/shared-parts/page-view.tsx";
@@ -91,12 +93,10 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       };
     };
     let folder: string;
-    let ended: Promise<unknown> | undefined;
-    let group: ProcessGroup | undefined;
+    let stop: (() => Promise<void>) | undefined;
     let displayGroup: ProcessGroup | undefined;
     afterAll(async () => {
-      await group?.kill();
-      await ended?.catch(() => {});
+      await stop?.();
       await displayGroup?.kill();
       if (folder) await rm(folder, { recursive: true, force: true });
     });
@@ -111,122 +111,15 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       await Promise.all(
         [chooserDir, heldDir, questionDir, sheetDir].map((dir) => mkdir(dir, { recursive: true })),
       );
-      const theme = Object.entries(themeVariables(appearanceSnapshot().themes[0].palette))
-        .map(([name, value]) => `${name}:${value}`)
-        .join(";");
+      const theme = themeStyle();
       await Promise.all([
-        build({
-          entryPoints: ["tests/fixtures/shared-parts/page.tsx"],
-          outfile: join(folder, "page.js"),
-          alias: {
-            "@matter/ui/host": resolve("src/ui/host.tsx"),
-            "@matter/ui": resolve("src/ui/index.tsx"),
-          },
-          bundle: true,
-          format: "iife",
-          platform: "browser",
-          jsx: "automatic",
-          define: { "process.env.NODE_ENV": '"production"' },
-          logLevel: "silent",
-        }),
-        build({
-          entryPoints: ["tests/fixtures/shared-parts/page-view.tsx"],
-          outfile: join(folder, "page-view.js"),
-          bundle: true,
-          format: "iife",
-          platform: "browser",
-          jsx: "automatic",
-          define: { "process.env.NODE_ENV": '"production"' },
-          logLevel: "silent",
-        }),
-        build({
-          entryPoints: ["tests/fixtures/chooser-layout/page.tsx"],
-          outfile: join(chooserDir, "page.js"),
-          bundle: true,
-          platform: "browser",
-          jsx: "automatic",
-          alias: {
-            "@matter/ui/host": resolve("src/ui/host.tsx"),
-            "@matter/ui": resolve("src/ui/index.tsx"),
-          },
-          define: { "process.env.NODE_ENV": '"production"' },
-          loader: { ".woff2": "file", ".png": "file", ".svg": "file" },
-          logLevel: "silent",
-        }),
-        build({
-          entryPoints: ["tests/fixtures/held-cards/page.tsx"],
-          outfile: join(heldDir, "page.js"),
-          bundle: true,
-          platform: "browser",
-          jsx: "automatic",
-          alias: { "@matter/ui": resolve("src/ui/index.tsx") },
-          define: { "process.env.NODE_ENV": '"production"' },
-          loader: { ".woff2": "file", ".png": "file", ".svg": "file" },
-          logLevel: "silent",
-        }),
-        build({
-          entryPoints: ["tests/fixtures/question-room/page.tsx"],
-          outfile: join(questionDir, "page.js"),
-          bundle: true,
-          platform: "browser",
-          jsx: "automatic",
-          alias: { "@matter/ui": resolve("src/ui/index.tsx") },
-          define: { "process.env.NODE_ENV": '"production"' },
-          loader: { ".woff2": "file", ".png": "file", ".svg": "file" },
-          logLevel: "silent",
-        }),
-        build({
-          entryPoints: ["tests/fixtures/sheet-head/page.tsx"],
-          outfile: join(sheetDir, "page.js"),
-          bundle: true,
-          platform: "browser",
-          jsx: "automatic",
-          alias: {
-            "@matter/ui/host": resolve("src/ui/host.tsx"),
-            "@matter/ui": resolve("src/ui/index.tsx"),
-          },
-          define: {
-            "process.env.NODE_ENV": '"production"',
-            "process.platform": JSON.stringify(process.platform),
-            __MATTER_RUNTIME__: '"tests"',
-            __MATTER_BUILD__: '"tests"',
-            __MATTER_TEST_SITE__: '""',
-          },
-          loader: { ".woff2": "file", ".png": "file", ".svg": "file", ".wav": "file" },
-          logLevel: "silent",
-          plugins: [
-            {
-              name: "browser-appearance",
-              setup(builder) {
-                builder.onResolve({ filter: /\?url(?:&|$)/ }, (args) => ({
-                  path: resolve(dirname(args.importer), args.path.split("?")[0] ?? ""),
-                  namespace: "file-url",
-                }));
-                builder.onLoad({ filter: /.*/, namespace: "file-url" }, async (args) => {
-                  const file = basename(args.path);
-                  await copyFile(args.path, join(sheetDir, file));
-                  return {
-                    contents: `export default ${JSON.stringify(`./${file}`)};`,
-                    loader: "js",
-                  };
-                });
-                builder.onLoad({ filter: /tests[\\/]appearance-fixture\.ts$/ }, () => ({
-                  contents: `export const appearanceSnapshot = () => (${JSON.stringify(appearanceSnapshot())});`,
-                  loader: "js",
-                }));
-              },
-            },
-          ],
-        }),
-        build({
-          entryPoints: ["tests/fixtures/shared-parts/main.ts"],
-          outfile: join(folder, "main.cjs"),
-          bundle: true,
-          platform: "node",
-          format: "cjs",
-          external: ["electron"],
-          logLevel: "silent",
-        }),
+        bundlePage("tests/fixtures/shared-parts/page.tsx", join(folder, "page.js")),
+        bundlePage("tests/fixtures/shared-parts/page-view.tsx", join(folder, "page-view.js")),
+        bundlePage("tests/fixtures/chooser-layout/page.tsx", join(chooserDir, "page.js")),
+        bundlePage("tests/fixtures/held-cards/page.tsx", join(heldDir, "page.js")),
+        bundlePage("tests/fixtures/question-room/page.tsx", join(questionDir, "page.js")),
+        bundleShellPage("tests/fixtures/sheet-head/page.tsx", join(sheetDir, "page.js")),
+        bundleMain("tests/fixtures/shared-parts/main.ts", join(folder, "main.cjs")),
       ]);
       const css = (
         await Promise.all(
@@ -291,20 +184,16 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
           '<!doctype html><link rel="stylesheet" href="page.css"><script defer src="page.js"></script>',
         ),
       ]);
-      const sandbox =
-        process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
-      const electron = createRequire(import.meta.url)("electron");
       const args = [
         // Its windows are up to 1700 wide at fixed sizes: at a person's own
         // scale (300% on a 4K screen is 1280 wide) they wouldn't fit.
         "--force-device-scale-factor=1",
         join(folder, "main.cjs"),
-        ...sandbox,
         `--user-data-dir=${join(folder, "electron")}`,
       ];
       // Wide 1920x1200 private Xvfb display (electron-display.ts uses 1280x1024);
       // spawning Xvfb with -displayfd avoids xvfb-run's lock race and 2>&1 stderr merge.
-      const env: NodeJS.ProcessEnv = programEnv(process.env, { PARTS_FIXTURE: folder });
+      const env: Record<string, string | null> = { PARTS_FIXTURE: folder };
       if (process.platform === "linux") {
         const server = spawn(
           "Xvfb",
@@ -327,34 +216,14 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
           );
         });
         env.DISPLAY = `:${display}`;
-        delete env.XAUTHORITY;
+        env.XAUTHORITY = null;
       }
-      const launched = spawn(electron, args, {
-        ...groupLeader,
-        env,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-      group = groupOf(launched);
-      let output = "";
-      let errors = "";
-      launched.stdout.on("data", (chunk) => {
-        output += chunk;
-      });
-      launched.stderr.on("data", (chunk) => {
-        errors += chunk;
-      });
-      ended = new Promise((done, reject) => {
-        launched.once("close", done);
-        launched.once("error", reject);
-      });
       try {
-        const code = await ended;
-        const line = output.split("\n").find((each) => each.startsWith("{"));
-        if (code !== 0 || !line)
-          throw new Error(`Drawing controls failed (${code}): ${errors}\n${output}`.trim());
-        drawn = JSON.parse(line);
+        const output = await runElectron(args, env, (end) => {
+          stop = end;
+        });
+        [drawn] = jsonLines(output);
       } finally {
-        if (launched.exitCode === null && launched.signalCode === null) await group.kill();
         await displayGroup?.kill();
         displayGroup = undefined;
       }

@@ -7,7 +7,6 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
 import { act, StrictMode } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, vi } from "vitest";
 import { Connection } from "../src/door/connection.ts";
 import { pollerOf } from "../src/quark-host/poller.ts";
@@ -23,9 +22,8 @@ import type { GluonRef } from "../src/sdk/gluons.ts";
 import { defineUi } from "../src/sdk/ui.ts";
 import { defineViews } from "../src/sdk/views.ts";
 import { useWindowInSight } from "../src/ui/window-actions.tsx";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { testSides } from "./test-connection.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const source: QuarkDescriptor = {
   manifest: {
@@ -113,8 +111,6 @@ interface Scene {
   at?: SlotPlace;
 }
 
-let root: Root;
-let container: HTMLDivElement;
 let sent: string[][];
 const send = async (ids: string[]) => {
   sent.push(ids);
@@ -130,17 +126,13 @@ beforeEach(() => {
       disconnect() {}
     },
   );
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   sent = [];
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+rootPerTest();
 
 /** The real window projection and drawing, without an Electron or quark process. */
 function draw(

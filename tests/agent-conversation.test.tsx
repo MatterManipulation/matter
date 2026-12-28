@@ -9,7 +9,7 @@ import {
   QuarkScopeContext,
 } from "@matter/ui/host";
 import { act } from "react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import type { AgentView, FirstUseView } from "../src/agent/view.ts";
 import { AgentSettings as AgentSettingsReader } from "../src/renderer/AgentSettings.tsx";
 import { firstUseReadiness, firstUseWords } from "../src/renderer/first-use.ts";
@@ -37,25 +37,15 @@ import {
   noTakeBack,
 } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
-import { boxText, layoutStubs, messageBox, writeIn } from "./message-box-fixture.ts";
+import { boxText, messageBox, writeIn } from "./message-box-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE } from "./window-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-let container: HTMLDivElement;
-let root: ReturnType<typeof hostedRoot>;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = hostedRoot(container);
-  layoutStubs();
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   forgetConversations();
   delete window.matterAgent;
 });
+rootPerTest(hostedRoot);
 
 const ready: AgentState = {
   engine: "claude",
