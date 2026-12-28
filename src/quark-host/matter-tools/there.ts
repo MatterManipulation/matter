@@ -107,12 +107,7 @@ export const appearanceThere = (computer: Named, input: unknown) =>
  * other answer is as it came. */
 function namedThere(computer: Named, answer: ComputerToolAnswer): ComputerToolAnswer {
   const [first, ...rest] = answer.content;
-  if (
-    !answer.isError ||
-    first === undefined ||
-    first.type !== "text" ||
-    !codedFailureIn({ content: [first] })
-  )
+  if (first === undefined || first.type !== "text" || !codedFailureIn({ content: [first] }))
     return answer;
   const failed = JSON.parse(first.text) as Record<string, unknown>;
   const on = `This is ${computer.name}'s answer: keep on "${computer.name}" in your next call.`;
