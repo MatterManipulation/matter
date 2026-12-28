@@ -2,10 +2,14 @@
 import { act, type ReactElement, use, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { AgentView } from "../src/agent/view.ts";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
+import { commandKey } from "../src/renderer/command-key.ts";
+import { stageMark } from "../src/renderer/mark-place.ts";
+import { Nucleus } from "../src/renderer/Nucleus.tsx";
 import { started } from "../src/renderer/window-area.ts";
-import type { Appearance } from "../src/sdk/appearance.ts";
+import type { Appearance, ThemePalette } from "../src/sdk/appearance.ts";
 import type { BackgroundRef } from "../src/sdk/backgrounds.ts";
 import type { MatterState, QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
@@ -13,9 +17,10 @@ import { scopeSelector } from "../src/sdk/quark-scope.ts";
 import { defineUi } from "../src/sdk/ui.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { ConfirmModal } from "../src/ui/index.tsx";
+import { tabStops } from "../src/ui/tab-stops.ts";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
-import { layoutStubs } from "./message-box-fixture.ts";
+import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
+import { boxText, layoutStubs, messageBox } from "./message-box-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { quarkWindow } from "./window-fixture.ts";
 
@@ -73,7 +78,7 @@ function exactButton(label: string) {
 }
 
 /** Matter's mark, the nucleus's button; a conversation has menu buttons of its own. */
-const MARK = 'button[aria-haspopup="menu"][aria-label^="Matter"]';
+const MARK = 'button[aria-haspopup="dialog"][aria-label^="Matter"]';
 /** Opens the nucleus's menu, where Settings, the quarks and Matter's status are. */
 async function openMenu() {
   const mark = container.querySelector(MARK);
@@ -91,7 +96,7 @@ async function openSettings() {
   );
 }
 
-/** The palette's field, while it is open. */
+/** The bar's field, while it is open. */
 const paletteField = () =>
   document.querySelector<HTMLInputElement>('.palette input[role="combobox"]');
 
@@ -678,6 +683,198 @@ describe("generic Matter shell", () => {
     expect(container.textContent).toContain("Board in the background");
   });
 
+  it("Tab in the bar with words sends them to Matter, its window opens and its box has the focus, empty", async () => {
+    const conversation = matterConversation();
+    const view = {
+      engines: {},
+      session: {
+        engine: "claude",
+        auth: { state: "signedIn", label: "Claude" },
+        connection: { state: "ready" },
+        options: [],
+        running: false,
+        queued: [],
+        approvals: [],
+        questions: [],
+        commands: [],
+      },
+    } as unknown as AgentView;
+    conversation.view(view);
+    const agent = agentBridge({ conversation: conversation.group, view: async () => view });
+    window.matterAgent = agent;
+    // Opened from a field in a quark's window, which must not get the focus back.
+    leftOpen("board");
+    await render(
+      <MatterApp
+        bridge={{ ...bridge({ quarks: [descriptor()], hostStatus: "ready" }), platform: "linux" }}
+        agentBridge={agent}
+        loadQuark={async () => ({
+          default: oneScreen({ View: () => <input aria-label="Note" /> }),
+        })}
+      />,
+    );
+    const note = await vi.waitFor(() => {
+      const found = container.querySelector<HTMLInputElement>('input[aria-label="Note"]');
+      if (!found) throw new Error("No note yet");
+      return found;
+    });
+    note.focus();
+    await act(async () => {
+      note.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
+    });
+    const field = paletteField();
+    if (!field) throw new Error("No bar");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        field,
+        "Why did the build fail?",
+      );
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    });
+    await vi.waitFor(() =>
+      expect(conversation.asked).toEqual([
+        { op: "send", id: expect.any(String), text: "Why did the build fail?" },
+      ]),
+    );
+    const box = await vi.waitFor(() => messageBox(container, "Message Matter"));
+    await vi.waitFor(() => expect(document.activeElement).toBe(box));
+    expect(boxText(box)).toBe("");
+  });
+
+  it("Command K opens the bar and closes it again, the focus back where it was", async () => {
+    leftOpen("board");
+    await render(
+      <MatterApp
+        bridge={{ ...bridge({ quarks: [descriptor()], hostStatus: "ready" }), platform: "linux" }}
+        loadQuark={async () => ({
+          default: oneScreen({ View: () => <input aria-label="Note" /> }),
+        })}
+      />,
+    );
+    const note = await vi.waitFor(() => {
+      const found = container.querySelector<HTMLInputElement>('input[aria-label="Note"]');
+      if (!found) throw new Error("No note yet");
+      return found;
+    });
+    note.focus();
+    const ctrlK = () =>
+      act(async () => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
+        );
+      });
+    await ctrlK();
+    expect(document.activeElement).toBe(paletteField());
+    await ctrlK();
+    expect(paletteField()).toBeNull();
+    expect(document.activeElement).toBe(note);
+  });
+
+  it("neither Command K nor the command key twice opens the bar behind another dialog over Matter", async () => {
+    leftOpen("board");
+    await render(
+      <MatterApp
+        bridge={{ ...bridge({ quarks: [descriptor()], hostStatus: "ready" }), platform: "linux" }}
+      />,
+    );
+    const over = document.createElement("div");
+    over.setAttribute("role", "dialog");
+    over.setAttribute("aria-modal", "true");
+    const inside = document.createElement("button");
+    over.append(inside);
+    document.body.append(over);
+    onTestFinished(() => over.remove());
+    inside.focus();
+    const key = (init: KeyboardEventInit, type = "keydown") =>
+      act(async () => {
+        inside.dispatchEvent(new KeyboardEvent(type, { bubbles: true, ...init }));
+      });
+    await key({ key: "k", ctrlKey: true });
+    for (const _ of [1, 2]) {
+      await key({ key: "Control", ctrlKey: true });
+      await key({ key: "Control" }, "keyup");
+    }
+    expect(paletteField()).toBeNull();
+  });
+
+  it("Tab in the bar with nothing typed opens Matter's window, and the bar closes", async () => {
+    await render(<MatterApp bridge={bridge({ quarks: [], hostStatus: "ready" })} />);
+    // The empty stage's bar is open by itself, its field holding the focus.
+    const field = paletteField();
+    expect(field).not.toBeNull();
+    expect(container.querySelector('[role="dialog"][aria-label="Matter"]')).toBeNull();
+    await act(async () => {
+      field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    });
+    expect(paletteField()).toBeNull();
+    expect(container.querySelector('[role="dialog"][aria-label="Matter"]')).not.toBeNull();
+  });
+
+  it("with nothing matching, Return in the bar sends nothing, and a press on what takes no focus in it leaves it open", async () => {
+    await render(<MatterApp bridge={bridge({ quarks: [], hostStatus: "ready" })} />);
+    const field = paletteField();
+    if (!field) throw new Error("No bar");
+    // Shift+Tab from the empty field goes round to the bar's last stop, not out of it.
+    await act(async () => {
+      field.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }),
+      );
+    });
+    const bar = document.querySelector("[data-matter-bar]");
+    expect(document.activeElement).toBe(tabStops(bar as HTMLElement).at(-1));
+    field.focus();
+    await act(async () => change(field, "zzqx"));
+    await act(async () => {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(container.querySelector('[role="dialog"][aria-label="Matter"]')).toBeNull();
+    // The focus goes nowhere, as a press on the bar's padding sends it.
+    await act(async () => field.blur());
+    expect(paletteField()?.value).toBe("zzqx");
+    await vi.waitFor(() => expect(document.activeElement).toBe(paletteField()));
+  });
+
+  it("the empty stage's bar goes as a window comes while untouched, and stays once typed in or opened by hand", async () => {
+    const mark = (empty: boolean) => (
+      <Nucleus
+        fills={false}
+        palette={appearanceSnapshot().themes[0]?.palette as ThemePalette}
+        label="Matter"
+        working={false}
+        waiting={false}
+        notified={false}
+        trouble={undefined}
+        place={stageMark()}
+        empty={empty}
+        command={commandKey("linux")}
+        dictation={undefined}
+        voice={() => 0}
+      >
+        {() => <input aria-label="Words" />}
+      </Nucleus>
+    );
+    const words = () => document.querySelector<HTMLInputElement>('input[aria-label="Words"]');
+    await render(mark(true));
+    await render(mark(false));
+    expect(words()).toBeNull();
+    await render(mark(true));
+    const typed = words();
+    if (!typed) throw new Error("No bar");
+    await act(async () => change(typed, "half a thought"));
+    await render(mark(false));
+    expect(words()?.value).toBe("half a thought");
+    // Put away, then opened by hand: a window coming leaves it too.
+    await click(container.querySelector(MARK));
+    await render(mark(true));
+    if (words()) await click(container.querySelector(MARK));
+    await click(container.querySelector(MARK));
+    await render(mark(false));
+    expect(words()).not.toBeNull();
+  });
+
   it.each([
     ["data-matter-keeps-keys", true],
     // The name before, which no quark sets any more.
@@ -690,6 +887,8 @@ describe("generic Matter shell", () => {
           bridge={{ ...bridge({ quarks: [], hostStatus: "ready" }), platform: "linux" }}
         />,
       );
+      // The empty stage's bar, open by itself, is put away first.
+      if (paletteField()) await click(container.querySelector(MARK));
       const terminal = document.createElement("div");
       terminal.setAttribute(mark, "");
       terminal.tabIndex = 0;

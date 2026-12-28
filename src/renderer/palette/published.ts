@@ -137,7 +137,6 @@ export function publishedEntries(
       );
       return {
         id: `${on.computer}\n${index.quark}\n${entry.id}`,
-        section: entry.target.kind === "operation" ? "actions" : "items",
         title: entry.title,
         kind: entry.kind,
         ...(entry.detail ? { detail: entry.detail } : {}),
@@ -195,7 +194,6 @@ export function quarkSearches(
 /** The row that searches a quark for `query`, at the end of Items. */
 export const searchEntry = (search: QuarkSearch, query: string): PaletteEntry => ({
   id: `search\n${search.computer}\n${search.quark}`,
-  section: "items",
   title: `Search ${search.owner} for “${query.trim()}”`,
   kind: "Search",
   quark: search.quark,

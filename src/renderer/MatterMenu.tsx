@@ -6,7 +6,7 @@ import { AGENT_STANDS_ON_PERSON } from "../sdk/agent-state.ts";
 import type { HelperConversation } from "../sdk/conversations.ts";
 import { problemOf } from "../sdk/errors.ts";
 import { shortcutAria } from "../sdk/shortcuts.ts";
-import { Icon } from "../ui/icons.tsx";
+import { Icon, IconFrame } from "../ui/icons.tsx";
 import { QuarkIcon } from "../ui/QuarkIcon.tsx";
 import { WorkingDots } from "../ui/waiting.tsx";
 import { ArrangementPanes } from "./ArrangementPanes.tsx";
@@ -37,15 +37,25 @@ import { activeAtom, unseenAtom } from "./shell/notices.ts";
 import { connectionsAtom, deviceAtom } from "./shell/registry.tsx";
 import { openSettingsAtom, SHOWN_NOW } from "./shell/settings.ts";
 import { useShortcutRegistry } from "./shortcuts/use-shortcuts.tsx";
-
+import { updateCountAtom } from "./update-plan.ts";
 import { useTrying } from "./use-trying.ts";
 import { TitleIcon } from "./WindowFrame.tsx";
 import { WINDOW_LAYOUTS, type WindowLayout } from "./window-layout.ts";
 import { titleText, type WindowTitle } from "./window-places.ts";
 
-/** Quark tiles to a row, as the arrows move through them: the menu's, and home's. */
-const PER_ROW = 3;
+/** Quark tiles to a row, as the arrows move through them: the bar's, and home's. */
+const PER_ROW = 6;
 const HOME_PER_ROW = 4;
+
+/** Updates waiting, on the bar's button: Lucide's circle-arrow-up, as the drawing has it. */
+function UpdatesGlyph() {
+  return (
+    <IconFrame className="matter-nav-icon">
+      <circle cx="12" cy="12" r="10" />
+      <path d="m16 12-4-4-4 4M12 16V8" />
+    </IconFrame>
+  );
+}
 
 /** An open window as home lists it: its title, and whether it is the one in front. */
 export interface HomeWindow {
@@ -230,13 +240,16 @@ function AwayComputer({ record, close }: { record: ComputerRecord; close: () => 
   );
 }
 
-/** What the nucleus opens. A status line only while something needs the
- * person or is changing, saying what, with its fix beside it; each quark as a
- * tile, lit while its window is open, dotted while it needs something or has
- * a notification the person hasn't seen, then updates waiting on any computer,
- * then one row: how windows sit (the tiled arrangements and floating), the
- * conversation, Settings, the Marketplace and Search, which opens the
- * palette, as a letter typed in the menu does. */
+/** What the nucleus opens: on a desktop under the bar's field while nothing
+ * is typed, on a phone as home. On a desktop each quark as a tile, six
+ * across, lit while its window is open, dotted while it needs something or
+ * has a notification the person hasn't seen; a status line only while
+ * something needs the person or is changing, saying what, with its fix
+ * beside it; the conversations that work or wait; then one row: how windows
+ * sit (the tiled arrangements and floating), and updates while some wait,
+ * Matter, the Marketplace and Settings. Home has its status, conversations,
+ * windows and tiles, updates in words, Settings and the Marketplace as rows,
+ * and its own search at its foot. A letter typed in it goes to the search field. */
 export function MatterMenu({
   summary,
   heading,
@@ -259,7 +272,6 @@ export function MatterMenu({
   updates,
   onUpdates,
   close,
-  onSearch,
   home,
 }: {
   summary: ReturnType<typeof matterStatus>;
@@ -293,8 +305,6 @@ export function MatterMenu({
   onUpdates: () => void;
 
   close: () => void;
-  /** Opens the palette. */
-  onSearch: () => void;
   /** Home: the menu as the page's root in compact, filling it. Who is away, a
    * row per open window, which puts it in front or closes it, the rest in words, and its
    * search, which asks Matter too, at its foot; how windows sit is no choice
@@ -341,8 +351,10 @@ export function MatterMenu({
       (each) => each.quark.id === quark.manifest.id && each.computer === target,
     )?.notification.title;
   };
+  // How many updates wait, on the bar's updates button.
+  const count = useAtomValue(updateCountAtom);
   const shortcuts = useShortcutRegistry();
-  const shortcut = (key: "settings" | "palette") => {
+  const shortcut = (key: "settings") => {
     const label = shortcuts?.label(key);
     const chords = shortcuts?.matterKeys.find((bound) => bound.command.key === key)?.chords;
     if (!label || !chords) return undefined;
@@ -420,10 +432,59 @@ export function MatterMenu({
     ) : (
       rows
     );
+  const tiles =
+    quarks.length === 0 ? (
+      <button type="button" role="menuitem" className="nucleus-item" onClick={act(onAddQuarks)}>
+        <NavIcon name="quarks" />
+        Ask Matter to make a quark
+      </button>
+    ) : (
+      <div className="nucleus-tiles" role="none">
+        {rows.map((row) => (
+          <div key={row[0]?.manifest.id} className="nucleus-tile-row" role="none" data-menu-row="">
+            {row.map((quark) => {
+              const id = quark.manifest.id;
+              const need = needs[id];
+              const failed = problem(id);
+              const name = nameOf(quark);
+              const notified = notificationOf(quark);
+              const said = failed ?? need?.label ?? notified;
+              // Said as Matter's own tooltips are, its computer only while there are several.
+              const told = [
+                said ? `${name}: ${said}` : name,
+                onComputer(quark) && `on ${onComputer(quark)}`,
+              ]
+                .filter(Boolean)
+                .join(", ");
+              return (
+                <Tooltip key={id} label={told}>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="nucleus-tile"
+                    aria-label={[name, said ?? (open(id) ? "open" : undefined)]
+                      .filter(Boolean)
+                      .join(", ")}
+                    data-open={open(id) || undefined}
+                    data-tone={failed ? "danger" : need || notified ? "warn" : undefined}
+                    onClick={act(() => onQuark(id))}
+                  >
+                    {quark.iconUrl ? <QuarkIcon url={quark.iconUrl} /> : <NavIcon name="quarks" />}
+                    <span className="nucleus-tile-name">{name}</span>
+                  </button>
+                </Tooltip>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    );
   const menu = (
     <div className="nucleus-menu" role="menu" aria-label="Matter" data-home={home ? "" : undefined}>
       {listed(
         <>
+          {/* In the bar, the quarks lead, six across. */}
+          {!home && tiles}
           {status && (
             <div className="nucleus-status-row" role="none" data-menu-row="">
               <button
@@ -545,67 +606,8 @@ export function MatterMenu({
                 </button>
               </div>
             )}
-          {quarks.length === 0 ? (
-            <button
-              type="button"
-              role="menuitem"
-              className="nucleus-item"
-              onClick={act(onAddQuarks)}
-            >
-              <NavIcon name="quarks" />
-              Ask Matter to make a quark
-            </button>
-          ) : (
-            <div className="nucleus-tiles" role="none">
-              {rows.map((row) => (
-                <div
-                  key={row[0]?.manifest.id}
-                  className="nucleus-tile-row"
-                  role="none"
-                  data-menu-row=""
-                >
-                  {row.map((quark) => {
-                    const id = quark.manifest.id;
-                    const need = needs[id];
-                    const failed = problem(id);
-                    const name = nameOf(quark);
-                    const notified = notificationOf(quark);
-                    const said = failed ?? need?.label ?? notified;
-                    // Said as Matter's own tooltips are, its computer only while there are several.
-                    const told = [
-                      said ? `${name}: ${said}` : name,
-                      onComputer(quark) && `on ${onComputer(quark)}`,
-                    ]
-                      .filter(Boolean)
-                      .join(", ");
-                    return (
-                      <Tooltip key={id} label={told}>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="nucleus-tile"
-                          aria-label={[name, said ?? (open(id) ? "open" : undefined)]
-                            .filter(Boolean)
-                            .join(", ")}
-                          data-open={open(id) || undefined}
-                          data-tone={failed ? "danger" : need || notified ? "warn" : undefined}
-                          onClick={act(() => onQuark(id))}
-                        >
-                          {quark.iconUrl ? (
-                            <QuarkIcon url={quark.iconUrl} />
-                          ) : (
-                            <NavIcon name="quarks" />
-                          )}
-                          <span className="nucleus-tile-name">{name}</span>
-                        </button>
-                      </Tooltip>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
-          {updates && !updatesLead && (
+          {home && tiles}
+          {home && updates && !updatesLead && (
             <div className="nucleus-status-row nucleus-updates" role="none" data-menu-row="">
               <span className="nucleus-status-line">{updates}</span>
               <button
@@ -619,7 +621,7 @@ export function MatterMenu({
               </button>
             </div>
           )}
-          {(!home || footOffered) && <hr className="nucleus-rule" />}
+          {home && footOffered && <hr className="nucleus-rule" />}
           {home ? (
             // Matter's own windows, while they aren't open: an open one is its row above.
             <>
@@ -662,26 +664,34 @@ export function MatterMenu({
                   </button>
                 </Tooltip>
               ))}
-              <Tooltip label="Ask Matter">
+              <span className="nucleus-foot-room" />
+              {updates && (
+                <Tooltip label={updates}>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="nucleus-tool"
+                    aria-label={updates}
+                    onClick={act(onUpdates)}
+                  >
+                    <UpdatesGlyph />
+                    {count > 0 && (
+                      <span className="nucleus-tool-count" aria-hidden="true">
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                </Tooltip>
+              )}
+              <Tooltip label="Matter">
                 <button
                   type="button"
                   role="menuitem"
                   className="nucleus-tool"
-                  aria-label="Ask Matter"
+                  aria-label="Matter"
                   onClick={act(onConversation)}
                 >
                   <NavIcon name="conversation" />
-                </button>
-              </Tooltip>
-              <Tooltip label="Settings" shortcut={shortcut("settings")}>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="nucleus-tool"
-                  aria-label="Settings"
-                  onClick={act(onSettings)}
-                >
-                  <NavIcon name="settings" />
                 </button>
               </Tooltip>
               <Tooltip label="Marketplace">
@@ -695,15 +705,15 @@ export function MatterMenu({
                   <NavIcon name="marketplace" />
                 </button>
               </Tooltip>
-              <Tooltip label="Search" shortcut={shortcut("palette")}>
+              <Tooltip label="Settings" shortcut={shortcut("settings")}>
                 <button
                   type="button"
                   role="menuitem"
                   className="nucleus-tool"
-                  aria-label="Search"
-                  onClick={act(onSearch)}
+                  aria-label="Settings"
+                  onClick={act(onSettings)}
                 >
-                  <NavIcon name="search" />
+                  <NavIcon name="settings" />
                 </button>
               </Tooltip>
             </div>

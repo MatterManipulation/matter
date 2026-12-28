@@ -5,7 +5,7 @@
    catalogue in src/sdk/fonts.ts, so the stacks here are only what shows before
    that. The attributes below turn the shape choice into radii. */
 :root {
-  --matter-selection: color-mix(in srgb, var(--matter-text) 10%, transparent);
+  --matter-selection: color-mix(in srgb, var(--matter-accent) 16%, transparent);
   --matter-accent-glow: color-mix(in srgb, var(--matter-accent) 15%, transparent);
   --matter-font: -apple-system, BlinkMacSystemFont, sans-serif;
   --matter-font-display: var(--matter-font);

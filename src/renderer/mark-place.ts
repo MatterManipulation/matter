@@ -93,3 +93,23 @@ export function rowMark(
     end,
   };
 }
+
+/** How wide the mark is drawn over the bar: its shapes, grown, about 245 px
+ * across, as the drawing has them (Screens, "bar-open"). */
+const BAR_MARK_WIDTH = 176;
+
+/** The mark over the open bar, centred across: its canvas, and how far above
+ * the bar's top (`--matter-bar-top`, nucleus.css) that canvas starts, so its
+ * shapes grown at their largest end a little over the bar. */
+export function barMark(): {
+  width: number;
+  canvas: { width: number; height: number };
+  above: number;
+} {
+  const { canvas } = markLayout(BAR_MARK_WIDTH, 1);
+  return {
+    width: BAR_MARK_WIDTH,
+    canvas,
+    above: Math.round(markFoot(BAR_MARK_WIDTH) + 26),
+  };
+}

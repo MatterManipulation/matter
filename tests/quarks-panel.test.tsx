@@ -458,7 +458,7 @@ test("a review that arrives after its window closed is discarded, never left beh
   expect(discarded).toEqual([review.id]);
 });
 
-test("Cancel waits on the card for its review's discard; one that fails says why there, and Retry closes it", async () => {
+test("Cancel waits on the card for its review's discard; one that fails says why there, and Try again closes it", async () => {
   let answer = { resolve: () => {}, reject: (_: Error) => {} };
   const quarks = {
     ...bridge(review),

@@ -177,7 +177,7 @@ async function mount() {
   expect(container.textContent).toContain("Board content");
   expect(container.querySelector('[aria-label="Message Matter"]')).not.toBeNull();
   const mark = container.querySelector<HTMLButtonElement>(
-    'button[aria-haspopup="menu"][aria-label^="Matter"]',
+    'button[aria-haspopup="dialog"][aria-label^="Matter"]',
   );
   if (!mark) throw new Error("Matter menu not found");
   await act(async () => mark.click());

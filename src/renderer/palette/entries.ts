@@ -17,10 +17,6 @@ import {
 import { type OpensOn, SHOWN_NOW } from "../shell/settings.ts";
 import { WINDOW_LAYOUTS, type WindowLayout } from "../window-layout.ts";
 
-/** Where a row shows: its section, in the order `SECTIONS` gives. Recent is
- * where an entry used lately shows while nothing is typed. */
-export type PaletteSection = "recent" | "actions" | "items" | "quarks" | "settings";
-
 /** What a row does: a place Matter opens, or an operation a quark declared,
  * which runs through the same permission-checked dispatch as any other. */
 export type PaletteTarget =
@@ -53,7 +49,6 @@ export interface PaletteAction {
 export interface PaletteEntry {
   /** Stable while the thing is the same, unique in the palette. */
   id: string;
-  section: Exclude<PaletteSection, "recent">;
   title: string;
   /** What it is, as the person reads it: Session, Repository, Quark, Settings. */
   kind: string;
@@ -133,7 +128,6 @@ export function quarkEntries(
     };
     return {
       id: `quark:${computer.id}\n${id}`,
-      section: "quarks",
       title: quarkName(quark),
       kind: "Quark",
       quark: id,
@@ -172,7 +166,6 @@ export function matterEntries(
   return [
     {
       id: "matter:conversation",
-      section: "actions",
       title: "Ask Matter",
       kind: "Action",
       keywords: ["conversation", "agent", "chat"],
@@ -180,8 +173,7 @@ export function matterEntries(
     },
     {
       id: "matter:marketplace",
-      section: "actions",
-      title: "Find quarks in the Marketplace",
+      title: "Search quarks in the Marketplace",
       kind: "Action",
       keywords: ["install", "add"],
       actions: one("open", "Open", { kind: "marketplace" }),
@@ -189,7 +181,6 @@ export function matterEntries(
     ...(compact ? [] : WINDOW_LAYOUTS).map(
       ({ value, label }): PaletteEntry => ({
         id: `matter:layout:${value}`,
-        section: "actions",
         title: `Arrange windows: ${label}`,
         kind: "Layout",
         keywords: ["layout", "tile"],
@@ -199,7 +190,6 @@ export function matterEntries(
     ...SETTINGS_PAGES.filter(({ page }) => pageShown(page, onTheComputer)).map(
       ({ page, label, words }): PaletteEntry => ({
         id: `settings:${page}`,
-        section: "settings",
         title: label,
         kind: "Settings",
         // In one list of matches, a page reads apart from what it is named for.
@@ -217,7 +207,6 @@ export function matterEntries(
     ).map(
       (setting): PaletteEntry => ({
         id: `setting:${setting.id}`,
-        section: "settings",
         title: setting.name,
         kind: "Setting",
         detail: pageLabel(setting.page),
@@ -234,7 +223,6 @@ export function matterEntries(
       .map(
         (quark): PaletteEntry => ({
           id: `settings:quark:${quark.manifest.id}`,
-          section: "settings",
           title: quarkName(quark),
           kind: "Settings",
           detail: "Settings",
@@ -253,8 +241,7 @@ export function matterEntries(
  * Every installed theme and background, each applied from the palette as
  * Settings → Appearance applies it, with the quark that brings it as its
  * detail, unless Matter ships that quark (`shipped`, by ID): then it is
- * Matter's own, as Settings → Appearance says. Items, so the palette at rest
- * shows what the person uses before these.
+ * Matter's own, as Settings → Appearance says.
  */
 export function appearanceEntries(
   themes: readonly ThemeRecord[],
@@ -265,7 +252,6 @@ export function appearanceEntries(
     ...themes.map(
       (theme): PaletteEntry => ({
         id: `theme:${theme.id}`,
-        section: "items",
         title: theme.name,
         kind: "Theme",
         ...(theme.quark && !shipped.has(theme.quark.id) ? { detail: theme.quark.title } : {}),
@@ -276,7 +262,6 @@ export function appearanceEntries(
     ...backgrounds.map(
       (background): PaletteEntry => ({
         id: `background:${background.key}`,
-        section: "items",
         title: background.title,
         kind: "Background",
         ...(background.quark.source.kind === "matter"
@@ -289,7 +274,6 @@ export function appearanceEntries(
       ? [
           {
             id: "background:none",
-            section: "items",
             title: "No background",
             kind: "Background",
             keywords: ["None", "Plain"],

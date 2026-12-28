@@ -514,7 +514,7 @@ function Resume() {
 function ConnectAgents({ commands }: { commands: () => Promise<ConnectCommand[]> }) {
   const [shown, setShown] = useState<ConnectCommand[] | { problem: Problem }>();
   const [copied, setCopied] = useState<string>();
-  // On opening, and again on each Retry.
+  // On opening, and again on each Try again.
   const read = useCallback(() => {
     let alive = true;
     setShown(undefined);
@@ -537,7 +537,7 @@ function ConnectAgents({ commands }: { commands: () => Promise<ConnectCommand[]>
         <>
           <ProblemNotice className="settings-notice" problem={shown.problem} />
           <Button size="sm" onClick={() => void read()}>
-            Retry
+            Try again
           </Button>
         </>
       ) : (

@@ -198,6 +198,15 @@ export function useShortcuts({
       .slice(0, PAGE_SHORTCUTS_LIMIT),
     /** One of them, pressed in the page showing at `slot`. */
     fromPage: (press: PagePress, slot: HTMLElement) => {
+      // The command key alone is main's word for it tapped twice in the page:
+      // the mark's bar, as its keys open it, where no other dialog holds them.
+      if (press.key === (mac ? "Meta" : "Control")) {
+        const bar = pageCandidates.find(
+          ({ command }) => command.owner.kind === "matter" && command.key === "palette",
+        );
+        if (bar && !heldByDialog(slot, { bar: true })) run(bar.command, slot);
+        return;
+      }
       if (heldByDialog(slot)) return;
       const command = resolve(press, pageCandidates, { inField: true, inShell: false }, mac);
       if (command) run(command, slot);

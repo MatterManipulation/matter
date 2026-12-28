@@ -72,6 +72,26 @@ const engineReadAtom = Atom.family((_computer: string) =>
 /** Reads asked so far, in order. */
 let readsAsked = 0;
 
+/** What an engine needs before a conversation on `computer` takes a message,
+ * as its one state says (`ConversationHost.engineReadiness`): its download
+ * keeps every box on it waiting, and says so; its failed download, wherever it
+ * was asked, is said by every conversation at rest on it, with Try again; one
+ * resting without it says the person's send readies it. Every box asks it, and
+ * what sends as a box does (`sendToMatter`). */
+export const engineReadinessOn =
+  (registry: AtomRegistry.AtomRegistry, computer: string): ConversationHost["engineReadiness"] =>
+  (engine, state) => {
+    const view = registry.get(agentViewOfAtom(computer));
+    const bridge = registry.get(agentBridgeAtom(computer));
+    return firstUseReadiness(
+      engine,
+      view?.engines[engine]?.firstUse,
+      state,
+      engineReadiness(view, engine, state),
+      bridge ? () => void bridge.request({ type: "ready-engine", engine }) : undefined,
+    );
+  };
+
 /** Why an engine's choices can't be read while Matter's agent isn't there. */
 const AGENT_GONE = {
   code: "AGENT_UNAVAILABLE",
@@ -358,21 +378,7 @@ export function useConversationHost({
                     <span>{`Set this agent up in Matter on ${connection.computer.name}.`}</span>
                   </section>,
                 ),
-      // What the engine needs before its first use, as its one state says:
-      // its download keeps every box on it waiting, and says so; its failed
-      // download, wherever it was asked, is said by every conversation at
-      // rest on it, with Try again; one resting without it says the person's
-      // send readies it.
-      engineReadiness: (engine, state) => {
-        const bridge = registry.get(agentBridgeAtom(computer));
-        return firstUseReadiness(
-          engine,
-          view()?.engines[engine]?.firstUse,
-          state,
-          engineReadiness(view(), engine, state),
-          bridge ? () => void bridge.request({ type: "ready-engine", engine }) : undefined,
-        );
-      },
+      engineReadiness: engineReadinessOn(registry, computer),
       tooOld,
       ...(here
         ? {

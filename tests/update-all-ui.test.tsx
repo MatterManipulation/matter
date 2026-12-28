@@ -569,15 +569,15 @@ test("a phone's home counts its connected computers' ready updates on one line, 
   expect(document.body.textContent).not.toContain(says);
 });
 
-test("Matter's window counts the ready updates on its menu for its one review", async () => {
+test("Matter's window counts the ready updates on its bar for its one review", async () => {
   layoutStubs();
   const mac = matterOn("00000000-0000-4000-8000-000000000009", "mac", HERE, NEWER);
   const studio = matterOn(STUDIO.id, "studio", HERE, "2026.11.23.11");
   const agent = agentBridge();
   await page(deviceOf(mac, agent), connections(ownConnection(mac, agent), [heldOf(studio)]));
-  // With nothing open the menu shows by itself.
+  // With nothing open the bar shows by itself.
   expect(
-    document.querySelector('button[aria-haspopup="menu"]')?.getAttribute("aria-expanded"),
+    document.querySelector('button[aria-haspopup="dialog"]')?.getAttribute("aria-expanded"),
   ).toBe("true");
-  expect(menuItem("Review 2 updates")?.textContent).toBe("Review");
+  expect(menuItem("2 updates")?.textContent).toBe("2");
 });

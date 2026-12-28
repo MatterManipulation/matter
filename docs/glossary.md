@@ -26,11 +26,11 @@ A panel Matter draws, of three kinds. A request's card, where a question waits f
 
 ### mark
 
-Matter's mark: the streams of particles at the start of the title row, the top row of windows' headers (after a Mac's traffic lights), shaped by what Matter is doing (at rest, the agent working, something waiting for the person, dictation listening). A click opens Matter's menu, and cards for installs and notices hang under it. `Nucleus` in the code (`src/renderer/Nucleus.tsx`).
+Matter's mark: the streams of particles at the start of the title row, the top row of windows' headers (after a Mac's traffic lights), shaped by what Matter is doing (at rest, the agent working, something waiting for the person, dictation listening). A click opens Matter's bar, its menu under the search box, and cards for installs and notices hang under it. `Nucleus` in the code (`src/renderer/Nucleus.tsx`).
 
 ### search box
 
-The box Cmd+K (Ctrl+K) opens, which finds Matter's places and each quark's items. `Palette` in the code.
+The box Cmd+K (Ctrl+K) or a click on the [mark](#mark) opens, which finds Matter's places and each quark's items and asks Matter; the bar's field. `Palette` in the code.
 
 ### allowed action
 

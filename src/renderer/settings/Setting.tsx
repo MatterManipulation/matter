@@ -1,5 +1,5 @@
-import { Icon, SettingRow, SettingsAdvanced } from "@matter/ui";
-import { ComputerAwayContext } from "@matter/ui/host";
+import { SettingRow, SettingsAdvanced, useCompact, useEscapeToClose } from "@matter/ui";
+import { ComputerAwayContext, dismissTop, WindowFrameContext } from "@matter/ui/host";
 import {
   createContext,
   type ReactNode,
@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import type { AgentEngine } from "../../sdk/agents.ts";
 import { AwayHeaderBadge } from "../AwayWindow.tsx";
+import { useHeadPlace } from "../head-place.ts";
 import { useConnection } from "../shell/connection.tsx";
 import { useKeyless } from "../use-media.ts";
 import {
@@ -160,18 +161,27 @@ export function HeldWhileAway({ children }: { children: ReactNode }) {
 
 /**
  * A page of Settings: a head that says where the person is and holds the
- * page's own actions at its end, over the page, which scrolls under it.
+ * page's own actions, standing over the page's column, and the page, which
+ * scrolls under it.
  * `parent` is the page this one is part of, as Quarks is of a quark's page:
  * named before it in the head, a press away.
+ * Compact, the window's pill names the page and its lead is Back to the
+ * parent, as Escape and the system's Back are; the head is a row only where
+ * it holds something besides the title (the computer, the away badge, the
+ * page's actions), and the title stays for screen readers and the focus.
  */
 export function SettingsPane({
   heading,
+  place = typeof heading === "string" ? heading : undefined,
   parent,
   computer,
   children,
 }: {
   heading: ReactNode;
-  parent?: { label: string; backOnly?: boolean; onOpen(): void };
+  /** The page's name in words, as the window's pill says it compact;
+   * `heading` where that is words. */
+  place?: string | undefined;
+  parent?: { label: string; onOpen(): void };
   /** After the title, on a page of one computer's: which, and the control
    * that changes it (`SettingsComputer`). */
   computer?: ReactNode;
@@ -186,29 +196,62 @@ export function SettingsPane({
   const ofComputer = owner === "computer";
   const away = useContext(ComputerAwayContext);
   const connection = useConnection();
+  const compact = useCompact();
+  const frame = useContext(WindowFrameContext);
+  const pane = useRef<HTMLDivElement>(null);
+  const windowOf = () => pane.current?.closest("[data-window-id]") ?? pane.current;
+  /** To the parent, a field that saves as it loses the focus saving first,
+   * as a tap elsewhere has it do: the page goes before its blur would come. */
+  const toParent = () => {
+    const focused = pane.current?.ownerDocument.activeElement;
+    if (focused instanceof HTMLElement && pane.current?.contains(focused)) focused.blur();
+    parent?.onOpen();
+  };
+  // Compact, Escape and the system's Back go to the parent through one layer
+  // on the dismissal stack (`back.ts`), held to the window, which the pill's
+  // Back goes through too: a sheet or menu over the page closes first, a busy
+  // one holds. Under a drawer of the window (its list, a skill's Files) the
+  // layer is off, so the page stays where it is under it.
+  const covered = frame?.sidebar.drawerOpen === true || frame?.endPanel.drawerOpen === true;
+  const goesBack = compact && parent !== undefined;
+  useEscapeToClose(toParent, goesBack && !covered, windowOf);
+  useHeadPlace(
+    compact ? place : undefined,
+    goesBack
+      ? {
+          label: `Back to ${parent.label}`,
+          onBack: () => {
+            if (dismissTop(windowOf()) !== "none") return;
+            if (frame?.sidebar.drawerOpen) frame.sidebar.close?.();
+            else if (frame?.endPanel.drawerOpen) frame.endPanel.close?.();
+            else toParent();
+          },
+        }
+      : undefined,
+  );
+  // Focused when a pick in the sidebar, lying over the page, shows it.
+  const title = compact ? (
+    <h2 className="matter-sr-only" tabIndex={-1}>
+      {heading}
+    </h2>
+  ) : (
+    <h2 className="settings-pane-title" tabIndex={-1}>
+      {heading}
+    </h2>
+  );
   const head = (
     <header className="settings-head">
-      {parent && (
+      {parent && !compact && (
         <>
-          <button
-            type="button"
-            className="settings-head-parent"
-            onClick={parent.onOpen}
-            aria-label={parent.backOnly ? parent.label : undefined}
-          >
-            {parent.backOnly ? <Icon name="chevronLeft" /> : parent.label}
+          <button type="button" className="settings-head-parent" onClick={parent.onOpen}>
+            {parent.label}
           </button>
-          {!parent.backOnly && (
-            <span className="settings-head-separator" aria-hidden="true">
-              /
-            </span>
-          )}
+          <span className="settings-head-separator" aria-hidden="true">
+            /
+          </span>
         </>
       )}
-      {/* Focused when a pick in the sidebar, lying over the page, shows it. */}
-      <h2 className="settings-pane-title" tabIndex={-1}>
-        {heading}
-      </h2>
+      {!compact && title}
       {computer}
       {owner !== "device" && connection && (
         <AwayHeaderBadge computer={connection.computer.id} namesComputer={Boolean(computer)} />
@@ -221,7 +264,8 @@ export function SettingsPane({
     </header>
   );
   return (
-    <div className="settings-pane">
+    <div ref={pane} className="settings-pane" data-compact={compact || undefined}>
+      {compact && title}
       {head}
       <PageActionsContext.Provider value={actions}>
         {/* The fieldset holds a computer's page while it is away. It wraps

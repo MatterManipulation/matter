@@ -190,8 +190,6 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
     expect(s.landscapeLeft.composerBottom).toBe(360 - 12);
     expect(s.landscapeLeft.homeDock.left).toBeGreaterThanOrEqual(26);
     expect(s.landscapeLeft.homeDock.right).toBeLessThanOrEqual(800 - 48);
-    expect(s.landscapeLeft.paletteLeft).toBeGreaterThanOrEqual(26);
-    expect(s.landscapeLeft.paletteRight).toBeLessThanOrEqual(800 - 48);
     expect(s.landscapeLeft.waitingRight).toBeLessThanOrEqual(800 - 48);
     expect(s.landscapeLeft.modalLeft).toBeGreaterThanOrEqual(26);
     expect(s.landscapeLeft.modalRight).toBeLessThanOrEqual(800 - 48);
@@ -205,18 +203,12 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
 
     // Landscape with keyboard up (800x156 < 180, top 24, left 26, right 48, bottom 0):
     // Header hides, yet body content still clears the 24 px status bar and side insets;
-    // Search shows at least two hits, and the waiting card uses the hidden title row's room.
+    // the waiting card uses the hidden title row's room.
     expect(s.landscapeKeyboard.headerHidden).toBe(true);
     expect(s.landscapeKeyboard.transcriptTop).toBeGreaterThanOrEqual(24);
     expect(s.landscapeKeyboard.composerLeft).toBeGreaterThanOrEqual(26);
     expect(s.landscapeKeyboard.composerRight).toBeLessThanOrEqual(800 - 48);
     expect(s.landscapeKeyboard.composerBottom).toBeLessThanOrEqual(156);
-    expect(s.landscapeKeyboard.paletteTop).toBeGreaterThanOrEqual(24);
-    expect(s.landscapeKeyboard.paletteBottom).toBeLessThanOrEqual(156);
-    expect(s.landscapeKeyboard.paletteVisibleRows).toBeGreaterThanOrEqual(2);
-    expect(s.landscapeKeyboardShort.paletteTop).toBeGreaterThanOrEqual(24);
-    expect(s.landscapeKeyboardShort.paletteBottom).toBeLessThanOrEqual(147);
-    expect(s.landscapeKeyboardShort.paletteVisibleRows).toBeGreaterThanOrEqual(2);
     expect(s.landscapeKeyboard.waitingTop).toBeGreaterThanOrEqual(24);
     expect(s.landscapeKeyboard.waitingTop).toBeLessThan(54 + 24);
     expect(s.landscapeKeyboard.waitingBottom).toBeLessThanOrEqual(156);

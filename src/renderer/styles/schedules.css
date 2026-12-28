@@ -194,15 +194,10 @@
 }
 
 /* ── The dialog: a column of fields, each under its label ── */
-.schedule-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
 .schedule-editor-title {
   margin: 0;
   color: var(--matter-text-strong);
-  font: 600 16px var(--matter-font);
+  font: 600 15px var(--matter-font);
 }
 .schedule-editor-fields {
   display: flex;
