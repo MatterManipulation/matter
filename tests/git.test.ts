@@ -19,8 +19,9 @@ import {
   remoteLinks,
   runGit,
 } from "../src/installer/git.ts";
+import { makeGitTransport } from "../src/installer/git-transport.ts";
 import { writablePath } from "../src/installer/quark-files.ts";
-import { fetchQuark, fetchQuarkIn, resolveRef } from "../src/installer/sources.ts";
+import { fetchInto, fetchQuark, fetchQuarkIn, resolveRef } from "../src/installer/sources.ts";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
 import { hasExited, procStatFields } from "../src/proc-stat.ts";
 import { problemOf } from "../src/sdk/errors.ts";
@@ -113,6 +114,28 @@ async function personsConfig(text: string) {
   await writeFile(file, text);
   process.env.GIT_CONFIG_GLOBAL = file;
   process.env.GIT_CONFIG_NOSYSTEM = "1";
+}
+
+/** A repository of a quark's to commit in and the bare `remote` it is fetched
+ * from, both empty, with git run in each as a test's own author. */
+async function repositories(name: string) {
+  const dir = await tempFolder(name);
+  const work = join(dir, "work");
+  const remote = join(dir, "quarks.git");
+  const gitIn = (folder: string, args: readonly string[], input?: string) =>
+    execFileSync("git", ["-C", folder, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+      encoding: "utf8",
+      input,
+    }).trim();
+  execFileSync("git", ["init", "-q", "-b", "main", work]);
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
+  return {
+    dir,
+    work,
+    remote,
+    commit: (...args: string[]) => gitIn(work, args),
+    inRemote: (args: string[], input?: string) => gitIn(remote, args, input),
+  };
 }
 
 /** An executable shell script that leaves `marker` behind when it runs. */
@@ -397,15 +420,7 @@ describe("git", () => {
   test.skipIf(process.platform === "win32")(
     "fetching a quark's commit runs none of the person's hooks",
     async () => {
-      const dir = await tempFolder("git-hooks");
-      const work = join(dir, "work");
-      const remote = join(dir, "quarks.git");
-      const commit = (...args: string[]) =>
-        execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-          encoding: "utf8",
-        }).trim();
-      execFileSync("git", ["init", "-q", "-b", "main", work]);
-      execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
+      const { dir, remote, commit } = await repositories("git-hooks");
       commit("commit", "-q", "--allow-empty", "-m", "A quark");
       commit("push", "-q", remote, "HEAD:refs/heads/main");
       const hooks = join(dir, "hooks");
@@ -423,15 +438,7 @@ describe("git", () => {
   test.skipIf(process.platform === "win32")(
     "writing a quark's files runs no filter the person's config defines, and a link refuses it",
     async () => {
-      const dir = await tempFolder("git-filters");
-      const work = join(dir, "work");
-      const remote = join(dir, "quarks.git");
-      const commit = (...args: string[]) =>
-        execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-          encoding: "utf8",
-        }).trim();
-      execFileSync("git", ["init", "-q", "-b", "main", work]);
-      execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
+      const { dir, work, remote, commit } = await repositories("git-filters");
       await mkdir(join(work, "quark"));
       await writeFile(join(work, "quark", ".gitattributes"), "* filter=mark\n");
       await writeFile(join(work, "quark", "quark.json"), "{}\n");
@@ -462,15 +469,7 @@ describe("git", () => {
   test.skipIf(process.platform === "win32")(
     "writes each of a quark's files as committed: nested, empty, binary and executable ones",
     async () => {
-      const dir = await tempFolder("git-files");
-      const work = join(dir, "work");
-      const remote = join(dir, "quarks.git");
-      const commit = (...args: string[]) =>
-        execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-          encoding: "utf8",
-        }).trim();
-      execFileSync("git", ["init", "-q", "-b", "main", work]);
-      execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
+      const { work, remote, commit } = await repositories("git-files");
       const binary = Buffer.from([0, 10, 13, 255, 10, 0, 32, 10]);
       const files: Record<string, string | Buffer> = {
         "quark.json": "{}\n",
@@ -503,14 +502,7 @@ describe("git", () => {
   test.skipIf(process.platform === "win32")(
     "a quark that plants a .git folder is refused before any of it is written, whatever the person's config says",
     async () => {
-      const dir = await tempFolder("git-dotgit");
-      const remote = join(dir, "quarks.git");
-      const inRemote = (args: string[], input?: string) =>
-        execFileSync("git", ["-C", remote, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-          encoding: "utf8",
-          input,
-        }).trim();
-      execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
+      const { dir, remote, inRemote } = await repositories("git-dotgit");
       // A config that runs a command for whoever runs git in the written folder.
       const marker = join(dir, "fsmonitor-ran");
       const config = inRemote(
@@ -544,14 +536,7 @@ describe("git", () => {
   );
 
   test("a quark whose files differ only by case is refused before any of it is written", async () => {
-    const dir = await tempFolder("git-case");
-    const remote = join(dir, "quarks.git");
-    const inRemote = (args: string[], input?: string) =>
-      execFileSync("git", ["-C", remote, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-        encoding: "utf8",
-        input,
-      }).trim();
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
+    const { dir, remote, inRemote } = await repositories("git-case");
     const blob = (text: string) => inRemote(["hash-object", "-w", "--stdin"], text);
     const quark = inRemote(
       ["mktree"],
@@ -577,4 +562,52 @@ describe("git", () => {
       expect(await exists(marker)).toBe(false);
     },
   );
+});
+
+// Every git call given an address takes it after `--`, so git never reads one
+// as an option. `Repositories` refuses such an address before Git anyway;
+// these calls are given it straight, so each would run the command it names
+// if its `--` went.
+test("git takes no address as an option, in every call given one", async () => {
+  const root = await tempFolder("dashes");
+  const marker = join(root, "ran");
+  const url = `--upload-pack=touch ${marker}`;
+  const repository = join(root, "repository");
+  await mkdir(repository, { recursive: true });
+  await gitBytes(["init", "-q", "--bare"], { cwd: repository });
+  const commit = "a".repeat(40);
+  const calls = [
+    resolveRef({ url }),
+    resolveRef({ url, ref: "main" }),
+    fetchInto(repository, { url }, { ref: commit, commit, pinned: true }),
+    Effect.flatMap(makeGitTransport(join(root, "home")), ({ transport }) => transport.isEmpty(url)),
+  ];
+  for (const call of calls) await run(Effect.exit(Effect.scoped(call)));
+  expect(await exists(marker)).toBe(false);
+});
+
+test("an address that is all an option, with nothing after it, is still taken as an address", async () => {
+  // `ls-remote -- <url>` alone: without `--`, `--quiet` would be read as an
+  // option, and git would list the current repository's origin and succeed.
+  // Here that origin is an empty repository on this computer, so the test
+  // sees the difference and nothing reaches a network.
+  const root = await tempFolder("dashes-alone");
+  const origin = join(root, "origin.git");
+  const current = join(root, "current.git");
+  for (const folder of [origin, current]) {
+    await mkdir(folder, { recursive: true });
+    await gitBytes(["init", "-q", "--bare"], { cwd: folder });
+  }
+  await gitBytes(["remote", "add", "origin", origin], { cwd: current });
+  process.env.GIT_DIR = current;
+  const exit = await run(
+    Effect.exit(
+      Effect.scoped(
+        Effect.flatMap(makeGitTransport(join(root, "home")), ({ transport }) =>
+          transport.isEmpty("--quiet"),
+        ),
+      ),
+    ),
+  );
+  expect(exit._tag).toBe("Failure");
 });
