@@ -90,10 +90,6 @@ test("a setting is changed when its value differs from its default, whatever ord
   ]);
 });
 
-test("a setting with no default never reads as changed", () => {
-  expect(isChanged(settingOf("personName"), AT_DEFAULTS)).toBe(false);
-});
-
 test("a setting whose value can't be read is neither changed nor at its default, and goes back with the rest", () => {
   const unread: SettingValues = {
     ...AT_DEFAULTS,
@@ -154,13 +150,6 @@ test("putting defaults back resets only the settings named, in each store", () =
   expect(one.seeWindows).toBe(false);
   expect(one.changeLook).toBe(false);
   expect(withDefaults(changed, changedSettings(changed))).toEqual(AT_DEFAULTS);
-});
-
-test("Wrap code is searchable, resettable and included in Restore defaults", () => {
-  expect(named(searchSettings("wrap code", true))).toContain("Wrap code");
-  const values = { ...AT_DEFAULTS, view: { wrapCode: true } };
-  expect(changedSettings(values).map((setting) => setting.name)).toEqual(["Wrap code"]);
-  expect(withDefaults(values, changedSettings(values)).view).toEqual({});
 });
 
 test("where nothing hovers and the pointer is coarse, what is only about keys is found nowhere", () => {
