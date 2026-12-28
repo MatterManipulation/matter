@@ -55,6 +55,7 @@ import type { JsonValue } from "../sdk/json.ts";
 import type { ServerIdentity } from "../sdk/mcp-apps.ts";
 import type { Person } from "../sdk/person.ts";
 import type { AgentPreferences } from "../sdk/preferences.ts";
+import { saysSomething } from "../sdk/says-something.ts";
 import type { ResetRule } from "../sdk/schedules.ts";
 import type { MatterChange, QuarkAgentChange } from "./conversation-news.ts";
 import type { AppResource } from "./drivers/engine.ts";
@@ -517,17 +518,7 @@ export const windowAgentRequestSchema = Schema.Union([
         .check(Schema.isMaxLength(CONTEXT_ITEMS_PER_MESSAGE)),
     ),
     gluons: Schema.optional(carriedGluonsSchema),
-  }).check(
-    Schema.makeFilter(
-      (send) =>
-        ((send) =>
-          send.text.trim() !== "" ||
-          (send.attachments?.length ?? 0) > 0 ||
-          (send.context?.length ?? 0) > 0 ||
-          (send.gluons?.length ?? 0) > 0)(send) ||
-        "A message has words, attachments, items or gluons",
-    ),
-  ),
+  }).check(saysSomething),
   Schema.Struct({ op: Schema.Literal("stop") }),
   Schema.Struct({
     op: Schema.Literal("send-now"),
