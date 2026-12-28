@@ -355,7 +355,7 @@ export class IntroDirector {
     const full = box?.height ?? 96;
     const wide = widthOf(word, this.font, full);
     const size = wide > room ? (full * room) / wide : full;
-    const { letters } = inkOf(word, this.font, size, size / 34, cx, cy, this.random);
+    const letters = inkOf(word, this.font, size, size / 34, cx, cy, this.random);
     const kept = keptLetters(lettersOf(this.wordText), lettersOf(word));
     const staying = new Set(kept);
     this.letterOwners.forEach((owner, i) => {
@@ -399,7 +399,7 @@ export class IntroDirector {
           this.width / 2,
           y + (k - (lines.length - 1) / 2) * size * 1.3,
           this.random,
-        ).letters.flat() as Spot[],
+        ).flat() as Spot[],
     );
     const xs = spots.map((spot) => spot.x);
     const left = Math.min(...xs);

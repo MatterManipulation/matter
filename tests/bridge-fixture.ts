@@ -64,7 +64,7 @@ export const noQuarkChanges: DesktopBridge["quarks"] = {
 };
 
 /** Dictation with no model and nothing on its card, changing nothing. */
-export const quietDictation: DesktopBridge["dictation"] = {
+const quietDictation: DesktopBridge["dictation"] = {
   snapshot: async () => ({
     card: { kind: "none" },
     model: { kind: "absent" },

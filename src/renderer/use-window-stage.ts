@@ -42,7 +42,6 @@ type WindowStage = ReturnType<typeof useWindowStage>;
 
 /** The frame's actions (`WindowActions`), from the window area, the person's opens and the asks. */
 export function useWindowActions({
-  registry,
   stage: {
     requests,
     swapHandlers,
@@ -58,7 +57,6 @@ export function useWindowActions({
   opens: { focusFront, showQuark, openThere },
   asks,
 }: {
-  registry: AtomRegistry.AtomRegistry;
   stage: WindowStage;
   opens: ReturnType<typeof usePersonOpens>;
   asks: ReturnType<typeof drawnAsks>;
@@ -106,7 +104,6 @@ export function useWindowActions({
       showQuark,
       swapHandlers,
       asks.show,
-      registry,
     ],
   );
 }

@@ -62,7 +62,7 @@ export function windowContents({
   parts: { matterShown, clearedAway, scopeOf, peersOf, reading, standing, startAgainOn },
   quarkRuntimes: { runtimes, clientOf, saidQuarks, keptQuarks, quarks, markViewFailure },
   look: { appearance, changeAppearance, setPreview, backgrounds },
-  updates: { applying, updateActions, updatable, reviewUpdate },
+  updates: { updateActions, updatable, reviewUpdate },
   asking: { askMatter, askToFix, fixOn },
   opens: { openedForPerson, showQuark, showSettings },
   conversation: { conversationFocus, conversations, showConversation },
@@ -106,7 +106,7 @@ export function windowContents({
             replayOnboarding={here ? replayOnboarding : undefined}
             askToFix={askToFix}
             askMatter={askMatter}
-            updating={{ applying, ...updateActions }}
+            updating={updateActions}
             showConversation={showConversation}
           />
         </Suspense>

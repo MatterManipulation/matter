@@ -240,7 +240,7 @@ export function WorkspaceMark({
                 }
               : {})}
             {...(heading.lead === "notification" && newest
-              ? { onNotification: () => openNotification.current(newest) }
+              ? { onNotification: () => openNotification(newest) }
               : {})}
             updates={label}
             onUpdates={showUpdates}

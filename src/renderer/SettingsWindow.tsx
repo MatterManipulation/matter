@@ -74,10 +74,8 @@ interface SettingsProps {
   askToFix(problem: string, on: OpensOn): void;
   /** Opens Matter's conversation on the computer asked, `draft` in its box. */
   askMatter(on: OpensOn, draft?: string): void;
-  /** Matter's update: whether it is being taken, and how to take it. */
-  /** With no `apply` in a page on another device. */
+  /** How to take Matter's update: no `apply` in a page on another device. */
   updating: {
-    applying: boolean;
     apply?: () => void;
     review(computer: string, ids: readonly string[]): void;
     check(): void;
@@ -373,7 +371,7 @@ function SettingsPages({
           <>
             <AboutSettings
               updates={matterUpdates}
-              applying={updating.applying || restartThere.restarting}
+              applying={restartThere.restarting}
               onCheck={async () => updating.check()}
               // Its own window takes any update; a page with no window, only a restart.
               {...(updating.apply && own

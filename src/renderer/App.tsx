@@ -266,7 +266,7 @@ export function MatterWorkspace({
   const opens = usePersonOpens({ registry, windows, atHere });
   const parts = useComputerParts({ registry, device, held, quarkRuntimes, opens, windows });
   const backNav = useBack({ registry, held, windows });
-  const windowActions = useWindowActions({ registry, stage, opens, asks: waitingAsks.asks });
+  const windowActions = useWindowActions({ stage, opens, asks: waitingAsks.asks });
   const dictation = useAtomValue(dictationAtom);
   // Dictation is the app's own computer's: a page on another device records nothing for its takes.
   const recording = useRecording(own?.dictation, device.inApp ? dictation.card : NO_TAKE);

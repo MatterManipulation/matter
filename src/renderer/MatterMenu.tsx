@@ -95,13 +95,8 @@ function AwayComputers({ close }: { close: () => void }) {
             style={{ "--matter-status-color": statusColor("warn") } as CSSProperties}
           />
           <div className="nucleus-away-copy">
-            <span className="nucleus-away-said">{OFFLINE.said}</span>
-            {OFFLINE.check && (
-              <>
-                {" "}
-                <span className="nucleus-away-check">{OFFLINE.check}</span>
-              </>
-            )}
+            <span className="nucleus-away-said">{OFFLINE.said}</span>{" "}
+            <span className="nucleus-away-check">{OFFLINE.check}</span>
           </div>
         </div>
       )}

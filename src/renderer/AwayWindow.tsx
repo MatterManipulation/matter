@@ -209,7 +209,6 @@ export interface AwayStatus {
   readonly tryingNow: boolean;
   /** Increments each time a person-requested try ends without connecting. */
   readonly tryFailedCount: number;
-  readonly liveAway: boolean;
 }
 
 export interface AwayDisplay {
@@ -278,7 +277,6 @@ export function useAwayStatus(computer: string | undefined): AwayDisplay {
             tryNow: liveAway ? presented.tryNow : undefined,
             tryingNow: liveAway && tryingNow,
             tryFailedCount,
-            liveAway,
           }
         : coldAway
           ? {
@@ -291,7 +289,6 @@ export function useAwayStatus(computer: string | undefined): AwayDisplay {
               tryNow: presented.tryNow,
               tryingNow,
               tryFailedCount,
-              liveAway: false,
             }
           : null;
 

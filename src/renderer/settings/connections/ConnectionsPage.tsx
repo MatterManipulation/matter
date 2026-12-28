@@ -327,10 +327,7 @@ function Connections({
       checked,
       busy: turning[entry.id] === true,
       onChange: (on) => {
-        if (!on) {
-          if (roster.kind === "link") return turn(entry.id, false);
-          return;
-        }
+        if (!on) return turn(entry.id, false);
         if (roster.kind === "pairing") return add();
         if (!record) {
           // Only let in here: asked where Tailscale said it came from.

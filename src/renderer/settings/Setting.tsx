@@ -53,7 +53,6 @@ export const SettingsStateContext = createContext<SettingsState | null>(null);
 export function Setting({
   id,
   name,
-  icon,
   description,
   note,
   stacked,
@@ -61,7 +60,6 @@ export function Setting({
 }: {
   id: SettingId;
   name?: string;
-  icon?: ReactNode;
   description?: ReactNode;
   note?: ReactNode;
   stacked?: boolean;
@@ -74,7 +72,6 @@ export function Setting({
   return (
     <SettingRow
       name={name ?? setting.name}
-      icon={icon}
       description={description ?? setting.help}
       note={unknown ? unknownNote(setting) : note}
       found={found}

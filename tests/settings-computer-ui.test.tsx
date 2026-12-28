@@ -198,7 +198,7 @@ async function settingsAtStudio(target: SettingsTarget, agents: AgentPreferences
           backgrounds={backgroundCatalogue([], {}, new Map(), () => {})}
           askToFix={() => {}}
           askMatter={() => {}}
-          updating={{ applying: false, check: () => {}, review: () => {}, download: () => {} }}
+          updating={{ check: () => {}, review: () => {}, download: () => {} }}
           showConversation={() => {}}
         />
       </ShellAtoms>,
@@ -1170,7 +1170,7 @@ async function phoneConnectionsWithDelayedRemove(computers: readonly (typeof STU
             backgrounds={backgroundCatalogue([], {}, new Map(), () => {})}
             askToFix={() => {}}
             askMatter={() => {}}
-            updating={{ applying: false, review: () => {}, check: () => {}, download: () => {} }}
+            updating={{ review: () => {}, check: () => {}, download: () => {} }}
             showConversation={() => {}}
           />
         </ShellAtoms>,
