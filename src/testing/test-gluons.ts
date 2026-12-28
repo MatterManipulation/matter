@@ -13,21 +13,13 @@ import {
 } from "react";
 import type { GluonRef } from "../sdk/gluons.ts";
 import type { Problem } from "../sdk/problems.ts";
+import type { GluonShowing } from "../ui/gluons/showing.ts";
 import { testFailure } from "./window-port.ts";
 
 type GluonHost = NonNullable<ContextType<typeof GluonHostContext>>;
 
 /** Where a held gluon stands, as its row draws it. */
-export type TestGluonShowing =
-  | { state: "opening" }
-  | { state: "live"; title: string; status?: string; needsYou: boolean }
-  | { state: "gone" }
-  | { state: "failed"; message: string; guidance?: string }
-  | { state: "unwatched"; message: string; guidance?: string }
-  | { state: "off" }
-  | { state: "removed" }
-  | { state: "waiting"; text: string }
-  | { state: "down"; text: string };
+export type TestGluonShowing = GluonShowing;
 
 /** A quark that offers gluons, as the picker names it. */
 export interface TestGluonQuark {
