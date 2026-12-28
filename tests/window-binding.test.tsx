@@ -23,6 +23,7 @@ import { defineService } from "../src/sdk/service.ts";
 import { useLive } from "../src/sdk/window/hooks.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
+import { typeInto } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 
 rootPerTest();
@@ -321,13 +322,7 @@ test("a marketplace quark Matter couldn't build again for being older offers its
 test("a settings page waits while its quark stops, starts and binds, then draws afresh", async () => {
   const page = settingsPage();
   await page.draw({}, { phase: "ready", ui: page.ui, run: 1 });
-  const input = page.input();
-  if (!input) throw new Error("The settings page didn't draw");
-  const type = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-  await act(async () => {
-    type?.call(input, "secret-ish");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(page.input(), "secret-ish");
   await page.draw({ status: "stopping" }, { phase: "ready", ui: page.ui, run: 1 });
   expect(page.input()).toBeNull();
   expect(container.querySelector('[role="status"]')?.textContent).toBe("Starting Probe");

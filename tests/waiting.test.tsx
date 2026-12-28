@@ -19,7 +19,7 @@ import { ModalBackdrop, ModalPanel } from "../src/ui/index.tsx";
 import { installedView, runningSession } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
-import { buttonIn, press, pressKey } from "./page-controls.ts";
+import { buttonIn, press, pressKey, typeInto } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { quarkOf, quarkWindow, WITH_WINDOW } from "./window-fixture.ts";
 
@@ -193,15 +193,9 @@ test("a name to type confirms only as written, character for character", async (
   const field = [...(dialog()?.querySelectorAll("label") ?? [])]
     .find((label) => label.textContent?.startsWith("Type production to confirm"))
     ?.querySelector("input");
-  const type = (text: string) =>
-    act(async () => {
-      if (!field) return;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, text);
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-  await type("production ");
+  await typeInto(field, "production ");
   expect(buttonIn(dialog(), "Deploy")?.disabled).toBe(true);
-  await type("production");
+  await typeInto(field, "production");
   expect(buttonIn(dialog(), "Deploy")?.disabled).toBe(false);
 });
 
@@ -233,13 +227,7 @@ test("a quark's secret an agent asks for shows under the quark's name, and Save 
   // It can still wait: the agent asked, and the person may answer later.
   expect(buttonIn(card, "Later")).not.toBeNull();
   expect(buttonIn(card, "Save")?.disabled).toBe(true);
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-      field,
-      " ghp_typed ",
-    );
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(field, " ghp_typed ");
   await press(buttonIn(card, "Save"));
   // Exactly as typed, spaces and all.
   expect(answers).toEqual([{ id: "secret", decision: "confirmed", inputValue: " ghp_typed " }]);
