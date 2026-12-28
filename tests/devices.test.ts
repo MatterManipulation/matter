@@ -1319,48 +1319,6 @@ it.effect(
 );
 
 it.effect(
-  "unpairing all others lets out the devices named that are still paired, never the one asking, at once and in one write; one paired since stays",
-  () =>
-    Effect.gen(function* () {
-      const home = yield* Effect.promise(() => tempFolder("devices"));
-      let writes = 0;
-      const counted: BeforeWrite = () =>
-        Effect.sync(() => {
-          writes += 1;
-        });
-      yield* Effect.gen(function* () {
-        const devices = yield* Devices;
-        const pair = (name: string) =>
-          Effect.flatMap(devices.link("terminal", yes), (link) =>
-            devices.redeem({ ...pairing(tokenOf(link)), name }),
-          );
-        const asking = yield* pair("iPhone, Safari");
-        const others = [yield* pair("Mac, Firefox"), yield* pair("Android, Chrome")];
-        // What the person saw: every device, the asking one too.
-        const seen = [asking, ...others].map(({ device }) => device.id);
-        // Paired after the ask was drawn, and unknown to it.
-        const since = yield* pair("Pixel, Chrome");
-        const told: string[] = [];
-        yield* devices.unpaired((id) => told.push(id));
-        writes = 0;
-        expect(yield* devices.unpairOthers(asking.device.id, seen)).toBe(2);
-        expect(told).toEqual(others.map(({ device }) => device.id));
-        expect(writes).toBe(1);
-        expect(others.map(({ token }) => devices.whose(token))).toEqual([undefined, undefined]);
-        expect(devices.whose(asking.token)?.id).toBe(asking.device.id);
-        expect(yield* listed).toEqual(["iPhone, Safari", "Pixel, Chrome"]);
-        // Those named are gone already: nothing goes, nothing is written.
-        expect(yield* devices.unpairOthers(asking.device.id, seen)).toBe(0);
-        expect(writes).toBe(1);
-        // From Matter's window none is kept.
-        expect(yield* devices.unpairOthers(undefined, [asking.device.id, since.device.id])).toBe(2);
-        expect(yield* listed).toEqual([]);
-      }).pipe(Effect.scoped, Effect.provide(devicesOn(home, counted)));
-      expect(JSON.parse(yield* fileOf(home))).toEqual({ devices: [] });
-    }),
-);
-
-it.effect(
   "a device keeps the address it last came from: as it pairs, then each page from another, and a file from before opens without one",
   () =>
     Effect.gen(function* () {

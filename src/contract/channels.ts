@@ -110,6 +110,11 @@ export type PageBridge = DesktopBridge & {
       agent: Awaited<ReturnType<AgentBridge["view"]>>;
       problem?: string;
     }>;
+    /** Takes the update the person saw, `ready` as the view showed it: false,
+     * and nothing is taken, while an agent program or a quark installs there.
+     * Restart starts Matter again, into that version; Install closes Matter and
+     * opens the new app's installer. Refused, UPDATE_CHANGED, when what was
+     * shown isn't the one ready. */
     applyReviewed(shown: typeof updateReadySchema.Type): Promise<boolean>;
     /** False, and nothing restarts, while an agent program or a quark installs there. */
     restart(version: string): Promise<boolean>;
@@ -590,7 +595,6 @@ export const IPC = {
     updates: {
       snapshot: request("server"),
       subscribe: push("everyone"),
-      apply: request("desktop", updateReadySchema),
       applyReviewed: request("desktop", updateReadySchema),
       download: request("device"),
       check: request("server"),
@@ -683,9 +687,6 @@ export const IPC = {
       linkLeft: request("server"),
       onLink: push("everyone"),
       unpair: request("server", uuid),
-      // The devices the person saw in Unpair all's ask, by ID, but the one
-      // whose page asks; far more than anyone pairs.
-      unpairOthers: request("server", Schema.Array(uuid).check(Schema.isMaxLength(1000))),
       // The name the person gives a device, trimmed and kept as a computer's is.
       rename: request("server", uuid, Schema.String.check(Schema.isBetweenCodePoints(1, 256))),
     },

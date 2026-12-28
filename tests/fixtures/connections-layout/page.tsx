@@ -107,7 +107,6 @@ const bridge = (reach: DevicesReach): DesktopBridge["devices"] => ({
   linkLeft: async () => null,
   onLink: () => () => {},
   unpair: async () => {},
-  unpairOthers: async () => 0,
   rename: async () => {},
 });
 
