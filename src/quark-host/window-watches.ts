@@ -9,7 +9,7 @@ import type { QuarkManifest } from "../sdk/contracts.ts";
 import type { WatchReply } from "../sdk/desktop.ts";
 import { failureOf, problemText } from "../sdk/errors.ts";
 import { startedAgainSince } from "./failures.ts";
-import { StateInputInvalid, WatchNameTaken } from "./input-failures.ts";
+import { SchemaInvalid, StateInputInvalid, WatchNameTaken } from "./input-failures.ts";
 import { JsonCheck } from "./json-check.ts";
 import { QuarkSlots } from "./quark-slot.ts";
 import { QuarkStates } from "./quark-states.ts";
@@ -20,14 +20,6 @@ class TakesNoInput extends matterFailure<TakesNoInput>()("INVALID_INPUT", {
   unsent: ["member"],
   message: "This data is read without extra details.",
   agentGuidance: ({ member }) => `${member} takes no input`,
-}) {}
-class StateSchemaInvalid extends matterFailure<StateSchemaInvalid>()("SERVICE_SCHEMA_INVALID", {
-  fields: { member: Schema.String, reason: Schema.String, title: Schema.String },
-  unsent: ["member", "reason", "title"],
-  message: "The quark couldn't check those details.",
-  guidance: "Ask your agent to check the request.",
-  agentGuidance: ({ member, reason, title }) =>
-    `Fix it in ${title} and install it again.\n${member}'s input schema doesn't compile: ${reason}`,
 }) {}
 class UnknownService extends matterFailure<UnknownService>()("UNKNOWN_STATE", {
   fields: { title: Schema.String, service: Schema.String },
@@ -76,7 +68,7 @@ function followProblem(
   try {
     problem = inputs.problem(follow.input, input ?? {}, "input");
   } catch (error) {
-    return new StateSchemaInvalid({
+    return new SchemaInvalid({
       member,
       reason: problemText(error),
       title: manifest.title,

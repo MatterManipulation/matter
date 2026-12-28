@@ -583,15 +583,9 @@ function makeTasks(afterMs: number) {
           const found = yield* known(id, by);
           if (found.task.ended)
             return yield* Effect.fail(new TaskEnded({ task: id, status: found.task.ended }));
-          // Marked cancelled and its call interrupted as one, the interrupt
-          // delivered before this answers: nothing of its call runs past its
-          // cancel. Its agent doesn't wait for the call to finish ending.
-          yield* Effect.uninterruptible(
-            Effect.andThen(
-              stopped(id, "cancelled"),
-              Effect.forkIn(FiberMap.remove(running, id), scope, { startImmediately: true }),
-            ),
-          );
+          // Nothing of its call runs past its cancel, but its agent doesn't
+          // wait for the call to finish ending.
+          yield* cancelled(id);
           // Where it went on elsewhere: what its stop there left, as the task
           // recorded it, bounded by that stop.
           const left = yield* leftOf(found);

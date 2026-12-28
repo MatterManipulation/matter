@@ -46,7 +46,7 @@ import {
   startingAgain,
   unknownQuark,
 } from "./failures.ts";
-import { MethodInputInvalid } from "./input-failures.ts";
+import { MethodInputInvalid, SchemaInvalid } from "./input-failures.ts";
 import { JsonCheck } from "./json-check.ts";
 import { makeMatterCalls, PERSON } from "./matter-calls.ts";
 import { askedBy, deepFrozen, permissionCard } from "./permission-card.ts";
@@ -59,14 +59,6 @@ class UnknownMethod extends matterFailure<UnknownMethod>()("UNKNOWN_METHOD", {
   message: ({ title }) => `${title} doesn't offer that action.`,
   agentGuidance: ({ title, service, member }) =>
     `Call a method the service declares.\n${title}'s ${service} has no method ${member}`,
-}) {}
-class MethodSchemaInvalid extends matterFailure<MethodSchemaInvalid>()("SERVICE_SCHEMA_INVALID", {
-  fields: { member: Schema.String, reason: Schema.String, title: Schema.String },
-  unsent: ["member", "reason", "title"],
-  message: "The quark couldn't check those details.",
-  guidance: "Ask your agent to check the request.",
-  agentGuidance: ({ member, reason, title }) =>
-    `Fix the method's input in ${title} and install it again.\n${member}'s input schema doesn't compile: ${reason}`,
 }) {}
 /** A call to a provider made in a call the host no longer has. */
 class CallItWasMadeInEnded extends matterFailure<CallItWasMadeInEnded>()("ABORTED", {
@@ -315,7 +307,7 @@ export class Router extends Context.Service<
             try: () =>
               inputs.problem(operation?.inputSchema ?? policy.input, call.input ?? {}, "input"),
             catch: (error) =>
-              new MethodSchemaInvalid({
+              new SchemaInvalid({
                 member: call.member,
                 reason: problemText(error),
                 title: manifest.title,

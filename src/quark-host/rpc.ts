@@ -58,8 +58,9 @@ export const Failure = Schema.Struct({
   detail: Schema.optionalKey(Passed),
 });
 export type Failure = typeof Failure.Type;
-/** Whether a request failed with a `Failure` the other end answered, where
- * anything else means the channel itself failed: the other end is gone. */
+/** Whether a request failed with a `Failure` the other end answered, or a
+ * refusal already as it crosses, where anything else means the channel itself
+ * failed: the other end is gone. */
 export const isFailure = (value: unknown): value is Failure =>
   typeof value === "object" &&
   value !== null &&

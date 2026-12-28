@@ -29,7 +29,7 @@ import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { quarkDataDir } from "../home/home-path.ts";
 import type { Implementation } from "../sdk/backend/quark.ts";
-import { Call, Settings, type State, type Web } from "../sdk/backend/services.ts";
+import { Call, type Web } from "../sdk/backend/services.ts";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import type { LiveFrame } from "../sdk/live-frame.ts";
 import { issuesText } from "../sdk/problems.ts";
@@ -47,8 +47,7 @@ import { followKey, type Opened, runFollows } from "./follows.ts";
 import { MethodInputInvalid, StateInputInvalid, WatchNameTaken } from "./input-failures.ts";
 import { loadQuark } from "./quark-loader.ts";
 import { makeWorld, type Native, type World } from "./quark-natives.ts";
-import { inLogAlready, runLayer } from "./quark-run.ts";
-import { quarkSettings } from "./quark-settings.ts";
+import { inLogAlready, runLayer, startIn } from "./quark-run.ts";
 import { type Watched, watchedOf } from "./quark-state.ts";
 import { quarkWeb } from "./quark-web.ts";
 import {
@@ -332,39 +331,7 @@ const startRun = Effect.fnUntraced(function* (
     }),
     Logger.layer([logTo(native, sending)]),
   );
-  const started = yield* Effect.gen(function* () {
-    let context = (yield* Layer.buildWithScope(run, scope)) as Context.Context<never>;
-    const settings = yield* quarkSettings(definition).pipe(
-      Effect.provideContext(context as Context.Context<State>),
-      Effect.provideService(Scope.Scope, scope),
-    );
-    const provided = Layer.mergeAll(
-      Layer.succeedContext(context),
-      Layer.succeed(Settings, settings.settings),
-    );
-    // What the quark's layer and `start` need is what the run provides, and
-    // they fail only with CodedFailure: `defineQuark` checks both. The SDK
-    // declares what they need as any (QuarkSpec), erased for every quark.
-    const own = definition.provide
-      ? // @effect-diagnostics-next-line anyUnknownInErrorContext:off
-        Layer.provideMerge(definition.provide as Layer.Layer<never, CodedFailure>, provided)
-      : provided;
-    context = (yield* Layer.buildWithScope(
-      own as Layer.Layer<unknown, CodedFailure>,
-      scope,
-    )) as Context.Context<never>;
-    // @effect-diagnostics-next-line anyUnknownInErrorContext:off
-    const implemented = (yield* (definition.start as Effect.Effect<unknown, CodedFailure>).pipe(
-      Effect.provideContext(context),
-      Effect.provideService(Scope.Scope, scope),
-    )) as readonly AnyImplementation[];
-    return {
-      context,
-      implemented: settings.implementation
-        ? [...implemented, settings.implementation]
-        : implemented,
-    };
-  }).pipe(
+  const started = yield* startIn(run, definition, scope).pipe(
     Effect.timeoutOrElse({
       duration: Duration.millis(plan.activationMs),
       orElse: () => Effect.fail(crossed(new StartTimedOut({ activationMs: plan.activationMs }))),
@@ -420,6 +387,19 @@ const startRun = Effect.fnUntraced(function* (
     logged: FiberSet.awaitEmpty(sending),
   } satisfies Run;
 });
+
+/** A method's input, as its schema decodes it. One that declares none gets
+ * none, as an agent's `{}` or a window's nothing. */
+const inputOf = (ref: AnyMethodRef, member: string, input: unknown) =>
+  wireOf(ref)
+    .input.decode(ref.spec.input ? input : undefined)
+    .pipe(
+      // What the person typed, as its check words it, at its field: a
+      // window shows it as it is. The shape advice is an agent's.
+      Effect.mapError((issue) =>
+        crossed(new MethodInputInvalid({ member, problem: issuesText(issue) })),
+      ),
+    );
 
 /** A method's answer, as its output schema encodes it to JSON. One that
  * doesn't fit what it declares is a bug of the quark's. */
@@ -535,17 +515,7 @@ const program = Effect.gen(function* () {
     const ref = found?.ref as AnyMethodRef | undefined;
     if (!found || ref?.kind !== "method" || typeof found.handler !== "function")
       return yield* Effect.fail(crossed(new NoMethod({ service, member })));
-    const decoded =
-      yield* // One that declares none gets none, as an agent's `{}` or a window's nothing.
-      wireOf(ref)
-        .input.decode(ref.spec.input ? input : undefined)
-        .pipe(
-          // What the person typed, as its check words it, at its field: a
-          // window shows it as it is. The shape advice is an agent's.
-          Effect.mapError((issue) =>
-            crossed(new MethodInputInvalid({ member, problem: issuesText(issue) })),
-          ),
-        );
+    const decoded = yield* inputOf(ref, member, input);
     const parts: WireCallPart[] = [];
     // Erased here; `defineQuark` checks it fails only as its member declares.
     const handler = found.handler as (input: unknown) => Effect.Effect<unknown, CodedFailure>;
@@ -611,13 +581,7 @@ const program = Effect.gen(function* () {
     )?.[member];
     if (ref?.kind !== "method" || typeof describer !== "function")
       return yield* Effect.fail(crossed(new NoMethod({ service, member })));
-    const decoded = yield* wireOf(ref)
-      .input.decode(ref.spec.input ? input : undefined)
-      .pipe(
-        Effect.mapError((issue) =>
-          crossed(new MethodInputInvalid({ member, problem: issuesText(issue) })),
-        ),
-      );
+    const decoded = yield* inputOf(ref, member, input);
     const run = describer as (
       input: unknown,
       context: { ownAgent: typeof ownAgent },

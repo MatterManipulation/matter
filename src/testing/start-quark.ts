@@ -15,7 +15,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import * as Cause from "effect/Cause";
-import type * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -44,8 +43,7 @@ import { commandNatives } from "../quark-host/process-natives.ts";
 import type { GluonRefRequest } from "../quark-host/process-protocol.ts";
 import { processesOf } from "../quark-host/processes.ts";
 import { makeWorld, type Native } from "../quark-host/quark-natives.ts";
-import { runLayer } from "../quark-host/quark-run.ts";
-import { quarkSettings } from "../quark-host/quark-settings.ts";
+import { runLayer, startIn } from "../quark-host/quark-run.ts";
 import { quarkWeb } from "../quark-host/quark-web.ts";
 import { expectedFailure, NOT_RUNNING } from "../quark-host/settled.ts";
 import type { AgentKey } from "../sdk/agents.ts";
@@ -57,8 +55,6 @@ import {
   Poller,
   Processes,
   type QuarkState,
-  Settings,
-  type State,
 } from "../sdk/backend/services.ts";
 import { type ConfirmationInput, outcomeOfAnswer } from "../sdk/confirmations.ts";
 import { describedLine } from "../sdk/described-call.ts";
@@ -400,33 +396,12 @@ export const startQuark = (
           uses: definition.uses ?? [],
           scope,
         });
-        let context = (yield* Layer.buildWithScope(run, scope)) as Context.Context<never>;
-        const settings = yield* quarkSettings(definition).pipe(
-          Effect.provideContext(context as Context.Context<State>),
-          Effect.provideService(Scope.Scope, scope),
-        );
-        let layers = Layer.mergeAll(
-          Layer.succeedContext(context),
-          Layer.succeed(Settings, settings.settings),
-        ) as Layer.Layer<unknown, unknown>;
-        for (const layer of [definition.provide, options.provide])
-          if (layer)
-            layers = Layer.provideMerge(
-              layer as Layer.Layer<unknown, unknown, unknown>,
-              layers,
-            ) as Layer.Layer<unknown, unknown>;
-        context = (yield* Layer.buildWithScope(layers, scope)) as Context.Context<never>;
-        const implemented = (yield* (definition.start as Effect.Effect<Implemented, unknown>).pipe(
-          Effect.provideContext(context),
-          Effect.provideService(Scope.Scope, scope),
-        )) as Implemented;
+        const { context, implemented } = yield* startIn(run, definition, scope, options.provide);
         return {
           scope,
           context,
           follows: yield* runFollows(scope, context),
-          implemented: settings.implementation
-            ? ([...implemented, settings.implementation] as Implemented)
-            : implemented,
+          implemented: implemented as Implemented,
         };
       });
     /** The run now: none once stopped, until a restart. */
