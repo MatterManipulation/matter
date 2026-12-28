@@ -352,7 +352,8 @@ export function classifyErrorText(
   );
 }
 
-const read = <A>(run: () => Promise<A>) =>
+/** What `run` read of `agy`'s own records; one that can't be read is no record. */
+export const read = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: () => "unreadable" as const }).pipe(
     Effect.orElseSucceed(() => undefined),
   );
