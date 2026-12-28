@@ -3,6 +3,7 @@ import { watch } from "node:fs";
 import { chmod, mkdir, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Scope from "effect/Scope";
@@ -20,7 +21,10 @@ import type {
   OwnConversation,
 } from "../src/sdk/conversations.ts";
 import { Agent } from "../src/server/agent.ts";
-import { registerConversationIpc } from "../src/server/conversation-handlers.ts";
+import {
+  makeFolderListings,
+  registerConversationIpc,
+} from "../src/server/conversation-handlers.ts";
 import { OpenDesk } from "../src/server/desks.ts";
 import { doorCalls } from "./door-calls.ts";
 import { homeFilesOn, inHome } from "./home.ts";
@@ -62,13 +66,18 @@ async function conversations(
       }),
     ),
   );
-  onTestFinished(() => runtime.dispose());
-  const answering = await runtime.runPromise(
-    doorCalls<Home | HomeFiles | Agent | Router | ProcessLedger | OpenDesk>(() => {}).pipe(
-      Scope.provide(Effect.runSync(Scope.make())),
-    ),
+  const scope = Effect.runSync(Scope.make());
+  onTestFinished(async () => {
+    await runtime.runPromise(Scope.close(scope, Exit.void));
+    await runtime.dispose();
+  });
+  const [answering, listings] = await runtime.runPromise(
+    Effect.all([
+      doorCalls<Home | HomeFiles | Agent | Router | ProcessLedger | OpenDesk>(() => {}),
+      makeFolderListings(workshopOf(home)),
+    ]).pipe(Scope.provide(scope)),
   );
-  registerConversationIpc(answering.answer);
+  registerConversationIpc(answering.answer, listings);
   const call = <T>(channel: string, ...args: unknown[]) =>
     answering.call(channel, ...args) as Promise<T>;
   return { home, ran, opened, call };
@@ -187,11 +196,35 @@ test("Matter's own chat finds the person's things in its workshop, never Matter'
   });
 });
 
+test("typing after `@` reuses the folder listing; a new `@` reads fresh and sees new files", async () => {
+  const { home, call } = await conversations();
+  const workshop = workshopOf(home);
+  await mkdir(join(workshop, "bakery"), { recursive: true });
+  await writeFile(join(workshop, "bakery", "sourdough.md"), "x");
+  expect(await call("matterAgent.files.find", { kind: "matter" }, "")).toMatchObject({
+    ok: true,
+    entries: expect.arrayContaining([{ path: "bakery/sourdough.md", folder: false }]),
+  });
+  await writeFile(join(workshop, "bakery", "brioche.md"), "x");
+  expect(await call("matterAgent.files.find", { kind: "matter" }, "brioche")).toMatchObject({
+    ok: true,
+    entries: [],
+  });
+  expect(await call("matterAgent.files.find", { kind: "matter" }, "")).toMatchObject({
+    ok: true,
+    entries: expect.arrayContaining([{ path: "bakery/brioche.md", folder: false }]),
+  });
+  expect(await call("matterAgent.files.find", { kind: "matter" }, "brioche")).toMatchObject({
+    ok: true,
+    entries: [{ path: "bakery/brioche.md", folder: false }],
+  });
+});
+
 // The slow Git is a shell script, which Windows doesn't run as `git`.
 test
   .skipIf(process.platform === "win32")
   .each(process.platform === "darwin" ? ["git", "/usr/bin/git"] : ["git"])(
-  "a newer search in the same conversation ends the older one, its Git with it, before it starts (%s)",
+  "a fresh `@` search in the same conversation ends the older one, its Git with it, before it starts (%s)",
   async (git) => {
     const owned: number[] = [];
     const ended: number[] = [];
@@ -230,12 +263,12 @@ test
     onTestFinished(() => watcher.close());
     const first = call("matterAgent.files.find", { kind: "matter" }, "pl");
     await started.promise;
-    const second = await call("matterAgent.files.find", { kind: "matter" }, "plan");
+    const second = await call("matterAgent.files.find", { kind: "matter" }, "");
     expect(await first).toMatchObject({ ok: false });
     expect(ended).toContain(owned[0]);
     expect(second).toMatchObject({
       ok: true,
-      entries: [{ path: "bakery/plan for may.md", folder: false }],
+      entries: expect.arrayContaining([{ path: "bakery/plan for may.md", folder: false }]),
     });
     expect(second).not.toHaveProperty("tooLarge");
   },
