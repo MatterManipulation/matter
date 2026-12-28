@@ -132,10 +132,10 @@ import {
   sessionShown,
 } from "./view.ts";
 
-/** One scoped agent service; only agent-process.ts executes its Effects. */
 /** The one ask of which devices are paired, at the start. */
 const PAIRED_ASKED = "linked-paired";
 
+/** One scoped agent service; only agent-process.ts executes its Effects. */
 export const makeAgent = Effect.fn("Agent.make")(function* (
   start: Extract<ToAgent, { type: "start" }>,
   failedStart: (error: unknown) => Effect.Effect<void>,
@@ -1259,7 +1259,6 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
     }).pipe(
       Effect.catch((error) => Effect.logWarning("Reconnecting after a sign-in failed", error)),
     );
-  /** An engine's options, the held catalogue first (`heldFirst`). */
   /** An engine's choices as main asks for them: for Matter's window, its
    * pickers and Settings, a quark's agents and `matter_engines`, each of
    * which lists engines, so none makes one download what it needs to be
@@ -1277,7 +1276,6 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       reader,
     );
   };
-  // An install and a sign-in remain independently cancellable; neither holds the request lane.
   /** `fresh`: the person's Check again, which reads the program's version anew. */
   const buildEngine = Effect.fn("Agent.ensureEngine")(function* (engine: EngineId, fresh = false) {
     const installation = yield* implementations.installation(engine, fresh);

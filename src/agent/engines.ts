@@ -370,8 +370,6 @@ export function engineSpec(engine: EngineId): EngineSpec {
   return ENGINES[engine];
 }
 
-/** Who answered a question when it wasn't the person, as Matter words it:
- * the run's caller by its engine's title, or the stamped agent (`agentWords`). */
 /** Who gave a helper a message, as Matter names it inside a sentence: the
  * agent at its tree's root, or the subagent that started it. */
 export const writerWords = (writer: MessageWriter): string =>

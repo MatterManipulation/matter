@@ -21,9 +21,9 @@ import {
 } from "./engine.ts";
 import { OPENCODE_OLDEST } from "./opencode-engine.ts";
 
-/** An answer to one request: its status and its body, parsed when it is JSON. */
 const requestJson = (body: unknown) => JSON.stringify(body);
 
+/** An answer to one request: its status and its body, parsed when it is JSON. */
 export interface Reply {
   readonly status: number;
   readonly body: unknown;

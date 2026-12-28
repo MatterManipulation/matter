@@ -109,10 +109,10 @@ interface Held {
   resting: FiberHandle.FiberHandle;
 }
 
-/** What a side question hears before its first prompt, in Matter's voice. */
 /** What a side question's engine hears when it proposes a plan. */
 export const SIDE_PLAN =
   "Matter declined this plan: a side question only answers, and nothing here carries a plan out.";
+/** What a side question hears before its first prompt, in Matter's voice. */
 export const SIDE_TOLD =
   "This is a side question in Matter: Matter's tools aren't available here, so answer from what you can read.";
 

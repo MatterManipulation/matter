@@ -126,6 +126,10 @@ export function trimForWindow(
   return { entry: candidate, trimmed: true };
 }
 
+export type TrimmedJournalWindow = Omit<JournalWindow, "seq" | "feed"> & {
+  readonly trimmed?: readonly string[];
+};
+
 /**
  * The part of a whole journal a page reads: its end, or the part before the
  * place `before`, one record at least. The end brings, of what came before
@@ -133,10 +137,6 @@ export function trimForWindow(
  * hasn't ended, and either brings the records its own read under; they count
  * toward the bytes, newest first, and one that doesn't fit comes with its page.
  */
-export type TrimmedJournalWindow = Omit<JournalWindow, "seq" | "feed"> & {
-  readonly trimmed?: readonly string[];
-};
-
 export function journalWindow(
   journal: readonly AgentEntry[],
   places: Readonly<Record<string, number>>,

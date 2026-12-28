@@ -34,14 +34,14 @@ export { DEFAULT_CHOICE, MODEL_OPTION } from "../../sdk/agent-state.ts";
  */
 
 declare const madeByMcpApp: unique symbol;
-/** An MCP server's app for one of its tools: the server, as the engine names
- * it among the person's MCP servers, the digest of its identity as the
- * engine listed it, and the `ui://` resource it declares. Only `mcpApp`
- * makes one. */
 /** Whose words a message is: an engine with a field for it is told (Claude's
  * `origin`); on one without (Codex's), the message's own wording says. */
 export type Speaker = "person" | "other";
 
+/** An MCP server's app for one of its tools: the server, as the engine names
+ * it among the person's MCP servers, the digest of its identity as the
+ * engine listed it, and the `ui://` resource it declares. Only `mcpApp`
+ * makes one. */
 export interface McpApp {
   readonly server: string;
   readonly digest: string;

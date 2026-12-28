@@ -215,7 +215,6 @@ export function publicEntry(entry: Entry): AgentEntry {
   return value;
 }
 
-/** A journal as its quark reads it. */
 /** The entries a conversation's reader sees: all but a message a wait's
  * answer carried instead, which is Matter's receipt alone, unless it says how
  * a subagent's work ended (`ended`), whose row the person reads where it came,

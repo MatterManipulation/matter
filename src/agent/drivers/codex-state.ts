@@ -26,7 +26,7 @@ export type Item =
       said: string;
       ended: boolean;
       /** Begun after a question asked without waiting: the question's words,
-       * while what it said so far is no more than them (`echoes`). */
+       * while what it said so far is no more than them. */
       held?: readonly string[];
     }
   | {
@@ -128,7 +128,7 @@ export function codexState() {
 
     inContext: undefined as number | undefined,
 
-    /** Each plan limit as last read, merged with the sparse updates since. */
+    /** Each plan limit as last read. */
     limits: new Map<string | null, codex.RateLimit>(),
 
     quota: undefined as string | undefined,

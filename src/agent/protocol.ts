@@ -65,8 +65,7 @@ import type { QuarkAgentOwner } from "./quark-sessions.ts";
 import { subagentResultSchema } from "./subagents.ts";
 import type { AgentView } from "./view.ts";
 
-// Matter-owned requests decode with STRICT at the IPC boundary, including
-// question replies and setup requests that previously stripped unknown keys.
+// Matter-owned requests decode with STRICT at the IPC boundary.
 const engine = AgentEngine;
 
 /** New chat from here, as the window asks it (`ForkRequest`). */
@@ -636,7 +635,6 @@ export const LINKED_REPLIES = {
 } as const;
 export type LinkedReply<K extends LinkedRequest["kind"]> = (typeof LINKED_REPLIES)[K]["Type"];
 
-/** What the agent process sends main. */
 /** One call of a tool on another computer, as an agent here asks it:
  * `build` is the server's to add. */
 export type ComputerToolCall = ComputerToolAsked extends infer Each
@@ -645,14 +643,14 @@ export type ComputerToolCall = ComputerToolAsked extends infer Each
     : never
   : never;
 
-/** What the agent process asks of another computer through main: a tool's
- * call, answered within `withinMs`, or a follow of its helpers there. */
 /** What main answers a `computer-ask`: the other computer's answer, or the
  * server's coded failure (`AgentAskFailure`, `src/server/computers.ts`). */
 export type ComputerReply =
   | { ok: true; answer: ComputerToolAnswer | ComputerHelpersAnswer }
   | { ok: false; problem: Problem };
 
+/** What the agent process asks of another computer through main: a tool's
+ * call, answered within `withinMs`, or a follow of its helpers there. */
 export type ComputerAsk =
   | { kind: "tool"; call: ComputerToolCall; withinMs: number }
   | { kind: "follow"; truth: Omit<ComputerHelpersAsked, "build"> };
@@ -664,6 +662,7 @@ export type CopyReply =
   | { ok: true; answer: CopyPlan | CopyOpened }
   | { ok: false; problem: Problem & { detail?: JsonValue } };
 
+/** What the agent process sends main. */
 export type FromAgent =
   | { type: "view"; view: AgentView }
   /** A process the agent runs, for main's one registry; `group` ends its whole

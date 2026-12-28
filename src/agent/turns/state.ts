@@ -30,7 +30,6 @@ import type {
   SteerOutcome,
 } from "../drivers/engine.ts";
 
-/** What a turn may do to its engine's session; it never sees more of it. */
 /** A schedule's run is the person's, sent for them; Matter's own message, or a
  * quark's or another agent's, never is. */
 export const speakerOf = (message: MessageEntry): Speaker =>
@@ -44,6 +43,7 @@ export interface PromptSend {
   readonly live: Effect.Effect<boolean>;
 }
 
+/** What a turn may do to its engine's session; it never sees more of it. */
 export interface TurnPort {
   /** Makes ready what the message needs, then hands the engine Matter's
    * message to run as the turn `turn`; resolves once that turn has started.

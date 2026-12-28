@@ -195,6 +195,3 @@ export function promptBody(
   );
   return { id: inbox, text, ...(files.length ? { files } : {}), delivery };
 }
-
-/** How many times Stop looks again for subagents that started while it
- * stopped others: each round is one level deeper of subagents' subagents. */

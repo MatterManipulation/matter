@@ -98,6 +98,8 @@ import { afterRefusedAnswer, formReply, replyOf } from "./opencode-requests.ts";
 import { type Connection, OpenCodeServer, serverLayer } from "./opencode-server.ts";
 import * as Wire from "./opencode-wire.ts";
 
+/** How many times Stop looks again for subagents that started while it
+ * stopped others: each round is one level deeper of subagents' subagents. */
 const STOP_ROUNDS = 8;
 
 /** A new ID for something Matter hands OpenCode's inbox. */

@@ -263,8 +263,7 @@ export const configLayer = Schema.StructWithRest(
   }),
   [Schema.Record(Schema.String, Schema.Unknown)],
 );
-/** One plan limit, kept whole: `quota.ts` reads its windows, and a sparse
- * update merges into it field by field. */
+/** One plan limit, kept whole: `quota.ts` reads its windows. */
 const rateLimit = Schema.StructWithRest(Schema.Struct({ limitId: Schema.NullOr(Schema.String) }), [
   Schema.Record(Schema.String, Schema.Unknown),
 ]);
