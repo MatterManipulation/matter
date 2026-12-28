@@ -216,7 +216,7 @@ export const AgentOutput = memo(function AgentOutput({
                   aria-label={`Quote ${name}'s answer${ordinal ? ` ${ordinal}` : ""} “${opening(text)}”`}
                   onClick={() => quote(text, name, source)}
                 >
-                  <ActionIcon kind="quote" />
+                  <ActionIcon name="quote" />
                 </button>
               </Tooltip>
             )}
