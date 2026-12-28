@@ -11,7 +11,7 @@ import { type AskContext, personDecides } from "./agent-asks.ts";
 import { envelopeOf } from "./agent-envelope.ts";
 import { dataFolderOf } from "./quarks.ts";
 
-/** What a removal reaches of the quarks' owners, still promise code. */
+/** What a removal reaches of the quarks' owners. */
 export interface RemovalPorts {
   readonly home: string;
   /** Every installed quark, on or off. */

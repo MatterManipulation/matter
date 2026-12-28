@@ -36,12 +36,8 @@ class MarketplaceUnknown extends matterFailure<MarketplaceUnknown>()("MARKETPLAC
   message: ({ url }) => `No listed marketplace has a quark from ${url}`,
   guidance: "Choose the quark again from a listed marketplace.",
   agentGuidance: `Give a quark's \`source\` exactly as matter_marketplaces lists it.`,
-}) {
-  // Its address is in its words; the envelope carries no detail, as before.
-  get detail() {
-    return undefined;
-  }
-}
+  unsent: ["url"],
+}) {}
 
 /** A problem as an agent reads it: its code, what happened, and what to do,
  * its own step where it has one, else the person's. */
@@ -231,10 +227,7 @@ export function agentMarketplaces(deps: {
         ? list === undefined && read.ref === ref
         : listed !== undefined &&
           listed.ref === ref &&
-          (list === undefined ||
-            (listed.list
-              ? listed.list.url === list.url && listed.list.ref === list.ref
-              : read.official && list.url === read.url && list.ref === undefined)));
+          (list === undefined || listed.list !== undefined || read.official));
     if (!matches) return yield* new MarketplaceUnknown({ url });
     return { ok: true as const, ...(yield* deps.marketplaces.page(url, path)) };
   });

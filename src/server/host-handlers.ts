@@ -187,7 +187,7 @@ export function registerHostIpc({
       yield* (yield* Connections).said(Effect.sync(() => connection.report(presence)));
     }),
   );
-  // Only this window changes an allowed action, and only as allowedActionRefusal lets it.
+  // A person's page changes an allowed action, only as allowedActionRefusal lets it.
   answer("matter.setPermission", (installation, revision, id, allowed) =>
     declared(setAllowedAction(installation, revision, id, allowed)),
   );

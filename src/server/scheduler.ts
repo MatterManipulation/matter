@@ -14,6 +14,7 @@ import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { Unsaved } from "../home/file.ts";
+import { dueOf, handled, nextSlot, occurrenceOf, passed, startAt } from "../home/schedule-times.ts";
 import {
   type Check,
   MISSED_MS,
@@ -55,10 +56,6 @@ import {
   SchedulesUnsaved,
   type ScheduleTooOften,
 } from "./scheduler-failures.ts";
-
-export { ScheduledQuarkNotInstalled } from "./scheduler-failures.ts";
-
-import { dueOf, handled, nextSlot, occurrenceOf, passed, startAt } from "../home/schedule-times.ts";
 
 /** A schedule's next run: its slot, and when that is due by the clock now. */
 interface Due {

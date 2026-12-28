@@ -143,13 +143,6 @@ function scheduleChangeCard(
   };
 }
 
-/**
- * An agent's schedule tools as main answers them, always in the agent's own
- * conversation: listing its schedules and running one now, and adding,
- * changing or removing one once the person accepts Matter's card. What the card showed is what is saved: an
- * agent's record made again meanwhile refuses the new schedule, and a
- * schedule the person changed meanwhile stays.
- */
 /** The agent's own conversation has no schedule under this ID. */
 class NoSuchSchedule extends matterFailure<NoSuchSchedule>()("SCHEDULE_NOT_FOUND", {
   message: "This conversation has no schedule with that id.",
@@ -173,10 +166,11 @@ const nextOf = Effect.fnUntraced(function* (id: string) {
 });
 
 /**
- * An agent's ask of its own conversation's schedules: list them, add one or
- * remove one, the last two on the person's card in Matter's words and times,
- * and done exactly as the card showed them. A failure is answered as the
- * agent reads it.
+ * An agent's schedule tools as main answers them, always in the agent's own
+ * conversation: listing its schedules and running one now, and adding,
+ * changing or removing one once the person accepts Matter's card. What the card showed is what is saved: an
+ * agent's record made again meanwhile refuses the new schedule, and a
+ * schedule the person changed meanwhile stays.
  */
 export const agentSchedules = Effect.fn("AgentSchedules.ask")(function* (
   request: ScheduleAsk,

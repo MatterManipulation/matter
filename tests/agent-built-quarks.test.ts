@@ -96,6 +96,7 @@ async function workbench(afterMs?: number, { keptBuilds }: { keptBuilds?: true }
       change: (built) => unmoved(() => change(() => run(built))),
       running: Effect.sync(() => running),
       state: Effect.sync(() => host.state),
+      computerName: Effect.succeed("this computer"),
     }),
     confirm,
   );

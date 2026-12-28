@@ -147,6 +147,7 @@ const agentInstall = (
       ),
     running: Effect.succeed([]),
     state: Effect.succeed({ quarks: [] } as never),
+    computerName: Effect.succeed("this computer"),
   });
   const install = askOf(ask, (input) => {
     asked.push(input);
@@ -457,6 +458,7 @@ describe("a quark the person changed from Matter's marketplace", () => {
             ),
           running: Effect.succeed([]),
           state: Effect.succeed({ quarks: [] } as never),
+          computerName: Effect.succeed("this computer"),
         }),
         (input) => {
           cards.push(input);
