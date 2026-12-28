@@ -148,9 +148,8 @@ function fakeBridge() {
   let listener: ((event: AgentEvent) => void) | undefined;
   /** The view main would answer with: the last one pushed. */
   let current: AgentView | null = null;
-  /** What the window asked main to keep, and the copies main opened. */
+  /** What the window asked main to keep. */
   const kept: AttachSource[] = [];
-  const openedCopies: Pick<Attachment, "id" | "name">[] = [];
   const bridge: AgentBridge = {
     takeBack: noTakeBack,
     copyBack: noCopyBack,
@@ -185,10 +184,7 @@ function fakeBridge() {
         },
       };
     },
-    openAttachment: async (attachment) => {
-      openedCopies.push(attachment);
-      return { ok: true };
-    },
+    openAttachment: async () => ({ ok: true }),
     quarkAgents: { snapshot: async () => [], subscribe: () => () => {} },
     quarkActivity: { snapshot: async () => [], subscribe: () => () => {} },
     act: async (owner, done) => {
@@ -236,8 +232,6 @@ function fakeBridge() {
     conversation,
     acts,
     main,
-    kept,
-    openedCopies,
     push: (event: AgentEvent | { type: "entries"; entries: Entry[]; reset: boolean }) =>
       act(async () => {
         if (event.type === "entries") return conversation.entries(event.entries, event.reset);
@@ -266,9 +260,6 @@ function fakeBridge() {
   };
 }
 
-/** Links the window asked the browser to open. */
-let opened: string[] = [];
-
 /** Dictation off: these conversations have no mic. */
 const DICTATION_OFF: DictationState = {
   card: { kind: "none" },
@@ -291,16 +282,13 @@ function WindowedBody({
 }) {
   const host = useOwnHost({
     bridge: {
-      openExternal: async (url: string) => void opened.push(url),
+      openExternal: async () => {},
     } as unknown as DesktopBridge,
     allowed: false,
   });
   return (
     <ConversationHostContext.Provider value={host}>
-      <ConversationReader
-        openExternal={(url) => void opened.push(url)}
-        {...(focus !== undefined ? { focus } : {})}
-      />
+      <ConversationReader openExternal={() => {}} {...(focus !== undefined ? { focus } : {})} />
     </ConversationHostContext.Provider>
   );
 }
@@ -346,13 +334,11 @@ function Harness({
 
 /** The conversation, its computer's requests waiting being `confirmations`. */
 async function show(bridge: AgentBridge, confirmations?: DesktopBridge["confirmations"]) {
-  opened = [];
   await act(async () =>
     root.render(<Harness bridge={bridge} {...(confirmations ? { confirmations } : {})} />),
   );
 }
 
-/** A button by what a person reads on it, or hears: its text or its label. */
 /** What the person sees: nothing inside a hidden element. */
 const shown = <T extends Element>(items: Iterable<T>) =>
   [...items].filter((item) => !item.closest("[hidden]"));
@@ -1010,7 +996,6 @@ const turn = (n: number, answer = `answer ${n}.`): Entry[] => [
   },
   { kind: "agent", id: `a${n}`, at: 1, turn: `t${n}`, text: answer, engine: "claude" },
 ];
-/** The person's messages drawn, first to last. */
 test("Escape closes only what is on top: a dialog that came up over an open menu, then the menu", async () => {
   const agent = fakeBridge();
   let ask = () => {};

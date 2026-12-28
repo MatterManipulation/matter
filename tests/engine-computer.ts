@@ -29,7 +29,6 @@ export const computer = Effect.fn("EngineComputer.make")(function* (
   options: {
     programs?: Record<string, string>;
     fetch?: typeof fetch;
-    pathUnread?: boolean;
     platform?: Platform;
     pathName?: string;
   } = {},
@@ -66,7 +65,7 @@ export const computer = Effect.fn("EngineComputer.make")(function* (
     userHome,
     platform,
     env,
-    pathUnread: options.pathUnread ?? false,
+    pathUnread: false,
     fetch: async (url, init) => {
       asked.push(String(url));
       if (!options.fetch) throw new Error("No network in a test");
@@ -99,8 +98,6 @@ export const computer = Effect.fn("EngineComputer.make")(function* (
   /** Builds `engine`'s driver, as a conversation does. */
   const made = (engine: EngineId) =>
     runtime.driver(engine).pipe(Effect.provideService(EngineLauncher, launcher));
-  /** The same: how that ended. */
-  const build = (engine: EngineId) => Effect.exit(made(engine));
   return {
     root,
     home,
@@ -114,6 +111,5 @@ export const computer = Effect.fn("EngineComputer.make")(function* (
     asked,
     open,
     made,
-    build,
   };
 });

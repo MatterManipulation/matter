@@ -33,7 +33,6 @@ export const setup = Effect.fn("TestQuarkSessions.make")(function* ({
   const folder = join(home, "work");
   yield* Effect.promise(() => mkdir(folder));
   const made: FakeSession[] = [];
-  const descriptors: (() => { instructions?: string })[] = [];
   /** The parent each session was made as: its life's address. */
   const parents: QuarkConversation[] = [];
   const changes: QuarkAgentChange[] = [];
@@ -63,9 +62,8 @@ export const setup = Effect.fn("TestQuarkSessions.make")(function* ({
       return engine ? Effect.succeed(engine) : Effect.fail(new ConversationNeedsEngine({}));
     }),
     // No quark is installed here.
-    make: (_owner, descriptor, _token, hooks, { engine, parent }) =>
+    make: (_owner, _descriptor, _token, hooks, { engine, parent }) =>
       Effect.sync(() => {
-        descriptors.push(descriptor);
         parents.push(parent);
         const session = new FakeSession(hooks, waiting, engine as "claude" | "codex");
         made.push(session);
@@ -80,7 +78,7 @@ export const setup = Effect.fn("TestQuarkSessions.make")(function* ({
     closing: () => Effect.void,
   });
   const descriptor = { name: "Builder", engine: "claude" as const, folder };
-  return { home, folder, made, changes, reported, sessions, descriptor, descriptors, parents };
+  return { home, folder, made, changes, reported, sessions, descriptor, parents };
 });
 
 export const code = (

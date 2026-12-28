@@ -37,15 +37,6 @@ export interface AgentStore {
 /** What main answers a request no agent takes. */
 const UNTAKEN = { ok: false, problem: { message: "Matter couldn't take that" } } as const;
 
-/** An agent that reports nothing and takes no request. */
-const agentStore = (_: undefined): AgentStore => ({
-  get: () => ({ view: null }),
-  subscribe: () => () => {},
-  request: async () => UNTAKEN,
-  act: async () => UNTAKEN,
-  models: async () => UNTAKEN,
-});
-
 /** A page whose agent is `store`: what it reports reaches the page's atoms
  * as main's pushes would, each time it says so or the test draws again. */
 function OnPage({ store, children }: { store: AgentStore; children: ReactNode }) {
@@ -154,7 +145,6 @@ export function fakeAgent(view: AgentView | null) {
   let reply: (request: AgentRequest) => AgentReply | Promise<AgentReply> = (request) =>
     request.type === "choose" ? { ok: true, picked: "applied" } : { ok: true };
   const store: AgentStore = {
-    ...agentStore(undefined),
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -164,6 +154,8 @@ export function fakeAgent(view: AgentView | null) {
       asked.push(request);
       return reply(request);
     },
+    act: async () => UNTAKEN,
+    models: async () => UNTAKEN,
   };
   return {
     store,

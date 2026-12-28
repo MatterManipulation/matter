@@ -306,12 +306,6 @@ it.live(
       // Asking for a representation cannot make an unserved operation callable.
       const unknown = { name: "matter_not_served", arguments: {} };
       expect(await rpc("tools/call", unknown, headers)).toEqual(await rpc("tools/call", unknown));
-      console.info("MCP representation bytes", {
-        ordinary: Buffer.byteLength(JSON.stringify(ordinary)),
-        requested: Buffer.byteLength(JSON.stringify(requested)),
-        operations: Buffer.byteLength(JSON.stringify(plain)),
-        requestedOperations: Buffer.byteLength(JSON.stringify(annotated)),
-      });
     }),
 );
 

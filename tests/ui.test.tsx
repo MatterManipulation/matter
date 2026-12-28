@@ -875,39 +875,28 @@ describe("generic Matter shell", () => {
     expect(words()).not.toBeNull();
   });
 
-  it.each([
-    ["data-matter-keeps-keys", true],
-    // The name before, which no quark sets any more.
-    ["data-matter-terminal", false],
-  ] as const)(
-    "an element marked %s that has the focus off a Mac keeps Ctrl+K: %s",
-    async (mark, keeps) => {
-      await render(
-        <MatterApp
-          bridge={{ ...bridge({ quarks: [], hostStatus: "ready" }), platform: "linux" }}
-        />,
-      );
-      // The empty stage's bar, open by itself, is put away first.
-      if (paletteField()) await click(container.querySelector(MARK));
-      const terminal = document.createElement("div");
-      terminal.setAttribute(mark, "");
-      terminal.tabIndex = 0;
-      container.append(terminal);
-      terminal.focus();
-      const ctrlK = () =>
-        act(async () => {
-          document.activeElement?.dispatchEvent(
-            new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
-          );
-        });
-      await ctrlK();
-      if (keeps) {
-        expect(paletteField()).toBeNull();
-        terminal.blur();
-        await ctrlK();
-      }
-      expect(paletteField()).not.toBeNull();
-      terminal.remove();
-    },
-  );
+  it("an element that says it keeps its keys keeps Ctrl+K off a Mac while it has the focus", async () => {
+    await render(
+      <MatterApp bridge={{ ...bridge({ quarks: [], hostStatus: "ready" }), platform: "linux" }} />,
+    );
+    // The empty stage's bar, open by itself, is put away first.
+    if (paletteField()) await click(container.querySelector(MARK));
+    const terminal = document.createElement("div");
+    terminal.setAttribute("data-matter-keeps-keys", "");
+    terminal.tabIndex = 0;
+    container.append(terminal);
+    terminal.focus();
+    const ctrlK = () =>
+      act(async () => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
+        );
+      });
+    await ctrlK();
+    expect(paletteField()).toBeNull();
+    terminal.blur();
+    await ctrlK();
+    expect(paletteField()).not.toBeNull();
+    terminal.remove();
+  });
 });
