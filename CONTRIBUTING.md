@@ -65,9 +65,10 @@ Use the same `MATTER_HOME` (or that home's `bin/matter-quark` with `MATTER_HOME`
 | --- | --- |
 | `pnpm dev` | Builds Matter, starts it, and rebuilds what each edit touches |
 | `pnpm test` | The fast tests |
+| `pnpm test:changed` | While you work: the tests of `pnpm test` that import a file you changed and haven't committed (`pnpm test:changed origin/main` counts the branch's commits too), or all of vitest's when it is one many tests run without importing, such as the SDK, the agent or the quark host (`NOT_IMPORTED` in `vitest.config.ts`). It can still pass over a test that reads or builds a changed file, and skips `phone/network.test.mjs`, so run `pnpm test` before a pull request |
 | `pnpm test:all` | Every test, including real quark builds and Electron windows. Run `pnpm build` first on a fresh checkout; opens real windows on macOS and Windows, and needs a display on Linux (`xvfb-run -a pnpm test:all`, otherwise window tests skip). Not green on a Mac yet: [on macOS](#on-macos) |
 | `pnpm vitest run <file>` | One test file, such as one that timed out in a full run |
-| `pnpm typecheck` | TypeScript |
+| `pnpm typecheck` | TypeScript. It keeps what it checked in `node_modules/.cache/` and checks again only what a change reaches: about a second after most edits, longest after a change to a type much of Matter imports |
 | `pnpm check` | Formatting and lint (Biome) |
 | `pnpm knip` | Unused files, exports and dependencies |
 | `pnpm validate` | `typecheck`, `test:all`, `check`, `knip`, the dependency audit and a build (run `pnpm build` first on a fresh checkout so `test:all`'s built-app tests pass). Not green on a Mac yet: [on macOS](#on-macos) |

@@ -100,7 +100,7 @@ async function main() {
       features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
     });
     const moved = async () => {
-      await run("new Promise((done) => setTimeout(done, 700))");
+      await run("atRest()");
       return settle();
     };
     // A question with the keyboard up, in the room a conversation has on a phone under Code's head.
