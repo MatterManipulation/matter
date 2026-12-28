@@ -102,18 +102,8 @@ function inTurnOrder(entries: readonly Entry[]): readonly Entry[] {
   );
 }
 
-/** The last reading of each journal: the transcript and what's beside it read
- * the same one for each word that comes. */
-const read = new WeakMap<
-  readonly Entry[],
-  {
-    quarkTools: QuarkTools | undefined;
-    resumeMode: ResumeMode;
-    cutOffHeld: string | undefined;
-    rows: Row[];
-  }
->();
-
+/** The last reading of each journal, by its first entry: the transcript and
+ * what's beside it read the same one for each word that comes. */
 const lastRead = new WeakMap<
   Entry,
   {
@@ -176,25 +166,19 @@ export function rowsOf(
   resumeMode: ResumeMode = "always",
   cutOffHeld?: string,
 ): Row[] {
-  const known = read.get(entries);
-  if (
-    known &&
-    known.quarkTools === quarkTools &&
-    known.resumeMode === resumeMode &&
-    known.cutOffHeld === cutOffHeld
-  )
-    return known.rows;
   const first = entries[0];
-  const before = first && lastRead.get(first);
+  const last = first && lastRead.get(first);
+  const before =
+    last?.quarkTools === quarkTools &&
+    last?.resumeMode === resumeMode &&
+    last?.cutOffHeld === cutOffHeld
+      ? last
+      : undefined;
+  if (before?.entries === entries) return before.rows;
   const rows =
-    (before &&
-    before.quarkTools === quarkTools &&
-    before.resumeMode === resumeMode &&
-    before.cutOffHeld === cutOffHeld
-      ? streamedRows(before, entries)
-      : undefined) ?? readRows(entries, quarkTools, resumeMode, cutOffHeld);
+    (before && streamedRows(before, entries)) ??
+    readRows(entries, quarkTools, resumeMode, cutOffHeld);
   if (first) lastRead.set(first, { entries, quarkTools, resumeMode, cutOffHeld, rows });
-  read.set(entries, { quarkTools, resumeMode, cutOffHeld, rows });
   return rows;
 }
 
@@ -224,16 +208,11 @@ function readRows(
   /** What Matter told an agent to carry on a turn its end cut off, by that
    * turn's message (`continueId`): the agent's to read, not the person's. */
   const carryOns = carryOnIds(entries);
-  const carriedOn = new Set(
-    entries.flatMap((entry) =>
-      entry.kind === "message" && carryOns.has(entry.id) ? [entry.id] : [],
-    ),
-  );
   /** Those whose turn hasn't ended yet: Stop can still end it. */
   const endedTurns = new Set(entries.flatMap((entry) => (entry.kind === "turn" ? [entry.id] : [])));
   const carrying = new Set(
     entries.flatMap((entry) => {
-      if (entry.kind !== "message" || !carriedOn.has(entry.id) || !delivered(entry.delivery))
+      if (entry.kind !== "message" || !carryOns.has(entry.id) || !delivered(entry.delivery))
         return [];
       const turn = "turn" in entry.delivery ? entry.delivery.turn : undefined;
       return turn !== undefined && endedTurns.has(turn) ? [] : [entry.id];
@@ -312,7 +291,7 @@ function readRows(
       continue;
     // Matter's prompt for the first greeting is for the agent: the person sees only the answer.
     if (entry.kind === "message" && entry.id === FIRST_OPEN_GREETING_ID) continue;
-    if (entry.kind === "message" && carriedOn.has(entry.id)) continue;
+    if (entry.kind === "message" && carryOns.has(entry.id)) continue;
     switch (entry.kind) {
       // Each message reads where it went: one that went into a running turn,
       // the person's or one that came for them, splits that turn's row there.
