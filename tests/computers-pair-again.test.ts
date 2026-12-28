@@ -167,8 +167,16 @@ test.skipIf(process.platform === "win32")(
     if (!devices.ok) throw new Error("The new Studio can't read its devices");
     await studio.run(Devices.use((each) => each.unpair(devices.devices[0]?.id ?? "")));
     const again = await link();
+    const saved = async () =>
+      JSON.parse(await readFile(join(macHome, "computers.json"), "utf8")).computers;
+    const [ended] = await saved();
     await mac.run(Computers.use((computers) => computers.add(again, CODE, null)));
     expect(await rows()).toEqual([STUDIO_ANEW]);
+    // Its new session is saved, so it holds after Matter restarts.
+    const [now, ...others] = await saved();
+    expect(now).toMatchObject(STUDIO_ANEW);
+    expect(now.session).not.toBe(ended.session);
+    expect(others).toEqual([]);
     const { ticket } = await mac.run(
       Computers.use((computers) => computers.ticket(STUDIO_ANEW.id)),
     );

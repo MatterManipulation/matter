@@ -703,10 +703,12 @@ test("the person's message shows at once and stays until it is taken; one whose 
   // It may be there, so it never goes back into the box: only as it was.
   expect(inAlert("Edit")).toBeUndefined();
 
+  await press("Send again");
   fail = false;
   await press("Send again");
-  expect(sent).toHaveLength(2);
+  expect(sent).toHaveLength(3);
   expect(sent[1]).toEqual(sent[0]);
+  expect(sent[2]).toEqual(sent[0]);
   expect(container.querySelector('[role="alert"]')).toBeNull();
   // Taken, it is the conversation's, whose news of it came first: the outbox holds it no more.
   expect(shown()).not.toContain("Hello team");
