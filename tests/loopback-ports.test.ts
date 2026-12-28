@@ -262,49 +262,59 @@ for (const [end, ends] of Object.entries(ENDS))
     ),
   );
 
-it.live("unpaired there, its live stream ends, and the next connection closes it, saying why", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const there = yield* streaming;
-      const door = yield* studio();
-      const { ports } = yield* mac(door.port);
-      const window = yield* page;
-      const { id, port } = yield* on(window)(ports.forward(STUDIO, RUN, there.port));
-      const ended = yield* Effect.forkScoped(Effect.flip(on(window)(ports.ends(id))));
-      const live = yield* stream(port);
-      door.unpair();
-      yield* Effect.promise(() => live.ended);
-      yield* stream(port);
-      const why = yield* Fiber.join(ended);
-      expect([why.code, why.message]).toEqual([
-        "LOOPBACK_AWAY",
-        "Matter can't reach studio right now.",
-      ]);
-      expect(yield* listens(port)).toBe(false);
-    }),
-  ),
-);
-
-it.live("as its server there stops, its live stream ends, and the next connection closes it", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const there = yield* streaming;
-      const { ports } = yield* mac((yield* studio()).port);
-      const window = yield* page;
-      const { id, port } = yield* on(window)(ports.forward(STUDIO, RUN, there.port));
-      const live = yield* stream(port);
-      // The quark's run ended there, as it is turned off or removed.
+/** Each way a forward ends from there, and what it says here. */
+const ENDS_THERE: Readonly<
+  Record<
+    string,
+    readonly [
+      (its: {
+        readonly there: Effect.Success<typeof streaming>;
+        readonly door: Effect.Success<ReturnType<typeof studio>>;
+      }) => void,
+      { readonly code: string; readonly message?: string },
+    ]
+  >
+> = {
+  "this computer is unpaired there": [
+    ({ door }) => door.unpair(),
+    { code: "LOOPBACK_AWAY", message: "Matter can't reach studio right now." },
+  ],
+  // The quark's run ended there, as it is turned off or removed.
+  "its server there stops": [
+    ({ there }) => {
       there.server.closeAllConnections();
       there.server.close();
-      yield* Effect.promise(() => live.ended);
-      yield* stream(port);
-      // Asked after it ended, it says why all the same.
-      const why = yield* Effect.flip(on(window)(ports.ends(id)));
-      expect(why.code).toBe("LOOPBACK_STOPPED");
-      expect(yield* listens(port)).toBe(false);
-    }),
-  ),
-);
+    },
+    { code: "LOOPBACK_STOPPED" },
+  ],
+  "its quark there offers the port no more": [
+    ({ door }) => door.withdraw(),
+    { code: "LOOPBACK_STOPPED" },
+  ],
+};
+for (const [end, [ends, says]] of Object.entries(ENDS_THERE))
+  it.live(`as ${end}, its live stream ends, and the next connection closes it, saying why`, () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const there = yield* streaming;
+        const door = yield* studio();
+        const { ports } = yield* mac(door.port);
+        const window = yield* page;
+        const { id, port } = yield* on(window)(ports.forward(STUDIO, RUN, there.port));
+        const ended = yield* Effect.forkScoped(Effect.flip(on(window)(ports.ends(id))));
+        const live = yield* stream(port);
+        ends({ there, door });
+        yield* Effect.promise(() => live.ended);
+        yield* stream(port);
+        expect(yield* Fiber.join(ended)).toMatchObject(says);
+        // Asked after it ended, it says why all the same.
+        expect(yield* Effect.flip(on(window)(ports.ends(id)))).toMatchObject(says);
+        expect(yield* listens(port)).toBe(false);
+        const again = yield* Effect.flip(on(window)(ports.forward(STUDIO, RUN, there.port)));
+        expect(again.code).toBe(says.code);
+      }),
+    ),
+  );
 
 it.live(
   "a connection past that computer's bound is closed alone, and what streams streams on",
@@ -376,28 +386,6 @@ it.live("another page's forward is none of a connection's to hear or let go", ()
       expect(yield* listens(port)).toBe(true);
     }),
   ),
-);
-
-it.live(
-  "as its quark there offers the port no more, its live stream ends and the next connection closes it",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const there = yield* streaming;
-        const door = yield* studio();
-        const { ports } = yield* mac(door.port);
-        const window = yield* page;
-        const { id, port } = yield* on(window)(ports.forward(STUDIO, RUN, there.port));
-        const live = yield* stream(port);
-        door.withdraw();
-        yield* Effect.promise(() => live.ended);
-        yield* stream(port);
-        expect((yield* Effect.flip(on(window)(ports.ends(id)))).code).toBe("LOOPBACK_STOPPED");
-        expect(yield* listens(port)).toBe(false);
-        const again = yield* Effect.flip(on(window)(ports.forward(STUDIO, RUN, there.port)));
-        expect(again.code).toBe("LOOPBACK_STOPPED");
-      }),
-    ),
 );
 
 it.live("a listener that can't start is said, let go, and asked for again", () =>
