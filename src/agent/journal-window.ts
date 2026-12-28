@@ -1,5 +1,4 @@
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/server/src/orchestration-v2/threadHistoryPaging.ts
-import type { Entry } from "../home/transcript.ts";
 import type {
   ConversationAsks,
   ConversationRead,
@@ -14,7 +13,13 @@ import { MATTER_SERVER, MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { quarkCallTool } from "../sdk/quark-call.ts";
 import { firstLine } from "../sdk/turn-answer.ts";
 import type { MatterSnapshot } from "./conversation-news.ts";
-import { asksOf, publicEntries, publicSnapshot, publicState } from "./public-agent.ts";
+import {
+  asksOf,
+  publicEntries,
+  publicSnapshot,
+  publicState,
+  shownEntries,
+} from "./public-agent.ts";
 
 /** What a window of a journal holds at most: whole turns of the person's, or
  * the end of one that alone is longer. */
@@ -46,12 +51,8 @@ const namedBy = (entry: AgentEntry) => [
  * after trimming the rest of its arguments. */
 function minimalQuarkCallInput(input: string | undefined): string | undefined {
   if (!input || quarkCallTool(input) === undefined) return undefined;
-  try {
-    const parsed = JSON.parse(input) as { quark: string; operation: string };
-    return JSON.stringify({ quark: parsed.quark, operation: parsed.operation });
-  } catch {
-    return undefined;
-  }
+  const parsed = JSON.parse(input) as { quark: string; operation: string };
+  return JSON.stringify({ quark: parsed.quark, operation: parsed.operation });
 }
 
 const NO_PARENTS: ReadonlySet<string> = new Set();
@@ -130,6 +131,10 @@ export function trimForWindow(
   return { entry: candidate, trimmed: true };
 }
 
+export type TrimmedJournalWindow = Omit<JournalWindow, "seq" | "feed"> & {
+  readonly trimmed?: readonly string[];
+};
+
 /**
  * The part of a whole journal a page reads: its end, or the part before the
  * place `before`, one record at least. The end brings, of what came before
@@ -137,10 +142,6 @@ export function trimForWindow(
  * hasn't ended, and either brings the records its own read under; they count
  * toward the bytes, newest first, and one that doesn't fit comes with its page.
  */
-export type TrimmedJournalWindow = Omit<JournalWindow, "seq" | "feed"> & {
-  readonly trimmed?: readonly string[];
-};
-
 export function journalWindow(
   journal: readonly AgentEntry[],
   places: Readonly<Record<string, number>>,
@@ -275,38 +276,19 @@ export type WindowOrMissed = {
     }
 );
 
-/** Computes either the minimal missed delta since `since` via `missedSince`
- * (pre-filtering raw entries before mapping so warm switches do zero work on
- * old entries) or a trimmed cold window (`windowOf`). */
+/** Computes either the minimal missed delta since `since` (`missedSince`) or a
+ * trimmed cold window (`windowOf`). */
 export function windowOrMissed(held: MatterSnapshot, since?: HeardTo): WindowOrMissed {
   const state = publicState(held.view, held.settled, held.engineChoice);
   const asks = asksOf(held.view);
-  if (since && since.feed === held.feed && since.seq <= held.seq) {
-    let rawMissed: Entry[] = held.entries.filter(
-      ({ id }) => held.places[id] === undefined || (held.told[id] ?? 0) > since.seq,
-    );
-    if (held.view.queued.length > 0) {
-      const written = new Set(held.entries.map((entry) => entry.id));
-      const unwritten = held.view.queued.filter(
-        (entry) =>
-          !written.has(entry.id) &&
-          (held.places[entry.id] === undefined || (held.told[entry.id] ?? 0) > since.seq),
-      );
-      if (unwritten.length > 0) rawMissed = [...rawMissed, ...unwritten];
-    }
-    const missed = missedSince(publicEntries(rawMissed), held, since);
-    if (missed) {
-      return {
-        seq: held.seq,
-        state,
-        asks,
-        change: {
-          ...missed,
-          ...(held.seq === since.seq ? {} : { state }),
-        },
-      };
-    }
-  }
+  const missed = since && missedSince(publicEntries(shownEntries(held)), held, since);
+  if (missed)
+    return {
+      seq: held.seq,
+      state,
+      asks,
+      change: { ...missed, ...(held.seq === since.seq ? {} : { state }) },
+    };
   return { seq: held.seq, state, asks, snapshot: windowOf(held) };
 }
 
@@ -319,14 +301,5 @@ export function earlierPage(held: MatterSnapshot, before: number): JournalWindow
 /** Full public entries matching `ids`, filtering raw entries before mapping. */
 export function entriesById(held: MatterSnapshot, ids: readonly string[]): AgentEntry[] {
   const wanted = new Set(ids);
-  if (wanted.size === 0) return [];
-  let matched: Entry[] = held.entries.filter((entry) => wanted.has(entry.id));
-  if (held.view.queued.length > 0) {
-    const written = new Set(held.entries.map((entry) => entry.id));
-    const queued = held.view.queued.filter(
-      (entry) => !written.has(entry.id) && wanted.has(entry.id),
-    );
-    if (queued.length > 0) matched = [...matched, ...queued];
-  }
-  return publicEntries(matched);
+  return publicEntries(shownEntries(held).filter(({ id }) => wanted.has(id)));
 }

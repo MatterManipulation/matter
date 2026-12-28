@@ -4,6 +4,7 @@ type LiveEngineId = "claude" | "codex";
 // sends main: `agent-live.ts` plays main around it, and tests drive it with a
 // stub of the agent process.
 import { randomUUID } from "node:crypto";
+import type { QuarkAgentSnapshot } from "../src/agent/conversation-news.ts";
 import { engineSpec } from "../src/agent/engines.ts";
 import type {
   AnsweredRequest,
@@ -13,7 +14,7 @@ import type {
   QuarkAgentRequest,
   ToAgent,
 } from "../src/agent/protocol.ts";
-import type { QuarkAgentOwner, QuarkAgentSnapshot } from "../src/agent/quark-sessions.ts";
+import type { QuarkAgentOwner } from "../src/agent/quark-sessions.ts";
 import type { AgentView, Entry, SessionView } from "../src/agent/view.ts";
 import { reviewRequest } from "../src/renderer/review-request.ts";
 import type { AgentWindowRequest } from "../src/sdk/agent-controls.ts";

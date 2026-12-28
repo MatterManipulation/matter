@@ -69,7 +69,6 @@ function withoutSdk(output: string, { loggedIn = true, code = 0 } = {}) {
   const driver = Effect.runSync(
     claudeDriver({
       executable: "/claude",
-      version: "2.1.353",
       env: {},
       identifying: Semaphore.makeUnsafe(1),
       sdk: { here: Effect.succeed(Option.none()), download: () => Effect.die("not this read's") },

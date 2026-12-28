@@ -582,19 +582,28 @@ export const makeSessionAsks = Effect.fn("SessionAsks.make")(function* (port: Po
     return true;
   }, Effect.uninterruptible);
 
-  /** An agent's answer to `pending`, checked against its fields and settled
-   * as the person's would be: `invalid` leaves it waiting, `gone` means
-   * another answer or a withdrawal came first. */
-  const answerAsAgent = Effect.fn("SessionAsks.answerAsAgent")(function* (
+  /** An agent's answer to this conversation's question: a quark's to its
+   * own agent's, as the agent behind the call it serves (`by`, which Matter
+   * stamped from that call), or a helper's parent agent's, by its engine.
+   * Any of the engine's own questions in the live session, never an
+   * approval, a form or a confirmation. It is checked against the question's
+   * fields and settled as the person's would be; one that doesn't fit leaves
+   * the question waiting. */
+  const answerQuestion = Effect.fn("SessionAsks.answerQuestion")(function* (
     id: string,
-    pending: AgentQuestion,
     answers: unknown,
     by: Answerer,
   ) {
+    const pending = yield* agentQuestion(id);
+    if (!pending) return yield* new QuestionGone({});
     const decoded = Schema.decodeUnknownResult(answerSchema(pending.question.fields), {
       onExcessProperty: "error",
     })(answers);
-    if (Result.isFailure(decoded)) return "invalid" as const;
+    if (Result.isFailure(decoded))
+      return yield* new InvalidInput({
+        description:
+          "The answer doesn't fit this question's fields. Use its field keys and offered values.",
+      });
     // The engine hears who answered beside the answer, where its reply has a
     // place for it; otherwise Matter tells it right after, as a turn of its own.
     const told =
@@ -614,7 +623,8 @@ export const makeSessionAsks = Effect.fn("SessionAsks.make")(function* (port: Po
         ...(told && notes ? { note: told } : {}),
       },
     });
-    if (!settled) return "gone" as const;
+    // Another answer or a withdrawal came first.
+    if (!settled) return yield* new QuestionGone({});
     // The answer stands whether or not the line goes: a journal that can't
     // keep it says so where it fails.
     if (told && !notes)
@@ -624,28 +634,6 @@ export const makeSessionAsks = Effect.fn("SessionAsks.make")(function* (port: Po
           Effect.logWarning("Matter couldn't tell the agent who answered its question", error),
         ),
       );
-    return "answered" as const;
-  });
-
-  /** An agent's answer to this conversation's question: a quark's to its
-   * own agent's, as the agent behind the call it serves (`by`, which Matter
-   * stamped from that call), or a helper's parent agent's, by its engine.
-   * Any of the engine's own questions in the live session, never an
-   * approval, a form or a confirmation. */
-  const answerQuestion = Effect.fn("SessionAsks.answerQuestion")(function* (
-    id: string,
-    answers: unknown,
-    by: Answerer,
-  ) {
-    const pending = yield* agentQuestion(id);
-    if (!pending) return yield* new QuestionGone({});
-    const answered = yield* answerAsAgent(id, pending, answers, by);
-    if (answered === "invalid")
-      return yield* new InvalidInput({
-        description:
-          "The answer doesn't fit this question's fields. Use its field keys and offered values.",
-      });
-    if (answered === "gone") return yield* new QuestionGone({});
   });
 
   /** Cancels what waits on the person. A turn's end and Stop leave what isn't

@@ -14,6 +14,16 @@ import { approvalOf, mcpOf, questionOf, questionTool, toolKindOf } from "./openc
 import type { Event, Failure, Tokens } from "./opencode-wire.ts";
 import { shownPath } from "./shown-path.ts";
 
+type ExecutionEnded = Extract<
+  Event,
+  {
+    type:
+      | "session.execution.succeeded"
+      | "session.execution.failed"
+      | "session.execution.interrupted";
+  }
+>;
+
 /**
  * The session's correlation table, and how each of OpenCode's events moves
  * it: a pure step from the table and one event to the next table, the events
@@ -406,18 +416,7 @@ function steerDelivered(table: Table, inbox: string, message: string): Step | un
 
 /** The execution that ran Matter's compaction ended: one that didn't say the
  * compaction ended failed it, which its line says too. */
-function compactionRan(
-  table: Table,
-  event: Extract<
-    Event,
-    {
-      type:
-        | "session.execution.succeeded"
-        | "session.execution.failed"
-        | "session.execution.interrupted";
-    }
-  >,
-): Step {
+function compactionRan(table: Table, event: ExecutionEnded): Step {
   const left: Table = {
     ...compacting(table, undefined),
     turn: { kind: "idle" },
@@ -717,15 +716,7 @@ const CAUSES: Record<string, AgentFailureCause> = {
 };
 
 function endOf(
-  event: Extract<
-    Event,
-    {
-      type:
-        | "session.execution.succeeded"
-        | "session.execution.failed"
-        | "session.execution.interrupted";
-    }
-  >,
+  event: ExecutionEnded,
   spent: readonly Tokens[],
   ended: number,
   model: string,
@@ -750,8 +741,14 @@ export const providerUnreachable = (error: Failure) =>
 /** HTTP's status for payment required: OpenCode types an empty balance as
  * `provider.quota` too, but it answers it with this, and it never resets. */
 const PAYMENT_REQUIRED = 402;
-export const noCredit = (error: Failure) =>
+const noCredit = (error: Failure) =>
   error.type === "provider.quota" && error.status === PAYMENT_REQUIRED;
+
+/** Whether its provider refused for a limit that lifts by itself. */
+export const limited = (error: Failure) => {
+  const cause = CAUSES[error.type];
+  return !noCredit(error) && (cause === "usageLimit" || cause === "rateLimited");
+};
 
 const failedEnd = (error: Failure, name: string): TurnEnd => {
   if (noCredit(error))

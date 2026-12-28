@@ -77,6 +77,12 @@ export function makeTurnRecords(
   const withdrawnEarly = Ref.makeUnsafe(new Map<string, RequestKind>());
   const withdrawal = (kind: RequestKind) => `The helper ended before this ${kind} was answered.`;
   const current = Ref.get(state.refs.standing).pipe(Effect.map(runningOf));
+  /** The open call `key` now stands as `call`; one that has ended stays closed. */
+  const updateOpen = (key: string, call: ToolEntry, from?: UpdateSource) =>
+    Ref.update(state.refs.tools, (tools) => {
+      const open = tools.get(key);
+      return open ? new Map(tools).set(key, { call, from: from ?? open.from }) : tools;
+    });
   const records = {
     /** A page the agent showed (`matter_html_render`), in the running turn where
      * it called for it, even one being stopped: the call it answers was the
@@ -105,9 +111,7 @@ export function makeTurnRecords(
       event: EngineEvent,
       port: TurnPort,
     ): Effect.fn.Return<void> {
-      const sourceEngine = engine;
       const session = yield* sessionId;
-      const from: UpdateSource = port;
       switch (event.kind) {
         case "turn-started":
           return yield* turns.started(event.turn, event.message, port);
@@ -123,27 +127,15 @@ export function makeTurnRecords(
           if (!parent) yield* turns.read();
           // The agent answering ends the person's words typed elsewhere.
           if (!parent) yield* records.close("remote:");
-          yield* records.stream(`${event.kind}:${parent ?? ""}`, event.message, (id, at) =>
-            event.kind === "text"
-              ? {
-                  kind: "agent",
-                  id,
-                  at,
-                  turn: event.turn,
-                  ...(parent ? { parent } : {}),
-                  text: "",
-                  engine: sourceEngine,
-                }
-              : {
-                  kind: "thought",
-                  id,
-                  at,
-                  turn: event.turn,
-                  ...(parent ? { parent } : {}),
-                  text: "",
-                  engine: sourceEngine,
-                },
-          );
+          yield* records.stream(`${event.kind}:${parent ?? ""}`, event.message, (id, at) => ({
+            kind: event.kind === "text" ? "agent" : "thought",
+            id,
+            at,
+            turn: event.turn,
+            ...(parent ? { parent } : {}),
+            text: "",
+            engine,
+          }));
           const open = (yield* Ref.get(state.refs.streams)).get(`${event.kind}:${parent ?? ""}`);
           if (!open) return;
           const entry = {
@@ -213,7 +205,7 @@ export function makeTurnRecords(
               turn: event.turn,
               ...(parent ? { parent } : {}),
               at: Date.now(),
-              engine: sourceEngine,
+              engine,
               session,
             },
           );
@@ -245,7 +237,7 @@ export function makeTurnRecords(
           } else
             yield* Ref.set(
               state.refs.tools,
-              new Map(yield* Ref.get(state.refs.tools)).set(key, { call: reported, from }),
+              new Map(yield* Ref.get(state.refs.tools)).set(key, { call: reported, from: port }),
             );
           // Written when it starts and when it ends, shown at every step between.
           yield* sink.record(reported, !previous || final(reported.status));
@@ -268,7 +260,7 @@ export function makeTurnRecords(
           if (!final(next.status))
             yield* Ref.set(
               state.refs.tools,
-              new Map(yield* Ref.get(state.refs.tools)).set(key, { call: next, from }),
+              new Map(yield* Ref.get(state.refs.tools)).set(key, { call: next, from: port }),
             );
           yield* sink.record(next, false);
           return;
@@ -334,11 +326,7 @@ export function makeTurnRecords(
                 : { endedAt: previous.subagent?.endedAt ?? (yield* Clock.currentTimeMillis) }),
             },
           };
-          if ((yield* Ref.get(state.refs.tools)).has(key))
-            yield* Ref.set(
-              state.refs.tools,
-              new Map(yield* Ref.get(state.refs.tools)).set(key, { call: next, from }),
-            );
+          yield* updateOpen(key, next, port);
           // Its words end with it.
           if (life !== "running") yield* records.endStreams(key);
           yield* sink.record(next, previous.subagent?.state !== life);
@@ -364,7 +352,7 @@ export function makeTurnRecords(
             at: previous?.id === id ? previous.at : Date.now(),
             turn,
             steps: event.steps.map(({ content, status }) => ({ content, status })),
-            engine: sourceEngine,
+            engine,
           };
           yield* Ref.set(state.refs.plan, plan);
           yield* sink.record(plan, true);
@@ -389,7 +377,7 @@ export function makeTurnRecords(
               turn,
               text: event.text,
               state: "open",
-              engine: sourceEngine,
+              engine,
             },
             true,
           );
@@ -410,7 +398,7 @@ export function makeTurnRecords(
               ? { before: event.before ?? running?.before }
               : {}),
             ...(event.after !== undefined ? { after: event.after } : {}),
-            engine: sourceEngine,
+            engine,
           };
           yield* Ref.set(state.refs.compaction, event.state === "running" ? entry : undefined);
           yield* sink.record(entry, true);
@@ -466,14 +454,7 @@ export function makeTurnRecords(
             : { endedAt: row.endedAt ?? before?.endedAt ?? (yield* Clock.currentTimeMillis) }),
         },
       };
-      if ((yield* Ref.get(state.refs.tools)).has(key)) {
-        const open = (yield* Ref.get(state.refs.tools)).get(key);
-        if (open)
-          yield* Ref.set(
-            state.refs.tools,
-            new Map(yield* Ref.get(state.refs.tools)).set(key, { ...open, call: next }),
-          );
-      }
+      yield* updateOpen(key, next);
       // A row's live words aren't kept until its state moves, but one on
       // another computer's are: they change only as a follow brings news.
       yield* sink.record(
@@ -548,23 +529,17 @@ export function makeTurnRecords(
       id: string,
       shows: CallShows,
     ): Effect.fn.Return<void> {
-      if ("card" in shows && shows.card?.phase === "running") {
-        yield* Ref.set(state.refs.cardCalls, withoutKey(yield* Ref.get(state.refs.cardCalls), id));
+      if ("card" in shows && shows.card?.phase === "running")
         yield* Ref.set(
           state.refs.cardCalls,
           new Map(yield* Ref.get(state.refs.cardCalls)).set(id, key),
         );
-      } else
+      else
         yield* Ref.set(state.refs.cardCalls, withoutKey(yield* Ref.get(state.refs.cardCalls), id));
       const recorded = yield* records.toolRecord(key);
       if (!recorded) return;
       const next = showing(recorded, shows);
-      const open = (yield* Ref.get(state.refs.tools)).get(key);
-      if (open)
-        yield* Ref.set(
-          state.refs.tools,
-          new Map(yield* Ref.get(state.refs.tools)).set(key, { ...open, call: next }),
-        );
+      yield* updateOpen(key, next);
       yield* sink.record(next, true);
     }),
 
@@ -640,12 +615,7 @@ export function makeTurnRecords(
       }
       if (!previous?.parent) return;
       const next = { ...previous, ended: withdrawal(kind) };
-      const open = (yield* Ref.get(state.refs.tools)).get(key);
-      if (open)
-        yield* Ref.set(
-          state.refs.tools,
-          new Map(yield* Ref.get(state.refs.tools)).set(key, { ...open, call: next }),
-        );
+      yield* updateOpen(key, next);
       yield* sink.record(next, true);
     }),
 
@@ -658,10 +628,7 @@ export function makeTurnRecords(
     ): Effect.fn.Return<void> {
       const open = (yield* Ref.get(state.refs.streams)).get(slot);
       if (open?.source === source) return;
-      if (open) {
-        yield* Ref.set(state.refs.streams, withoutKey(yield* Ref.get(state.refs.streams), slot));
-        if (open.entry.text) yield* sink.record(open.entry, true);
-      }
+      if (open) yield* records.close(slot);
       yield* Ref.set(
         state.refs.streams,
         new Map(yield* Ref.get(state.refs.streams)).set(slot, {
@@ -685,8 +652,7 @@ export function makeTurnRecords(
       for (const [slot, open] of yield* Ref.get(state.refs.streams)) {
         const depth = open.entry.kind === "user" ? "" : (open.entry.parent ?? "");
         if (depth !== (parent ?? "")) continue;
-        yield* Ref.set(state.refs.streams, withoutKey(yield* Ref.get(state.refs.streams), slot));
-        if (open.entry.text) yield* sink.record(open.entry, true);
+        yield* records.close(slot);
       }
     }),
 
@@ -708,8 +674,7 @@ export function makeTurnRecords(
       for (const [slot, { entry }] of yield* Ref.get(state.refs.streams)) {
         const parent = entry.kind === "user" ? undefined : entry.parent;
         if ((yield* records.subagentOf(parent)) === "running") continue;
-        yield* Ref.set(state.refs.streams, withoutKey(yield* Ref.get(state.refs.streams), slot));
-        if (entry.text) yield* sink.record(entry, true);
+        yield* records.close(slot);
       }
     }),
 
@@ -746,12 +711,7 @@ export function makeTurnRecords(
           endedAt: yield* Clock.currentTimeMillis,
         },
       };
-      const known = (yield* Ref.get(state.refs.tools)).get(key);
-      if (known)
-        yield* Ref.set(
-          state.refs.tools,
-          new Map(yield* Ref.get(state.refs.tools)).set(key, { ...known, call: next }),
-        );
+      yield* updateOpen(key, next);
       yield* records.endStreams(key);
       yield* sink.record(next, true);
       yield* records.closeTools("cancelled", (call) => Effect.succeed(call.parent === key));

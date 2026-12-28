@@ -14,6 +14,7 @@ import * as Stream from "effect/Stream";
 import type * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 import type { AgentEvent } from "../agent/bridge.ts";
+import type { MatterChange, QuarkAgentSnapshot } from "../agent/conversation-news.ts";
 import type { EngineId } from "../agent/engines.ts";
 import { endRecorded } from "../agent/process-tree.ts";
 import {
@@ -34,7 +35,7 @@ import {
   type ResetLimit,
   type UnderCall,
 } from "../agent/protocol.ts";
-import type { MatterChange, QuarkAgentOwner, QuarkAgentSnapshot } from "../agent/quark-sessions.ts";
+import type { QuarkAgentOwner } from "../agent/quark-sessions.ts";
 import type { IntegrationRequest } from "../contract/integrations.ts";
 import type { HomeFileUnreadable, HomeFileWriteFailed, StoredFailure } from "../home/file.ts";
 import { RecordedProcesses } from "../home/processes.ts";

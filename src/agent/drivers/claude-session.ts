@@ -42,7 +42,6 @@ import { claudeServerIdentity, claudeToolName, mcpToolOf } from "./claude-tools.
 import { MATTER_TOOL_TIMEOUT_S } from "./codex-config.ts";
 import type {
   ApprovalAnswer,
-  AppTool,
   Catalogue,
   EngineEvent,
   InputPart,
@@ -101,6 +100,7 @@ import {
   appUnavailable,
   type ServerState,
   toolResult,
+  unanswered,
   untilStarted,
 } from "./mcp-apps.ts";
 
@@ -131,43 +131,36 @@ function claudeWords(cause: unknown): string | undefined {
  * Any other refusal says Matter's words and the actions it offers (try again
  * or sign in to Claude), Claude's own, which name commands of its terminal
  * ("Please run /login"), kept for the log (`report`). */
-function classifyStartupFailure(cause: unknown):
-  | { readonly kind: "signedOut" }
-  | { readonly kind: "tooOld"; readonly message: string; readonly guidance: string }
-  | {
-      readonly kind: "refused";
-      readonly message: string;
-      readonly guidance: string;
-      readonly report?: string;
-    }
-  | undefined {
+function startupFailure(
+  cause: unknown,
+): EngineSignedOut | EngineTooOld | EngineRefused | undefined {
   if (typeof cause !== "object" || cause === null) return undefined;
-  const { startupFailureReason, errorClass } = cause as {
+  const { startupFailureReason: reason, errorClass } = cause as {
     readonly startupFailureReason?: unknown;
     readonly errorClass?: unknown;
   };
-  if (typeof startupFailureReason === "string") {
-    if (startupFailureReason === "gateway_signin_required") return { kind: "signedOut" };
-    if (startupFailureReason === "cli_version_too_old")
-      return {
-        kind: "tooOld",
-        message: claudeWords(cause) ?? "This Claude Code version is too old",
-        guidance: "Update Claude Code in Settings → Providers, or the way you installed it.",
-      };
-    if (startupFailureReason === "org_config_refused")
-      return {
-        kind: "refused",
-        message: claudeWords(cause) ?? "Claude refused access for this account",
-        guidance: "Sign in again or ask your admin.",
-      };
-    const words = claudeWords(cause);
-    return words
-      ? { kind: "refused", message: DIDNT_START, guidance: TRY_OR_SIGN_IN, report: words }
-      : undefined;
-  }
   const words = claudeWords(cause);
-  if (errorClass === "error_result" && words)
-    return { kind: "refused", message: DIDNT_START, guidance: TRY_OR_SIGN_IN, report: words };
+  if (reason === "gateway_signin_required")
+    return new EngineSignedOut({ message: "Nobody is signed in to Claude", cause });
+  if (reason === "cli_version_too_old")
+    return new EngineTooOld({
+      message: words ?? "This Claude Code version is too old",
+      guidance: "Update Claude Code in Settings → Providers, or the way you installed it.",
+      cause,
+    });
+  if (reason === "org_config_refused")
+    return new EngineRefused({
+      message: words ?? "Claude refused access for this account",
+      guidance: "Sign in again or ask your admin.",
+      cause,
+    });
+  if (words && (typeof reason === "string" || errorClass === "error_result"))
+    return new EngineRefused({
+      message: DIDNT_START,
+      guidance: TRY_OR_SIGN_IN,
+      detail: { report: words },
+      cause,
+    });
   return undefined;
 }
 
@@ -245,7 +238,10 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       : (models.find((entry) => entry.value === value)?.resolvedModel ?? value);
   let usageAsked = 0;
   let usageShown = 0;
-  const id = start.from?.kind === "resume" ? start.from.session : randomUUID();
+  const fork = "from" in start ? start : undefined;
+  /** The session it takes up again. */
+  const resume = "from" in start ? undefined : start.resume;
+  const id = resume || randomUUID();
   const apps = appCatalogue(
     () =>
       Effect.tryPromise({
@@ -308,7 +304,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
   stream.session = id;
 
   function options(mode: Mode): Options {
-    const { folder, endpoint, from, choices, skills = [] } = start;
+    const { folder, endpoint, choices, skills = [] } = start;
     const model = choices[MODEL];
     const effort = choices[EFFORT];
     return {
@@ -373,16 +369,16 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
         : [`mcp__${MATTER_SERVER}`],
       // A fork is a new session that starts from the other's, up to its
       // checkpoint; an ephemeral one writes nothing of itself to disk.
-      ...(from?.kind === "fork"
+      ...(fork
         ? {
-            resume: from.session,
+            resume: fork.from.session,
             forkSession: true,
-            resumeSessionAt: from.at,
+            resumeSessionAt: fork.from.at,
             sessionId: id,
-            ...(from.ephemeral ? { persistSession: false } : {}),
+            ...(fork.ephemeral ? { persistSession: false } : {}),
           }
-        : from?.kind === "resume"
-          ? { resume: from.session }
+        : resume
+          ? { resume }
           : { sessionId: id }),
       permissionMode: mode,
       allowDangerouslySkipPermissions: true,
@@ -785,17 +781,6 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     if (status.status === "connected") return "started";
     return status.status === "pending" ? "starting" : { stopped: status.error ?? status.status };
   });
-  function serverIdentity(server: string) {
-    return apps.identity(server);
-  }
-  function authorize<E, R>(
-    server: string,
-    digest: string,
-    name: string,
-    allow: (tool: AppTool) => Effect.Effect<void, E, R>,
-  ) {
-    return apps.authorize(server, digest, name, allow);
-  }
   const callTool = Effect.fn("ClaudeSession.callTool")(function* (
     tool: string,
     args: Record<string, unknown>,
@@ -813,19 +798,11 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
           arguments: args,
           result_not_for_model: true,
         }),
-      catch: (cause) => {
-        const error = appUnavailable(cause);
-        return error instanceof AppUnavailable ? error : unreadable(error);
-      },
+      catch: unanswered,
     });
     return yield* Schema.decodeUnknownEffect(toolResult)(response).pipe(
       Effect.map((result) => result as JsonValue),
-      Effect.mapError(appUnavailable),
-      Effect.mapError((cause) =>
-        Schema.is(Schema.Union([AppUnavailable, approvedFailure]))(cause)
-          ? cause
-          : unreadable(cause),
-      ),
+      Effect.mapError(unanswered),
     );
   });
 
@@ -958,37 +935,17 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
   const startNative = <A>(request: string, step: () => Promise<A>) =>
     Effect.tryPromise({
       try: step,
-      catch: (cause) => {
-        if (Schema.is(EngineFailure)(cause)) return new SdkStartFailed({ cause });
-        const classified = classifyStartupFailure(cause);
-        if (classified?.kind === "signedOut")
-          return new SdkStartFailed({
-            cause: new EngineSignedOut({ message: "Nobody is signed in to Claude", cause }),
-          });
-        if (classified?.kind === "tooOld")
-          return new SdkStartFailed({
-            cause: new EngineTooOld({
-              message: classified.message,
-              guidance: classified.guidance,
-              cause,
-            }),
-          });
-        if (classified?.kind === "refused")
-          return new SdkStartFailed({
-            cause: new EngineRefused({
-              message: classified.message,
-              guidance: classified.guidance,
-              ...(classified.report ? { detail: { report: classified.report } } : {}),
-              cause,
-            }),
-          });
-        return new SdkStartFailed({ cause: new RequestFailed({ request, cause }) });
-      },
+      catch: (cause) =>
+        new SdkStartFailed({
+          cause: Schema.is(EngineFailure)(cause)
+            ? cause
+            : (startupFailure(cause) ?? new RequestFailed({ request, cause })),
+        }),
     });
   const accountEmail = yield* Effect.gen(function* () {
     if (!isMode(start.mode))
       return yield* new ModeRefused({ message: `Claude has no permission mode ${start.mode}` });
-    const { from } = start;
+    const prior = fork?.from.session ?? resume;
     const { sdk } = deps;
     const who = yield* deps.identity.pipe(
       // Not knowing who runs isn't a reason not to start.
@@ -1003,10 +960,8 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     // A resume that fails for any other reason is a failure, and the saved
     // session stays for the next start.
     if (
-      from &&
-      !(yield* startNative("session_info", () =>
-        sdk.getSessionInfo(from.session, { dir: start.folder }),
-      ))
+      prior &&
+      !(yield* startNative("session_info", () => sdk.getSessionInfo(prior, { dir: start.folder })))
     )
       return yield* new EngineSessionGone({ message: "Claude no longer has this conversation" });
     yield* deps.linkSkills;
@@ -1018,7 +973,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     models = init.models;
     if (model !== DEFAULT && models.some((entry) => entry.value === model))
       yield* startNative("set_model", () => engine.setModel(modelId(model)));
-    stream.commands = init.commands;
+    stream.allCommands = init.commands;
     stream.fastReported(init.fast_mode_state, init.fast_mode_disabled_reason);
     if (start.catalogue !== "connectors") {
       yield* usage("summary");
@@ -1034,7 +989,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
   yield* read.pipe(Effect.forkScoped);
   return {
     id,
-    fresh: start.from === undefined,
+    fresh: !fork && !resume,
     catalogue,
     connectors,
     connectorTools,
@@ -1066,8 +1021,8 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       );
     }),
     readResource,
-    serverIdentity,
-    authorize,
+    serverIdentity: apps.identity,
+    authorize: apps.authorize,
     callTool,
     ...(start.endpoint ? { matterTools: { read: matterTools, reconnect: reconnectMatter } } : {}),
     unexpected,

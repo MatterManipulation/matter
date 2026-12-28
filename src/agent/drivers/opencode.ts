@@ -27,14 +27,12 @@ import { homedir } from "node:os";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { offers } from "../../sdk/agent-choices.ts";
@@ -54,8 +52,8 @@ import {
   EngineLauncher,
   EngineRefused,
   EngineSessionGone,
-  EngineStartFailed,
   type ForkStart,
+  inOwnScope,
   MODEL_OPTION,
   ModeRefused,
   type OpenFailure,
@@ -69,6 +67,7 @@ import {
   catalogueOf,
   Done,
   EFFORT_OPTION,
+  eventsOpened,
   type Failure,
   goneWhen,
   listedModels,
@@ -98,6 +97,8 @@ import { afterRefusedAnswer, formReply, replyOf } from "./opencode-requests.ts";
 import { type Connection, OpenCodeServer, serverLayer } from "./opencode-server.ts";
 import * as Wire from "./opencode-wire.ts";
 
+/** How many times Stop looks again for subagents that started while it
+ * stopped others: each round is one level deeper of subagents' subagents. */
 const STOP_ROUNDS = 8;
 
 /** A new ID for something Matter hands OpenCode's inbox. */
@@ -291,15 +292,13 @@ export const driverFromServer = Effect.gen(function* () {
       const posture = postureOf(start.mode);
       if (!posture)
         return yield* new ModeRefused({ message: `OpenCode has no mode "${start.mode}"` });
-      const scope = yield* Scope.fork(yield* Effect.scope);
       return yield* live(start, host, posture, session).pipe(
-        Scope.provide(scope),
         Effect.catchTag("Refused", (refused) =>
           Effect.fail(
             new EngineRefused({ message: "OpenCode said no", detail: { report: refused.report } }),
           ),
         ),
-        Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void)),
+        inOwnScope,
       );
     });
 
@@ -319,41 +318,7 @@ export const driverFromServer = Effect.gen(function* () {
         Queue.bounded<unknown, Cause.Done>(256),
         Queue.shutdown,
       );
-      const connected = yield* Deferred.make<void, EngineStartFailed>();
-      const notConnected = (report: string) =>
-        Deferred.fail(
-          connected,
-          new EngineStartFailed({ message: "OpenCode didn't start", detail: { report } }),
-        );
-      yield* connection.events.pipe(
-        Stream.runForEach((event) =>
-          Schema.is(Wire.Envelope)(event) && event.type === "server.connected"
-            ? Deferred.succeed(connected, undefined)
-            : Queue.offer(raw, event),
-        ),
-        // A stream that closes before it opened fails the start; after, its end is the session's.
-        Effect.ensuring(Effect.andThen(notConnected("its event stream closed"), Queue.end(raw))),
-        Effect.forkScoped,
-      );
-      yield* Effect.raceFirst(
-        Deferred.await(connected),
-        connection.exited.pipe(
-          Effect.flatMap((how) =>
-            notConnected(how).pipe(Effect.andThen(Deferred.await(connected))),
-          ),
-        ),
-      ).pipe(
-        Effect.timeoutOrElse({
-          duration: "60 seconds",
-          orElse: () =>
-            Effect.fail(
-              new EngineStartFailed({
-                message: "OpenCode didn't start",
-                detail: { report: "its event stream didn't open within a minute" },
-              }),
-            ),
-        }),
-      );
+      yield* eventsOpened(connection, (event) => Queue.offer(raw, event), Queue.end(raw));
       if (start.endpoint)
         yield* call(
           connection,
@@ -682,9 +647,6 @@ export const driverFromServer = Effect.gen(function* () {
         Effect.forkScoped,
       );
 
-      const sessionCall = <A, E>(effect: Effect.Effect<A, E | Failure>, message: string) =>
-        effect.pipe(refusedAs(message));
-
       const prompt: DriverSession["prompt"] = (input) =>
         Effect.gen(function* () {
           const inbox = inboxId();
@@ -695,7 +657,7 @@ export const driverFromServer = Effect.gen(function* () {
           const before = yield* Ref.get(table);
           const idle = before.turn.kind === "idle" && before.compaction === undefined;
           yield* Ref.update(table, (now) => sent(now, inbox, input.turn));
-          const taken = yield* call(
+          yield* call(
             connection,
             "POST",
             `/api/session/${root}/prompt`,
@@ -716,9 +678,7 @@ export const driverFromServer = Effect.gen(function* () {
                 });
               }),
             ),
-            Effect.exit,
           );
-          if (Exit.isFailure(taken)) return yield* taken;
           return yield* Deferred.await(done);
         });
 
@@ -826,9 +786,8 @@ export const driverFromServer = Effect.gen(function* () {
             Effect.flatMap(() => perform({ kind: "dropped", inbox })),
             Effect.catchTag("Refused", () => Effect.void),
           );
-        yield* sessionCall(
-          call(connection, "POST", `/api/session/${root}/interrupt`, undefined, Done),
-          "OpenCode didn't stop",
+        yield* call(connection, "POST", `/api/session/${root}/interrupt`, undefined, Done).pipe(
+          refusedAs("OpenCode didn't stop"),
         );
         // Then each subagent running, read again after every stop: one that
         // started meanwhile, a subagent's own too, is stopped as well.
@@ -931,9 +890,8 @@ export const driverFromServer = Effect.gen(function* () {
           const child = [...now.subagents].find(([, of]) => of === callId)?.[0];
           if (child === undefined || !now.running.has(child))
             return yield* new SubagentNotStoppable({ message: "That subagent isn't running" });
-          yield* sessionCall(
-            call(connection, "POST", `/api/session/${child}/interrupt`, undefined, Done),
-            "OpenCode didn't stop the subagent",
+          yield* call(connection, "POST", `/api/session/${child}/interrupt`, undefined, Done).pipe(
+            refusedAs("OpenCode didn't stop the subagent"),
           );
           return { told: false };
         });
