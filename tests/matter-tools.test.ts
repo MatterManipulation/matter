@@ -38,7 +38,7 @@ import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import type { AgentWindow, WindowReply, WindowRequest } from "../src/sdk/windows.ts";
 import { type TestMain, testEndpoint } from "./endpoint-on.ts";
 import { testHost } from "./host-fixture.ts";
-import { outsideSession } from "./outside-session.ts";
+import { mcpRequest, outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { quarkOf, WITH_WINDOW } from "./window-fixture.ts";
 
@@ -201,19 +201,8 @@ async function endpoint(
   onTestFinished(() => mcp.close());
   const token = (await readFile(join(root, "mcp-token"), "utf8")).trim();
   const session = await outsideSession(mcp.url, token);
-  const rpc = async (method: string, params?: unknown) => {
-    const response = await fetch(mcp.url, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${token}`,
-        ...session,
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    });
-    return (await response.json()).result;
-  };
+  const rpc = (method: string, params?: unknown) =>
+    mcpRequest(mcp.url, { token, session }, method, params);
   const tool = async (name: string, args: Record<string, unknown> = {}) => {
     const result = await rpc("tools/call", { name, arguments: args });
     return result.content[0].type === "text" ? JSON.parse(result.content[0].text) : result;
@@ -1043,16 +1032,8 @@ test("outside agents hear who the person is after Matter's instructions; Matter'
   const outside = await rpc("initialize", initialize);
   expect(outside.instructions).toContain("matter_windows");
   expect(outside.instructions.endsWith(line)).toBe(true);
-  const own = await fetch(mcp.url, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${mcp.agentToken}`,
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: initialize }),
-  });
-  const { instructions } = (await own.json()).result;
+  const own = { token: mcp.agentToken };
+  const { instructions } = await mcpRequest(mcp.url, own, "initialize", initialize);
   expect(instructions).toContain("matter_windows");
   expect(instructions).not.toContain(line);
 });
