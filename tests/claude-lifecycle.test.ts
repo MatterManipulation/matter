@@ -270,7 +270,6 @@ it.effect("the launcher's exit ends a turn even while the SDK reader is waiting"
     };
     const driver = yield* claudeDriver({
       executable: "/claude",
-      version: "2.1.319",
       env: {},
       identifying: yield* Semaphore.make(1),
       sdk: sdkSource(engine.sdk),
@@ -333,7 +332,6 @@ it.effect("interrupting open releases a launch while the caller's scope stays op
     };
     const driver = yield* claudeDriver({
       executable: "/claude",
-      version: "2.1.319",
       env: {},
       identifying: yield* Semaphore.make(1),
       sdk: sdkSource(engine.sdk),
@@ -659,7 +657,6 @@ it.live(
             };
             const driver = yield* claudeDriver({
               executable: "/claude",
-              version: "2.1.319",
               env: {},
               identifying: yield* Semaphore.make(1),
               // The dev dependency's own SDK, as a home's copy serves it.
@@ -741,7 +738,6 @@ for (const mode of ["answer", "limit", "interrupt"] as const)
       const released = yield* Deferred.make<void>();
       const driver = yield* claudeDriver({
         executable: "/claude",
-        version: "2.1.319",
         env: {},
         identifying: yield* Semaphore.make(1),
         sdk: sdkSource(fake.sdk),

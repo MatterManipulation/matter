@@ -82,7 +82,6 @@ const launching = (processes: readonly Process[]) => {
 const reading = Effect.fn(function* (processes: readonly Process[]) {
   const driver = yield* claudeDriver({
     executable: "/claude",
-    version: "2.1.319",
     env: {},
     identifying: yield* Semaphore.make(1),
     sdk: unusedClaudeSdk,

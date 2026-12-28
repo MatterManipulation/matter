@@ -19,23 +19,19 @@ export function claudeSkillsDir(
 }
 
 /** Strips Windows's `\\?\` prefix, which `readlink` returns for directory junctions. */
-function stripExtendedPrefix(raw: string, platform: NodeJS.Platform): string {
-  if (platform !== "win32") return raw;
+function stripExtendedPrefix(raw: string): string {
+  if (process.platform !== "win32") return raw;
   if (raw.startsWith("\\\\?\\UNC\\")) return `\\\\${raw.slice("\\\\?\\UNC\\".length)}`;
   return raw.startsWith("\\\\?\\") ? raw.slice("\\\\?\\".length) : raw;
 }
 
 /** Whether `rawTarget` from a link in `targetDir` points to `expected`. */
-function pointsTo(
-  targetDir: string,
-  rawTarget: string,
-  expected: string,
-  platform: NodeJS.Platform = process.platform,
-): boolean {
-  const api = platform === "win32" ? win32 : posix;
-  const resolved = api.resolve(targetDir, stripExtendedPrefix(rawTarget, platform));
-  const want = api.resolve(expected);
-  return platform === "win32" ? resolved.toLowerCase() === want.toLowerCase() : resolved === want;
+function pointsTo(targetDir: string, rawTarget: string, expected: string): boolean {
+  const resolved = resolve(targetDir, stripExtendedPrefix(rawTarget));
+  const want = resolve(expected);
+  return process.platform === "win32"
+    ? resolved.toLowerCase() === want.toLowerCase()
+    : resolved === want;
 }
 
 const fileStep = <A>(work: () => Promise<A>) =>

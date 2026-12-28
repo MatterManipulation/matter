@@ -8,7 +8,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { MATTER_SERVER, MATTER_TOOLS } from "../../sdk/matter-names.ts";
+import { MATTER_SERVER } from "../../sdk/matter-names.ts";
 import { TOOLS_FOLLOW_HEADER } from "../../sdk/tool-names.ts";
 import { codexApps } from "./codex-apps.ts";
 import { commandIn, mentionedSkills, type Skill, skillsOf } from "./codex-commands.ts";
@@ -64,8 +64,6 @@ import { type JsonRpcPeer, jsonRpcPeer } from "./json-rpc.ts";
 
 export interface CodexConfig {
   readonly binary: string;
-  /** The version of the program it runs, as that program said it. */
-  readonly version: string;
   readonly env: Readonly<Record<string, string>>;
 }
 /** Matter's tools by how Codex's startup of its `matter` server went: a
@@ -97,7 +95,6 @@ const inputOf = (parts: readonly InputPart[]) =>
       : { type: "image", url: `data:${part.mimeType};base64,${part.data}` },
   );
 const stringify = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
-const RETIRED_TOOLS = `This thread's own subagent tools are gone. Start a subagent with ${MATTER_TOOLS.subagentStart}, and send to, stop, answer or read one with ${MATTER_TOOLS.subagentSend}, ${MATTER_TOOLS.subagentStop}, ${MATTER_TOOLS.subagentAnswer} or ${MATTER_TOOLS.subagentRead}.`;
 const UNHEARD: DriverHost = {
   approve: () => Effect.succeed({ cancelled: true }),
   ask: () => Effect.succeed({ action: "cancel" }),
@@ -264,13 +261,6 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
     ) {
       if (!table)
         return yield* Effect.fail(new EngineRefused({ message: "Codex's session isn't open" }));
-      // A thread started before keeps the subagent tools Matter gave it then,
-      // which are gone: it is told what replaced them, and nothing runs.
-      if (method === "item/tool/call")
-        return {
-          contentItems: [{ type: "inputText", text: RETIRED_TOOLS }],
-          success: false,
-        };
       const asked = askedOf(method, params, key, table);
       if (!asked)
         return yield* Effect.fail(

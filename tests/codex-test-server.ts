@@ -106,7 +106,6 @@ export const server = Effect.fn(function* (answers: Answers = {}) {
   return {
     driver: yield* codexDriver({
       binary: "/codex",
-      version: "0.167.0",
       env: { PATH: "/bin" },
     }).pipe(Effect.provideService(EngineLauncher, launcher)),
     written,

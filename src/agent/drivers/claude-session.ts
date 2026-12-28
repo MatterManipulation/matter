@@ -1018,7 +1018,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     models = init.models;
     if (model !== DEFAULT && models.some((entry) => entry.value === model))
       yield* startNative("set_model", () => engine.setModel(modelId(model)));
-    stream.commands = init.commands;
+    stream.allCommands = init.commands;
     stream.fastReported(init.fast_mode_state, init.fast_mode_disabled_reason);
     if (start.catalogue !== "connectors") {
       yield* usage("summary");

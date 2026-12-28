@@ -43,8 +43,6 @@ import {
 
 export interface ClaudeDriverDeps {
   executable: string;
-  /** The version of the program it runs, as that program said it. */
-  version: string;
   env: Readonly<Record<string, string>>;
   /** Its one permit is held by each read of who is signed in, from its launch
    * until its process has exited or the wait for that is over. Every Claude

@@ -1,11 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import {
-  type Connector,
-  type ConnectorAction,
-  type ConnectorList,
-  validPluginName,
-} from "../../contract/integrations.ts";
+import type { Connector, ConnectorAction, ConnectorList } from "../../contract/integrations.ts";
 import { appIcon } from "./codex-integrations.ts";
 import * as codex from "./codex-schemas.ts";
 import { type CallFailure, EngineRefused } from "./engine.ts";
@@ -89,12 +84,6 @@ export const setCodexPlugin = Effect.fn("Codex.setPlugin")(function* (
   peer: JsonRpcPeer,
   action: Extract<ConnectorAction, { marketplace: string }>,
 ) {
-  if (
-    action.engine !== "codex" ||
-    !validPluginName(action.name) ||
-    !validPluginName(action.marketplace)
-  )
-    return yield* changed();
   const id = `${action.name}@${action.marketplace}`;
   const reply = yield* markets(peer, action.kind === "install");
   const matches = reply.marketplaces.flatMap((market) =>

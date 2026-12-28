@@ -433,7 +433,7 @@ const session = Effect.fn("Antigravity.session")(function* (
           yield* Ref.set(commandHold, null);
           const latest = yield* Ref.get(turns);
           if (latest.turn) return;
-          yield* settle(clearOutliving(latest, "commands"));
+          yield* settle(clearOutliving(latest));
         }),
       ),
       Effect.forkIn(scope),
@@ -610,16 +610,6 @@ const session = Effect.fn("Antigravity.session")(function* (
       (yield* Ref.get(compacting))
     )
       return;
-    // A thought frame with no turn open never starts a synthetic turn.
-    if (
-      !now.turn &&
-      change.sessionUpdate === "agent_thought_chunk" &&
-      change.content.type === "text" &&
-      change.content.text
-    )
-      return yield* Effect.logDebug(
-        "Antigravity sent an agent_thought_chunk with no turn open, dropped",
-      );
     const next = step(now, change, start.folder);
     if (!now.turn && next.turns.turn) {
       yield* cancelHold;

@@ -561,7 +561,6 @@ export const permissionsApproval = Schema.Struct({
 });
 export const userInput = Schema.Struct({
   ...asked,
-  isBlocking: Schema.Boolean,
   questions: Schema.mutable(
     Schema.Array(
       Schema.Struct({
