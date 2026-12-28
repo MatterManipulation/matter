@@ -57,7 +57,8 @@ describe("shell spellcheck", () => {
   test("src/shell/main.ts wires disableSpellcheck before ready and no shell file enables spellcheck", () => {
     const main = readFileSync(resolve("src/shell/main.ts"), "utf8");
     const wireAt = main.indexOf("disableSpellcheck(");
-    const readyAt = main.indexOf("app.whenReady()");
+    // The first step of main.ts that waits for Electron to be ready.
+    const readyAt = main.indexOf("refuseHome(");
     expect(wireAt).toBeGreaterThan(-1);
     expect(readyAt).toBeGreaterThan(wireAt);
 
