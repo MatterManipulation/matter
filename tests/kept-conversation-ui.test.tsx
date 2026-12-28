@@ -19,6 +19,7 @@ import type * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act } from "react";
 import { afterEach, expect, onTestFinished, test } from "vitest";
+import type { AgentBridge } from "../src/agent/bridge.ts";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
 import { Conversation } from "../src/renderer/Conversation.tsx";
 import { type Connection, connections, type PlacedQuark } from "../src/renderer/connections.ts";
@@ -567,10 +568,7 @@ test("a quark's lasting call waiting for a computer away keeps waiting across a 
 });
 
 /** Matter's conversation once the Studio's connection is live, its agent read by `view`. */
-const drawAnswered = (
-  at: Awaited<ReturnType<typeof keptMatter>>,
-  view: AgentControlsBridge["view"],
-) => {
+const drawAnswered = (at: Awaited<ReturnType<typeof keptMatter>>, view: AgentBridge["view"]) => {
   const phone = scriptedPhone([answering(STUDIO)]);
   const device = phoneDevice(phone.bridge, pageStorage(), null, at.kept);
   const studio = {

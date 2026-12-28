@@ -4,7 +4,7 @@
 import * as Schema from "effect/Schema";
 import type { AgentBridge } from "../src/agent/bridge.ts";
 import type { Connection } from "../src/renderer/connections.ts";
-import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
+import type { MatterState, QuarkDescriptor, QuarkManifest } from "../src/sdk/contracts.ts";
 import type { DesktopBridge, QuarkSourceView } from "../src/sdk/desktop.ts";
 import type { LiveUpdate } from "../src/sdk/live-frame.ts";
 import { defineService } from "../src/sdk/service.ts";
@@ -26,28 +26,38 @@ export const AT_COMMIT: Extract<QuarkSourceView, { kind: "git" }> = {
   commit: "a".repeat(40),
   tree: "b".repeat(40),
 };
-const board = (installation: string, source: QuarkSourceView): QuarkDescriptor => ({
-  manifest: {
-    id: "board",
-    title: "Board",
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    backend: { entry: "matter/backend.mjs" },
-    renderer: "ui.js",
-    window: { width: 600, height: 400 },
-    icon: "icon.svg",
-    views: viewsManifest(views),
-    description: "A board for tests.",
-    operations: [],
-  },
-  installation,
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: 1,
-  source,
-  rendererUrl: `/quarks/board/${installation}/ui.js`,
-});
+/** Board installed as `installation`, but for what `more` says. */
+export const board = (
+  installation: string,
+  {
+    manifest,
+    ...more
+  }: { manifest?: Partial<QuarkManifest> } & Partial<Omit<QuarkDescriptor, "manifest">> = {},
+) =>
+  ({
+    manifest: {
+      id: "board",
+      title: "Board",
+      version: "1.0.0",
+      kit: "2026.11.30.05",
+      backend: { entry: "matter/backend.mjs" },
+      renderer: "ui.js",
+      window: { width: 600, height: 400 },
+      icon: "icon.svg",
+      views: viewsManifest(views),
+      description: "A board for tests.",
+      operations: [],
+      ...manifest,
+    },
+    installation,
+    revision: "r1",
+    enabled: true,
+    status: "ready",
+    run: 1,
+    source: AT_COMMIT,
+    rendererUrl: `/quarks/board/${installation}/ui.js`,
+    ...more,
+  }) as QuarkDescriptor;
 
 /** A computer's Matter running Board at `source`, whose state is `listed`:
  * each watch the window's port makes is answered with it. */
@@ -67,7 +77,7 @@ export function computer(
   /** What this computer was last told the page shows of its quarks. */
   const seen: string[][] = [];
   let state: MatterState = {
-    quarks: [{ ...board(`board-${name}`, source), ...more.quark } as QuarkDescriptor],
+    quarks: [board(`board-${name}`, { source, ...more.quark })],
     permissions: { installations: {}, seeWindows: true },
     hostStatus: "ready",
   };
