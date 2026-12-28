@@ -360,14 +360,7 @@ export function installerOn(options: InstallerOptions) {
     get failed() {
       return statusView(status()).failed;
     },
-    get waiting() {
-      return statusView(status()).waiting;
-    },
     status,
-    failureId: (failure: unknown) =>
-      runtime.runSync(
-        InstallProgress.use((progress) => Effect.succeed(progress.failureId(failure))),
-      ),
     /** Matter quitting: everything it holds goes. */
     stop: () => runtime.dispose(),
   };

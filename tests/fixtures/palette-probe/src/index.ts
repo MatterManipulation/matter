@@ -48,9 +48,6 @@ export default defineQuark({
           else yield* Secrets.remove("token");
         }),
         useKey: Effect.fn(function* () {}),
-        needMode: Effect.fn(function* () {
-          yield* Setup.needs([{ setting: settings.mode, label: "Choose a mode" }]);
-        }),
       }),
     ];
   }),

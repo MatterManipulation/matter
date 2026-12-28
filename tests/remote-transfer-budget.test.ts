@@ -765,7 +765,6 @@ test.skipIf(process.platform === "win32")(
 
     // 3) Single quark status change push (`matter.subscribe`).
     const pushedStatuses: (string | undefined)[] = [];
-    const pushedStates: MatterState[] = [];
     const waitForStatus = (expected: string) =>
       new Promise<MatterState>((done) => {
         const stop = client.listen("matter.subscribe", (next) => {
@@ -777,9 +776,7 @@ test.skipIf(process.platform === "win32")(
         });
       });
     client.listen("matter.subscribe", (next) => {
-      const cast = next as MatterState;
-      pushedStates.push(cast);
-      pushedStatuses.push(cast.quarks[0]?.status);
+      pushedStatuses.push((next as MatterState).quarks[0]?.status);
     });
 
     proxy.reset();

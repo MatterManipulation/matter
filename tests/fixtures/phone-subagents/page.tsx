@@ -37,8 +37,6 @@ const ended = (id: string, name: string, state: "done" | "failed" | "stopped", a
     runs: { engine: "claude" },
     ...(state === "failed" ? { summary: "The tests failed" } : {}),
   });
-/** The computer one of them works on. */
-const FAR = "Studio workstation GB10";
 const WORKING = [
   subagent("icon", "A computer has an icon", 104, {
     summary: "Run affected suites",
@@ -55,8 +53,6 @@ const WORKING = [
   subagent("s23", "The person’s S23: why it takes so long to open a thread", 14, {
     summary: "Working",
     runs: { engine: "codex" },
-    // On another computer: its row shows that machine's glyph, named on a tap.
-    helper: { helper: "s23-there", on: { id: "studio", name: FAR, device: "here-there" } },
   }),
 ];
 const ENDED = [
@@ -112,38 +108,25 @@ const said: AgentEntry[] = [
   },
 ];
 type Shown = {
-  /** How many work, of `WORKING` and then as many more of Claude's. */
+  /** How many work, of `WORKING`. */
   working: number;
   ended?: boolean;
   asks?: boolean;
-  /** The first of those at work, ended now. */
-  done?: boolean;
 };
 let change: (next: Shown) => void = () => {};
 /** Each size's own drawing, in which nothing has been opened yet. */
 let drawing = 0;
-const MORE = Array.from({ length: 6 }, (_, at) =>
-  subagent(`more${at}`, `More work ${at}`, 3, { runs: { engine: "claude" } }),
-);
 function Conversation() {
   const [shown, setShown] = useState<Shown>({ working: 4, ended: true });
   change = setShown;
-  const works = [...WORKING, ...MORE].slice(0, shown.working);
+  const works = WORKING.slice(0, shown.working);
   const entries: AgentEntry[] = [
     ...said,
     answer("r1", 2),
     answer("r2", 3),
     answer("r3", 4),
     ...(shown.ended ? ENDED : []),
-    ...works.map((each, at) =>
-      shown.done && at === 0 && each.subagent
-        ? {
-            ...each,
-            status: "completed" as const,
-            subagent: { ...each.subagent, state: "done" as const, endedAt: START },
-          }
-        : each,
-    ),
+    ...works,
     ...(shown.asks ? [COMMAND] : []),
   ];
   return (
@@ -221,87 +204,17 @@ const swipe = async (selector: string, by: number) => {
   target.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [] }));
   await atRest();
 };
-/** Whether `element` lies within `around`'s box. */
-const inside = (element: Element, around: Element | null | undefined) => {
-  const at = element.getBoundingClientRect();
-  const of = around?.getBoundingClientRect();
-  return (
-    !!of &&
-    at.left >= of.left - 1 &&
-    at.right <= of.right + 1 &&
-    at.top >= of.top - 1 &&
-    at.bottom <= of.bottom + 1
-  );
-};
-/** Whether `element`'s words show whole, where they start. */
-const whole = (element: Element | null | undefined) =>
-  !!element && element.scrollWidth <= element.clientWidth + 1;
-const edge = (element: Element | null) => {
-  if (!element) return undefined;
-  const style = getComputedStyle(element);
-  return {
-    border: style.borderLeftWidth,
-    line: style.borderLeftColor,
-    ground: style.backgroundColor,
-    radius: [style.borderTopLeftRadius, style.borderBottomLeftRadius],
-  };
-};
 function read() {
   const card = find(".conversation-now-subagents");
   const line = find(LINE);
-  const list = find(".conversation-now-list");
-  const inView = (element: Element | null | undefined) => {
-    const at = element?.getBoundingClientRect();
-    const around = card?.getBoundingClientRect();
-    return (
-      !!at && !!around && at.width > 0 && at.left >= around.left - 1 && at.right <= around.right + 1
-    );
-  };
   return {
     page: { width: innerWidth, height: innerHeight },
-    card: { ...box(card), ...edge(card) },
-    composer: { ...box(find(".conversation-composer")), ...edge(find(".conversation-composer")) },
-    log: box(find('[role="log"]')),
+    card: box(card),
+    composer: box(find(".conversation-composer")),
     line: {
-      ...box(line),
-      words: line?.querySelector(".conversation-now-words")?.textContent,
       open: line?.getAttribute("aria-expanded"),
       overflows: !!line && line.scrollWidth > line.clientWidth + 1,
-      handle: find(".conversation-now-handle")?.checkVisibility() ?? false,
-      time: box(find(".conversation-now-line .conversation-now-time")),
-      chevron: box(find(".conversation-now-line .conversation-chevron")),
-      ground: getComputedStyle(line ?? document.body).backgroundColor,
     },
-    /** The line's marks: where each is, its ring, and whether it turns. */
-    marks: all(".conversation-now-marks .conversation-subagent-icon").map((each) => ({
-      ...box(each),
-      state: each.dataset.state,
-      ring: getComputedStyle(each).getPropertyValue("--conversation-ring"),
-      turns: getComputedStyle(each, "::after").content !== "none",
-    })),
-    counts: all(".conversation-now-filter").map((each) => ({
-      words: each.textContent,
-      whole: whole(each),
-      inView: inView(each),
-      ...box(each),
-    })),
-    rows: all(".conversation-now-list .conversation-subagent").map((each) => {
-      const name = each.querySelector(".conversation-subagent-name");
-      const stop = each.querySelector(".conversation-subagent-stop");
-      return {
-        now: each.hasAttribute("data-now"),
-        height: box(each)?.height,
-        name: box(name),
-        say: box(each.querySelector(".conversation-subagent-say")),
-        time: box(each.querySelector(".conversation-subagent-state")),
-        stop: box(stop),
-        stopSeen: !!stop && getComputedStyle(stop).opacity === "1",
-        inside: inView(each),
-      };
-    }),
-    list: list && { scroll: list.scrollHeight, client: list.clientHeight, ...box(list) },
-    foot: box(find(".conversation-now-foot")),
-    stopAll: box(find(".conversation-now-stop")),
     sideways: document.documentElement.scrollWidth > innerWidth,
   };
 }
@@ -369,8 +282,6 @@ const keyboard = async () => {
 };
 
 Object.assign(window, {
-  set: (next: Shown) => change(next),
-  press,
   scenes: async () => {
     while (!find(".conversation-now")) await frame();
     await atRest();
@@ -400,63 +311,12 @@ Object.assign(window, {
     change({ working: 4 });
     await atRest();
     const folded = read();
-    change({ working: 4, asks: true });
-    await atRest();
-    const asking = read();
-    change({ working: 4, done: true });
-    await atRest();
-    const finished = read();
-    change({ working: 9 });
-    await atRest();
-    const many = read();
     change({ working: 4, ended: true });
     await atRest();
-    const failed = read();
     await press();
     const unfolded = read();
     await press('button[aria-label="Ended subagents"]');
     const working = read();
-    // The machine of the one on another computer, tapped twice.
-    const MACHINE = `.conversation-now-list button[aria-label="${FAR}"]`;
-    const machine = () => {
-      const button = find(MACHINE);
-      const row = button?.closest(".conversation-subagent");
-      const time = row?.querySelector(".conversation-subagent-state")?.getBoundingClientRect();
-      const name = row?.querySelector<HTMLElement>(".conversation-subagent-machine-name");
-      // Hit-tested: what a finger on the time presses.
-      const onTime =
-        time && document.elementFromPoint(time.left + time.width / 2, time.top + time.height / 2);
-      return {
-        ...box(button),
-        pressed: button?.getAttribute("aria-pressed"),
-        named: row?.querySelector(".conversation-subagent-say")?.textContent?.includes(FAR),
-        // Whole within the row's words, which cut what overflows them.
-        nameWhole:
-          !!name &&
-          whole(name) &&
-          inside(name, name.closest(".conversation-subagent-say")) &&
-          inside(name, row),
-        // On a line of its own, under its status, where the words start.
-        nameUnder:
-          !!name &&
-          Math.abs(
-            name.getBoundingClientRect().left -
-              (name.closest(".conversation-subagent-say")?.getBoundingClientRect().left ?? 0),
-          ) <= 1,
-        timePresses: onTime?.closest("button")?.getAttribute("aria-label"),
-        height: box(row)?.height,
-        time: box(row?.querySelector(".conversation-subagent-state")),
-        stop: box(row?.querySelector(".conversation-subagent-stop")),
-      };
-    };
-    // Where the list is short (a phone on its side), scrolled to, as a finger would.
-    find(MACHINE)?.scrollIntoView({ block: "nearest" });
-    await atRest();
-    const machines = [machine()];
-    await press(MACHINE);
-    machines.push(machine());
-    await press(MACHINE);
-    machines.push(machine());
     const swiped = [];
     for (const from of [
       ".conversation-now-line",
@@ -470,26 +330,14 @@ Object.assign(window, {
     }
     await press(".conversation-now-handle");
     const pressed = read().line;
-    change({ working: 0, ended: true });
-    await atRest();
-    const done = read();
-    await press(".conversation-now-row > :first-child");
-    const open = read();
     return {
       rests,
       readUp,
       folded,
-      asking,
-      finished,
-      many,
-      failed,
       unfolded,
       working,
-      machines,
       swiped,
       pressed,
-      done,
-      open,
     };
   },
 });

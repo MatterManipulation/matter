@@ -195,11 +195,10 @@ it.live(
   () =>
     Effect.promise(async () => {
       const tools = (await sourceMcpTools()) as Tool[];
-      // Read every fixture service, including Tally's service declared in its entry.
-      const modules = import.meta.glob<Record<string, unknown>>(
-        ["./fixtures/**/src/service.ts", "./fixtures/effect-sdk/tally/src/index.ts"],
-        { eager: true },
-      );
+      // Read every fixture service.
+      const modules = import.meta.glob<Record<string, unknown>>("./fixtures/**/src/service.ts", {
+        eager: true,
+      });
       for (const [file, exports] of Object.entries(modules))
         for (const service of Object.values(exports)) {
           if (!service || typeof service !== "object" || !(SERVICE in service)) continue;
@@ -306,12 +305,6 @@ it.live(
       // Asking for a representation cannot make an unserved operation callable.
       const unknown = { name: "matter_not_served", arguments: {} };
       expect(await rpc("tools/call", unknown, headers)).toEqual(await rpc("tools/call", unknown));
-      console.info("MCP representation bytes", {
-        ordinary: Buffer.byteLength(JSON.stringify(ordinary)),
-        requested: Buffer.byteLength(JSON.stringify(requested)),
-        operations: Buffer.byteLength(JSON.stringify(plain)),
-        requestedOperations: Buffer.byteLength(JSON.stringify(annotated)),
-      });
     }),
 );
 

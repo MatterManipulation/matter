@@ -49,8 +49,6 @@ export function fakeComputer(id: string) {
   let lostAnswers = 0;
   /** Answers to a question refused for their fields. */
   let answerRefusals = 0;
-  /** Starts refused there, as its start tool refuses one: a coded result. */
-  let startRefusal: { code: string; message: string } | undefined;
   /** Follows answered with nothing after their wait. */
   let quiet = 0;
   /** A fault there: every follow answered at once, with nothing. */
@@ -164,16 +162,6 @@ export function fakeComputer(id: string) {
       if ("origin" in call) {
         const helper = call.origin.helper;
         if (onStart) yield* onStart(helper);
-        if (startRefusal)
-          return {
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify({ bound: "decides", ok: false, ...startRefusal }),
-              },
-            ],
-            isError: true,
-          } satisfies ComputerToolAnswer;
         if (!helpers.has(helper)) {
           helpers.set(helper, {
             standing: {
@@ -264,21 +252,13 @@ export function fakeComputer(id: string) {
     refuseAnswers(times: number) {
       answerRefusals = times;
     },
-    set refuseStarts(refusal: { code: string; message: string } | undefined) {
-      startRefusal = refusal;
-    },
-    /** The helper's work ends there, as its starter's agent would be told:
-     * with the line its row reads, unless `line` is null. */
-    end: (
-      helper: string,
-      text = 'Codex subagent "Build" answered',
-      line: string | null = "All green.",
-    ) =>
+    /** The helper's work ends there, as its starter's agent would be told. */
+    end: (helper: string) =>
       ending(
         helper,
         { state: "done", summary: "All green", report: "All green." },
-        { text, data: "All green." },
-        line ?? undefined,
+        { text: 'Codex subagent "Build" answered', data: "All green." },
+        "All green.",
       ),
     /** It sends its starter an update while what it started goes on there. */
     update: (helper: string, words: string) =>
@@ -329,11 +309,6 @@ export function fakeComputer(id: string) {
         const was = changed;
         changed = Deferred.makeUnsafe<void>();
         return Deferred.succeed(was, undefined);
-      }),
-    /** What waits on the person there for it now. */
-    asks: (helper: string, approvals: number) =>
-      change(helper, (there) => {
-        there.standing = { ...there.standing, asks: { ...there.standing.asks, approvals } };
       }),
   };
 }

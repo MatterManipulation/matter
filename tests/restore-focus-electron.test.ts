@@ -77,27 +77,11 @@ test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       `--user-data-dir=${join(folder, "electron")}`,
       join(folder, "page.html"),
     ];
-    // Other drawing fixtures must not take this window's native keyboard focus.
-    const isolated = process.platform === "linux";
-    const child = spawn(
-      isolated ? "xvfb-run" : electron,
-      isolated
-        ? [
-            "-a",
-            "-f",
-            join(folder, "Xauthority"),
-            "-s",
-            "-screen 0 1440x900x24 -noreset",
-            electron,
-            ...args,
-          ]
-        : args,
-      {
-        ...groupLeader,
-        stdio: ["ignore", "pipe", "pipe"],
-        env: programEnv(process.env, {}),
-      },
-    );
+    const child = spawn(electron, args, {
+      ...groupLeader,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: programEnv(process.env, {}),
+    });
     const ended = new Promise<number | null>((done, fail) => {
       child.once("error", fail);
       child.once("close", done);

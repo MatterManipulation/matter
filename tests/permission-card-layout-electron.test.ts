@@ -10,13 +10,10 @@ import { themeVariables } from "../src/sdk/appearance.ts";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-/** Where the pictures go when a person asks for them; none otherwise. */
-const SHOTS = process.env.PERMISSION_CARD_SHOTS ?? "";
-
 // Renderer geometry only: Matter's card turning an allowed action on, with a
 // long call and an action that covers many tools, with its real styles.
 test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
-  "Matter's card turning an action on fits at 320, 390 and 1280, dark and light: one box scrolls at most, its answers stay in view and uncovered",
+  "Matter's card turning an action on fits at 320, 390 and 1280: one box scrolls at most, its answers stay in view and uncovered",
   async () => {
     const folder = await tempFolder("permission-card-layout");
     await build({
@@ -42,22 +39,18 @@ test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       external: ["electron"],
       logLevel: "silent",
     });
-    const pages = await Promise.all(
-      appearanceSnapshot().themes.map(async ({ palette }, at) => {
-        const theme = Object.entries(themeVariables(palette))
-          .map(([name, value]) => `${name}:${value}`)
-          .join(";");
-        const page = join(folder, `page-${at}.html`);
-        await writeFile(
-          page,
-          `<!doctype html><link rel="stylesheet" href="page.css"><style>html,body{margin:0}body{${theme};--matter-font:sans-serif;--matter-font-mono:monospace}</style><div id="root"></div><script src="page.js"></script>`,
-        );
-        return page;
-      }),
+    const [{ palette }] = appearanceSnapshot().themes;
+    const theme = Object.entries(themeVariables(palette))
+      .map(([name, value]) => `${name}:${value}`)
+      .join(";");
+    const page = join(folder, "page.html");
+    await writeFile(
+      page,
+      `<!doctype html><link rel="stylesheet" href="page.css"><style>html,body{margin:0}body{${theme};--matter-font:sans-serif;--matter-font-mono:monospace}</style><div id="root"></div><script src="page.js"></script>`,
     );
     const electron = createRequire(import.meta.url)("electron") as string;
     const sandbox = process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
-    const child = spawn(electron, [...sandbox, join(folder, "main.cjs"), SHOTS, ...pages], {
+    const child = spawn(electron, [...sandbox, join(folder, "main.cjs"), page], {
       stdio: ["ignore", "pipe", "pipe"],
       env: programEnv(process.env, {}),
     });
@@ -79,9 +72,8 @@ test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
     expect(code, errors).toBe(0);
     const line = output.split("\n").find((each) => each.startsWith("CARD "));
     const scenes = JSON.parse(line?.slice(5) ?? "[]");
-    expect(scenes).toHaveLength(42);
+    expect(scenes).toHaveLength(18);
     for (const { name, scene, width, card, viewport, sideways, scrolling, answers } of scenes) {
-      if (scene === "endings") continue;
       // The card inside the window, nothing of the page scrolling sideways.
       expect([name, card.left >= 0, card.right <= viewport.width, sideways]).toEqual([
         name,

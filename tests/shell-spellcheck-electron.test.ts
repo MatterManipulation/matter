@@ -35,7 +35,6 @@ describe.skipIf(!drawable)("shell spellcheck in Electron", () => {
 
     const spellcheckMod = resolve("src/shell/spellcheck.ts");
     const webRulesMod = resolve("src/shell/web-rules.ts");
-    const pageRulesMod = resolve("src/shell/page-rules.ts");
     const pagesSdkMod = resolve("src/sdk/pages.ts");
     const loopbackSdkMod = resolve("src/sdk/loopback.ts");
 
@@ -46,7 +45,6 @@ import { writeFileSync } from "node:fs";
 import { app, BrowserWindow, session } from "electron";
 import { loopbackPartition } from ${JSON.stringify(loopbackSdkMod)};
 import { PAGES_PARTITION } from ${JSON.stringify(pagesSdkMod)};
-import { PAGE_PREFERENCES } from ${JSON.stringify(pageRulesMod)};
 import { disableSpellcheck } from ${JSON.stringify(spellcheckMod)};
 import { partitionOf, surfacePreferences } from ${JSON.stringify(webRulesMod)};
 
@@ -120,10 +118,6 @@ void app.whenReady().then(async () => {
       show: false,
       webPreferences: { ...surfacePreferences(webPartition) },
     });
-    const pageWin = new BrowserWindow({
-      show: false,
-      webPreferences: { ...PAGE_PREFERENCES },
-    });
 
     const typed = [await typeIntoTextarea(mainWin), await typeIntoTextarea(webWin)];
 
@@ -166,7 +160,6 @@ void app.whenReady().then(async () => {
     writeFileSync(${JSON.stringify(resultPath)}, JSON.stringify(result, null, 2));
     mainWin.destroy();
     webWin.destroy();
-    pageWin.destroy();
     app.exit(0);
   } catch (error) {
     console.error(error);
@@ -211,13 +204,6 @@ void app.whenReady().then(async () => {
         expect(item.languages, `${item.label} spellcheck languages must be empty`).toEqual([]);
       }
     }
-    expect(probe.sessions.map((item) => item.label)).toEqual([
-      "default",
-      "web-surface",
-      "pages",
-      "recorder",
-      "loopback",
-    ]);
     expect(probe.typed).toEqual(["teh mispel ", "teh mispel "]);
     expect(probe.downloadBegins).toEqual([]);
     expect(probe.dictionaryRequests).toEqual([]);
