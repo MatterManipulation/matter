@@ -7,27 +7,20 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
-import type { ComputerToolCall } from "../src/agent/protocol.ts";
 import { COMPUTER_TOOL_PATH } from "../src/contract/computer-agents.ts";
 import { deskClient } from "../src/contract/desk-client.ts";
 import { holdSocket, WINDOW_REQUEST } from "../src/contract/start.ts";
 import { Connections } from "../src/door/connections.ts";
 import { DeskEvents } from "../src/door/desk-events.ts";
 import { Devices } from "../src/door/devices.ts";
-import { ThisComputer } from "../src/home/computer.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
-import { Home } from "../src/home/home.ts";
-import { HomeFiles } from "../src/home/home-files.ts";
 import { startHome } from "../src/home/home-format.ts";
 import { Permissions } from "../src/home/permissions.ts";
 import { InstallProgress } from "../src/installer/status.ts";
@@ -36,12 +29,11 @@ import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { fillKit } from "../src/sdk/build/fill-kit.ts";
 import { requestedBy } from "../src/sdk/confirmations.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
-import { Computers } from "../src/server/computers.ts";
 import { ConfirmationAnswers } from "../src/server/confirmation-answers.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { Kit } from "../src/server/kit.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
-import { Updates } from "../src/updates/updates.ts";
+import { askingFrom } from "./computers-fixture.ts";
 import { fakeDesk } from "./desk-link-fake.ts";
 import { agentRequest, testTools } from "./endpoint-on.ts";
 import { gitIn } from "./git-in.ts";
@@ -49,7 +41,7 @@ import { posted } from "./listener-fixture.ts";
 import { owners } from "./main-owners.ts";
 import { cardsWaiting, pairedComputer, remoteAccessOn } from "./pairing-fixture.ts";
 import { packTestKit } from "./prepared-kit.ts";
-import { fakeTailscale, tailscaleIn } from "./tailscale-fixture.ts";
+import { tailscaleIn } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
 
@@ -253,37 +245,10 @@ async function startMac() {
 
 /** X's side (`studio`), paired with `mac`, calling tools with `on: "mac"`. */
 async function startStudio(mac: { port: number; origin: string; session: string; device: string }) {
-  const home = await tempFolder("studio-home");
-  await writeFile(join(home, "computer.json"), JSON.stringify(STUDIO));
-  await writeFile(
-    join(home, "computers.json"),
-    JSON.stringify({
-      computers: [{ ...MAC, origin: mac.origin, session: mac.session }],
-    }),
+  const { toolThere } = await Effect.runPromise(
+    askingFrom(STUDIO, { ...MAC, origin: mac.origin, session: mac.session }, mac.port),
   );
-  const runtime = ManagedRuntime.make(
-    Computers.layerWith(() => new URL(`http://127.0.0.1:${mac.port}`)).pipe(
-      Layer.provideMerge(Updates.layerOff("0.0.0-test", false)),
-      Layer.provideMerge(ThisComputer.layer),
-      Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-      Layer.provideMerge(HomeFiles.layer),
-      Layer.provide(Home.layerTest(home)),
-    ),
-  );
-  onTestFinished(() => runtime.dispose());
   const on = { id: MAC.id, name: MAC.name, device: mac.device };
-  const toolThere = (computer: string, call: ComputerToolCall) =>
-    Effect.promise(() =>
-      runtime.runPromise(
-        Effect.result(
-          Computers.use((computers) => computers.tool(computer, call, Duration.seconds(65))),
-        ),
-      ),
-    ).pipe(
-      Effect.flatMap((result) =>
-        Result.isSuccess(result) ? Effect.succeed(result.success) : Effect.fail(result.failure),
-      ),
-    );
   const tools = testTools(await tempFolder("studio-tools"), {
     state: { hostStatus: "ready", quarks: [] } as never,
     main: {

@@ -1,18 +1,14 @@
 import { lstat, mkdir, readdir, readlink, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
-import * as Logger from "effect/Logger";
 import { expect, test } from "vitest";
 import { claudeSkillsDir, syncClaudeSkills } from "../src/agent/drivers/claude-skills.ts";
 import { personSkillsFolder } from "../src/sdk/person-skills-folder.ts";
 import { effectTest } from "./claude-effect.ts";
 import { driverWith, fakeEngine, hostFor, START } from "./claude-harness.ts";
 import { fakeHost } from "./fake-engine.ts";
+import { loggedTo } from "./logged-to.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-/** What Matter logs goes to `lines`. */
-const loggingTo = (lines: string[]) =>
-  Logger.layer([Logger.make(({ message }) => void lines.push(String(message)))]);
 
 test("claudeSkillsDir honours CLAUDE_CONFIG_DIR and falls back to ~/.claude/skills", () => {
   expect(claudeSkillsDir({}, "/home/alex", "linux")).toBe("/home/alex/.claude/skills");
@@ -76,7 +72,7 @@ effectTest(
           const opened = yield* engineDriver.open({ ...START, mode: "default" }, fakeHost());
           return opened.id;
         }),
-      ).pipe(Effect.provide(loggingTo(warnings))),
+      ).pipe(Effect.provide(loggedTo(warnings))),
     );
     expect(openedId).toBeTruthy();
 
@@ -115,7 +111,7 @@ effectTest(
       linkSkills: syncClaudeSkills(
         agentsSkills,
         claudeSkillsDir({ CLAUDE_CONFIG_DIR: blockedConfig }, home),
-      ).pipe(Effect.provide(loggingTo(blockedWarnings))),
+      ).pipe(Effect.provide(loggedTo(blockedWarnings))),
     });
     const session = await blockedDriver.open({ ...START, mode: "default" }, hostFor().host);
     await session.close("done");

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, utimes, writeFile } from "node:fs/promises";
-import { createServer as createHttpServer, type Server } from "node:http";
+import type { Server } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
@@ -45,7 +45,7 @@ import { detectedIcon } from "../src/sdk/computer-icons.ts";
 import { asThisPage, Computers } from "../src/server/computers.ts";
 import { type Handled, registerDoorHandlers } from "../src/server/door-handlers.ts";
 import { IMPORT_MAP, listenerServices, listening, NAME } from "./listener-fixture.ts";
-import { closedPort } from "./loopback-fixture.ts";
+import { closedPort, onLoopback, portOf } from "./loopback-fixture.ts";
 import { owners } from "./main-owners.ts";
 import { CODE, yes } from "./pairing-fixture.ts";
 import { tailscaleIn } from "./tailscale-fixture.ts";
@@ -375,8 +375,7 @@ it.effect.skipIf(process.platform === "win32")(
 /** This computer's owners over a home that added the Studio, which it reaches at `server`. */
 const reachedAt = (server: Server) =>
   Effect.promise(async () => {
-    const { port } = server.address() as { port: number };
-    const reach = () => new URL(`http://127.0.0.1:${port}`);
+    const reach = () => new URL(`http://127.0.0.1:${portOf(server)}`);
     return (await owners(await homeWith([KEPT]), { reach })).layer;
   });
 
@@ -384,59 +383,27 @@ const reachedAt = (server: Server) =>
  * older Matter that omits `computer` from its ticket) answers the ticket and
  * then nothing when asked who it is. `asked` hears each request. */
 const asleep = (answersTicketOnly: boolean, asked: (path: string) => void) =>
-  Effect.acquireRelease(
-    Effect.promise(
-      () =>
-        new Promise<Server>((listening) => {
-          const server = createHttpServer((request, response) => {
-            asked(request.url ?? "");
-            if (answersTicketOnly && request.url === COMPUTER_TICKET_PATH)
-              response.end(JSON.stringify({ ticket: "t" }));
-          });
-          server.listen(0, "127.0.0.1", () => listening(server));
-        }),
-    ),
-    (server) =>
-      Effect.promise(
-        () =>
-          new Promise<void>((closed) => {
-            server.closeAllConnections();
-            server.close(() => closed());
-          }),
-      ),
-  );
+  onLoopback((request, response) => {
+    asked(request.url ?? "");
+    if (answersTicketOnly && request.url === COMPUTER_TICKET_PATH)
+      response.end(JSON.stringify({ ticket: "t" }));
+  });
 
 it.effect.skipIf(process.platform === "win32")(
   "a ticket is asked on connections of its own: one kept from before, dead since with no close, holds it up for nothing",
   () =>
     Effect.gen(function* () {
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(
-          () =>
-            new Promise<Server>((listening) => {
-              const asked = new WeakSet<object>();
-              const made = createHttpServer((request, response) => {
-                // A connection's second request is on one that died meanwhile.
-                if (asked.has(request.socket)) return;
-                asked.add(request.socket);
-                response.end(
-                  request.url === COMPUTER_PATH
-                    ? JSON.stringify({ id: KEPT.id, name: "studio", build: __MATTER_BUILD__ })
-                    : JSON.stringify({ ticket: "t" }),
-                );
-              });
-              made.listen(0, "127.0.0.1", () => listening(made));
-            }),
-        ),
-        (made) =>
-          Effect.promise(
-            () =>
-              new Promise<void>((closed) => {
-                made.closeAllConnections();
-                made.close(() => closed());
-              }),
-          ),
-      );
+      const asked = new WeakSet<object>();
+      const server = yield* onLoopback((request, response) => {
+        // A connection's second request is on one that died meanwhile.
+        if (asked.has(request.socket)) return;
+        asked.add(request.socket);
+        response.end(
+          request.url === COMPUTER_PATH
+            ? JSON.stringify({ id: KEPT.id, name: "studio", build: __MATTER_BUILD__ })
+            : JSON.stringify({ ticket: "t" }),
+        );
+      });
       const layer = yield* reachedAt(server);
       yield* Effect.gen(function* () {
         const computers = yield* Computers;
@@ -978,30 +945,13 @@ it.effect(
  * every other path its own word that this one isn't paired. `asked` hears
  * each request's method and path. */
 const unpairing = (unpair: number | "notPaired", asked: string[]) =>
-  Effect.acquireRelease(
-    Effect.promise(
-      () =>
-        new Promise<Server>((listening) => {
-          const server = createHttpServer((request, response) => {
-            asked.push(`${request.method} ${request.url}`);
-            request.resume();
-            const answer = request.url === COMPUTER_UNPAIR_PATH ? unpair : "notPaired";
-            if (answer === "notPaired")
-              return response.writeHead(404, { [NOT_PAIRED_HEADER]: "1" }).end();
-            response.writeHead(answer).end();
-          });
-          server.listen(0, "127.0.0.1", () => listening(server));
-        }),
-    ),
-    (server) =>
-      Effect.promise(
-        () =>
-          new Promise<void>((closed) => {
-            server.closeAllConnections();
-            server.close(() => closed());
-          }),
-      ),
-  );
+  onLoopback((request, response) => {
+    asked.push(`${request.method} ${request.url}`);
+    request.resume();
+    const answer = request.url === COMPUTER_UNPAIR_PATH ? unpair : "notPaired";
+    if (answer === "notPaired") return response.writeHead(404, { [NOT_PAIRED_HEADER]: "1" }).end();
+    response.writeHead(answer).end();
+  });
 
 it.live.skipIf(process.platform === "win32")(
   "Remove ends this computer's pairing there by one request, takes its own word that this one isn't paired as ended already, and only a plain 404, a Matter from before that request, goes the socket's way",

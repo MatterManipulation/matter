@@ -11,11 +11,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import * as Result from "effect/Result";
 import { expect, onTestFinished } from "vitest";
-import type { HelpersDeps } from "../src/agent/helpers.ts";
-import type { ComputerToolCall } from "../src/agent/protocol.ts";
-import type { ComputerHelpersAnswer, ComputerToolAnswer } from "../src/contract/computer-agents.ts";
 import { COMPUTER_PATH } from "../src/contract/computer-paths.ts";
 import { Devices } from "../src/door/devices.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
@@ -23,10 +19,9 @@ import { startHome } from "../src/home/home-format.ts";
 import { MATTER_AGENT } from "../src/quark-host/callers.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { Agent } from "../src/server/agent.ts";
-import { type AgentAskFailure, Computers } from "../src/server/computers.ts";
 import { ConfirmationAnswers } from "../src/server/confirmation-answers.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
-import { computersOver, homeThatAdded } from "./computers-fixture.ts";
+import { askingFrom } from "./computers-fixture.ts";
 import { agentRequest, testTools } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
 import { call, helperHarness, row } from "./helper-harness.ts";
@@ -107,52 +102,9 @@ const theMacWith = (quark: MacQuark) =>
   });
 const theMac = theMacWith("none");
 
-/** This computer's Computers, with the Mac added as it is kept: its
- * address and its session there. */
+/** This computer, with the Mac added as it is kept: its address and its session there. */
 const thisComputer = (mac: { port: number; origin: string; session: string }) =>
-  Effect.promise(async () => {
-    const home = await homeThatAdded("x-join-studio", STUDIO, [
-      { ...MAC, origin: mac.origin, session: mac.session },
-    ]);
-    const runtime = ManagedRuntime.make(computersOver(home, mac.port));
-    onTestFinished(() => runtime.dispose());
-    // What the agent process asks main, main asks the Mac.
-    const ask: HelpersDeps["elsewhere"]["ask"] = (computer, asked) =>
-      Effect.promise(() =>
-        runtime.runPromise(
-          Effect.result(
-            Computers.use(
-              (
-                computers,
-              ): Effect.Effect<ComputerToolAnswer | ComputerHelpersAnswer, AgentAskFailure> =>
-                asked.kind === "tool"
-                  ? computers.tool(computer, asked.call, Duration.millis(asked.withinMs))
-                  : computers.follow(computer, asked.truth),
-            ),
-          ),
-        ),
-      ).pipe(
-        Effect.flatMap((result) =>
-          Result.isSuccess(result) ? Effect.succeed(result.success) : Effect.fail(result.failure),
-        ),
-      );
-    const knownAs = (id: string) =>
-      Effect.promise(() => runtime.runPromise(Computers.use((computers) => computers.knownAs(id))));
-    /** What a tool of main's asks the Mac, main asks it. */
-    const toolThere = (computer: string, call: ComputerToolCall) =>
-      Effect.promise(() =>
-        runtime.runPromise(
-          Effect.result(
-            Computers.use((computers) => computers.tool(computer, call, Duration.seconds(65))),
-          ),
-        ),
-      ).pipe(
-        Effect.flatMap((result) =>
-          Result.isSuccess(result) ? Effect.succeed(result.success) : Effect.fail(result.failure),
-        ),
-      );
-    return { ask, knownAs, toolThere };
-  });
+  askingFrom(STUDIO, { ...MAC, origin: mac.origin, session: mac.session }, mac.port);
 
 // tailscaleIn writes a #!/bin/sh stand-in; tailnet.ts looks for tailscale.exe on Windows.
 it.live.skipIf(process.platform === "win32")(

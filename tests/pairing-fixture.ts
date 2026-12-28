@@ -70,8 +70,8 @@ export const pairedComputer = Effect.fnUntraced(function* (
   name = "Matter on studio",
 ) {
   const devices = yield* Devices;
-  const link = new URL(yield* devices.link("terminal", yes));
-  const paired = yield* devices.redeem({ token: link.hash.slice(1), origin, name, code: CODE });
+  const token = tokenOf(yield* devices.link("terminal", yes));
+  const paired = yield* devices.redeem({ ...pairing(token, name), origin });
   return {
     paired,
     headers: { cookie: `${sessionCookieName(ADDRESS_PORT)}=${paired.token}`, origin },

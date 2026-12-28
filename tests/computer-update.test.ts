@@ -21,11 +21,8 @@ import {
 } from "../src/contract/computer-paths.ts";
 import { UPDATING_MS } from "../src/contract/computers.ts";
 import { DeskUnavailable } from "../src/door/desk.ts";
-import { Devices } from "../src/door/devices.ts";
 import { sessionCookieName } from "../src/door/session.ts";
 import { ThisComputer } from "../src/home/computer.ts";
-import { Home } from "../src/home/home.ts";
-import { HomeFiles } from "../src/home/home-files.ts";
 import { InstallProgress } from "../src/installer/status.ts";
 import type { ConfirmationInput } from "../src/sdk/confirmations.ts";
 import { problemOf } from "../src/sdk/errors.ts";
@@ -43,7 +40,6 @@ import { doorCalls } from "./door-calls.ts";
 import { listenerServices, listeningWith } from "./listener-fixture.ts";
 import { loggedTo } from "./logged-to.ts";
 import { onLoopback } from "./loopback-fixture.ts";
-import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 /** This computer's release, and two either side of it. */
@@ -129,14 +125,14 @@ const view = (status: UpdateStatus, more: Partial<UpdatesView> = {}) => ({
 });
 
 /** Computers over a home that added studio, asking it on loopback, this
- * computer on `release`. */
-const computersWith = (port: number, release: string | undefined) =>
+ * computer's updates being `updates`. */
+const computersWith = (port: number, updates = updatesHere(HERE)) =>
   Effect.gen(function* () {
     const home = yield* Effect.promise(() => tempFolder("computer-update"));
     yield* Effect.promise(() =>
       writeFile(join(home, "computers.json"), JSON.stringify({ computers: [STUDIO] })),
     );
-    return computersOver(home, port, updatesHere(release));
+    return { home, layer: computersOver(home, port, updates) };
   });
 
 /** `use`, with the computers of this computer on `release`, studio playing `plays`. */
@@ -146,11 +142,12 @@ const against = <A, E>(
   /** None: a development run here. */
   release: string | null = HERE,
   asked?: (path: string, body: string) => void,
+  updates = updatesHere(release ?? undefined),
 ) =>
   Effect.gen(function* () {
     const server = yield* studio(plays, asked);
     const { port } = server.address() as { port: number };
-    const layer = yield* computersWith(port, release ?? undefined);
+    const { layer } = yield* computersWith(port, updates);
     return yield* Computers.use(use).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped);
 
@@ -328,7 +325,7 @@ it.effect("a press with no answer by its bound has an unknown outcome, never a r
       },
     });
     const { port } = server.address() as { port: number };
-    const layer = yield* computersWith(port, HERE);
+    const { layer } = yield* computersWith(port);
     yield* Effect.gen(function* () {
       const computers = yield* Computers;
       const update = yield* Effect.forkChild(computers.update(STUDIO.id, OLDER, HERE));
@@ -847,17 +844,7 @@ it.live(
       const asked: string[] = [];
       const server = yield* studio({ who: who(HERE) }, (path) => void asked.push(path));
       const { port } = server.address() as { port: number };
-      const home = yield* Effect.promise(() => tempFolder("computer-off"));
-      yield* Effect.promise(() =>
-        writeFile(join(home, "computers.json"), JSON.stringify({ computers: [STUDIO] })),
-      );
-      const layer = Computers.layerWith(() => new URL(`http://127.0.0.1:${port}`)).pipe(
-        Layer.provideMerge(updatesHere(HERE)),
-        Layer.provideMerge(ThisComputer.layer),
-        Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-        Layer.provideMerge(HomeFiles.layer),
-        Layer.provide(Home.layerTest(home)),
-      );
+      const { home, layer } = yield* computersWith(port);
       const code = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<A, E>) =>
         Effect.match(effect, { onFailure: (failure) => failure._tag, onSuccess: () => "asked" });
       // No field: on, and asked.
@@ -920,7 +907,7 @@ it.live(
         });
       });
       const { port } = server.address() as { port: number };
-      const layer = yield* computersWith(port, HERE);
+      const { layer } = yield* computersWith(port);
       yield* Effect.gen(function* () {
         const computers = yield* Computers;
         expect(yield* Effect.flip(computers.ticket(STUDIO.id))).toMatchObject({
@@ -940,7 +927,7 @@ it.live(
     Effect.gen(function* () {
       const server = yield* studio({ who: who(HERE) }, () => {});
       const { port } = server.address() as { port: number };
-      const layer = yield* computersWith(port, HERE);
+      const { layer } = yield* computersWith(port);
       yield* Effect.gen(function* () {
         const computers = yield* Computers;
         // What its helpers there finish takes as long as it takes.
@@ -986,23 +973,7 @@ const withNewerReady = <A, E>(
   plays: Plays,
   use: (computers: Computers["Service"]) => Effect.Effect<A, E, ThisComputer>,
   asked?: (path: string, body: string) => void,
-) =>
-  Effect.gen(function* () {
-    const server = yield* studio(plays, asked);
-    const { port } = server.address() as { port: number };
-    const home = yield* Effect.promise(() => tempFolder("computer-update-all"));
-    yield* Effect.promise(() =>
-      writeFile(join(home, "computers.json"), JSON.stringify({ computers: [STUDIO] })),
-    );
-    const layer = Computers.layerWith(() => new URL(`http://127.0.0.1:${port}`)).pipe(
-      Layer.provideMerge(readyHere),
-      Layer.provideMerge(ThisComputer.layer),
-      Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-      Layer.provideMerge(HomeFiles.layer),
-      Layer.provide(Home.layerTest(home)),
-    );
-    return yield* Computers.use(use).pipe(Effect.provide(layer));
-  }).pipe(Effect.scoped);
+) => against(plays, use, HERE, asked, readyHere);
 
 it.live(
   "what a press to the release ready here would meet at each computer: its release and press, already on it, or a development run",

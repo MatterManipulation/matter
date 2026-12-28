@@ -9,6 +9,7 @@ import {
   marketplaceArchivePath,
 } from "../src/sdk/marketplace-site.ts";
 import { type SigningKey, signDocument } from "../src/signatures.ts";
+import { gitIn } from "./git-in.ts";
 import { sourceOnly } from "./temp-folder.ts";
 
 /** A throwaway key pair under `id`, made for one test run: the public half
@@ -73,10 +74,7 @@ export const pinOf = (options: {
  * `publish` commits all it holds and answers the commit, and `pack` packs one
  * as `git archive` does, under one top folder. */
 export async function greeterRepository(folder: string) {
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", folder, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
+  const git = (...args: string[]) => gitIn(folder, ...args);
   execFileSync("git", ["init", "-q", "-b", "main", folder]);
   await cp(resolve("tests/fixtures/greeter"), folder, { recursive: true, filter: sourceOnly });
   const publish = (message: string) => {
