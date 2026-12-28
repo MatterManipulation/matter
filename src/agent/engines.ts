@@ -301,24 +301,13 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** An engine whose driver refuses versions older than `program.oldest`. */
-type FlooredEngine = {
-  [K in EngineId]: "oldest" extends keyof (typeof ENGINES)[K]["program"] ? K : never;
-}[EngineId];
-
-const tooOldWords = (engine: EngineId, version: string, oldest: string): string =>
-  `${ENGINES[engine].title} ${version} is older than ${oldest}, the oldest Matter runs`;
-
-/** What a driver's `ENGINE_TOO_OLD` refusal says of a program older than the
- * oldest version Matter runs. The one place these words are. */
-export const tooOldLine = (engine: FlooredEngine, version: string): string =>
-  tooOldWords(engine, version, ENGINES[engine].program.oldest);
-
-/** `tooOldWords` when `engine` enforces a floor and `version` is below it. */
+/** What a driver's `ENGINE_TOO_OLD` refusal, and Settings, say of a program
+ * older than the oldest version of `engine` Matter runs; none for any other.
+ * The one place these words are. */
 export const tooOldNotice = (engine: EngineId, version: string): string | undefined => {
-  const own: OwnProgram = ENGINES[engine].program;
-  return own.oldest !== undefined && compareVersions(version, own.oldest) < 0
-    ? tooOldWords(engine, version, own.oldest)
+  const { title, program }: { title: string; program: OwnProgram } = ENGINES[engine];
+  return program.oldest !== undefined && compareVersions(version, program.oldest) < 0
+    ? `${title} ${version} is older than ${program.oldest}, the oldest Matter runs`
     : undefined;
 };
 

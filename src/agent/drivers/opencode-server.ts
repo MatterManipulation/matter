@@ -10,7 +10,7 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { problemText } from "../../sdk/errors.ts";
 import { EnginePorts } from "../engine-ports.ts";
-import { compareVersions, tooOldLine, updateAdvice } from "../engines.ts";
+import { tooOldNotice, updateAdvice } from "../engines.ts";
 import {
   EngineEnded,
   EngineLauncher,
@@ -19,7 +19,6 @@ import {
   endedReport,
   type Launched,
 } from "./engine.ts";
-import { OPENCODE_OLDEST } from "./opencode-engine.ts";
 
 const requestJson = (body: unknown) => JSON.stringify(body);
 
@@ -174,11 +173,9 @@ export const serverLayer = (
           folder: string,
           { isolated, skills, untrustedFolder }: ServerOptions = {},
         ) {
-          if (compareVersions(opencode.version, OPENCODE_OLDEST) < 0)
-            return yield* new EngineTooOld({
-              message: tooOldLine("opencode", opencode.version),
-              guidance: updateAdvice(true),
-            });
+          const tooOld = tooOldNotice("opencode", opencode.version);
+          if (tooOld)
+            return yield* new EngineTooOld({ message: tooOld, guidance: updateAdvice(true) });
           // The server makes its password itself and prints it: one given in
           // its environment would reach every command its agent runs, which
           // could then answer the agent's own approvals.

@@ -2,10 +2,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
-import { compareVersions, tooOldLine, updateAdvice } from "../engines.ts";
+import { tooOldNotice, updateAdvice } from "../engines.ts";
 import type { EngineLauncher } from "./engine.ts";
 import { EngineStartFailed, EngineTooOld } from "./engine.ts";
-import { PI_OLDEST } from "./pi-engine.ts";
 import { ENDPOINT_TOKEN, ENDPOINT_URL, PI_GATE_COMMAND, PI_GATE_SOURCE } from "./pi-gate.ts";
 import { connect, field, type PiConnection, text } from "./pi-rpc.ts";
 
@@ -81,11 +80,8 @@ export const launchPi = Effect.fn("Pi.launch")(function* (
     readonly endpoint?: { readonly url: string; readonly token: string };
   },
 ) {
-  if (compareVersions(deps.version, PI_OLDEST) < 0)
-    return yield* new EngineTooOld({
-      message: tooOldLine("pi", deps.version),
-      guidance: updateAdvice(false),
-    });
+  const tooOld = tooOldNotice("pi", deps.version);
+  if (tooOld) return yield* new EngineTooOld({ message: tooOld, guidance: updateAdvice(false) });
   const gate = yield* gateFile;
   const connection = yield* connect(
     yield* deps.launcher.launch({
