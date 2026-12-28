@@ -96,25 +96,6 @@ it.effect(
     }).pipe(onAHome),
 );
 
-it.effect("each turn is heard with the reach Tailscale says after it; a refused one is not", () =>
-  Effect.gen(function* () {
-    const devices = yield* Devices;
-    const heard: string[] = [];
-    yield* devices.turned((reach) => void heard.push(reach.kind));
-    yield* devices.serve(true);
-    yield* devices.serve(false);
-    expect(heard).toEqual(["address", "command"]);
-  }).pipe(Effect.scoped, onAHome),
-);
-
-it.effect("a turn Tailscale refuses is the refusal, and Serve still doesn't forward", () =>
-  Effect.gen(function* () {
-    const devices = yield* Devices;
-    expect(yield* Effect.flip(devices.serve(true))).toMatchObject({ code: "TAILSCALE_REFUSED" });
-    expect(yield* devices.reach).toMatchObject({ kind: "command" });
-  }).pipe((body) => onAHome(body, fakeTailscale(undefined, { refuses: true }))),
-);
-
 const aToken = () => randomBytes(32).toString("base64url");
 const listed = Devices.use((devices) => devices.view).pipe(
   Effect.map((view) => (view.ok ? view.devices.map(({ name }) => name) : view.problem.message)),

@@ -22,11 +22,18 @@ import type { Told } from "../src/agent/helpers.ts";
 import { publicState } from "../src/agent/public-agent.ts";
 import type { Entry } from "../src/home/transcript.ts";
 import { agentStatusOf } from "../src/sdk/agent-state.ts";
-import { call, helperHarness, row, startIn } from "./helper-harness.ts";
+import {
+  atWork,
+  call,
+  type HelperHarness,
+  helperHarness,
+  review,
+  row,
+  settle,
+  startIn,
+} from "./helper-harness.ts";
 import { textOf } from "./session-harness.ts";
 import { approval, gate } from "./session-scenarios.ts";
-
-const review = { engine: "codex", description: "Review", prompt: "Review it." };
 
 it.effect.each(["agent", "person"] as const)(
   "work from the %s never enters a helper's turn wider than its bound now: it waits for its next turn",
@@ -46,10 +53,7 @@ it.effect.each(["agent", "person"] as const)(
             }),
         },
       });
-      const id = (yield* call(h, "sa1", review)).id;
-      const child = h.child(id);
-      const c = yield* child.opened;
-      const first = yield* Queue.take(c.prompts);
+      const { id, child, c, work: first } = yield* atWork(h);
       expect(c.start.mode).toBe("agent-full-access");
       // The person narrows the parent to Asks while the helper's wide turn runs.
       yield* h.parent.session.setMode("default");
@@ -90,10 +94,7 @@ it.effect("a steer whose picture is read while its parent narrows waits for the 
           ),
       },
     });
-    const id = (yield* call(h, "sa1", review)).id;
-    const child = h.child(id);
-    const c = yield* child.opened;
-    const first = yield* Queue.take(c.prompts);
+    const { child, c, work: first } = yield* atWork(h);
     // The person sends a picture while the helper's wide turn runs.
     yield* Effect.forkScoped(
       child.session.send({
@@ -188,10 +189,7 @@ it.effect.each(["agent", "person"] as const)(
   (who) =>
     Effect.gen(function* () {
       const h = yield* helperHarness({ access: "own" });
-      const id = (yield* call(h, "sa1", review)).id;
-      const child = h.child(id);
-      const c = yield* child.opened;
-      yield* Queue.take(c.prompts);
+      const { id, child } = yield* atWork(h);
       // Narrowed, more work waits behind the running turn.
       yield* h.parent.session.setMode("default");
       yield* h.parent.whenView((view) => view.mode?.current === "default");
@@ -240,10 +238,7 @@ it.effect(
             }),
         },
       });
-      const id = (yield* call(h, "sa1", review)).id;
-      const child = h.child(id);
-      const c = yield* child.opened;
-      yield* Queue.take(c.prompts);
+      const { id, child, c } = yield* atWork(h);
       yield* child.session.send({ id: "steered", text: "Look at the tests too." });
       yield* child.whenView((view) => view.sendNow?.includes("steered") === true);
       yield* child.session.sendNow(["steered"]);
@@ -262,10 +257,7 @@ it.effect(
 it.effect("a helper's scheduled run is its starter's work: its end is told to its starter", () =>
   Effect.gen(function* () {
     const h = yield* helperHarness();
-    const id = (yield* call(h, "sa1", review)).id;
-    const child = h.child(id);
-    const c = yield* child.opened;
-    const first = yield* Queue.take(c.prompts);
+    const { id, child, c, work: first } = yield* atWork(h);
     yield* child.finish(c, first.turn);
     yield* h.parent.whenEntry((entry) => entry.kind === "matter" && entry.report === row("sa1"));
     yield* child.session.scheduled({
@@ -290,10 +282,7 @@ it.effect("a lead whose own tools are lost is at work still while its subagent i
         session: () => Effect.succeed({ matterTools: { read: Effect.succeed("lost" as const) } }),
       },
     });
-    const id = (yield* call(h, "sa1", review)).id;
-    const child = h.child(id);
-    const c = yield* child.opened;
-    const first = yield* Queue.take(c.prompts);
+    const { child, c, work: first } = yield* atWork(h);
     const working = yield* h.parent.whenView((view) => view.helpersWorking === true);
     expect(working.activity?.state).toBe("waiting");
     const parent = h.connected.current;
@@ -313,19 +302,12 @@ it.effect("a lead whose own tools are lost is at work still while its subagent i
 );
 
 const claudeReview = { engine: "claude", description: "Review", prompt: "Review it." };
-type Harness = Effect.Success<ReturnType<typeof helperHarness>>;
-type Connection = Effect.Success<ReturnType<Harness["child"]>["opened"]>;
-
-/** Runs what is forked until nothing is left to do: news is read in forks. */
-const settle = Effect.repeat(Effect.yieldNow, { times: 200 });
+type Connection = Effect.Success<ReturnType<HelperHarness["child"]>["opened"]>;
 
 /** A helper that answered its task, a run of its still going. */
 const answered = Effect.fn(function* (options: Parameters<typeof helperHarness>[0] = {}) {
   const h = yield* helperHarness(options);
-  const id = (yield* call(h, "sa1", claudeReview)).id;
-  const child = h.child(id);
-  const c = yield* child.opened;
-  const task = yield* Queue.take(c.prompts);
+  const { id, child, c, work: task } = yield* atWork(h, claudeReview);
   yield* c.emit({ kind: "background", running: true });
   yield* c.emit({ kind: "text", turn: task.turn, message: "m1", delta: "The build runs." });
   yield* child.finish(c, task.turn);
@@ -343,7 +325,7 @@ const ownTurn = Effect.fn(function* (c: Connection, turn: string, words?: string
 });
 
 /** What the starter's journal holds of the helper's ends, by turn. */
-const reports = (h: Harness, id: string) =>
+const reports = (h: HelperHarness, id: string) =>
   Effect.map(h.parent.session.transcript(), (entries) =>
     entries.flatMap((entry) =>
       entry.kind === "matter" && entry.id.startsWith(`helper:${id}:`)
@@ -353,7 +335,7 @@ const reports = (h: Harness, id: string) =>
   );
 type Row = NonNullable<Extract<Entry, { kind: "tool" }>["subagent"]>;
 /** The helper's row in its starter, once it is drawn as `reads` says. */
-const whenRow = (h: Harness, reads: (row: Row) => boolean) =>
+const whenRow = (h: HelperHarness, reads: (row: Row) => boolean) =>
   h.parent.whenEntry(
     (entry) =>
       entry.id === row("sa1") &&
@@ -391,10 +373,7 @@ it.effect("a helper's own turn after its answer reaches its starter, once, as a 
 it.effect("its engine's own subagent outliving its turn keeps its row waiting", () =>
   Effect.gen(function* () {
     const h = yield* helperHarness();
-    const id = (yield* call(h, "sa1", claudeReview)).id;
-    const child = h.child(id);
-    const c = yield* child.opened;
-    const task = yield* Queue.take(c.prompts);
+    const { child, c, work: task } = yield* atWork(h, claudeReview);
     yield* c.emit({
       kind: "tool",
       turn: task.turn,
@@ -488,7 +467,7 @@ it.effect("a stop while a run of its goes on and a card of its waits arms nothin
 );
 
 /** Its starter waits for it, its run going on. */
-const waitedFor = Effect.fn(function* (h: Harness) {
+const waitedFor = Effect.fn(function* (h: HelperHarness) {
   yield* h.parent.session.send({ text: "Wait for it" });
   yield* settle;
   const waiting = yield* Effect.forkScoped(h.parent.session.subagent({ tool: "wait", input: {} }));
@@ -517,8 +496,7 @@ it.effect.each(["ends", "own turn", "dies"] as const)(
 it.effect("a wait hears an update closed while another it waits for works", () =>
   Effect.gen(function* () {
     const { h, c } = yield* answered();
-    const other = (yield* call(h, "sa2", { ...claudeReview, description: "Tests" })).id;
-    yield* Queue.take((yield* h.child(other).opened).prompts);
+    const { id: other } = yield* atWork(h, { ...claudeReview, description: "Tests" }, "sa2");
     const waiting = yield* waitedFor(h);
     yield* c.emit({ kind: "background", running: false });
     const { text } = yield* Fiber.join(waiting);
@@ -549,10 +527,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const h = yield* helperHarness();
-      const id = (yield* call(h, "sa1", claudeReview)).id;
-      const child = h.child(id);
-      const c = yield* child.opened;
-      const task = yield* Queue.take(c.prompts);
+      const { id, child, c, work: task } = yield* atWork(h, claudeReview);
       const below = yield* startIn(child, c, task.turn, "sb1", {
         engine: "codex",
         description: "Below",
@@ -673,10 +648,7 @@ it.effect.each([
 it.effect("a late Antigravity thought frame after a finished turn leaves a helper row Done", () =>
   Effect.gen(function* () {
     const h = yield* helperHarness();
-    const id = (yield* call(h, "sa1", claudeReview)).id;
-    const child = h.child(id);
-    const c = yield* child.opened;
-    const work = yield* Queue.take(c.prompts);
+    const { child, c, work } = yield* atWork(h, claudeReview);
     yield* c.emit({ kind: "text", turn: work.turn, message: "m1", delta: "Done." });
     yield* child.finish(c, work.turn);
     yield* whenRow(h, done);
@@ -716,10 +688,7 @@ it.effect.each([
           },
         },
       });
-      const id = (yield* call(h, "sa1", claudeReview)).id;
-      const child = h.child(id);
-      const c = yield* child.opened;
-      const first = yield* Queue.take(c.prompts);
+      const { id, child, c, work: first } = yield* atWork(h, claudeReview);
 
       // The helper starts a quark task and finishes its first turn while the task still runs.
       yield* SubscriptionRef.set(taskRunning, true);

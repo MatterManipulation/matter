@@ -1,6 +1,5 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { createConnection } from "node:net";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { identityOf } from "../src/contract/quark-identity.ts";
@@ -12,7 +11,7 @@ import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import { bridgeForHost } from "./bridge-fixture.ts";
 import { confirmationQueue } from "./confirmation-queue.ts";
 import { testEndpoint } from "./endpoint-on.ts";
-import { fixture } from "./fixture.ts";
+import { fixture, listening } from "./fixture.ts";
 import { bindFixture } from "./fixture-client.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { launch, testHost, testSupervisor, toolValue, untilHost } from "./host-fixture.ts";
@@ -25,25 +24,26 @@ afterEach(async () => {
   for (const cleanup of cleanups.reverse()) await cleanup().catch(() => {});
   cleanups.length = 0;
 });
-async function root() {
-  const folder = await tempFolder("processes");
-  return folder;
-}
-function listening(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = createConnection({ host: "127.0.0.1", port });
-    socket.once("connect", () => {
-      socket.destroy();
-      resolve(true);
-    });
-    socket.once("error", () => resolve(false));
-  });
-}
+const root = () => tempFolder("processes");
 const call = (member: string, args: unknown = {}) => ({
   service: "fixture.workspace",
   member,
   input: args as never,
 });
+/** A host that has started, on a home with the fixture installed. */
+async function running(
+  options?: Parameters<typeof fixture>[1],
+  hostOptions?: Parameters<typeof testHost>[2],
+) {
+  const { home, installed } = await fixture(await root(), options);
+  const host = testHost(installed, home, hostOptions);
+  cleanups.push(() => host.dispose());
+  await host.start();
+  return { home, installed, host };
+}
+/** How many calls wait in the fixture's process. */
+const waitingIn = async (host: ReturnType<typeof testHost>) =>
+  ((await callNow(host, "fixture", call("getState"))) as { waiting: number }).waiting;
 
 // On Windows the jobs of a Matter that died end with it; tested in process-group.test.ts.
 test.skipIf(process.platform === "win32")(
@@ -104,11 +104,7 @@ test("a quark process that ends before it says anything fails with what Node pri
 });
 
 test("a quark that crashes fails with what it threw, and its log keeps the stack", async () => {
-  const folder = await root();
-  const { home, installed } = await fixture(folder);
-  const host = testHost(installed, home);
-  cleanups.push(() => host.dispose());
-  await host.start();
+  const { home, host } = await running();
   await callNow(host, "fixture", call("crash"));
   // What it threw is the agents' detail; the person's line says only that it stopped.
   await untilHost(host, (state) => state.quarks[0]?.status === "failed");
@@ -120,55 +116,18 @@ test("a quark that crashes fails with what it threw, and its log keeps the stack
 });
 
 test("a quark process runs under Electron as Node, as in Matter", async () => {
-  const folder = await root();
-  const { home, installed } = await fixture(folder);
   const electron = createRequire(import.meta.url)("electron") as string;
-  const host = testHost(installed, home, {
+  const { host } = await running(undefined, {
     launch: { ...launch, node: electron, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } },
   });
-  cleanups.push(() => host.dispose());
-  await host.start();
   expect(host.state.quarks[0]?.status, host.state.quarks[0]?.error).toBe("ready");
   await expect(callNow(host, "fixture", call("increment", { amount: 2 }))).resolves.toBe(2);
 });
 
 test("a quark runs SQL through the better-sqlite3 its package carries, in its own process", async () => {
-  const folder = await root();
-  const { home, installed } = await fixture(folder, { sql: true });
-  const host = testHost(installed, home);
-  cleanups.push(() => host.dispose());
-  await host.start();
+  const { host } = await running({ sql: true });
   expect(host.state.quarks[0]?.status, host.state.quarks[0]?.error).toBe("ready");
   await expect(callNow(host, "fixture", call("sql"))).resolves.toEqual({ n: 42 });
-});
-
-test("a switch turned off while its confirmation is open is off when the answer arrives", async () => {
-  const folder = await root();
-  const { home, installed } = await fixture(folder, { permission: "act" });
-  let answer: ((decision: "confirmed") => void) | undefined;
-  const host = testHost(installed, home, {
-    permissions: {
-      installations: { [installed[0]?.installation ?? "missing"]: { act: true } },
-      seeWindows: true,
-    },
-    confirmations: () => ({
-      waiting: true,
-      outcome: new Promise((resolve) => {
-        answer = (decision) => resolve({ decision });
-      }),
-    }),
-  });
-  cleanups.push(() => host.dispose());
-  await host.start();
-  const result = callNow(
-    host,
-    "fixture",
-    call("confirmThenAllowed", { title: "Act?", rows: [], confirmLabel: "Act" }),
-  );
-  await expect.poll(() => answer).toBeDefined();
-  host.setPermissions({ installations: {}, seeWindows: true });
-  answer?.("confirmed");
-  await expect(result).resolves.toEqual({ decision: "confirmed", allowed: false });
 });
 
 /** What Matter answers a call whose allowed action, the fixture's, is off. */
@@ -210,6 +169,15 @@ async function acting(options: Parameters<typeof fixture>[1]) {
 }
 const card = { title: "Act?", rows: [], confirmLabel: "Act" };
 
+test("a switch turned off while its confirmation is open is off when the answer arrives", async () => {
+  const { host, asked, decide, switchOff } = await acting({});
+  const result = callNow(host, "fixture", call("confirmThenAllowed", card));
+  await expect.poll(() => asked).toEqual(["Act?"]);
+  switchOff();
+  decide("confirmed");
+  await expect(result).resolves.toEqual({ decision: "confirmed", allowed: false });
+});
+
 test("an allowed action turned off while its call's confirmation waits ends the call at the yes, which the quark never hears", async () => {
   const { host, asked, decide, switchOff } = await acting({
     gated: { member: "confirmedIncrement" },
@@ -228,12 +196,7 @@ test("a confirmation asked while its call's allowed action is off ends the call,
   const result = callNow(host, "fixture", call("confirmWhenReleased", card));
   const ended = expect(result).rejects.toMatchObject(actOff);
   // Past main's check as it began, the call holds before it asks.
-  await expect
-    .poll(
-      async () =>
-        ((await callNow(host, "fixture", call("getState"))) as { waiting: number }).waiting,
-    )
-    .toBe(1);
+  await expect.poll(() => waitingIn(host)).toBe(1);
   switchOff();
   await callNow(host, "fixture", call("release"));
   await ended;
@@ -303,13 +266,12 @@ test("a burst of provider updates reaches its consumer's process and the window,
 });
 
 test("load stays bounded: a quark takes 64 calls at once, MCP 16 requests, and the rest still answers", async () => {
-  const folder = await root();
-  const { home, installed } = await fixture(folder, { operationMember: "wait" });
-  const host = testHost(installed, home, {
-    confirmations: () => ({ waiting: true, outcome: Promise.resolve({ decision: "cancelled" }) }),
-  });
-  cleanups.push(() => host.dispose());
-  await host.start();
+  const { home, host } = await running(
+    { operationMember: "wait" },
+    {
+      confirmations: () => ({ waiting: true, outcome: Promise.resolve({ decision: "cancelled" }) }),
+    },
+  );
   const controller = new AbortController();
   const waits = Array.from({ length: QUARK_CALLS_IN_FLIGHT }, () =>
     callNow(host, "fixture", call("wait"), controller.signal).catch(() => "cancelled"),
@@ -319,13 +281,7 @@ test("load stays bounded: a quark takes 64 calls at once, MCP 16 requests, and t
   });
   controller.abort();
   await Promise.all(waits);
-  await expect
-    .poll(() =>
-      callNow(host, "fixture", call("getState")).then(
-        (state) => (state as { waiting: number }).waiting,
-      ),
-    )
-    .toBe(0);
+  await expect.poll(() => waitingIn(host)).toBe(0);
 
   // Sixteen agent calls wait in the quark; a seventeenth is answered busy.
   const mcp = await testEndpoint(host, home);
@@ -351,13 +307,7 @@ test("load stays bounded: a quark takes 64 calls at once, MCP 16 requests, and t
     });
   const agents = new AbortController();
   const pending = Array.from({ length: 16 }, () => post(agents.signal).catch(() => null));
-  await expect
-    .poll(() =>
-      callNow(host, "fixture", call("getState")).then(
-        (state) => (state as { waiting: number }).waiting,
-      ),
-    )
-    .toBe(16);
+  await expect.poll(() => waitingIn(host)).toBe(16);
   // A call past them fails as data an agent reads, with nothing run.
   expect(JSON.stringify(await (await post()).json())).toContain("MATTER_BUSY");
   // Confirmations still get through while the quark and the endpoint are full.
@@ -367,22 +317,12 @@ test("load stays bounded: a quark takes 64 calls at once, MCP 16 requests, and t
   // Aborting an agent's request cancels its call in the quark.
   agents.abort();
   await Promise.all(pending);
-  await expect
-    .poll(() =>
-      callNow(host, "fixture", call("getState")).then(
-        (state) => state as { waiting: number; cancellations: number },
-      ),
-    )
-    .toMatchObject({ waiting: 0 });
+  await expect.poll(() => waitingIn(host)).toBe(0);
   expect(host.state.quarks[0]?.status).toBe("ready");
 });
 
 test("a quark whose process can't start fails, and Matter carries on", async () => {
-  const folder = await root();
-  const { home, installed } = await fixture(folder);
-  const host = testHost(installed, home, { launch: { ...launch, node: "/nowhere/node" } });
-  cleanups.push(() => host.dispose());
-  await host.start();
+  const { host } = await running(undefined, { launch: { ...launch, node: "/nowhere/node" } });
   expect(host.state.quarks[0]?.status).toBe("failed");
   expect(host.state.hostStatus).toBe("ready");
   // Its tools say why they can't run, as a coded failure an agent can act on.
@@ -406,11 +346,7 @@ test("a quark whose group can't be recorded doesn't run", async () => {
 });
 
 test("stopping answers after the backend process has exited", async () => {
-  const folder = await root();
-  const { home, installed } = await fixture(folder);
-  const host = testHost(installed, home);
-  cleanups.push(() => host.dispose());
-  await host.start();
+  const { host } = await running();
   const { pid } = (await callNow(host, "fixture", call("getState"))) as { pid: number };
   await host.dispose();
   expect(() => process.kill(pid, 0)).toThrow();
@@ -437,7 +373,7 @@ test("an update interrupts calls without replay and leaves other quarks serving"
   await expect
     .poll(() => callNow(host, "alpha", workspace("alpha", "getState")))
     .toMatchObject({ waiting: 1 });
-  await fixture(folder, { id: "alpha", marker: "replacement", activation: "delay" });
+  await fixture(folder, { id: "alpha", marker: "replacement", activation: "gated" });
   const applying = host.apply(await loadInstalledQuarks(home));
   await untilHost(host, (state) =>
     state.quarks.some((quark) => quark.manifest.id === "alpha" && quark.status === "starting"),
@@ -521,11 +457,7 @@ test("stopping cancels the interrupted call's confirmation before its process ex
   });
   cleanups.push(() => host.dispose());
   await host.start();
-  const pending = callNow(
-    host,
-    "fixture",
-    call("confirmThenAllowed", { title: "Act?", rows: [], confirmLabel: "Act" }),
-  );
+  const pending = callNow(host, "fixture", call("confirmThenAllowed", card));
   const interrupted = expect(pending).rejects.toMatchObject({ code: "QUARK_NOT_RUNNING" });
   await expect.poll(() => queue.snapshot().length).toBe(1);
   const id = queue.snapshot()[0]?.id ?? "";
@@ -545,27 +477,13 @@ test("stopping cancels the interrupted call's confirmation before its process ex
 });
 
 test("unreadable event-lane messages are dropped, null too, and the quark keeps answering", async () => {
-  const folder = await root();
-  const { home, installed } = await fixture(folder);
-  const host = testHost(installed, home);
-  cleanups.push(() => host.dispose());
-  await host.start();
+  const { host } = await running();
   for (const message of [null, 7, "reply", {}, { value: "no type" }, { type: "unknown" }]) {
-    await callNow(host, "fixture", {
-      service: "fixture.workspace",
-      member: "sendRaw",
-      input: { message: JSON.stringify(message) },
-    });
+    await callNow(host, "fixture", call("sendRaw", { message: JSON.stringify(message) }));
     // Its answer follows the event on the same process channel.
     expect(host.state.quarks[0]?.status).toBe("ready");
   }
-  expect(
-    await callNow(host, "fixture", {
-      service: "fixture.workspace",
-      member: "increment",
-      input: { amount: 1 },
-    }),
-  ).toBe(1);
+  expect(await callNow(host, "fixture", call("increment", { amount: 1 }))).toBe(1);
 });
 
 test("a tool call that waited while its quark was removed and installed again never reaches the replacement", async () => {

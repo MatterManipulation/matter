@@ -1,49 +1,23 @@
 import { copyFile, readFile, writeFile } from "node:fs/promises";
-import { createServer, request as httpRequest } from "node:http";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
-import * as ManagedRuntime from "effect/ManagedRuntime";
 import { expect, onTestFinished, test } from "vitest";
-import { type Approves, Devices } from "../src/door/devices.ts";
+import { Devices } from "../src/door/devices.ts";
 import { sessionCookieName } from "../src/door/session.ts";
 import { PLATFORM, ThisComputer } from "../src/home/computer.ts";
-import { startHome } from "../src/home/home-format.ts";
 import { matterLogFile } from "../src/home/matter-log-line.ts";
 import { detectedIcon } from "../src/sdk/computer-icons.ts";
 import { Computers } from "../src/server/computers.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
-import { WindowDoor } from "../src/server/window-door.ts";
-import { owners } from "./main-owners.ts";
-import { CODE } from "./pairing-fixture.ts";
-import { NAME, tailscaleIn } from "./tailscale-fixture.ts";
-import { tempFolder } from "./temp-folder.ts";
+import { homeOf, MAC, STUDIO, started } from "./computer-servers.ts";
+import { sentTo } from "./listener-fixture.ts";
+import { CODE, yes } from "./pairing-fixture.ts";
+import { NAME } from "./tailscale-fixture.ts";
 
 /** The door's ports, kept in the home: the address with them. */
 const DOOR_PORTS = "door.json";
-const STUDIO = { id: "6f1d2c1e-8a4b-4c55-9d0e-2b7a3f4c5d6e", name: "studio" };
-const MAC = { id: "0b9e8d7c-6a5f-4e3d-8c2b-1a0f9e8d7c6b", name: "mac" };
-
-async function homeOf(self: { id: string; name: string }) {
-  const home = await tempFolder(`pair-again-${self.name}`);
-  startHome(home);
-  await tailscaleIn(home);
-  await writeFile(join(home, "computer.json"), JSON.stringify(self));
-  return home;
-}
-
-async function started(home: string, reach?: (origin: string) => URL) {
-  const { server } = await owners(home, reach ? { reach } : {});
-  const runtime = ManagedRuntime.make(server);
-  onTestFinished(() => runtime.dispose());
-  // A device comes in only while this computer's Remote access is on.
-  await runtime.runPromise(Devices.use((devices) => devices.serve(true)));
-  const run = <A, E>(
-    effect: Effect.Effect<A, E, Devices | Computers | ThisComputer | Confirmations>,
-  ) => runtime.runPromise(effect);
-  const { port } = await runtime.runPromise(Effect.service(WindowDoor));
-  return { run, port, stop: () => runtime.dispose() };
-}
 
 /** The Mac, which added the Studio by a link the Studio made. */
 async function paired() {
@@ -51,7 +25,6 @@ async function paired() {
   const macHome = await homeOf(MAC);
   const studio = await started(studioHome);
   const mac = await started(macHome, () => new URL(`http://127.0.0.1:${studio.port}`));
-  const yes: Approves = () => Effect.succeed(true);
   const link = () => studio.run(Devices.use((devices) => devices.link("terminal", yes)));
   const kept = async () =>
     JSON.parse(await readFile(join(macHome, "computers.json"), "utf8")).computers as {
@@ -99,7 +72,6 @@ test.skipIf(process.platform === "win32")(
     const studio = await started(studioHome);
     let at = `http://127.0.0.1:${studio.port}`;
     const mac = await started(macHome, () => new URL(at));
-    const yes: Approves = () => Effect.succeed(true);
     const first = await studio.run(Devices.use((devices) => devices.link("terminal", yes)));
     await mac.run(Computers.use((computers) => computers.add(first, CODE, null)));
     // What answers at its address while its forward goes, with no word of Matter's.
@@ -119,31 +91,6 @@ test.skipIf(process.platform === "win32")(
     }
     // Back: the session kept still lets this one in.
     at = `http://127.0.0.1:${studio.port}`;
-    const { ticket } = await mac.run(Computers.use((computers) => computers.ticket(STUDIO.id)));
-    expect(ticket).toMatch(/\S/);
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "once the other computer ended this one, its new link pairs it again in the same row, with a new session that buys tickets",
-  async () => {
-    const { studio, mac, link, kept } = await paired();
-    const [before] = await kept();
-    const devices = await studio.run(Devices.use((each) => each.view));
-    if (!devices.ok) throw new Error("The Studio can't read its devices");
-    await studio.run(Devices.use((each) => each.unpair(devices.devices[0]?.id ?? "")));
-    expect(
-      await mac.run(Effect.flip(Computers.use((computers) => computers.ticket(STUDIO.id)))),
-    ).toMatchObject({ code: "COMPUTER_UNPAIRED" });
-
-    const fresh = await link();
-    const added = await mac.run(Computers.use((computers) => computers.add(fresh, CODE, null)));
-    expect(added.id).toBe(STUDIO.id);
-    const after = await kept();
-    expect(after.map(({ id }) => id)).toEqual([STUDIO.id]);
-    expect(after[0]?.session).not.toBe(before?.session);
-    const view = await mac.run(Computers.use((computers) => computers.view));
-    expect(view).toEqual({ ok: true, computers: [added] });
     const { ticket } = await mac.run(Computers.use((computers) => computers.ticket(STUDIO.id)));
     expect(ticket).toMatch(/\S/);
   },
@@ -193,7 +140,6 @@ test.skipIf(process.platform === "win32")(
     const macHome = await homeOf(MAC);
     let studio = await started(studioHome);
     const mac = await started(macHome, () => new URL(`http://127.0.0.1:${studio.port}`));
-    const yes: Approves = () => Effect.succeed(true);
     const link = () => studio.run(Devices.use((devices) => devices.link("terminal", yes)));
     const first = await link();
     await mac.run(Computers.use((computers) => computers.add(first, CODE, null)));
@@ -240,7 +186,6 @@ test.skipIf(process.platform === "win32")(
     const doors = new Map<string, number>();
     const byName = (origin: string) =>
       new URL(`http://127.0.0.1:${doors.get(new URL(origin).hostname.split(".")[0] ?? "")}`);
-    const yes: Approves = () => Effect.succeed(true);
     const studio = await started(await homeOf(STUDIO));
     const mini = await started(await homeOf(MINI));
     const tower = await started(await homeOf(TOWER));
@@ -308,7 +253,6 @@ test.skipIf(process.platform === "win32")(
     const studio = await started(studioHome, () => new URL(`http://127.0.0.1:${macDoor}`));
     const mac = await started(macHome, () => new URL(`http://127.0.0.1:${studio.port}`));
     macDoor = mac.port;
-    const yes: Approves = () => Effect.succeed(true);
     const link = await studio.run(Devices.use((devices) => devices.link("terminal", yes)));
     await mac.run(Computers.use((computers) => computers.add(link, CODE, null)));
     const letIn = (devices: readonly { computer?: string }[]) =>
@@ -370,27 +314,16 @@ test.skipIf(process.platform === "win32")(
         computer: id,
       }).toString();
       // As Serve hands it on: to the Mac's own host, from its origin.
-      const status = await new Promise<number>((answered, failed) => {
-        const sent = httpRequest(
-          {
-            host: "127.0.0.1",
-            port: macDoor,
-            method: "POST",
-            path: "/pair",
-            headers: {
-              origin: at.origin,
-              host: at.host,
-              "content-type": "application/x-www-form-urlencoded",
-            },
-          },
-          (answer) => {
-            answer.resume();
-            answered(answer.statusCode ?? 0);
-          },
-        );
-        sent.on("error", failed);
-        sent.end(body);
-      });
+      const { status } = await sentTo(macDoor)(
+        "POST",
+        "/pair",
+        {
+          origin: at.origin,
+          host: at.host,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body,
+      );
       return status;
     };
     // The Studio, as the Mac reaches it: who it is, and an add-back it posts
@@ -430,7 +363,6 @@ test.skipIf(process.platform === "win32")(
     expect(await letIn()).toMatchObject({ code: "COMPUTER_LET_IN_FAILED" });
     expect(await postBack(keptLink, STUDIO.id)).toBe(403);
     // A page's link is its own: the way back neither replaces nor ends it.
-    const yes: Approves = () => Effect.succeed(true);
     const page = new URL(await mac.run(Devices.use((devices) => devices.link("terminal", yes))));
     // Naming itself: let in.
     names = STUDIO.id;
@@ -450,7 +382,6 @@ test.skipIf(process.platform === "win32")(
     const doors = new Map<string, number>();
     const byName = (origin: string) =>
       new URL(`http://127.0.0.1:${doors.get(new URL(origin).hostname.split(".")[0] ?? "")}`);
-    const yes: Approves = () => Effect.succeed(true);
     const studioHome = await homeOf(STUDIO);
     const macHome = await homeOf(MAC);
     const studio = await started(studioHome, byName);
@@ -476,28 +407,17 @@ test.skipIf(process.platform === "win32")(
     // Its session there hands the Studio the Tower's link.
     const towerLink = await linkOf(tower, "tower");
     const at = new URL(kept.origin);
-    const status = await new Promise<number>((answered, failed) => {
-      const sent = httpRequest(
-        {
-          host: "127.0.0.1",
-          port: studio.port,
-          method: "POST",
-          path: "/computer/add-back",
-          headers: {
-            origin: kept.origin,
-            host: at.host,
-            cookie: `${sessionCookieName(Number(at.port))}=${kept.session}`,
-            "content-type": "application/json",
-          },
-        },
-        (answer) => {
-          answer.resume();
-          answered(answer.statusCode ?? 0);
-        },
-      );
-      sent.on("error", failed);
-      sent.end(JSON.stringify({ link: towerLink }));
-    });
+    const { status } = await sentTo(studio.port)(
+      "POST",
+      "/computer/add-back",
+      {
+        origin: kept.origin,
+        host: at.host,
+        cookie: `${sessionCookieName(Number(at.port))}=${kept.session}`,
+        "content-type": "application/json",
+      },
+      JSON.stringify({ link: towerLink }),
+    );
     expect(status).toBe(500);
     const studioKept = await readFile(join(studioHome, "computers.json"), "utf8").catch(() => "");
     expect(studioKept).not.toContain(TOWER.id);

@@ -13,7 +13,7 @@ import { PAGE_HTML_LIMIT, PAGE_TITLE_MAX } from "../src/sdk/pages.ts";
 import { pageInputSchema } from "../src/sdk/pages-schema.ts";
 import { agentRequest, type TestMain, testEndpoint, testTools } from "./endpoint-on.ts";
 import { testHost } from "./host-fixture.ts";
-import { outsideSession } from "./outside-session.ts";
+import { mcpRequest, outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const state: MatterState = {
@@ -66,22 +66,12 @@ async function endpoint(
   /** A tool's answer as the agent holding `token` reads it. */
   const session = await outsideSession(mcp.url, outside);
   const call = async (as: keyof typeof tokens, name: string, args: Record<string, unknown>) => {
-    const response = await fetch(mcp.url, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${tokens[as]}`,
-        ...(as === "outside" ? session : {}),
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name, arguments: args },
-      }),
-    });
-    const { content } = (await response.json()).result as {
+    const { content } = (await mcpRequest(
+      mcp.url,
+      { token: tokens[as], ...(as === "outside" ? { session } : {}) },
+      "tools/call",
+      { name, arguments: args },
+    )) as {
       content: ({ type: "text"; text: string } | { type: "image"; mimeType: string })[];
     };
     const [first, ...rest] = content;

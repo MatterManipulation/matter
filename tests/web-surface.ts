@@ -2,12 +2,12 @@
 // a server of pages and a WebSocket echo, the bundles Electron runs, and one
 // Electron launch per scenario. Split into files so their launches run side
 // by side; each file has its own server and bundles.
-import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll } from "vitest";
+import { acceptUpgrade } from "./accept-upgrade.ts";
 import { bundleMain, bundlePage, jsonLines, runElectron } from "./electron-page.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -38,12 +38,7 @@ beforeAll(async () => {
   });
   // The guest must exchange fresh bytes after each move, not just report OPEN.
   server.on("upgrade", (request, socket) => {
-    const accept = createHash("sha1")
-      .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
-      .digest("base64");
-    socket.write(
-      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
-    );
+    acceptUpgrade(request, socket);
     let pending = Buffer.alloc(0);
     socket.on("data", (chunk: Buffer) => {
       pending = Buffer.concat([pending, chunk]);

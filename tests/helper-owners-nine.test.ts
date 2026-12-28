@@ -7,12 +7,16 @@ import { expect } from "vitest";
 import { ModeRefused } from "../src/agent/drivers/engine.ts";
 import { helperHere } from "../src/sdk/agent-entries.ts";
 import type { HelperConversation } from "../src/sdk/conversations.ts";
-import { call, helperHarness, startIn } from "./helper-harness.ts";
+import {
+  atWork,
+  call,
+  type HelperHarness,
+  helperHarness,
+  review,
+  startIn,
+} from "./helper-harness.ts";
 import { textOf } from "./session-harness.ts";
 
-type H = Effect.Success<ReturnType<typeof helperHarness>>;
-
-const review = { engine: "codex", description: "Review", prompt: "Review it." };
 const tests = { engine: "opencode", description: "Tests", prompt: "Run them." };
 const address = (helper: string): HelperConversation => ({
   kind: "helper",
@@ -23,11 +27,8 @@ const codeOf = (result: { text: string }) => JSON.parse(result.text).code;
 
 /** The tree's agent starts a Codex helper, which starts an OpenCode one in
  * its first turn, still running; the second's first turn, running. */
-const tree = Effect.fn(function* (h: H) {
-  const one = (yield* call(h, "sa1", review)).id;
-  const child = h.child(one);
-  const c1 = yield* child.opened;
-  const t1 = yield* Queue.take(c1.prompts);
+const tree = Effect.fn(function* (h: HelperHarness) {
+  const { id: one, child, c: c1, work: t1 } = yield* atWork(h);
   const two = (yield* startIn(child, c1, t1.turn, "sb1", tests)).id;
   const second = h.child(two);
   const c2 = yield* second.opened;
@@ -37,13 +38,11 @@ const tree = Effect.fn(function* (h: H) {
 
 /** The person narrows the tree to `mode`, once its session is open: its
  * agent starts a helper first. */
-const narrowTo = Effect.fn(function* (h: H, mode: string) {
+const narrowTo = Effect.fn(function* (h: HelperHarness, mode: string) {
   yield* call(h, "sa0", review);
   yield* h.parent.session.setMode(mode);
   yield* h.parent.whenView((view) => view.mode?.current === mode);
 });
-
-// 1. "Read and send for all" ---------------------------------------------
 
 it.effect(
   "the tree's agent reads and sends to a helper a helper started, named as its writer; the end goes to the starter",
@@ -86,10 +85,7 @@ it.effect("a helper reads and sends to its sibling, but stops only its own", () 
   Effect.gen(function* () {
     const h = yield* helperHarness();
     const t = yield* tree(h);
-    const sibling = (yield* call(h, "sa2", tests)).id;
-    const theirs = h.child(sibling);
-    const cs = yield* theirs.opened;
-    const work = yield* Queue.take(cs.prompts);
+    const { id: sibling, child: theirs, c: cs, work } = yield* atWork(h, tests, "sa2");
     const by = t.child.session;
     const read = yield* by.subagent({ tool: "read", input: { subagent: sibling } });
     expect(read.failed).toBe(false);
@@ -134,8 +130,6 @@ it.effect("answer and wait stay the starter's: another's helper is unknown to th
   }),
 );
 
-// 2. "Step down" ------------------------------------------------------------
-
 it.effect.each([
   { tree: "own", engine: "pi", ran: "own" },
   { tree: "default", engine: "pi", ran: "asks" },
@@ -153,17 +147,12 @@ it.effect.each([
     }),
 );
 
-// 3. "Your pick wins" -------------------------------------------------------
-
 it.effect(
   "the person's mode on a helper is its mode, broader than its tree's, kept across its turns until they change it",
   () =>
     Effect.gen(function* () {
       const h = yield* helperHarness({ access: "asks" });
-      const one = (yield* call(h, "sa1", review)).id;
-      const child = h.child(one);
-      const c = yield* child.opened;
-      const work = yield* Queue.take(c.prompts);
+      const { id: one, child, c, work } = yield* atWork(h);
       expect(c.start.mode).toBe("read-only");
       yield* child.finish(c, work.turn);
       yield* h.helpers.chosenMode(address(one), "agent-full-access");
@@ -197,10 +186,7 @@ it.effect(
             }),
         },
       });
-      const one = (yield* call(h, "sa1", review)).id;
-      const child = h.child(one);
-      const c = yield* child.opened;
-      const work = yield* Queue.take(c.prompts);
+      const { id: one, child, c, work } = yield* atWork(h);
       yield* child.finish(c, work.turn);
       expect(yield* h.helpers.bound(address(one))).toBe("agent-full-access");
       yield* Effect.flip(h.helpers.chosenMode(address(one), "read-only"));
@@ -229,10 +215,7 @@ it.effect("a mode a helper's engine doesn't offer is no pick: nothing is kept", 
 it.effect("a helper whose mode the person raised starts helpers within its tree's bound", () =>
   Effect.gen(function* () {
     const h = yield* helperHarness({ access: "asks" });
-    const one = (yield* call(h, "sa1", review)).id;
-    const child = h.child(one);
-    const c = yield* child.opened;
-    const work = yield* Queue.take(c.prompts);
+    const { id: one, child, c, work } = yield* atWork(h);
     yield* h.helpers.chosenMode(address(one), "agent-full-access");
     const asked = yield* startIn(child, c, work.turn, "sb1", { ...tests, access: "own" });
     expect(codeOf(asked)).toBe("SUBAGENT_ACCESS_REFUSED");
@@ -248,10 +231,7 @@ it.effect("no agent sets a helper's mode: a start, a send and a tool call leave 
     // A start can't carry it.
     const start = yield* call(h, "sa0", { ...review, chosenMode: "agent-full-access" });
     expect(codeOf(start)).toBe("SUBAGENT_INPUT");
-    const one = (yield* call(h, "sa1", tests)).id;
-    const child = h.child(one);
-    const c = yield* child.opened;
-    const work = yield* Queue.take(c.prompts);
+    const { id: one, child, c, work } = yield* atWork(h, tests);
     // A send can't carry it.
     const send = yield* root.subagent({
       tool: "send",
@@ -267,8 +247,6 @@ it.effect("no agent sets a helper's mode: a start, a send and a tool call leave 
     expect(h.made.get(one)?.record.chosenMode).toBeUndefined();
   }),
 );
-
-// 4. A helper reaches another of its tree by its name (the ninth look) -------
 
 it.effect(
   "a helper reads and sends to another of its tree by its name, and a read naming none lists the tree, it marked",
@@ -327,17 +305,12 @@ it.effect("a name two helpers share is refused naming both by ID, which reaches 
   }),
 );
 
-// 5. A helper's mode at a glance, and what its starter hears (the ninth look)
-
 it.effect(
   "a helper's row says the mode its narrowed tree sets it to at once, and its next turn runs in it",
   () =>
     Effect.gen(function* () {
       const h = yield* helperHarness({ access: "asks" });
-      const one = (yield* call(h, "sa1", { ...review, engine: "claude" })).id;
-      const child = h.child(one);
-      const c = yield* child.opened;
-      const first = yield* Queue.take(c.prompts);
+      const { id: one, child, c, work: first } = yield* atWork(h, { ...review, engine: "claude" });
       yield* child.finish(c, first.turn);
       const rowSays = (access: string) =>
         h.parent.whenEntry(
@@ -400,8 +373,6 @@ it.effect(
       expect(yield* work("And more.")).not.toContain("The person");
     }),
 );
-
-// 6. The re-read of the ninth look's fixes ---------------------------------
 
 it.effect(
   "naming and listing helpers opens none of them: only the one an operation names is held",

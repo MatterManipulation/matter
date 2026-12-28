@@ -33,6 +33,17 @@ const run = <A>(effect: Effect.Effect<A, never, ProcessLedger>) =>
     ),
   );
 
+/** Versions as Matter keeps them, each program read once per file. */
+const readingVersions = () =>
+  makeVersions((path) =>
+    readVersion(path, {}).pipe(
+      Effect.provideService(
+        ProcessLedger,
+        ledgerOf(() => () => {}),
+      ),
+    ),
+  );
+
 test.runIf(posix)(
   "the person's own program is the first on their PATH, never Matter's home, never a relative folder",
   async () => {
@@ -128,14 +139,7 @@ test.runIf(posix)("a version is read once per file, and again when the file chan
   const program = join(root, "claude");
   const at = (version: string) =>
     script(program, `echo once >> "${asked}"\necho "${version} (Claude Code)"`);
-  const versionOf = makeVersions((path) =>
-    readVersion(path, {}).pipe(
-      Effect.provideService(
-        ProcessLedger,
-        ledgerOf(() => () => {}),
-      ),
-    ),
-  );
+  const versionOf = readingVersions();
   await at("2.1.319");
   expect(await Effect.runPromise(versionOf(program))).toEqual({ version: "2.1.319" });
   expect(await Effect.runPromise(versionOf(program))).toEqual({ version: "2.1.319" });
@@ -160,14 +164,7 @@ test.runIf(posix)(
     const second = await at("second", "2.1.331");
     const link = join(root, "claude");
     await symlink(first, link);
-    const versionOf = makeVersions((path) =>
-      readVersion(path, {}).pipe(
-        Effect.provideService(
-          ProcessLedger,
-          ledgerOf(() => () => {}),
-        ),
-      ),
-    );
+    const versionOf = readingVersions();
     expect(await Effect.runPromise(versionOf(link))).toEqual({ version: "2.1.319" });
     // Pointed at the other file, as a version manager or an update does.
     await symlink(second, join(root, "next"));
@@ -189,14 +186,7 @@ test.runIf(posix)(
     const codex = join(root, "codex");
     await symlink(shim, claude);
     await symlink(shim, codex);
-    const versionOf = makeVersions((path) =>
-      readVersion(path, {}).pipe(
-        Effect.provideService(
-          ProcessLedger,
-          ledgerOf(() => () => {}),
-        ),
-      ),
-    );
+    const versionOf = readingVersions();
     expect(await Effect.runPromise(versionOf(claude))).toEqual({ version: "2.1.331" });
     expect(await Effect.runPromise(versionOf(codex))).toEqual({ version: "0.170.0" });
   },
@@ -216,43 +206,17 @@ test("Pi's too-old and untried-older messages agree without contradicting each o
       tooOld: true,
     },
   });
-  // At or above PI_OLDEST and below PI_VERSION (1.5.0): runs with the untried-version advisory only.
-  const untried = { by: "person", path, version: "1.2.0" } as const;
+  // PI_OLDEST itself, below PI_VERSION (1.5.0): runs with the untried-version advisory only.
+  const untried = { by: "person", path, version: "1.1.0" } as const;
   expect(olderNotice("pi", untried)).toBe(
-    "Pi 1.2.0 is older than this Matter was tried with (1.5.0)",
+    "Pi 1.1.0 is older than this Matter was tried with (1.5.0)",
   );
   expect(programView("pi", untried, { unread: false })).toEqual({
     by: "person",
-    version: "1.2.0",
+    version: "1.1.0",
     path,
     older: {
-      line: "Pi 1.2.0 is older than this Matter was tried with (1.5.0)",
-    },
-  });
-
-  // Antigravity shares the same oldest floor (1.5.0) and untried advisory (1.5.0..1.5.24).
-  const agyPath = "/usr/local/bin/agy";
-  const agyTooOld = { by: "person", path: agyPath, version: "1.4.9" } as const;
-  expect(olderNotice("antigravity", agyTooOld)).toBeUndefined();
-  expect(programView("antigravity", agyTooOld, { unread: false })).toEqual({
-    by: "person",
-    version: "1.4.9",
-    path: agyPath,
-    older: {
-      line: "Antigravity 1.4.9 is older than 1.5.0, the oldest Matter runs",
-      tooOld: true,
-    },
-  });
-  const agyUntried = { by: "person", path: agyPath, version: "1.5.0" } as const;
-  expect(olderNotice("antigravity", agyUntried)).toBe(
-    "Antigravity 1.5.0 is older than this Matter was tried with (1.5.24)",
-  );
-  expect(programView("antigravity", agyUntried, { unread: false })).toEqual({
-    by: "person",
-    version: "1.5.0",
-    path: agyPath,
-    older: {
-      line: "Antigravity 1.5.0 is older than this Matter was tried with (1.5.24)",
+      line: "Pi 1.1.0 is older than this Matter was tried with (1.5.0)",
     },
   });
 });

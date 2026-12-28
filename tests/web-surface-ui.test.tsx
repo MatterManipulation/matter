@@ -14,7 +14,7 @@ import { container, root, rootPerTest } from "./page-root.ts";
 /** What a page's placement asks of a browser and jsdom lacks. Nothing has a
  * box in jsdom, so a page is never drawn over its slot there and nothing is
  * ever seen to move: placement is proved in Electron
- * (`web-surface-electron.test.ts`). */
+ * (`web-surface-placed-electron.test.ts`). */
 function pageDom(): void {
   const observer = class {
     observe() {}

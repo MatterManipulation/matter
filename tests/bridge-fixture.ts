@@ -21,6 +21,7 @@ import type { GluonRef } from "../src/sdk/gluons.ts";
 import { IPC_FAILURE, type IpcFailure } from "../src/sdk/ipc-failure.ts";
 import { ONBOARDED } from "../src/sdk/onboarding.ts";
 import type { ConversationHost, EngineRead } from "../src/ui/conversation/host.ts";
+import { EMPTY_DRAFT } from "../src/ui/conversation/message-draft.ts";
 import type { GluonHost, GluonShowing } from "../src/ui/gluons/host.ts";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
 import type { QuarkHost } from "./host-fixture.ts";
@@ -67,7 +68,7 @@ export const noQuarkChanges: DesktopBridge["quarks"] = {
 };
 
 /** Dictation with no model and nothing on its card, changing nothing. */
-const quietDictation: DesktopBridge["dictation"] = {
+export const quietDictation: DesktopBridge["dictation"] = {
   snapshot: async () => ({
     card: { kind: "none" },
     model: { kind: "absent" },
@@ -589,6 +590,17 @@ export function matterConversation() {
   };
   return conversation;
 }
+
+/** A box with nothing in it, over a conversation at rest. */
+export const idleComposer = {
+  conversation: "c",
+  draft: EMPTY_DRAFT,
+  onDraftChange: () => {},
+  onSend: async () => {},
+  running: false,
+  onStop: async () => {},
+  availability: { kind: "ready" as const },
+};
 
 /** What Matter's page gives the conversations it draws: nothing to offer
  * unless given. Its engines' reads are kept as the page keeps them: the

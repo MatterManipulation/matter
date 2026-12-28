@@ -28,6 +28,32 @@ import { driverWith, fakeEngine, frame, limit } from "./claude-harness.ts";
 import { fakeHost, sdkSource } from "./fake-engine.ts";
 import { tempFolder } from "./temp-folder.ts";
 
+/** Claude's driver over `sdk`: signed in, and every other process the test's own. */
+const driverOver = Effect.fnUntraced(function* (
+  sdk: Sdk,
+  launch: EngineLauncher["Service"]["launch"],
+) {
+  return yield* claudeDriver({
+    executable: "/claude",
+    env: {},
+    identifying: yield* Semaphore.make(1),
+    sdk: sdkSource(sdk),
+    linkSkills: Effect.void,
+  }).pipe(
+    Effect.provideService(EngineLauncher, {
+      launch: (asked) =>
+        asked.args[0] === "auth"
+          ? Effect.succeed({
+              output: Stream.make(Buffer.from('{"loggedIn":true}')),
+              write: () => Effect.void,
+              exited: Effect.succeed({ code: 0, signal: null }),
+              track: Effect.void,
+            })
+          : launch(asked),
+    }),
+  );
+});
+
 it.effect("a failed set_model at startup names the step and keeps SDK details private", () =>
   Effect.gen(function* () {
     const engine = fakeEngine({
@@ -248,32 +274,17 @@ it.effect("the launcher's exit ends a turn even while the SDK reader is waiting"
     const exited = yield* Deferred.make<{ code: number | null; signal: string | null }>();
     const released = yield* Ref.make(false);
     const engine = fakeEngine();
-    const launcher: EngineLauncher["Service"] = {
-      launch: (launch) =>
-        Effect.gen(function* () {
-          if (launch.args[0] === "auth")
-            return {
-              output: Stream.make(Buffer.from('{"loggedIn":true}')),
-              write: () => Effect.void,
-              exited: Effect.succeed({ code: 0, signal: null }),
-              track: Effect.void,
-            };
-          yield* Effect.addFinalizer(() => Ref.set(released, true));
-          return {
-            output: Stream.fromEffect(Deferred.await(exited)).pipe(Stream.drain),
-            write: () => Effect.void,
-            exited: Deferred.await(exited),
-            track: Effect.void,
-          };
-        }),
-    };
-    const driver = yield* claudeDriver({
-      executable: "/claude",
-      env: {},
-      identifying: yield* Semaphore.make(1),
-      sdk: sdkSource(engine.sdk),
-      linkSkills: Effect.void,
-    }).pipe(Effect.provideService(EngineLauncher, launcher));
+    const driver = yield* driverOver(engine.sdk, () =>
+      Effect.gen(function* () {
+        yield* Effect.addFinalizer(() => Ref.set(released, true));
+        return {
+          output: Stream.fromEffect(Deferred.await(exited)).pipe(Stream.drain),
+          write: () => Effect.void,
+          exited: Deferred.await(exited),
+          track: Effect.void,
+        };
+      }),
+    );
     const session = yield* driver.open(
       { folder: "/work", mode: "default", choices: {} },
       fakeHost(),
@@ -314,28 +325,13 @@ it.effect("interrupting open releases a launch while the caller's scope stays op
     const launching = yield* Deferred.make<void>();
     const released = yield* Ref.make(false);
     const engine = fakeEngine();
-    const launcher: EngineLauncher["Service"] = {
-      launch: (launch) =>
-        Effect.gen(function* () {
-          if (launch.args[0] === "auth")
-            return {
-              output: Stream.make(Buffer.from('{"loggedIn":true}')),
-              write: () => Effect.void,
-              exited: Effect.succeed({ code: 0, signal: null }),
-              track: Effect.void,
-            };
-          yield* Effect.addFinalizer(() => Ref.set(released, true));
-          yield* Deferred.succeed(launching, undefined);
-          return yield* Effect.never;
-        }),
-    };
-    const driver = yield* claudeDriver({
-      executable: "/claude",
-      env: {},
-      identifying: yield* Semaphore.make(1),
-      sdk: sdkSource(engine.sdk),
-      linkSkills: Effect.void,
-    }).pipe(Effect.provideService(EngineLauncher, launcher));
+    const driver = yield* driverOver(engine.sdk, () =>
+      Effect.gen(function* () {
+        yield* Effect.addFinalizer(() => Ref.set(released, true));
+        yield* Deferred.succeed(launching, undefined);
+        return yield* Effect.never;
+      }),
+    );
     const session = yield* driver
       .open({ folder: "/work", mode: "default", choices: {} }, fakeHost())
       .pipe(Effect.forkScoped);
@@ -498,47 +494,54 @@ it.effect(
     }),
 );
 
-it.effect("sdkProcess delivers final stdout output before closing stdout or reporting exit", () =>
-  Effect.gen(function* () {
-    const scope = yield* Scope.fork(yield* Effect.scope);
-    const chunks = yield* Queue.unbounded<Uint8Array, Cause.Done>();
-    const exited = yield* Deferred.make<{ code: number | null; signal: string | null }>();
-    const ready = yield* Deferred.make<void>();
-    const failed = yield* Deferred.make<unknown>();
-    const order: string[] = [];
-    const launcher: EngineLauncher["Service"] = {
+/** `sdkProcess` over a process that prints `output` and exits as the test says.
+ * `failed` is done with the cause it reports, once `onFailed` ran. */
+const startedChild = Effect.fnUntraced(function* (
+  output: Stream.Stream<Uint8Array>,
+  onFailed: Effect.Effect<void> = Effect.void,
+) {
+  const scope = yield* Scope.fork(yield* Effect.scope);
+  const exited = yield* Deferred.make<{ code: number | null; signal: string | null }>();
+  const ready = yield* Deferred.make<void>();
+  const failed = yield* Deferred.make<unknown>();
+  const runTask = yield* FiberMap.runtimePromise(yield* FiberMap.make<string>())();
+  let next = 0;
+  const child = sdkProcess(
+    {
       launch: () =>
         Effect.succeed({
-          output: Stream.fromQueue(chunks),
+          output,
           write: () => Effect.void,
           exited: Deferred.await(exited),
           track: Effect.void,
         }),
-    };
-    const tasks = yield* FiberMap.make<string>();
-    const runTask = yield* FiberMap.runtimePromise(tasks)();
-    let next = 0;
-    const run = <A, E>(effect: Effect.Effect<A, E>, signal?: AbortSignal) => {
+    },
+    scope,
+    (effect, signal) => {
       const promise = runTask(`sdk-${++next}`, effect, { signal });
       promise.catch(() => {});
       return promise;
-    };
-    const child = sdkProcess(
-      launcher,
-      scope,
-      run,
-      {
-        command: "/claude",
-        args: [],
-        cwd: "/work",
-        env: {},
-        signal: new AbortController().signal,
-      },
-      (cause) =>
-        Effect.sync(() => {
-          order.push("failed");
-        }).pipe(Effect.andThen(Deferred.succeed(failed, cause)), Effect.asVoid),
-      Deferred.succeed(ready, undefined).pipe(Effect.asVoid),
+    },
+    {
+      command: "/claude",
+      args: [],
+      cwd: "/work",
+      env: {},
+      signal: new AbortController().signal,
+    },
+    (cause) => onFailed.pipe(Effect.andThen(Deferred.succeed(failed, cause)), Effect.asVoid),
+    Deferred.succeed(ready, undefined).pipe(Effect.asVoid),
+  );
+  return { child, scope, exited, ready, failed };
+});
+
+it.effect("sdkProcess delivers final stdout output before closing stdout or reporting exit", () =>
+  Effect.gen(function* () {
+    const chunks = yield* Queue.unbounded<Uint8Array, Cause.Done>();
+    const order: string[] = [];
+    const { child, scope, exited, ready, failed } = yield* startedChild(
+      Stream.fromQueue(chunks),
+      Effect.sync(() => void order.push("failed")),
     );
     const received: string[] = [];
     const stdoutEnded = yield* Deferred.make<void>();
@@ -577,41 +580,7 @@ it.effect(
   "sdkProcess still reports exit when a descendant keeps child.output open past the drain limit",
   () =>
     Effect.gen(function* () {
-      const scope = yield* Scope.fork(yield* Effect.scope);
-      const exited = yield* Deferred.make<{ code: number | null; signal: string | null }>();
-      const ready = yield* Deferred.make<void>();
-      const failed = yield* Deferred.make<unknown>();
-      const launcher: EngineLauncher["Service"] = {
-        launch: () =>
-          Effect.succeed({
-            output: Stream.never,
-            write: () => Effect.void,
-            exited: Deferred.await(exited),
-            track: Effect.void,
-          }),
-      };
-      const tasks = yield* FiberMap.make<string>();
-      const runTask = yield* FiberMap.runtimePromise(tasks)();
-      let next = 0;
-      const run = <A, E>(effect: Effect.Effect<A, E>, signal?: AbortSignal) => {
-        const promise = runTask(`sdk-${++next}`, effect, { signal });
-        promise.catch(() => {});
-        return promise;
-      };
-      sdkProcess(
-        launcher,
-        scope,
-        run,
-        {
-          command: "/claude",
-          args: [],
-          cwd: "/work",
-          env: {},
-          signal: new AbortController().signal,
-        },
-        (cause) => Deferred.succeed(failed, cause).pipe(Effect.asVoid),
-        Deferred.succeed(ready, undefined).pipe(Effect.asVoid),
-      );
+      const { scope, exited, ready, failed } = yield* startedChild(Stream.never);
       yield* Deferred.await(ready);
       yield* Deferred.succeed(exited, { code: 7, signal: null });
       yield* TestClock.adjust("500 millis");
@@ -629,39 +598,22 @@ it.live(
           Effect.gen(function* () {
             const chunks = yield* Queue.unbounded<Uint8Array, Cause.Done>();
             const exited = yield* Deferred.make<{ code: number | null; signal: string | null }>();
-            const launcher: EngineLauncher["Service"] = {
-              launch: (launch) =>
-                Effect.gen(function* () {
-                  if (launch.args[0] === "auth")
-                    return {
-                      output: Stream.make(Buffer.from('{"loggedIn":true,"email":"a@example.com"}')),
-                      write: () => Effect.void,
-                      exited: Effect.succeed({ code: 0, signal: null }),
-                      track: Effect.void,
-                    };
-                  // Model a child that writes its startup-failure result and exits immediately
-                  // when the SDK sends its initialize control request.
-                  return {
-                    output: Stream.fromQueue(chunks),
-                    write: () =>
-                      Effect.gen(function* () {
-                        yield* Deferred.succeed(exited, { code: 1, signal: null });
-                        yield* Queue.offer(chunks, Buffer.from(`${JSON.stringify(resultFrame)}\n`));
-                        yield* Queue.end(chunks);
-                      }),
-                    exited: Deferred.await(exited),
-                    track: Effect.void,
-                  };
-                }),
-            };
-            const driver = yield* claudeDriver({
-              executable: "/claude",
-              env: {},
-              identifying: yield* Semaphore.make(1),
-              // The dev dependency's own SDK, as a home's copy serves it.
-              sdk: sdkSource({ query, getSessionInfo } as Sdk),
-              linkSkills: Effect.void,
-            }).pipe(Effect.provideService(EngineLauncher, launcher));
+            // The dev dependency's own SDK, as a home's copy serves it.
+            const driver = yield* driverOver({ query, getSessionInfo } as Sdk, () =>
+              // Model a child that writes its startup-failure result and exits immediately
+              // when the SDK sends its initialize control request.
+              Effect.succeed({
+                output: Stream.fromQueue(chunks),
+                write: () =>
+                  Effect.gen(function* () {
+                    yield* Deferred.succeed(exited, { code: 1, signal: null });
+                    yield* Queue.offer(chunks, Buffer.from(`${JSON.stringify(resultFrame)}\n`));
+                    yield* Queue.end(chunks);
+                  }),
+                exited: Deferred.await(exited),
+                track: Effect.void,
+              }),
+            );
             return yield* Effect.flip(
               driver.open({ folder: "/work", mode: "default", choices: {} }, fakeHost()),
             );
@@ -735,25 +687,16 @@ for (const mode of ["answer", "limit", "interrupt"] as const)
       const fake = fakeEngine();
       const launched = yield* Deferred.make<void>();
       const released = yield* Deferred.make<void>();
-      const driver = yield* claudeDriver({
-        executable: "/claude",
-        env: {},
-        identifying: yield* Semaphore.make(1),
-        sdk: sdkSource(fake.sdk),
-        linkSkills: Effect.void,
-      }).pipe(
-        Effect.provideService(EngineLauncher, {
-          launch: () =>
-            Effect.gen(function* () {
-              yield* Effect.addFinalizer(() => Deferred.succeed(released, undefined));
-              yield* Deferred.succeed(launched, undefined);
-              return {
-                output: Stream.never,
-                write: () => Effect.void,
-                exited: Effect.never,
-                track: Effect.void,
-              };
-            }),
+      const driver = yield* driverOver(fake.sdk, () =>
+        Effect.gen(function* () {
+          yield* Effect.addFinalizer(() => Deferred.succeed(released, undefined));
+          yield* Deferred.succeed(launched, undefined);
+          return {
+            output: Stream.never,
+            write: () => Effect.void,
+            exited: Effect.never,
+            track: Effect.void,
+          };
         }),
       );
       expect(driver.generate).toBeTypeOf("function");

@@ -123,25 +123,7 @@ const failures: Readonly<Record<string, readonly unknown[]>> = {
 // reply; what the desk tells crosses to the server. Each value of each
 // entry's schema is the value that arrives, read by the same schema.
 for (const { path, kind, entry } of deskEntries()) {
-  if (entry.kind === "call") {
-    const args = entry.args as Schema.Codec<readonly unknown[]>;
-    const result = entry.result as Schema.Codec<unknown>;
-    it.effect.prop(
-      `${path}'s arguments and answer survive the door's frames`,
-      { sent: drawn[path] ?? carried(args), answered: answers[path] ?? carried(result) },
-      ({ sent, answered }) =>
-        Effect.sync(() => {
-          const call = readToClient(written({ type: "call", id: 0, path, args: [...sent] }));
-          if (call.type !== "call") throw new Error(`${path} arrived as a ${call.type}`);
-          expect(Schema.decodeUnknownSync(args, STRICT)(call.args)).toEqual(sent);
-          const reply = readToServer(written({ type: "reply", id: 0, value: answered }));
-          if (reply.type !== "reply")
-            throw new Error(`${path}'s answer arrived as a ${reply.type}`);
-          expect(Schema.decodeUnknownSync(result, STRICT)(reply.value)).toEqual(answered);
-        }),
-      options,
-    );
-  } else if (path === "web") {
+  if (path === "web") {
     // Its payloads are taken on the shell's word, with no schema to draw
     // values from: one of each kind it says.
     it.effect(`${kind} ${path} survives the door's frames`, () =>
@@ -157,15 +139,18 @@ for (const { path, kind, entry } of deskEntries()) {
   } else {
     const args = entry.args as Schema.Codec<readonly unknown[]>;
     const result = entry.result as Schema.Codec<unknown>;
+    // Which side hears the call, and which its answer.
+    const [readCall, readReply] =
+      entry.kind === "call" ? [readToClient, readToServer] : [readToServer, readToClient];
     it.effect.prop(
-      `${kind} ${path} and its answer survive the door's frames`,
-      { told: carried(args), answered: carried(result) },
-      ({ told, answered }) =>
+      `${kind} ${path}'s arguments and answer survive the door's frames`,
+      { sent: drawn[path] ?? carried(args), answered: answers[path] ?? carried(result) },
+      ({ sent, answered }) =>
         Effect.sync(() => {
-          const call = readToServer(written({ type: "call", id: 0, path, args: [...told] }));
+          const call = readCall(written({ type: "call", id: 0, path, args: [...sent] }));
           if (call.type !== "call") throw new Error(`${path} arrived as a ${call.type}`);
-          expect(Schema.decodeUnknownSync(args, STRICT)(call.args)).toEqual(told);
-          const reply = readToClient(written({ type: "reply", id: 0, value: answered }));
+          expect(Schema.decodeUnknownSync(args, STRICT)(call.args)).toEqual(sent);
+          const reply = readReply(written({ type: "reply", id: 0, value: answered }));
           if (reply.type !== "reply")
             throw new Error(`${path}'s answer arrived as a ${reply.type}`);
           expect(Schema.decodeUnknownSync(result, STRICT)(reply.value)).toEqual(answered);

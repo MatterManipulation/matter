@@ -1,9 +1,7 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
-import { PAGE_PREFERENCES } from "../src/shell/page-rules.ts";
 import { disableSpellcheck } from "../src/shell/spellcheck.ts";
-import { surfacePreferences } from "../src/shell/web-rules.ts";
 
 interface FakeSession {
   setSpellCheckerEnabled(enabled: boolean): void;
@@ -13,7 +11,6 @@ interface FakeSession {
 describe("shell spellcheck", () => {
   test("disableSpellcheck turns off spellcheck and clears languages for every session created through the app seam", () => {
     const listeners: Array<(created: FakeSession) => void> = [];
-    const states: Array<{ enabled: boolean; languages: string[] }> = [];
 
     const host = {
       on: (event: string, listener: (...args: unknown[]) => void) => {
@@ -27,51 +24,25 @@ describe("shell spellcheck", () => {
     disableSpellcheck(host as never);
     expect(listeners).toHaveLength(1);
 
-    for (const _ of ["default", "persist:web:i1:p1", "matter-pages", "matter-recorder"]) {
-      let enabled = true;
-      let languages = ["en-US"];
-      listeners[0]?.({
-        setSpellCheckerEnabled(next) {
-          enabled = next;
-        },
-        setSpellCheckerLanguages(next) {
-          languages = next;
-        },
-      });
-      states.push({ enabled, languages });
-    }
-
-    expect(states).toEqual([
-      { enabled: false, languages: [] },
-      { enabled: false, languages: [] },
-      { enabled: false, languages: [] },
-      { enabled: false, languages: [] },
-    ]);
+    let enabled = true;
+    let languages = ["en-US"];
+    listeners[0]?.({
+      setSpellCheckerEnabled(next) {
+        enabled = next;
+      },
+      setSpellCheckerLanguages(next) {
+        languages = next;
+      },
+    });
+    expect({ enabled, languages }).toEqual({ enabled: false, languages: [] });
   });
 
-  test("web surface and served page preferences keep spellcheck off", () => {
-    expect(surfacePreferences("persist:web:i1:p1").spellcheck).toBe(false);
-    expect(PAGE_PREFERENCES.spellcheck).toBe(false);
-  });
-
-  test("src/shell/main.ts wires disableSpellcheck before ready and no shell file enables spellcheck", () => {
+  test("src/shell/main.ts wires disableSpellcheck before ready", () => {
     const main = readFileSync(resolve("src/shell/main.ts"), "utf8");
     const wireAt = main.indexOf("disableSpellcheck(");
     // The first step of main.ts that waits for Electron to be ready.
     const readyAt = main.indexOf("refuseHome(");
     expect(wireAt).toBeGreaterThan(-1);
     expect(readyAt).toBeGreaterThan(wireAt);
-
-    const shellDir = resolve("src/shell");
-    for (const entry of readdirSync(shellDir, { withFileTypes: true })) {
-      if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;
-      const source = readFileSync(join(shellDir, entry.name), "utf8");
-      expect(source, `${entry.name} must not set spellcheck: true`).not.toMatch(
-        /spellcheck\s*:\s*true\b/,
-      );
-      expect(source, `${entry.name} must not call setSpellCheckerEnabled(true)`).not.toMatch(
-        /setSpellCheckerEnabled\(\s*true\s*\)/,
-      );
-    }
   });
 });

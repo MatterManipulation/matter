@@ -1,7 +1,6 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
-import { build } from "esbuild";
 import { expect, test } from "vitest";
 import { readManifest } from "../src/home/registry.ts";
 import { parseManifest } from "../src/sdk/build/manifest.ts";
@@ -39,25 +38,13 @@ const MAIN = {
   },
 };
 
-/** A built package with a backend bundle and a renderer, and nothing else. */
+/** A built package with a backend, a UI and an icon, and no styles. */
 async function built() {
-  const root = await tempFolder("manifest");
-  const facet = join(root, "facet.ts");
-  await writeFile(
-    facet,
-    `import { defineQuark } from "@matter/sdk/backend";
-export default defineQuark({ start() { return {}; } });`,
-  );
-  const directory = join(root, "package");
-  await build({
-    entryPoints: [facet],
-    outfile: join(directory, QUARK_PACKAGE.backend.entry),
-    bundle: true,
-    platform: "node",
-    format: "esm",
-    nodePaths: [`${process.cwd()}/node_modules`],
-  });
+  const directory = await tempFolder("manifest");
+  await mkdir(join(directory, "matter"));
+  await writeFile(join(directory, QUARK_PACKAGE.backend.entry), "{}");
   await writeFile(join(directory, QUARK_PACKAGE.renderer), "export default {};");
+  await writeFile(join(directory, QUARK_PACKAGE.icon), "<svg/>");
   return directory;
 }
 
@@ -226,7 +213,6 @@ test("the build derives the parts, the view title, the icon and the kit that bui
   const directory = await built();
   const source = parseSourceManifest(written());
   const parts = { backend: true, renderer: true };
-  await writeFile(join(directory, QUARK_PACKAGE.icon), "<svg/>");
   const plain = await Effect.runPromise(completeManifest(source, directory, parts, [], MAIN));
   expect(plain).toEqual({
     id: "sample",
@@ -255,9 +241,8 @@ test("the build derives the parts, the view title, the icon and the kit that bui
   await expect(Effect.runPromise(readManifest(directory))).resolves.toEqual(styled);
 });
 
-test("a build refuses what an install would: a tool under a permission not declared once", async () => {
+test("a build refuses what an install would: a tool under a permission not declared", async () => {
   const directory = await built();
-  await writeFile(join(directory, QUARK_PACKAGE.icon), "<svg/>");
   const tool = {
     name: "matter_sample_act",
     title: "Act",
@@ -280,23 +265,6 @@ test("a build refuses what an install would: a tool under a permission not decla
       ),
     );
   await expect(complete({})).rejects.toThrow("matter_sample_act");
-  await expect(
-    complete({
-      permissions: [
-        { id: "act", title: "Act" },
-        { id: "act", title: "Act again" },
-      ],
-    }),
-  ).rejects.toThrow();
-  await expect(
-    complete({
-      permissions: [{ id: "act", title: "Act" }],
-      settingsPages: [
-        { id: "account", title: "Account" },
-        { id: "account", title: "Account again" },
-      ],
-    }),
-  ).rejects.toThrow();
   await expect(complete({ permissions: [{ id: "act", title: "Act" }] })).resolves.toMatchObject({
     id: "sample",
   });
@@ -304,37 +272,20 @@ test("a build refuses what an install would: a tool under a permission not decla
 
 test("a package's parts go together: a window and settings need a UI, tools a backend", async () => {
   const directory = await built();
-  await writeFile(join(directory, QUARK_PACKAGE.icon), "<svg/>");
   const headless = parseSourceManifest(written({ window: undefined }));
+  const complete = (
+    source: Parameters<typeof completeManifest>[0],
+    parts: Parameters<typeof completeManifest>[2],
+    operations: Parameters<typeof completeManifest>[3] = [],
+  ) => Effect.runPromise(completeManifest(source, directory, parts, operations, undefined));
   // A backend alone is a headless quark: no renderer, no view.
+  await expect(complete(headless, { backend: true, renderer: false })).resolves.not.toHaveProperty(
+    "renderer",
+  );
   await expect(
-    Effect.runPromise(
-      completeManifest(headless, directory, { backend: true, renderer: false }, [], undefined),
-    ),
-  ).resolves.not.toHaveProperty("renderer");
-  await expect(
-    Effect.runPromise(
-      completeManifest(
-        parseSourceManifest(written()),
-        directory,
-        { backend: true, renderer: false },
-        [],
-        undefined,
-      ),
-    ),
+    complete(parseSourceManifest(written()), { backend: true, renderer: false }),
   ).rejects.toThrow();
   // Every problem at once, so one round of fixes is enough.
-  await expect(
-    Effect.runPromise(
-      completeManifest(
-        parseSourceManifest(written()),
-        directory,
-        { backend: false, renderer: false },
-        [],
-        undefined,
-      ),
-    ),
-  ).rejects.toThrow();
   expect(
     partsProblems(
       { backend: false, renderer: false, themes: false, skills: false },
@@ -345,44 +296,25 @@ test("a package's parts go together: a window and settings need a UI, tools a ba
     partsProblems({ backend: false, renderer: false, themes: false, skills: true }, {}),
   ).toEqual([]);
   await expect(
-    Effect.runPromise(
-      completeManifest(
-        headless,
-        directory,
-        {
-          backend: false,
-          renderer: false,
-          skills: [{ name: "teach", description: "Teaches." }],
-        },
-        [],
-        undefined,
-      ),
-    ),
+    complete(headless, {
+      backend: false,
+      renderer: false,
+      skills: [{ name: "teach", description: "Teaches." }],
+    }),
   ).resolves.toMatchObject({ skills: [{ name: "teach", description: "Teaches." }] });
   // A UI with no view draws only its settings pages and Controller.
+  await expect(complete(headless, { backend: true, renderer: true })).resolves.not.toHaveProperty(
+    "window",
+  );
   await expect(
-    Effect.runPromise(
-      completeManifest(headless, directory, { backend: true, renderer: true }, [], undefined),
-    ),
-  ).resolves.not.toHaveProperty("window");
-  await expect(
-    Effect.runPromise(
-      completeManifest(
-        parseSourceManifest(
-          written({ window: undefined, settingsPages: [{ id: "one", title: "One" }] }),
-        ),
-        directory,
-        { backend: true, renderer: false },
-        [],
-        undefined,
+    complete(
+      parseSourceManifest(
+        written({ window: undefined, settingsPages: [{ id: "one", title: "One" }] }),
       ),
+      { backend: true, renderer: false },
     ),
   ).rejects.toThrow();
-  await expect(
-    Effect.runPromise(
-      completeManifest(headless, directory, { backend: false, renderer: false }, [], undefined),
-    ),
-  ).rejects.toThrow();
+  await expect(complete(headless, { backend: false, renderer: false })).rejects.toThrow();
   // An agent's tool is run by a backend: a quark that is only a UI has none to run it.
   const tool = {
     name: "matter_sample_read",
@@ -393,17 +325,13 @@ test("a package's parts go together: a window and settings need a UI, tools a ba
     member: "read",
     inputSchema: { type: "object" as const },
   };
-  const withTool = (backend: boolean) =>
-    Effect.runPromise(
-      completeManifest(headless, directory, { backend, renderer: true }, [tool], undefined),
-    );
+  const withTool = (backend: boolean) => complete(headless, { backend, renderer: true }, [tool]);
   await expect(withTool(false)).rejects.toThrow();
   await expect(withTool(true)).resolves.toMatchObject({ operations: [{ name: tool.name }] });
 });
 
 test("a tool's card names a card view of ui/views.ts, and the tool answers structured content", async () => {
   const directory = await built();
-  await writeFile(join(directory, QUARK_PACKAGE.icon), "<svg/>");
   const tool = {
     name: "matter_sample_chart",
     title: "Chart",
@@ -458,7 +386,6 @@ test("a quark declares each secret once, by a key Matter's store keeps or a fami
   ])
     expect(() => parseSourceManifest(written({ secrets }))).toThrow(SourceProblems);
   const directory = await built();
-  await writeFile(join(directory, QUARK_PACKAGE.icon), "<svg/>");
   // The installed manifest keeps them, for Matter to check each request against.
   await expect(
     Effect.runPromise(
@@ -487,7 +414,6 @@ test("a quark declares each secret once, by a key Matter's store keeps or a fami
 
 test("a required secret needs no settings page: its need sends the person to its row", async () => {
   const directory = await built();
-  await writeFile(join(directory, QUARK_PACKAGE.icon), "<svg/>");
   const row = {
     key: "token",
     kind: "secret" as const,

@@ -7,39 +7,14 @@ import { refusalOf } from "../src/agent/drivers/claude-requests.ts";
 import { askedOf } from "../src/agent/drivers/codex-requests.ts";
 import { questionOf as driverForm } from "../src/agent/drivers/opencode-requests.ts";
 import { recorded, replay, rootOf } from "./codex-replay.ts";
-import { call, helperHarness } from "./helper-harness.ts";
+import { atWork, type HelperHarness, helperHarness } from "./helper-harness.ts";
 import { wholeFiles } from "./home.ts";
 import { code, owner, setup } from "./quark-session-harness.ts";
 import { textOf } from "./session-harness.ts";
+import { question } from "./session-scenarios.ts";
 
-const question = {
-  kind: "agent" as const,
-  id: "q1",
-  fields: [
-    {
-      key: "target",
-      title: "Which target?",
-      kind: "choice" as const,
-      required: true,
-      options: [
-        { value: "linux", title: "Linux" },
-        { value: "mac", title: "macOS" },
-      ],
-    },
-  ],
-};
-const start = Effect.fn(function* (
-  h: Effect.Success<ReturnType<typeof helperHarness>>,
-  name = "Review",
-  engine = "codex",
-) {
-  const result = yield* call(h, name, { engine, description: name, prompt: `${name}.` });
-  const helper = result.id;
-  const child = h.child(helper);
-  const c = yield* child.opened;
-  const work = yield* Queue.take(c.prompts);
-  return { helper, child, c, work };
-});
+const start = (h: HelperHarness, name = "Review", engine = "codex") =>
+  atWork(h, { engine, description: name, prompt: `${name}.` }, name);
 const ask = Effect.fn(function* (h: Effect.Success<ReturnType<typeof start>>) {
   const waiting = yield* Effect.forkScoped(h.c.host.ask(question));
   const view = yield* h.child.whenView((v) => v.questions.length === 1);
@@ -157,31 +132,41 @@ it.effect.each([undefined, "unreported"])(
       expect(h.parent.of("asked")).toEqual([]);
     }),
 );
-it.effect.each(["fallback", "unmarked"] as const)(
-  "a %s driver confirmation is the person's alone",
+it.effect.each(["fallback", "unmarked", "form"] as const)(
+  "a helper's %s confirmation or form is the person's alone",
   (kind) =>
     Effect.gen(function* () {
       const h = yield* helperHarness({ parent: "codex" });
       const a = yield* start(h, "Review", "claude");
       const refusal = refusalOf("fallback", { originalModel: "opus", fallbackModel: "sonnet" });
-      const form = driverForm({
+      const unmarked = driverForm({
         id: "driver-form",
         sessionID: "child",
         title: "Continue?",
         fields: [{ key: "continue", type: "boolean", required: true }],
       });
-      const request = kind === "fallback" ? refusal?.request : form;
+      const request =
+        kind === "fallback"
+          ? refusal?.request
+          : kind === "unmarked"
+            ? unmarked
+            : { ...question, kind, server: "forms" };
       if (!request) throw new Error("No confirmation");
       const waiting = yield* Effect.forkScoped(a.c.host.ask(request));
       const view = yield* a.child.whenView((v) => v.questions.length === 1);
       const id = view.questions[0]?.id ?? "";
       expect(
-        yield* h.helpers
-          .forStarter({ kind: "matter" }, "codex")
-          .answer({ question: id, answers: { choice: "retry_fallback", continue: true } }),
+        yield* h.helpers.forStarter({ kind: "matter" }, "codex").answer({
+          question: id,
+          answers: { choice: "retry_fallback", continue: true, target: "linux" },
+        }),
       ).toMatchObject({ failed: true, text: expect.stringContaining("SUBAGENT_QUESTION_GONE") });
       expect(h.parent.of("matter")).toEqual([]);
-      const content = kind === "fallback" ? { choice: "retry_fallback" } : { continue: true };
+      const content = {
+        fallback: { choice: "retry_fallback" },
+        unmarked: { continue: true },
+        form: { target: "mac" },
+      }[kind];
       yield* a.child.session.reply(id, { action: "accept", content });
       expect(yield* Fiber.join(waiting)).toEqual({ action: "accept", content });
       expect(yield* a.child.whenEntry((e) => e.kind === "asked")).not.toHaveProperty("answeredBy");
@@ -282,7 +267,7 @@ it.effect("a quark answers only its own agent's helper question", () =>
       ...own.current,
       helpers: [
         {
-          helper: a.helper,
+          helper: a.id,
           address: {
             kind: "helper",
             parent: {
@@ -291,7 +276,7 @@ it.effect("a quark answers only its own agent's helper question", () =>
               key: "worker",
               record: "a".repeat(32),
             },
-            helper: a.helper,
+            helper: a.id,
           },
           call: "start",
           name: "Review",
@@ -326,7 +311,7 @@ it.effect("what the person answered on a helper's card is told to its starter as
     yield* Fiber.join(q.waiting);
     yield* a.child.finish(a.c, a.work.turn);
     const report = yield* h.parent.whenEntry(
-      (e) => e.kind === "matter" && e.id.startsWith(`helper:${a.helper}:`),
+      (e) => e.kind === "matter" && e.id.startsWith(`helper:${a.id}:`),
     );
     expect(report.kind === "matter" && report.text).toBe(
       'Codex subagent "Review" ended without a final reply\nThe person, asked "Which target?" by it, answered: macOS.',
@@ -367,15 +352,11 @@ it.effect("a question notice whose sending append failed stays conditional after
 it.effect("a helper in Plan returns its proposal to the parent from its own conversation", () =>
   Effect.gen(function* () {
     const h = yield* helperHarness({ access: "own" });
-    const started = yield* call(h, "plan", {
-      engine: "codex",
-      access: "read",
-      description: "Plan",
-      prompt: "Plan it.",
-    });
-    const child = h.child(started.id);
-    const c = yield* child.opened;
-    const work = yield* Queue.take(c.prompts);
+    const { child, c, work } = yield* atWork(
+      h,
+      { engine: "codex", access: "read", description: "Plan", prompt: "Plan it." },
+      "plan",
+    );
     expect(c.start.mode).toBe("plan");
     yield* c.emit({ kind: "proposal", turn: work.turn, id: "plan", text: "1. Read\n2. Report" });
     yield* child.whenEntry((e) => e.kind === "proposal");

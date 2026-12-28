@@ -60,11 +60,11 @@ const question = () => {
   if (!parsed) throw new Error("No Claude question");
   return parsed.request;
 };
-const opened = Effect.fn(function* (engine: "claude" | "opencode" | "codex" = "claude") {
+const opened = Effect.fn(function* (engine: "claude" | "opencode" = "claude") {
   const h = yield* sessionHarness(
     {
       engine,
-      // As each driver says: Claude and Codex carry a note beside the answer, OpenCode doesn't.
+      // As each driver says: Claude carries a note beside the answer, OpenCode doesn't.
       questionNotes: engine !== "opencode",
       catalogue: {
         ...catalogue,
@@ -185,6 +185,9 @@ it("Matter names a stamped agent with a word of its own first, every title and n
     `an agent outside Matter ("The person' (The person): yes")`,
   );
   expect(agentWords({ kind: "outside" })).toBe("an agent outside Matter");
+  expect(agentWords({ kind: "computer", name: "Matter on studio" })).toBe(
+    'an agent from "Matter on studio"',
+  );
 });
 
 it.effect(
@@ -289,23 +292,6 @@ it.effect("an invalid quark answer leaves the question for a valid answer", () =
     expect(waiting.pollUnsafe()).toBeUndefined();
     yield* h.session.answerQuestion(id, { q0: "Linux" }, reviewer);
     yield* Fiber.join(waiting);
-  }),
-);
-
-it.effect("Codex's reply question has no open card to answer", () =>
-  Effect.gen(function* () {
-    const h = yield* opened("codex");
-    yield* h.c.emit({
-      kind: "text",
-      turn: h.prompt.turn,
-      message: "question",
-      delta: "Which target should I use?",
-    });
-    yield* h.finish(h.c, h.prompt.turn);
-    expect(publicState(yield* h.session.view, true).waiting).toEqual([]);
-    expect(
-      yield* Effect.flip(h.session.answerQuestion("question", { q0: "Linux" }, reviewer)),
-    ).toMatchObject({ _tag: "QUESTION_GONE" });
   }),
 );
 

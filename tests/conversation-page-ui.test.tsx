@@ -2,37 +2,18 @@
 
 import { act } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import type { AgentControlsBridge } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import { PAGES_PARTITION, type PageTheme } from "../src/sdk/pages.ts";
 import { AgentConversationView } from "../src/ui/conversation/AgentConversationView.tsx";
 import { type ConversationHost, ConversationHostContext } from "../src/ui/conversation/host.ts";
-import { EMPTY_DRAFT } from "../src/ui/conversation/message-draft.ts";
-import {
-  conversationHost,
-  noBranching,
-  noConversation,
-  noCopyBack,
-  noSchedules,
-  noTakeBack,
-} from "./bridge-fixture.ts";
+import { agentBridge, conversationHost, idleComposer } from "./bridge-fixture.ts";
 import { pressKey } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 
 beforeEach(() => {
   document.documentElement.style.setProperty("--matter-text", "#c0caf5");
   document.documentElement.style.setProperty("--matter-accent", "#7aa2f7");
-  const bridge: AgentControlsBridge = {
-    takeBack: noTakeBack,
-    copyBack: noCopyBack,
-    attach: async () => ({ ok: false, name: "", message: "Not here" }),
-    openAttachment: async () => ({ ok: true }),
-    schedules: noSchedules,
-    ...noBranching,
-    act: async () => ({ ok: true }),
-    conversation: noConversation,
-  };
-  Object.defineProperty(window, "matterAgent", { configurable: true, value: bridge });
+  window.matterAgent = agentBridge();
   // jsdom has no top layer: a dialog shown modally is open and lifted, as the browser shows it.
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute("open", "");
@@ -112,15 +93,7 @@ async function show(entries: AgentEntry[], host: ConversationHost) {
             onOpenAttachment: ignore,
             owner: { kind: "matter" },
           }}
-          composer={{
-            conversation: "c",
-            draft: EMPTY_DRAFT,
-            onDraftChange: ignore,
-            onSend: async () => {},
-            running: false,
-            onStop: async () => {},
-            availability: { kind: "ready" },
-          }}
+          composer={idleComposer}
         />
       </ConversationHostContext.Provider>,
     ),

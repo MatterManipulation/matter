@@ -29,7 +29,7 @@ import { buildQuarkPackage } from "../src/sdk/build/quark-build.ts";
 import { KIT } from "../src/sdk/kit-version.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { codedFailureIn } from "../src/sdk/mcp-results.ts";
-import { runQuark, startQuark } from "../src/testing/index.ts";
+import { type QuarkUnderTest, runQuark, startQuark } from "../src/testing/index.ts";
 import { testEndpoint } from "./endpoint-on.ts";
 import { testHost } from "./host-fixture.ts";
 import { outsideSession } from "./outside-session.ts";
@@ -489,6 +489,34 @@ const RunnerDesk = defineService("desk", {
   },
 });
 
+/** `quark`'s ownAgents tool is hidden from and refused to another agent, and
+ * its own agent lists, calls and describes it. */
+const keepsToOwnAgents = Effect.fn(function* (
+  quark: Pick<QuarkUnderTest<"desk">, "agent" | "ownAgent">,
+  prefix: string,
+) {
+  const agentTools = (yield* quark.agent.tools).map((t) => t.name);
+  expect(agentTools).toContain(`${prefix}_ping`);
+  expect(agentTools).not.toContain(`${prefix}_internal_report`);
+  expect(yield* quark.agent.call(RunnerDesk.ping)).toBe("pong");
+  expect((yield* Effect.flip(quark.agent.call(RunnerDesk.internalReport)))._tag).toBe(
+    "UNKNOWN_OPERATION",
+  );
+  expect(codedFailureIn(yield* quark.agent.mcp(`${prefix}_internal_report`))?.code).toBe(
+    "UNKNOWN_OPERATION",
+  );
+  expect(yield* quark.agent.describe(RunnerDesk.internalReport)).toBeUndefined();
+
+  const own = quark.ownAgent("worker");
+  const ownTools = (yield* own.tools).map((t) => t.name);
+  expect(ownTools).toContain(`${prefix}_ping`);
+  expect(ownTools).toContain(`${prefix}_internal_report`);
+  expect(yield* own.call(RunnerDesk.internalReport)).toBe("report:worker");
+  const ownMcp = yield* own.mcp(`${prefix}_internal_report`);
+  expect(ownMcp.content[0]).toEqual({ type: "text", text: "report:worker" });
+  expect(yield* own.describe(RunnerDesk.internalReport)).toBe("Submit internal report");
+});
+
 test("startQuark enforces ownAgents on agent vs ownAgent for tools, call, mcp, and describe", async () => {
   const definition = defineQuark({
     services: [RunnerDesk],
@@ -514,31 +542,7 @@ test("startQuark enforces ownAgents on agent vs ownAgent for tools, call, mcp, a
     Effect.scoped(
       Effect.gen(function* () {
         const quark = yield* startQuark(definition);
-        // quark.agent does not see, call, mcp, or describe ownAgents tools.
-        const agentTools = (yield* quark.agent.tools).map((t) => t.name);
-        expect(agentTools).toContain("matter_quark_ping");
-        expect(agentTools).not.toContain("matter_quark_internal_report");
-        expect(yield* quark.agent.call(RunnerDesk.ping)).toBe("pong");
-        expect((yield* Effect.flip(quark.agent.call(RunnerDesk.internalReport)))._tag).toBe(
-          "UNKNOWN_OPERATION",
-        );
-        expect(codedFailureIn(yield* quark.agent.mcp("matter_quark_internal_report"))?.code).toBe(
-          "UNKNOWN_OPERATION",
-        );
-        expect(yield* quark.agent.describe(RunnerDesk.internalReport)).toBeUndefined();
-
-        // quark.ownAgent sees, calls, mcps, and describes ownAgents tools.
-        const ownTools = (yield* quark.ownAgent("worker").tools).map((t) => t.name);
-        expect(ownTools).toContain("matter_quark_ping");
-        expect(ownTools).toContain("matter_quark_internal_report");
-        expect(yield* quark.ownAgent("worker").call(RunnerDesk.internalReport)).toBe(
-          "report:worker",
-        );
-        const ownMcp = yield* quark.ownAgent("worker").mcp("matter_quark_internal_report");
-        expect(ownMcp.content[0]).toEqual({ type: "text", text: "report:worker" });
-        expect(yield* quark.ownAgent("worker").describe(RunnerDesk.internalReport)).toBe(
-          "Submit internal report",
-        );
+        yield* keepsToOwnAgents(quark, "matter_quark");
       }),
     ),
   );
@@ -598,7 +602,7 @@ export default defineQuark({
         },
         {
           describe: {
-            internalReport: () => Effect.succeed("Submit hosted internal report"),
+            internalReport: () => Effect.succeed("Submit internal report"),
           },
         },
       ),
@@ -616,27 +620,7 @@ export default defineQuark({
         expect(outsideTools).toContain("matter_hosted_ping");
         expect(outsideTools).not.toContain("matter_hosted_internal_report");
         expect(agentTools).toEqual(outsideTools);
-        expect(yield* quark.agent.call(RunnerDesk.ping)).toBe("pong");
-        expect((yield* Effect.flip(quark.agent.call(RunnerDesk.internalReport)))._tag).toBe(
-          "UNKNOWN_OPERATION",
-        );
-        expect(codedFailureIn(yield* quark.agent.mcp("matter_hosted_internal_report"))?.code).toBe(
-          "UNKNOWN_OPERATION",
-        );
-        expect(yield* quark.agent.describe(RunnerDesk.internalReport)).toBeUndefined();
-
-        // quark.ownAgent("worker") lists, calls, mcps, and describes the ownAgents tool.
-        const ownTools = (yield* quark.ownAgent("worker").tools).map((t) => t.name);
-        expect(ownTools).toContain("matter_hosted_ping");
-        expect(ownTools).toContain("matter_hosted_internal_report");
-        expect(yield* quark.ownAgent("worker").call(RunnerDesk.internalReport)).toBe(
-          "report:worker",
-        );
-        const ownMcp = yield* quark.ownAgent("worker").mcp("matter_hosted_internal_report");
-        expect(ownMcp.content[0]).toEqual({ type: "text", text: "report:worker" });
-        expect(yield* quark.ownAgent("worker").describe(RunnerDesk.internalReport)).toBe(
-          "Submit hosted internal report",
-        );
+        yield* keepsToOwnAgents(quark, "matter_hosted");
       }),
     ),
   );

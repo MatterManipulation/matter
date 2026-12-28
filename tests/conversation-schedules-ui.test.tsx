@@ -4,18 +4,16 @@ import { AgentConversation } from "@matter/ui";
 import { ConversationHostContext, QuarkScopeContext } from "@matter/ui/host";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import type { AgentControlResult, AgentControlsBridge } from "../src/sdk/agent-controls.ts";
+import type { AgentControlResult } from "../src/sdk/agent-controls.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
 import type { ScheduleDraft, ScheduleView } from "../src/sdk/schedules.ts";
 import { AgentConversationView } from "../src/ui/conversation/AgentConversationView.tsx";
-import { EMPTY_DRAFT } from "../src/ui/conversation/message-draft.ts";
 import {
+  agentBridge,
   agentState,
   conversationHost,
-  noBranching,
+  idleComposer,
   noConversation,
-  noCopyBack,
-  noTakeBack,
 } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
 import { buttonIn, press, pressKey, typeInto } from "./page-controls.ts";
@@ -40,12 +38,7 @@ beforeEach(() => {
   holding = undefined;
   held = [];
   tell = () => {};
-  const bridge: AgentControlsBridge = {
-    takeBack: noTakeBack,
-    copyBack: noCopyBack,
-    attach: async () => ({ ok: false, name: "", message: "Not here" }),
-    openAttachment: async () => ({ ok: true }),
-    act: async () => ({ ok: true }),
+  window.matterAgent = agentBridge({
     // The quark agent the window shows, by the record Matter read it from.
     conversation: {
       ...noConversation,
@@ -94,9 +87,7 @@ beforeEach(() => {
       },
       continueAt: async () => answer,
     },
-    ...noBranching,
-  };
-  Object.defineProperty(window, "matterAgent", { configurable: true, value: bridge });
+  });
 });
 afterEach(() => {
   delete (window as { matterAgent?: unknown }).matterAgent;
@@ -123,15 +114,7 @@ async function show(conversation: ConversationAddress = MATTER) {
           label="Conversation"
           transcript={{ entries: [], name: "Claude", onOpenLink: ignore, onOpenAttachment: ignore }}
           schedules={conversation}
-          composer={{
-            conversation: "matter",
-            draft: EMPTY_DRAFT,
-            onDraftChange: ignore,
-            onSend: async () => {},
-            running: false,
-            onStop: async () => {},
-            availability: { kind: "ready" },
-          }}
+          composer={idleComposer}
         />
       </ConversationHostContext.Provider>,
     ),

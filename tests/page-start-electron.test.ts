@@ -10,7 +10,7 @@
 // a line, a target, a mutation, a navigation, a state's change.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { connect, createServer, type Socket } from "node:net";
 import { join, resolve } from "node:path";
@@ -26,25 +26,23 @@ import { UNPAIRED, UNPAIRED_CLOSE } from "../src/contract/start.ts";
 import { Connections } from "../src/door/connections.ts";
 import { Devices } from "../src/door/devices.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
-import { groupLeader, groupOf } from "../src/process-group.ts";
+import { groupLeader } from "../src/process-group.ts";
 import { programEnv } from "../src/program-path.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
-import { DRAWN, devtools } from "./devtools.ts";
+import { DRAWN, pageOf } from "./devtools.ts";
 import { drawable, electron, sandbox } from "./electron-page.ts";
 import { fixture } from "./fixture.ts";
 import { owners } from "./main-owners.ts";
 import { answered } from "./pairing-fixture.ts";
+import { tailscaleIn } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
 
 /** Matter's page as `pnpm build` leaves it. */
 const uiRoot = resolve("dist/renderer");
-/** A fixture's tailnet name: no test reads a real tailnet's. */
-const NAME = "computer.example.ts.net";
-
 /** A blank window with no preload, which the test navigates. It is the page
  * on screen whatever covers it: on a Mac the app the person was in takes the
  * front back about a second after the window shows, and a covered window is
@@ -148,13 +146,7 @@ async function pairedPage() {
   expect(existsSync(join(uiRoot, "index.html")), "Matter is built: pnpm build").toBe(true);
   const { home } = await fixture(await tempFolder("page-start"), { id: "asks", thisRuntime: true });
   // A `tailscale` in the home's `bin`, which Matter's PATH puts first.
-  await mkdir(join(home, "bin"), { recursive: true });
-  const status = JSON.stringify({
-    BackendState: "Running",
-    Self: { DNSName: `${NAME}.`, CapMap: { https: null } },
-  });
-  await writeFile(join(home, "bin", "tailscale"), `#!/bin/sh\necho '${status}'\n`);
-  await chmod(join(home, "bin", "tailscale"), 0o755);
+  await tailscaleIn(home);
   const { server } = await owners(home, { page: uiRoot });
   const runtime = ManagedRuntime.make(server);
   onTestFinished(() => runtime.dispose());
@@ -183,44 +175,7 @@ async function pairedPage() {
       env: programEnv(process.env, {}),
     },
   );
-  const group = groupOf(child);
-  onTestFinished(async () => {
-    if (child.exitCode === null && child.signalCode === null) await group.kill();
-  });
-  let said = "";
-  const browser = await new Promise<string>((found, failed) => {
-    child.stderr?.on("data", (chunk) => {
-      said += chunk;
-      const url = /DevTools listening on (ws:\/\/\S+)/.exec(said)?.[1];
-      if (url) found(url);
-    });
-    child.once("exit", (code) => failed(new Error(`Electron ended (${code}): ${said}`)));
-  });
-  const cdp = await devtools(browser);
-  onTestFinished(() => cdp.close());
-
-  type Target = { targetInfo: { targetId: string; type: string; url: string } };
-  const ours = ({ targetInfo }: Target) =>
-    targetInfo.type === "page" && targetInfo.url === "about:blank";
-  const shown = Promise.race([
-    cdp.until<Target>("Target.targetInfoChanged", ours),
-    cdp.until<Target>("Target.targetCreated", ours),
-  ]);
-  await cdp.send("Target.setDiscoverTargets", { discover: true });
-  const { targetInfo } = await shown;
-  const { sessionId } = (await cdp.send("Target.attachToTarget", {
-    targetId: targetInfo.targetId,
-    flatten: true,
-  })) as { sessionId: string };
-  const evaluate = async (expression: string) => {
-    const { result, exceptionDetails } = (await cdp.send(
-      "Runtime.evaluate",
-      { expression, awaitPromise: true, returnByValue: true },
-      sessionId,
-    )) as { result: { value: unknown }; exceptionDetails?: unknown };
-    if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
-    return result.value;
-  };
+  const { cdp, sessionId, evaluate } = await pageOf(child, "about:blank");
   await cdp.send("Page.enable", {}, sessionId);
   await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: CLOSES }, sessionId);
   // Each look follows the navigation it waits for.

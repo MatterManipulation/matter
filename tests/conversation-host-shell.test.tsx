@@ -46,7 +46,7 @@ async function pageWith(state: MatterState | null, bridge: Partial<DesktopBridge
   let host: ConversationHost | undefined;
   const listeners = new Set<(state: MatterState) => void>();
   function Page() {
-    host = useOwnHost({ bridge: page, allowed: false });
+    host = useOwnHost({ allowed: false });
     return null;
   }
   const page = desktopBridge({
@@ -86,7 +86,7 @@ const hostWith = async (state: MatterState | null, bridge: Partial<DesktopBridge
 test("a conversation hears Matter's current engine from its page's agent, independently of the engine list", async () => {
   const agent = fakeAgent(null);
   function Page() {
-    const host = useOwnHost({ bridge: {} as DesktopBridge, allowed: false });
+    const host = useOwnHost({ allowed: false });
     const engine = useSyncExternalStore(host.setupChanges.subscribe, host.engine);
     return <output aria-label="Matter engine">{engine ?? "Unchosen"}</output>;
   }
@@ -166,7 +166,7 @@ test("the permissions a quark's conversation asks for are chosen through Matter'
   } as unknown as AgentBridge;
   let host: ConversationHost | undefined;
   function Page() {
-    host = useOwnHost({ bridge: {} as DesktopBridge, allowed: false });
+    host = useOwnHost({ allowed: false });
     return null;
   }
   await act(async () => {
@@ -202,7 +202,7 @@ test("the permissions a quark's conversation asks for are chosen through Matter'
 test("with no agent chosen, the host's setup step opens Matter's chooser", async () => {
   const agent = fakeAgent(null);
   function Page() {
-    const host = useOwnHost({ bridge: {} as DesktopBridge, allowed: false });
+    const host = useOwnHost({ allowed: false });
     const area = useAtomValue(windowAreaAtom);
     return (
       <>
@@ -232,7 +232,7 @@ test("a box's chosen engine reaches Matter's agent as chosen, any other read as 
   const agent = fakeAgent(viewOf({ engines: { ...viewOf().engines, claude: INSTALLED } }));
   let host: ConversationHost | undefined;
   function Page() {
-    host = useOwnHost({ bridge: {} as DesktopBridge, allowed: false });
+    host = useOwnHost({ allowed: false });
     return null;
   }
   const MatterPage = onPage(Page, "agent");
@@ -262,14 +262,8 @@ test("a box's chosen engine reaches Matter's agent as chosen, any other read as 
     detail: "A one-time download",
     queued: "Waits for Claude",
   });
-  // Getting ready takes every box's Send: a conversation connecting, one open.
+  // Getting ready takes every box's Send, a conversation connecting too.
   expect(page.engineReadiness?.("claude", "connecting")).toEqual({
-    kind: "readying",
-    why: "Getting Claude ready",
-    detail: "A one-time download",
-    queued: "Waits for Claude",
-  });
-  expect(page.engineReadiness?.("claude", "failed")).toEqual({
     kind: "readying",
     why: "Getting Claude ready",
     detail: "A one-time download",

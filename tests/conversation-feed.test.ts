@@ -25,6 +25,14 @@ const view: SessionView = {
   approvals: [],
   questions: [],
 };
+/** A person's message `id`, waiting in the queue. */
+const message = (id: string): Entry => ({
+  kind: "user",
+  id,
+  text: id,
+  at: 0,
+  delivery: { state: "queued", position: [1] },
+});
 const fixture = Effect.fn(function* (open = Effect.void) {
   const written = yield* Ref.make<Entry[]>([]);
   const puts = yield* Queue.unbounded<string>();
@@ -75,13 +83,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { feed, written, news } = yield* fixture();
-      const entry: Entry = {
-        kind: "user",
-        id: "message",
-        text: "Hello",
-        at: 0,
-        delivery: { state: "queued", position: [1] },
-      };
+      const entry = message("message");
       yield* feed.keep(entry.id, () =>
         Ref.set(written, [entry]).pipe(
           Effect.andThen(
@@ -137,17 +139,10 @@ it.effect("news arriving during a batch is published once under a small schedule
         yield* Effect.scoped(
           Effect.gen(function* () {
             const { feed, news } = yield* fixture();
-            const entry = (id: string): Entry => ({
-              kind: "user",
-              id,
-              text: id,
-              at: 0,
-              delivery: { state: "queued", position: [1] },
-            });
-            feed.entries([entry("first")]);
+            feed.entries([message("first")]);
             const arriving = yield* Effect.gen(function* () {
               for (let step = 0; step < shift; step += 1) yield* Effect.yieldNow;
-              feed.entries([entry("second")]);
+              feed.entries([message("second")]);
             }).pipe(Effect.forkScoped);
             const publishing = yield* feed
               .flush()
@@ -212,13 +207,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { feed, news } = yield* fixture();
-      const entry: Entry = {
-        kind: "user",
-        id: "waits",
-        text: "Hello",
-        at: 0,
-        delivery: { state: "queued", position: [1] },
-      };
+      const entry = message("waits");
       feed.entries([entry]);
       yield* feed.flush();
       const told = yield* Queue.take(news);
@@ -237,13 +226,6 @@ it.effect(
     Effect.gen(function* () {
       const { feed, written } = yield* fixture();
       const other = yield* fixture();
-      const message = (id: string): Entry => ({
-        kind: "user",
-        id,
-        text: id,
-        at: 0,
-        delivery: { state: "queued", position: [1] },
-      });
       yield* Ref.set(written, [message("before"), message("a"), message("b")]);
       feed.entries([message("a")]);
       yield* feed.flush();

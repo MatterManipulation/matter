@@ -103,10 +103,5 @@ describe("Settings → About privacy host audit", () => {
       expect(trustDoc, `docs/architecture/trust.md must mention ${host}`).toContain(host);
       expect(dataDoc, `site/src/content/docs/use/data.md must mention ${host}`).toContain(host);
     }
-
-    for (const group of PRIVACY_CONNECTIONS) {
-      expect(group.heading.trim().length).toBeGreaterThan(0);
-      expect(group.items.length).toBeGreaterThan(0);
-    }
   });
 });

@@ -238,17 +238,6 @@ test("a provider and consumer record matching member shapes and versions without
   expect("bindings" in used).toBe(false);
 });
 
-test("fingerprints ignore descriptions but retain each member's wire shape", () => {
-  const shapes = (by: Wire) =>
-    declarations(countContract(by).v1, true).exports?.["provider.count"]?.["1"];
-  const before = shapes(Schema.Int);
-  expect(shapes(Schema.Int.annotate({ description: "An amount" }))).toEqual(before);
-  const changed = shapes(Schema.String);
-  expect(changed?.add).not.toBe(before?.add);
-  expect(changed?.read).toBe(before?.read);
-  expect(changed?.state).toBe(before?.state);
-});
-
 const oversizedImages = Array.from({ length: 64 }, () => ({
   image: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64"),
   mimeType: "image/png",

@@ -118,8 +118,6 @@ export interface TestMain {
   readonly underCalls?: (to: ConversationAddress, shown: UnderCall) => void;
   /** A call of the subagent tools, as the caller's conversation answers it. */
   readonly subagents?: (to: ConversationAddress, call: SubagentCall) => SubagentResult;
-  /** The turn a conversation says runs as a call starts; none by default. */
-  readonly turnNow?: (to: ConversationAddress) => string | null;
   /** The computers an agent's `on` names, and their tools' answers. */
   readonly elsewhere?: {
     on(
@@ -147,45 +145,27 @@ function mainOf(given: TestMain = {}): MainRequests["Service"] {
       fromPromise((signal) =>
         (answer ?? none(what))(request, signal, context.turns, context.asker),
       ) as Effect.Effect<Reply, PortFailure>;
-  const { sources, pages, underCalls, outsideTold, engines } = given;
+  const said = (answer: () => Promise<unknown>) =>
+    fromPromise(answer) as Effect.Effect<never, PortFailure>;
+  const { sources, pages, underCalls, outsideTold, engines, remoteAccess, computers, look } = given;
   return MainRequests.of({
     install: asked(given.installs, "installs"),
     remove: asked(given.removals, "removals"),
     switchQuark: asked(given.quarkSwitches, "quark switches"),
-    restartQuark: (request) =>
-      fromPromise(() => (given.quarkRestarts ?? none("quark restarts"))(request)) as Effect.Effect<
-        never,
-        PortFailure
-      >,
+    restartQuark: (request) => said(() => (given.quarkRestarts ?? none("quark restarts"))(request)),
     marketplace: asked(given.marketplaces, "marketplaces"),
     secret: asked(given.secrets, "secrets"),
     schedule: asked(given.schedules, "schedules"),
-    remoteAccess: given.remoteAccess
-      ? (fromPromise(() => given.remoteAccess?.read() ?? Promise.resolve()) as Effect.Effect<
-          never,
-          PortFailure
-        >)
-      : nothing.remoteAccess,
-    remoteAccessSet: asked(given.remoteAccess?.set, "remote access"),
+    remoteAccess: remoteAccess ? said(() => remoteAccess.read()) : nothing.remoteAccess,
+    remoteAccessSet: asked(remoteAccess?.set, "remote access"),
     remoteAccessPair: (context) =>
-      asked<undefined, never>(given.remoteAccess?.pair, "pairing")(undefined, context),
-    computers: given.computers
-      ? (fromPromise(() => given.computers?.read() ?? Promise.resolve()) as Effect.Effect<
-          never,
-          PortFailure
-        >)
-      : nothing.computers,
+      asked<undefined, never>(remoteAccess?.pair, "pairing")(undefined, context),
+    computers: computers ? said(() => computers.read()) : nothing.computers,
     computerRename: (change) =>
-      given.computers
-        ? (fromPromise(() => given.computers?.rename(change) ?? Promise.resolve()) as Effect.Effect<
-            never,
-            PortFailure
-          >)
-        : nothing.computerRename(change),
-    computerRemove: asked(given.computers?.remove, "computers"),
-    computerUpdate: asked(given.computers?.update, "computers"),
-    computerAdd: (context) =>
-      asked<undefined, never>(given.computers?.add, "adding")(undefined, context),
+      computers ? said(() => computers.rename(change)) : nothing.computerRename(change),
+    computerRemove: asked(computers?.remove, "computers"),
+    computerUpdate: asked(computers?.update, "computers"),
+    computerAdd: (context) => asked<undefined, never>(computers?.add, "adding")(undefined, context),
     computerOn: (on) => given.elsewhere?.on(on) ?? nothing.computerOn(on),
     computerTool: (computer, call, within) =>
       given.elsewhere
@@ -194,19 +174,9 @@ function mainOf(given: TestMain = {}): MainRequests["Service"] {
             return Effect.isEffect(answered) ? answered : Effect.succeed(answered);
           })
         : nothing.computerTool(computer, call, within),
-    appearance: given.look
-      ? (fromPromise(() => given.look?.read() ?? Promise.resolve()) as Effect.Effect<
-          never,
-          PortFailure
-        >)
-      : nothing.appearance,
+    appearance: look ? said(() => look.read()) : nothing.appearance,
     appearanceSet: (change) =>
-      given.look
-        ? (fromPromise(() => given.look?.set(change) ?? Promise.resolve()) as Effect.Effect<
-            never,
-            PortFailure
-          >)
-        : nothing.appearanceSet(change),
+      look ? said(() => look.set(change)) : nothing.appearanceSet(change),
     installFailures: Effect.sync(() => given.installFailures?.() ?? []),
     kit: given.kit ? Effect.sync(given.kit) : nothing.kit,
     source: (quarkId) =>
@@ -228,7 +198,7 @@ function mainOf(given: TestMain = {}): MainRequests["Service"] {
         : nothing.subagent(conversation, call),
     linked: (caller, call) => nothing.linked(caller, call),
     underCall: underCalls && {
-      turnNow: (to) => Effect.sync(() => given.turnNow?.(to) ?? null),
+      turnNow: () => Effect.succeed(null),
       show: (to, shown) => Effect.sync(() => underCalls(to, shown)),
     },
     outsideTold: Effect.sync(() => outsideTold?.()),
@@ -491,3 +461,7 @@ export const endpointOn = (
       );
     }),
   );
+
+/** A Matter tool's answer, read as its JSON. */
+export const jsonOf = (result: CallToolResult) =>
+  JSON.parse((result.content[0] as { text: string }).text) as Record<string, unknown>;

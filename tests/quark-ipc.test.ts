@@ -635,6 +635,16 @@ test("an install whose replacement fails to start reports QUARK_START_FAILED thr
     guidance: "Update the quark, and it opens the file again.",
     report: expect.stringContaining("STATE_UNREADABLE"),
   });
+
+  // Turned off, it wasn't to start: installing it again is no failed start.
+  const turnedOff = await runtime.runPromise(
+    Effect.gen(function* () {
+      const installed = yield* InstalledQuarks;
+      return yield* (yield* QuarkChanges).change(installed.setEnabled("greeter", false));
+    }),
+  );
+  expect(turnedOff).toMatchObject({ ok: true });
+  expect(await install()).toMatchObject({ ok: true });
 });
 
 test("a Git update that installs but fails to start still caches its source and drops the offered update", async () => {

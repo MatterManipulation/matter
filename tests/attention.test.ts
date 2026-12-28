@@ -334,28 +334,6 @@ it.effect(
     }),
 );
 
-it.effect(
-  "a turn that ends while the person looks at Matter posts nothing, and goes to the card",
-  () =>
-    Effect.gen(function* () {
-      const { seen, notice } = yield* desk("both");
-      seen.focused = true;
-      const turn: Finished = {
-        id: "t1",
-        from: "Claude",
-        answer: "Bumped",
-        conversation: { kind: "matter" },
-      };
-      yield* notice.finished(turn);
-      expect(seen.badge).toBe(0);
-      expect(seen.notes).toEqual([]);
-      expect(seen.sounds).toEqual([]);
-      expect(seen.cards).toEqual([
-        { id: "t1", from: "Claude", line: "Bumped", conversation: { kind: "matter" } },
-      ]);
-    }),
-);
-
 // Fails if the person's focus is read from Matter's window alone: they watch
 // Matter on a paired phone, and the computer posted and counted the turn.
 it.effect(

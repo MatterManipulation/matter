@@ -10,19 +10,9 @@ import { EngineRefused, EngineSessionGone } from "../src/agent/drivers/engine.ts
 import { publicState } from "../src/agent/public-agent.ts";
 import { Transcript } from "../src/home/transcript.ts";
 import { sessionHarness, textOf } from "./session-harness.ts";
+import { agentEntry, userEntry, writtenOf } from "./session-port-helpers.ts";
 
-const written = `${[
-  {
-    kind: "user",
-    id: "u1",
-    at: 1,
-    text: "Plan a trip",
-    delivery: { state: "accepted", turn: "t1" },
-  },
-  { kind: "agent", id: "a1", at: 1, turn: null, text: "Lisbon.", engine: "claude" },
-]
-  .map((entry) => JSON.stringify(entry))
-  .join("\n")}\n`;
+const written = writtenOf(userEntry("u1", "Plan a trip"), agentEntry("a1", "Lisbon.", "claude"));
 
 it.effect(
   "reattaching resumes the saved session; one the engine refuses starts fresh and catches up",

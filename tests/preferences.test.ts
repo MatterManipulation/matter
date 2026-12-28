@@ -161,15 +161,6 @@ test("past the limit of starred models, a star adds none", () => {
   expect(favouritesToggled(full, { engine: "codex", model: "x", name: "X" })).toBe(full);
 });
 
-it.effect("a preference the person saves is the one Matter goes by from then on", () =>
-  Effect.gen(function* () {
-    const home = yield* Effect.promise(() => tempFolder("preferences"));
-    const store = yield* openPreferences(home);
-    yield* store.save({ notify: "off" });
-    expect(yield* store.value("notify")).toBe("off");
-  }),
-);
-
 it.live("a preference saved as Matter closes is kept, after the one asked before it", () =>
   Effect.gen(function* () {
     const home = yield* Effect.promise(() => tempFolder("preferences"));
@@ -252,6 +243,7 @@ it.effect(
       expect(yield* store.restoreDefaults).toEqual({ ok: true, preferences: {} });
       expect(yield* loadPreferences(home)).toEqual({});
       yield* store.save({ notify: "off" });
+      expect(yield* store.value("notify")).toBe("off");
       // Once it reads, the defaults never go over what the person chose.
       expect(yield* Effect.flip(store.restoreDefaults)).toMatchObject({
         code: "PREFERENCES_READABLE",

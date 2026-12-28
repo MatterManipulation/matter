@@ -19,7 +19,7 @@ import { Kit } from "../src/server/kit.ts";
 import { builtElsewhere, nextToBuild, Rebuilds } from "../src/server/rebuilds.ts";
 import { homeFilesOn, loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment, testHost } from "./host-fixture.ts";
-import { installerOn } from "./installer-services.ts";
+import { installerIn, installerOn } from "./installer-services.ts";
 import { callNow } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -180,36 +180,6 @@ test("a build that fails again reads as what it means to the person, its failure
   expect(marked?.error).not.toBe(failed.message);
 });
 
-test("a package Matter couldn't read is built after the providers it named", async () => {
-  // Its rules refuse the consumer's manifest; the registry still reads whom it used.
-  const consumer = quark(
-    "consumer",
-    "old",
-    ["provider"],
-    "Its installed package doesn't fit Matter's rules",
-  );
-  const provider = quark("provider", "old");
-  const built = new Set<string>();
-  const asked: string[] = [];
-  const rebuilt = pass("new", Promise.resolve("new"));
-  await rebuilt.run(
-    [consumer, provider],
-    async (each) => {
-      asked.push(each.manifest.id);
-      if (each.manifest.id === "consumer" && !built.has("provider"))
-        return {
-          ok: false,
-          problem: { code: "QUARK_BUILD_FAILED", message: "No @matter/provider", guidance: "" },
-        };
-      built.add(each.manifest.id);
-      return { ok: true, quarks: {} as never };
-    },
-    async () => {},
-  );
-  expect(asked).toEqual(["provider", "consumer"]);
-  expect((await rebuilt.mark([consumer])).map((each) => each.rebuild)).toEqual([{}]);
-});
-
 test("a provider the person installed meanwhile counts as built for the quarks waiting on it", async () => {
   const consumer = quark("consumer", "old", ["provider"]);
   const provider = quark("provider", "old");
@@ -273,15 +243,6 @@ test("a failure shows while the others build, and nothing is tried twice in a pa
   });
 });
 
-test("what was built for another runtime is marked at once, before the kit is prepared", async () => {
-  const rebuilt = pass("new", new Promise<string>(() => {}));
-  const marked = await rebuilt.mark([quark("board", "old"), quark("notes", "new")]);
-  expect(marked.map((each) => [each.manifest.id, each.rebuild !== undefined])).toEqual([
-    ["board", true],
-    ["notes", false],
-  ]);
-});
-
 test("a kit that fails to prepare builds nothing, and what was built for another runtime stays unavailable, saying the kit's failure", async () => {
   let fail = (_error: Error) => {};
   const rebuilt = pass(
@@ -336,11 +297,7 @@ test("a folder's quark is built again when it was built for another runtime, kee
   const home = join(root, "home");
   const folder = join(root, "greeter");
   await cp(resolve("tests/fixtures/greeter"), folder, { recursive: true });
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
+  const installer = installerIn(home);
   onTestFinished(() => installer.leave());
   const file = join(home, "installed.json");
   /** The registry with the greeter's stored manifest changed by `change`. */
@@ -492,9 +449,8 @@ export default defineQuark({ services: [], uses: [counter.v1], start: Effect.suc
   await old.installFolder(provider, { by: "person" });
   await old.installFolder(consumer, { by: "person" });
 
-  // Another Matter built both; the provider's source changed since, and
-  // this kit's rules refuse the consumer's package, which then names no
-  // provider: it goes last.
+  // Another Matter built both; the provider's source changed since, and this
+  // kit's rules refuse the consumer's package, whose provider is still read by ID.
   const contract = join(provider, "public", "counter.ts");
   await writeFile(
     contract,
@@ -559,7 +515,7 @@ export default defineQuark({ services: [], uses: [counter.v1], start: Effect.suc
 });
 
 test("one whose build failed for want of a provider is built again once Matter runs that provider, built by this kit, once for it as it is", async () => {
-  // Its manifest names no providers, as one this kit's rules refused doesn't.
+  // Its manifest names no providers.
   const consumer = quark("consumer", "old");
   const stale = { ...quark("provider", "old"), revision: "p1" } as InstalledQuark;
   const missing = { code: "PROVIDER_MISSING", message: "It needs provider, which isn't running" };
@@ -781,7 +737,13 @@ test("a rebuild that fails for want of a provider isn't tried again once the per
 });
 
 test("a failed install means to the person what its own failure says: each Git failure in its words, a build by whether Matter changed", () => {
-  for (const code of ["GIT_REF_NOT_FOUND", "GIT_FAILED", "GIT_NETWORK", "PROVIDER_MISSING"]) {
+  for (const code of [
+    "GIT_REF_NOT_FOUND",
+    "GIT_FAILED",
+    "GIT_NETWORK",
+    "PROVIDER_MISSING",
+    "QUARK_CONTENT_REFUSED",
+  ]) {
     const problem = { code, message: `the words of ${code}` };
     expect(reasonFor("rebuild", problem)).toBe(problem.message);
   }

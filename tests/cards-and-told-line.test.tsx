@@ -82,24 +82,25 @@ test("a typed ask's source opens on click or Enter without answering; its input 
 });
 
 const waiting = (
-  incoming: ConfirmationRequest,
-  answer: (resolution: ConfirmationResolution) => Promise<{ ok: boolean }>,
+  requests: readonly ConfirmationRequest[],
+  answer: (resolution: ConfirmationResolution) => Promise<{ ok: boolean }> = async () => ({
+    ok: true,
+  }),
+  onLater = () => {},
 ) => (
   <WaitingDialog
-    items={[
-      {
-        computer: "here",
-        kind: "confirmation",
-        id: incoming.id,
-        askedAt: incoming.askedAt,
-        request: incoming,
-      },
-    ]}
+    items={requests.map((request) => ({
+      computer: "here",
+      kind: "confirmation",
+      id: request.id,
+      askedAt: request.askedAt,
+      request,
+    }))}
     iconOf={() => undefined}
     answer={(_item, resolution) => answer(resolution)}
     approve={async () => false}
     reply={async () => false}
-    onLater={() => {}}
+    onLater={onLater}
     go={() => {}}
     shows={() => false}
     top={60}
@@ -121,7 +122,7 @@ test("a person's confirmation holds background focus, starts on Cancel, and retu
     root.render(
       <div>
         <button type="button">Restore files</button>
-        {waiting({ ...request, caller: { kind: "person" } }, async (answer) => {
+        {waiting([{ ...request, caller: { kind: "person" } }], async (answer) => {
           answers.push(answer);
           return { ok: true };
         })}
@@ -155,27 +156,7 @@ test("a person's confirmation takes precedence over older agent work until answe
     caller: { kind: "matter-agent" as const },
   };
   const mine = { ...request, caller: { kind: "person" as const } };
-  await act(async () =>
-    root.render(
-      <WaitingDialog
-        items={[older, mine].map((request) => ({
-          computer: "here",
-          kind: "confirmation",
-          id: request.id,
-          askedAt: request.askedAt,
-          request,
-        }))}
-        iconOf={() => undefined}
-        answer={async () => ({ ok: true })}
-        approve={async () => false}
-        reply={async () => false}
-        onLater={() => {}}
-        go={() => {}}
-        shows={() => false}
-        top={60}
-      />,
-    ),
-  );
+  await act(async () => root.render(waiting([older, mine])));
   expect(byRole("button", "Cancel")).not.toBeNull();
   expect(document.body.textContent).toContain("Restore these files?");
   expect(document.body.textContent).not.toContain("An agent's question");
@@ -197,30 +178,16 @@ test.each(["Allow", "Decline", "Later"])(
     };
     await act(async () =>
       root.render(
-        <WaitingDialog
-          items={[
-            {
-              computer: "here",
-              kind: "confirmation",
-              id: incoming.id,
-              askedAt: 1,
-              request: incoming,
-            },
-          ]}
-          iconOf={() => undefined}
-          answer={async (_item, answer) => {
+        waiting(
+          [incoming],
+          async (answer) => {
             answers.push(answer);
             return { ok: true };
-          }}
-          approve={async () => false}
-          reply={async () => false}
-          onLater={() => {
+          },
+          () => {
             later = true;
-          }}
-          go={() => {}}
-          shows={() => false}
-          top={60}
-        />,
+          },
+        ),
       ),
     );
     expect(byRole("dialog", "Waiting for you")).toBeNull();
@@ -288,27 +255,8 @@ test("a notification consent still lets the person reach another waiting request
     confirmLabel: "Allow",
     notification: { title: "Review ready" },
   };
-  await act(async () =>
-    root.render(
-      <WaitingDialog
-        items={[consent, { ...request, caller: { kind: "outside" as const } }].map((request) => ({
-          computer: "here",
-          kind: "confirmation",
-          id: request.id,
-          askedAt: request.askedAt,
-          request,
-        }))}
-        iconOf={() => undefined}
-        answer={async () => ({ ok: true })}
-        approve={async () => false}
-        reply={async () => false}
-        onLater={() => {}}
-        go={() => {}}
-        shows={() => false}
-        top={60}
-      />,
-    ),
-  );
+  const other = { ...request, caller: { kind: "outside" as const } };
+  await act(async () => root.render(waiting([consent, other])));
   expect(byRole("status", "Let Code notify you?")).not.toBeNull();
   await press(byRole("button", "Next request"));
   expect(byRole("dialog", "Waiting for you")?.textContent).toContain("Restore these files?");
