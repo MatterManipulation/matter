@@ -1658,9 +1658,20 @@ button.quarks-open:focus-visible {
    thumb high, its description under both and then its note; a control with
    no room beside the name goes under it. The page's words stay in the pill,
    so nothing here repeats them. */
+/* A head with nothing to show is drawn as nothing, and kept only for what
+   the away badge says to screen readers, which a hidden box would silence. */
 .settings-pane[data-compact]
   > .settings-head:not(:has(.away-chrome-slot, .settings-computer, .settings-head-actions > *)) {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .settings-pane[data-compact] .settings-content {
   gap: 16px;
@@ -1688,12 +1699,28 @@ button.quarks-open:focus-visible {
   font-size: 12.5px;
   font-weight: 400;
 }
-.settings-pane[data-compact] .matter-settings-rows {
+/* Every card of a page, a card of rows and the lists and boxes drawn as
+   cards of their own: a quark's or a page's empty line, the Quarks list,
+   its updates and installs, a quark's log and what it told the person. */
+.settings-pane[data-compact]
+  :is(
+    .matter-settings-rows,
+    .settings-empty,
+    .quarks-list,
+    .quarks-updates,
+    .quarks-building,
+    .quark-log-lines,
+    .quark-card
+  ) {
   border: 0;
   border-radius: calc(2 * var(--matter-radius));
   background: var(--matter-raised);
 }
-.settings-pane[data-compact] .matter-settings-rows .matter-settings-rows {
+/* Inside a card, as Advanced's rows and Appearance's list are, the card is theirs. */
+.settings-pane[data-compact]
+  .matter-settings-rows
+  :is(.matter-settings-rows, .settings-empty, .quarks-list, .quark-log-lines, .quark-card) {
+  border-radius: 0;
   background: none;
 }
 .settings-pane[data-compact] .matter-setting:not([data-stacked]) {
@@ -1714,6 +1741,15 @@ button.quarks-open:focus-visible {
 .settings-pane[data-compact] .matter-setting:not([data-stacked]) > .matter-setting-label {
   display: contents;
 }
+/* A connector's icon keeps its room before the name and its words, which
+   its label held when it was a box. */
+.settings-pane[data-compact]
+  .matter-setting:not([data-stacked]):has(.integration-icon)
+  :is(.matter-setting-name, .matter-setting-description) {
+  position: relative;
+  box-sizing: border-box;
+  padding-inline-start: 40px;
+}
 /* The name keeps room for a few words beside its control; a control wider
    than what is left goes under it. */
 .settings-pane[data-compact] .matter-setting:not([data-stacked]) .matter-setting-name {
@@ -1730,6 +1766,7 @@ button.quarks-open:focus-visible {
 .settings-pane[data-compact] .matter-setting:not([data-stacked]) .matter-setting-description {
   order: 2;
   flex: 1 1 100%;
+  min-width: 0;
   margin-top: 0;
   font-size: 12px;
   line-height: 17px;

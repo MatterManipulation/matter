@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { act, useContext } from "react";
+import { act, type ReactNode, useContext, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type {
@@ -32,6 +32,7 @@ import { useWindowArea, windowAreaAtom } from "../src/renderer/use-window-area.t
 import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { wireMatterState } from "../src/server/wire-state.ts";
 import { testFrame } from "../src/testing/test-frame.ts";
+import { useEscapeLayer, WindowFrameContext } from "../src/ui/host.tsx";
 import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -779,60 +780,92 @@ test("Keep mine restores the draft description when the other edit changed it", 
   );
 });
 
-test("on a phone a skill's page has no title row: the pill names it, and its Back, Escape and the system's Back go to Skills", async () => {
+/** A sheet open over a phone's page, held while it is busy, as Rename's is. */
+function OpenSheet({ held, onClose }: { held: boolean; onClose(): void }) {
+  const sheet = useRef<HTMLDivElement>(null);
+  useEscapeLayer(onClose, true, () => sheet.current, { held });
+  return <div ref={sheet}>Rename</div>;
+}
+
+/** A page under the window's drawer (its list or its Files), as a compact window lays it. */
+function UnderDrawer({ children }: { children: ReactNode }) {
+  const frame = useContext(WindowFrameContext);
+  return (
+    <WindowFrameContext
+      value={frame && { ...frame, endPanel: { ...frame.endPanel, drawerOpen: true } }}
+    >
+      {children}
+    </WindowFrameContext>
+  );
+}
+
+test("on a phone a skill's page has no title row: the pill names it, and its Back, Escape and the system's Back go to Skills, what is over it first", async () => {
   const frame = testFrame({ compact: true });
   const said: HeadPlace[] = [];
   const show = (place: HeadPlace) => {
     said.push(place);
     return () => {};
   };
-  const onOpen = vi.fn();
-  await act(async () =>
-    root.render(
-      frame.wrap(
-        <HeadPlaceContext value={show}>
-          <div data-window-id="settings">
-            <SettingsPane heading="Release notes" parent={{ label: "Skills", onOpen }}>
-              <p>Its file.</p>
-            </SettingsPane>
-          </div>
-        </HeadPlaceContext>,
-      ),
-    ),
-  );
+  const did: string[] = [];
+  const onOpen = () => did.push("skills");
+  const page = (over?: ReactNode, parent = true, drawer = false) => {
+    const shown = (
+      <HeadPlaceContext value={show}>
+        <div data-window-id="settings">
+          <SettingsPane
+            heading="Release notes"
+            parent={parent ? { label: "Skills", onOpen } : undefined}
+          >
+            {/* A field that saves as it loses the focus, as a quark's text setting does. */}
+            <input aria-label="Instructions" onBlur={() => did.push("saved")} />
+            {over}
+          </SettingsPane>
+        </div>
+      </HeadPlaceContext>
+    );
+    return frame.wrap(drawer ? <UnderDrawer>{shown}</UnderDrawer> : shown);
+  };
+  const field = () => container.querySelector<HTMLInputElement>('[aria-label="Instructions"]');
+  const pressEscape = () =>
+    act(async () =>
+      field()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    );
+  await act(async () => root.render(page()));
   // No Skills or title drawn over the page; the heading stays for the focus and screen readers.
-  expect(buttonNamedOrNone(container, "Skills")).toBeUndefined();
+  expect([...container.querySelectorAll("button")].some((b) => b.textContent === "Skills")).toBe(
+    false,
+  );
   expect(container.querySelector('h2[tabindex="-1"]')?.textContent).toBe("Release notes");
-  const place = said.at(-1);
-  expect(place).toMatchObject({ place: "Release notes", back: { label: "Back to Skills" } });
-  await act(async () => place?.back?.onBack());
-  expect(onOpen).toHaveBeenCalledTimes(1);
+  expect(said.at(-1)).toMatchObject({ place: "Release notes", back: { label: "Back to Skills" } });
+  // Each way back saves what is typed first, as a tap elsewhere does.
+  for (const leave of [
+    () => act(async () => said.at(-1)?.back?.onBack()),
+    pressEscape,
+    () => act(async () => void frame.back()),
+  ]) {
+    did.length = 0;
+    field()?.focus();
+    await leave();
+    expect(did).toEqual(["saved", "skills"]);
+  }
+  // A sheet over the page hears Back first, and holds it while busy.
+  const sheet: string[] = [];
+  await act(async () => root.render(page(<OpenSheet held onClose={() => sheet.push("closed")} />)));
+  did.length = 0;
+  await act(async () => said.at(-1)?.back?.onBack());
+  expect([did, sheet]).toEqual([[], []]);
   await act(async () =>
-    container
-      .querySelector("p")
-      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    root.render(page(<OpenSheet held={false} onClose={() => sheet.push("closed")} />)),
   );
-  expect(onOpen).toHaveBeenCalledTimes(2);
-  expect(frame.back()).toBe("closed");
-  expect(onOpen).toHaveBeenCalledTimes(3);
-  // A page with no parent leaves Back to the window: its list, then home.
-  await act(async () =>
-    root.render(
-      frame.wrap(
-        <HeadPlaceContext value={show}>
-          <div data-window-id="settings">
-            <SettingsPane heading="Skills">
-              <p>The list.</p>
-            </SettingsPane>
-          </div>
-        </HeadPlaceContext>,
-      ),
-    ),
-  );
-  expect(said.at(-1)).toEqual({ place: "Skills" });
+  await act(async () => said.at(-1)?.back?.onBack());
+  expect([did, sheet]).toEqual([[], ["closed"]]);
+  // Under the window's drawer, Escape and the system's Back leave the page where it is.
+  await act(async () => root.render(page(undefined, true, true)));
+  await pressEscape();
   expect(frame.back()).toBe("none");
-  expect(onOpen).toHaveBeenCalledTimes(3);
+  expect(did).toEqual([]);
+  // A page with no parent leaves Back to the window: its list, then home.
+  await act(async () => root.render(page(undefined, false)));
+  expect(said.at(-1)).toEqual({ place: "Release notes" });
+  expect(frame.back()).toBe("none");
 });
-
-const buttonNamedOrNone = (scope: ParentNode, text: string) =>
-  [...scope.querySelectorAll("button")].find((button) => button.textContent?.includes(text));

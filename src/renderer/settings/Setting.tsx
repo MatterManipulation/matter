@@ -1,5 +1,5 @@
 import { SettingRow, SettingsAdvanced, useCompact, useEscapeToClose } from "@matter/ui";
-import { ComputerAwayContext } from "@matter/ui/host";
+import { ComputerAwayContext, dismissTop, WindowFrameContext } from "@matter/ui/host";
 import {
   createContext,
   type ReactNode,
@@ -197,16 +197,37 @@ export function SettingsPane({
   const away = useContext(ComputerAwayContext);
   const connection = useConnection();
   const compact = useCompact();
+  const frame = useContext(WindowFrameContext);
   const pane = useRef<HTMLDivElement>(null);
-  const back =
-    compact && parent ? { label: `Back to ${parent.label}`, onBack: parent.onOpen } : undefined;
-  useHeadPlace(compact ? place : undefined, back);
-  // Escape goes where the pill's Back and the system's do (`back.ts`), in the
-  // window: what lies over the page closes first.
-  useEscapeToClose(
-    () => back?.onBack(),
-    back !== undefined,
-    () => pane.current?.closest("[data-window-id]") ?? pane.current,
+  const windowOf = () => pane.current?.closest("[data-window-id]") ?? pane.current;
+  /** To the parent, a field that saves as it loses the focus saving first,
+   * as a tap elsewhere has it do: the page goes before its blur would come. */
+  const toParent = () => {
+    const focused = pane.current?.ownerDocument.activeElement;
+    if (focused instanceof HTMLElement && pane.current?.contains(focused)) focused.blur();
+    parent?.onOpen();
+  };
+  // Compact, Escape and the system's Back go to the parent through one layer
+  // on the dismissal stack (`back.ts`), held to the window, which the pill's
+  // Back goes through too: a sheet or menu over the page closes first, a busy
+  // one holds. Under a drawer of the window (its list, a skill's Files) the
+  // layer is off, so the page stays where it is under it.
+  const covered = frame?.sidebar.drawerOpen === true || frame?.endPanel.drawerOpen === true;
+  const goesBack = compact && parent !== undefined;
+  useEscapeToClose(toParent, goesBack && !covered, windowOf);
+  useHeadPlace(
+    compact ? place : undefined,
+    goesBack
+      ? {
+          label: `Back to ${parent.label}`,
+          onBack: () => {
+            if (dismissTop(windowOf()) !== "none") return;
+            if (frame?.sidebar.drawerOpen) frame.sidebar.close?.();
+            else if (frame?.endPanel.drawerOpen) frame.endPanel.close?.();
+            else toParent();
+          },
+        }
+      : undefined,
   );
   // Focused when a pick in the sidebar, lying over the page, shows it.
   const title = compact ? (
