@@ -7,7 +7,6 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import { startTime } from "../home/processes.ts";
 import { ownProcess, ProcessLedger } from "../owned-process.ts";
-import { groupOf } from "../process-group.ts";
 import { homeShown } from "../program-path.ts";
 // biome-ignore lint/correctness/noUnusedImports: the kit's declarations name runEngineCommand's failures by it (`tests/kit-declarations.ts`)
 import type { Coded } from "../sdk/coded-error.ts";
@@ -87,8 +86,7 @@ export const runEngineCommand = Effect.fn("EngineCommand.run")(function* (
       const found = yield* Ref.get(identity);
       // Cancelling asks first and includes descendants that escaped the group.
       // Windows keeps them in the owner's job and ends it outright.
-      if (found && process.platform !== "win32")
-        yield* Effect.promise(() => endTree(groupOf(child), found, []));
+      if (found && process.platform !== "win32") yield* Effect.promise(() => endTree(found, []));
       // A process Matter started and can't end is a bug, never the person's to fix.
       yield* Effect.orDie(owned.kill);
     }),
