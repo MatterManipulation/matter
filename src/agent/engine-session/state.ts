@@ -138,70 +138,59 @@ export const makeSessionState = Effect.fn("EngineSession.state")(function* (deps
   const heardTools = yield* Ref.make<ReadonlySet<string>>(new Set());
   /** The turn's standing (`Turns`), which the view's turn fields read. */
   const standing = yield* Ref.make<Standing>(idle);
+  /** Holds what waits for one turn, while that turn is still the
+   * conversation's last: once another ran, nothing is held. `letGo` lets go of
+   * what turn `turn` holds (any turn, with none named) and answers whether
+   * anything was; the window hears of both. */
+  const makeHold = Effect.map(Ref.make<string | undefined>(undefined), (holding) => {
+    const held = Effect.gen(function* () {
+      const turn = yield* Ref.get(holding);
+      if (turn === undefined) return undefined;
+      const last = deps.transcript.list().findLast((entry) => entry.kind === "turn");
+      return last?.kind === "turn" && last.id === turn ? last : undefined;
+    });
+    const set = (turn: string | undefined) =>
+      Ref.set(holding, turn).pipe(Effect.tap(Effect.sync(deps.changed)));
+    return {
+      held,
+      hold: (turn: string) => set(turn),
+      letGo: (turn?: string) =>
+        Effect.gen(function* () {
+          const now = (yield* held)?.id;
+          if (now === undefined || (turn !== undefined && now !== turn)) return false;
+          yield* set(undefined);
+          return true;
+        }),
+    };
+  });
   /** The turn a usage limit ended, while its recovery (`afterLimit`) holds
    * what waits: none of it goes to the engine on its own until the fallback
    * or the continuation at the reset goes first, the person sends it now, or
    * the recovery finds nothing to wait for. A hold never outlives the reset
    * its turn's end gives, whatever became of the continuation. Kept in
    * memory: a restart lets what waits go. */
-  const limitHold = yield* Ref.make<string | undefined>(undefined);
-  /** The turn `limitHold` names, while it is still the conversation's last
-   * turn, with when its limit resets, where its end says: once another ran,
-   * nothing is held. */
-  const heldBy = Effect.gen(function* () {
-    const turn = yield* Ref.get(limitHold);
-    if (turn === undefined) return undefined;
-    const last = deps.transcript.list().findLast((entry) => entry.kind === "turn");
-    if (last?.kind !== "turn" || last.id !== turn) return undefined;
-    const cause = last.outcome === "failed" ? last.cause : undefined;
-    return { turn, resetsAt: cause?.kind === "usageLimit" ? cause.resetsAt : undefined };
-  });
+  const limitHold = yield* makeHold;
   /** When what turn `turn`'s limit holds goes by itself, if its end gave a
    * reset: once its continuation can no longer go (`MISSED_MS` past the
    * reset), so one due at the reset still goes first. */
   const heldUntil = (turn: string) =>
-    Effect.map(heldBy, (held) =>
-      held?.turn === turn && held.resetsAt !== undefined ? held.resetsAt + MISSED_MS : undefined,
-    );
+    Effect.map(limitHold.held, (held) => {
+      const cause = held?.id === turn && held.outcome === "failed" ? held.cause : undefined;
+      return cause?.kind === "usageLimit" && cause.resetsAt !== undefined
+        ? cause.resetsAt + MISSED_MS
+        : undefined;
+    });
   /** The turn holding what waits, until then. */
   const limitHolding = Effect.gen(function* () {
-    const held = yield* heldBy;
+    const held = yield* limitHold.held;
     if (!held) return undefined;
-    const until = yield* heldUntil(held.turn);
-    return until !== undefined && until <= (yield* Clock.currentTimeMillis) ? undefined : held.turn;
+    const until = yield* heldUntil(held.id);
+    return until !== undefined && until <= (yield* Clock.currentTimeMillis) ? undefined : held.id;
   });
-  /** Whether what waits is held by turn `turn`'s limit (any turn's, with
-   * none named), its reset passed or not: it is let go, and the window hears. */
-  const letGoLimit = (turn?: string) =>
-    Effect.gen(function* () {
-      const held = (yield* heldBy)?.turn;
-      if (held === undefined || (turn !== undefined && held !== turn)) return false;
-      yield* Ref.set(limitHold, undefined);
-      deps.changed();
-      return true;
-    });
-  /** Turn `turn`'s usage limit holds what waits until its recovery decides. */
-  const holdForLimit = (turn: string) =>
-    Ref.set(limitHold, turn).pipe(Effect.tap(Effect.sync(deps.changed)));
   /** The turn whose cut-off holds queued messages until auto-continue decides
    * or the person presses Continue (or sends a new message). */
-  const cutOffHold = yield* Ref.make<string | undefined>(undefined);
-  const cutOffHolding = Effect.gen(function* () {
-    const turn = yield* Ref.get(cutOffHold);
-    if (turn === undefined) return undefined;
-    const last = deps.transcript.list().findLast((entry) => entry.kind === "turn");
-    return last?.kind === "turn" && last.id === turn ? turn : undefined;
-  });
-  const holdForCutOff = (turn: string) =>
-    Ref.set(cutOffHold, turn).pipe(Effect.tap(Effect.sync(deps.changed)));
-  const letGoCutOff = (turn?: string) =>
-    Effect.gen(function* () {
-      const held = yield* Ref.get(cutOffHold);
-      if (held === undefined || (turn !== undefined && held !== turn)) return false;
-      yield* Ref.set(cutOffHold, undefined);
-      deps.changed();
-      return true;
-    });
+  const cutOffHold = yield* makeHold;
+  const cutOffHolding = Effect.map(cutOffHold.held, (held) => held?.id);
   /** One-shot cut-off note prepended to the next prompt sent when queued
    * messages resume after an interrupted turn. */
   const cutOffNote = yield* Ref.make<string | undefined>(undefined);
@@ -365,11 +354,11 @@ export const makeSessionState = Effect.fn("EngineSession.state")(function* (deps
     standing,
     limitHolding,
     heldUntil,
-    holdForLimit,
-    letGoLimit,
+    holdForLimit: limitHold.hold,
+    letGoLimit: limitHold.letGo,
     cutOffHolding,
-    holdForCutOff,
-    letGoCutOff,
+    holdForCutOff: cutOffHold.hold,
+    letGoCutOff: cutOffHold.letGo,
     cutOffNote,
     turned,
     live,
