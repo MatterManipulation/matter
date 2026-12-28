@@ -156,6 +156,19 @@ it.live(
     }),
 );
 
+it.live("a provider's allowed action is a test's to turn on as it starts, and off as it runs", () =>
+  Effect.gen(function* () {
+    // Both quarks have an action "act": only the provider's is turned.
+    const quark = yield* runQuark({
+      ...options,
+      providerPermissions: { "one-card-provider": { act: true } },
+    });
+    expect(yield* quark.call(Notes.relay)).toBe("relay counted");
+    yield* quark.permitProvider("one-card-provider", "act", false);
+    expect(yield* quark.call(Notes.relay)).toBe("relay PERMISSION_OFF");
+  }),
+);
+
 it.live(
   "one card at a time asks for an action: a second call is told so, and another action asks a card of its own",
   () =>
