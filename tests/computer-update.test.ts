@@ -12,7 +12,6 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
@@ -47,6 +46,7 @@ import { registerSettingsIpc } from "../src/server/settings-handlers.ts";
 import { UpdateChanged, UpdateNotReady, UpdateOtherHome, Updates } from "../src/updates/updates.ts";
 import { doorCalls } from "./door-calls.ts";
 import { listenerServices, listeningWith } from "./listener-fixture.ts";
+import { loggedTo } from "./logged-to.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -409,11 +409,7 @@ it.live(
   () =>
     Effect.gen(function* () {
       const logged: string[] = [];
-      const capture = Logger.layer([
-        Logger.make(({ message }) => {
-          logged.push((Array.isArray(message) ? message : [message]).map(String).join(" "));
-        }),
-      ]);
+      const capture = loggedTo(logged);
       // What studio answers to who it is, changed as the test goes.
       const plays: { who: Answer } = { who: 502 };
       yield* against(plays, (computers) =>
