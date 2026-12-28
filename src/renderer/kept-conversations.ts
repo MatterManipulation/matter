@@ -6,10 +6,7 @@ import {
   type ConversationTarget,
   targetKey,
 } from "../sdk/conversations.ts";
-import {
-  conversationAddressSchema,
-  conversationTargetSchema,
-} from "../sdk/conversations-schema.ts";
+import { conversationTargetSchema, sideFromSchema } from "../sdk/conversations-schema.ts";
 import { isKeptEntry, keptEntry } from "./kept-entries.ts";
 
 // What Matter's phone app keeps of the conversations it drew live, so a
@@ -44,7 +41,7 @@ const recordSchema = Schema.Struct({
   format: Schema.Literal(1),
   computer: NAME,
   conversation: conversationTargetSchema,
-  owner: conversationAddressSchema,
+  owner: sideFromSchema,
   name: NAME,
   at: Schema.Finite,
   /** The window it was drawn in last, at the place it was drawn at: a
