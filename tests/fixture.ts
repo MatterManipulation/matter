@@ -91,7 +91,7 @@ export async function fixture(root: string, options: FixtureOptions = {}) {
       ...declarations,
       ...(options.dependency?.undeclared ? { optionalDependencies: {} } : {}),
       kit: KIT,
-      builtWith: options.builtWith ?? KIT,
+      builtWith: KIT,
       // Built by this Matter, as main's graph reads a package it may run.
       ...(options.thisRuntime ? { runtime: packageRuntime() } : {}),
       exports: Object.fromEntries(
@@ -139,7 +139,6 @@ export async function fixture(root: string, options: FixtureOptions = {}) {
           description: `The ${key} the fixture keeps`,
         })),
       ],
-      ...(options.setup ? { settingsPages: [{ id: "account", title: "Account" }] } : {}),
       ...(options.permission
         ? {
             permissions: [{ id: options.permission, title: "Act as the person" }],

@@ -7,12 +7,11 @@ import {
   ConversationHostContext,
 } from "../../../src/ui/conversation/host.ts";
 import { PendingPanel } from "../../../src/ui/conversation/RequestCards.tsx";
-import { CardRow } from "../../../src/ui/conversation/ToolRows.tsx";
 import "../../../src/renderer/index.css";
 
 // Matter's card turning "Change your notes" on for Notes, as main stamps it:
-// under the mark (one call, a long one, a tool that asks itself, two waiting),
-// over a conversation's box, and the line a call's step says after it.
+// under the mark (one call, a long one, a tool that asks itself, two waiting)
+// and over a conversation's box.
 const root = createRoot(document.getElementById("root") as HTMLElement);
 
 const tools = (many: boolean) =>
@@ -90,14 +89,8 @@ const host = {
   },
 } as Partial<ConversationHost> as ConversationHost;
 
-const ENDINGS = [
-  "Turned on “Change your notes” for Notes.",
-  "“Change your notes” stays off for Notes, and agents can't ask for it again. You can turn it on in Settings → Allowed actions.",
-  "No answer: “Change your notes” is still off for Notes, and nothing ran.",
-];
-
 /** One scene: `waiting-<one|long|asks|two>`, `waiting-long-open` (its Details
- * open), `panel`, or `endings`. */
+ * open), or `panel`. */
 function draw(scene: string) {
   flushSync(() => root.render(null));
   if (scene === "panel")
@@ -122,29 +115,6 @@ function draw(scene: string) {
               calls={new Map()}
             />
             <div className="conversation-composer" style={{ height: 60 }} />
-          </div>
-        </ConversationHostContext.Provider>,
-      ),
-    );
-  if (scene === "endings")
-    return flushSync(() =>
-      root.render(
-        <ConversationHostContext.Provider value={host}>
-          <div className="matter-conversation" style={{ padding: 16, display: "grid", gap: 12 }}>
-            {ENDINGS.map((ended, at) => (
-              <CardRow
-                key={ended}
-                row={{
-                  kind: "card",
-                  id: `step-${at}`,
-                  at,
-                  turn: null,
-                  owner: { id: "notes", title: "Notes" },
-                  tool: "matter_notes_add",
-                  ended,
-                }}
-              />
-            ))}
           </div>
         </ConversationHostContext.Provider>,
       ),

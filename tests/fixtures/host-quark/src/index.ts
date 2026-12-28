@@ -15,7 +15,6 @@ import { defineQuark, implement } from "../../../../src/sdk/backend/quark.ts";
 import {
   Agents,
   Call,
-  Forks,
   Person,
   Poller,
   Quark,
@@ -71,7 +70,7 @@ const decision = (ask: Parameters<typeof Person.confirm>[0]) =>
     ),
   );
 export default defineQuark({
-  services: [Workspace, ...Public, Agent, ...(options.forks ? [Forks] : [])],
+  services: [Workspace, ...Public, Agent],
   ...(options.secretRow
     ? {
         settings: defineSettings({
@@ -89,7 +88,6 @@ export default defineQuark({
       port: 0,
       setting: "",
     });
-    const list = yield* State.memory(Workspace.list, { items: [] });
     const heardSecrets: string[] = [];
     const heardAgents: CallAgentChange[] = [];
     const heardLater: (typeof Agent.askAgentBehind.output.Type)[] = [];
@@ -114,7 +112,6 @@ export default defineQuark({
     let cancellations = 0;
     let paced = 0;
     const paceReady = yield* Deferred.make<void>();
-    const forkGets: string[] = [];
     const releases: Deferred.Deferred<void>[] = [];
     const drops: Fiber.Fiber<unknown, unknown>[] = [];
     const hold = Effect.gen(function* () {
@@ -252,16 +249,8 @@ export default defineQuark({
       yield* Person.confirm({ title: "Add?", rows: [], confirmLabel: "Add" });
       return yield* increment(input);
     });
-    const item = (index: number) => ({
-      id: `item-${String(index).padStart(6, "0")}`,
-      title: `Item number ${index} of the list`,
-      done: index % 3 === 0,
-      count: index,
-      tags: ["alpha", "beta"],
-    });
     const workspace = {
       status,
-      list,
       getState,
       sendRaw: Effect.fn(function* ({ message }: { message: string }) {
         yield* Effect.sync(() => process.send?.(["e", JSON.parse(message)]));
@@ -341,10 +330,6 @@ export default defineQuark({
             process.off("message", receive);
           });
         });
-      }),
-      whoCalled: Effect.fn(function* () {
-        const { caller } = yield* Call;
-        return caller.kind === "quark" ? { quark: caller.quark, title: caller.title } : null;
       }),
       agentBehind: Effect.fn(function* () {
         return (yield* Call).agent ?? null;
@@ -469,11 +454,6 @@ export default defineQuark({
       dropOne: Effect.fn(function* () {
         for (const fiber of drops.splice(0)) yield* Fiber.interrupt(fiber);
       }),
-      confirmAndReturn: Effect.fn(function* () {
-        yield* decision({ title: "Later?", rows: [], confirmLabel: "Yes" }).pipe(Effect.forkScoped);
-        yield* hold;
-        return null;
-      }),
       release: Effect.fn(function* () {
         for (const gate of releases.splice(0)) yield* Deferred.succeed(gate, undefined);
       }),
@@ -548,52 +528,6 @@ export default defineQuark({
       flood: Effect.fn(function* ({ count }: { count: number }) {
         for (let n = 0; n < count; n++) yield* Effect.log(`entry ${n}`);
       }),
-      listSeed: Effect.fn(function* ({ n }: { n: number }) {
-        yield* list.set({ items: Array.from({ length: n }, (_, index) => item(index)) });
-      }),
-      listEdit: Effect.fn(function* ({ index }: { index: number }) {
-        yield* list.change((draft) => {
-          const row = draft.items[index] as ReturnType<typeof item>;
-          row.count++;
-        });
-      }),
-      listSet: Effect.fn(function* ({ index }: { index: number }) {
-        yield* list.change((draft) => {
-          (draft.items[index] as ReturnType<typeof item>).count++;
-        });
-      }),
-      listAppend: Effect.fn(function* () {
-        yield* list.change((draft) => {
-          draft.items.push(item(draft.items.length));
-        });
-      }),
-      listRows: Effect.fn(function* ({
-        kind,
-      }: {
-        kind: "species" | "subclass" | "mapped" | "hidden";
-      }) {
-        return yield* Effect.sync(() => {
-          class Rows extends Array<number> {
-            static get [Symbol.species]() {
-              return Array;
-            }
-          }
-          class Kept extends Array<number> {}
-          const mapping = (rows: number[], values: number[]) =>
-            Object.defineProperty(rows, "map", { value: () => values });
-          return {
-            rows: {
-              species: Rows.of(1, 2),
-              subclass: Kept.of(1, 2),
-              mapped: mapping([1, 2], [Number.NaN]),
-              hidden: mapping([Number.NaN], [1, 2]),
-            }[kind],
-          };
-        });
-      }),
-      listRead: Effect.fn(function* () {
-        return yield* list.get;
-      }),
     };
     const readAgent = Effect.fn(function* () {
       return options.mcp ? (options.mcp.result as JsonValue) : yield* getState();
@@ -602,23 +536,10 @@ export default defineQuark({
       get: readAgent,
       getState: readAgent,
       createProject: ({ name }: { name: string }) => Effect.succeed(name),
-      toolCall: Effect.fn("Agent.toolCall")(function* () {
-        return (yield* Call).toolCall ?? null;
-      }),
-      nothing: Effect.fn(function* () {}),
       agentHere: workspace.agentBehind,
-      open: workspace.open,
-      confirmThenOpen: Effect.fn(function* () {
-        yield* Person.confirm({ title: "Open it?", rows: [], confirmLabel: "Open" });
-        return yield* workspace.open();
-      }),
       authorityHere: workspace.callAuthority,
       tellAgent: workspace.tellAgent,
       wait,
-      big: Effect.fn(function* () {
-        yield* Effect.void;
-        return { text: "x".repeat(1100000) };
-      }),
       ship: Effect.fn(function* () {
         yield* Person.confirm({ title: "Ship it?", rows: [], confirmLabel: "Ship" });
         return { shipped: true as const };
@@ -627,17 +548,6 @@ export default defineQuark({
         yield* Person.confirm({ title: "Deploy web-app?", rows: [], confirmLabel: "Deploy" });
         return { deployed: "web-app" as const };
       }),
-      declineThenTwo: Effect.fn(function* () {
-        yield* decision({ title: "First?", rows: [], confirmLabel: "Yes" });
-        return yield* workspace.confirmTwice();
-      }),
-      askFirst: Effect.fn(function* () {
-        yield* Person.confirm({ title: "Chart it?", rows: [], confirmLabel: "Chart" });
-        return (options.mcp?.result as JsonValue) ?? null;
-      }),
-      forkGets: Effect.fn(function* () {
-        return yield* Effect.sync(() => [...forkGets]);
-      }),
       paced: Effect.fn(function* () {
         yield* Deferred.await(paceReady);
         return paced;
@@ -645,10 +555,6 @@ export default defineQuark({
       awaitPaced: Effect.fn(function* () {
         yield* awaitObservation(() => paced > 0);
         return paced;
-      }),
-      askWhoCalled: Effect.fn("Fixture.askWhoCalled")(function* () {
-        if (!dependency) return yield* Effect.die("No dependency");
-        return yield* dependency.whoCalled();
       }),
       askAgentBehind: Effect.fn("Fixture.askAgentBehind")(function* () {
         if (!dependency) return yield* Effect.die("No dependency");
@@ -721,14 +627,6 @@ export default defineQuark({
         yield* dependency.confirmTwice().pipe(Effect.ignore);
         return yield* wait();
       }),
-      confirmAndReturnThenWait: Effect.fn("Fixture.confirmAndReturnThenWait")(function* () {
-        if (!dependency) return yield* Effect.die("No dependency");
-        yield* dependency.confirmAndReturn();
-        yield* status.change((draft) => {
-          draft.value = (draft.value ?? 0) + 1;
-        });
-        return yield* wait();
-      }),
       confirmBesideDependency: Effect.fn("Fixture.confirmBesideDependency")(function* () {
         if (!dependency) return yield* Effect.die("No dependency");
         yield* Effect.all(
@@ -755,16 +653,7 @@ export default defineQuark({
         if (!dependency) return yield* Effect.die("No dependency");
         return yield* dependency.getState();
       }),
-      awaitDependency: Effect.fn(function* () {
-        if (!dependency) return yield* Effect.die("No dependency");
-        return yield* dependency.getState();
-      }),
-      incrementDependency: Effect.fn(function* (input: { amount: number }) {
-        if (!dependency) return yield* Effect.die("No dependency");
-        return yield* dependency.increment(input);
-      }),
       confirmedIncrementDependency: workspace.relayConfirmedIncrement,
-      relayDependency: workspace.relayConfirmedIncrement,
       waitDependency: Effect.fn(function* () {
         if (!dependency) return yield* Effect.die("No dependency");
         yield* dependency.wait();
@@ -807,18 +696,6 @@ export default defineQuark({
           return input.name;
         }),
       }),
-      ...(options.forks
-        ? [
-            implement(Forks, {
-              fork: Effect.fn(function* ({ from, name }: { from: string; name: string }) {
-                const key = `${from}-fork`;
-                yield* Agents.open({ key, name, folder: quark.dataDir });
-                forkGets.push("found");
-                return { key };
-              }),
-            }),
-          ]
-        : []),
     ];
   }),
 });

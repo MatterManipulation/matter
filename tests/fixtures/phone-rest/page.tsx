@@ -277,9 +277,7 @@ async function carried(width?: number) {
   const chips = [
     ...document.querySelectorAll<HTMLElement>(".conversation-user .conversation-attachment"),
   ];
-  const name = find(".conversation-quote-source");
   const said = {
-    row: row.width,
     chips: chips.map((chip) => {
       const box = chip.getBoundingClientRect();
       const words = chip.querySelector<HTMLElement>("button, span");
@@ -291,7 +289,6 @@ async function carried(width?: number) {
         dots: words && getComputedStyle(words).textOverflow,
       };
     }),
-    name: name.getBoundingClientRect().width,
   };
   pane.style.width = "";
   return said;

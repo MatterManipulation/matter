@@ -267,7 +267,6 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
           `<!doctype html><style>
       :root { --matter-font: sans-serif; --matter-danger: #cc1122; }
       * { box-sizing: border-box; } body { margin: 0; }
-      .floating-window.parts-controls { display: block; position: relative; width: 900px; height: 600px; transform: translate(40px, 40px); }
       ${css}\n${settings}\n${stage}
       * { animation: none !important; } :not(.floating-window-header) { transition: none !important; }</style><script defer src="page.js"></script>`,
         ),
@@ -422,7 +421,7 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
           "focus",
         ])
           expect(scene.controls.filter((control) => control.expected === expected)).toHaveLength(
-            scene.scene.panes.length,
+            scene.scene.panes,
           );
         for (const control of scene.controls) {
           const name = `${scene.density} ${scene.floating ? "floating" : scene.mac ? "in row" : "below strip"}: ${control.label}`;

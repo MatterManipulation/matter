@@ -9,8 +9,6 @@ export const Probe = defineService("probe", {
     output: Schema.NullOr(Schema.String),
     tool: { title: "Read a variable", description: "The process's `name`, or null.", read: true },
   },
-  /** Dies, as a bug does. */
-  broken: { tool: { title: "Break", description: "Dies, as a bug does." } },
   /** Dies of `cause`, as a bug does. */
   brokenWith: {
     input: { cause: Schema.String },
@@ -18,10 +16,6 @@ export const Probe = defineService("probe", {
   },
   /** Starts work nobody waits for, which dies at once. */
   breakAway: {},
-  /** Waits on work that dies, and so dies of it. */
-  breakJoined: {},
-  /** Waits until cancelled; its cleanup lets work it forked ask the person. */
-  askOnCancel: {},
   /** Asks the person `title`, then answers "done". */
   ask: {
     input: { title: Schema.String },

@@ -26,8 +26,6 @@ const MEASURE = `(() => {
       left: Math.round(b.left),
       right: Math.round(b.right),
       bottom: Math.round(b.bottom),
-      width: Math.round(b.width),
-      height: Math.round(b.height),
     };
   };
   const header = document.querySelector(".floating-window-header");
