@@ -37,6 +37,9 @@ const tools = (many: boolean) =>
     : ["Add a note", "Rename a note", "Publish a note"]
   ).map((title) => ({ title, asks: title.startsWith("Publish") || title.startsWith("Share") }));
 
+/** What a card that can't list every value says. */
+const LEFT_OUT = "101 of its values aren't listed here. The call uses them too.";
+
 const request = (scene: string, id = "turn-on"): ConfirmationRequest => {
   const long = scene === "long";
   const asks = scene === "asks";
@@ -71,6 +74,7 @@ const request = (scene: string, id = "turn-on"): ConfirmationRequest => {
   return {
     id,
     title: "Turn on “Change your notes” for Notes?",
+    ...(long ? { summary: LEFT_OUT } : {}),
     rows: [],
     confirmLabel: asks ? "Turn on" : "Turn on and do this",
     declineLabel: "Keep off",
@@ -195,12 +199,22 @@ function read() {
       element.scrollHeight > element.clientHeight + 1
     );
   });
+  const said = [...card.querySelectorAll("p")].find((each) => each.textContent === LEFT_OUT);
+  const line = said?.getBoundingClientRect();
   const { top, bottom, left, right, height } = card.getBoundingClientRect();
   return {
     card: { top, bottom, left, right, height },
     viewport: { width: innerWidth, height: innerHeight },
     sideways: document.documentElement.scrollWidth > innerWidth,
     scrolling: scrolling.map((element) => element.className),
+    /** The sentence on what isn't listed: all of it drawn, before any scrolling. */
+    leftOut:
+      said &&
+      line &&
+      said.scrollWidth <= said.clientWidth &&
+      [line.top + 1, line.bottom - 1].every((y) =>
+        said.contains(document.elementFromPoint(line.left + 1, y)),
+      ),
     answers: answers.map((button) => {
       const box = button.getBoundingClientRect();
       const hit = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);

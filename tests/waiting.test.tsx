@@ -627,6 +627,29 @@ test("Matter's card shows a path its call is given whole, in a line of its own, 
   expect(named).toEqual(["path", "document", "version"]);
 });
 
+test("Matter's card that leaves values out says so in a line of its own, ahead of every path and with Details closed", async () => {
+  const { bridge, push } = desktop();
+  await start(bridge);
+  const card = permissionCard();
+  if (!card.permission) throw new Error("Missing fixture");
+  const summary = "101 of its values aren't listed here. The call uses them too.";
+  await push([
+    {
+      ...card,
+      summary,
+      permission: {
+        ...card.permission,
+        call: { title: "Export files", fields: [{ name: "path", value: "/p0", path: true }] },
+      },
+    },
+  ]);
+  await armed();
+  expect(buttonIn(dialog(), "Details ")?.getAttribute("aria-expanded")).toBe("false");
+  const lines = [...(dialog()?.querySelectorAll("p") ?? [])].map((each) => each.textContent);
+  expect(lines).toContain(summary);
+  expect(lines.indexOf(summary)).toBeLessThan(lines.indexOf("path: /p0"));
+});
+
 test("on Matter's card turning an action on, focus starts on Keep off, Enter and Space answer whichever answer has it, and a held key never does", async () => {
   const { bridge, answers, push } = desktop();
   await start(bridge);
