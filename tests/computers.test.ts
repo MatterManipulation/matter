@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, utimes, writeFile } from "node:fs/promises";
-import { createServer as createHttpServer, type Server } from "node:http";
+import type { Server } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
@@ -45,7 +45,7 @@ import { detectedIcon } from "../src/sdk/computer-icons.ts";
 import { asThisPage, Computers } from "../src/server/computers.ts";
 import { type Handled, registerDoorHandlers } from "../src/server/door-handlers.ts";
 import { IMPORT_MAP, listenerServices, listening, NAME } from "./listener-fixture.ts";
-import { closedPort } from "./loopback-fixture.ts";
+import { closedPort, onLoopback, portOf } from "./loopback-fixture.ts";
 import { owners } from "./main-owners.ts";
 import { CODE, yes } from "./pairing-fixture.ts";
 import { tailscaleIn } from "./tailscale-fixture.ts";
@@ -206,6 +206,17 @@ const KEPT = {
   session: "s".repeat(43),
 };
 
+/** Who may ask nothing here though a device is paired: one that says nothing, the
+ * shell (`signed`), and that device's own cookie from another site's page. */
+const strangers = (
+  signed: Record<string, string>,
+  cookie: string,
+): readonly Record<string, string>[] => [
+  {},
+  signed,
+  { cookie, origin: "https://elsewhere.example" },
+];
+
 it.effect.skipIf(process.platform === "win32")(
   "only Matter's window lists, adds, removes and buys: a device paired here is told who this computer is and nothing of the computers it reaches",
   () =>
@@ -361,110 +372,39 @@ it.effect.skipIf(process.platform === "win32")(
     }),
 );
 
+/** This computer's owners over a home that added the Studio, which it reaches at `server`. */
+const reachedAt = (server: Server) =>
+  Effect.promise(async () => {
+    const reach = () => new URL(`http://127.0.0.1:${portOf(server)}`);
+    return (await owners(await homeWith([KEPT]), { reach })).layer;
+  });
+
 /** A computer asleep: it takes each connection and answers nothing, or (as an
  * older Matter that omits `computer` from its ticket) answers the ticket and
  * then nothing when asked who it is. `asked` hears each request. */
 const asleep = (answersTicketOnly: boolean, asked: (path: string) => void) =>
-  Effect.acquireRelease(
-    Effect.promise(
-      () =>
-        new Promise<Server>((listening) => {
-          const server = createHttpServer((request, response) => {
-            asked(request.url ?? "");
-            if (answersTicketOnly && request.url === COMPUTER_TICKET_PATH)
-              response.end(JSON.stringify({ ticket: "t" }));
-          });
-          server.listen(0, "127.0.0.1", () => listening(server));
-        }),
-    ),
-    (server) =>
-      Effect.promise(
-        () =>
-          new Promise<void>((closed) => {
-            server.closeAllConnections();
-            server.close(() => closed());
-          }),
-      ),
-  );
-
-it.effect.skipIf(process.platform === "win32")(
-  "a ticket is bought with POST and sends no legacy computer-ID backfill header",
-  () =>
-    Effect.gen(function* () {
-      const seen: { method?: string; header?: string | string[] }[] = [];
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(
-          () =>
-            new Promise<Server>((listening) => {
-              const made = createHttpServer((request, response) => {
-                if (request.url === COMPUTER_PATH)
-                  return response.end(
-                    JSON.stringify({ id: KEPT.id, name: "studio", build: __MATTER_BUILD__ }),
-                  );
-                seen.push({ method: request.method, header: request.headers["matter-computer"] });
-                response.setHeader("content-type", "application/json");
-                response.end(JSON.stringify({ ticket: "t" }));
-              });
-              made.listen(0, "127.0.0.1", () => listening(made));
-            }),
-        ),
-        (made) =>
-          Effect.promise(
-            () =>
-              new Promise<void>((closed) => {
-                made.closeAllConnections();
-                made.close(() => closed());
-              }),
-          ),
-      );
-      const { port } = server.address() as { port: number };
-      const home = yield* Effect.promise(() => homeWith([KEPT]));
-      const { layer } = yield* Effect.promise(() =>
-        owners(home, { reach: () => new URL(`http://127.0.0.1:${port}`) }),
-      );
-      yield* Effect.gen(function* () {
-        expect(yield* (yield* Computers).ticket(KEPT.id)).toMatchObject({ ticket: "t" });
-        expect(seen).toEqual([{ method: "POST", header: undefined }]);
-      }).pipe(Effect.provide(layer));
-    }).pipe(Effect.scoped),
-);
+  onLoopback((request, response) => {
+    asked(request.url ?? "");
+    if (answersTicketOnly && request.url === COMPUTER_TICKET_PATH)
+      response.end(JSON.stringify({ ticket: "t" }));
+  });
 
 it.effect.skipIf(process.platform === "win32")(
   "a ticket is asked on connections of its own: one kept from before, dead since with no close, holds it up for nothing",
   () =>
     Effect.gen(function* () {
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(
-          () =>
-            new Promise<Server>((listening) => {
-              const asked = new WeakSet<object>();
-              const made = createHttpServer((request, response) => {
-                // A connection's second request is on one that died meanwhile.
-                if (asked.has(request.socket)) return;
-                asked.add(request.socket);
-                response.end(
-                  request.url === COMPUTER_PATH
-                    ? JSON.stringify({ id: KEPT.id, name: "studio", build: __MATTER_BUILD__ })
-                    : JSON.stringify({ ticket: "t" }),
-                );
-              });
-              made.listen(0, "127.0.0.1", () => listening(made));
-            }),
-        ),
-        (made) =>
-          Effect.promise(
-            () =>
-              new Promise<void>((closed) => {
-                made.closeAllConnections();
-                made.close(() => closed());
-              }),
-          ),
-      );
-      const { port } = server.address() as { port: number };
-      const home = yield* Effect.promise(() => homeWith([KEPT]));
-      const { layer } = yield* Effect.promise(() =>
-        owners(home, { reach: () => new URL(`http://127.0.0.1:${port}`) }),
-      );
+      const asked = new WeakSet<object>();
+      const server = yield* onLoopback((request, response) => {
+        // A connection's second request is on one that died meanwhile.
+        if (asked.has(request.socket)) return;
+        asked.add(request.socket);
+        response.end(
+          request.url === COMPUTER_PATH
+            ? JSON.stringify({ id: KEPT.id, name: "studio", build: __MATTER_BUILD__ })
+            : JSON.stringify({ ticket: "t" }),
+        );
+      });
+      const layer = yield* reachedAt(server);
       yield* Effect.gen(function* () {
         const computers = yield* Computers;
         expect(yield* computers.ticket(KEPT.id)).toMatchObject({ ticket: "t" });
@@ -486,11 +426,7 @@ it.effect.skipIf(process.platform === "win32")(
         const server = yield* asleep(answersTicketOnly, (path) => {
           if (path === waitsAt) Deferred.doneUnsafe(reached, Effect.void);
         });
-        const { port } = server.address() as { port: number };
-        const home = yield* Effect.promise(() => homeWith([KEPT]));
-        const { layer } = yield* Effect.promise(() =>
-          owners(home, { reach: () => new URL(`http://127.0.0.1:${port}`) }),
-        );
+        const layer = yield* reachedAt(server);
         yield* Effect.gen(function* () {
           const computers = yield* Computers;
           const ticket = yield* Effect.forkChild(Effect.flip(computers.ticket(KEPT.id)));
@@ -627,10 +563,7 @@ it.effect(
       });
       const { cookie } = yield* device;
       const asDevice = { cookie, origin };
-      for (const headers of [{}, signed, { cookie, origin: "https://elsewhere.example" }] as Record<
-        string,
-        string
-      >[])
+      for (const headers of strangers(signed, cookie))
         expect((yield* Effect.promise(() => send("GET", COMPUTER_PAGE_PATH, headers))).status).toBe(
           404,
         );
@@ -721,10 +654,7 @@ it.effect(
       ) as ComputerPage;
       const payload = JSON.stringify({ page: page.page, files: page.files });
 
-      for (const headers of [{}, signed, { cookie, origin: "https://elsewhere.example" }] as Record<
-        string,
-        string
-      >[]) {
+      for (const headers of strangers(signed, cookie)) {
         expect(
           (yield* Effect.promise(() => send("POST", COMPUTER_PAGE_BUNDLE_PATH, headers, payload)))
             .status,
@@ -792,10 +722,7 @@ it.effect(
       const { send, signed, device, origin, self, tickets, devices } = yield* listening;
       const { cookie, device: paired } = yield* device;
       const asDevice = { cookie, origin };
-      for (const headers of [{}, signed, { cookie, origin: "https://elsewhere.example" }] as Record<
-        string,
-        string
-      >[]) {
+      for (const headers of strangers(signed, cookie)) {
         expect((yield* Effect.promise(() => send("GET", COMPUTER_PATH, headers))).status).toBe(404);
         expect(
           (yield* Effect.promise(() => send("POST", COMPUTER_TICKET_PATH, headers))).status,
@@ -874,11 +801,7 @@ it.effect(
         Effect.promise(() => send("POST", COMPUTER_UNPAIR_PATH, headers, body));
       const pairedNow = () =>
         [mine, other].filter(({ token }) => devices.whose(token) !== undefined).length;
-      for (const headers of [
-        {},
-        signed,
-        { cookie: mine.cookie, origin: "https://elsewhere.example" },
-      ] as Record<string, string>[])
+      for (const headers of strangers(signed, mine.cookie))
         expect((yield* unpair(headers)).status).toBe(404);
       // Only its post: a read of the path is the page's, and changes nothing.
       expect(
@@ -929,11 +852,7 @@ it.effect(
         );
       const asDevice = { cookie: mine.cookie, origin };
       const link = JSON.stringify({ link: "https://elsewhere.example.ts.net:7345/pair#token" });
-      for (const headers of [
-        {},
-        signed,
-        { cookie: mine.cookie, origin: "https://elsewhere.example" },
-      ] as Record<string, string>[])
+      for (const headers of strangers(signed, mine.cookie))
         expect(yield* post(headers, link)).toBe(404);
       // A phone's session: no computer to add back.
       expect(yield* post({ cookie: phone.cookie, origin }, link)).toBe(403);
@@ -1026,30 +945,13 @@ it.effect(
  * every other path its own word that this one isn't paired. `asked` hears
  * each request's method and path. */
 const unpairing = (unpair: number | "notPaired", asked: string[]) =>
-  Effect.acquireRelease(
-    Effect.promise(
-      () =>
-        new Promise<Server>((listening) => {
-          const server = createHttpServer((request, response) => {
-            asked.push(`${request.method} ${request.url}`);
-            request.resume();
-            const answer = request.url === COMPUTER_UNPAIR_PATH ? unpair : "notPaired";
-            if (answer === "notPaired")
-              return response.writeHead(404, { [NOT_PAIRED_HEADER]: "1" }).end();
-            response.writeHead(answer).end();
-          });
-          server.listen(0, "127.0.0.1", () => listening(server));
-        }),
-    ),
-    (server) =>
-      Effect.promise(
-        () =>
-          new Promise<void>((closed) => {
-            server.closeAllConnections();
-            server.close(() => closed());
-          }),
-      ),
-  );
+  onLoopback((request, response) => {
+    asked.push(`${request.method} ${request.url}`);
+    request.resume();
+    const answer = request.url === COMPUTER_UNPAIR_PATH ? unpair : "notPaired";
+    if (answer === "notPaired") return response.writeHead(404, { [NOT_PAIRED_HEADER]: "1" }).end();
+    response.writeHead(answer).end();
+  });
 
 it.live.skipIf(process.platform === "win32")(
   "Remove ends this computer's pairing there by one request, takes its own word that this one isn't paired as ended already, and only a plain 404, a Matter from before that request, goes the socket's way",
@@ -1059,11 +961,7 @@ it.live.skipIf(process.platform === "win32")(
         Effect.gen(function* () {
           const asked: string[] = [];
           const server = yield* unpairing(unpair, asked);
-          const { port } = server.address() as { port: number };
-          const home = yield* Effect.promise(() => homeWith([KEPT]));
-          const { layer } = yield* Effect.promise(() =>
-            owners(home, { reach: () => new URL(`http://127.0.0.1:${port}`) }),
-          );
+          const layer = yield* reachedAt(server);
           const { there } = yield* Computers.use((computers) => computers.remove(KEPT.id)).pipe(
             Effect.provide(layer),
           );

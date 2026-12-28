@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -113,12 +114,7 @@ const harness = Effect.gen(function* () {
       ),
     ),
   );
-  const agents = yield* Effect.provide(
-    Effect.gen(function* () {
-      return yield* ComputerAgents;
-    }),
-    yield* Layer.build(layer),
-  );
+  const agents = Context.get(yield* Layer.build(layer), ComputerAgents);
   return {
     agents,
     callers,

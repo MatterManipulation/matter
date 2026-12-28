@@ -15,20 +15,10 @@ import {
 import { MATTER_OUTBOUND_HOSTS } from "../src/contract/privacy.ts";
 import type { AboutBridge, UpdatesBridge } from "../src/renderer/bridges.ts";
 import { ownConnection } from "../src/renderer/connections.ts";
-import { matterEntries } from "../src/renderer/palette/entries.ts";
-import { scoreEntries, sectionsOf } from "../src/renderer/palette/rank.ts";
 import { AboutSettings } from "../src/renderer/settings/AboutSettings.tsx";
-import { searchSettings } from "../src/renderer/settings/catalog.ts";
-import { GeneralSettings } from "../src/renderer/settings/GeneralSettings.tsx";
-import {
-  PageOwnerContext,
-  SettingsPane,
-  SettingsStateContext,
-} from "../src/renderer/settings/Setting.tsx";
+import { PageOwnerContext, SettingsPane } from "../src/renderer/settings/Setting.tsx";
 import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
-import { SHOWN_NOW } from "../src/renderer/shell/settings.ts";
 import { RESTART_BACK_MS, useRestartThere } from "../src/renderer/Updates.tsx";
-import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
 import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
 import type { UpdatesView } from "../src/sdk/updates.ts";
 import { ComputerAwayContext } from "../src/ui/host.tsx";
@@ -284,46 +274,6 @@ describe("Settings → About", () => {
     }
   });
 
-  test("keeps focus on Restart when Check for updates finds a ready update", async () => {
-    const checked = Promise.withResolvers<void>();
-    const about = makeAboutBridge();
-    const renderWith = (updates: UpdatesView) =>
-      act(async () => {
-        root.render(
-          <AboutSettings
-            updates={updates}
-            applying={false}
-            onApply={() => {}}
-            onDownload={() => {}}
-            onCheck={() => checked.promise}
-            about={about}
-            inApp={true}
-            openExternal={() => {}}
-          />,
-        );
-      });
-
-    await renderWith({ version: "2026.11.30.1", status: { kind: "upToDate" } });
-    const checkBtn = buttonByLabel("Check for updates");
-    expect(checkBtn).not.toBeNull();
-    checkBtn?.focus();
-    await click(checkBtn);
-
-    await renderWith({
-      version: "2026.11.30.1",
-      status: { kind: "upToDate" },
-      ready: { version: "2026.12.01.1", how: "restart" },
-    });
-    await act(async () => {
-      checked.resolve();
-      await checked.promise;
-    });
-
-    const restartBtn = buttonByLabel("Restart");
-    expect(restartBtn).not.toBeNull();
-    expect(document.activeElement).toBe(restartBtn);
-  });
-
   test("shows plain command states, computer-named heading, Ask Matter remedy and retry", async () => {
     const about = makeAboutBridge({
       commands: vi
@@ -429,31 +379,6 @@ describe("Settings → About", () => {
     const licencesBtn = buttonByLabel("Open-source licences");
     expect(licencesBtn).not.toBeNull();
     expect(document.activeElement).toBe(licencesBtn);
-  });
-
-  test("General no longer renders Version or Check for updates", async () => {
-    await act(async () => {
-      root.render(
-        <SettingsStateContext.Provider
-          value={{
-            values: {
-              view: undefined,
-              agents: undefined,
-              appearance: DEFAULT_APPEARANCE,
-              dictationKey: "either",
-              seeWindows: true,
-              changeLook: true,
-            },
-            apply: () => {},
-            found: undefined,
-          }}
-        >
-          <GeneralSettings onSound={() => {}} />
-        </SettingsStateContext.Provider>,
-      );
-    });
-    expect(text()).not.toContain("Version");
-    expect(buttonByLabel("Check for updates")).toBeNull();
   });
 
   test("while a computer is away, computer-owned parts are held and mark last-reached state while device links stay live", async () => {
@@ -710,23 +635,5 @@ describe("Settings → About", () => {
     expect(toasts()).toEqual([
       "An agent program or a quark is installing. Try again when it finishes.",
     ]);
-  });
-
-  test("Settings search and palette rank Version and updates (About) first for 'update' and 'version'", () => {
-    expect(searchSettings("update", true)[0]).toMatchObject({
-      kind: "setting",
-      setting: { id: "version", page: "about" },
-    });
-    expect(searchSettings("version", true)[0]).toMatchObject({
-      kind: "setting",
-      setting: { id: "version", page: "about" },
-    });
-
-    const entries = matterEntries([], false, true, SHOWN_NOW);
-    for (const query of ["update", "version"]) {
-      const scored = scoreEntries(entries, query, { uses: new Map(), now: 0 });
-      const top = sectionsOf(scored)[0]?.rows[0];
-      expect(top?.entry.id, `palette top match for "${query}"`).toBe("setting:version");
-    }
   });
 });

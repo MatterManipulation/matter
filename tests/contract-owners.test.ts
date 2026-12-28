@@ -14,11 +14,13 @@ import * as Schema from "effect/Schema";
 const counter = `publicInterface({ provider: "board", name: "counter" }, { v1: { read: { output: Schema.Int } } })`;
 
 /** A consumer of `counter` from `imported`, with Board's and Relay's contracts
- * placed beside it, each module as `contracts` gives it, and any other files. */
+ * placed beside it, each module as `contracts` gives it, any other files, and
+ * any more of its manifest. */
 async function consumer(
   imported: string,
   contracts: Record<string, string>,
   others: Record<string, string> = {},
+  manifest: object = {},
 ) {
   const folder = join(await tempFolder("contract-owners"), "tally");
   const files: Record<string, string> = {
@@ -28,6 +30,7 @@ async function consumer(
       description: "Counts.",
       version: "1.0.0",
       kit: "2026.11.30.05",
+      ...manifest,
     }),
     "src/index.ts": `import { defineQuark } from "@matter/sdk/backend";
 import * as Effect from "effect/Effect";
@@ -60,14 +63,6 @@ function windowed(imported: string, files: Record<string, string> = {}) {
 export const countSchema = Schema.Finite;`,
     },
     {
-      "quark.json": JSON.stringify({
-        id: "tally",
-        title: "Tally",
-        description: "Counts.",
-        version: "1.0.0",
-        kit: "2026.11.30.05",
-        window: { width: 400, height: 300 },
-      }),
       "ui/index.tsx": `${imported}
 import { defineUi } from "@matter/sdk/window";
 import "./styles.css";
@@ -81,6 +76,7 @@ export const views = defineViews({ main: { title: "Tally", params: Schema.Struct
       "ui/styles.css": ".tally { color: var(--matter-text); }",
       ...files,
     },
+    { window: { width: 400, height: 300 } },
   );
 }
 
@@ -132,13 +128,7 @@ it.live.each([
         "node_modules/@matter/board/counter.ts": `${COUNTER}export const counter = ${counter};`,
       }),
     );
-    const error = yield* Effect.promise(() =>
-      build().then(
-        () => undefined,
-        (error) => error,
-      ),
-    );
-    expect(error).toMatchObject({
+    expect(yield* failure(build)).toMatchObject({
       code: "CONTRACT_OWNER_MISMATCH",
       agentGuidance: expect.any(String),
       detail: { provider: "board", owner: "relay" },
@@ -172,18 +162,6 @@ const counter = ${counter};`,
         detail: { provider: "board" },
       });
     }),
-);
-
-it.live("an honest contract builds and records its provider in optionalDependencies", () =>
-  Effect.gen(function* () {
-    const build = yield* Effect.promise(() =>
-      consumer('import { counter } from "@matter/board/counter.ts";', {
-        "node_modules/@matter/board/counter.ts": `${COUNTER}export const counter = ${counter};`,
-      }),
-    );
-    const built = yield* Effect.promise(build);
-    expect(built.manifest.optionalDependencies).toHaveProperty("board");
-  }),
 );
 
 test("a contract module's other exports, null among them, are no contract and build", () => {

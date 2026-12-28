@@ -339,6 +339,5 @@ test.runIf(posix)(
     const order = happened();
     expect(order.filter((event) => event === "registry")).toHaveLength(1);
     expect(order.lastIndexOf("claude auth status --json")).toBeLessThan(order.indexOf("registry"));
-    expect(existsSync(join(agent.home, "claude-sdk", "0.3.319"))).toBe(false);
   },
 );

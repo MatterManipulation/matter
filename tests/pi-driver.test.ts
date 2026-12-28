@@ -30,7 +30,7 @@ import { PI_GATE_COMMAND } from "../src/agent/drivers/pi-gate.ts";
 import type { PiRecord } from "../src/agent/drivers/pi-rpc.ts";
 import { TOOL_NAME_META } from "../src/sdk/tool-names.ts";
 import { accessAsOption, setEveryChoice } from "./every-choice.ts";
-import { fakeHost } from "./fake-engine.ts";
+import { fakeHost, ofKind, say, turnsOf } from "./fake-engine.ts";
 import { gatedRecording } from "./pi-gate.ts";
 import { type Item, opening, recordedPi, recording, sessionFiles } from "./recorded-pi.ts";
 import { sessionHarness } from "./session-harness.ts";
@@ -63,20 +63,6 @@ const startIn = (root: string): SessionStart => ({
   mode: "asks",
   choices: {},
 });
-const say = (session: DriverSession, turn: string, text: string) =>
-  session.prompt({ input: [{ kind: "text", text }], turn, speaker: "person" });
-/** The session's events up to and including its `count`th turn's end. */
-const turnsOf = (session: DriverSession, count = 1) =>
-  Effect.gen(function* () {
-    let ends = 0;
-    const events = yield* session.events.pipe(
-      Stream.takeUntil((event) => event.kind === "turn-ended" && ++ends === count),
-      Stream.runCollect,
-    );
-    return [...events];
-  }).pipe(Effect.forkScoped);
-const ofKind = <K extends EngineEvent["kind"]>(events: readonly EngineEvent[], kind: K) =>
-  events.filter((event): event is Extract<EngineEvent, { kind: K }> => event.kind === kind);
 
 it.effect.each([
   { mode: "asks", recording: "quark-tools" },

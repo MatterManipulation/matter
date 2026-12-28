@@ -1,7 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import { describe, expect, onTestFinished, test } from "vitest";
 import type { Site } from "../src/installer/site-transport.ts";
@@ -11,11 +10,17 @@ import { LISTING_PATH, type ListedPin } from "../src/sdk/marketplace-site.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn, marketplacesOn } from "./installer-services.ts";
-import { ISSUED, pinOf, signedListing, TEST_KEYS, throwawayKey } from "./official-listing.ts";
+import {
+  greeterRepository,
+  ISSUED,
+  pinOf,
+  signedListing,
+  TEST_KEYS,
+  throwawayKey,
+} from "./official-listing.ts";
 import { fetching } from "./site-fetch.ts";
-import { sourceOnly, tempFolder } from "./temp-folder.ts";
+import { tempFolder } from "./temp-folder.ts";
 
-const FIXTURE = resolve("tests/fixtures/greeter");
 const OFFICIAL = OFFICIAL_MARKETPLACE.url;
 const URL = officialRepositoryUrl("quark-greeter");
 const ADDRESS = "https://site.test";
@@ -32,31 +37,8 @@ const LIST_COMMIT = "c".repeat(40);
 async function world() {
   const root = await tempFolder("official");
   const work = join(root, "quark-greeter");
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
-  execFileSync("git", ["init", "-q", "-b", "main", work]);
-  await cp(FIXTURE, work, { recursive: true, filter: sourceOnly });
-  const commit = (message: string) => {
-    git("add", "-A");
-    git("commit", "-q", "-m", message);
-    return git("rev-parse", "HEAD");
-  };
+  const { git, publish: commit, pack } = await greeterRepository(work);
   const first = commit("Greeter 1.0.0");
-  const pack = (at: string) =>
-    new Uint8Array(
-      execFileSync("git", [
-        "-C",
-        work,
-        "-c",
-        "core.autocrlf=false",
-        "archive",
-        "--format=tar.gz",
-        `--prefix=quark-greeter-${at}/`,
-        at,
-      ]),
-    );
   const state = {
     offline: false,
     status: undefined as number | undefined,

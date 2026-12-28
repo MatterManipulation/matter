@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "@effect/vitest";
@@ -8,28 +8,27 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 import { afterAll, expect } from "vitest";
-import { antigravityDriver } from "../src/agent/drivers/antigravity.ts";
 import {
   type ApprovalRequest,
   DEFAULT_CHOICE,
   type DriverHost,
-  type DriverSession,
   type EngineEvent,
-  EngineLauncher,
   type QuestionReply,
   type QuestionRequest,
-  type SessionStart,
 } from "../src/agent/drivers/engine.ts";
-import { fakeHost } from "./fake-engine.ts";
+import { fakeHost, ofKind, say, turnsOf } from "./fake-engine.ts";
 import {
   answers,
+  driverOn,
   type Item,
   recordedAgy,
   recording,
   sends,
+  startIn,
   tempOf,
   through,
 } from "./recorded-agy.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 // Every `agy` here is a recording of the real one, `agy` 1.5.15 on
 // linux-arm64, signed in, on Gemini 3.8 Flash (`tests/fixtures/antigravity`):
@@ -41,45 +40,8 @@ import {
 const TEMPS = join(tmpdir(), `agy-driver-temps-${process.pid}`);
 afterAll(() => rm(TEMPS, { recursive: true, force: true }));
 
-const driverOn = (agy: EngineLauncher["Service"]) =>
-  Effect.runSync(
-    antigravityDriver({
-      binary: "/agy",
-      env: { PATH: "/bin", DISPLAY: ":1" },
-      temps: TEMPS,
-      brain: join(TEMPS, "brain"),
-      limits: () => Effect.succeed(undefined),
-    }).pipe(Effect.provideService(EngineLauncher, agy)),
-  );
-
 /** A folder for the test, which the recordings' `<root>` names. */
-const folder = Effect.acquireRelease(
-  Effect.promise(() => mkdtemp(join(tmpdir(), "agy-driver-test-"))),
-  (root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
-);
-/** The model every recording chose, Gemini 3.8 Flash, the cheapest then; the
- * cheapest now is Gemini 4 Hydrogen (`tests/fixtures/antigravity/README.md`). */
-const CHEAP = { model: "gemini-3.8-flash", thought_level: "low" };
-const startIn = (root: string, more: Partial<SessionStart> = {}): SessionStart => ({
-  folder: root,
-  mode: "asks",
-  choices: CHEAP,
-  ...more,
-});
-const say = (session: DriverSession, turn: string, text: string) =>
-  session.prompt({ input: [{ kind: "text", text }], turn, speaker: "person" });
-/** The session's events up to and including its `count`th turn's end. */
-const turnsOf = (session: DriverSession, count = 1) =>
-  Effect.gen(function* () {
-    let ends = 0;
-    const events = yield* session.events.pipe(
-      Stream.takeUntil((event) => event.kind === "turn-ended" && ++ends === count),
-      Stream.runCollect,
-    );
-    return [...events];
-  }).pipe(Effect.forkScoped);
-const ofKind = <K extends EngineEvent["kind"]>(events: readonly EngineEvent[], kind: K) =>
-  events.filter((event): event is Extract<EngineEvent, { kind: K }> => event.kind === kind);
+const folder = Effect.promise(() => tempFolder("agy-driver"));
 const words = (events: readonly EngineEvent[]) =>
   ofKind(events, "text")
     .map((event) => event.delta)
@@ -92,7 +54,7 @@ it.effect("a turn streams its words, reads the context, and ends with what it us
   Effect.gen(function* () {
     const root = yield* folder;
     const agy = recordedAgy(["turn"], { root });
-    const session = yield* driverOn(agy).open(startIn(root), fakeHost());
+    const session = yield* driverOn(agy, TEMPS).open(startIn(root), fakeHost());
     expect(session).toMatchObject({ id: "4cd34aa7-0476-4af7-88d4-850b2654f443", fresh: true });
     const seen = yield* turnsOf(session);
     yield* say(session, "t1", "Reply with the single word: hi");
@@ -121,7 +83,7 @@ it.effect(
       const endpoint = { url: "http://127.0.0.1:4100/mcp", token: "secret-token" };
       const agy = recordedAgy(["approve"], { root, endpoint: endpoint.url, token: endpoint.token });
       const asked: ApprovalRequest[] = [];
-      const session = yield* driverOn(agy).open(
+      const session = yield* driverOn(agy, TEMPS).open(
         startIn(root, { endpoint }),
         fakeHost({
           approve: (request) => {
@@ -170,7 +132,7 @@ it.effect.each([
   Effect.gen(function* () {
     const root = yield* folder;
     const agy = recordedAgy(["readonly"], { root });
-    const session = yield* driverOn(agy).open(
+    const session = yield* driverOn(agy, TEMPS).open(
       startIn(root, { mode }),
       fakeHost({ approve: () => Effect.succeed(answer) }),
     );
@@ -200,7 +162,7 @@ it.effect("a message sent into a running turn joins it; Stop cancels a turn and 
   Effect.gen(function* () {
     const root = yield* folder;
     const agy = recordedAgy(["steer"], { root });
-    const session = yield* driverOn(agy).open(startIn(root), fakeHost(allow));
+    const session = yield* driverOn(agy, TEMPS).open(startIn(root), fakeHost(allow));
     // Each command is reported running, then running again once allowed.
     const runs = [1, 2, 3, 4].map(() => Deferred.makeUnsafe<void>());
     const firstEnded = yield* Deferred.make<void>();
@@ -268,7 +230,7 @@ it.effect(
       const gone = through(items, answers(3));
       const kept = [...greeting, ...items.slice(gone.length)];
       const agy = recordedAgy([gone, kept], { root });
-      const driver = driverOn(agy);
+      const driver = driverOn(agy, TEMPS);
       const missing = yield* driver
         .open(startIn(root, { resume: "00000000-0000-4000-8000-000000000000" }), fakeHost())
         .pipe(Effect.flip);
@@ -296,7 +258,7 @@ it.effect("what agy offers is read by an agy that runs nothing, without a displa
   Effect.gen(function* () {
     const root = yield* folder;
     const agy = recordedAgy(["catalogue", through(recording("catalogue"), answers(2))], { root });
-    const driver = driverOn(agy);
+    const driver = driverOn(agy, TEMPS);
     const catalogue = yield* driver.catalogue({ folder: root, mode: "decides" });
     expect(catalogue.mode).toBe("decides");
     expect(catalogue.options[0]).toMatchObject({
@@ -350,7 +312,7 @@ it.effect("signed out, agy says so, and the conversation offers Matter's own sig
       ),
       answers(2),
     );
-    const driver = driverOn(recordedAgy([scene, scene], { root }));
+    const driver = driverOn(recordedAgy([scene, scene], { root }), TEMPS);
     expect(yield* driver.identity).toEqual({ signedIn: false });
     const failure = yield* driver.open(startIn(root), fakeHost()).pipe(Effect.flip);
     expect(failure._tag).toBe("ENGINE_SIGNED_OUT");
@@ -363,7 +325,10 @@ it.effect("agy ending under a turn fails it as ended, then the events", () =>
   Effect.gen(function* () {
     const root = yield* folder;
     const scene: Item[] = [...prompted(), { exit: "it exited with code 1" }];
-    const session = yield* driverOn(recordedAgy([scene], { root })).open(startIn(root), fakeHost());
+    const session = yield* driverOn(recordedAgy([scene], { root }), TEMPS).open(
+      startIn(root),
+      fakeHost(),
+    );
     const all: EngineEvent[] = [];
     const reading = yield* session.events.pipe(
       Stream.runForEach((event) => Effect.sync(() => all.push(event))),
@@ -397,7 +362,7 @@ it.effect(
             }
           : item,
       );
-      const answer = yield* driverOn(recordedAgy([scene], { root })).generate({
+      const answer = yield* driverOn(recordedAgy([scene], { root }), TEMPS).generate({
         prompt,
         schema,
         model: "gemini-3.8-flash",
@@ -414,7 +379,7 @@ it.effect(
       const root = yield* folder;
       const endpoint = { url: "http://127.0.0.1:4100/mcp", token: "<token>" };
       const agy = recordedAgy(["refusal"], { root, endpoint: endpoint.url, token: endpoint.token });
-      const session = yield* driverOn(agy).open(startIn(root, { endpoint }), fakeHost());
+      const session = yield* driverOn(agy, TEMPS).open(startIn(root, { endpoint }), fakeHost());
       const seen = yield* turnsOf(session);
       yield* say(session, "t1", "Reply with the single word: hi");
       const events = yield* Fiber.join(seen);
@@ -439,7 +404,7 @@ const asking = Effect.fnUntraced(function* (
 ) {
   const root = yield* folder;
   const agy = recordedAgy([scene], { root });
-  const session = yield* driverOn(agy).open(startIn(root), fakeHost({ ask }));
+  const session = yield* driverOn(agy, TEMPS).open(startIn(root), fakeHost({ ask }));
   const seen = yield* turnsOf(session);
   const items = typeof scene === "string" ? recording(scene) : scene;
   const prompt = items.find(sends("session/prompt")) as {
@@ -599,13 +564,16 @@ it.effect(
       });
 
       const agyWith = recordedAgy([withAppend], { root });
-      const carried = yield* driverOn(agyWith).open(startIn(root, { instructions }), fakeHost());
+      const carried = yield* driverOn(agyWith, TEMPS).open(
+        startIn(root, { instructions }),
+        fakeHost(),
+      );
       expect(carried.carriesInstructions).toBe(instructions);
       expect(yield* agyWith.unmade).toEqual([]);
 
       // Without the capability, session/new omits _meta and leaves carriesInstructions unset.
       const agyWithout = recordedAgy([opened], { root });
-      const fallback = yield* driverOn(agyWithout).open(
+      const fallback = yield* driverOn(agyWithout, TEMPS).open(
         startIn(root, { instructions }),
         fakeHost(),
       );
@@ -666,7 +634,7 @@ it.effect(
         },
       ];
       const agy = recordedAgy([scene], { root });
-      const session = yield* driverOn(agy).open(startIn(root), fakeHost());
+      const session = yield* driverOn(agy, TEMPS).open(startIn(root), fakeHost());
       const bgUp = yield* Deferred.make<void>();
       const eventsFiber = yield* session.events.pipe(
         Stream.tap((event) =>

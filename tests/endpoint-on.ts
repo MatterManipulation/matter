@@ -482,3 +482,7 @@ export const endpointOn = (
       );
     }),
   );
+
+/** A Matter tool's answer, read as its JSON. */
+export const jsonOf = (result: CallToolResult) =>
+  JSON.parse((result.content[0] as { text: string }).text) as Record<string, unknown>;

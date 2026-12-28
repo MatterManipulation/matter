@@ -22,7 +22,8 @@ import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
-import { pinOf, signedListing, TEST_KEYS } from "./official-listing.ts";
+import type { Asked } from "./native-handlers.ts";
+import { greeterRepository, pinOf, signedListing, TEST_KEYS } from "./official-listing.ts";
 import { fetching } from "./site-fetch.ts";
 import { sourceOnly, tempFolder } from "./temp-folder.ts";
 
@@ -36,33 +37,10 @@ const OFFICIAL = officialRepositoryUrl("quark-greeter");
 async function world() {
   const root = await tempFolder("changed");
   const work = join(root, "quark-greeter");
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
-  execFileSync("git", ["init", "-q", "-b", "main", work]);
-  await cp(FIXTURE, work, { recursive: true, filter: sourceOnly });
-  const publish = (message: string) => {
-    git("add", "-A");
-    git("commit", "-q", "-m", message);
-    return git("rev-parse", "HEAD");
-  };
-  const first = publish("Greeter 1.0.0");
   // The listing pins whatever the repository's head is, as if its pin were
   // moved at each publish.
-  const pack = (commit: string) =>
-    new Uint8Array(
-      execFileSync("git", [
-        "-C",
-        work,
-        "-c",
-        "core.autocrlf=false",
-        "archive",
-        "--format=tar.gz",
-        `--prefix=quark-greeter-${commit.slice(0, 7)}/`,
-        commit,
-      ]),
-    );
+  const { git, publish, pack } = await greeterRepository(work);
+  const first = publish("Greeter 1.0.0");
   const address = "https://site.test";
   const site: Site = {
     address,
@@ -122,17 +100,15 @@ function treeOf(folder: string, root: string) {
   return execFileSync("git", ["-C", scratch, "write-tree"], { encoding: "utf8" }).trim();
 }
 
-const confirming = (decision: "confirmed" | "cancelled") => () => ({
-  waiting: false,
-  outcome: Promise.resolve({ decision }),
-});
-
-/** Matter's agent's install, putting it to the person, who answers `decision`. */
+/** Matter's agent's install, putting it to the person, who says yes unless `answer` says else. */
 const agentInstall = (
   w: Awaited<ReturnType<typeof world>>,
-  decision: "confirmed" | "cancelled",
+  answer: () => Asked = () => ({
+    waiting: false,
+    outcome: Promise.resolve({ decision: "confirmed" as const }),
+  }),
 ) => {
-  const asked: unknown[] = [];
+  const asked: ConfirmationInput[] = [];
   const ask = agentInstalls({
     installer: w.installer.serviceNow(),
     change: (install) =>
@@ -147,7 +123,7 @@ const agentInstall = (
   });
   const install = askOf(ask, (input) => {
     asked.push(input);
-    return confirming(decision)();
+    return answer();
   });
   return { asked, install };
 };
@@ -238,7 +214,7 @@ describe("a quark the person changed from Matter's marketplace", () => {
 
       // Installed again without naming the update, it is still changed from the original before.
       await w.edit(yours, "quark.json", (text) => text.replace("My own greeter.", "My greeter."));
-      const again = agentInstall(w, "confirmed");
+      const again = agentInstall(w);
       expect(
         await again.install({ folder: yours, replace: false }, new AbortController().signal),
       ).toMatchObject({ ok: true });
@@ -248,7 +224,7 @@ describe("a quark the person changed from Matter's marketplace", () => {
       // Brought into their folder and installed naming the update: no card,
       // and it is changed from that update now.
       await merge(w, upstream.latest, yours);
-      const brought = agentInstall(w, "confirmed");
+      const brought = agentInstall(w);
       expect(
         await brought.install(
           { folder: yours, replace: false, upstream: next },
@@ -320,7 +296,7 @@ describe("a quark the person changed from Matter's marketplace", () => {
       await w.edit(yours, "quark.json", (text) =>
         text.replace("A minimal quark for testing.", "My own greeter."),
       );
-      const replaced = agentInstall(w, "confirmed");
+      const replaced = agentInstall(w);
       expect(
         await replaced.install({ folder: yours, replace: true }, new AbortController().signal),
       ).toMatchObject({ ok: true });
@@ -356,7 +332,7 @@ describe("a quark the person changed from Matter's marketplace", () => {
       const upstream = await w.installer.writeUpstream("greeter");
       expect(upstream.update).toEqual({ commit: nextCommit, version: "1.1.0" });
       await merge(w, upstream.latest, yours);
-      const brought = agentInstall(w, "confirmed");
+      const brought = agentInstall(w);
       expect(
         await brought.install(
           { folder: yours, replace: false, upstream: nextCommit },
@@ -437,28 +413,10 @@ describe("a quark the person changed from Matter's marketplace", () => {
       );
       // The card names, by title, each action that stays on; one turned on
       // while it waits goes, as the card didn't name it.
-      const cards: ConfirmationInput[] = [];
-      const ask = askOf(
-        agentInstalls({
-          installer: w.installer.serviceNow(),
-          change: (install) =>
-            unmoved(() =>
-              w.installer.run(install).then(
-                () => ({ ok: true as const, quarks: { installed: [], building: [], failed: [] } }),
-                (error: unknown) => ({ ok: false as const, problem: problemOf(error) }),
-              ),
-            ),
-          running: Effect.succeed([]),
-          state: Effect.succeed({ quarks: [] } as never),
-        }),
-        (input) => {
-          cards.push(input);
-          return {
-            waiting: true,
-            outcome: late().then(() => ({ decision: "confirmed" as const })),
-          };
-        },
-      );
+      const { asked: cards, install: ask } = agentInstall(w, () => ({
+        waiting: true,
+        outcome: late().then(() => ({ decision: "confirmed" as const })),
+      }));
       const reply = await ask({ folder: yours, replace: true }, new AbortController().signal);
       expect(cards[0]?.rows.slice(0, 2)).toEqual([
         {
@@ -498,7 +456,7 @@ describe("a quark the person changed from Matter's marketplace", () => {
       const { next } = await publishUpdate(w);
       const before = await w.greeter();
       const install = (request: { folder: string; replace: false; upstream: string }) =>
-        agentInstall(w, "confirmed").install(request, new AbortController().signal);
+        agentInstall(w).install(request, new AbortController().signal);
       // Another commit than the one offered.
       expect(await install({ folder: yours, replace: false, upstream: w.first })).toMatchObject({
         ok: false,

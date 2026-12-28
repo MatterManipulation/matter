@@ -1,6 +1,8 @@
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Launch } from "../src/agent/drivers/engine.ts";
+import * as Effect from "effect/Effect";
+import { antigravityDriver } from "../src/agent/drivers/antigravity.ts";
+import { EngineLauncher, type Launch, type SessionStart } from "../src/agent/drivers/engine.ts";
 import { inJson, type Item as ReplayItem, recordingIn, replayed } from "./engine-replay.ts";
 
 type Message = Record<string, unknown>;
@@ -49,3 +51,29 @@ export const recordedAgy = (names: readonly (string | Item[])[], places: Places)
         .replaceAll("<token>", inJson(places.token ?? "<no token>")),
     ownsId: (line) => "method" in line,
   });
+
+/** The driver over `agy`, with no limits: its launches make their folders in `temps`. */
+export const driverOn = (
+  agy: EngineLauncher["Service"],
+  temps: string,
+  brain = join(temps, "brain"),
+) =>
+  Effect.runSync(
+    antigravityDriver({
+      binary: "/agy",
+      env: { PATH: "/bin", DISPLAY: ":1" },
+      temps,
+      brain,
+      limits: () => Effect.succeed(undefined),
+    }).pipe(Effect.provideService(EngineLauncher, agy)),
+  );
+
+/** The model every recording chose, Gemini 3.8 Flash, the cheapest then; the
+ * cheapest now is Gemini 4 Hydrogen (`tests/fixtures/antigravity/README.md`). */
+const CHEAP = { model: "gemini-3.8-flash", thought_level: "low" };
+export const startIn = (root: string, more: Partial<SessionStart> = {}): SessionStart => ({
+  folder: root,
+  mode: "asks",
+  choices: CHEAP,
+  ...more,
+});

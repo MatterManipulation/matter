@@ -317,11 +317,7 @@ it.effect(
     Effect.gen(function* () {
       const server = yield* computersAt(() => {});
       const { port } = server.address() as { port: number };
-      const host = new URL(STUDIO.origin).host;
-      BY_HOST[host] = { ...STUDIO, name: "studio in the back room" };
-      onTestFinished(() => {
-        BY_HOST[host] = STUDIO;
-      });
+      answering({ ...STUDIO, name: "studio in the back room" });
       const home = yield* Effect.promise(() => homeWith([STUDIO]));
       yield* Effect.gen(function* () {
         const agent = agentComputers(yield* Computers, yield* ThisComputer, () => undefined);
@@ -351,11 +347,7 @@ it.effect(
         expect(yield* Effect.flip(agent.on("old"))).toMatchObject({ code: "COMPUTER_OUTDATED" });
         expect(yield* Effect.flip(agent.on(OLD.id))).toMatchObject({ code: "COMPUTER_OUTDATED" });
         // Updated while nothing asked it: a minute after it said so, asked again.
-        const host = new URL(OLD.origin).host;
-        ANSWERS[host] = "now";
-        onTestFinished(() => {
-          ANSWERS[host] = "other build";
-        });
+        answering(OLD);
         expect(yield* Effect.flip(agent.on(OLD.id))).toMatchObject({ code: "COMPUTER_OUTDATED" });
         yield* TestClock.adjust("61 seconds");
         expect(yield* agent.on(OLD.id)).toMatchObject({ computer: { id: OLD.id } });

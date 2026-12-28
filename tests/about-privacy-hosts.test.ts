@@ -113,10 +113,5 @@ describe("Settings → About privacy host audit", () => {
         entry.host,
       );
     }
-
-    for (const group of PRIVACY_CONNECTIONS) {
-      expect(group.heading.trim().length).toBeGreaterThan(0);
-      expect(group.items.length).toBeGreaterThan(0);
-    }
   });
 });

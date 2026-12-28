@@ -144,31 +144,30 @@ export async function testRoot(options: TestRootOptions = {}) {
   return root;
 }
 
-/** Answers once `file` holds `line`, as the file is written: no polling. */
-export const written = (file: string, line: string) =>
+/** Answers once the text of `file` passes `holds`, as the file is written: no polling. */
+const onceFile = (file: string, holds: (text: string) => boolean) =>
   new Promise<void>((resolve) => {
-    const holds = () =>
-      readFile(file, "utf8").then(
-        (text) => text.split("\n").includes(line),
-        () => false,
+    const look = () =>
+      void readFile(file, "utf8").then(
+        (text) => {
+          if (!holds(text)) return;
+          watcher.close();
+          resolve();
+        },
+        () => {},
       );
-    const watcher = watch(
-      dirname(file),
-      () =>
-        void holds().then((yes) => {
-          if (yes) {
-            watcher.close();
-            resolve();
-          }
-        }),
-    );
-    void holds().then((yes) => {
-      if (yes) {
-        watcher.close();
-        resolve();
-      }
-    });
+    const watcher = watch(dirname(file), look);
+    look();
   });
+/** Answers once `file` holds `line`. */
+export const written = (file: string, line: string) =>
+  onceFile(file, (text) => text.split("\n").includes(line));
+/** Answers once `file` holds `times` lines with `fragment` in them. */
+export const holding = (file: string, fragment: string, times = 1) =>
+  onceFile(
+    file,
+    (text) => text.split("\n").filter((line) => line.includes(fragment)).length >= times,
+  );
 
 /** Done once the host and every quark it has are ready. */
 export const quarksReady = QuarkStates.use((states) =>
