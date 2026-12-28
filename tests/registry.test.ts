@@ -442,6 +442,12 @@ it.effect(
         // Installed again from that source, it replaces nothing.
         yield* installOver(quarks, source, { source: git("a".repeat(40)), replace });
         expect(replaced).toEqual([installed.installation]);
+        // Nor does the folder it came from first take it back unasked.
+        const fromGit = yield* Effect.promise(() => read(home));
+        expect(yield* Effect.flip(installOver(quarks, source))).toMatchObject({
+          code: "QUARK_ID_TAKEN",
+        });
+        expect(yield* Effect.promise(() => read(home))).toEqual(fromGit);
       }),
     ),
 );
