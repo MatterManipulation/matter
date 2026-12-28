@@ -12,6 +12,7 @@ import {
   type ConversationAddress,
   type HelperConversation,
   sameConversation,
+  sameTree,
   targetKey,
 } from "../sdk/conversations.ts";
 import type { ShownConversation } from "../sdk/desktop.ts";
@@ -206,10 +207,6 @@ export function cardItems(
   );
 }
 
-/** Whether two helpers' parents are one tree another computer started here. */
-const sameTree = (a: HelperConversation["parent"], b: HelperConversation["parent"]) =>
-  a.kind === "computer" && b.kind === "computer" && a.device === b.device && a.tree === b.tree;
-
 /** The oldest of `items` (oldest first) on `computer` that a tree another
  * computer started there asks, its root's or any helper's under it, by the
  * tree's root, as its row in the mark's menu names it: every helper of that
@@ -242,13 +239,7 @@ const isDrawn = (ask: ShownAsk, item: AgentItem) =>
   ask.kind !== "confirmation" &&
   ask.kind === item.kind &&
   ask.id === (item.kind === "approval" ? item.approval.id : item.question.id) &&
-  (ask.owner.kind === "quark"
-    ? item.owner.kind === "quark" &&
-      item.owner.owner.installation === ask.owner.installation &&
-      item.owner.owner.key === ask.owner.key
-    : ask.owner.kind === "matter"
-      ? item.owner.kind === "matter-agent"
-      : item.owner.kind === "own" && sameConversation(item.owner.owner, ask.owner));
+  sameConversation(ask.owner, conversationOf(item.owner));
 
 /** Who asks: Matter's agent, or the quark or Matter that raised the request;
  * then, for an agent's ask, the conversation it asks in, as words that may

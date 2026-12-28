@@ -99,9 +99,6 @@
   gap: 16px;
   padding-inline-end: 14px;
 }
-.quark-tools-head > .matter-settings-card-title {
-  min-width: 0;
-}
 
 /* Its guides: a row each, its title, opening its words in place. */
 .quark-guide + .quark-guide {
@@ -171,12 +168,6 @@
   line-height: 1.5;
 }
 
-/* What a quark without a window told the person, on a card of its own. */
-.quark-card {
-  border: 1px solid var(--matter-border-subtle);
-  border-radius: var(--matter-radius);
-  background: color-mix(in srgb, var(--matter-sunken) 35%, transparent);
-}
 /* What an allowed action needs before it can be turned on, under its name. */
 .quark-permission-need {
   margin-top: 3px;
@@ -241,7 +232,6 @@
 /* On a phone the levels go below it, so its words are read whole. */
 .quark-log-filters .matter-search {
   flex: 1 1 10rem;
-  min-width: 0;
 }
 .quark-log-lines {
   flex: 1;

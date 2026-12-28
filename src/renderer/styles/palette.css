@@ -38,100 +38,37 @@
   font-size: 15px;
 }
 /* The palette itself is the field's frame: no ring of a field's own. */
-.palette .palette-field:focus,
-.palette .palette-field:focus-visible {
+.palette .palette-field:focus {
   outline: none;
   box-shadow: none;
 }
 .palette-field::placeholder {
   color: var(--matter-text-faint);
 }
-/* Which kind it shows: Matter's quiet button, a menu under it. */
+/* Which kind it shows: Matter's menu (`MenuField`), its button a quiet pill. */
 .palette-filter {
-  position: relative;
   flex: none;
 }
-.palette-filter-button {
-  display: inline-flex;
-  align-items: center;
+.palette-filter > .matter-menu-button {
   gap: 4px;
   max-width: 160px;
   height: 26px;
   padding: 0 8px 0 10px;
-  border: 1px solid var(--matter-border-subtle);
+  border-color: var(--matter-border-subtle);
   border-radius: var(--matter-radius-pill);
   background: transparent;
   color: var(--matter-text-secondary);
-  font: inherit;
   font-size: 12px;
-  cursor: pointer;
 }
-.palette-filter-button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.palette-filter-button svg {
-  flex: none;
-  width: 12px;
-  height: 12px;
-}
-.palette-filter-button:hover,
-.palette-filter-button[aria-expanded="true"] {
+.palette-filter > .matter-menu-button:is(:hover, [aria-expanded="true"]) {
   background: color-mix(in srgb, var(--matter-text) 8%, transparent);
   color: var(--matter-text);
 }
-.palette-filter-button:focus-visible {
-  outline: none;
-  box-shadow: var(--matter-focus-ring);
-}
 /* A kind chosen reads in the accent: the list shows only that. */
-.palette-filter-button[data-chosen] {
+.palette-filter--chosen > .matter-menu-button {
   border-color: color-mix(in srgb, var(--matter-accent) 55%, transparent);
   background: color-mix(in srgb, var(--matter-accent) 12%, transparent);
   color: var(--matter-text-strong);
-}
-.palette-filter-menu {
-  position: absolute;
-  z-index: 1;
-  top: calc(100% + 6px);
-  right: 0;
-  display: flex;
-  flex-direction: column;
-  min-width: 150px;
-  max-height: 320px;
-  overflow-y: auto;
-  padding: 4px;
-  border: 1px solid var(--matter-glass-edge);
-  border-radius: var(--matter-radius-large);
-  background: var(--matter-solid-window);
-  box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
-}
-.palette-filter-choice {
-  display: flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 10px 0 24px;
-  border: 0;
-  border-radius: var(--matter-radius);
-  background: transparent;
-  color: var(--matter-text);
-  font: inherit;
-  font-size: 12.5px;
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.palette-filter-choice[aria-checked="true"] {
-  background-image: radial-gradient(circle, var(--matter-accent) 2.5px, transparent 3px);
-  background-repeat: no-repeat;
-  background-position: 11px center;
-  background-size: 8px 8px;
-}
-.palette-filter-choice:hover,
-.palette-filter-choice:focus-visible {
-  outline: none;
-  background-color: color-mix(in srgb, var(--matter-text) 9%, transparent);
 }
 /* The row whose actions show, as a crumb before the field: pressed, back. */
 .palette-crumb {
@@ -337,7 +274,6 @@
   --room: calc(100dvh - var(--home-row) - var(--compact-bottom) - var(--dock-band) - 22px);
   position: absolute;
   inset: auto 0 calc(100% + 8px);
-  box-sizing: border-box;
   max-height: calc(max(var(--row), var(--room)) + 10px);
   border: 1px solid var(--matter-glass-edge);
   border-radius: var(--matter-radius-window);

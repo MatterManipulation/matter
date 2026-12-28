@@ -151,7 +151,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dictation-card,
   .dictation-recording {
     animation: none;
   }

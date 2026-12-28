@@ -115,9 +115,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.matter-gluon-option .matter-gluon-title {
-  min-width: 0;
-}
 .matter-gluon-status {
   grid-column: 2;
   overflow: hidden;
@@ -323,7 +320,8 @@ button.matter-gluon-chip-main {
 .matter-gluon-chip:has(> button.matter-gluon-chip-main:hover) {
   background: color-mix(in srgb, var(--matter-text) 10%, transparent);
 }
-button.matter-gluon-chip-main:focus-visible {
+button.matter-gluon-chip-main:focus-visible,
+.matter-gluon-peek-way:focus-visible {
   outline: none;
   box-shadow: var(--matter-focus-ring);
 }
@@ -708,10 +706,6 @@ button.matter-gluon-chip-main:focus-visible {
 }
 .matter-gluon-peek-way:hover > .matter-icon {
   color: var(--matter-text-strong);
-}
-.matter-gluon-peek-way:focus-visible {
-  outline: none;
-  box-shadow: var(--matter-focus-ring);
 }
 .matter-gluon-peek-way-label {
   overflow: hidden;

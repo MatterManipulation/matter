@@ -21,7 +21,6 @@
   left: 0;
   right: 0;
   margin-inline: auto;
-  box-sizing: border-box;
   width: min(620px, calc(100vw - 24px));
   max-height: calc(100dvh - 120px);
   overflow: auto;
@@ -164,12 +163,6 @@
   align-items: flex-start;
   gap: 8px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .onboarding-card,
-  .onboarding-page {
-    animation: none;
-  }
-}
 
 /* The intro: one canvas over the windows' place and under the cards, its light
    added to the sky, which stays dark under it, on a light theme until its end. */
@@ -294,7 +287,6 @@
   width: min(360px, calc(100vw - 48px));
   animation: intro-title-in 0.8s ease-out both;
 }
-.intro-ask .matter-text-field,
 .intro-ask input {
   flex: 1;
   min-width: 0;
@@ -350,14 +342,5 @@
 @keyframes intro-dark-in {
   from {
     opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .intro-title,
-  .intro-title h1,
-  .intro-title button,
-  .intro-dim {
-    animation: none;
-    transition: none;
   }
 }

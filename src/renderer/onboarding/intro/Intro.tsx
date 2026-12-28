@@ -2,14 +2,14 @@ import { useAtomValue } from "@effect/atom-react/Hooks";
 import { Button, TextField } from "@matter/ui";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ThemePalette } from "../../../sdk/appearance.ts";
+import { rgb } from "../../../sdk/color.ts";
 import { PERSON_LIMITS } from "../../../sdk/person.ts";
 import type { StreamInks } from "../../nucleus-streams.ts";
 import { lettersOf } from "../../particles/ink.ts";
 import { useComputerId } from "../../shell/connection.tsx";
 import { onboardingAtom } from "../../shell/onboarding.ts";
 import { personAtom } from "../../shell/person.ts";
-import { firstOpenTrial } from "../first-open-trial.ts";
-import { CONTEXT_FRAMES, DARK, IntroDirector } from "./director.ts";
+import { CONTEXT_FRAMES, DARK, IntroDirector, linear } from "./director.ts";
 import { ASK, BEATS, endFor, spokenAt, TITLE, TITLE_FORMS } from "./timeline.ts";
 
 /** Whether this window can play the intro: motion isn't reduced, and it
@@ -32,16 +32,10 @@ const LETTING_GO_MS = 700;
 const restingRect = (card: HTMLElement) =>
   new DOMRect(card.offsetLeft, card.offsetTop, card.offsetWidth, card.offsetHeight);
 
-/** A theme colour, `#rrggbb`, in linear light. */
-const rgb = (color: string) => {
-  const value = Number.parseInt(color.slice(1), 16);
-  const linear = (part: number) => (part / 255) ** 2.2;
-  return [linear((value >> 16) & 255), linear((value >> 8) & 255), linear(value & 255)] as const;
-};
 /** How the particles look lying on a theme's own sky. */
 const cardLook = (palette: ThemePalette) => ({
-  ink: rgb(palette.accent),
-  glint: rgb(palette.mode === "light" ? palette.magenta : palette.cyan),
+  ink: linear(rgb(palette.accent)),
+  glint: linear(rgb(palette.mode === "light" ? palette.magenta : palette.cyan)),
   darkening: palette.mode === "light",
 });
 
@@ -111,7 +105,6 @@ export function Intro({
       line: line.current?.getBoundingClientRect() ?? null,
     }));
     director.current = intro;
-    const trial = firstOpenTrial();
     let frame = 0;
     let alive = true;
     const said = { formed: false, mark: false, card: false, end: false, ending: false };
@@ -126,7 +119,7 @@ export function Intro({
       // a context lost and not given back goes on as where there was none
       if (intro.withoutContext()) return giveUp();
       // The word shows once its shaders are ready and the page has met what it draws later.
-      const preparing = intro.prepare(trial);
+      const preparing = intro.prepare();
       // The page composites the mark only while the blank canvas multiplies the sky: never once
       // the word may show.
       holder.toggleAttribute("data-darkening", preparing?.darkening === true);
@@ -171,7 +164,7 @@ export function Intro({
     const draw = (stamp: number) => {
       if (!alive) return;
       frame = requestAnimationFrame(draw);
-      if (intro.waiting(trial.everyFrame) && stamp - drawnAt < WAITING_MS) return;
+      if (intro.waiting() && stamp - drawnAt < WAITING_MS) return;
       drawnAt = stamp;
       run(stamp);
     };

@@ -70,13 +70,6 @@
   display: flex;
   align-items: center;
 }
-/* What to check, under a window's line about its computer being away. */
-.away-window-check {
-  display: block;
-  margin-top: 4px;
-  color: var(--matter-text-secondary);
-}
-
 /* A failure where it happened, then what to do about it. */
 .matter-problem {
   margin: 0;
@@ -240,7 +233,8 @@ button.away-chrome-badge--warn:hover,
 button.away-chrome-badge--warn[aria-expanded="true"] {
   background: var(--matter-hover);
 }
-button.away-chrome-badge--warn:focus-visible {
+button.away-chrome-badge--warn:focus-visible,
+.away-chrome-try:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 2px var(--matter-accent);
 }
@@ -277,10 +271,6 @@ button.away-chrome-badge--warn:focus-visible {
 }
 .away-chrome-try:active {
   background: var(--matter-press);
-}
-.away-chrome-try:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--matter-accent);
 }
 .away-chrome-try[aria-busy="true"] {
   cursor: default;
@@ -424,12 +414,6 @@ button.away-chrome-badge--warn:focus-visible {
 .nucleus-away-card:empty {
   display: none;
 }
-.nucleus-away-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
 .nucleus-away-copy {
   flex: 1;
   min-width: 0;
@@ -445,23 +429,10 @@ button.away-chrome-badge--warn:focus-visible {
   font: 400 11.5px / 1.35 var(--matter-font);
   color: var(--matter-text-secondary);
 }
-.nucleus-away-try--compact {
-  flex: none;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--matter-radius-pill);
-  font: 500 12px / 1 var(--matter-font);
-}
 
 /* What turns a computer that is off here on again, under its window's lines. */
 .matter-list-state > .away-window-action {
   display: flex;
   width: fit-content;
   margin: 12px auto 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .away-chrome-slot {
-    animation: none;
-  }
 }

@@ -116,17 +116,3 @@ export function parseLicenceNotices(raw: string): ParsedLicenceNotice[] | undefi
   }
   return parsed.length > 0 ? parsed : undefined;
 }
-
-/** Filters third-party licence summaries by whitespace-separated terms against
- * package name, version and licence identifier. */
-export function filterLicencePackages(
-  packages: readonly LicencePackageSummary[],
-  query: string,
-): readonly LicencePackageSummary[] {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return packages;
-  return packages.filter((pkg) => {
-    const haystack = `${pkg.name} ${pkg.version} ${pkg.licence}`.toLowerCase();
-    return terms.every((term) => haystack.includes(term));
-  });
-}

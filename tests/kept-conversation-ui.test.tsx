@@ -870,8 +870,8 @@ test("reload while away on phone and desktop keeps two waiting messages and a st
     expect(bubbles[1]?.textContent).toContain("notes-summary.pdf");
     expect(bubbles[1]?.textContent).not.toContain("Waiting");
 
-    // Simulate reload while unreachable: beforeunload persists unreachable hint; remount starts with connecting reach.
-    window.dispatchEvent(new Event("beforeunload"));
+    // Simulate reload while unreachable: pagehide persists unreachable hint; remount starts with connecting reach.
+    window.dispatchEvent(new Event("pagehide"));
     await act(async () => root.unmount());
     root = createRoot(container);
 

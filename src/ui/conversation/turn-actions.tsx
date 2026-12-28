@@ -197,7 +197,7 @@ export function AnswerMenu({
         <button
           {...menu.button}
           type="button"
-          className="conversation-more"
+          className="conversation-icon-button"
           aria-label={`More for ${label}`}
           // Busy, it keeps the focus its menu gave back as it closed.
           aria-disabled={busy || undefined}

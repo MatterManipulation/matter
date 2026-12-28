@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import { describe, expect, test } from "vitest";
-import { filterLicencePackages, parseLicenceNotices } from "../src/contract/about.ts";
+import { parseLicenceNotices } from "../src/contract/about.ts";
 import { readAboutLicences, readAboutLicenceText } from "../src/server/about.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -53,16 +53,6 @@ describe("open-source licence parsing and reading", () => {
 
     expect(parseLicenceNotices("")).toBeUndefined();
     expect(parseLicenceNotices("Not a notices document")).toBeUndefined();
-  });
-
-  test("filters packages across name, version and licence terms", () => {
-    const parsed = parseLicenceNotices(SAMPLE_NOTICES) ?? [];
-    expect(filterLicencePackages(parsed, "")).toHaveLength(2);
-    expect(filterLicencePackages(parsed, "alpha").map((p) => p.id)).toEqual(["alpha-pkg@1.2.3"]);
-    expect(filterLicencePackages(parsed, "apache 2.0").map((p) => p.id)).toEqual([
-      "@scope/beta@2.0.0",
-    ]);
-    expect(filterLicencePackages(parsed, "nonexistent")).toEqual([]);
   });
 
   test("reads Matter's LICENSE and fetches individual package texts on demand", async () => {

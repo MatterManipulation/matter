@@ -308,12 +308,9 @@ function CompactTargetRow({
     if (editing) {
       inputRef.current?.focus();
       inputRef.current?.select();
-    } else {
-      setError(undefined);
-      if (restoreFocus.current) {
-        restoreFocus.current = false;
-        rowRef.current?.querySelector<HTMLButtonElement>(".matter-menu-button")?.focus();
-      }
+    } else if (restoreFocus.current) {
+      restoreFocus.current = false;
+      rowRef.current?.querySelector<HTMLButtonElement>(".matter-menu-button")?.focus();
     }
   }, [editing]);
 
@@ -325,7 +322,6 @@ function CompactTargetRow({
 
   const close = () => {
     restoreFocus.current = true;
-    setError(undefined);
     onStopEdit();
   };
 
@@ -378,10 +374,6 @@ function CompactTargetRow({
                 if (event.key === "Enter") {
                   event.preventDefault();
                   commit();
-                } else if (event.key === "Escape") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  close();
                 }
               }}
             />

@@ -152,20 +152,14 @@ export const rowsOf = (sections: readonly RankedSection[]): PaletteRow[] =>
 /**
  * The row selected after the rows changed: the one selected before while
  * it is still there, whatever moved around it; else the one now where it
- * was, or the last; none when there are no rows. A new query starts on its
- * best match, the first of those that match as well: the top row, once a
- * word is typed.
+ * was, or the last; none when there are no rows. A new query starts on the
+ * top row, its best match.
  */
 export function keptSelection(
   rows: readonly PaletteRow[],
   before: { id: string; index: number } | undefined,
 ): string | undefined {
-  if (rows.length === 0) return undefined;
-  if (!before)
-    return rows.reduce(
-      (best, row) => (byMatch(row.match, best.match) < 0 ? row : best),
-      rows[0] as PaletteRow,
-    ).id;
+  if (!before) return rows[0]?.id;
   if (rows.some((row) => row.id === before.id)) return before.id;
   return rows[Math.min(before.index, rows.length - 1)]?.id;
 }

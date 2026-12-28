@@ -37,13 +37,7 @@ import { type Access, ComputerCard, type Turned } from "./ComputerCard.tsx";
 import { type ComputerEntry, joined, latest } from "./cards.ts";
 import { PhoneRow } from "./PhoneRow.tsx";
 import { usePairingLink } from "./pairing-link.tsx";
-import { ThisComputerCard, useReach } from "./ThisComputer.tsx";
-
-/** What the person can press while Tailscale isn't ready. */
-interface SetUp {
-  openExternal(url: string): void;
-  onAsk(draft: string): void;
-}
+import { type SetUp, ThisComputerCard, useReach } from "./ThisComputer.tsx";
 
 /** The computer Settings is at, as the page reaches it: its devices'
  * bridge, its ID, and in place of its parts while it is away, `away`. */
@@ -327,10 +321,7 @@ function Connections({
       checked,
       busy: turning[entry.id] === true,
       onChange: (on) => {
-        if (!on) {
-          if (roster.kind === "link") return turn(entry.id, false);
-          return;
-        }
+        if (!on) return turn(entry.id, false);
         if (roster.kind === "pairing") return add();
         if (!record) {
           // Only let in here: asked where Tailscale said it came from.

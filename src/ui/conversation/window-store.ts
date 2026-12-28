@@ -2,6 +2,15 @@ import * as Schema from "effect/Schema";
 
 export type WindowStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
+/** The page's storage, where it has one: none where reading it throws. */
+export const storage = (): WindowStorage | undefined => {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+};
+
 /** Window conveniences keep their existing keys; a damaged entry never prevents eviction. */
 export function windowStore<T>(prefix: string, schema: Schema.Codec<T>, max: number) {
   const decode = Schema.decodeUnknownSync(schema, { onExcessProperty: "error" });
@@ -21,8 +30,14 @@ export function windowStore<T>(prefix: string, schema: Schema.Codec<T>, max: num
       return undefined;
     }
   };
-  const remove = (key: string, storage: WindowStorage | undefined) =>
-    storage?.removeItem(prefix + key);
+  const remove = (key: string, storage: WindowStorage | undefined) => {
+    try {
+      storage?.removeItem(prefix + key);
+    } catch {
+      // Storage that refuses even that keeps what it had: the act that no
+      // longer needs the entry has succeeded, and must not fail for it.
+    }
+  };
   return {
     keys,
     read,
@@ -40,11 +55,7 @@ export function windowStore<T>(prefix: string, schema: Schema.Codec<T>, max: num
         // Storage full or blocked, or a value its schema refuses (a draft too
         // long to send): it lasts while the window runs, and no older value
         // comes back in its place.
-        try {
-          remove(key, storage);
-        } catch {
-          // Storage that refuses even that keeps what it had.
-        }
+        remove(key, storage);
         return;
       }
       try {

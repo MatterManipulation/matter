@@ -15,14 +15,11 @@ export function useSettingsHeadComputer() {
   const on = useAtomValue(settingsComputerAtom);
   const connected = held.all.map(({ computer }) => computer);
   const connectedIds = new Set(connected.map(({ id }) => id));
-  const offline = roster
-    .filter(({ id }) => !connectedIds.has(id))
-    .map(({ id, name, icon }) => ({ id, name, ...(icon ? { icon } : {}) }));
+  const offline = roster.filter(({ id }) => !connectedIds.has(id));
   const choices = [...connected, ...offline];
-  const away = on !== null && !connectedIds.has(on);
   const name = choices.find(({ id }) => id === on)?.name;
   if (on === null || name === undefined || choices.length < 2) return null;
-  return { on, name, away, choices, connectedIds, here: held.here?.computer.id };
+  return { on, name, choices, connectedIds, here: held.here?.computer.id };
 }
 
 /** The computer a page of Settings is drawn for, after its title, where it
