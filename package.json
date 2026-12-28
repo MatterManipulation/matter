@@ -71,7 +71,6 @@
     "@astrojs/react": "7.1.4",
     "@biomejs/biome": "2.6.6",
     "@effect/tsgo": "0.67.5",
-    "@openai/codex": "0.174.0",
     "@types/better-sqlite3": "9.6.0",
     "acorn": "8.19.0",
     "astro": "7.4.7",
