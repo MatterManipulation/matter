@@ -111,7 +111,7 @@ export function contain(
   }
 }
 
-type Phase = "starting" | "running" | "stopping" | "ending" | "ended";
+type Phase = "starting" | "running" | "stopping" | "ending";
 type Pipe = "stdout" | "stderr";
 
 /** Main's one owner of a command, its group and its durable record: on
@@ -203,7 +203,7 @@ export const startCommand = Effect.fnUntraced(function* (
   const finish = (value: CommandExit | CodedFailure): Effect.Effect<void> =>
     Effect.gen(function* () {
       const was = yield* Ref.get(phase);
-      if (was === "ending" || was === "ended") return;
+      if (was === "ending") return;
       yield* Ref.set(phase, "ending");
       if (was === "starting")
         yield* Deferred.fail(
@@ -242,7 +242,6 @@ export const startCommand = Effect.fnUntraced(function* (
                   ),
                 )
               : killed;
-          yield* Ref.set(phase, "ended");
           // Its pipe's end has the gate's watcher end the group: after an
           // unverified end too, so one the kill missed still goes.
           control?.destroy();
@@ -339,7 +338,7 @@ export const startCommand = Effect.fnUntraced(function* (
   const launched = (message: LauncherMessage) =>
     Effect.gen(function* () {
       const now = yield* Ref.get(phase);
-      if (now === "ending" || now === "ended") return;
+      if (now === "ending") return;
       switch (message.type) {
         case "ready": {
           const go: LauncherGo = {

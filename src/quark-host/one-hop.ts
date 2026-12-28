@@ -15,7 +15,7 @@ class OneHop extends matterFailure<OneHop>()("COMPUTER_ONE_HOP", {
  * The tools that reach another computer, by their declaration: those that
  * act on another computer whatever their input is. A tool whose input takes
  * a computer to act on joins them by the one shared declaration of that
- * input (X's half of agent links), never by a key's name: `on` is a
+ * input (`onComputerField`), never by a key's name: `on` is a
  * boolean of other tools (`matter_remote_access_set`, schedules).
  */
 const ELSEWHERE: ReadonlySet<string> = new Set([

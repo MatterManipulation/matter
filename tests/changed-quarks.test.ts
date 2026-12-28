@@ -16,7 +16,6 @@ import { problemOf } from "../src/sdk/errors.ts";
 import { OFFICIAL_MARKETPLACE, officialRepositoryUrl } from "../src/sdk/marketplace.ts";
 import { LISTING_PATH } from "../src/sdk/marketplace-site.ts";
 import { agentInstalls } from "../src/server/agent-installs.ts";
-import { unmoved } from "../src/unmoved.ts";
 import { askOf } from "./confirmations-of.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
@@ -139,7 +138,7 @@ const agentInstall = (
   const ask = agentInstalls({
     installer: w.installer.serviceNow(),
     change: (install) =>
-      unmoved(() =>
+      Effect.promise(() =>
         w.installer.run(install).then(
           () => ({ ok: true as const, quarks: { installed: [], building: [], failed: [] } }),
           (error: unknown) => ({ ok: false as const, problem: problemOf(error) }),
@@ -147,6 +146,7 @@ const agentInstall = (
       ),
     running: Effect.succeed([]),
     state: Effect.succeed({ quarks: [] } as never),
+    computerName: Effect.succeed("this computer"),
   });
   const install = askOf(ask, (input) => {
     asked.push(input);
@@ -449,7 +449,7 @@ describe("a quark the person changed from Matter's marketplace", () => {
         agentInstalls({
           installer: w.installer.serviceNow(),
           change: (install) =>
-            unmoved(() =>
+            Effect.promise(() =>
               w.installer.run(install).then(
                 () => ({ ok: true as const, quarks: { installed: [], building: [], failed: [] } }),
                 (error: unknown) => ({ ok: false as const, problem: problemOf(error) }),
@@ -457,6 +457,7 @@ describe("a quark the person changed from Matter's marketplace", () => {
             ),
           running: Effect.succeed([]),
           state: Effect.succeed({ quarks: [] } as never),
+          computerName: Effect.succeed("this computer"),
         }),
         (input) => {
           cards.push(input);

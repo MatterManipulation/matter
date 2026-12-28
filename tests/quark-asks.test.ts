@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import { afterAll, beforeAll } from "vitest";
 import { startHome } from "../src/home/home-format.ts";
-import { quarkDataDir } from "../src/quark-host/data-folder.ts";
+import { quarkDataDir } from "../src/home/home-path.ts";
 import type {
   ConfirmationInput,
   ConfirmationOutcome,

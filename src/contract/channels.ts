@@ -8,7 +8,6 @@ import {
 } from "../agent/protocol.ts";
 import { appServerSchema } from "../home/app-servers.ts";
 import { STRICT } from "../home/file.ts";
-import { identitySchema } from "../quark-host/identity.ts";
 import { AgentEngine } from "../sdk/agents.ts";
 import type { Appearance } from "../sdk/appearance.ts";
 import { appearanceSchema } from "../sdk/appearance-schema.ts";
@@ -58,6 +57,7 @@ import type { AboutCommands, AboutLicences } from "./about.ts";
 import type {} from "./computers.ts";
 import type { Shape } from "./frames.ts";
 import { connectorAction, type IntegrationsBridge, integrationList } from "./integrations.ts";
+import { identitySchema } from "./quark-identity.ts";
 import {
   givenSkillsSchema,
   personalSkillSchema,

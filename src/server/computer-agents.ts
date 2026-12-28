@@ -151,17 +151,14 @@ const inTree = (device: string, tree: string | undefined) => (caller: Caller) =>
   );
 };
 
-/** What the routes answer beside an answer: the asker was unpaired before
- * it was given (404), or runs another build (409); a follow that failed
- * here answers 500. */
-export type Refused = "unpaired" | "outdated";
-
 /**
  * What another computer's Matter asks here for its agents, as a paired
  * device: one call of one of `COMPUTER_TOOLS`, run by Matter's own tool
  * runner with that computer as its caller, and the follow of the trees of
  * helpers it started here (`LinkedTrees`, in the agent process). The door's
- * two routes are its thin adapters (`served-routes.ts`).
+ * two routes are its thin adapters (`served-routes.ts`): they refuse another
+ * build's request (409) before it gets here, answer 404 to an asker
+ * "unpaired" before its answer was given, and 500 to a follow that "failed".
  */
 export class ComputerAgents extends Context.Service<
   ComputerAgents,
@@ -170,12 +167,12 @@ export class ComputerAgents extends Context.Service<
       device: Device,
       asked: ComputerToolAsked,
       still: Effect.Effect<boolean>,
-    ) => Effect.Effect<ComputerToolAnswer | Refused>;
+    ) => Effect.Effect<ComputerToolAnswer | "unpaired">;
     readonly follow: (
       device: Device,
       asked: ComputerHelpersAsked,
       still: Effect.Effect<boolean>,
-    ) => Effect.Effect<ComputerHelpersAnswer | Refused | "failed">;
+    ) => Effect.Effect<ComputerHelpersAnswer | "unpaired" | "failed">;
   }
 >()("@matter/ComputerAgents") {
   static readonly layer = Layer.effect(
@@ -317,7 +314,6 @@ export class ComputerAgents extends Context.Service<
         asked: ComputerToolAsked,
         still: Effect.Effect<boolean>,
       ) {
-        if (asked.build !== __MATTER_BUILD__) return "outdated" as const;
         const named = { kind: "computer", device: device.id, name: device.name } as const;
         const bound = "bound" in asked ? asked.bound : undefined;
         const caller: ComputerCaller =
@@ -340,7 +336,6 @@ export class ComputerAgents extends Context.Service<
         asked: ComputerHelpersAsked,
         still: Effect.Effect<boolean>,
       ) {
-        if (asked.build !== __MATTER_BUILD__) return "outdated" as const;
         const mine = yield* Deferred.make<void>();
         // The earlier follow of this device ends before this one applies anything.
         const earlier = current.get(device.id);

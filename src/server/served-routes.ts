@@ -248,16 +248,13 @@ const bytesWithin = (request: Request, most: number) =>
 const bodyWithin = (request: Request, most: number) =>
   Effect.map(bytesWithin(request, most), (bytes) => bytes?.toString("utf8"));
 
-/** The build a body says it was asked from, read before the rest of it:
- * another build's request may differ in every other field. */
-const buildOf = (text: string): string | undefined => {
+/** The field `name` of a JSON body, read before the rest of it: a request
+ * from another build or release may differ in every other field. */
+const fieldOf = (text: string, name: string): unknown => {
   try {
     const parsed: unknown = JSON.parse(text);
-    return parsed &&
-      typeof parsed === "object" &&
-      "build" in parsed &&
-      typeof parsed.build === "string"
-      ? parsed.build
+    return parsed && typeof parsed === "object"
+      ? (parsed as Record<string, unknown>)[name]
       : undefined;
   } catch {
     return undefined;
@@ -277,12 +274,12 @@ const agentsAsked = <A>(
   answer: (
     asked: A,
     still: Effect.Effect<boolean>,
-  ) => Effect.Effect<object | "unpaired" | "outdated" | "failed">,
+  ) => Effect.Effect<object | "unpaired" | "failed">,
 ) =>
   Effect.gen(function* () {
     const text = yield* bodyWithin(request, COMPUTER_ASKED_MAX_BYTES);
-    const build = text === undefined ? undefined : buildOf(text);
-    const other = build !== undefined && build !== __MATTER_BUILD__;
+    const build = text === undefined ? undefined : fieldOf(text, "build");
+    const other = typeof build === "string" && build !== __MATTER_BUILD__;
     const asked = text === undefined || other ? Option.none() : decode(text);
     if (Option.isNone(asked) && !other) return new Response(null, { status: 400 });
     // The same device, by its session: never by what it says; asked again
@@ -294,15 +291,12 @@ const agentsAsked = <A>(
       return at === CLOSED ? CLOSED : at?.device.id === paired.device.id;
     };
     const still = Effect.sync(() => now() !== false);
-    const away = () =>
-      new Response(null, { status: 503, headers: { "cache-control": "no-store" } });
-    if (now() === CLOSED) return away();
+    if (now() === CLOSED) return closedAnswer();
     if (!now()) return notPaired();
     if (Option.isNone(asked)) return new Response(null, { status: 409 });
     const said = yield* answer(asked.value, still);
-    if (now() === CLOSED) return away();
+    if (now() === CLOSED) return closedAnswer();
     if (said === "unpaired") return notPaired();
-    if (said === "outdated") return new Response(null, { status: 409 });
     if (said === "failed") return new Response(null, { status: 500 });
     return json(said);
   });
@@ -405,23 +399,6 @@ const decodeSkillsSyncManifest = Schema.decodeUnknownOption(
   Schema.fromJsonString(syncManifestRequestSchema),
 );
 
-/** Reads a sync manifest's `protocol` field before decoding the rest, so a
- * newer release's manifest answers 409 (needs update) rather than 400. */
-const syncProtocolOf = (text: string): number | undefined => {
-  try {
-    const parsed: unknown = JSON.parse(text);
-    return parsed &&
-      typeof parsed === "object" &&
-      "protocol" in parsed &&
-      typeof parsed.protocol === "number" &&
-      Number.isInteger(parsed.protocol)
-      ? parsed.protocol
-      : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
 /** Paired-computer-only gate for skills sync routes: phones and browsers are
  * refused 403, unpaired sessions 404 (`NOT_PAIRED_HEADER`), Remote access off 503. */
 const stillPairedComputer = (
@@ -449,8 +426,10 @@ const serveSkillsSyncManifest = (
     const afterRead = stillPairedComputer(request, paired, devices);
     if (afterRead) return afterRead;
     if (text === undefined) return new Response(null, { status: 400 });
-    const protocol = syncProtocolOf(text);
-    if (protocol !== undefined && protocol !== SKILLS_SYNC_PROTOCOL) {
+    // Before the rest is decoded, so a newer release's manifest answers 409
+    // (needs update) rather than 400.
+    const protocol = fieldOf(text, "protocol");
+    if (Number.isInteger(protocol) && protocol !== SKILLS_SYNC_PROTOCOL) {
       return new Response(null, { status: 409 });
     }
     const asked = decodeSkillsSyncManifest(text);
@@ -625,30 +604,18 @@ const askedAsComputer = (
     );
   if (url.pathname === COMPUTER_PAGE_BUNDLE_PATH && request.method === "POST")
     return servePageBundle(request, paired, uiRoot, listing, devices);
+  if (skillsSync === undefined) return undefined;
   if (
-    skillsSync !== undefined &&
     (url.pathname === COMPUTER_SKILLS_SYNC_MANIFEST_PATH ||
       url.pathname === COMPUTER_SKILLS_SYNC_ITEM_PATH) &&
     remote.restarting()
   )
     return Effect.succeed(new Response(null, { status: 503 }));
-  if (
-    skillsSync !== undefined &&
-    url.pathname === COMPUTER_SKILLS_SYNC_MANIFEST_PATH &&
-    request.method === "POST"
-  )
+  if (url.pathname === COMPUTER_SKILLS_SYNC_MANIFEST_PATH && request.method === "POST")
     return serveSkillsSyncManifest(request, paired, devices, skillsSync);
-  if (
-    skillsSync !== undefined &&
-    url.pathname === COMPUTER_SKILLS_SYNC_ITEM_PATH &&
-    request.method === "GET"
-  )
+  if (url.pathname === COMPUTER_SKILLS_SYNC_ITEM_PATH && request.method === "GET")
     return serveSkillsSyncGetItem(request, url, paired, devices, skillsSync);
-  if (
-    skillsSync !== undefined &&
-    url.pathname === COMPUTER_SKILLS_SYNC_ITEM_PATH &&
-    request.method === "POST"
-  )
+  if (url.pathname === COMPUTER_SKILLS_SYNC_ITEM_PATH && request.method === "POST")
     return serveSkillsSyncPushItem(request, paired, devices, skillsSync);
   return undefined;
 };

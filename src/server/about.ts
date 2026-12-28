@@ -1,5 +1,5 @@
 import { readFile, realpath, stat } from "node:fs/promises";
-import { delimiter, extname, join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -56,7 +56,6 @@ function candidatesFor(
   pathExt?: string,
 ): readonly string[] {
   if (platform !== "win32") return [command];
-  if (extname(command)) return [command];
   const exts = (pathExt ?? DEFAULT_WINDOWS_EXTS.join(";"))
     .split(";")
     .map((ext) => ext.trim())
@@ -249,6 +248,4 @@ export class About extends Context.Service<
         });
       }),
     );
-
-  static readonly layerTest = (service: About["Service"]) => Layer.succeed(About, service);
 }

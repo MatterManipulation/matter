@@ -70,9 +70,6 @@ export interface ProcessStart {
   readonly heard: (message: FromAgent, process: AgentProcess) => Effect.Effect<void>;
 }
 
-/** Starts the agent process for the scope it is started in: the scope's end
- * ends its group, unless it was released first, and fails what waits for an
- * answer from it. */
 /** What the child says, in the order it says it: a message, what it
  * printed, or its end. */
 type Heard =
@@ -86,6 +83,9 @@ const relayed = (problem: Problem): AskFailure => {
   return isCodedFailure(error) ? error : new AgentNotRunning({});
 };
 
+/** Starts the agent process for the scope it is started in: the scope's end
+ * ends its group, unless it was released first, and fails what waits for an
+ * answer from it. */
 export const startProcess = Effect.fn("AgentProcess.start")(function* (
   start: ProcessStart,
 ): Effect.fn.Return<AgentProcess, AgentNotStarted, ProcessLedger | Scope.Scope> {

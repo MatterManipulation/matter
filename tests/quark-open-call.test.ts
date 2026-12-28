@@ -6,10 +6,9 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 import { onTestFinished } from "vitest";
+import { quarkDataDir } from "../src/home/home-path.ts";
 import { processRecords } from "../src/home/processes.ts";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
-import { quarkDataDir } from "../src/quark-host/data-folder.ts";
-import { untilAborted } from "../src/quark-host/process-calls.ts";
 import { openQuarkProcess } from "../src/quark-host/process-handle.ts";
 import { linkKit } from "../src/sdk/build/links.ts";
 import { buildQuarkPackage } from "../src/sdk/build/quark-build.ts";
@@ -18,6 +17,7 @@ import { installQuark, loadInstalledQuarks } from "./home.ts";
 import { launch } from "./host-fixture.ts";
 import { idleEvents, portsOf } from "./host-ports.ts";
 import { tempFolder } from "./temp-folder.ts";
+import { untilAborted } from "./until-aborted.ts";
 
 /** A backend whose open request outlives its caller's wait. */
 async function running(opened: unknown[]) {

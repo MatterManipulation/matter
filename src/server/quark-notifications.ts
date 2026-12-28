@@ -12,11 +12,11 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { identityOf, type QuarkIdentity } from "../contract/quark-identity.ts";
 import { type Connection, perConnection } from "../door/connection.ts";
 import { Connections } from "../door/connections.ts";
 import type { Unsaved } from "../home/file.ts";
 import { NotificationAnswers, type NotificationAnswersUnreadable } from "../home/notifications.ts";
-import { identityOf, type QuarkIdentity } from "../quark-host/identity.ts";
 import { QuarkLogs } from "../quark-host/quark-log.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
@@ -162,14 +162,6 @@ const make: Effect.Effect<
         const quark = installed.find((each) => each.installation === installation);
         return quark ? { ...identityOf(quark), title: quark.manifest.title } : undefined;
       }),
-    /** Shows a notification on a card in Matter's window, which is in front. */
-    show: (unseen: UnseenNotification) =>
-      Effect.sync(() => connections.everyone("matter.notifications.onShow", unseen)),
-    /** Draws the person to Matter's window, once and without a banner, where
-     * the system can, while they are elsewhere. */
-    attend: attention.nudge,
-    /** Whether the person is looking at Matter, on any connection. */
-    focused: Effect.sync(connections.focused),
     /** Writes to a quark's own log. */
     log: (quarkId: string, level: LogLevel, message: string) =>
       logs.write(quarkId, level, message, undefined),
@@ -261,7 +253,7 @@ const make: Effect.Effect<
   const deliver = (quark: Quark, notification: QuarkNotification) =>
     Effect.gen(function* () {
       if (yield* lookingAt(quark.id)) return "shown" as const;
-      const focused = yield* desk.focused;
+      const focused = yield* Effect.sync(connections.focused);
       const now = yield* SubscriptionRef.get(book);
       const own = theirs(now, quark.id);
       const { key } = notification;
@@ -279,8 +271,8 @@ const make: Effect.Effect<
         ...then,
         unseen: [...then.unseen.filter((each) => each !== dropped), unseen],
       }));
-      if (focused) yield* desk.show(structuredClone(unseen));
-      else yield* desk.attend;
+      if (focused) connections.everyone("matter.notifications.onShow", structuredClone(unseen));
+      else yield* attention.nudge;
       return focused ? ("shown" as const) : ("waiting" as const);
     });
 

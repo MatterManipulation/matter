@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
-import { identityOf } from "../src/quark-host/identity.ts";
+import { identityOf } from "../src/contract/quark-identity.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn, type TestInstaller } from "./installer-services.ts";

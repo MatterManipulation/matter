@@ -267,7 +267,6 @@ test("as Matter quits, a quark's agents are closed as cut off by the quit, befor
           JSON.parse(line) as {
             type: string;
             installation?: string;
-            cutOff?: string;
             stopReason?: string;
           },
       );
@@ -275,7 +274,6 @@ test("as Matter quits, a quark's agents are closed as cut off by the quit, befor
     expect(closes).toEqual([
       expect.objectContaining({
         installation: installed[0]?.installation,
-        cutOff: "clean",
         stopReason: "quit",
       }),
     ]);

@@ -1061,7 +1061,7 @@ const unpairing = (unpair: number | "notPaired", asked: string[]) =>
   );
 
 it.live.skipIf(process.platform === "win32")(
-  "Remove ends this computer's pairing there by one request, takes its own word that this one isn't paired as ended already, and only a plain 404, a Matter from before that request, goes the socket's way",
+  "Remove ends this computer's pairing there by one request, and takes its own word that this one isn't paired as ended already",
   () =>
     Effect.gen(function* () {
       const removed = (unpair: number | "notPaired") =>
@@ -1081,14 +1081,11 @@ it.live.skipIf(process.platform === "win32")(
       const once = [`POST ${COMPUTER_UNPAIR_PATH}`];
       expect(yield* removed(204)).toEqual({ there: "unpaired", asked: once });
       expect(yield* removed("notPaired")).toEqual({ there: "already", asked: once });
-      // Away, or unpaired there and not saved: unknown, and nothing more is asked.
+      // Away, unpaired there and not saved, or not Matter's own word: unknown,
+      // and nothing more is asked.
       expect(yield* removed(503)).toEqual({ there: "unconfirmed", asked: once });
       expect(yield* removed(500)).toEqual({ there: "unconfirmed", asked: once });
-      // Asked for a ticket, as the socket fallback first asks: here, it no longer lets this one in.
-      expect(yield* removed(404)).toEqual({
-        there: "already",
-        asked: [...once, `POST ${COMPUTER_TICKET_PATH}`],
-      });
+      expect(yield* removed(404)).toEqual({ there: "unconfirmed", asked: once });
     }),
 );
 

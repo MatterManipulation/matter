@@ -9,7 +9,7 @@ import type { QuarkManifest } from "../sdk/contracts.ts";
 import type { WatchReply } from "../sdk/desktop.ts";
 import { failureOf, problemText } from "../sdk/errors.ts";
 import { startedAgainSince } from "./failures.ts";
-import { StateInputInvalid, WatchNameTaken } from "./input-failures.ts";
+import { SchemaInvalid, StateInputInvalid, WatchNameTaken } from "./input-failures.ts";
 import { JsonCheck } from "./json-check.ts";
 import { QuarkSlots } from "./quark-slot.ts";
 import { QuarkStates } from "./quark-states.ts";
@@ -20,14 +20,6 @@ class TakesNoInput extends matterFailure<TakesNoInput>()("INVALID_INPUT", {
   unsent: ["member"],
   message: "This data is read without extra details.",
   agentGuidance: ({ member }) => `${member} takes no input`,
-}) {}
-class StateSchemaInvalid extends matterFailure<StateSchemaInvalid>()("SERVICE_SCHEMA_INVALID", {
-  fields: { member: Schema.String, reason: Schema.String, title: Schema.String },
-  unsent: ["member", "reason", "title"],
-  message: "The quark couldn't check those details.",
-  guidance: "Ask your agent to check the request.",
-  agentGuidance: ({ member, reason, title }) =>
-    `Fix it in ${title} and install it again.\n${member}'s input schema doesn't compile: ${reason}`,
 }) {}
 class UnknownService extends matterFailure<UnknownService>()("UNKNOWN_STATE", {
   fields: { title: Schema.String, service: Schema.String },
@@ -57,12 +49,6 @@ const without = (all: Watches, key: string): Watches => {
   return next;
 };
 
-/**
- * Each connection's subscriptions to quarks' states, by its own names for
- * them (`Router.watch`): each frame, then once that it is lost, if it is,
- * reaches that connection alone. Its end ends them; a provider that stops
- * lets go of them unsaid.
- */
 /** Checks a state's input against what it declares, as a call's is. */
 const inputs = new JsonCheck();
 
@@ -82,7 +68,7 @@ function followProblem(
   try {
     problem = inputs.problem(follow.input, input ?? {}, "input");
   } catch (error) {
-    return new StateSchemaInvalid({
+    return new SchemaInvalid({
       member,
       reason: problemText(error),
       title: manifest.title,
@@ -91,6 +77,12 @@ function followProblem(
   return problem ? new StateInputInvalid({ member, problem }) : undefined;
 }
 
+/**
+ * Each connection's subscriptions to quarks' states, by its own names for
+ * them (`Router.watch`): each frame, then once that it is lost, if it is,
+ * reaches that connection alone. Its end ends them; a provider that stops
+ * lets go of them unsaid.
+ */
 export const makeWindowWatches = (unavailable: (quarkId: string) => Effect.Effect<never, Error>) =>
   Effect.gen(function* () {
     const states = yield* QuarkStates;

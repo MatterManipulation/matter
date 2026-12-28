@@ -271,10 +271,10 @@ describe("quark agents' sessions", () => {
         yield* sessions.get(owner("c1", "inst-c"), descriptor, "t");
         yield* sessions.get(owner("d1", "inst-d"), descriptor, "t");
         yield* sessions.get(owner("e1", "inst-e"), descriptor, "t");
-        yield* sessions.closeInstallation("inst-a", { cutOff: "clean", stopReason: "quit" });
-        yield* sessions.closeInstallation("inst-b", { cutOff: "clean", stopReason: "update" });
-        yield* sessions.closeInstallation("inst-c", { cutOff: "clean", stopReason: "restart" });
-        yield* sessions.closeInstallation("inst-d", { cutOff: "crash", stopReason: "crash" });
+        yield* sessions.closeInstallation("inst-a", "quit");
+        yield* sessions.closeInstallation("inst-b", "update");
+        yield* sessions.closeInstallation("inst-c", "restart");
+        yield* sessions.closeInstallation("inst-d", "crash");
         yield* sessions.closeInstallation("inst-e");
         expect(made.map((session) => [session.closed, session.closedCutOff])).toEqual([
           ["Matter quit", "clean"],

@@ -19,6 +19,15 @@ export class StateInputInvalid extends matterFailure<StateInputInvalid>()("INVAL
   message: ({ problem }) => problem,
   agentGuidance: "Give the input in the shape the state declares.",
 }) {}
+/** What a method or a state declares it takes is no schema Matter can check by. */
+export class SchemaInvalid extends matterFailure<SchemaInvalid>()("SERVICE_SCHEMA_INVALID", {
+  fields: { member: Schema.String, reason: Schema.String, title: Schema.String },
+  unsent: ["member", "reason", "title"],
+  message: "The quark couldn't check those details.",
+  guidance: "Ask your agent to check the request.",
+  agentGuidance: ({ member, reason, title }) =>
+    `Fix its input schema in ${title} and install it again.\n${member}'s input schema doesn't compile: ${reason}`,
+}) {}
 export class WatchNameTaken extends matterFailure<WatchNameTaken>()("WATCH_NAME_TAKEN", {
   message: "That subscription is open already.",
 }) {}
