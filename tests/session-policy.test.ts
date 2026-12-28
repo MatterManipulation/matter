@@ -425,7 +425,9 @@ it.effect("changing how agents work leaves a session in its engine's plan where 
   Effect.gen(function* () {
     const h = yield* sessionHarness();
     yield* h.session.open();
-    yield* h.session.setMode("plan");
+    const c = yield* h.opened;
+    yield* c.emit({ kind: "mode", mode: "plan" });
+    yield* h.whenView((view) => view.mode?.current === "plan");
     h.choose("asks");
     yield* h.session.followAccess();
     expect((yield* h.session.view).mode?.current).toBe("plan");

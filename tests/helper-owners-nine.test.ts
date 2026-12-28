@@ -208,6 +208,9 @@ it.effect(
       expect(h.made.get(one)?.record.chosenMode).toBe("read-only");
       expect(yield* h.helpers.bound(address(one))).toBe("read-only");
       refuses = false;
+      yield* h.parent.session.subagent({ tool: "send", input: { subagent: one, message: "Go." } });
+      const next = yield* child.opened;
+      expect(next.start.mode).toBe("read-only");
     }),
 );
 
