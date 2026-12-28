@@ -57,7 +57,7 @@ const FLIGHT = 1;
 const HOMING = 400;
 
 /** A theme colour, from sRGB 0–255 to linear light. */
-const linear = (color: readonly number[] | undefined): Lin => {
+export const linear = (color: readonly number[] | undefined): Lin => {
   const [r = 255, g = 255, b = 255] = color ?? [];
   return [(r / 255) ** 2.2, (g / 255) ** 2.2, (b / 255) ** 2.2];
 };

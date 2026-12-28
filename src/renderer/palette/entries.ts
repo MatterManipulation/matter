@@ -70,9 +70,6 @@ export interface PaletteEntry {
   actions: readonly [PaletteAction, ...PaletteAction[]];
 }
 
-/** A quark's name where its window shows it. */
-export const quarkName = (quark: QuarkDescriptor) => quark.manifest.title;
-
 /** Why a quark's rows are dimmed, from its status as the window has it,
  * or nothing while it runs. */
 export function standing(quark: QuarkDescriptor): string | undefined {
@@ -128,10 +125,9 @@ export function quarkEntries(
     };
     return {
       id: `quark:${computer.id}\n${id}`,
-      title: quarkName(quark),
+      title: quark.manifest.title,
       kind: "Quark",
       quark: id,
-      keywords: [quark.manifest.title],
       ...(named ? { detail: computer.name, computerIcon: computer.icon } : {}),
       ...(why ? { unavailable: why } : {}),
       actions: quark.enabled
@@ -219,7 +215,7 @@ export function matterEntries(
       .map(
         (quark): PaletteEntry => ({
           id: `settings:quark:${quark.manifest.id}`,
-          title: quarkName(quark),
+          title: quark.manifest.title,
           kind: "Settings",
           detail: "Settings",
           quark: quark.manifest.id,
@@ -262,7 +258,7 @@ export function appearanceEntries(
         kind: "Background",
         ...(background.quark.source.kind === "matter"
           ? {}
-          : { detail: quarkName(background.quark) }),
+          : { detail: background.quark.manifest.title }),
         actions: one("use", "Use", { kind: "background", background: background.ref }),
       }),
     ),

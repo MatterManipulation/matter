@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
-import { Button, Tooltip, useEscapeToClose } from "@matter/ui";
+import { Button, Tooltip, useEscapeToClose, usePopover } from "@matter/ui";
 import { ComputerGlyph } from "@matter/ui/host";
 import {
   type KeyboardEvent,
@@ -7,7 +7,6 @@ import {
   type RefObject,
   useCallback,
   useEffect,
-  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -195,18 +194,11 @@ export function Palette({
   const listed = dock ? !away && typed : typed || opened !== undefined;
   const close = () => (dock ? setAway(true) : onClose());
   // Escape goes back from a row's actions, then closes the bar or puts the dock's list away.
-  useEscapeToClose(() => (opened ? back() : close()), !dock || listed);
+  const escaped = () => (opened ? back() : close());
   // The dock's list goes away at a press beside it; the bar's mark sees to the bar's.
   const docked = dock !== undefined;
-  const pressed = useEffectEvent((target: Node) => {
-    if (!panel.current?.contains(target)) close();
-  });
-  useEffect(() => {
-    if (!docked) return;
-    const away = (event: PointerEvent) => pressed(event.target as Node);
-    document.addEventListener("pointerdown", away, true);
-    return () => document.removeEventListener("pointerdown", away, true);
-  }, [docked]);
+  usePopover([panel], docked && listed, close, escaped);
+  useEscapeToClose(escaped, !docked);
   // The bar's field takes the focus as the bar opens.
   useLayoutEffect(() => {
     if (!docked) field.current?.focus();
