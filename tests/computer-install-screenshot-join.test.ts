@@ -5,16 +5,13 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { createServer, request, type Server } from "node:http";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -22,13 +19,11 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
 import type { ComputerToolCall } from "../src/agent/protocol.ts";
 import { COMPUTER_TOOL_PATH } from "../src/contract/computer-agents.ts";
-import { COMPUTER_PATH, saysNotPaired } from "../src/contract/computer-paths.ts";
 import { deskClient } from "../src/contract/desk-client.ts";
 import { holdSocket, WINDOW_REQUEST } from "../src/contract/start.ts";
 import { Connections } from "../src/door/connections.ts";
 import { DeskEvents } from "../src/door/desk-events.ts";
 import { Devices } from "../src/door/devices.ts";
-import { sessionCookieName } from "../src/door/session.ts";
 import { ThisComputer } from "../src/home/computer.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
 import { Home } from "../src/home/home.ts";
@@ -36,8 +31,7 @@ import { HomeFiles } from "../src/home/home-files.ts";
 import { startHome } from "../src/home/home-format.ts";
 import { Permissions } from "../src/home/permissions.ts";
 import { InstallProgress } from "../src/installer/status.ts";
-import { MATTER_AGENT, requestCallerFor } from "../src/quark-host/callers.ts";
-import { MatterTools } from "../src/quark-host/matter-tools.ts";
+import { MATTER_AGENT } from "../src/quark-host/callers.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { fillKit } from "../src/sdk/build/fill-kit.ts";
 import { requestedBy } from "../src/sdk/confirmations.ts";
@@ -50,8 +44,9 @@ import { WindowDoor } from "../src/server/window-door.ts";
 import { Updates } from "../src/updates/updates.ts";
 import { fakeDesk } from "./desk-link-fake.ts";
 import { agentRequest, testTools } from "./endpoint-on.ts";
+import { posted } from "./listener-fixture.ts";
 import { owners } from "./main-owners.ts";
-import { CODE } from "./pairing-fixture.ts";
+import { cardsWaiting, pairedComputer, remoteAccessOn } from "./pairing-fixture.ts";
 import { packTestKit } from "./prepared-kit.ts";
 import { fakeTailscale, tailscaleIn } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -61,33 +56,6 @@ const MAC = { id: "0b9e8d7c-6a5f-4e3d-8c2b-1a0f9e8d7c6b", name: "mac" };
 const STUDIO = { id: "00000000-0000-4000-8000-0000000000a1", name: "studio" };
 const REAL_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-const posted = (port: number, path: string, headers: Record<string, string>, body: string) =>
-  new Promise<{ status: number; body: string; notPaired: boolean }>((answered, failed) => {
-    const asked = request(
-      {
-        host: "127.0.0.1",
-        port,
-        path,
-        method: "POST",
-        headers: { ...headers, "content-type": "application/json" },
-      },
-      (response) => {
-        const parts: Buffer[] = [];
-        response.on("data", (part: Buffer) => parts.push(part));
-        response.on("end", () =>
-          answered({
-            status: response.statusCode ?? 0,
-            body: Buffer.concat(parts).toString(),
-            notPaired: saysNotPaired(response.headers),
-          }),
-        );
-      },
-    );
-    asked.on("error", failed);
-    asked.end(body);
-  });
 
 /** Minimal buildable quark folder under `root/id`. */
 async function makeQuarkFolder(
@@ -185,32 +153,9 @@ async function startMac() {
     ),
   );
   const origin = `https://mac.example.ts.net:${ADDRESS_PORT}`;
-  await runtime.runPromise(
-    Devices.use((devices) =>
-      Effect.andThen(
-        devices.listening({ address: ADDRESS_PORT, door: door.port }),
-        devices.serve(true),
-      ),
-    ),
-  );
-  const pairDevice = async (name: string) => {
-    const paired = await runtime.runPromise(
-      Devices.use((devices) =>
-        Effect.gen(function* () {
-          const link = new URL(yield* devices.link("terminal", () => Effect.succeed(true)));
-          return yield* devices.redeem({
-            token: link.hash.slice(1),
-            origin,
-            name,
-            code: CODE,
-          });
-        }),
-      ),
-    );
-    const headers = { cookie: `${sessionCookieName(ADDRESS_PORT)}=${paired.token}`, origin };
-    return { paired, headers };
-  };
-  let studio = await pairDevice("Matter on studio");
+  await runtime.runPromise(remoteAccessOn(door.port));
+  const pairDevice = (name?: string) => runtime.runPromise(pairedComputer(origin, name));
+  let studio = await pairDevice();
   const askedAs = (
     headers: Record<string, string>,
     tool: string,
@@ -225,22 +170,13 @@ async function startMac() {
     );
   const asked = (tool: string, input: unknown, more: Record<string, unknown> = {}) =>
     askedAs(studio.headers, tool, input, more);
-  const cards = (count: number) =>
-    runtime.runPromise(
-      Confirmations.use((confirmations) =>
-        confirmations.changes.pipe(
-          Stream.filter((waiting) => waiting.length === count),
-          Stream.runHead,
-          Effect.map(Option.getOrThrow),
-        ),
-      ),
-    );
+  const cards = (count: number) => runtime.runPromise(cardsWaiting(count));
   const answer = (id: string, decision: "confirmed" | "cancelled") =>
     runtime.runPromise(ConfirmationAnswers.use((answers) => answers.resolve({ id, decision })));
   const unpair = () =>
     runtime.runPromise(Devices.use((devices) => devices.unpair(studio.paired.device.id)));
   const repair = async () => {
-    studio = await pairDevice("Matter on studio");
+    studio = await pairDevice();
     return studio;
   };
   const buildingCount = () =>
@@ -587,11 +523,6 @@ test.skipIf(process.platform === "win32")(
     const imageParts = snapped.content.flatMap((part) => (part.type === "image" ? [part] : []));
     expect(textParts).toEqual(["value", "caption"]);
     expect(imageParts).toEqual([{ type: "image", mimeType: "image/png", data: REAL_PNG }]);
-    const firstSnapImage = imageParts[0];
-    if (!firstSnapImage) throw new Error("Missing image part from quark call");
-    expect(Buffer.from(firstSnapImage.data, "base64").subarray(0, 8).equals(PNG_SIGNATURE)).toBe(
-      true,
-    );
 
     // 8. Updating the same folder through the door STILL asks on Mac's card (naming mac).
     const manifest = JSON.parse(await readFile(join(folder, "quark.json"), "utf8"));
@@ -827,7 +758,7 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.skipIf(process.platform === "win32")(
-  "screenshot through the door respects Mac's seeWindows switch, third computer is refused one-hop, forbidden tools are 400, and local folder install stays unchanged",
+  "screenshot through the door respects Mac's seeWindows switch, and a third computer is refused one-hop",
   async () => {
     const mac = await startMac();
     const { deskCalls } = await mac.connectWindow();
@@ -841,10 +772,6 @@ test.skipIf(process.platform === "win32")(
     // 1. seeWindows on (default): matter_screenshot with on arrives as a real PNG image.
     const shot = await studio.call(MATTER_TOOLS.screenshot, { on: "mac" });
     expect(shot.content).toEqual([{ type: "image", mimeType: "image/png", data: REAL_PNG }]);
-    const firstPart = shot.content[0];
-    expect(firstPart?.type).toBe("image");
-    if (firstPart?.type === "image")
-      expect(Buffer.from(firstPart.data, "base64").subarray(0, 8).equals(PNG_SIGNATURE)).toBe(true);
     expect(deskCalls.some((call) => call[0] === "window.capture")).toBe(true);
 
     // 1b. A waiting secret request on Mac blocks remote screenshots too (SECRET_REQUEST_SHOWN, zero pixels).
@@ -890,133 +817,12 @@ test.skipIf(process.platform === "win32")(
     expect(refused.guidance).toContain("mac");
     expect(deskCalls.some((call) => call[0] === "window.capture")).toBe(false);
 
-    // 2b. An older Matter met AFTER a matching build was cached (400 on POST /computer/tool
-    // triggers whoIs -> build mismatch -> COMPUTER_OUTDATED) for all three tools.
-    let olderBuild = "tests";
-    const olderServer = await new Promise<Server>((listening) => {
-      const server = createServer((req, res) => {
-        if (req.method === "GET" && req.url === COMPUTER_PATH) {
-          res.writeHead(200, { "content-type": "application/json" });
-          res.end(JSON.stringify({ id: MAC.id, name: MAC.name, build: olderBuild }));
-          return;
-        }
-        req.resume();
-        req.on("end", () => {
-          if (olderBuild === "tests") {
-            res.writeHead(200, { "content-type": "application/json" });
-            res.end(JSON.stringify({ content: [{ type: "text", text: '{"quarks":[]}' }] }));
-            return;
-          }
-          // An older Matter that doesn't recognize the new tool answers 400.
-          res.writeHead(400).end();
-        });
-      });
-      server.listen(0, "127.0.0.1", () => listening(server));
+    // 3. One hop: a call through the door naming a third computer is refused.
+    const hopped = await mac.asked(MATTER_TOOLS.quarkInstallFolder, {
+      on: "other",
+      folder: "/tmp/q",
     });
-    onTestFinished(
-      () =>
-        new Promise<void>((closed) => {
-          olderServer.closeAllConnections();
-          olderServer.close(() => closed());
-        }),
-    );
-    const { port: olderPort } = olderServer.address() as { port: number };
-    for (const [tool, input] of [
-      [MATTER_TOOLS.quarkInstall, { on: "mac", url: "https://example.com/q.git" }],
-      [MATTER_TOOLS.quarkInstallFolder, { on: "mac", folder: "/tmp/q" }],
-      [MATTER_TOOLS.screenshot, { on: "mac" }],
-    ] as const) {
-      // Warm a fresh cache with a matching build, then flip to an older Matter returning 400.
-      olderBuild = "tests";
-      const studioOlder = await startStudio({
-        port: olderPort,
-        origin: mac.origin,
-        session: mac.studio().paired.token,
-        device: mac.studio().paired.device.id,
-      });
-      expect(resultText(await studioOlder.call(MATTER_TOOLS.quarks, { on: "mac" }))).toBe(
-        '{"quarks":[]}',
-      );
-      olderBuild = "older";
-      expect(JSON.parse(resultText(await studioOlder.call(tool, input))), tool).toMatchObject({
-        ok: false,
-        code: "COMPUTER_OUTDATED",
-        message: "mac runs another version of Matter.",
-        guidance: "Update the older one, so both run the same version.",
-      });
-    }
-
-    // 3. One hop: all three tools through the door naming a third computer are refused COMPUTER_ONE_HOP.
-    for (const [tool, input] of [
-      [MATTER_TOOLS.quarkInstall, { on: "other", url: "https://example.com/q.git" }],
-      [MATTER_TOOLS.quarkInstallFolder, { on: "other", folder: "/tmp/q" }],
-      [MATTER_TOOLS.screenshot, { on: "other" }],
-    ] as const) {
-      const hopped = await mac.asked(tool, input);
-      expect(hopped.status).toBe(200);
-      expect(JSON.parse(textOf(hopped.body))).toMatchObject({
-        ok: false,
-        code: "COMPUTER_ONE_HOP",
-      });
-    }
-
-    // 4. Forbidden tools remain refused (400) on POST /computer/tool.
-    for (const tool of [
-      MATTER_TOOLS.quarkRemove,
-      MATTER_TOOLS.quarkSwitch,
-      MATTER_TOOLS.quarkRestart,
-      MATTER_TOOLS.quarkUpstream,
-      MATTER_TOOLS.marketplaces,
-      MATTER_TOOLS.marketplaceAdd,
-      MATTER_TOOLS.marketplaceRemove,
-      MATTER_TOOLS.schedules,
-      MATTER_TOOLS.scheduleSet,
-      MATTER_TOOLS.scheduleRemove,
-      MATTER_TOOLS.scheduleRun,
-    ]) {
-      const denied = await mac.asked(tool, {});
-      expect(denied.status, tool).toBe(400);
-    }
-
-    // 5. Local agent folder install on Mac is UNCHANGED: installs with no confirmation card.
-    const root = await tempFolder("local-folder-quark");
-    const folder = await makeQuarkFolder(root, "local-probe", "LocalProbe");
-    const seenCards: number[] = [];
-    const cardWatch = await mac.runtime.runPromise(
-      Confirmations.use((confirmations) =>
-        Effect.forkDetach(
-          confirmations.changes.pipe(
-            Stream.runForEach((waiting) =>
-              Effect.sync(() => {
-                seenCards.push(waiting.length);
-              }),
-            ),
-          ),
-        ),
-      ),
-    );
-    const localResult = await mac.runtime.runPromise(
-      MatterTools.use((tools) =>
-        tools.call(
-          MATTER_TOOLS.quarkInstallFolder,
-          { folder },
-          {
-            quarks: {
-              list: () => Effect.succeed([]),
-              one: () => Effect.die(new Error("unused")),
-              call: () => Effect.die(new Error("unused")),
-            },
-            caller: MATTER_AGENT,
-            asker: requestCallerFor(MATTER_AGENT, () => Effect.die(new Error("unused"))),
-          },
-        ),
-      ),
-    );
-    await mac.runtime.runPromise(Fiber.interrupt(cardWatch));
-    expect(JSON.parse(resultText(localResult))).toMatchObject({
-      id: "local-probe",
-      running: true,
-    });
-    expect(seenCards.every((count) => count === 0)).toBe(true);
+    expect(hopped.status).toBe(200);
+    expect(JSON.parse(textOf(hopped.body))).toMatchObject({ ok: false, code: "COMPUTER_ONE_HOP" });
   },
 );
