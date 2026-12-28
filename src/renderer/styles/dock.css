@@ -102,7 +102,7 @@
   box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
   color: var(--matter-text);
   font: 12.5px / 1.4 var(--matter-font);
-  animation: compact-menu-in var(--matter-motion-arrive) var(--matter-ease-out);
+  animation: fade-in var(--matter-motion-arrive) var(--matter-ease-out);
 }
 /* A short page: the keyboard up, or a phone on its side. */
 @media (max-height: 360px) {

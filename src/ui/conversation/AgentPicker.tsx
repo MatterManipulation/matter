@@ -40,7 +40,7 @@ import type { ConversationOption } from "./types.ts";
 import { useFinger } from "./use-finger.ts";
 
 /** A shield, for Permissions. */
-const SHIELD = <Icon name="access" className="conversation-switch-icon" />;
+const SHIELD = <Icon name="access" />;
 
 /** A star, outlined, or filled once starred (by CSS, from `aria-pressed`). */
 const STAR = <Icon name="star" />;
@@ -605,7 +605,7 @@ export function AgentPicker({
                       onRestart();
                     }}
                   >
-                    <Icon name="restart" className="conversation-switch-icon" />
+                    <Icon name="restart" />
                     <span className="conversation-switch-value">Restart {current?.name}</span>
                   </button>
                 )}

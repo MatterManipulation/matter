@@ -132,10 +132,6 @@
       1fr
     );
 }
-.window-pill[data-remote] {
-  width: 100%;
-  max-width: 100%;
-}
 .window-pill-title {
   position: relative;
   gap: 8px;
@@ -241,9 +237,6 @@
 /* Connection status integrated directly inside the phone pill: plain inline
    status (no inner pill or ring-in-a-ring), anchored at the trailing end of
    the pill's title area while the title itself stays at a fixed x. */
-.window-pill[data-away] {
-  max-width: 100%;
-}
 .window-pill[data-away] .window-pill-words {
   min-width: 3em;
 }
@@ -280,9 +273,6 @@
   width: 3px;
   height: 3px;
 }
-.window-pill-away-text {
-  white-space: nowrap;
-}
 .window-pill-away[data-dot-only] {
   gap: 0;
 }
@@ -292,7 +282,6 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-  white-space: nowrap;
 }
 .window-pill-try {
   position: relative;
@@ -362,7 +351,7 @@
     color-mix(in srgb, var(--matter-shadow-color) 50%, transparent) 64px
   );
   cursor: default;
-  animation: compact-menu-in var(--matter-motion-arrive) var(--matter-ease-out);
+  animation: fade-in var(--matter-motion-arrive) var(--matter-ease-out);
 }
 .window-sheet {
   position: absolute;
@@ -418,11 +407,6 @@
   gap: 6px;
   color: var(--matter-text-secondary);
   font-size: 12px;
-}
-.window-sheet-second > svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
 }
 .window-sheet .matter-action {
   font-size: 14px;
@@ -547,7 +531,7 @@
   border-radius: 0;
   box-shadow: none;
   background: var(--matter-glass);
-  animation-name: compact-menu-in;
+  animation-name: fade-in;
 }
 .nucleus-panel[data-fills] > .nucleus-menu {
   flex: 1;
@@ -762,12 +746,6 @@
 .nucleus-menu[data-home] .nucleus-tile[data-tone]::after {
   right: calc(50% - 18px);
 }
-@keyframes compact-menu-in {
-  from {
-    opacity: 0;
-  }
-}
-
 /* A notice is solid: nothing behind it reads through its words. */
 .app-root[data-compact] [data-sonner-toaster][data-sonner-theme] {
   --normal-bg: var(--matter-solid-window);
@@ -787,7 +765,7 @@
   inset: 0;
   background: color-mix(in srgb, var(--matter-shadow-color) 50%, transparent);
   pointer-events: none;
-  animation: compact-menu-in var(--matter-motion-arrive) var(--matter-ease-out);
+  animation: fade-in var(--matter-motion-arrive) var(--matter-ease-out);
 }
 .app-root[data-compact] .matter-sidebar-layout :is(.matter-sidebar, .matter-end-panel) {
   z-index: 1;

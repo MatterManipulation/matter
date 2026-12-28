@@ -473,7 +473,7 @@ export const AgentMessage = memo(function AgentMessage({
     >
       <button
         type="button"
-        className="conversation-agent-message-who"
+        className="conversation-passing conversation-agent-message-who"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
