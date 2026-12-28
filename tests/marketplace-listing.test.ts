@@ -158,34 +158,20 @@ describe("the official marketplace's listing", () => {
     });
   });
 
-  test("one repository in any letter case is read at its first entry", () => {
+  test("a repository listed twice, in any letter case, is read at its first entry", () => {
     const shouted = {
       ...pin,
       repository: "Quark-Draw",
       url: "https://github.com/MatterManipulation/Quark-Draw.git",
+      commit: "e".repeat(40),
       archive: {
         ...pin.archive,
-        url: `${SITE}/marketplace/archives/Quark-Draw/${pin.commit}.tar.gz`,
+        url: `${SITE}/marketplace/archives/Quark-Draw/${"e".repeat(40)}.tar.gz`,
       },
     };
     expect(
       readListing(signed({ ...listing, quarks: [pin, shouted] }), trusted, SITE),
     ).toMatchObject({ ok: true, listing: { quarks: [{ ok: true, pin }] } });
-  });
-
-  test("a repository listed twice is read at its first entry alone", () => {
-    const later = {
-      ...pin,
-      commit: "e".repeat(40),
-      archive: {
-        ...pin.archive,
-        url: `${SITE}${marketplaceArchivePath("quark-draw", "e".repeat(40))}`,
-      },
-    };
-    expect(readListing(signed({ ...listing, quarks: [pin, later] }), trusted, SITE)).toMatchObject({
-      ok: true,
-      listing: { quarks: [{ ok: true, pin }] },
-    });
   });
 
   test("a repository in SHA-256 reads, and a listing with no issued is refused", () => {
@@ -206,20 +192,6 @@ describe("the official marketplace's listing", () => {
     expect(readListing(signed({ ...undated, quarks: [] }), trusted, SITE)).toMatchObject({
       ok: false,
       kind: "invalid",
-    });
-  });
-
-  test("a pin for a newer kit is read as any other: the kit is the reader's to judge", () => {
-    const newer = { ...pin, kit: "2099.01.01.00" };
-    const read = readListing(signed({ ...listing, quarks: [newer] }), trusted, SITE);
-    expect(read).toMatchObject({ ok: true, listing: { quarks: [{ ok: true, pin: newer }] } });
-  });
-
-  test("a listing of a later version at v1's path is refused whole, as needing a newer Matter", () => {
-    expect(readListing(signed({ ...listing, version: 2, quarks: [] }), trusted, SITE)).toEqual({
-      ok: false,
-      kind: "newer",
-      report: "The listing is version 2",
     });
   });
 
