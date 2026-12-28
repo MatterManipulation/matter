@@ -140,7 +140,6 @@ export function placedStage({
   row,
   workspaceShows,
   buttonsFirst,
-  visible,
   appearance,
   names: { dimensions, describe, title, computerOfWindow },
   pour,
@@ -156,8 +155,6 @@ export function placedStage({
   workspaceShows: boolean;
   /** Each window's own buttons lead its header, off a Mac (`WindowFrame`). */
   buttonsFirst: boolean;
-  /** The open windows drawn, a minimized one too where there is no tray. */
-  visible: readonly WindowId[];
   appearance: Appearance;
   names: ReturnType<typeof stageWindows>;
   pour: WindowsShown["pour"];
@@ -166,6 +163,7 @@ export function placedStage({
   const { active, zoomed } = area;
   const {
     placement,
+    visible,
     tiled,
     zoomedId,
     frames,
@@ -259,6 +257,7 @@ export function placedStage({
     active,
     zoomed,
     placement,
+    visible,
     tiled,
     zoomedId,
     frames,

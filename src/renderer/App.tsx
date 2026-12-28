@@ -330,8 +330,6 @@ export function MatterWorkspace({
   if (!state && here) return <StartingPage said={said} />;
   /** Matter's state as the frame draws it: none on a page with no computer of its own. */
   const frameState = state ?? NO_PLACED_STATE;
-  // Compact has no tray: a minimized window is still one of the windows.
-  const visible = windows.open.filter((id) => compact || !windows.minimized.includes(id));
   const { perform, searchBox, runFound } = paletteActs({
     commands,
     registry,
@@ -363,7 +361,6 @@ export function MatterWorkspace({
     row: titleRow.bare,
     workspaceShows,
     buttonsFirst,
-    visible,
     appearance,
     names,
     pour,
@@ -371,7 +368,6 @@ export function MatterWorkspace({
   });
   const { frames, drawnFront } = placed;
   const content = windowContents({
-    registry,
     held,
     knownComputers,
     atHere,
@@ -468,7 +464,7 @@ export function MatterWorkspace({
         waitingAsks={waitingAsks}
         dialogItems={dialogItems}
         card={card}
-        visible={visible}
+        visible={placed.visible}
         drawnFront={drawnFront}
         frameState={frameState}
         quarkRuntimes={quarkRuntimes}

@@ -1,5 +1,4 @@
 import { KeptPerComputer, ListState } from "@matter/ui/host";
-import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { lazy, Suspense } from "react";
 import { toast } from "sonner";
 import { AwayWindow, NoComputerWindow } from "./AwayWindow.tsx";
@@ -10,7 +9,6 @@ import { OnTheComputer } from "./on-the-computer.tsx";
 import type { useQuarkRuntimes } from "./QuarkLoaders.tsx";
 import { QuarkWindowView } from "./QuarkWindowView.tsx";
 import { firstNeed } from "./quark-page-helpers.ts";
-import { showing } from "./quark-runtime.tsx";
 import { QuarkOnScreen } from "./SeenQuarks.tsx";
 import { SetupCard } from "./SetupCard.tsx";
 
@@ -29,7 +27,6 @@ import type { useLook } from "./use-look.ts";
 import type { useAskMatter, useConversationOpens } from "./use-matter-conversation.ts";
 import type { usePersonOpens } from "./use-person-opens.ts";
 import type { useWindowArea } from "./use-window-area.ts";
-import { wayBackOf } from "./way-back.ts";
 import type { WindowId } from "./window-area.ts";
 
 /**
@@ -39,7 +36,6 @@ import type { WindowId } from "./window-area.ts";
  * stands while it is away.
  */
 export function windowContents({
-  registry,
   held,
   knownComputers,
   atHere,
@@ -59,7 +55,7 @@ export function windowContents({
     navigate: navigateWindow,
     name: nameWindow,
   },
-  parts: { matterShown, clearedAway, scopeOf, peersOf, reading, standing, startAgainOn },
+  parts: { matterShown, clearedAway, coldAway, scopeOf, peersOf, reading, standing, startAgainOn },
   quarkRuntimes: { runtimes, clientOf, saidQuarks, keptQuarks, quarks, markViewFailure },
   look: { appearance, changeAppearance, setPreview, backgrounds },
   updates: { updateActions, updatable, reviewUpdate },
@@ -67,7 +63,6 @@ export function windowContents({
   opens: { openedForPerson, showQuark, showSettings },
   conversation: { conversationFocus, conversations, showConversation },
 }: {
-  registry: AtomRegistry.AtomRegistry;
   held: Connections;
   /** The computers a window may be of, once known. */
   knownComputers: ReadonlySet<string> | null;
@@ -179,18 +174,7 @@ export function windowContents({
     const quark = framed;
     const connection = connectionOf(held, quark.computer);
     if (!connection) return null;
-    // Away, a window whose quark can only wait to start (as its computer last
-    // said it) waits for nothing: it says where that computer stands, as one
-    // cleared while away does, unless it came there from where it last drew,
-    // which it offers (`AwayPlace`).
-    if (
-      clearedAway(connection) ||
-      (connection.state.kind === "away" &&
-        !wayBackOf(registry, id) &&
-        showing(quark, runtimes[quark.installation], { mode: "view", window: id }).kind ===
-          "loading")
-    )
-      return keptOr(quark.computer);
+    if (coldAway(id, quark, connection)) return keptOr(quark.computer);
     // Another computer's quark: started again, updated and set up there.
     const ownQuark = connection === here;
     // What it can't read: its head's line, and what its quark is told isn't reached.

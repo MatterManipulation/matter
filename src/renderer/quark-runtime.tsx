@@ -27,6 +27,7 @@ import type {
 } from "../sdk/contracts.ts";
 import type { DesktopBridge } from "../sdk/desktop.ts";
 import { WIRE_TEXT_MAX } from "../sdk/errors.ts";
+import { inputKey } from "../sdk/input-key.ts";
 import { quarkLacks } from "../sdk/live-frame.ts";
 import { scopeMark } from "../sdk/quark-scope.ts";
 import { type QuarkWait, standingWords } from "../sdk/quark-standing.ts";
@@ -118,15 +119,21 @@ export const bindingLost = (runtime: Runtime | undefined) =>
 export const reloading = (runtime: Runtime | undefined) =>
   runtime?.phase === "loading" && runtime.reloading === true;
 
+/** The stylesheets of `stylesKey`, one address a line, that the page doesn't
+ * have yet, each being asked for; `arrived` is called as each one arrives. */
+const missingStyles = (stylesKey: string, arrived: () => void) =>
+  stylesKey
+    .split("\n")
+    .filter(Boolean)
+    .filter(
+      (href) => !document.head.querySelector(`link[data-matter-quark-style="${CSS.escape(href)}"]`),
+    )
+    .map((href) => styling(href, arrived));
+
 /** A manifest part as text whatever its keys' order, none as nothing: two
  * parts are the same views, with the same params, parents and gluon places,
  * when their texts are. */
-const canonical = (value: unknown): string =>
-  JSON.stringify(value ?? null, (_key, part: unknown) =>
-    part && typeof part === "object" && !Array.isArray(part)
-      ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-      : part,
-  );
+const canonical = (value: unknown): string => inputKey(value ?? null);
 
 /** A window's places as their contract: each param schema without its
  * annotations, a default among them, which a generated one (a new ID, say)
@@ -421,14 +428,7 @@ export function QuarkLoader({
     }
     let cancelled = false;
     said({ phase: "loading" });
-    const styles = stylesKey
-      .split("\n")
-      .filter(Boolean)
-      .filter(
-        (href) =>
-          !document.head.querySelector(`link[data-matter-quark-style="${CSS.escape(href)}"]`),
-      )
-      .map((href) => styling(href, () => whole()));
+    const styles = missingStyles(stylesKey, () => whole());
     const load = url === undefined ? undefined : importing(url, loadQuark);
     let module: QuarkUiModule | undefined;
     /** Why its code hasn't arrived. */
@@ -504,18 +504,9 @@ export function QuarkLoader({
     const settled = new Promise<void>((done) => {
       settle = done;
     });
-    const styles = stylesKey
-      .split("\n")
-      .filter(Boolean)
-      .filter(
-        (href) =>
-          !document.head.querySelector(`link[data-matter-quark-style="${CSS.escape(href)}"]`),
-      )
-      .map((href) =>
-        styling(href, () => {
-          if (styles.every((style) => style.arrived())) settle();
-        }),
-      );
+    const styles = missingStyles(stylesKey, () => {
+      if (styles.every((style) => style.arrived())) settle();
+    });
     if (styles.length === 0) return;
     const round = askUntilArrived({
       ask: () => Promise.all(styles.map((style) => style.ask())),

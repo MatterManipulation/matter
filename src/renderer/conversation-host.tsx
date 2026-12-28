@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react/Hooks";
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import { Button } from "@matter/ui";
 import type { ConversationHost, EngineRead } from "@matter/ui/host";
+import * as Equal from "effect/Equal";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -31,7 +32,7 @@ import { EngineSetupHere, engineReadiness, engineSetupShows } from "./EngineSetu
 import { firstUseReadiness } from "./first-use.ts";
 import { McpAppFrame } from "./McpAppFrame.tsx";
 import { WEB_PAGES_ON_THE_COMPUTER } from "./on-the-computer.tsx";
-import { quarkToolIndex, sameIndex } from "./quark-tools.ts";
+import { quarkToolIndex } from "./quark-tools.ts";
 import type { SettingsTarget } from "./SettingsView.tsx";
 import { SourceIcon } from "./SourceIcon.tsx";
 import { agentViewOfAtom } from "./shell/agent.ts";
@@ -52,7 +53,7 @@ import { CardOpener, QuarkCard } from "./ViewSlot.tsx";
 /** A computer's installed quarks' tools by name, indexed again only when
  * one's title, quark, icon or `picturesFor` changes. */
 const quarkToolsAtom = Atom.family((computer: string) =>
-  Atom.withEquality(Atom.map(quarksOfAtom(computer), quarkToolIndex), sameIndex),
+  Atom.withEquality(Atom.map(quarksOfAtom(computer), quarkToolIndex), Equal.equals),
 );
 
 /** Each engine's catalogue on a computer as this page's reads left it, by any

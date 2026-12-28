@@ -23,23 +23,3 @@ export function quarkToolIndex(quarks: readonly QuarkDescriptor[]): ReadonlyMap<
     ),
   );
 }
-
-/** Whether two indexes name every tool alike, so the older can stay. */
-export function sameIndex(
-  a: ReadonlyMap<string, QuarkTool>,
-  b: ReadonlyMap<string, QuarkTool>,
-): boolean {
-  if (a.size !== b.size) return false;
-  for (const [name, tool] of a) {
-    const other = b.get(name);
-    if (
-      other?.title !== tool.title ||
-      other.quark !== tool.quark ||
-      other.installation !== tool.installation ||
-      other.icon !== tool.icon ||
-      other.picturesFor !== tool.picturesFor
-    )
-      return false;
-  }
-  return true;
-}
