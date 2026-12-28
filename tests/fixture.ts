@@ -76,11 +76,13 @@ export async function fixture(root: string, options: FixtureOptions = {}) {
       { recursive: true, dereference: true },
     );
   if (options.skill) {
-    const { name, description, body, file, crlf } = options.skill;
+    const { name, description, body, file } = options.skill;
     const folder = join(source, QUARK_PACKAGE.skills, name);
     await mkdir(folder, { recursive: true });
-    const text = `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
-    await writeFile(join(folder, "SKILL.md"), crlf ? text.replaceAll("\n", "\r\n") : text);
+    await writeFile(
+      join(folder, "SKILL.md"),
+      `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`,
+    );
     if (file) await writeFile(join(folder, file), "beside the skill");
   }
   await writeFile(
@@ -155,10 +157,9 @@ export async function fixture(root: string, options: FixtureOptions = {}) {
             ? operation
             : {
                 ...operation,
-                name: options.operationName ?? `matter_${id}_get`,
+                name: `matter_${id}_get`,
                 service: `${id}.agent`,
                 member: options.operationMember ?? "get",
-                ...(options.operationEffect ? { effect: options.operationEffect } : {}),
                 inputSchema:
                   declarations.services?.[`${id}.agent`]?.[options.operationMember ?? "get"]
                     ?.input ?? operation.inputSchema,

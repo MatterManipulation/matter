@@ -192,3 +192,20 @@ describe("forking and a plan's reset, as the window reads them", () => {
     ).toMatchObject({ fork: { rereads: 100 } });
   });
 });
+
+it("a call keeps its input, which the window draws as its detail or a subagent's brief", () => {
+  const input = '{"prompt":"Find the entry point"}';
+  expect(
+    publicEntry({
+      kind: "tool",
+      id: "a",
+      at: 2,
+      turn: "t1",
+      title: "Task",
+      status: "completed",
+      engine: "claude",
+      input,
+      subagent: { description: "Survey repo", state: "done" },
+    }),
+  ).toMatchObject({ input });
+});

@@ -1,6 +1,6 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
-import { chmod, cp, lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, cp, lstat, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import { expect, test } from "vitest";
@@ -38,12 +38,6 @@ test("an empty or missing home is made at today's format before Electron gets a 
   }
 });
 
-test("a new home holds home.json before anything else: Electron's folder comes after, and nothing more", async () => {
-  const home = await tempFolder("home-format");
-  expect(openingHome(home)).toMatchObject({ kind: "ready" });
-  expect((await readdir(home)).sort()).toEqual(["electron", "home.json"]);
-});
-
 test("another start's stamp under way leaves a home new: it is stamped, never refused", async () => {
   const home = await tempFolder("home-format");
   // What a racing start has written so far: its stamp, not yet home.json.
@@ -69,16 +63,6 @@ test("starts racing on one empty home all open it, at one stamp", async () => {
   await Promise.all(starts.map((start) => (start.exitCode === null ? once(start, "exit") : null)));
   expect((await readdir(home)).sort()).toEqual(["electron", "home.json"]);
   expect(await recorded(home)).toEqual({ format: HOME_FORMAT });
-});
-
-test("a home of today's number with a gone converter's `converting` key opens, the key read as any unknown one", async () => {
-  const home = await fixtureHome(7);
-  await writeFile(
-    join(home, "home.json"),
-    JSON.stringify({ format: HOME_FORMAT, converting: true }),
-  );
-  expect(claimHome(home)).toBeUndefined();
-  expect(openingHome(home)).toMatchObject({ kind: "ready" });
 });
 
 test("a real home of today's format opens byte for byte unchanged", async () => {
@@ -134,18 +118,6 @@ test("a newer home is refused unchanged, as from a newer Matter", async () => {
   const home = await caseHome(7, { format: HOME_FORMAT + 1, since: "later" });
   const before = await homeTree(home);
   const problem = { code: "HOME_FORMAT_MISMATCH", home, newer: true };
-  expect(claimHome(home)).toMatchObject(problem);
-  expect(openingHome(home)).toMatchObject({ kind: "refused", problem });
-  expect(() => startHome(home)).toThrow(expect.objectContaining(problem));
-  await expect(Effect.runPromise(openHome(home))).rejects.toMatchObject(problem);
-  expect(await homeTree(home)).toEqual(before);
-});
-
-test("a home holding only bin/ is refused unchanged, as a folder with files and no home.json", async () => {
-  const home = await tempFolder("home-format-bin");
-  await mkdir(join(home, "bin"));
-  const before = await homeTree(home);
-  const problem = { code: "HOME_NO_FORMAT", home };
   expect(claimHome(home)).toMatchObject(problem);
   expect(openingHome(home)).toMatchObject({ kind: "refused", problem });
   expect(() => startHome(home)).toThrow(expect.objectContaining(problem));

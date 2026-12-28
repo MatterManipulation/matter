@@ -569,7 +569,7 @@ test("a start its engine refused as too old says how to update it, with no Try a
   expect([...(alert?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([]);
 });
 
-test("a message on its way shows at once and stays on its way when its window opens again, and goes once", async () => {
+test("a message on its way shows at once and stays on its way when its window opens again, and goes once; the next goes after it", async () => {
   let keep: (() => void) | undefined;
   let sends = 0;
   matter((request) =>
@@ -588,18 +588,21 @@ test("a message on its way shows at once and stays on its way when its window op
           keep = () => void answer(owner, request).then(resolve);
         })
       : answer(owner, request);
-  const typeAndSend = async () => {
-    await typeInto("Message Ada", "Once");
+  const typeAndSend = async (text: string) => {
+    await typeInto("Message Ada", text);
     await act(async () => buttonNamed("Send")?.click());
   };
   await conversation("keeper");
-  await typeAndSend();
+  await typeAndSend("Once");
   // Closed and opened again while it goes: it is still on its way.
   await act(async () => root.render(null));
   await conversation("keeper");
   expect(shown()).toContain("Once");
+  expect(boxText(await messageBox(container, "Message Ada"))).toBe("");
   await act(async () => keep?.());
   expect(sends).toBe(1);
+  await typeAndSend("Twice");
+  expect(sends).toBe(2);
 });
 
 /** One agent's conversation, drawn again with what changed. */

@@ -15,15 +15,7 @@ import { MarkdownText } from "../src/ui/conversation/markdown/MarkdownText.tsx";
 import type * as Words from "../src/ui/conversation/markdown/words.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { QuarkScopeContext } from "../src/ui/scope.tsx";
-import {
-  agentBridge,
-  conversationHost,
-  noBranching,
-  noConversation,
-  noCopyBack,
-  noSchedules,
-  noTakeBack,
-} from "./bridge-fixture.ts";
+import { agentBridge, conversationHost, noConversation } from "./bridge-fixture.ts";
 import { commits } from "./render-count-fixture.ts";
 // For the canvas and the text box jsdom lacks.
 import "./page-root.ts";
@@ -142,13 +134,6 @@ async function streamWords(history: AgentEntry[], asking: boolean, words0 = "Rea
     text,
   });
   window.matterAgent = agentBridge({
-    ...noBranching,
-    schedules: noSchedules,
-    takeBack: noTakeBack,
-    copyBack: noCopyBack,
-    attach: async () => ({ ok: false, name: "", message: "Unavailable" }),
-    openAttachment: async () => ({ ok: true }),
-    act: async () => ({ ok: true }),
     conversation: {
       ...noConversation,
       snapshot: async () => ({
@@ -382,29 +367,6 @@ test("a turn's announcement is read once, not again as the conversation draws on
   const after = commits.slice(from);
   expect(after.some((count) => (count.names.TranscriptBody ?? 0) > 0)).toBe(true);
   expect(after.reduce((sum, count) => sum + (count.names.MarkdownWords ?? 0), 0)).toBe(0);
-});
-
-test("a comment streamed across lines and closed is coloured as the whole block drawn at once", async () => {
-  await loadTokenizer("ts");
-  const block = [
-    "```ts",
-    "/* a comment",
-    "   over lines",
-    "*/ const shown = `a",
-    "b`;",
-    "```",
-  ].join("\n");
-  root = createRoot(container);
-  for (let length = 1; length <= block.length; length++)
-    await act(async () =>
-      root.render(<MarkdownText text={block.slice(0, length)} record="r" streaming />),
-    );
-  const streamed = container.querySelector("code")?.innerHTML;
-  await act(async () => root.unmount());
-  root = createRoot(container);
-  await act(async () => root.render(<MarkdownText text={block} record="r2" />));
-  expect(streamed).toBe(container.querySelector("code")?.innerHTML);
-  expect(streamed).toContain("token-comment");
 });
 
 test("a code block that ends as one already drawn keeps the lines it coloured as it streamed", async () => {

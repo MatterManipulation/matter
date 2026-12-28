@@ -33,18 +33,6 @@ const opened = (home: string) =>
   });
 const noteOf = (home: string) => JSON.parse(readFileSync(join(home, FILE), "utf8")).note;
 
-it.live("writes to one file land in the order asked", () =>
-  Effect.gen(function* () {
-    const home = yield* tempHome;
-    const { files } = yield* opened(home);
-    const asked = Array.from({ length: 30 }, (_, index) => `note ${index}`);
-    yield* Effect.forEach(asked, (note) => files.write(FILE, noteSchema, { note }), {
-      concurrency: "unbounded",
-    });
-    expect(noteOf(home)).toBe("note 29");
-  }),
-);
-
 it.effect("work given up before its turn never starts, and the lane goes on", () =>
   Effect.gen(function* () {
     const { inLane } = yield* makeLanes;

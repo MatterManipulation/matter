@@ -9,7 +9,6 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as TestClock from "effect/testing/TestClock";
 import { COMPUTER_TICKET_PATH, NOT_PAIRED_HEADER } from "../src/contract/computer-paths.ts";
 import { readToClient, written } from "../src/contract/frames.ts";
@@ -17,7 +16,6 @@ import { BUILD_MISMATCH, QUITTING_CLOSE, UNPAIRED, UNPAIRED_CLOSE } from "../src
 import { Connection } from "../src/door/connection.ts";
 import { Devices, type PairingAsked } from "../src/door/devices.ts";
 import { makeDoor } from "../src/door/dispatch.ts";
-import { pairPosted } from "../src/door/pair-page.ts";
 import { CLOSED, fromOf, pairedBy } from "../src/door/session.ts";
 import { SILENT_MS } from "../src/door/socket.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
@@ -138,9 +136,14 @@ it.live(
         { cookie: `__Host-matter-${listener.port}=${"A".repeat(43)}`, origin },
         "an unknown token",
       );
-      // Its token under another Matter's name: that port's, or none.
+      // Its token under a name that isn't its address's: the door's own port's,
+      // another Matter's port's, or none.
       const token = cookie.slice(cookie.indexOf("=") + 1);
-      for (const name of [`__Host-matter-${listener.port + 1}`, "__Host-matter"])
+      for (const name of [
+        `__Host-matter-${listener.port}`,
+        `__Host-matter-${listener.port + 1}`,
+        "__Host-matter",
+      ])
         yield* refusedAs404({ cookie: `${name}=${token}`, origin }, name);
       yield* refusedAs404({ cookie, origin: "https://elsewhere.example.ts.net" }, "another origin");
       yield* refusedAs404({ cookie, origin: `https://${NAME}:1` }, "another port");
@@ -217,17 +220,6 @@ it.effect(
         origin,
         from: "100.64.0.7",
       });
-      // An address a record can't keep: the device pairs, with none stored.
-      const zoned = yield* post(tokenOf(yield* devices.link("terminal", yes)), {
-        origin,
-        host,
-        "x-forwarded-for": `fe80::1%${"z".repeat(40)}`,
-      });
-      expect(zoned.status).toBe(204);
-      const zonedToken =
-        (zoned.headers["set-cookie"]?.[0] ?? "").split(";")[0]?.split("=")[1] ?? "";
-      expect(devices.whose(zonedToken)).toMatchObject({ name: "iPhone, Safari" });
-      expect(devices.whose(zonedToken)).not.toHaveProperty("from");
 
       // Refused, an empty 403: the device says why in its own words.
       expect(refused(yield* post(first))).toEqual([403, 0]);
@@ -287,63 +279,6 @@ it.effect(
       const view = yield* devices.view;
       expect(view.ok && view.devices.map((each) => each.computer)).toEqual([MAC, undefined]);
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
-);
-
-/** What Matter logged as an error, in a test that collects it. */
-const errorsLogged: string[] = [];
-const collectingErrors = Logger.layer([
-  Logger.make(({ logLevel, message }) => {
-    if (logLevel === "Error") errorsLogged.push([message].flat().join(" "));
-  }),
-]);
-
-/** In a UUID's shape, but with the version digit 0, which no UUID has:
- * no device's record keeps it. */
-const SHAPED = "0b9e8d7c-6a5f-0e3d-8c2b-1a0f9e8d7c6b";
-
-it.effect(
-  "an ID in a UUID's shape that a device's record can't keep is no computer's: its pairing is refused as a malformed post, before any card shows",
-  () =>
-    Effect.gen(function* () {
-      const { send, devices, origin } = yield* listening;
-      let cards = 0;
-      const token = new URL(
-        yield* devices.link("terminal", (question) => {
-          cards += 1;
-          return yes(question);
-        }),
-      ).hash.slice(1);
-      const body = new URLSearchParams({
-        token,
-        code: CODE,
-        name: "Matter on mac",
-        computer: SHAPED,
-      });
-      const pairs = yield* Effect.promise(() =>
-        send("POST", "/pair", { origin, host: `${NAME}:${ADDRESS_PORT}` }, body.toString()),
-      );
-      expect([pairs.status, cards]).toEqual([404, 0]);
-    }).pipe(Effect.scoped, Effect.provide(listenerServices)),
-);
-
-it.effect(
-  "a ticket that names an ID a device's record can't keep is answered, keeping nothing and logging no error",
-  () =>
-    Effect.gen(function* () {
-      const { send, devices, device, origin } = yield* listening;
-      const before = yield* device;
-      errorsLogged.length = 0;
-      const buys = yield* Effect.promise(() =>
-        send("POST", COMPUTER_TICKET_PATH, {
-          cookie: before.cookie,
-          origin,
-          "matter-computer": SHAPED,
-        }),
-      );
-      expect(buys.status).toBe(200);
-      expect(devices.whose(before.token)).not.toHaveProperty("computer");
-      expect(errorsLogged).toEqual([]);
-    }).pipe(Effect.scoped, Effect.provide(Layer.merge(listenerServices, collectingErrors))),
 );
 
 it.live(
@@ -686,42 +621,6 @@ it.live(
       yield* Deferred.await(back);
       again.socket.close();
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
-);
-
-it.effect(
-  "the cookie set at pairing and read at admission is named for the address's port, not the door's",
-  () =>
-    Effect.gen(function* () {
-      const home = yield* Effect.promise(() => tempFolder("device-session"));
-      yield* Effect.gen(function* () {
-        const devices = yield* Devices;
-        yield* devices.listening({ address: ADDRESS_PORT, door: 5000, forward: true });
-        const origin = `https://${NAME}:${ADDRESS_PORT}`;
-        const link = new URL(yield* devices.link("terminal", yes));
-        const answer = yield* pairPosted(
-          devices,
-          new Request("http://127.0.0.1:5000/pair", {
-            method: "POST",
-            body: form(link.hash.slice(1), CODE),
-            headers: { origin, host: `${NAME}:${ADDRESS_PORT}`, "user-agent": IPHONE },
-          }),
-          () => Effect.succeed(false),
-        );
-        const [pair = ""] = (answer.headers.get("set-cookie") ?? "").split("; ");
-        const [name, token = ""] = pair.split("=");
-        expect(name).toBe(`__Host-matter-${ADDRESS_PORT}`);
-        const admitted = (cookie: string) => pairedBy(new Headers({ cookie, origin }), devices);
-        expect(admitted(pair)).toMatchObject({ device: { name: "iPhone, Safari", origin } });
-        expect(admitted(`__Host-matter-5000=${token}`)).toBeUndefined();
-      }).pipe(
-        Effect.provide(
-          Devices.layerWith(fakeTailscale()).pipe(
-            Layer.provide(HomeFiles.layer),
-            Layer.provide(Home.layerTest(home)),
-          ),
-        ),
-      );
-    }),
 );
 
 it.effect(

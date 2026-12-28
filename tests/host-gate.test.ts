@@ -5,7 +5,6 @@ import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 import { build } from "esbuild";
 import { expect, onTestFinished, test } from "vitest";
-import type { ProcessRecords } from "../src/home/processes.ts";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
 import { quarkDataDir } from "../src/quark-host/data-folder.ts";
 import { openQuarkProcess } from "../src/quark-host/process-handle.ts";
@@ -143,43 +142,19 @@ test("once Matter's quarks are stopping, a call isn't sent to one that still run
   ).rejects.toMatchObject({ code: "ENOENT" });
 });
 
-function memoryLedger(): ProcessRecords {
-  const owned = new Set<number>();
-  const add: ProcessRecords["add"] = ({ pid }) => {
-    owned.add(pid);
-  };
-  const remove = (pid: number) => {
-    owned.delete(pid);
-  };
-  return {
-    add,
-    remove,
-    track(pid) {
-      add({ pid, ends: "group" });
-      return () => remove(pid);
-    },
-    async reap() {
-      return [];
-    },
-  };
-}
-
 test.each(["ended", "stopping"])(
   "a %s process refuses a late start, with the reason it ended",
   async (phase) => {
     const { installed, home } = await fixture(await tempFolder("late-start"));
     const quark = installed[0];
     if (!quark) throw new Error("Missing fixture");
-    const records = memoryLedger();
+    const records = { track: () => () => {} };
     const scope = Effect.runSync(Scope.make());
     const process = Effect.runSync(
       openQuarkProcess(quark, launch, idleEvents, () => undefined, records).pipe(
         Scope.provide(scope),
         Effect.provide(portsOf()),
-        Effect.provideService(
-          ProcessLedger,
-          ledgerOf((pid) => records.track(pid)),
-        ),
+        Effect.provideService(ProcessLedger, ledgerOf(records.track)),
       ),
     );
     onTestFinished(() => Effect.runPromise(Scope.close(scope, Exit.void)));

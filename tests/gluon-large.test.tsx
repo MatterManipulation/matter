@@ -2,13 +2,13 @@
 
 import { AgentConversation } from "@matter/ui";
 import { GluonHostContext, QuarkScopeContext } from "@matter/ui/host";
-import { act, useContext, useEffect } from "react";
+import { act, type ReactNode, useContext, useEffect } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { type GluonRef, gluonKey } from "../src/sdk/gluons.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { dismissTop } from "../src/ui/escape-core.ts";
 import { type WindowFrame, WindowFrameContext } from "../src/ui/frame.tsx";
-import { BesideContext } from "../src/ui/gluons/beside.ts";
+import { type Beside, BesideContext } from "../src/ui/gluons/beside.ts";
 import { GluonLarge } from "../src/ui/gluons/GluonLarge.tsx";
 import type { GluonShowing } from "../src/ui/gluons/host.ts";
 import { LargeContext } from "../src/ui/gluons/large.ts";
@@ -142,16 +142,21 @@ function ContextTrigger({ items }: { items: readonly GluonRef[] }) {
   );
 }
 
-const drawConversation = (host: ReturnType<typeof trackedHost>["host"], items: GluonRef[]) =>
+const drawConversation = (
+  host: ReturnType<typeof trackedHost>["host"],
+  empty: ReactNode,
+  { compact = false, beside }: { compact?: boolean; beside?: Beside } = {},
+) =>
   act(async () =>
     root.render(
-      <WindowFrameContext.Provider value={frame}>
+      <WindowFrameContext.Provider value={{ ...frame, compact }}>
         <GluonHostContext.Provider value={host}>
           <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
             <AgentConversation
               agent={{ key: "large-test", name: "Guide" }}
               onOpenLink={() => {}}
-              empty={<ContextTrigger items={items} />}
+              empty={empty}
+              beside={beside}
             />
           </QuarkScopeContext.Provider>
         </GluonHostContext.Provider>
@@ -163,7 +168,7 @@ test("LargeContext opens the item in a dialog sheet over the conversation, and E
   const { host, mounted, fills } = trackedHost({
     [alpha.id]: { state: "live", title: "Chat — Active", status: "Screens", needsYou: false },
   });
-  await drawConversation(host, [alpha]);
+  await drawConversation(host, <ContextTrigger items={[alpha]} />);
 
   const trigger = button(`Trigger large ${alpha.id}`);
   expect(trigger).not.toBeNull();
@@ -210,7 +215,7 @@ test("head ways open beside, open in the item's quark, and close; beside is omit
   const { host, mounted, opened } = trackedHost({
     [alpha.id]: { state: "live", title: "Chat — Active", status: "Screens", needsYou: false },
   });
-  await drawConversation(host, [alpha]);
+  await drawConversation(host, <ContextTrigger items={[alpha]} />);
 
   await act(async () => button(`Trigger large ${alpha.id}`)?.click());
   let dialog = sheets.querySelector<HTMLElement>('[role="dialog"]');
@@ -261,7 +266,7 @@ test("an item open beside is not drawn twice while large and returns to the pane
     [alpha.id]: { state: "live", title: "Chat — Active", status: "Screens", needsYou: false },
     [beta.id]: { state: "live", title: "Matter for Desktop", status: "Waiting", needsYou: true },
   });
-  await drawConversation(host, [alpha, beta]);
+  await drawConversation(host, <ContextTrigger items={[alpha, beta]} />);
 
   // Open alpha beside first.
   await act(async () => button(`Trigger beside ${alpha.id}`)?.click());
@@ -310,40 +315,11 @@ test("compact pages offer no BesideContext of their own while keeping LargeConte
     sawLarge = useContext(LargeContext);
     return null;
   }
-  await act(async () =>
-    root.render(
-      <WindowFrameContext.Provider value={{ ...frame, compact: true }}>
-        <GluonHostContext.Provider value={host}>
-          <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
-            <AgentConversation
-              agent={{ key: "compact-test", name: "Guide" }}
-              onOpenLink={() => {}}
-              empty={<Probe />}
-            />
-          </QuarkScopeContext.Provider>
-        </GluonHostContext.Provider>
-      </WindowFrameContext.Provider>,
-    ),
-  );
+  await drawConversation(host, <Probe />, { compact: true });
   expect(sawBeside).toBeNull();
   expect(sawLarge).not.toBeNull();
   // A window that gives its own place is followed there too.
   const windowBeside = { shown: undefined, open: () => {} };
-  await act(async () =>
-    root.render(
-      <WindowFrameContext.Provider value={{ ...frame, compact: true }}>
-        <GluonHostContext.Provider value={host}>
-          <QuarkScopeContext.Provider value={{ id: "tour", installation: "inst-t" }}>
-            <AgentConversation
-              agent={{ key: "compact-test", name: "Guide" }}
-              onOpenLink={() => {}}
-              empty={<Probe />}
-              beside={windowBeside}
-            />
-          </QuarkScopeContext.Provider>
-        </GluonHostContext.Provider>
-      </WindowFrameContext.Provider>,
-    ),
-  );
+  await drawConversation(host, <Probe />, { compact: true, beside: windowBeside });
   expect(sawBeside).toBe(windowBeside);
 });

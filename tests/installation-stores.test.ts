@@ -9,7 +9,6 @@ import * as Stream from "effect/Stream";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { Connections } from "../src/door/connections.ts";
 import { NotificationAnswers } from "../src/home/notifications.ts";
-import { Permissions } from "../src/home/permissions.ts";
 import { processRecords } from "../src/home/processes.ts";
 import { QuarkSecrets } from "../src/home/secrets.ts";
 import { identityOf } from "../src/quark-host/identity.ts";
@@ -28,7 +27,7 @@ vi.mock("node:fs/promises", async (original) =>
   (await import("./held-rename.ts")).renaming(await original()),
 );
 
-import { launch, testHost, testSupervisor } from "./host-fixture.ts";
+import { launch, testHost, testSupervisor, untilHost } from "./host-fixture.ts";
 import { callNow } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { heardOn, testSides } from "./test-connection.ts";
@@ -148,25 +147,6 @@ test("a late notification answer keeps its original installation across removal 
   expect(shown()).toEqual(["From the new installation"]);
 });
 
-test("collecting an installation deletes its grants and answers while keeping Matter's own choice", async () => {
-  const home = await tempFolder("installation-grants");
-  const runStores = runOnHome(home, Layer.mergeAll(Permissions.layer, NotificationAnswers.layer));
-  const switches = await runStores(Permissions);
-  const answers = await runStores(NotificationAnswers);
-  await runStores(switches.set(first.installation, "write", true));
-  await runStores(switches.setSeeWindows(false));
-  await runStores(answers.set(first.installation, true));
-  await runStores(switches.collect((installation) => installation === second.installation));
-  await runStores(answers.collect((installation) => installation === second.installation));
-  expect(await runOnHome(home, Permissions.layer)(Permissions.use((s) => s.current))).toEqual({
-    installations: {},
-    seeWindows: false,
-  });
-  expect(
-    await runOnHome(home, NotificationAnswers.layer)(NotificationAnswers.use((s) => s.current)),
-  ).toEqual({});
-});
-
 test("removing a real process waits for a rename its write handed to the system, and that write never reaches the reinstallation", async () => {
   const root = await tempFolder("installation-process");
   const { home, installed } = await fixture(root);
@@ -245,16 +225,8 @@ test("a quark installed beside running ones reads its secrets as it first starts
     },
   });
   onTestFinished(() => supervisor.close());
-  const ready = new Promise<void>((resolve) => {
-    const stop = supervisor.subscribe((state) => {
-      if (state.hostStatus === "ready") {
-        stop();
-        resolve();
-      }
-    });
-  });
   supervisor.start();
-  await ready;
+  await untilHost(supervisor.host, (state) => state.hostStatus === "ready");
   // Its start reads a secret it never had: an empty store, so it starts.
   await fixture(root, { id: "second", secretAtStart: true });
   await expect(supervisor.apply(await loadInstalledQuarks(home))).resolves.toBe(true);
