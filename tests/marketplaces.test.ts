@@ -9,6 +9,7 @@ import { listedSource, type MarketplaceView } from "../src/sdk/marketplace.ts";
 import { agentMarketplaces } from "../src/server/agent-marketplaces.ts";
 import { unmoved } from "../src/unmoved.ts";
 import { askOf } from "./confirmations-of.ts";
+import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn, marketplacesOn } from "./installer-services.ts";
@@ -22,10 +23,7 @@ async function world({ keptBuilds }: { keptBuilds?: true } = {}) {
   const root = await tempFolder("marketplace");
   const work = join(root, "work");
   const url = join(root, "quarks.git");
-  const run = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
+  const run = (...args: string[]) => gitIn(work, ...args);
   execFileSync("git", ["init", "-q", "-b", "main", work]);
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", url]);
   await cp(FIXTURE, join(work, "greeter"), { recursive: true, filter: sourceOnly });
@@ -277,10 +275,7 @@ async function quarkRepository(root: string, name: string, id = "greeter") {
   const manifest = JSON.parse(await readFile(join(work, "quark.json"), "utf8"));
   await writeFile(join(work, "quark.json"), JSON.stringify({ ...manifest, id, title: id }));
   const publish = async (message: string) => {
-    const run = (...args: string[]) =>
-      execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-        encoding: "utf8",
-      }).trim();
+    const run = (...args: string[]) => gitIn(work, ...args);
     run("add", "-A");
     run("commit", "-q", "-m", message);
     run("push", "-q", url, "HEAD:refs/heads/main");
@@ -445,10 +440,7 @@ describe("a list of repositories", () => {
     execFileSync("git", ["init", "-q", "--bare", "-b", "main", url]);
     await cp(FIXTURE, join(tools, "quarks", "greeter"), { recursive: true, filter: sourceOnly });
     await writeFile(join(tools, "README.md"), "Tools\n");
-    const git = (...args: string[]) =>
-      execFileSync("git", ["-C", tools, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-        encoding: "utf8",
-      }).trim();
+    const git = (...args: string[]) => gitIn(tools, ...args);
     git("add", "-A");
     git("commit", "-q", "-m", "Tools");
     git("push", "-q", url, "HEAD:refs/heads/main");

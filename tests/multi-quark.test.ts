@@ -9,7 +9,7 @@ import { bridgeForSupervisor, fixture } from "./fixture.ts";
 import { bindFixture } from "./fixture-client.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import { launch, testSupervisor, untilHost } from "./host-fixture.ts";
-import { outsideSession } from "./outside-session.ts";
+import { mcpRequest, outsideSession } from "./outside-session.ts";
 import { callNowOn } from "./page-call.ts";
 import { pidOf } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -42,18 +42,8 @@ async function rpc(home: string, method: string, params?: unknown) {
   await expect.poll(async () => readFile(configFile, "utf8").catch(() => null)).not.toBeNull();
   const config = JSON.parse(await readFile(configFile, "utf8"));
   const token = (await readFile(join(home, "mcp-token"), "utf8")).trim();
-  const response = await fetch(config.url, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      ...(await outsideSession(config.url, token)),
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-  });
-  expect(response.status).toBe(200);
-  return (await response.json()).result;
+  const session = await outsideSession(config.url, token);
+  return mcpRequest(config.url, { token, session }, method, params);
 }
 function listening(port: number): Promise<boolean> {
   return new Promise((resolveListening) => {

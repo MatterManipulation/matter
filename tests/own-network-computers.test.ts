@@ -3,7 +3,6 @@
 // as Add's own failure, and for a computer added whose address is outside
 // now, as its row's "not reachable" with why.
 import { writeFile } from "node:fs/promises";
-import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { expect, it, test } from "@effect/vitest";
@@ -18,6 +17,7 @@ import { startHome } from "../src/home/home-format.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { Computers } from "../src/server/computers.ts";
 import { computersOver } from "./computers-fixture.ts";
+import { onLoopback, portOf } from "./loopback-fixture.ts";
 import { owners } from "./main-owners.ts";
 import { CODE } from "./pairing-fixture.ts";
 import { tailscaleIn } from "./tailscale-fixture.ts";
@@ -179,37 +179,19 @@ it.live.skipIf(process.platform === "win32")(
   () =>
     Effect.gen(function* () {
       // It answers on loopback as this Matter, then its name resolves outside.
-      const there = yield* Effect.acquireRelease(
-        Effect.promise(
-          () =>
-            new Promise<{ port: number; close: () => Promise<void> }>((ready) => {
-              const server = createHttpServer((request, response) => {
-                response.writeHead(200, { "content-type": "application/json" });
-                response.end(
-                  request.url === COMPUTER_PATH
-                    ? JSON.stringify({ id: KEPT.id, name: KEPT.name, build: "tests" })
-                    : JSON.stringify({ content: [{ type: "text", text: "Started." }] }),
-                );
-              });
-              server.listen(0, "127.0.0.1", () =>
-                ready({
-                  port: (server.address() as { port: number }).port,
-                  close: () =>
-                    new Promise((closed) => {
-                      server.closeAllConnections();
-                      server.close(() => closed());
-                    }),
-                }),
-              );
-            }),
-        ),
-        (server) => Effect.promise(() => server.close()),
-      );
+      const there = yield* onLoopback((request, response) => {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(
+          request.url === COMPUTER_PATH
+            ? JSON.stringify({ id: KEPT.id, name: KEPT.name, build: "tests" })
+            : JSON.stringify({ content: [{ type: "text", text: "Started." }] }),
+        );
+      });
       const home = yield* Effect.promise(() => tempFolder("own-network-agents"));
       yield* Effect.promise(() =>
         writeFile(join(home, "computers.json"), JSON.stringify({ computers: [KEPT] })),
       );
-      let reached = new URL(`http://127.0.0.1:${there.port}`);
+      let reached = new URL(`http://127.0.0.1:${portOf(there)}`);
       const layer = computersOver(home, () => reached);
       yield* Effect.gen(function* () {
         const computers = yield* Computers;

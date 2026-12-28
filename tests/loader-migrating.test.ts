@@ -3,10 +3,9 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { backupsFolder, type Migrating, migratingFile } from "../src/home/migrating.ts";
 import { openingHome } from "../src/shell/home-opening.ts";
-import { manifestFile, readStart, writeStart } from "../src/updates/app-folder.ts";
+import { readStart, writeStart } from "../src/updates/app-folder.ts";
 import { choose } from "../src/updates/choose.ts";
 import { LOADER_VERSION, unfit } from "../src/updates/eligible.ts";
-import { signManifest } from "../src/updates/manifest.ts";
 import { homeTree } from "./home-tree.ts";
 import { restartsInto } from "./loader-gates.ts";
 import { placeSigned } from "./placed-code.ts";
@@ -34,11 +33,17 @@ async function migratedHome(): Promise<string> {
   return home;
 }
 
-const place = (home: string, version: string, minHomeFormat: number, homeFormat: number) =>
+const place = (
+  home: string,
+  version: string,
+  minHomeFormat: number,
+  homeFormat: number,
+  signer = release,
+) =>
   placeSigned(
     home,
     { version, ...HERE, minLoader: LOADER_VERSION, minHomeFormat, homeFormat },
-    release,
+    signer,
   );
 
 /** Its record, and its snapshot's folder unless `snapshot` is false. */
@@ -309,21 +314,7 @@ test("a committed version is marked started only when its manifest checks for it
   record(home, { phase: "committed" });
   triedTwice(home);
   // Its manifest signed by a key this loader doesn't hold.
-  const stranger = testSigner("release-9");
-  writeFileSync(
-    manifestFile(home, MIGRATING),
-    signManifest(
-      {
-        version: MIGRATING,
-        ...HERE,
-        minLoader: LOADER_VERSION,
-        minHomeFormat: 8,
-        homeFormat: 9,
-        archive: { url: "https://example.test/a.tar.gz", size: 10, sha256: "0".repeat(64) },
-      },
-      [stranger],
-    ),
-  );
+  place(home, MIGRATING, 8, 9, testSigner("release-9"));
   expect(runs(home, { minHomeFormat: 9, homeFormat: 9 })).toBe(OWN);
   expect(readStart(home, MIGRATING)).toEqual({ state: "trying", tries: 2 });
 });
