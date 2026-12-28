@@ -59,6 +59,11 @@ export const ledgerOf = (track: (pid: number) => () => void) =>
       ),
   });
 
+/** A ledger that records nothing, for a build or a check that ends with all it
+ * started: a crash of its own leaves what still ran, as no start reaps it.
+ * Matter itself never uses it. */
+export const unrecorded = ledgerOf(() => () => {});
+
 /** How a process ended, once its output closed. */
 export interface Closed {
   readonly code: number | null;

@@ -39,7 +39,14 @@ test("the vendor modules load with nothing beside them, Effect's entries sharing
   // so a module left to be required at run time fails here as it would there.
   const root = await tempFolder("shared-vendor");
   const vendor = join(root, "vendor");
-  await buildVendor(vendor);
+  // What the script below loads, merged as the page's startup chunk is.
+  await buildVendor(vendor, [
+    "effect/Effect",
+    "effect/reactivity/Atom",
+    "effect/reactivity/AtomRegistry",
+    "@effect/atom-react",
+    "@effect/atom-react/RegistryContext",
+  ]);
   const { stdout } = await promisify(execFile)(
     process.execPath,
     [

@@ -1,3 +1,4 @@
+import { mapJsonSchema } from "./json-schema-walk.ts";
 import { SCHEMA_ANNOTATIONS } from "./schema-annotations.ts";
 
 /** Keywords whose value is a schema, an array of schemas, or schemas by name. */
@@ -78,30 +79,16 @@ export function schemaShape(schema: unknown): unknown {
 }
 
 /** `schema` without annotations, and with its sets in one order. */
-function withoutAnnotations(schema: unknown): unknown {
-  if (Array.isArray(schema)) return schema.map(withoutAnnotations);
-  if (typeof schema !== "object" || schema === null) return schema;
-  return Object.fromEntries(
-    Object.entries(schema).flatMap(([keyword, value]: [string, unknown]) => {
-      if (keyword === "$schema" || SCHEMA_ANNOTATIONS.has(keyword)) return [];
-      if (SUBSCHEMA.has(keyword)) return [[keyword, withoutAnnotations(value)]];
-      if (SUBSCHEMAS_BY_NAME.has(keyword) && typeof value === "object" && value !== null)
-        return [
-          [
-            keyword,
-            Object.fromEntries(
-              Object.entries(value).map(([name, sub]: [string, unknown]) => [
-                name,
-                withoutAnnotations(sub),
-              ]),
-            ),
-          ],
-        ];
-      if (SETS.has(keyword) && Array.isArray(value))
-        return [
-          [keyword, [...value].sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))],
-        ];
-      return [[keyword, value]];
-    }),
+const withoutAnnotations = (schema: unknown): unknown =>
+  mapJsonSchema(schema, (node) =>
+    Object.fromEntries(
+      Object.entries(node)
+        .filter(([keyword]) => keyword !== "$schema" && !SCHEMA_ANNOTATIONS.has(keyword))
+        .map(([keyword, value]) => [
+          keyword,
+          SETS.has(keyword) && Array.isArray(value)
+            ? [...value].sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
+            : value,
+        ]),
+    ),
   );
-}

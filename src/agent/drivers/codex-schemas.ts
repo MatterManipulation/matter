@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 /**
  * What Matter reads of `codex app-server`'s protocol: only the fields it uses,
  * so one it doesn't read may change freely and one it reads fails loudly here.
- * The whole protocol of the binary Matter pins prints with
+ * The whole protocol of the version Matter was tried with (`triedWith`) prints with
  * `codex app-server generate-ts --experimental --out <dir>`; a Codex bump
  * compares against it.
  */

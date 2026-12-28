@@ -8,7 +8,7 @@ Code paths that run only on macOS or Windows and still need real-machine verific
 
 | What | Where | What verifies it |
 | --- | --- | --- |
-| Fast test suite (`pnpm test`) on Windows | `tests/host-slice.test.ts`, `tests/window-doc-example.test.ts` | Currently takes ~30 min on Windows 11 and those two files time out; green run needed before adding to Windows CI |
+| Fast test suite (`pnpm test`) on Windows | `tests/host-slice.test.ts`, `tests/window-doc-example.test.ts` | Currently takes ~30 min on Windows 11 and those two files time out; green run needed before adding to Windows CI, whose hosted runner also hangs on it. On a loaded Windows laptop 4 workers timed out 21 files that passed alone, and 3 shards took 12, 11 and 9 min: run it there in 3–4 shards with `--maxWorkers=2` |
 | Real-window tests (`electron` project) on macOS | `tests/*-electron.test.ts` | Passes on Linux under Xvfb; on macOS 16 files fail (Retina zoom/1 px layout diffs, native modal dialogs, non-front windows not painting) |
 | Process groups (macOS) and Job Objects / reaping (Windows) | `src/process-group.ts`, `src/job-objects.ts`, `src/home/processes.ts` | Native `processIdentity`/`endProcess` on Windows (running, exited, elevated, Task Manager crash); heavy stop-storm on macOS + Rosetta (`src/rosetta.ts`) |
 | Command launch and PTYs on macOS/Windows | `src/quark-host/owned-command.ts`, `command-launcher.ts`, `pty-host.ts` | Command tests on Windows; zsh/fish/macOS shell PTY cases |

@@ -21,14 +21,14 @@ import * as Effect from "effect/Effect";
 import { build } from "esbuild";
 import { kitDigest, packKitArchive } from "../src/installer/kit.ts";
 import { entryOf } from "../src/installer/launchers.ts";
-import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
+import { ProcessLedger, unrecorded } from "../src/owned-process.ts";
 import { HOST_ENTRIES } from "../src/quark-host/entries.ts";
 import { buildHostEffect, hostEffectImports } from "../src/quark-host/host-effect.ts";
 import { isGenerated } from "../src/sdk/build/generated.ts";
 import { KIT_PACKAGES } from "../src/sdk/build/kit-packages.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { isShared, sharedFilter } from "../src/sdk/react-modules.ts";
 import { KIT } from "./kit-paths.mjs";
+import { removePath } from "./remove-path.ts";
 
 /** The docs under docs/ the kit carries for quark builders and their agents. */
 const KIT_DOCS = ["quark-contract.md", "building-quarks.md"];
@@ -86,6 +86,17 @@ async function writeUiEntry(outfile, implementation) {
   );
 }
 
+/** Leaves out what a window shares with Matter's page: a bundled copy would be
+ * a second React or Effect. */
+const sharedModules = {
+  name: "shared-modules",
+  setup(builder) {
+    builder.onResolve({ filter: sharedFilter }, ({ path }) =>
+      isShared(path) ? { path, external: true } : undefined,
+    );
+  },
+};
+
 /** The UI the app and kit run, compiled once by the same builder. What it
  * imports only when used (Mermaid, KaTeX, each of Shiki's languages) is a
  * chunk of its own beside `outfile`, in `<name>-chunks/`, fetched when first
@@ -94,11 +105,7 @@ export async function buildUi(outfile) {
   const extension = extname(outfile);
   const name = basename(outfile, extension);
   // Chunks are named by their content: a rebuild's never replace the last one's.
-  await Effect.runPromise(
-    removeTree(join(dirname(outfile), `${name}-chunks`)).pipe(
-      Effect.catch((failure) => Effect.die(fileCause(failure))),
-    ),
-  );
+  await removePath(join(dirname(outfile), `${name}-chunks`));
   return build({
     // Both entries' parts in one copy: `@matter/ui` and `@matter/ui/host` name it.
     entryPoints: { [name]: join(root, "src/ui/host.tsx") },
@@ -117,16 +124,7 @@ export async function buildUi(outfile) {
     // names the function, and the page reads a third fewer bytes at its start.
     minifyWhitespace: true,
     minifySyntax: true,
-    plugins: [
-      {
-        name: "shared-modules",
-        setup(builder) {
-          builder.onResolve({ filter: sharedFilter }, ({ path }) =>
-            isShared(path) ? { path, external: true } : undefined,
-          );
-        },
-      },
-    ],
+    plugins: [sharedModules],
     metafile: true,
     logLevel: "silent",
   });
@@ -168,9 +166,7 @@ async function declareUi(target) {
       config,
     ]);
   } finally {
-    await Effect.runPromise(
-      removeTree(scratch).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
+    await removePath(scratch);
   }
   for (const file of await readdir(target, { recursive: true }))
     if (/\.tsx?$/.test(file) && !file.endsWith(".d.ts")) await rm(join(target, file));
@@ -288,16 +284,7 @@ export async function packKit(out = KIT) {
           format: "esm",
           platform,
           packages: "external",
-          plugins: [
-            {
-              name: "shared-modules",
-              setup(builder) {
-                builder.onResolve({ filter: sharedFilter }, ({ path }) =>
-                  isShared(path) ? { path, external: true } : undefined,
-                );
-              },
-            },
-          ],
+          plugins: [sharedModules],
           logLevel: "silent",
         });
         manifest.exports[entry === "index" ? "." : `./${entry}`] = {
@@ -352,10 +339,7 @@ export async function packKit(out = KIT) {
     const archive = join(out, "kit.tgz");
     await Effect.runPromise(
       Effect.scoped(packKitArchive(staging, archive)).pipe(
-        Effect.provideService(
-          ProcessLedger,
-          ledgerOf(() => () => {}),
-        ),
+        Effect.provideService(ProcessLedger, unrecorded),
       ),
     );
     // The kit is what it holds; the archive's own digest, which a new pack's
@@ -374,10 +358,7 @@ export async function packKit(out = KIT) {
     // Package files from the old kit are build artifacts, never inputs.
     for (const file of await readdir(out))
       if (file !== "kit.tgz" && file !== "kit.json") await rm(join(out, file));
-    return [archive];
   } finally {
-    await Effect.runPromise(
-      removeTree(staging).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
+    await removePath(staging);
   }
 }

@@ -21,7 +21,7 @@ import * as Effect from "effect/Effect";
 import { build } from "esbuild";
 import { build as viteBuild } from "vite";
 import { prepareKit } from "../src/installer/kit.ts";
-import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
+import { ProcessLedger, unrecorded } from "../src/owned-process.ts";
 import { HOST_ENTRIES } from "../src/quark-host/entries.ts";
 import { buildHostEffect, hostEffectImports } from "../src/quark-host/host-effect.ts";
 import { isGenerated } from "../src/sdk/build/generated.ts";
@@ -32,13 +32,13 @@ import {
   shippedInputs,
   viteRecord,
 } from "../src/sdk/build/licence-notices.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { isShared, vendorEntries, vendorName, vendorSource } from "../src/sdk/react-modules.ts";
 import { desktopContract } from "./desktop-contract.ts";
 import { buildKitCli, buildTesting, buildUi, packKit } from "./kit-build.mjs";
 import { KIT } from "./kit-paths.mjs";
 import { packageRuntime } from "./package-runtime.ts";
 import { throwawayKeys } from "./release-files.ts";
+import { removePath } from "./remove-path.ts";
 
 export const root = resolve(import.meta.dirname, "..");
 /** What packages share with this Matter at run time, resolved once for the
@@ -92,22 +92,6 @@ async function placed(from, to, filter = () => true) {
   return files;
 }
 
-const DEFAULT_STARTUP_VENDOR = [
-  "react",
-  "react/jsx-runtime",
-  "react/jsx-dev-runtime",
-  "react-dom",
-  "react-dom/client",
-  "@effect/atom-react",
-  "@effect/atom-react/Hooks",
-  "@effect/atom-react/RegistryContext",
-  "effect/Effect",
-  "effect/Schema",
-  "effect/Stream",
-  "effect/reactivity/Atom",
-  "effect/reactivity/AtomRegistry",
-];
-
 /** Discovers the exact `effect/*` and `@effect/*` specifiers statically
  * reachable from the renderer's startup chunks and `@matter/ui`. */
 function startupVendorSpecifiers(uiOutputs, chunks) {
@@ -159,10 +143,7 @@ function startupVendorSpecifiers(uiOutputs, chunks) {
  * at startup) are merged into a single `effect-startup.js` chunk so cold loads
  * don't fire 130+ tiny micro-chunk HTTP requests, while non-startup Effect
  * subpaths stay lazy and share the exact same runtime instances. */
-export async function buildVendor(
-  outdir = at("dist/renderer/vendor"),
-  startupEntries = DEFAULT_STARTUP_VENDOR,
-) {
+export async function buildVendor(outdir, startupEntries) {
   await mkdir(at("dist/renderer"), { recursive: true });
   await mkdir(outdir, { recursive: true });
   const scratch = await mkdtemp(at("dist/renderer/vendor-src-"));
@@ -253,27 +234,16 @@ export async function buildVendor(
         chunkInputs[rel] = { bytesInOutput: mod.renderedLength ?? 0 };
       }
       outputs[outPath] = {
-        bytes: Buffer.byteLength(chunk.code),
         inputs: chunkInputs,
-        imports: [
-          ...chunk.imports.map((imp) => ({
-            path: relative(root, join(outdir, imp)).split(sep).join("/"),
-            kind: "import-statement",
-            external: false,
-          })),
-          ...chunk.dynamicImports.map((imp) => ({
-            path: relative(root, join(outdir, imp)).split(sep).join("/"),
-            kind: "dynamic-import",
-            external: false,
-          })),
-        ],
+        imports: chunk.imports.map((imp) => ({
+          path: relative(root, join(outdir, imp)).split(sep).join("/"),
+          kind: "import-statement",
+        })),
       };
     }
     return { metafile: { inputs, outputs } };
   } finally {
-    await Effect.runPromise(
-      removeTree(scratch).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
+    await removePath(scratch);
   }
 }
 
@@ -561,10 +531,7 @@ export async function buildKit() {
     // process's own ownership.
     const packages = await Effect.runPromise(
       prepareKit(home, KIT, process.execPath, "caller").pipe(
-        Effect.provideService(
-          ProcessLedger,
-          ledgerOf(() => () => {}),
-        ),
+        Effect.provideService(ProcessLedger, unrecorded),
       ),
     );
     const quarks = await buildPreinstalledQuarks(at("quarks"), at("dist/preinstalled"), {
@@ -586,9 +553,7 @@ export async function buildKit() {
   } finally {
     if (selected === undefined) delete process.env.MATTER_HOME;
     else process.env.MATTER_HOME = selected;
-    await Effect.runPromise(
-      removeTree(home).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
+    await removePath(home);
   }
 }
 
@@ -650,9 +615,7 @@ export async function checkMatterNotices(files) {
  * name: `renderer` (vendor included), `themes`, `desktop`, `quark-process`,
  * `agent` and `kit`; the notices are made from every step's shipped files. */
 export async function buildAll({ quiet = false } = {}) {
-  await Effect.runPromise(
-    removeTree(at("dist")).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-  );
+  await removePath(at("dist"));
   const steps = [
     ["renderer", () => buildRenderer({ quiet })],
     ["themes", buildThemes],
