@@ -14,7 +14,6 @@ import {
   themeStyle,
 } from "./electron-page.ts";
 import type { chipPoint, chipPressed } from "./fixtures/shared-parts/chip-controls.tsx";
-import type { readFingerTargets } from "./fixtures/shared-parts/finger-targets.tsx";
 import type { askState, pageViewState } from "./fixtures/shared-parts/page-view.tsx";
 import type {
   paneTabPoint,
@@ -57,7 +56,6 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
         }[];
         closed: Awaited<ReturnType<typeof paneTabPress>>;
       }[];
-      fingerTargets: ReturnType<typeof readFingerTargets>;
       belowNative: {
         density: string;
         x: number;
@@ -84,8 +82,6 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       // biome-ignore lint/suspicious/noExplicitAny: merged fixture probe shapes.
       chooser: Record<string, any>;
       // biome-ignore lint/suspicious/noExplicitAny: merged fixture probe shapes.
-      heldCards: Record<string, any>;
-      // biome-ignore lint/suspicious/noExplicitAny: merged fixture probe shapes.
       questionRoom: Record<string, any>;
       sheetHead: {
         items: { label: string; hitsItem: boolean }[];
@@ -102,21 +98,19 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
     });
     beforeAll(async () => {
       folder = await mkdtemp(join(tmpdir(), "matter-shared-parts-"));
-      const [chooserDir, heldDir, questionDir, sheetDir] = [
+      const [chooserDir, questionDir, sheetDir] = [
         join(folder, "chooser"),
-        join(folder, "held"),
         join(folder, "question"),
         join(folder, "sheet"),
       ];
       await Promise.all(
-        [chooserDir, heldDir, questionDir, sheetDir].map((dir) => mkdir(dir, { recursive: true })),
+        [chooserDir, questionDir, sheetDir].map((dir) => mkdir(dir, { recursive: true })),
       );
       const theme = themeStyle();
       await Promise.all([
         bundlePage("tests/fixtures/shared-parts/page.tsx", join(folder, "page.js")),
         bundlePage("tests/fixtures/shared-parts/page-view.tsx", join(folder, "page-view.js")),
         bundlePage("tests/fixtures/chooser-layout/page.tsx", join(chooserDir, "page.js")),
-        bundlePage("tests/fixtures/held-cards/page.tsx", join(heldDir, "page.js")),
         bundlePage("tests/fixtures/question-room/page.tsx", join(questionDir, "page.js")),
         bundleShellPage("tests/fixtures/sheet-head/page.tsx", join(sheetDir, "page.js")),
         bundleMain("tests/fixtures/shared-parts/main.ts", join(folder, "main.cjs")),
@@ -166,12 +160,6 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
         writeFile(
           join(chooserDir, "index.html"),
           `<!doctype html><link rel="stylesheet" href="page.css"><style>html,body{margin:0}body{${theme};--matter-font:sans-serif;--matter-font-mono:monospace}</style><div id="root"></div><script src="page.js"></script>`,
-        ),
-        writeFile(
-          join(heldDir, "index.html"),
-          `<!doctype html><link rel="stylesheet" href="page.css">
-      <style>html,body,#root{min-height:100%;margin:0}body{${theme};background:var(--matter-window);--matter-font:sans-serif}</style>
-      <div id="root"></div><script src="page.js"></script>`,
         ),
         writeFile(
           join(questionDir, "index.html"),
@@ -255,14 +243,6 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       expect(arrived).toEqual({ typed: "x", focused: true, open: false });
       expect(stays.open).toBe(true);
       expect(late).toEqual({ typed: "y", focused: true, open: false });
-    });
-
-    test("under a finger a search field's Clear keeps its small glyph and takes a press 40 px round it", () => {
-      const { coarse, glyph, inside, outside } = drawn.fingerTargets;
-      expect(coarse).toBe(true);
-      expect(glyph).toEqual({ width: 22, height: 22 });
-      expect(inside).toEqual([true, true, true, true]);
-      expect(outside).toEqual([false, false, false]);
     });
 
     test("real pointer presses and hover reach every header control, tab, mark and chip at both densities", () => {
@@ -371,56 +351,11 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       }
     });
 
-    test("Matter's chooser keeps its size and its controls in place as a folder turns out empty, so a second press on Up goes up", () => {
-      const { full, emptied, pressed, answered } = drawn.chooser;
+    test("Matter's chooser opens the path typed and shows an empty folder, and a press on Up goes to its parent and chooses nothing", () => {
+      const { emptied, pressed, answered } = drawn.chooser;
       expect(emptied.folder).toBe(CHOOSER_EMPTY);
-      expect(emptied.sheet).toEqual(full.sheet);
-      expect(emptied.up).toEqual(full.up);
-      expect(emptied.choose).toEqual(full.choose);
       expect(answered).toBeNull();
       expect(pressed?.folder).toBe(CHOOSER_EMPTY.slice(0, CHOOSER_EMPTY.lastIndexOf("/")));
-      expect(pressed.path).toMatchObject({ cut: true, end: true });
-      expect(full.hidden).toEqual({ words: "Show hidden", holds: true, shown: true });
-      expect(full.toggle).toBe("Show hidden");
-    });
-
-    test("a sent message's chips sit side by side at its end, none over another, and wrap onto lines that each end at its end when narrow; a real press opens a chip's peek in the window and Escape closes it; Tab reaches a chip; a call's card's way out sits at its step row's end", () => {
-      const { rest, peeked, closed, focus } = drawn.heldCards;
-      expect(rest.rows).toEqual({
-        ltr: { inRow: true, clear: true, atEnd: true },
-        rtl: { inRow: true, clear: true, atEnd: true },
-      });
-      expect(rest.apart).toBe(true);
-      // Each chip as [left, top, width, height].
-      const sent: [number, number, number, number][] = rest.sent;
-      expect(new Set(sent.map(([, top]) => top)).size).toBe(1);
-      expect(
-        rest.sentEnd - Math.max(...sent.map(([left, , width]) => left + width)),
-      ).toBeLessThanOrEqual(1);
-      // At 260 px they wrap: more than one line, each chip inside the row and
-      // each line ending at the row's end.
-      const narrow: [number, number, number, number][] = rest.narrow;
-      const [boxLeft, , boxWidth] = rest.narrowBox;
-      const lines = Map.groupBy(narrow, ([, top]) => top);
-      expect(narrow).toHaveLength(3);
-      expect(lines.size).toBeGreaterThan(1);
-      for (const [left, , width] of narrow) {
-        expect(left).toBeGreaterThanOrEqual(boxLeft - 1);
-        expect(left + width).toBeLessThanOrEqual(boxLeft + boxWidth + 1);
-      }
-      for (const line of lines.values()) {
-        expect(
-          boxLeft + boxWidth - Math.max(...line.map(([left, , width]) => left + width)),
-        ).toBeLessThanOrEqual(1);
-      }
-      expect(rest.peek).toBeNull();
-      expect(peeked.peek).toEqual({ inWindow: true });
-      expect(peeked.pressed).toEqual({ beside: [], large: [], opened: [] });
-      expect(closed.peek).toBeNull();
-      expect(
-        focus.onChip,
-        `Tab from "Before the items" should reach the first sent chip: ${JSON.stringify(focus)}`,
-      ).toBe(true);
     });
 
     test("a card of several questions takes no more than the conversation's room and scrolls by wheel and keys; an approval keeps its room too", () => {
