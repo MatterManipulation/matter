@@ -16,7 +16,6 @@ describe("shell spellcheck", () => {
     const states: Array<{ enabled: boolean; languages: string[] }> = [];
 
     const host = {
-      isReady: () => false,
       on: (event: string, listener: (...args: unknown[]) => void) => {
         if (event === "session-created") {
           listeners.push(listener as (created: FakeSession) => void);
@@ -48,27 +47,6 @@ describe("shell spellcheck", () => {
       { enabled: false, languages: [] },
       { enabled: false, languages: [] },
     ]);
-  });
-
-  test("disableSpellcheck also turns off the default session when called after ready", () => {
-    let defaultEnabled = true;
-    let defaultLanguages = ["en-US"];
-    const host = {
-      isReady: () => true,
-      on: () => host,
-    };
-
-    disableSpellcheck(host as never, () => ({
-      setSpellCheckerEnabled(next) {
-        defaultEnabled = next;
-      },
-      setSpellCheckerLanguages(next) {
-        defaultLanguages = next;
-      },
-    }));
-
-    expect(defaultEnabled).toBe(false);
-    expect(defaultLanguages).toEqual([]);
   });
 
   test("web surface and served page preferences keep spellcheck off", () => {

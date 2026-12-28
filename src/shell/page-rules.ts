@@ -1,6 +1,5 @@
 import type { ProxyConfig, WebPreferences } from "electron";
 import type { Appearance } from "../sdk/appearance-schema.ts";
-import { FONT_FALLBACKS } from "../sdk/fonts.ts";
 import { type ConsoleLine, PAGES_PARTITION, type PageTheme } from "../sdk/pages.ts";
 
 /** The scheme pages are served from, by the pages' session alone. */
@@ -109,15 +108,6 @@ export const SHAPE_RADIUS = { rounded: "8px", square: "0px" } as const satisfies
   Appearance["shape"],
   string
 >;
-
-/** A page's type when nothing of the person's is known: faces every system
- * has, and rounded corners. */
-export const FALLBACK_TYPE: PageType = {
-  sans: FONT_FALLBACKS.sans,
-  mono: FONT_FALLBACKS.mono,
-  faces: [],
-  radius: SHAPE_RADIUS.rounded,
-};
 
 const FORMATS = { woff2: "woff2", ttf: "truetype" } as const;
 

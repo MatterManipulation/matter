@@ -12,7 +12,6 @@ import {
   shell as electronShell,
   nativeTheme,
   protocol,
-  session,
 } from "electron";
 import type { WindowLook } from "../contract/desk.ts";
 import type { DoorReach } from "../contract/server.ts";
@@ -24,7 +23,7 @@ import { macLightsPosition, systemButtonsHeight } from "../renderer/title-row.ts
 import { failureAccount, problemOf } from "../sdk/errors.ts";
 import { logoColors } from "../sdk/logo.ts";
 import { loaderOf } from "../updates/loader.ts";
-import { appUserModelId, desktopNameFor, MATTER_APP_ID, MATTER_PRODUCT_NAME } from "./app-id.ts";
+import { appUserModelId, MATTER_APP_ID, MATTER_PRODUCT_NAME } from "./app-id.ts";
 import { dockIcon } from "./dock-icon.ts";
 import { startingWindow } from "./electron-desks.ts";
 import { type QuitOwner, quitOwner } from "./end-matter.ts";
@@ -47,14 +46,10 @@ import { disableSpellcheck } from "./spellcheck.ts";
 import { RESTORING_NOTICE, Starting } from "./starting.ts";
 
 app.setName(MATTER_PRODUCT_NAME);
-disableSpellcheck(app, () => session.defaultSession);
+disableSpellcheck(app);
 // Windows shows Matter's notifications only under the ID its Start menu shortcut carries;
 // unpackaged runs use the development ID so they stay separate from an installed Matter.
 if (process.platform === "win32") app.setAppUserModelId(appUserModelId(app.isPackaged));
-// Unpackaged Linux runs override package.json's desktopName so window grouping and badges
-// stay separate from an installed Matter.
-if (process.platform === "linux" && !app.isPackaged)
-  app.setDesktopName(desktopNameFor(app.isPackaged));
 const home = matterHome(app.isPackaged);
 // What started this Matter, and which code: the app's own or a downloaded version's.
 const loader = loaderOf();
