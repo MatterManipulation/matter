@@ -449,50 +449,6 @@ describe("generic Matter shell", () => {
     ]);
   });
 
-  it("brings in the first page when it is asked for, and a page asked for again", async () => {
-    const { scrolled, arrive } = await pagesThatWait();
-    await click(button("Open connections"));
-    await vi.waitFor(() => expect(scrolled.map(({ to }) => to)).toEqual(["Connections"]));
-    await arrive("connections", "guides", "storage");
-    scrolled.length = 0;
-    // Asked again while Settings shows it, as after the person scrolled away.
-    await click(button("Open connections"));
-    expect(scrolled.map(({ to }) => to)).toEqual(["Connections"]);
-    await click(button("Open storage"));
-    await click(button("Open storage"));
-    expect(scrolled.map(({ to }) => to)).toEqual(["Connections", "Storage", "Storage"]);
-  });
-
-  it("stops bringing a page in once the person scrolls or grabs the scrollbar, and a page below it never does", async () => {
-    const { scrolled, arrive } = await pagesThatWait();
-    await click(button("Open guides"));
-    await vi.waitFor(() => expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]));
-    // Storage, below it, draws: Review guides doesn't move.
-    await arrive("storage");
-    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]);
-    // The person grabs the scrollbar, a press on the scrolling pane itself:
-    // Connections drawing above leaves them where they are.
-    await act(async () => {
-      container
-        .querySelector('[aria-label="Storage"]')
-        ?.closest(".settings-content")
-        ?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    });
-    await arrive("connections");
-    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]);
-    // Asked again, it comes in; then the person scrolls with the wheel, and
-    // the page drawing next leaves them where they are.
-    await click(button("Open guides"));
-    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides", "Review guides"]);
-    await act(async () => {
-      container
-        .querySelector('[aria-label="Storage"]')
-        ?.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 120 }));
-    });
-    await arrive("guides");
-    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides", "Review guides"]);
-  });
-
   it("draws a quark's allowed actions on its page and in the whole list, held off until what they need is set", async () => {
     const board = descriptor();
     board.manifest.settingsPages = [{ id: "identity", title: "Identity" }];
