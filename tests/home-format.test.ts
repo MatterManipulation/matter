@@ -9,29 +9,13 @@ import {
   FIRST_PUBLIC_HOME_FORMAT,
   HOME_FORMAT,
   homeNotMade,
-  MIN_HOME_FORMAT,
   openHome,
   stampHome,
   startHome,
 } from "../src/home/home-format.ts";
-import { openingHome as openingWith } from "../src/shell/home-opening.ts";
+import { openingAsBundled as openingHome } from "./bundled-opening.ts";
 import { homeTree } from "./home-tree.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-/** The loader's first gate, as a development run takes it: the app's own code alone. */
-const openingHome = (home: string) =>
-  openingWith({
-    home,
-    bundled: {
-      root: "/app",
-      version: "2026.11.01.10",
-      homeFormat: HOME_FORMAT,
-      minHomeFormat: MIN_HOME_FORMAT,
-    },
-    here: { platform: "linux-x64", electron: 43 },
-    keys: undefined,
-    log: () => {},
-  });
 
 const recorded = async (home: string) =>
   JSON.parse(await readFile(join(home, "home.json"), "utf8"));

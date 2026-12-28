@@ -1,12 +1,9 @@
-import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
-import { afterAll, beforeAll } from "vitest";
 import { startHome } from "../src/home/home-format.ts";
 import { quarkDataDir } from "../src/quark-host/data-folder.ts";
 import type {
@@ -17,9 +14,10 @@ import type {
 import type { Permissions } from "../src/sdk/contracts.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { frameReader } from "../src/state/frames.ts";
+import { builtFixtures } from "./built-fixtures.ts";
 import { installQuark, loadInstalledQuarks } from "./home.ts";
 import type { QuarkHost } from "./host-fixture.ts";
-import { KIT_COMMAND, testHost } from "./host-fixture.ts";
+import { testHost } from "./host-fixture.ts";
 import { callNow } from "./page-call.ts";
 
 type Kind = "confirm" | "ask" | "pick";
@@ -33,24 +31,7 @@ interface Card {
   caller: RequestCaller | undefined;
   answer: (answer: ConfirmationOutcome) => void;
 }
-const run = promisify(execFile);
-let built: string;
-beforeAll(async () => {
-  built = await mkdtemp(join(tmpdir(), "matter-quark-asks-package-"));
-  await run(process.execPath, [
-    KIT_COMMAND,
-    "build",
-    "tests/fixtures/host-probe",
-    "--out",
-    join(built, "package"),
-  ]);
-});
-afterAll(async () => {
-  if (built)
-    await Effect.runPromise(
-      removeTree(built).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
-});
+const built = builtFixtures("host-probe");
 
 const untilState = (host: QuarkHost, holds: (state: State) => boolean): Promise<State> =>
   new Promise((resolve, reject) => {
@@ -86,7 +67,7 @@ const started = (kind: Kind, permission = false, allowed = false, source?: strin
     const home = join(root, "home");
     const installed = yield* Effect.promise(async () => {
       await startHome(home);
-      await installQuark(home, join(built, "package"), {
+      await installQuark(home, built("host-probe"), {
         source: { kind: "folder", path: "tests/fixtures/host-probe" },
       });
       const [installed] = await loadInstalledQuarks(home);

@@ -4,18 +4,16 @@
 // request (`sendAnswer`), for whichever card draws the request next. Nothing
 // sends it again.
 import * as Effect from "effect/Effect";
-import { afterEach, expect, onTestFinished, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
 import type { Connections } from "../src/door/connections.ts";
 import { makeDoor } from "../src/door/dispatch.ts";
-import { deviceOf, type ReachingDevice } from "../src/renderer/bridges.ts";
 import type { Connection } from "../src/renderer/connections.ts";
-import { type ReachLife, reach } from "../src/renderer/reach.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { forgetLostAnswers, lostAnswer, sendAnswer } from "../src/ui/conversation/lost-answers.ts";
 import { COMPUTER_DIDNT_ANSWER } from "../src/ui/conversation/unknown-outcome.ts";
 import type { ShownAsk } from "../src/ui/frame.tsx";
-import { desktopBridge } from "./bridge-fixture.ts";
+import { reached } from "./reached-door.ts";
 import { served } from "./served-door.ts";
 
 const STUDIO = {
@@ -32,16 +30,6 @@ const BUILDER = {
   record: "a".repeat(32),
 } as const;
 
-/** A page's life that waits for nothing by itself: no probe runs out, no try comes again. */
-const stillLife: ReachLife = {
-  after: () => () => {},
-  shows: () => true,
-  focused: () => true,
-  onPresence: () => () => {},
-  onNetwork: () => () => {},
-  random: () => 0,
-};
-
 afterEach(forgetLostAnswers);
 
 /** The Studio's door on loopback, reached as the page reaches another
@@ -56,29 +44,14 @@ async function theStudio() {
   door.answer("matter.confirmations.resolve", takes("resolve"));
   door.answer("matterAgent.act", takes("act"));
   const studio = await served(door);
-  const own = deviceOf(desktopBridge(), undefined);
-  if (own.computers.kind === "none") throw new Error("This device reaches no computer");
-  const device: ReachingDevice = {
-    ...own,
-    computers: {
-      ...own.computers,
-      ticket: async () => {
-        const given = studio.start();
-        if (given.kind !== "app") throw new Error("Not an app's start");
-        return { door: given.door, ticket: given.ticket };
-      },
-    },
-  };
-  const connection = await new Promise<Connection>((connected) => {
-    const { stop } = reach(
-      { ...STUDIO, origin: "https://studio.example.ts.net:4000" },
-      device,
-      "this-build",
-      { state: () => {}, connection: (now) => now && connected(now), trying: () => {} },
-      stillLife,
-    );
-    onTestFinished(stop);
-  });
+  const connection = await new Promise<Connection>(
+    (connected) =>
+      void reached(
+        STUDIO,
+        () => studio,
+        (now) => now && connected(now),
+      ),
+  );
   /** Until the door has taken an answer. */
   const taken = async () => {
     while (arrived.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));

@@ -13,12 +13,18 @@ import { factsAtom } from "../src/renderer/shell/computers.ts";
 import { connectionsAtom, ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { opened, started, type WindowArea } from "../src/renderer/window-area.ts";
-import type { MatterState, QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
+import type { QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
-import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
-import { agentBridge, desktopBridge, matterConversation, noSchedules } from "./bridge-fixture.ts";
+import { installedView, sessionOn } from "./agent-store-fixture.tsx";
+import {
+  agentBridge,
+  desktopBridge,
+  heldAs,
+  matterConversation,
+  noSchedules,
+} from "./bridge-fixture.ts";
 import { root } from "./page-root.ts";
-import { HERE } from "./window-fixture.ts";
+import { HERE, stateOf } from "./window-fixture.ts";
 
 export const STUDIO = {
   id: "00000000-0000-4000-8000-0000000000aa",
@@ -36,16 +42,7 @@ export const STUDIO = {
 export function theStudio(quarks: QuarkDescriptor[], attach?: AgentBridge["attach"]) {
   const calls: unknown[] = [];
   const conversation = matterConversation();
-  const ready = viewOf({
-    engines: {
-      claude: INSTALLED,
-      codex: INSTALLED,
-      opencode: INSTALLED,
-      pi: INSTALLED,
-      antigravity: INSTALLED,
-    },
-    session: sessionOn("claude"),
-  });
+  const ready = installedView(sessionOn("claude"));
   conversation.view(ready);
   conversation.entries([{ kind: "start", id: "start", at: 1, turn: "t", engine: "claude" }]);
   conversation.entries([
@@ -55,11 +52,7 @@ export function theStudio(quarks: QuarkDescriptor[], attach?: AgentBridge["attac
   const toWaiting = new Set<(waiting: QuarkAgentWaiting[]) => void>();
   let snapshots = 0;
   let retired: (() => void) | undefined;
-  const state: MatterState = {
-    quarks,
-    permissions: { installations: {}, seeWindows: true },
-    hostStatus: "ready",
-  };
+  const state = stateOf(...quarks);
   const connection = (): Connection => {
     let gone = false;
     retired = () => {
@@ -102,13 +95,7 @@ export function theStudio(quarks: QuarkDescriptor[], attach?: AgentBridge["attac
       act: async () => (gone ? away() : { ok: true }),
       schedules: { ...noSchedules, snapshot: async () => ({ schedules: [] }) },
     });
-    return {
-      computer: STUDIO,
-      matter,
-      agent,
-      base: `/computers/${STUDIO.id}`,
-      state: { kind: "live" },
-    };
+    return heldAs(matter, agent);
   };
   return {
     calls,

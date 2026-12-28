@@ -3,6 +3,7 @@ import { MenuField } from "@matter/ui";
 import { act, useState } from "react";
 import { beforeEach, expect, test } from "vitest";
 import { typeAhead } from "../src/ui/menu.tsx";
+import { pressKey as press } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 
 test("typed letters go to the next option starting with them; one letter again moves on", () => {
@@ -52,12 +53,6 @@ beforeEach(async () => {
 const field = () => container.querySelector<HTMLButtonElement>('[aria-haspopup="listbox"]');
 const list = () => container.querySelector('[role="listbox"]');
 const focused = () => document.activeElement?.textContent;
-const press = (key: string) =>
-  act(async () => {
-    document.activeElement?.dispatchEvent(
-      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
-    );
-  });
 const open = () =>
   act(async () => {
     field()?.focus();

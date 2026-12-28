@@ -1,4 +1,3 @@
-import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import { readListing } from "../src/installer/official-listing.ts";
 import {
@@ -8,13 +7,10 @@ import {
   marketplaceArchivePath,
 } from "../src/sdk/marketplace-site.ts";
 import { signDocument } from "../src/signatures.ts";
+import { throwawayKey } from "./official-listing.ts";
 
-const pair = generateKeyPairSync("ed25519");
-const key = {
-  id: "marketplace-1",
-  privateKeyPem: pair.privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
-};
-const trusted = new Map([[key.id, pair.publicKey.export({ format: "jwk" }).x as string]]);
+const key = throwawayKey("marketplace-1");
+const trusted = new Map([[key.id, key.publicKey]]);
 
 const COMMIT = "c".repeat(40);
 const SITE = "https://mattermanipulation.com";

@@ -22,7 +22,7 @@ import { afterEach, expect, onTestFinished, test } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
 import { Conversation } from "../src/renderer/Conversation.tsx";
-import { type Connection, connections, type PlacedQuark } from "../src/renderer/connections.ts";
+import { connections, type PlacedQuark } from "../src/renderer/connections.ts";
 import { KeptOrAway } from "../src/renderer/KeptConversation.tsx";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
 import { onOf } from "../src/renderer/quark-peers.ts";
@@ -37,7 +37,6 @@ import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { EMPTY_AREA, opened, shownOn } from "../src/renderer/window-area.ts";
 import type { AgentControlsBridge, ConversationNews } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry, AgentSnapshot } from "../src/sdk/agent-entries.ts";
-import type { AgentState } from "../src/sdk/agent-state.ts";
 import type { ConversationTarget } from "../src/sdk/conversations.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { conversationPlace, forgetKeptPlaces } from "../src/ui/conversation/place.ts";
@@ -48,8 +47,11 @@ import {
 import { HandContext } from "../src/ui/hand.ts";
 import {
   agentBridge,
+  agentState,
+  replied as answer,
   conversationHost,
   desktopBridge,
+  heldAs,
   noBranching,
   noConversation,
   noCopyBack,
@@ -80,21 +82,7 @@ afterEach(() => {
 });
 rootPerTest();
 
-const ready: AgentState = {
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-};
-const answer = (id: string, text: string): AgentEntry => ({
-  kind: "reply",
-  id,
-  at: 1,
-  turn: "t1",
-  text,
-});
+const ready = agentState();
 /** The element whose own words are `text`. */
 const saying = (text: string) =>
   [...container.querySelectorAll("p")].find((each) => each.textContent === text);
@@ -475,13 +463,8 @@ test("Clear in Settings is there as soon as anything is kept, though Chat was op
 });
 
 /** A computer the page holds, live or away, with no agents of its own. */
-const holding = (computer: typeof STUDIO, away: boolean): Connection => ({
-  computer,
-  matter: desktopBridge(),
-  agent: undefined,
-  base: `/computers/${computer.id}`,
-  state: { kind: away ? "away" : "live" },
-});
+const holding = (computer: typeof STUDIO, away: boolean) =>
+  heldAs(desktopBridge({ computer }), undefined, { kind: away ? "away" : "live" });
 
 /** A phone keeping a Matter conversation of the Studio's, the Studio away and
  * the Mini connected, its Clear drawn under the page's registry. */
@@ -571,13 +554,7 @@ test("a quark's lasting call waiting for a computer away keeps waiting across a 
 const drawAnswered = (at: Awaited<ReturnType<typeof keptMatter>>, view: AgentBridge["view"]) => {
   const phone = scriptedPhone([answering(STUDIO)]);
   const device = phoneDevice(phone.bridge, pageStorage(), null, at.kept);
-  const studio = {
-    computer: STUDIO,
-    matter: desktopBridge(),
-    agent: agentBridge({ view }),
-    base: `/computers/${STUDIO.id}`,
-    state: { kind: "live" as const },
-  };
+  const studio = heldAs(desktopBridge({ computer: STUDIO }), agentBridge({ view }));
   return act(async () =>
     root.render(
       <ShellAtoms device={device} held={connections(null, [studio])}>

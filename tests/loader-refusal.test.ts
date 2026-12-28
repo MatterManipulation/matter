@@ -1,25 +1,12 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { FIRST_PUBLIC_HOME_FORMAT, HOME_FORMAT, MIN_HOME_FORMAT } from "../src/home/home-format.ts";
+import { FIRST_PUBLIC_HOME_FORMAT, HOME_FORMAT } from "../src/home/home-format.ts";
 import { migratingFile } from "../src/home/migrating.ts";
 import { openingHome } from "../src/shell/home-opening.ts";
 import { refusalBox } from "../src/shell/refusal.ts";
+import { openingAsBundled as opening } from "./bundled-opening.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const opening = (home: string) =>
-  openingHome({
-    home,
-    bundled: {
-      root: "/app",
-      version: "2026.11.01.10",
-      homeFormat: HOME_FORMAT,
-      minHomeFormat: MIN_HOME_FORMAT,
-    },
-    here: { platform: "linux-x64", electron: 43 },
-    keys: undefined,
-    log: () => {},
-  });
 
 const header = (home: string, format: number) =>
   writeFileSync(join(home, "home.json"), JSON.stringify({ format }));

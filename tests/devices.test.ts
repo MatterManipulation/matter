@@ -11,7 +11,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vitest";
-import { Devices, type Pairing } from "../src/door/devices.ts";
+import { Devices } from "../src/door/devices.ts";
 import {
   servesMatter,
   type TailnetFailure,
@@ -23,7 +23,7 @@ import { ADDRESS_PORT, type LeftPorts } from "../src/home/door-ports.ts";
 import { HomeFileWriteFailed } from "../src/home/file.ts";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
-import { CODE, yes } from "./pairing-fixture.ts";
+import { pairing, tokenOf, yes } from "./pairing-fixture.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -115,13 +115,6 @@ it.effect("a turn Tailscale refuses is the refusal, and Serve still doesn't forw
   }).pipe((body) => onAHome(body, fakeTailscale(undefined, { refuses: true }))),
 );
 
-const tokenOf = (link: string) => new URL(link).hash.slice(1);
-const pairing = (token: string): Pairing => ({
-  token,
-  origin: ORIGIN,
-  name: "iPhone, Safari",
-  code: CODE,
-});
 const aToken = () => randomBytes(32).toString("base64url");
 const listed = Devices.use((devices) => devices.view).pipe(
   Effect.map((view) => (view.ok ? view.devices.map(({ name }) => name) : view.problem.message)),

@@ -9,6 +9,7 @@ import {
   OpenPath,
 } from "../src/ui/conversation/markdown/MarkdownText.tsx";
 import { conversationHost } from "./bridge-fixture.ts";
+import { pressKey } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 
 let opened: string[];
@@ -35,12 +36,6 @@ const button = (name: string) =>
     (each) => (each.getAttribute("aria-label") ?? each.textContent) === name,
   );
 const dialog = () => document.querySelector('[role="dialog"]');
-const pressEscape = () =>
-  act(async () => {
-    (document.activeElement ?? window).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    );
-  });
 
 test("web and data images draw where they stand; other addresses show their words", async () => {
   await show(
@@ -73,7 +68,7 @@ test("a local image is read through the host and opens large; one it can't read 
 
   await act(async () => button("the plan")?.click() ?? container.querySelector("img")?.click());
   expect(dialog()?.getAttribute("aria-label")).toBe("the plan");
-  await pressEscape();
+  await pressKey("Escape");
   expect(dialog()).toBeNull();
 });
 

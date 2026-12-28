@@ -2,10 +2,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { openingHome } from "../src/shell/home-opening.ts";
-import { manifestFile } from "../src/updates/app-folder.ts";
 import { choose } from "../src/updates/choose.ts";
 import { LOADER_VERSION, type Needs, unfit } from "../src/updates/eligible.ts";
-import { signManifest } from "../src/updates/manifest.ts";
 import {
   BUNDLED,
   BUNDLED_ROWS,
@@ -16,7 +14,7 @@ import {
   type Row,
 } from "./eligibility-rows.ts";
 import { restartsInto as restartsIntoGate } from "./loader-gates.ts";
-import { placeCode } from "./placed-code.ts";
+import { placeSigned as place } from "./placed-code.ts";
 import { type TestSigner, testSigner, trustedKeys } from "./release-signers.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -35,20 +33,6 @@ async function homeOf(row: Row, signer: TestSigner | null = release): Promise<st
     writeFileSync(join(home, "home.json"), `${JSON.stringify({ format: row.home.format })}\n`);
   if (signer) place(home, row.code, signer);
   return home;
-}
-
-function place(home: string, code: Needs, signer: TestSigner) {
-  placeCode(home, code.version);
-  writeFileSync(
-    manifestFile(home, code.version),
-    signManifest(
-      {
-        ...code,
-        archive: { url: "https://example.test/a.tar.gz", size: 10, sha256: "0".repeat(64) },
-      },
-      [signer],
-    ),
-  );
 }
 
 const options = (home: string, formats: Pick<Needs, "minHomeFormat" | "homeFormat"> = BUNDLED) => ({

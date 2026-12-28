@@ -23,7 +23,7 @@ import { keptDraft } from "../src/ui/conversation/kept-drafts.ts";
 import { forgetLostAnswers } from "../src/ui/conversation/lost-answers.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { WAIT_HELD_MS } from "../src/ui/shown-wait.ts";
-import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
+import { installedView, sessionOn } from "./agent-store-fixture.tsx";
 import {
   backAgain,
   drawStudio,
@@ -37,9 +37,9 @@ import {
   withConversation,
 } from "./away-studio.tsx";
 import { messageBox, press, writeIn } from "./message-box-fixture.ts";
+import { buttonIn as button, typeInto } from "./page-controls.ts";
 import { container, rootPerTest } from "./page-root.ts";
-import { board as quark } from "./spans-fixture.tsx";
-import { quarkWindow } from "./window-fixture.ts";
+import { quarkOf, quarkWindow, WITH_WINDOW } from "./window-fixture.ts";
 
 /** Each time Board's view was mounted: drawn anew, it would count again. */
 let mounts = 0;
@@ -69,11 +69,11 @@ function BoardView() {
   );
 }
 const boardUi: QuarkUiModule = { default: defineUi({ views, components: { board: BoardView } }) };
-const board = quark("board-studio", {
-  manifest: { views: viewsManifest(views) },
-  source: { kind: "folder", path: "/quarks/board" },
-  rendererUrl: "/quarks/board/ui.js?revision=r1",
-});
+const board = quarkOf(
+  "board",
+  { ...WITH_WINDOW, title: "Board", views: viewsManifest(views) },
+  { installation: "board-studio", run: 1, rendererUrl: "/quarks/board/ui.js?revision=r1" },
+);
 
 /** Board's builder on the Studio, asking what `asks` says. */
 const builder = (asks: Partial<QuarkAgentWaiting>): QuarkAgentWaiting => ({
@@ -119,10 +119,6 @@ const windowWith = (selector: string) =>
   );
 const boardWindow = () => windowWith(".quark-window");
 const conversationWindow = () => windowWith(".conversation-window");
-const button = (scope: ParentNode | undefined, label: string) =>
-  [...(scope?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-    (each) => each.getAttribute("aria-label") === label || each.textContent === label,
-  );
 /** Each message waiting to send, as its row reads: its words, then its line. */
 const waitingRows = () =>
   [...container.querySelectorAll<HTMLElement>(".conversation-waiting-message")].map(
@@ -218,13 +214,7 @@ test("back, the same windows go on over the new connection: nothing drawn anew, 
 const card = () =>
   document.querySelector<HTMLElement>('[role="dialog"][aria-label="Waiting for you"]');
 const nameField = () => card()?.querySelector<HTMLInputElement>("input");
-const typeName = (text: string) =>
-  act(async () => {
-    const field = nameField();
-    if (!field) throw new Error("No field on the card");
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, text);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+const typeName = (text: string) => typeInto(nameField(), text);
 
 test("a card's half-typed answer stays through a drop, its Send waiting; back, it sends while that question still waits there", async () => {
   const studio = theStudio([board]);
@@ -436,20 +426,7 @@ test("the Studio ending this device's way in: its waiting message goes back into
 
 test("Matter's tools lost to a conversation show above its box with Reconnect", async () => {
   const studio = theStudio([board]);
-  const withToolsProblem = viewOf({
-    engines: {
-      claude: INSTALLED,
-      codex: INSTALLED,
-      opencode: INSTALLED,
-      pi: INSTALLED,
-      antigravity: INSTALLED,
-    },
-    session: {
-      ...sessionOn("claude"),
-      toolsLost: true,
-    },
-  });
-  studio.conversation.view(withToolsProblem);
+  studio.conversation.view(installedView({ ...sessionOn("claude"), toolsLost: true }));
   await draw(studio);
   expect(conversationWindow()?.textContent).toContain(
     "Matter's tools aren't reaching this conversation.",

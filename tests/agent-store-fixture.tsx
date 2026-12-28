@@ -135,6 +135,26 @@ export const viewOf = (partial: Partial<AgentView> = {}): AgentView => ({
   ...partial,
 });
 
+/** The same with each engine the person's own install, and `session` open. */
+export const installedView = (session: SessionView): AgentView => ({
+  engines: {
+    claude: INSTALLED,
+    codex: INSTALLED,
+    opencode: INSTALLED,
+    pi: INSTALLED,
+    antigravity: INSTALLED,
+  },
+  session,
+});
+/** A session running on Claude, signed in. */
+export const runningSession = (partial: Partial<SessionView> = {}) =>
+  sessionOn("claude", {
+    auth: { state: "signedIn", label: "Claude Max" },
+    connection: { state: "ready" },
+    running: true,
+    ...partial,
+  });
+
 /** Matter's agent as a window reads it, from a view the test sets: what the
  * window asked of it, each answered `reply` (taken, unless the test says). */
 export function fakeAgent(view: AgentView | null) {

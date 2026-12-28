@@ -1,7 +1,7 @@
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, onTestFinished, test } from "vitest";
 import type { Computer } from "../src/contract/computers.ts";
-import { type Connection, connections, ownConnection } from "../src/renderer/connections.ts";
+import { connections, ownConnection } from "../src/renderer/connections.ts";
 import { matterOpensOn } from "../src/renderer/matter-conversation.ts";
 import { connectionsAtom } from "../src/renderer/shell/registry.tsx";
 import {
@@ -11,7 +11,7 @@ import {
 } from "../src/renderer/shell/settings.ts";
 import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { closed, EMPTY_AREA, opened, shownOn, started } from "../src/renderer/window-area.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
+import { desktopBridge, heldAs } from "./bridge-fixture.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
 
 const STUDIO: Computer = {
@@ -28,13 +28,7 @@ const MINI: Computer = {
 const own = () =>
   ownConnection(desktopBridge({ computer: { id: HERE, name: "mac", icon: "desktop" } }), undefined);
 
-const remote = (computer: Computer): Connection => ({
-  computer,
-  matter: desktopBridge({ computer }),
-  agent: undefined,
-  base: `/computers/${computer.id}`,
-  state: { kind: "live" },
-});
+const remote = (computer: Computer) => heldAs(desktopBridge({ computer }));
 
 const registryWith = (area: typeof EMPTY_AREA, held: ReturnType<typeof connections>) => {
   const registry = AtomRegistry.make({

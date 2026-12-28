@@ -1,6 +1,5 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
@@ -34,6 +33,7 @@ import { Looks } from "../src/server/themes.ts";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
 import { doorCalls } from "./door-calls.ts";
 import type { TestInstaller } from "./installer-services.ts";
+import { loggedTo } from "./logged-to.ts";
 
 /** What the world's host does as a change reaches it, before it takes the set. */
 export type Applying = (quarks: readonly InstalledQuark[]) => Promise<void>;
@@ -146,13 +146,7 @@ export async function quarkIpcWorld(
         Layer.provideMerge(Home.layerTest(home)),
       ),
     ),
-    Layer.provideMerge(
-      Logger.layer([
-        Logger.make(({ message }) =>
-          logged.push((Array.isArray(message) ? message : [message]).join(" ")),
-        ),
-      ]),
-    ),
+    Layer.provideMerge(loggedTo(logged)),
   );
   const runtime = ManagedRuntime.make(layer);
   onTestFinished(() => runtime.dispose());

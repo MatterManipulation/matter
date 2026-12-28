@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import { onTestFinished } from "vitest";
 import { fillKit } from "../src/sdk/build/fill-kit.ts";
 import { commandLine } from "../src/sdk/commands.ts";
+import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn, runInstaller, type TestInstaller } from "./installer-services.ts";
@@ -42,10 +43,7 @@ export async function world(name = "shared", { keptBuilds }: { keptBuilds?: true
   const root = await tempFolder(name);
   const work = join(root, "work");
   const url = join(root, "quarks.git");
-  const run = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
+  const run = (...args: string[]) => gitIn(work, ...args);
   execFileSync("git", ["init", "-q", "-b", "main", work]);
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", url]);
   for (const repository of [work, url]) quiet(repository);

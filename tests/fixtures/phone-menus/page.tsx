@@ -1,16 +1,9 @@
 // Matter's page with a box whose agent's picker and its menus open, and a page
 // with a thing's action menu and a menu field at its foot and its edges.
 import { useState } from "react";
-import { createRoot } from "react-dom/client";
-import { saveArea } from "../../../src/home/window-area.ts";
-import { MatterApp } from "../../../src/renderer/App.tsx";
-import { started } from "../../../src/renderer/window-area.ts";
-import type { QuarkUiModule } from "../../../src/sdk/contracts.ts";
-import { defineUi } from "../../../src/sdk/ui.ts";
 import { AgentPicker } from "../../../src/ui/conversation/AgentPicker.tsx";
 import { ActionMenu, MenuField, useActionMenu } from "../../../src/ui/index.tsx";
-import { computer, views } from "../../spans-fixture.tsx";
-import { HERE, quarkWindow } from "../../window-fixture.ts";
+import { box, drawBoard, find, frame } from "../phone-page/drawn.tsx";
 import "../../../src/renderer/index.css";
 
 const noop = () => {};
@@ -114,25 +107,10 @@ function Home() {
     </div>
   );
 }
-const board = (): QuarkUiModule => ({
-  default: defineUi({ views, components: { home: Home, item: Home } }),
-});
-const mac = computer(HERE, "mac", []);
-localStorage.clear();
-saveArea(started([quarkWindow("board", 1, HERE)]));
-createRoot(document.body.appendChild(document.createElement("div"))).render(
-  <MatterApp bridge={mac.matter} agentBridge={mac.agent} loadQuark={async () => board()} />,
-);
+drawBoard(Home);
 
-const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
 const settle = async () => {
   for (let at = 0; at < 30; at++) await frame();
-};
-const find = (selector: string) => document.querySelector<HTMLElement>(selector);
-const box = (element: Element | null | undefined) => {
-  if (!element) return undefined;
-  const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
-  return { left, right, top, bottom, width, height };
 };
 const press = async (element: HTMLElement | null | undefined) => {
   element?.click();

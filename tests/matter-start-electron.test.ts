@@ -25,7 +25,7 @@ import { fileUrl } from "../src/sdk/disk.ts";
 import { STOP_BOUND } from "../src/server/server-start.ts";
 import { DRAWN, pageOf } from "./devtools.ts";
 import { electron, sandbox } from "./electron-page.ts";
-import { outsideSession } from "./outside-session.ts";
+import { mcpRequest, outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 /** The app's own entry, `main` in package.json, as `pnpm build` leaves it. */
@@ -161,22 +161,11 @@ test.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
     // page, which answers it with a request of its own.
     const config = JSON.parse(await readFile(join(home, "mcp.json"), "utf8"));
     const token = (await readFile(join(home, "mcp-token"), "utf8")).trim();
-    const response = await fetch(config.url, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${token}`,
-        ...(await outsideSession(config.url, token)),
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: "matter_windows", arguments: {} },
-      }),
+    const session = await outsideSession(config.url, token);
+    const result = await mcpRequest(config.url, { token, session }, "tools/call", {
+      name: "matter_windows",
+      arguments: {},
     });
-    const { result } = (await response.json()) as { result: { content: { text: string }[] } };
     expect(JSON.parse(result.content[0]?.text ?? "null")).toMatchObject({
       windows: [],
       layout: expect.any(Object),

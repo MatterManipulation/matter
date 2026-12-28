@@ -13,7 +13,8 @@ import type { GluonChange, GluonRef, GluonState } from "../src/sdk/gluons.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { installQuark, loadInstalledQuarks } from "./home.ts";
 import type { QuarkHost, Supervisor } from "./host-fixture.ts";
-import { launch, testHost, testSupervisor } from "./host-fixture.ts";
+import { launch, testHost, testSupervisor, untilHost } from "./host-fixture.ts";
+import { mcpRequest } from "./outside-session.ts";
 import { callNow, callNowOn } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -49,21 +50,8 @@ function published(check: () => void): Promise<void> {
     changed();
   });
 }
-function ready(supervisor: Supervisor): Promise<void> {
-  return new Promise((resolve) => {
-    const check = () => {
-      if (supervisor.state.hostStatus === "ready") {
-        stop();
-        resolve();
-      }
-    };
-    const stop = supervisor.subscribe(check);
-    onTestFinished(() => {
-      stop();
-    });
-    check();
-  });
-}
+const ready = (supervisor: Supervisor) =>
+  untilHost(supervisor.host, (state) => state.hostStatus === "ready");
 
 const hosts: QuarkHost[] = [];
 afterEach(async () => {
@@ -249,23 +237,12 @@ it.live("an agent adds a note through its service tool and finds its gluon throu
     await ready(supervisor);
     const { url, agentToken } = await supervisor.mcpEndpoint();
     /** A tool, called as Matter's own agent calls it from Claude. */
-    const call = async (name: string, input: Record<string, unknown>) => {
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${agentToken}`,
-          "content-type": "application/json",
-          accept: "application/json, text/event-stream",
-        },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "tools/call",
-          params: { name, arguments: input, _meta: { "claudecode/toolUseId": `toolu_${name}` } },
-        }),
+    const call = (name: string, input: Record<string, unknown>) =>
+      mcpRequest(url, { token: agentToken }, "tools/call", {
+        name,
+        arguments: input,
+        _meta: { "claudecode/toolUseId": `toolu_${name}` },
       });
-      return (await response.json()).result;
-    };
     const answer = (result: { content: { text: string }[] }) =>
       JSON.parse(result.content[0]?.text ?? "");
     const notes = { id: "notes", installation: quarks[0]?.installation, title: "Notes" };

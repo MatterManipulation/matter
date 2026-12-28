@@ -9,7 +9,7 @@ import { LOADER_VERSION, unfit } from "../src/updates/eligible.ts";
 import { signManifest } from "../src/updates/manifest.ts";
 import { homeTree } from "./home-tree.ts";
 import { restartsInto } from "./loader-gates.ts";
-import { placeCode } from "./placed-code.ts";
+import { placeSigned } from "./placed-code.ts";
 import { testSigner, trustedKeys } from "./release-signers.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -34,23 +34,12 @@ async function migratedHome(): Promise<string> {
   return home;
 }
 
-function place(home: string, version: string, minHomeFormat: number, homeFormat: number) {
-  placeCode(home, version);
-  writeFileSync(
-    manifestFile(home, version),
-    signManifest(
-      {
-        version,
-        ...HERE,
-        minLoader: LOADER_VERSION,
-        minHomeFormat,
-        homeFormat,
-        archive: { url: "https://example.test/a.tar.gz", size: 10, sha256: "0".repeat(64) },
-      },
-      [release],
-    ),
+const place = (home: string, version: string, minHomeFormat: number, homeFormat: number) =>
+  placeSigned(
+    home,
+    { version, ...HERE, minLoader: LOADER_VERSION, minHomeFormat, homeFormat },
+    release,
   );
-}
 
 /** Its record, and its snapshot's folder unless `snapshot` is false. */
 function record(home: string, fields: Partial<Migrating> = {}, snapshot = true) {

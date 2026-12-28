@@ -27,7 +27,7 @@ import { linkToEvents, openWindow } from "./desk-link-fake.ts";
 import { doorCalls } from "./door-calls.ts";
 import { onHome } from "./home.ts";
 import { fakeWindow, pngOf, SHOWN_APP, windowConnections } from "./main-window-fake.ts";
-import { CODE, yes } from "./pairing-fixture.ts";
+import { pairing, tokenOf, yes } from "./pairing-fixture.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -260,14 +260,9 @@ describe("window requests", () => {
           yield* devices.hideLink(page);
           yield* answered;
           // Redeemed.
-          const token = new URL(yield* devices.link(page, yes)).hash.slice(1);
+          const token = tokenOf(yield* devices.link(page, yes));
           expect(yield* read).toEqual(refused);
-          yield* devices.redeem({
-            token,
-            origin: `https://computer.example.ts.net:${ADDRESS_PORT}`,
-            name: "iPhone, Safari",
-            code: CODE,
-          });
+          yield* devices.redeem(pairing(token));
           yield* answered;
           // Too old, its sheet still open.
           yield* devices.link(page, yes);

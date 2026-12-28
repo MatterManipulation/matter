@@ -14,35 +14,23 @@ import { usePersonOpens } from "../src/renderer/use-person-opens.ts";
 import { openQuark, windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { navigated, started, type WindowArea } from "../src/renderer/window-area.ts";
 import type { OpenRequest, planOpen } from "../src/renderer/window-requests.ts";
-import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
+import type { MatterState } from "../src/sdk/contracts.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
-import { HERE, quarkWindow } from "./window-fixture.ts";
+import { HERE, quarkOf, quarkWindow, WITH_WINDOW } from "./window-fixture.ts";
 
 /** A quark whose window shows its rounds, and a round's proposals. */
-const review: QuarkDescriptor = {
-  manifest: {
-    id: "review",
+const review = quarkOf(
+  "review",
+  {
+    ...WITH_WINDOW,
     title: "Review",
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    icon: "icon.svg",
-    renderer: "ui.js",
-    window: { width: 600, height: 400 },
     views: {
       rounds: { title: "Rounds", params: {} },
       round: { title: "Round", params: {} },
     },
-    description: "Reviews.",
-    operations: [],
   },
-  installation: "review",
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: "none",
-  source: { kind: "folder", path: "/quarks/review" },
-  rendererUrl: "app://matter/quarks/review/ui.js",
-};
+  { rendererUrl: "app://matter/quarks/review/ui.js" },
+);
 const roundOne = { view: "round", params: { round: "one" } };
 const roundTwo = { view: "round", params: { round: "two" } };
 

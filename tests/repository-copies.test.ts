@@ -1,8 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { once } from "node:events";
 import { access, mkdir, open, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
 import { join } from "node:path";
 import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -16,6 +14,8 @@ import { makeGitTransport } from "../src/installer/git-transport.ts";
 import { makeSiteTransport, type Site } from "../src/installer/site-transport.ts";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
 import { officialRepositoryUrl } from "../src/sdk/marketplace.ts";
+import { gitIn } from "./git-in.ts";
+import { onLoopback, portOf } from "./loopback-fixture.ts";
 import { pinOf, signedListing, TEST_KEYS } from "./official-listing.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -43,10 +43,7 @@ const repository = Effect.promise(async () => {
   const root = await tempFolder("copies");
   const work = join(root, "work");
   const remote = join(root, "quarks.git");
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
+  const git = (...args: string[]) => gitIn(work, ...args);
   execFileSync("git", ["init", "-q", "-b", "main", work]);
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
   git("commit", "-q", "--allow-empty", "-m", "first");
@@ -59,22 +56,11 @@ const repository = Effect.promise(async () => {
 });
 
 /** A Git host that answers nothing, telling the test when git asks it. */
-const silentHost = Effect.acquireRelease(
-  Effect.gen(function* () {
-    const asked = yield* Deferred.make<void>();
-    const server = createServer(() => Deferred.doneUnsafe(asked, Exit.void));
-    server.listen(0, "127.0.0.1");
-    yield* Effect.promise(() => once(server, "listening"));
-    const address = server.address();
-    const port = typeof address === "object" && address ? address.port : 0;
-    return { server, asked, url: `http://127.0.0.1:${port}/quarks.git` };
-  }),
-  ({ server }) =>
-    Effect.sync(() => {
-      server.closeAllConnections();
-      server.close();
-    }),
-);
+const silentHost = Effect.gen(function* () {
+  const asked = yield* Deferred.make<void>();
+  const server = yield* onLoopback(() => Deferred.doneUnsafe(asked, Exit.void));
+  return { server, asked, url: `http://127.0.0.1:${portOf(server)}/quarks.git` };
+});
 
 describe("Matter's copy of a Git repository", () => {
   it.live("stays when a fetch into it is cut short", () =>
