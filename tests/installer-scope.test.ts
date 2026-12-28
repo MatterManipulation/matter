@@ -6,10 +6,10 @@ import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
-import { installQuark, loadInstalledQuarks } from "./home.ts";
+import { loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
-import { writePackage } from "./package-fixture.ts";
+import { replacing } from "./replacing-quark.ts";
 import { sourceOnly, tempFolder } from "./temp-folder.ts";
 
 test("a prepared replacement left by a test releases its scratch copy at test end", async () => {
@@ -25,31 +25,9 @@ test("a prepared replacement left by a test releases its scratch copy at test en
       }
     }
   });
-  const root = await tempFolder("installer-scope");
-  const home = join(root, "home");
-  const installed = join(root, "installed");
-  await writePackage(installed);
-  await installQuark(home, installed, { source: { kind: "folder", path: installed } });
-  const folder = join(root, "replacement");
-  await mkdir(join(folder, "src"), { recursive: true });
-  await writeFile(
-    join(folder, "quark.json"),
-    JSON.stringify({
-      id: "sample",
-      title: "Sample",
-      description: "Its replacement.",
-      version: "2.0.0",
-      kit: "2026.11.30.05",
-    }),
-  );
-  await writeFile(join(folder, "src/index.ts"), "");
+  const { folder, installer } = await replacing();
   const marker = randomUUID();
   await writeFile(join(folder, marker), "This test owns the copy.");
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
   const prepared = await installer.prepareFolder(folder, { by: "agent", replace: true });
   expect(prepared.replaces).toBeDefined();
   const copies = (await readdir(tmpdir()))

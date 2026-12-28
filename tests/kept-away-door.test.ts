@@ -298,7 +298,7 @@ test("a change of the network checks at once, its pace not waited for; another w
   // Flapping: nothing more now, one check at the floor's end.
   studio.networkChanged();
   studio.networkChanged();
-  await waitsFor(studio, NETWORK_TRY_GAP_MS);
+  await studio.paced(NETWORK_TRY_GAP_MS);
   expect(studio.probed()).toBe(2);
   studio.runOut(NETWORK_TRY_GAP_MS);
   await studio.checked(3);
@@ -416,11 +416,6 @@ test("a computer whose connections end before they stayed up thirty seconds is t
 });
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
-/** Until something waits `ms`. */
-const waitsFor = async (studio: Awaited<ReturnType<typeof overTailscale>>, ms: number) => {
-  while (![...studio.waits].some((each) => each.ms === ms))
-    await new Promise((resolve) => setTimeout(resolve, 5));
-};
 /** Until the first check's answer came, so no frame of it comes later. */
 const answered = async (studio: Awaited<ReturnType<typeof overTailscale>>) => {
   while ([...studio.waits].some(({ ms }) => ms === TAILNET_PROBE_LIMIT_MS))
@@ -481,9 +476,9 @@ test("woken, a computer that doesn't answer is asked again each second, and its 
   studio.networkChanged();
   studio.runOut(WAKE_SETTLE_MS);
   studio.runOut(WAKE_SILENT_MS - WAKE_SETTLE_MS);
-  await waitsFor(studio, WAKE_ASK_AGAIN_MS);
+  await studio.paced(WAKE_ASK_AGAIN_MS);
   studio.runOut(WAKE_ASK_AGAIN_MS);
-  await waitsFor(studio, WAKE_ASK_AGAIN_MS);
+  await studio.paced(WAKE_ASK_AGAIN_MS);
   expect(studio.tickets()).toBe(3);
   expect(studio.told).toEqual(["live"]);
   studio.runOut(TAILNET_PROBE_LIMIT_MS);

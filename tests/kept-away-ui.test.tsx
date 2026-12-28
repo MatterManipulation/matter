@@ -5,7 +5,6 @@
 // the same place over the new connection. The page is told as the reach
 // tells it (`reach.test.ts` and `kept-away-door.test.ts` see the reach and
 // the door do so over real sockets, which jsdom can't hold).
-import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import { QuarkWindowContext } from "@matter/ui/host";
 import * as Schema from "effect/Schema";
 import { act, useContext, useEffect, useState } from "react";
