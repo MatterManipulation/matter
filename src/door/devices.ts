@@ -307,6 +307,25 @@ const sameDay = (one: number, other: number) =>
 const unused = ({ used, paired }: DeviceRecord, now: number) =>
   now - (used ?? paired) >= DEVICE_UNUSED_MS;
 const decodeRecord = Schema.decodeUnknownEffect(deviceRecordSchema);
+/** A device's record as it pairs, refused when its name or origin doesn't fit. */
+const newRecord = (
+  { name, origin, from, computer }: Omit<Pairing, "token" | "code">,
+  paired: number,
+  tokenHash: Buffer,
+) =>
+  decodeRecord({
+    id: randomUUID(),
+    name,
+    paired,
+    ...(from === undefined ? {} : { from }),
+    ...(computer === undefined ? {} : { computer }),
+    origin,
+    tokenHash: tokenHash.toString("hex"),
+  }).pipe(
+    Effect.mapError(
+      () => new HomeRecordInvalid({ report: "A device's name or origin doesn't fit" }),
+    ),
+  );
 
 /**
  * The devices the person paired, which of them have a page open, and the
@@ -345,7 +364,7 @@ export class Devices extends Context.Service<
      * is ready, without waiting for it: while it isn't, tried again on a pace
      * (`FORWARD_AGAIN`) and as it is known to answer, until it is set, refused
      * or left as it is, or the switch is turned; turned off as the scope
-     * closes, while the switch is on then, for at most a second. */
+     * closes, while the switch is on then, for at most `QUIT_TURN`. */
     readonly forward: Effect.Effect<void, never, Scope.Scope>;
     /** Another computer answered over Tailscale: a forward that waits for
      * Tailscale to be ready is tried now. */
@@ -503,8 +522,6 @@ export class Devices extends Context.Service<
         const link = yield* Ref.make<Good | undefined>(undefined);
         /** The links lent to this computer's server, each for its own scope. */
         const lent = yield* Ref.make<ReadonlySet<Good>>(new Set());
-        /** The connections whose page shows a sheet that takes another
-         * computer's link. */
         /** The pairing sheets each connection's page says it shows. */
         const sheets = yield* Ref.make<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
         const sheetsOf = (connection: string, names: ReadonlySet<string> | undefined) =>
@@ -1101,19 +1118,7 @@ export class Devices extends Context.Service<
             const own = freshToken();
             const now = yield* Clock.currentTimeMillis;
             // Checked before the link is spent: one that can't be saved spends nothing.
-            const record = yield* decodeRecord({
-              id: randomUUID(),
-              name,
-              paired: now,
-              ...(from === undefined ? {} : { from }),
-              ...(computer === undefined ? {} : { computer }),
-              origin,
-              tokenHash: own.hash.toString("hex"),
-            }).pipe(
-              Effect.mapError(
-                () => new HomeRecordInvalid({ report: "A device's name or origin doesn't fit" }),
-              ),
-            );
+            const record = yield* newRecord({ name, origin, from, computer }, now, own.hash);
             const given = hashOf(token);
             const opens = (good: Good) =>
               given !== undefined &&
@@ -1169,19 +1174,7 @@ export class Devices extends Context.Service<
             if (refusedAt !== undefined && now - refusedAt < KNOCK_AGAIN_MS)
               return yield* new KnockWaits();
             const own = freshToken();
-            const record = yield* decodeRecord({
-              id: randomUUID(),
-              name,
-              paired: now,
-              from,
-              computer,
-              origin,
-              tokenHash: own.hash.toString("hex"),
-            }).pipe(
-              Effect.mapError(
-                () => new HomeRecordInvalid({ report: "A device's name or origin doesn't fit" }),
-              ),
-            );
+            const record = yield* newRecord({ name, origin, from, computer }, now, own.hash);
             // One card at a time: taken in one step, given back however it ends.
             if (yield* Ref.getAndSet(knocking, true)) return yield* new KnockBusy();
             return yield* Effect.gen(function* () {
