@@ -932,8 +932,7 @@ test("after Matter opens again while a computer is away, a draft that holds only
   expect(container.querySelector("textarea")).toBeNull();
 
   // What the last run kept, read as Matter opens.
-  await act(async () => root.unmount());
-  root = createRoot(container);
+  await newRoot();
   forgetConversations();
   keepAttached(
     STUDIO.id,
