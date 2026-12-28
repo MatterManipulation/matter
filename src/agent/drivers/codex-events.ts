@@ -896,7 +896,7 @@ export class CodexEvents {
       : [];
   }
   private quotaNow(): EngineEvent[] {
-    const reading = codexQuota({ rateLimits: [...this.state.limits.values()] });
+    const reading = codexQuota([...this.state.limits.values()]);
     const said = JSON.stringify(reading);
     if (!reading || said === this.state.quota) return [];
     this.state.quota = said;
