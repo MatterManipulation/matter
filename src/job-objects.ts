@@ -268,28 +268,11 @@ export function holdProcess(pid: number): HeldProcess | "gone" | WindowsError {
   };
 }
 
-/** When process `pid` was created, as a FILETIME, while it runs; undefined
- * when none runs with that ID. Windows keeps an ended process, and its ID,
- * while any handle to it is open, and programs on a person's machine
- * (security tools, monitors) can hold one for as long as they like, so an
- * ended one reads as gone: its ID names no other process until it is let go,
- * and a process given it after starts at another time. One Matter may query
- * but not wait on can't say it ended, and reads as running. */
+/** When process `pid` was created, as a FILETIME, while it runs
+ * (`processIdentity`); undefined when it doesn't, or Windows won't say. */
 export function creationTime(pid: number): bigint | undefined {
-  const k = bound();
-  const waitable = k.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, pid);
-  const handle = waitable || k.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-  if (!handle) return undefined;
-  try {
-    if (waitable && k.WaitForSingleObject(handle, 0) === WAIT_OBJECT_0) return undefined;
-    const created = [0n];
-    const unused = () => [0n];
-    return k.GetProcessTimes(handle, created, unused(), unused(), unused())
-      ? BigInt(created[0] ?? 0)
-      : undefined;
-  } finally {
-    k.CloseHandle(handle);
-  }
+  const now = processIdentity(pid);
+  return now.kind === "running" ? BigInt(now.created) : undefined;
 }
 
 /** What one look at process `pid` found on Windows: running since
