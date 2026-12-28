@@ -10,13 +10,12 @@ import { Button, ProblemNotice, Switch } from "./primitives.tsx";
 import { resetTime, useNow } from "./relative-time.ts";
 import { Tooltip } from "./Tooltip.tsx";
 
-/** Where Settings groups a schedule: what stopped first, then what is at
- * work, what comes, what is paused, and one-offs that had their run. */
-export const SCHEDULE_GROUPS = ["Needs you", "Running now", "Up next", "Paused", "Past"] as const;
+/** Where Settings groups a schedule: what stopped first, then what
+ * comes, what is paused, and one-offs that had their run. */
+export const SCHEDULE_GROUPS = ["Needs you", "Up next", "Paused", "Past"] as const;
 export type ScheduleGroup = (typeof SCHEDULE_GROUPS)[number];
-export function scheduleGroup({ on, last, repeat, running }: ScheduleView): ScheduleGroup {
+export function scheduleGroup({ on, last, repeat }: ScheduleView): ScheduleGroup {
   if (!on && last?.outcome === "stopped") return "Needs you";
-  if (running) return "Running now";
   if (on) return "Up next";
   return last && (repeat.kind === "once" || repeat.kind === "reset") ? "Past" : "Paused";
 }
@@ -77,7 +76,7 @@ export function ScheduleRow({
       ? "Running…"
       : group === "Past" && last?.outcome === "sent"
         ? `Sent ${resetTime(last.at, now, clock)}`
-        : !conversation && (group === "Running now" || group === "Paused")
+        : !conversation && group === "Paused"
           ? // Settings says it over the group.
             group
           : on && next !== undefined

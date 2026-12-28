@@ -85,8 +85,6 @@ export interface ScheduleView {
   /** It is a check: the quarks it reads, by ID, and the connectors, each by
    * its name and the engine whose account brings it. */
   check?: { quarks: string[]; connectors: { engine: ConnectorEngine; name: string }[] };
-  /** The turn its last run started is still at work. */
-  running?: true;
   /** When it runs next, while it is on. */
   next?: number;
   last?: ScheduleLast;

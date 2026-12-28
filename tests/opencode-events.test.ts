@@ -634,10 +634,14 @@ test("quarks' skills folders merge into inline OPENCODE_CONFIG_CONTENT with brac
   const plain = await launchedEnv({}, ["/home/q/projects/skills", "/home/q/pdf/skills"]);
   expect(JSON.parse(plain.OPENCODE_CONFIG_CONTENT ?? "{}")).toEqual({
     skills: ["/home/q/projects/skills", "/home/q/pdf/skills"],
+    automations: false,
   });
   expect(plain).not.toHaveProperty("OPENCODE_CONFIG");
   expect(plain).not.toHaveProperty("OPENCODE_CONFIG_DIR");
-  expect(await launchedEnv({})).not.toHaveProperty("OPENCODE_CONFIG_CONTENT");
+  // Its own timers are off, whatever the person's configuration says of them.
+  const timers = JSON.stringify({ automations: true });
+  for (const env of [{}, { OPENCODE_CONFIG_CONTENT: timers }])
+    expect((await launchedEnv(env)).OPENCODE_CONFIG_CONTENT).toBe('{"automations":false}');
 
   const theirs = JSON.stringify({
     model: "anthropic/claude-x",
@@ -651,6 +655,7 @@ test("quarks' skills folders merge into inline OPENCODE_CONFIG_CONTENT with brac
     model: "anthropic/claude-x",
     skills: ["~/my-skills", ...skills],
     instructions: ["{env:HOME}/rules.md"],
+    automations: false,
   });
   expect(merged).toContain("{env:HOME}");
   expect(merged).not.toContain("{env:REVIEW_UNSET}");

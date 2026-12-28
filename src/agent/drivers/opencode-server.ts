@@ -60,15 +60,17 @@ export interface ServerOptions {
 
 /**
  * The configuration document a session's server reads inline: the person's
- * own (`inherited`), whole, with the quarks' folders added to its `skills`.
+ * own (`inherited`), whole, with OpenCode's own timers off, as Matter's
+ * schedules are the ones the person sees and stops, and the quarks' folders
+ * added to its `skills`.
  * OpenCode expands `{env:…}` and `{file:…}` in the text before it reads it,
  * so a folder's braces are written as JSON escapes: the path stays data, and
  * the person's own templates expand as before. One that isn't a plain JSON
  * object (OpenCode also reads comments), or whose `skills` isn't a list, is
- * left exactly as given: undefined, and that session reads the quarks'
- * skills with `matter_skill`.
+ * left exactly as given: undefined, and that session keeps its timers and
+ * reads the quarks' skills with `matter_skill`.
  */
-function skillsLayer(inherited: string | undefined, folders: readonly string[]) {
+function inlineLayer(inherited: string | undefined, folders: readonly string[]) {
   let theirs: unknown = {};
   if (inherited !== undefined) {
     try {
@@ -81,7 +83,11 @@ function skillsLayer(inherited: string | undefined, folders: readonly string[]) 
   const own = (theirs as { skills?: unknown }).skills ?? [];
   if (!Array.isArray(own)) return undefined;
   const marks = folders.map((_, at) => `\u0000matter-skill-${at}\u0000`);
-  const text = JSON.stringify({ ...theirs, skills: [...own, ...marks] });
+  const text = JSON.stringify({
+    ...theirs,
+    ...(marks.length ? { skills: [...own, ...marks] } : {}),
+    automations: false,
+  });
   return marks.reduce(
     (done, mark, at) =>
       done.replace(
@@ -171,10 +177,9 @@ export const serverLayer = (
           // its environment would reach every command its agent runs, which
           // could then answer the agent's own approvals.
           const { OPENCODE_PASSWORD: _given, OPENCODE_SERVER_PASSWORD: _old, ...rest } = env;
-          const layer =
-            !isolated && skills?.length
-              ? skillsLayer(rest.OPENCODE_CONFIG_CONTENT, skills)
-              : undefined;
+          const layer = isolated
+            ? undefined
+            : inlineLayer(rest.OPENCODE_CONFIG_CONTENT, skills ?? []);
           const launched = yield* launcher.launch({
             command: opencode.command,
             args: [...opencode.args, "serve", "--hostname=127.0.0.1", "--port=0"],

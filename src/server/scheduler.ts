@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -24,7 +23,6 @@ import {
   type SchedulesUnreadable,
   textOf,
 } from "../home/schedules.ts";
-import type { Entry } from "../home/transcript-schema.ts";
 import type { Listeners } from "../listeners.ts";
 import type { Caller } from "../quark-host/callers.ts";
 import { sourcesOf } from "../quark-host/connectors.ts";
@@ -277,11 +275,6 @@ export class Scheduler extends Context.Service<
     readonly collect: Effect.Effect<void, ChangeFailure>;
     /** Looks again now: what is due runs, what waited for its quark is asked again. */
     readonly check: Effect.Effect<void>;
-    /** Hears a conversation's records, which say when a turn a run started
-     * begins and ends. */
-    readonly heard: (entries: readonly Entry[]) => Effect.Effect<void>;
-    /** The agent process ended, and with it every turn. */
-    readonly agentEnded: Effect.Effect<void>;
     /** Runs begin: what is due goes now, what was missed is skipped, and the
      * scheduler sleeps to the rest. Nothing runs before. Checks run over the
      * quarks' tools (`scripts`), which are built after this. */
@@ -332,12 +325,6 @@ const make = Effect.gen(function* () {
   const looking = yield* FiberHandle.make<void, never>();
   const now = Clock.currentTimeMillis;
   const scripts = yield* Deferred.make<Scripts["Service"]>();
-  /** Runs handed to their conversations: each one's schedule by its message's
-   * ID, and the turn that took it up, until that turn ends. */
-  const atWork = yield* Ref.make<ReadonlyMap<string, { schedule: string; turn?: string }>>(
-    new Map(),
-  );
-
   /** `schedule`'s next run, due by the computer's clock in `zone`; none while it is off. */
   const next = (schedule: Schedule, zone: string): Due | undefined => {
     if (!schedule.on) return undefined;
@@ -346,11 +333,6 @@ const make = Effect.gen(function* () {
   };
   const views = Effect.gen(function* () {
     const zone = yield* ports.zone;
-    const running = new Set(
-      [...(yield* Ref.get(atWork)).values()].flatMap(({ schedule, turn }) =>
-        turn === undefined ? [] : [schedule],
-      ),
-    );
     return yield* Effect.forEach(yield* store.current, (schedule) =>
       Effect.map(ports.nameOf(schedule.conversation), (agent): ScheduleView => {
         const due = next(schedule, zone);
@@ -361,7 +343,6 @@ const make = Effect.gen(function* () {
           text: textOf(schedule),
           repeat: schedule.repeat,
           ...(schedule.check ? { check: sourcesOf(schedule.check.uses) } : {}),
-          ...(running.has(schedule.id) ? { running: true as const } : {}),
           on: schedule.on,
           ...(due ? { next: due.at } : {}),
           ...(schedule.last ? { last: schedule.last } : {}),
@@ -374,11 +355,7 @@ const make = Effect.gen(function* () {
     return { schedules: yield* views, ...(failed ? { unsaved: true as const } : {}) };
   });
   const published = yield* SubscriptionRef.make<ScheduleBook>(yield* book);
-  /** One at a time, so what is shown last is what is so last. */
-  const publishing = yield* Semaphore.make(1);
-  const publish = publishing.withPermit(
-    Effect.flatMap(book, (now) => SubscriptionRef.set(published, now)),
-  );
+  const publish = Effect.flatMap(book, (now) => SubscriptionRef.set(published, now));
 
   /** Writes a change, in this turn of the lane, then shows it and wakes the
    * scheduler. With `id`, the schedule must be there. A write that failed
@@ -536,23 +513,12 @@ const make = Effect.gen(function* () {
       ),
     );
   });
-  /** Follows what a run started, from before it goes. */
-  const following = (occurrence: string, schedule: string) =>
-    Ref.update(atWork, (all) => new Map(all).set(occurrence, { schedule }));
-  const unfollowed = (occurrence: string) =>
-    Ref.update(atWork, (all) => new Map([...all].filter(([each]) => each !== occurrence)));
   /** A message of a schedule's as it goes in: sent, or why not. */
-  const sent = (
-    schedule: Schedule,
-    occurrence: string,
-    what: string,
-    go: Effect.Effect<void, SendFailure>,
-  ) =>
-    Effect.andThen(following(occurrence, schedule.id), go).pipe(
+  const sent = (what: string, go: Effect.Effect<void, SendFailure>) =>
+    go.pipe(
       Effect.andThen(Effect.map(now, (at): ScheduleLast => ({ outcome: "sent", at }))),
       Effect.catch((error) =>
         Effect.gen(function* () {
-          yield* unfollowed(occurrence);
           yield* ports.log(
             `${what} didn't reach its conversation: ${failureAccount(isThrown(error) ? error.error : error)}`,
           );
@@ -596,8 +562,6 @@ const make = Effect.gen(function* () {
       if (byAgent) return last;
       const kept = (yield* store.current).find((each) => each.id === schedule.id);
       yield* sent(
-        schedule,
-        `${occurrence}:stopped`,
         "Why a check stopped",
         tell({
           id: `${occurrence}:stopped`,
@@ -612,8 +576,6 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again. ${mendWords(k
       wake === undefined
         ? { outcome: "checked", at: yield* now }
         : yield* sent(
-            schedule,
-            occurrence,
             "What a check found",
             tell({ id: occurrence, text: `${name} found something new.`, data: wake }),
           );
@@ -678,8 +640,6 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again. ${mendWords(k
         const sending = yield* Ref.make(false);
         const last = yield* restore(
           sent(
-            schedule,
-            occurrence,
             "A schedule's run",
             ports.prepare(schedule.conversation).pipe(
               Effect.andThen(Ref.set(sending, true)),
@@ -941,8 +901,6 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again. ${mendWords(k
       const occurrence = `${id}@now:${randomUUID()}`;
       if (schedule.check) return yield* runCheck(schedule, schedule.check, occurrence, byAgent);
       const last = yield* sent(
-        schedule,
-        occurrence,
         "Run now",
         Effect.andThen(
           ports.prepare(schedule.conversation),
@@ -957,27 +915,6 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again. ${mendWords(k
     }),
     collect,
     check: Queue.offer(wake, undefined).pipe(Effect.asVoid),
-    heard: Effect.fn("Scheduler.heard")(function* (entries: readonly Entry[]) {
-      const before = yield* Ref.get(atWork);
-      if (before.size === 0) return;
-      const after = new Map(before);
-      for (const entry of entries) {
-        const run = after.get(entry.id);
-        if (run && "delivery" in entry) {
-          if ("turn" in entry.delivery) after.set(entry.id, { ...run, turn: entry.delivery.turn });
-          else if (entry.delivery.state !== "queued") after.delete(entry.id);
-        }
-        if (entry.kind === "turn")
-          for (const [occurrence, { turn }] of after)
-            if (turn === entry.id) after.delete(occurrence);
-      }
-      if (isDeepStrictEqual(after, before)) return;
-      yield* Ref.set(atWork, after);
-      yield* publish;
-    }),
-    agentEnded: Effect.flatMap(Ref.getAndSet(atWork, new Map()), (were) =>
-      were.size === 0 ? Effect.void : publish,
-    ),
     start: (over) =>
       Effect.gen(function* () {
         yield* Deferred.succeed(scripts, over);

@@ -73,7 +73,8 @@ it.live(
           body: '{"title":"x"}',
           args: ["serve", "--hostname=127.0.0.1", "--port=0"],
           // No password reaches the server's commands.
-          env: [],
+          env: ["OPENCODE_CONFIG_CONTENT"],
+          config: '{"automations":false}',
         },
       });
       expect(yield* Stream.runCollect(connection.events.pipe(Stream.take(2)))).toEqual([
