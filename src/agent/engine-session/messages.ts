@@ -229,11 +229,9 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
   /** The conversation first opened since Matter or its quark started: when its
    * last turn was cut off, Matter carries it on automatically or holds any
    * queued follow-up messages, as the person chose (`resume` preference). */
-  const continueCutOff = Effect.fn("SessionMessages.continueCutOff")(function* (
-    modeOverride?: ResumeMode,
-  ) {
+  const continueCutOff = Effect.fn("SessionMessages.continueCutOff")(function* () {
     if (!port.deps.continues) return;
-    const mode = modeOverride ?? (yield* port.deps.continues());
+    const mode = yield* port.deps.continues();
     const found = yield* cutOff(mode);
     if (!found) return;
     if (found.kind === "held") {
@@ -702,14 +700,9 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
     initCutOffHold,
     continueCutOff,
     continueTurn,
-    cutOff,
     scheduled,
     limitOf,
-    stillAt,
-    arrive,
     drain,
-    idle,
-    drainOnce,
     takeUp,
     release,
     letGo,

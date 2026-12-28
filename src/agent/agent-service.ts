@@ -908,6 +908,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
   const handle = Effect.fn("Agent.handle")(function* (message: ToAgent) {
     switch (message.type) {
       case "start":
+      case "quit":
         return;
       case "open": {
         const session = yield* matter.live();
@@ -1216,10 +1217,6 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         return yield* SubscriptionRef.set(tasksWorking, message.conversations);
       case "tools-moved":
         return yield* Ref.update(toolsMoved, (moves) => moves + 1);
-      case "quit":
-        yield* quit(message.reason);
-        send({ type: "quit-done" });
-        return;
       case "fork":
         return yield* Effect.gen(function* () {
           const parent = yield* parentOf(message.from);

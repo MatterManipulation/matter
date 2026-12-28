@@ -41,8 +41,6 @@ export interface Live {
   link: Link;
   session: DriverSession;
   catalogue: Catalogue;
-  /** The session's modes, as it offers them. */
-  modes: { id: string; name: string; description?: string }[];
   /** The mode the engine is in, as it opened in it; written after that only
    * by `SessionOptions.landed`, once Matter has applied one or followed one
    * it reported. Matter answers the engine by the person's mode, never this. */
@@ -371,7 +369,6 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       catalogue,
       link,
       session,
-      modes: [],
       // The engine's own mode, which applyChoices then moves to the person's.
       mode: yield* Ref.make(catalogue.mode),
       resumable: !session.fresh && saved.origin.kind !== "fork",

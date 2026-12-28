@@ -291,10 +291,7 @@ export const makeSessionState = Effect.fn("EngineSession.state")(function* (deps
     const tasks = yield* hasTasks;
     yield* SubscriptionRef.update(state, (view) => {
       const merged = { ...view, ...rest };
-      const next = since(merged, running, Boolean(merged.engineBackground || tasks), at);
-      if ("transcriptProblem" in rest && rest.transcriptProblem === undefined)
-        delete next.transcriptProblem;
-      return next;
+      return since(merged, running, Boolean(merged.engineBackground || tasks), at);
     });
     deps.changed();
     // Its mode, or the one it waits to take, bounds its helpers: they follow now.

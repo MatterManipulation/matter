@@ -667,11 +667,6 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
   /** What the session offers now: its modes, options and commands. */
   const catalogued = Effect.fn("EngineSession.catalogued")(function* (live: Live) {
     const catalogue = live.catalogue;
-    live.modes = catalogue.modes.map((mode) => ({
-      id: mode.id,
-      name: mode.name,
-      ...(mode.description ? { description: mode.description } : {}),
-    }));
     yield* options.showMode(live);
     yield* options.setOptions(catalogue.options);
     yield* set({ commands: boundCommands(catalogue.commands) });

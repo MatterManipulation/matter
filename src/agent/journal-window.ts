@@ -46,12 +46,8 @@ const namedBy = (entry: AgentEntry) => [
  * after trimming the rest of its arguments. */
 function minimalQuarkCallInput(input: string | undefined): string | undefined {
   if (!input || quarkCallTool(input) === undefined) return undefined;
-  try {
-    const parsed = JSON.parse(input) as { quark: string; operation: string };
-    return JSON.stringify({ quark: parsed.quark, operation: parsed.operation });
-  } catch {
-    return undefined;
-  }
+  const parsed = JSON.parse(input) as { quark: string; operation: string };
+  return JSON.stringify({ quark: parsed.quark, operation: parsed.operation });
 }
 
 const NO_PARENTS: ReadonlySet<string> = new Set();

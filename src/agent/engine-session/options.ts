@@ -103,20 +103,16 @@ export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (po
   const showMode = Effect.fn("SessionOptions.showMode")(function* (
     live: Live,
   ): Effect.fn.Return<void> {
-    const current = yield* Ref.get(live.mode);
     yield* port.set({
-      mode:
-        current === undefined
-          ? undefined
-          : {
-              current,
-              values: live.modes.map((mode) => ({
-                value: mode.id,
-                name: mode.name,
-                ...(mode.description ? { description: mode.description } : {}),
-              })),
-              ...choiceFields((yield* port.view).mode?.choice),
-            },
+      mode: {
+        current: yield* Ref.get(live.mode),
+        values: live.catalogue.modes.map((mode) => ({
+          value: mode.id,
+          name: mode.name,
+          ...(mode.description ? { description: mode.description } : {}),
+        })),
+        ...choiceFields((yield* port.view).mode?.choice),
+      },
     });
   });
   /** The engine says it changed mode within the session (its own plan mode,
