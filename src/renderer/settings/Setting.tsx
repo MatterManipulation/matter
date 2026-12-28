@@ -1,4 +1,4 @@
-import { Icon, SettingRow, SettingsAdvanced } from "@matter/ui";
+import { SettingRow, SettingsAdvanced, useCompact, useEscapeToClose } from "@matter/ui";
 import { ComputerAwayContext } from "@matter/ui/host";
 import {
   createContext,
@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import type { AgentEngine } from "../../sdk/agents.ts";
 import { AwayHeaderBadge } from "../AwayWindow.tsx";
+import { useHeadPlace } from "../head-place.ts";
 import { useConnection } from "../shell/connection.tsx";
 import { useKeyless } from "../use-media.ts";
 import {
@@ -164,15 +165,23 @@ export function HeldWhileAway({ children }: { children: ReactNode }) {
  * scrolls under it.
  * `parent` is the page this one is part of, as Quarks is of a quark's page:
  * named before it in the head, a press away.
+ * Compact, the window's pill names the page and its lead is Back to the
+ * parent, as Escape and the system's Back are; the head is a row only where
+ * it holds something besides the title (the computer, the away badge, the
+ * page's actions), and the title stays for screen readers and the focus.
  */
 export function SettingsPane({
   heading,
+  place = typeof heading === "string" ? heading : undefined,
   parent,
   computer,
   children,
 }: {
   heading: ReactNode;
-  parent?: { label: string; backOnly?: boolean; onOpen(): void };
+  /** The page's name in words, as the window's pill says it compact;
+   * `heading` where that is words. */
+  place?: string | undefined;
+  parent?: { label: string; onOpen(): void };
   /** After the title, on a page of one computer's: which, and the control
    * that changes it (`SettingsComputer`). */
   computer?: ReactNode;
@@ -187,29 +196,41 @@ export function SettingsPane({
   const ofComputer = owner === "computer";
   const away = useContext(ComputerAwayContext);
   const connection = useConnection();
+  const compact = useCompact();
+  const pane = useRef<HTMLDivElement>(null);
+  const back =
+    compact && parent ? { label: `Back to ${parent.label}`, onBack: parent.onOpen } : undefined;
+  useHeadPlace(compact ? place : undefined, back);
+  // Escape goes where the pill's Back and the system's do (`back.ts`), in the
+  // window: what lies over the page closes first.
+  useEscapeToClose(
+    () => back?.onBack(),
+    back !== undefined,
+    () => pane.current?.closest("[data-window-id]") ?? pane.current,
+  );
+  // Focused when a pick in the sidebar, lying over the page, shows it.
+  const title = compact ? (
+    <h2 className="matter-sr-only" tabIndex={-1}>
+      {heading}
+    </h2>
+  ) : (
+    <h2 className="settings-pane-title" tabIndex={-1}>
+      {heading}
+    </h2>
+  );
   const head = (
     <header className="settings-head">
-      {parent && (
+      {parent && !compact && (
         <>
-          <button
-            type="button"
-            className="settings-head-parent"
-            onClick={parent.onOpen}
-            aria-label={parent.backOnly ? parent.label : undefined}
-          >
-            {parent.backOnly ? <Icon name="chevronLeft" /> : parent.label}
+          <button type="button" className="settings-head-parent" onClick={parent.onOpen}>
+            {parent.label}
           </button>
-          {!parent.backOnly && (
-            <span className="settings-head-separator" aria-hidden="true">
-              /
-            </span>
-          )}
+          <span className="settings-head-separator" aria-hidden="true">
+            /
+          </span>
         </>
       )}
-      {/* Focused when a pick in the sidebar, lying over the page, shows it. */}
-      <h2 className="settings-pane-title" tabIndex={-1}>
-        {heading}
-      </h2>
+      {!compact && title}
       {computer}
       {owner !== "device" && connection && (
         <AwayHeaderBadge computer={connection.computer.id} namesComputer={Boolean(computer)} />
@@ -222,7 +243,8 @@ export function SettingsPane({
     </header>
   );
   return (
-    <div className="settings-pane">
+    <div ref={pane} className="settings-pane" data-compact={compact || undefined}>
+      {compact && title}
       {head}
       <PageActionsContext.Provider value={actions}>
         {/* The fieldset holds a computer's page while it is away. It wraps

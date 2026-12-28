@@ -15,6 +15,7 @@ import type {
   YourSkill,
 } from "../src/contract/skills.ts";
 import { connections } from "../src/renderer/connections.ts";
+import { type HeadPlace, HeadPlaceContext } from "../src/renderer/head-place.ts";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
 import { SettingsPane } from "../src/renderer/settings/Setting.tsx";
 import { SkillsSettings } from "../src/renderer/settings/SkillsSettings.tsx";
@@ -30,6 +31,7 @@ import { settingsHeldAtom } from "../src/renderer/shell/unsaved.ts";
 import { useWindowArea, windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { wireMatterState } from "../src/server/wire-state.ts";
+import { testFrame } from "../src/testing/test-frame.ts";
 import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -776,3 +778,61 @@ test("Keep mine restores the draft description when the other edit changed it", 
     "My description",
   );
 });
+
+test("on a phone a skill's page has no title row: the pill names it, and its Back, Escape and the system's Back go to Skills", async () => {
+  const frame = testFrame({ compact: true });
+  const said: HeadPlace[] = [];
+  const show = (place: HeadPlace) => {
+    said.push(place);
+    return () => {};
+  };
+  const onOpen = vi.fn();
+  await act(async () =>
+    root.render(
+      frame.wrap(
+        <HeadPlaceContext value={show}>
+          <div data-window-id="settings">
+            <SettingsPane heading="Release notes" parent={{ label: "Skills", onOpen }}>
+              <p>Its file.</p>
+            </SettingsPane>
+          </div>
+        </HeadPlaceContext>,
+      ),
+    ),
+  );
+  // No Skills or title drawn over the page; the heading stays for the focus and screen readers.
+  expect(buttonNamedOrNone(container, "Skills")).toBeUndefined();
+  expect(container.querySelector('h2[tabindex="-1"]')?.textContent).toBe("Release notes");
+  const place = said.at(-1);
+  expect(place).toMatchObject({ place: "Release notes", back: { label: "Back to Skills" } });
+  await act(async () => place?.back?.onBack());
+  expect(onOpen).toHaveBeenCalledTimes(1);
+  await act(async () =>
+    container
+      .querySelector("p")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+  );
+  expect(onOpen).toHaveBeenCalledTimes(2);
+  expect(frame.back()).toBe("closed");
+  expect(onOpen).toHaveBeenCalledTimes(3);
+  // A page with no parent leaves Back to the window: its list, then home.
+  await act(async () =>
+    root.render(
+      frame.wrap(
+        <HeadPlaceContext value={show}>
+          <div data-window-id="settings">
+            <SettingsPane heading="Skills">
+              <p>The list.</p>
+            </SettingsPane>
+          </div>
+        </HeadPlaceContext>,
+      ),
+    ),
+  );
+  expect(said.at(-1)).toEqual({ place: "Skills" });
+  expect(frame.back()).toBe("none");
+  expect(onOpen).toHaveBeenCalledTimes(3);
+});
+
+const buttonNamedOrNone = (scope: ParentNode, text: string) =>
+  [...scope.querySelectorAll("button")].find((button) => button.textContent?.includes(text));

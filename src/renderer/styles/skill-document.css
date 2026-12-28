@@ -14,17 +14,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.settings-head-parent:has(> svg) {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 32px;
-  margin-inline-start: -8px;
-}
-.settings-head-parent > svg {
-  width: 17px;
-  height: 17px;
-}
 .settings-head-actions:has(.skill-document-actions) {
   margin-inline-start: auto;
   gap: 4px;
@@ -464,7 +453,6 @@
 }
 @media (pointer: coarse) {
   .skill-files .matter-button[data-icon-only],
-  .settings-head-parent:has(> svg),
   .skill-editor-bar .matter-button[data-size="sm"],
   .skill-document-actions .matter-button[data-size="sm"],
   .settings-head-actions:has(.skill-document-actions) .matter-button[data-icon-only],

@@ -80,6 +80,12 @@ export const SkillPanel = createContext<
 >(undefined);
 
 /** An opened skill's name in the page's head, a quark's with its icon. */
+/** An opened skill's name in words, as a phone's pill says it. */
+export const skillHeadingWords = (skill: OpenedSkill): string =>
+  skill.kind === "guide"
+    ? GUIDE.title
+    : skillTitle(skill.kind === "yours" ? skill.name : skill.skill);
+
 export function SkillHeading({
   skill,
   quarks,
@@ -88,7 +94,7 @@ export function SkillHeading({
   quarks: readonly QuarkDescriptor[];
 }) {
   if (skill.kind === "guide") return GUIDE.title;
-  const title = skillTitle(skill.kind === "yours" ? skill.name : skill.skill);
+  const title = skillHeadingWords(skill);
   return (
     <>
       {skill.kind === "quark" && (

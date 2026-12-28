@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- On a phone, Settings has no second title row. The window's pill names the page ("Settings · Code"), and on a quark's or a skill's page its Back goes to Quarks or Skills, as Escape and the phone's Back do. A page's actions, its computer and the away badge keep a row of their own; tabs come right under the pill. Rows keep a setting's name and its control on one line a thumb high with the description under both, a menu reads as its value and a chevron, and cards are raised with round corners under small, quiet titles. The desktop is unchanged.
 - One bar in place of the mark's menu and the search box: press the mark, Cmd+K (Ctrl+K off a Mac) or Cmd twice (Ctrl twice), now from inside a web page too, and type to find anything in Matter and your quarks. Tab sends what you typed to Matter, and the right arrow opens a row's other actions.
 - The same act has the same word: Try again where an agent's connection commands or a model's refusal said Retry, and Search for looking up a plugin, a connector or quarks in the Marketplace.
 - In a wide Settings window, a page's title and its actions sit over the page's column instead of at the window's edges.
