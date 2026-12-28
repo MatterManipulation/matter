@@ -347,19 +347,5 @@ export function ChoiceFeedback({
 }) {
   const started = useContext(ConversationStarted);
   if (!choice || !saysSomething(choice, started)) return null;
-  if (choice.state === "failed")
-    return (
-      <span className="conversation-choice-problem" role="alert" aria-label={`${label} choice`}>
-        {problemLine(choice.problem)}
-      </span>
-    );
-  return (
-    <span className="conversation-choice-status" role="status" aria-label={`${label} change`}>
-      {choice.state === "applying"
-        ? `${value}: applying…`
-        : choice.when === "turn"
-          ? `${value} from its next turn`
-          : `${value} when the agent starts`}
-    </span>
-  );
+  return <FeedbackLineView said={[{ label, value, choice }]} />;
 }
