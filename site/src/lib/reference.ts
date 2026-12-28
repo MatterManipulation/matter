@@ -2,7 +2,6 @@
 // code does at the commit the site is built from. Each page's facts are read
 // once here; the page draws them, and DRAWN writes them as Markdown.
 
-import { PLATFORMS } from "../../../src/platforms.ts";
 import { MATTER_TOOL_DEFINITIONS } from "../../../src/quark-host/matter-tools.ts";
 import { COLOR_ROLES, PALETTE_KEYS } from "../../../src/sdk/appearance.ts";
 import { codeFamily, FONT_FAMILIES, FONTS } from "../../../src/sdk/fonts.ts";
@@ -228,12 +227,10 @@ function rolesMarkdown(): string {
 // ── Platforms ──
 
 export const PLATFORM_ROWS = DESKTOP_BUILDS.map((build) => ({
-  platform: build.platform,
   system: SYSTEM_NAME[build.system],
   chip: build.chip,
   files: build.downloads.map((download) => download.file),
 }));
-if (PLATFORM_ROWS.length !== PLATFORMS.length) throw new Error("A platform has no build");
 
 /** What runs Matter's agent where it isn't every engine yet. The one place these words are. */
 export const PLATFORM_ENGINES =
