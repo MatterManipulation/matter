@@ -14,6 +14,7 @@ import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { SCRIPT_LIMITS } from "../src/quark-host/script-sandbox.ts";
 import { Scripts } from "../src/quark-host/scripts.ts";
 import { scriptsLayer } from "../src/quark-host/scripts-layer.ts";
+import type { AgentEngine } from "../src/sdk/agents.ts";
 import type { JsonValue } from "../src/sdk/json.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { agentSchedules } from "../src/server/agent-schedules.ts";
@@ -81,11 +82,14 @@ async function checkBench() {
   const connectors = new Map<string, ConnectorTool[] | Error>([["claude", [GMAIL]]]);
   let mail: () => JsonValue | Error = () => ({ threads: [{ id: "a" }] });
   const called: unknown[] = [];
+  /** The engine its agent runs on now. */
+  let engine: AgentEngine = "claude";
   const own = Layer.effect(
     OwnAgents,
     Effect.map(OwnAgents, (none) =>
       OwnAgents.of({
         ...none,
+        runsOn: () => Effect.sync(() => engine),
         connectorTools: (engine) => {
           const now = connectors.get(engine) ?? [];
           return now instanceof Error ? unmoved(() => Promise.reject(now)) : Effect.succeed(now);
@@ -174,6 +178,9 @@ async function checkBench() {
       runtime.runPromise(Scripts.use((scripts) => scripts.run(script, null, MATTER_AGENT))),
     connectors,
     called,
+    moveTo: (next: AgentEngine) => {
+      engine = next;
+    },
     mail: (next: () => JsonValue | Error) => {
       mail = next;
     },
@@ -527,15 +534,28 @@ test("a connector's tool that isn't listed as read-only is never called, and one
   });
 });
 
-test("a script finds connectors' tools by words, and hears which engine couldn't say", async () => {
+test("an agent finds and reads its own engine's connectors alone, and one moved to another engine stops reading them", async () => {
   const bench = await checkBench();
-  bench.connectors.set("codex", new Error("Nobody is signed in to Codex"));
+  bench.connectors.set("codex", [GMAIL]);
   const find = (words: string) => bench.script(`return call("tools", { find: "${words}" })`);
-  expect(await find("gmail search")).toEqual({
-    tools: [{ name: SEARCH }],
-    missing: ["Codex: Nobody is signed in to Codex"],
+  expect(await find("gmail search")).toEqual({ tools: [{ name: SEARCH }] });
+  expect(await find("calendar")).toEqual({ tools: [] });
+  await expect(
+    bench.script(`return call("codex/Gmail/search_threads", { query: "x" })`),
+  ).rejects.toMatchObject({ problem: expect.stringContaining("CONNECTOR_ELSEWHERE") });
+  expect(bench.called).toEqual([]);
+
+  await bench.set({ script: MAIL_SCRIPT, uses: [SEARCH] });
+  const before = bench.called.length;
+  bench.moveTo("codex");
+  await bench.pass(10);
+  expect(bench.called).toHaveLength(before);
+  expect(bench.shown()[0]).toMatchObject({
+    on: false,
+    last: { reason: "Stopped: Only an agent on Claude can read Claude's connectors." },
   });
-  expect(await find("calendar")).toMatchObject({ tools: [] });
+  bench.moveTo("opencode");
+  expect(await find("gmail")).toMatchObject({ tools: [], missing: expect.any(String) });
 });
 
 test("a check reads through the tools it names alone, and only every few minutes when it is one", async () => {

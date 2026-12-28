@@ -8,11 +8,12 @@ import * as Schema from "effect/Schema";
 import { connectorTools } from "../contract/integrations.ts";
 import { loadAgentSettings } from "../home/agent-settings.ts";
 import { loadEngine, matterConversation } from "../home/conversation-files.ts";
+import { loadHelperEngine } from "../home/helpers.ts";
 import { Home } from "../home/home.ts";
 import { HomeFiles } from "../home/home-files.ts";
 import { agentFiles, loadRecord } from "../home/quark-agents.ts";
 import { QuarkSecrets } from "../home/secrets.ts";
-import { asParent } from "../quark-host/callers.ts";
+import { asParent, type Caller } from "../quark-host/callers.ts";
 import type { EndpointAccess } from "../quark-host/endpoint-access.ts";
 import { identityKey } from "../quark-host/identity.ts";
 import {
@@ -22,6 +23,7 @@ import {
 } from "../quark-host/input-failures.ts";
 import * as Ports from "../quark-host/ports.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
+import type { AgentEngine } from "../sdk/agents.ts";
 import { isCodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import { failureAccount } from "../sdk/errors.ts";
 import type { JsonValue } from "../sdk/json.ts";
@@ -130,6 +132,25 @@ const agentsPort = Layer.effect(
     const atHome = <A, E>(work: Effect.Effect<A, E, HomeFiles>) =>
       Effect.provideService(work, HomeFiles, files);
     const installed = Ref.get(states.installed);
+    /** The engine a conversation keeps, in the files `of` names. One it can't
+     * read is none: a card leaves it unnamed, and it reaches no connector. */
+    const engineIn = <E>(of: Effect.Effect<AgentEngine | undefined, E, HomeFiles>) =>
+      atHome(of).pipe(Effect.orElseSucceed(() => undefined));
+    const engineOf = (caller: Caller) => {
+      if (caller.kind !== "agent") return Effect.succeed(undefined);
+      const conversation = asParent(caller.conversation);
+      if (conversation.kind === "matter") return engineIn(loadEngine(matterConversation(home)));
+      if (conversation.kind !== "quark") return Effect.succeed(undefined);
+      const { installation, key } = conversation;
+      return engineIn(
+        Effect.gen(function* () {
+          const record = yield* loadRecord(home, installation, key);
+          return (
+            (yield* loadEngine(agentFiles(home, installation, key))) ?? record?.descriptor.engine
+          );
+        }),
+      );
+    };
     return Ports.OwnAgents.of({
       generate: (identity, request) =>
         Effect.flatMap(states.bound(identity), (quark) =>
@@ -268,25 +289,11 @@ const agentsPort = Layer.effect(
           (known) => `helper:${known ?? "unknown"}`,
         );
       },
-      engineOf: (caller) => {
-        if (caller.kind !== "agent") return Effect.succeed(undefined);
-        const conversation = asParent(caller.conversation);
-        const engine =
-          conversation.kind === "matter"
-            ? loadEngine(matterConversation(home))
-            : conversation.kind === "quark"
-              ? Effect.gen(function* () {
-                  const { installation, key } = conversation;
-                  const record = yield* loadRecord(home, installation, key);
-                  return (
-                    (yield* loadEngine(agentFiles(home, installation, key))) ??
-                    record?.descriptor.engine
-                  );
-                })
-              : Effect.succeed(undefined);
-        // Only words on a card: one it can't read leaves the card unnamed by engine.
-        return atHome(engine).pipe(Effect.orElseSucceed(() => undefined));
-      },
+      engineOf,
+      runsOn: (caller) =>
+        caller.kind === "agent" && caller.conversation.kind === "helper"
+          ? engineIn(loadHelperEngine(home, caller.conversation))
+          : engineOf(caller),
       helperAccess: (helper) => agent.helperAccessOf(helper),
       hear: (identity, heard) => news.agentNews.heard(identity.installation, heard),
       changed: (heard) => news.agentsChanged.heard(heard),

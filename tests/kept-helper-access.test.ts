@@ -6,7 +6,7 @@ import type { SessionView } from "../src/agent/view.ts";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
 import { QuarkSecrets } from "../src/home/secrets.ts";
-import type { Caller } from "../src/quark-host/callers.ts";
+import { type Caller, MATTER_AGENT } from "../src/quark-host/callers.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
 import { OwnAgents } from "../src/quark-host/ports.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
@@ -188,7 +188,7 @@ it.effect(
 );
 
 it.effect(
-  "hostPortsLayer OwnAgents.access resolves local helpers to their parent and linked helpers to their own mode",
+  "hostPortsLayer OwnAgents.access resolves local helpers to their parent and linked helpers to their own mode, and runsOn each helper to its own engine",
   () =>
     Effect.gen(function* () {
       const installation = "d".repeat(32);
@@ -203,7 +203,12 @@ it.effect(
           Layer.mergeAll(
             Layer.succeed(Home, { path: "/tmp/unused" } as unknown as Home["Service"]),
             Layer.succeed(HomeFiles, {
-              readFile: () => Effect.succeed({ access: "decides" }),
+              // Every helper on Codex, under an agent on Claude.
+              readFile: (path: string) =>
+                Effect.succeed({
+                  access: "decides",
+                  engine: path.includes("helpers") ? "codex" : "claude",
+                }),
             } as unknown as HomeFiles["Service"]),
             Layer.succeed(QuarkStates, {
               installed: { get: Effect.succeed([]) },
@@ -240,6 +245,13 @@ it.effect(
         expect(yield* ownAgents.access(asLinkedHelper)).toBe("own");
         expect(yield* ownAgents.helperAccess(linkedHelper)).toBe("own");
         expect(yield* ownAgents.access(asDirectComputer)).toBe("decides");
+
+        // A card names the parent's engine; whose connectors it reads is its own's.
+        expect(yield* ownAgents.engineOf(asMatterHelper)).toBe("claude");
+        expect(yield* ownAgents.runsOn(asMatterHelper)).toBe("codex");
+        expect(yield* ownAgents.runsOn(asLinkedHelper)).toBe("codex");
+        expect(yield* ownAgents.runsOn(MATTER_AGENT)).toBe("claude");
+        expect(yield* ownAgents.runsOn(asDirectComputer)).toBeUndefined();
 
         linkedMode = undefined;
         expect(yield* ownAgents.access(asLinkedHelper)).toBe("asks");

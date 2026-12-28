@@ -175,6 +175,7 @@ export function portsOf(given: TestPorts = {}): Context.Context<HostPorts> {
       access: agentAccess ? (agent) => unmoved(() => agentAccess(agent)) : agents.access,
       helperAccess: agents.helperAccess,
       engineOf: agents.engineOf,
+      runsOn: agents.runsOn,
       modeOf: agents.modeOf,
       hear: (identity, heard) => hearing.agents.heard(identity.installation, heard),
       changed: (heard) => hearing.changed.heard(() => heard()),

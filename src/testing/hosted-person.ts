@@ -163,6 +163,7 @@ function agents(options: RunQuarkOptions, quark: InstalledQuark) {
     describe: describeAgent,
     access: () => Effect.succeed("asks" as const),
     engineOf: () => Effect.succeed(undefined),
+    runsOn: () => Effect.succeed(undefined),
     modeOf: () => Effect.succeed("asks"),
     helperAccess: () => Effect.succeed(undefined),
     // Its agents' news, as the test writes their journals; none changes how it works.

@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import type { HelperConversation, HelperTree } from "../sdk/conversations.ts";
 import { helperIdSchema } from "../sdk/conversations-schema.ts";
 import { helperCopySchema } from "../sdk/copies-schema.ts";
-import { conversationFiles, matterConversation } from "./conversation-files.ts";
+import { conversationFiles, loadEngine, matterConversation } from "./conversation-files.ts";
 import { checked, STRICT, text } from "./file.ts";
 import { HomeFiles } from "./home-files.ts";
 import { treeFolder } from "./linked-folder.ts";
@@ -64,6 +64,14 @@ export const loadHelper = Effect.fn("loadHelper")(function* (
 ) {
   const files = yield* checked(() => helperFiles(home, helper));
   return yield* HomeFiles.use((store) => store.readFile(files.record, helperRecordSchema));
+});
+
+/** The engine a helper runs on, its own, whatever its parent's is. */
+export const loadHelperEngine = Effect.fn("loadHelperEngine")(function* (
+  home: string,
+  helper: HelperConversation,
+) {
+  return yield* loadEngine(yield* checked(() => helperFiles(home, helper)));
 });
 
 export const saveHelper = Effect.fn("saveHelper")(function* (

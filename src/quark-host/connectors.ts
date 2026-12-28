@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import type { ConnectorTool } from "../contract/integrations.ts";
 import type { CheckTool } from "../home/schedules.ts";
 import { AGENT_ENGINE_NAMES } from "../sdk/agents.ts";
-import { matterFailure } from "../sdk/coded-error.ts";
+import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import { problemOf } from "../sdk/errors.ts";
 import type { JsonValue } from "../sdk/json.ts";
 import { CONNECTOR_ENGINES, type ConnectorEngine, type ScheduleView } from "../sdk/schedules.ts";
@@ -36,6 +36,15 @@ class ConnectorToolUnknown extends matterFailure<ConnectorToolUnknown>()("CONNEC
 /** An agent outside Matter, or anyone else, has no account of the person's. */
 class ConnectorsNotYours extends matterFailure<ConnectorsNotYours>()("CONNECTORS_NOT_YOURS", {
   message: "Only an agent in Matter can use the person's connectors.",
+}) {}
+
+/** Each agent reads the account of its own engine alone: what the person
+ * connected to one provider isn't another's to see. */
+class ConnectorElsewhere extends matterFailure<ConnectorElsewhere>()("CONNECTOR_ELSEWHERE", {
+  fields: { engine: Schema.String },
+  message: ({ engine }) => `Only an agent on ${engine} can read ${engine}'s connectors.`,
+  agentGuidance: ({ engine }) =>
+    `Don't reach them another way: tell the person, who can ask an agent on ${engine}.`,
 }) {}
 
 /** The engine or the connector's own server failed: its words are the agent's. */
@@ -73,19 +82,21 @@ export const sourcesOf = (uses: readonly CheckTool[]): NonNullable<ScheduleView[
 const FOUND_MAX = 40;
 const DESCRIPTION_MAX = 300;
 
-/** The connectors of the engines' accounts as scripts reach them, by names
- * every engine's agents share. Each script run reads each engine's list once. */
+/** The connectors of the account `caller`'s own engine is signed in to, as
+ * its scripts reach them. Each script run asks which engine that is, as the
+ * conversation may have moved, and reads its list once. */
 export const connectorsFor = (agents: OwnAgents["Service"], caller: Caller) => {
-  const lists = new Map<ConnectorEngine, readonly ConnectorTool[]>();
+  let kept: readonly ConnectorTool[] | undefined;
+  const runsOn = Effect.suspend(() =>
+    caller.kind === "agent" ? agents.runsOn(caller) : Effect.fail(new ConnectorsNotYours()),
+  );
   const listed = Effect.fnUntraced(function* (engine: ConnectorEngine) {
-    if (caller.kind !== "agent") return yield* new ConnectorsNotYours();
-    const kept = lists.get(engine);
-    if (kept) return kept;
-    const tools = yield* agents
+    if ((yield* runsOn) !== engine)
+      return yield* new ConnectorElsewhere({ engine: AGENT_ENGINE_NAMES[engine] });
+    kept ??= yield* agents
       .connectorTools(engine)
       .pipe(Effect.mapError(failedAt(AGENT_ENGINE_NAMES[engine])));
-    lists.set(engine, tools);
-    return tools;
+    return kept;
   });
   return {
     tool: Effect.fnUntraced(function* ({ engine, connector, tool }: ConnectorAddress) {
@@ -104,42 +115,25 @@ export const connectorsFor = (agents: OwnAgents["Service"], caller: Caller) => {
       agents
         .callConnector({ engine, connector, tool, input })
         .pipe(Effect.mapError(failedAt(connector))),
-    /** The tools whose name or words hold every word of `words`. An engine
-     * that can't say, one nobody is signed in to for instance, says why. */
-    find: Effect.fnUntraced(function* (words: string) {
+    /** Its engine's tools whose name or words hold every word of `words`. */
+    find: Effect.fnUntraced(function* (words: string): Effect.fn.Return<JsonValue, CodedFailure> {
+      const own = yield* runsOn;
+      const engine = CONNECTOR_ENGINES.find((each) => each === own);
+      if (!engine) return { tools: [], missing: "This agent's engine has no account connectors." };
       const wanted = words.toLowerCase().split(/\s+/).filter(Boolean);
-      const read = yield* Effect.forEach(
-        CONNECTOR_ENGINES,
-        (engine) =>
-          listed(engine).pipe(
-            Effect.map((tools) => ({
-              tools: tools.map(({ connector, name, description, takes }) => ({
-                name: `${engine}/${connector}/${name}`,
-                ...(description ? { description: description.slice(0, DESCRIPTION_MAX) } : {}),
-                ...(takes === undefined ? {} : { takes }),
-              })),
-              missing: [],
-            })),
-            Effect.catchTag("CONNECTOR_FAILED", ({ problem }) =>
-              Effect.succeed({
-                tools: [],
-                missing: [`${AGENT_ENGINE_NAMES[engine]}: ${problem}`],
-              }),
-            ),
-          ),
-        { concurrency: "unbounded" },
-      );
-      const found = read
-        .flatMap(({ tools }) => tools)
+      const found = (yield* listed(engine))
+        .map(({ connector, name, description, takes }) => ({
+          name: `${engine}/${connector}/${name}`,
+          ...(description ? { description: description.slice(0, DESCRIPTION_MAX) } : {}),
+          ...(takes === undefined ? {} : { takes }),
+        }))
         .filter(({ name, description }) => {
           const text = `${name} ${description ?? ""}`.toLowerCase();
           return wanted.every((word) => text.includes(word));
         });
-      const missing = read.flatMap((each) => each.missing);
       return {
         tools: found.slice(0, FOUND_MAX),
         ...(found.length > FOUND_MAX ? { more: found.length - FOUND_MAX } : {}),
-        ...(missing.length ? { missing } : {}),
       };
     }),
   };

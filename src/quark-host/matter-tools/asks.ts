@@ -285,7 +285,7 @@ export const askTools = {
   // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.scheduleSet]: matterTool<ScheduleNoConversation>()({
     description:
-      "Set a schedule once the person agrees: a message to you at set times, or a script that watches quarks and their Claude and Codex connectors (Gmail) and wakes you only for news. Changes one by id; answers with a task while they decide.",
+      "Set a schedule once the person agrees: a message to you at set times, or a script that watches quarks and your account's connectors (Gmail) and wakes you only for news. Changes one by id; answers with a task while they decide.",
     input: scheduleSetInput,
     // Checked: `src/server/agent-schedules.ts` "add" and "change" save
     // only after `personDecides` returns no refusal, but for a check Matter

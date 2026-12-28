@@ -201,6 +201,9 @@ export class OwnAgents extends Context.Service<
      * records it (a helper's, its parent's); none for one Matter doesn't
      * run here, or whose engine it can't read. */
     readonly engineOf: (agent: Caller) => Effect.Effect<AgentEngine | undefined>;
+    /** The engine `agent` itself runs on now, a helper's its own: whose
+     * account's connectors it may read. None where Matter can't tell. */
+    readonly runsOn: (agent: Caller) => Effect.Effect<AgentEngine | undefined>;
     /** The known access of a linked helper running here (`undefined` when
      * read-only, plan, unknown or not yet seen). */
     readonly helperAccess: (
@@ -637,6 +640,7 @@ export const HostPorts = {
       // Without Matter's agents to say, it asks before each change.
       access: () => Effect.succeed("asks" as const),
       engineOf: () => Effect.succeed(undefined),
+      runsOn: () => Effect.succeed(undefined),
       modeOf: () => Effect.succeed("asks"),
       helperAccess: () => Effect.succeed(undefined),
       hear: () => Effect.void,
