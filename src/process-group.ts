@@ -150,7 +150,7 @@ export function idTaken(pid: number): boolean {
 
 /** Whether no process, a zombie's included, is in group `pid`: the system
  * says at once, where listing them takes a `ps`. */
-function groupEmpty(pid: number): boolean {
+export function groupEmpty(pid: number): boolean {
   try {
     process.kill(-pid, 0);
     return false;

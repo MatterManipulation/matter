@@ -11,7 +11,7 @@ import {
   codesignArgs,
   decodeCertificateLink,
   findMachoBinaries,
-  machoKind,
+  isMacho,
   parseDeveloperIdIdentity,
   parseKeychainList,
   runCancellable,
@@ -41,19 +41,16 @@ function machoFatBE(nfat: number): Buffer {
   return buf;
 }
 
-test("machoKind classifies Mach-O executables and libraries while ignoring Java class and ELF files", () => {
-  expect(machoKind(macho64LE(2), "bin/esbuild", 0o755)).toBe("executable");
-  expect(machoKind(macho64LE(6), "addon.node", 0o644)).toBe("library");
-  expect(machoKind(macho64LE(8), "addon.node", 0o755)).toBe("library");
-  expect(machoKind(machoFatBE(2), "bin/tool", 0o755)).toBe("executable");
-  expect(machoKind(machoFatBE(2), "lib/addon.node", 0o755)).toBe("library");
+test("isMacho takes Mach-O binaries, never Java class or ELF files", () => {
+  expect(isMacho(macho64LE(2))).toBe(true);
+  expect(isMacho(machoFatBE(2))).toBe(true);
   // Java .class file (0xcafebabe + minor=0, major=52 -> uint32BE = 52 > 20).
-  expect(machoKind(machoFatBE(52), "Main.class", 0o644)).toBeUndefined();
+  expect(isMacho(machoFatBE(52))).toBe(false);
   // ELF and plain text.
   const elf = Buffer.alloc(32);
   elf.write("\x7fELF", 0, "latin1");
-  expect(machoKind(elf, "bin/linux-tool", 0o755)).toBeUndefined();
-  expect(machoKind(Buffer.from("#!/usr/bin/env node\n"), "cli.js", 0o755)).toBeUndefined();
+  expect(isMacho(elf)).toBe(false);
+  expect(isMacho(Buffer.from("#!/usr/bin/env node\n"))).toBe(false);
 });
 
 test("decodeCertificateLink accepts https://, ~/, base64, data URL, file path, and file:// URL without leaking secrets", async () => {
@@ -141,7 +138,7 @@ test.runIf(process.platform !== "win32")(
     await writeFile(jsFile, "export const x = 1;\n");
     await symlink(esbuildBin, join(src, "node_modules/esbuild-link"));
 
-    expect((await findMachoBinaries(src)).map((b) => b.kind)).toEqual(["executable", "library"]);
+    expect(await findMachoBinaries(src)).toEqual([esbuildBin, addonFile]);
 
     await mkdir(kitDir, { recursive: true });
     const archive = join(kitDir, "kit.tgz");
@@ -173,15 +170,15 @@ test.runIf(process.platform !== "win32")(
       file: string;
       args: readonly string[];
       env?: NodeJS.ProcessEnv;
-      detached?: boolean;
+      signal?: AbortSignal;
     }> = [];
     let firstCodesignFailed = false;
     const fakeExec = async (
       file: string,
       args: readonly string[],
-      options?: { readonly env?: NodeJS.ProcessEnv; readonly detached?: boolean },
+      options?: { readonly env?: NodeJS.ProcessEnv; readonly signal?: AbortSignal },
     ) => {
-      calls.push({ file, args, env: options?.env, detached: options?.detached });
+      calls.push({ file, args, env: options?.env, signal: options?.signal });
       if (file === systemTar()) {
         return execFileAsync(file, [...args], { encoding: "utf8" });
       }
@@ -248,7 +245,7 @@ test.runIf(process.platform !== "win32")(
     expect(signedTargets.some((p) => p?.endsWith("esbuild"))).toBe(true);
     expect(signedTargets.some((p) => p?.endsWith("fsevents.node"))).toBe(true);
 
-    // Keychain was restored and deleted in cleanup (detached from terminal pgrp).
+    // Keychain was restored and deleted in cleanup with no signal, so an interrupt can't stop it.
     expect(
       calls.some(
         (c) =>
@@ -257,13 +254,15 @@ test.runIf(process.platform !== "win32")(
           c.args.includes("-s") &&
           c.args.at(-1) === "/Users/runner/Library/Keychains/login.keychain-db" &&
           c.args.length === 5 &&
-          c.detached === true,
+          c.signal === undefined,
       ),
     ).toBe(true);
     expect(
       calls.some(
         (c) =>
-          c.file === "/usr/bin/security" && c.args[0] === "delete-keychain" && c.detached === true,
+          c.file === "/usr/bin/security" &&
+          c.args[0] === "delete-keychain" &&
+          c.signal === undefined,
       ),
     ).toBe(true);
 

@@ -21,13 +21,14 @@ import {
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
 import { kitArchiveArgs, kitDigest } from "../src/installer/kit.ts";
-import { groupLeader, groupOf, idTaken } from "../src/process-group.ts";
+import { groupEmpty, groupLeader, groupOf, idTaken } from "../src/process-group.ts";
 import { systemTar } from "../src/sdk/commands.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { withoutSigning } from "./mac-signing.ts";
+import { removePath } from "./remove-path.ts";
 
 const DEFAULT_STOP_GRACE_MS = 5_000;
 const unverifiedShutdowns = new WeakSet<object>();
@@ -46,9 +47,7 @@ const removeTempTree = async (
   primaryError: unknown,
 ): Promise<void> => {
   try {
-    await Effect.runPromise(
-      removeTree(path).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
+    await removePath(path);
   } catch (cleanupError) {
     if (primaryError !== undefined) {
       console.warn(
@@ -68,45 +67,24 @@ const FAT_32_BE = 0xcafebabe;
 const FAT_32_LE = 0xbebafeca;
 const FAT_64_BE = 0xcafebabf;
 const FAT_64_LE = 0xbfbafeca;
-const MH_EXECUTE = 2;
+const THIN = [MACHO_32_BE, MACHO_32_LE, MACHO_64_BE, MACHO_64_LE];
 
-export type MachoKind = "executable" | "library";
-
-export interface MachoBinary {
-  readonly path: string;
-  readonly kind: MachoKind;
-}
-
-/** Identifies whether the leading 16 bytes of a file belong to a Mach-O binary.
+/** Whether the leading 16 bytes of a file belong to a Mach-O binary.
  * Universal (fat) headers distinguish themselves from Java `.class` files (which
  * share `0xcafebabe`) by checking that `nfat_arch` is in the plausible range 1..20. */
-export function machoKind(header: Buffer, path: string, mode: number): MachoKind | undefined {
-  if (header.length < 16) return undefined;
+export function isMacho(header: Buffer): boolean {
+  if (header.length < 16) return false;
   const magic = header.readUInt32BE(0);
-  if (magic === MACHO_32_BE || magic === MACHO_64_BE) {
-    return header.readUInt32BE(12) === MH_EXECUTE ? "executable" : "library";
-  }
-  if (magic === MACHO_32_LE || magic === MACHO_64_LE) {
-    return header.readUInt32LE(12) === MH_EXECUTE ? "executable" : "library";
-  }
-  if (magic === FAT_32_BE || magic === FAT_64_BE) {
-    const nfat = header.readUInt32BE(4);
-    if (nfat < 1 || nfat > 20) return undefined;
-    return isLibraryName(path) || (mode & 0o111) === 0 ? "library" : "executable";
-  }
-  if (magic === FAT_32_LE || magic === FAT_64_LE) {
-    const nfat = header.readUInt32LE(4);
-    if (nfat < 1 || nfat > 20) return undefined;
-    return isLibraryName(path) || (mode & 0o111) === 0 ? "library" : "executable";
-  }
-  return undefined;
+  if (THIN.includes(magic)) return true;
+  let nfat = 0;
+  if (magic === FAT_32_BE || magic === FAT_64_BE) nfat = header.readUInt32BE(4);
+  if (magic === FAT_32_LE || magic === FAT_64_LE) nfat = header.readUInt32LE(4);
+  return nfat >= 1 && nfat <= 20;
 }
 
-const isLibraryName = (path: string) => /\.(?:node|dylib|so)$/i.test(path);
-
 /** Walks `folder` without following symlinks and returns every Mach-O file sorted by path. */
-export async function findMachoBinaries(folder: string): Promise<MachoBinary[]> {
-  const found: MachoBinary[] = [];
+export async function findMachoBinaries(folder: string): Promise<string[]> {
+  const found: string[] = [];
   const visit = async (dir: string) => {
     const entries = await readdir(dir);
     entries.sort();
@@ -124,8 +102,7 @@ export async function findMachoBinaries(folder: string): Promise<MachoBinary[]> 
         const header = Buffer.alloc(16);
         const { bytesRead } = await handle.read(header, 0, 16, 0);
         if (bytesRead < 16) continue;
-        const kind = machoKind(header, full, info.mode);
-        if (kind) found.push({ path: full, kind });
+        if (isMacho(header)) found.push(full);
       } finally {
         await handle.close();
       }
@@ -216,7 +193,6 @@ export interface SignKitDeps {
     options?: {
       readonly env?: NodeJS.ProcessEnv;
       readonly signal?: AbortSignal;
-      readonly detached?: boolean;
     },
   ) => Promise<{ stdout: string; stderr: string }>;
   readonly fetch?: typeof globalThis.fetch;
@@ -247,15 +223,6 @@ const trySignalGroup = (
     child.kill(sig);
   } catch {
     // Termination and exit verification are enforced by group.kill().
-  }
-};
-
-const groupEmpty = (pid: number): boolean => {
-  try {
-    process.kill(-pid, 0);
-    return false;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ESRCH";
   }
 };
 
@@ -409,34 +376,14 @@ const defaultExec = (
   options?: {
     readonly env?: NodeJS.ProcessEnv;
     readonly signal?: AbortSignal;
-    readonly detached?: boolean;
   },
 ) =>
   runCancellable(file, args, {
     ...(options?.env ? { env: options.env } : {}),
-    ...(options?.detached ? {} : options?.signal ? { signal: options.signal } : {}),
+    ...(options?.signal ? { signal: options.signal } : {}),
     firstSignal: "SIGTERM",
     stdio: "pipe",
   });
-
-const sleep = (ms: number, signal?: AbortSignal) =>
-  ms <= 0
-    ? Promise.resolve()
-    : new Promise<void>((done, fail) => {
-        if (signal?.aborted) {
-          fail(signal.reason ?? new Error("Aborted"));
-          return;
-        }
-        const onAbort = () => {
-          clearTimeout(timer);
-          fail(signal?.reason ?? new Error("Aborted"));
-        };
-        const timer = setTimeout(() => {
-          signal?.removeEventListener("abort", onAbort);
-          done();
-        }, ms);
-        signal?.addEventListener("abort", onAbort, { once: true });
-      });
 
 /** Runs `/usr/bin/security` without leaking passwords in error messages. */
 async function runSecurity(
@@ -446,7 +393,6 @@ async function runSecurity(
   options: {
     readonly env: NodeJS.ProcessEnv;
     readonly signal?: AbortSignal;
-    readonly detached?: boolean;
   },
 ) {
   try {
@@ -482,20 +428,16 @@ async function signFile(
   const madeWritable = (info.mode & 0o200) === 0;
   if (madeWritable) await chmod(file, info.mode | 0o200);
   try {
-    let lastError: unknown;
-    for (let attempt = 1; attempt <= 3; attempt++) {
+    for (let attempt = 1; ; attempt++) {
       if (options.signal.aborted) throw options.signal.reason ?? new Error("Aborted");
       try {
         await exec("/usr/bin/codesign", codesignArgs(identity, keychain, file), options);
-        lastError = undefined;
         break;
       } catch (error) {
-        lastError = error;
-        if (options.signal.aborted) throw error;
-        if (attempt < 3) await sleep(retryDelayMs * attempt, options.signal);
+        if (options.signal.aborted || attempt === 3) throw error;
+        await delay(retryDelayMs * attempt, undefined, { signal: options.signal });
       }
     }
-    if (lastError) throw lastError;
     await exec("/usr/bin/codesign", ["--verify", "--strict", file], options);
   } finally {
     if (madeWritable) await chmod(file, info.mode);
@@ -554,7 +496,6 @@ export async function withCertificateFile<T>(
     if (cert.kind === "path") return await fn(cert.path, controller.signal);
 
     work = await mkdtemp(join(tmpdir(), "matter-cert-"));
-    await chmod(work, 0o700);
     let data: Buffer;
     if (cert.kind === "url") {
       let parsed: URL;
@@ -641,16 +582,13 @@ export async function signKitArchive(
     cscLink,
     async (certPath, signal) => {
       const work = await mkdtemp(join(tmpdir(), "matter-sign-kit-"));
-      await chmod(work, 0o700);
       const staging = join(work, "staging");
       const keychain = join(work, "kit-signing.keychain-db");
       const keychainPassword = randomBytes(32).toString("base64");
       let previousKeychains: string[] | undefined;
-      let keychainCreated = false;
       const runOpts = { env: cleanEnv, signal };
-      // Run cleanup security commands detached from the terminal's foreground
-      // process group so a Ctrl-C SIGINT cannot abort keychain restoration.
-      const cleanupOpts = { env: cleanEnv, detached: true };
+      // Given no signal: an interrupt can't stop the keychain search list's restoration.
+      const cleanupOpts = { env: cleanEnv };
 
       let kitError: unknown;
       try {
@@ -665,7 +603,6 @@ export async function signKitArchive(
         const listed = await runSecurity(exec, "list-keychains", ["-d", "user"], runOpts);
         previousKeychains = parseKeychainList(listed.stdout);
 
-        keychainCreated = true;
         await runSecurity(exec, "create-keychain", ["-p", keychainPassword, keychain], runOpts);
         await runSecurity(exec, "set-keychain-settings", ["-lut", "21600", keychain], runOpts);
         await runSecurity(exec, "unlock-keychain", ["-p", keychainPassword, keychain], runOpts);
@@ -723,7 +660,7 @@ export async function signKitArchive(
           throw new Error(`No Mach-O binaries found inside ${archive}`);
         }
         for (const binary of binaries) {
-          await signFile(exec, identity, keychain, binary.path, retryDelayMs, runOpts);
+          await signFile(exec, identity, keychain, binary, retryDelayMs, runOpts);
         }
 
         if (signal.aborted) throw signal.reason ?? new Error("Aborted");
@@ -768,13 +705,13 @@ export async function signKitArchive(
               `Warning: failed to restore macOS keychain search list: ${(error as Error).message}`,
             );
           });
-        }
-        if (keychainCreated && !stopUnverified) {
-          await runSecurity(exec, "delete-keychain", [keychain], cleanupOpts).catch((error) => {
-            console.warn(
-              `Warning: failed to delete temporary signing keychain: ${(error as Error).message}`,
-            );
-          });
+          if (!stopUnverified) {
+            await runSecurity(exec, "delete-keychain", [keychain], cleanupOpts).catch((error) => {
+              console.warn(
+                `Warning: failed to delete temporary signing keychain: ${(error as Error).message}`,
+              );
+            });
+          }
         }
         if (stopUnverified) {
           console.warn(
