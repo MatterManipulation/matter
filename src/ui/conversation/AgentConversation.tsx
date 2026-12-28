@@ -55,6 +55,7 @@ import {
   lifeGone,
   type Outgoing,
   useOutbox,
+  waits,
   wentOn,
 } from "./outbox.ts";
 import { conversationPlace } from "./place.ts";
@@ -316,28 +317,21 @@ export function ConversationAt({
                 },
               };
             }
-            const uploaded = [...(message.attachments ?? [])];
             let remaining = [...staged];
-            const updateGoing = (
-              nextMessage: Outgoing["message"],
-              nextRemaining: typeof remaining,
-            ) =>
+            const updateGoing = () =>
               outbox.set(id, (each) => {
                 const { stagedAttachments: _drop, ...rest } = each;
                 return {
                   ...rest,
-                  message: nextMessage,
-                  ...(nextRemaining.length ? { stagedAttachments: nextRemaining } : {}),
+                  message,
+                  ...(remaining.length ? { stagedAttachments: remaining } : {}),
                 };
               });
             for (const ref of staged) {
               const record = await stagedAttachmentStore().get(ref.id);
               if (!record) {
                 remaining = remaining.filter((each) => each.id !== ref.id);
-                updateGoing(
-                  { ...message, ...(uploaded.length ? { attachments: [...uploaded] } : {}) },
-                  remaining,
-                );
+                updateGoing();
                 return {
                   ok: false,
                   problem: {
@@ -365,10 +359,7 @@ export function ConversationAt({
               remaining = remaining.filter((each) => each.id !== ref.id);
               dropStagedBytes([ref.id]);
               if (!attached.ok) {
-                updateGoing(
-                  { ...message, ...(uploaded.length ? { attachments: [...uploaded] } : {}) },
-                  remaining,
-                );
+                updateGoing();
                 return {
                   ok: false,
                   problem: {
@@ -377,9 +368,11 @@ export function ConversationAt({
                   },
                 };
               }
-              uploaded.push(attached.attachment);
-              message = { ...message, attachments: [...uploaded] };
-              updateGoing(message, remaining);
+              message = {
+                ...message,
+                attachments: [...(message.attachments ?? []), attached.attachment],
+              };
+              updateGoing();
             }
           }
           let result: AgentControlResult;
@@ -759,13 +752,7 @@ export function ConversationAt({
   // went on meanwhile (`WaitingMessages`).
   const front = usePageInFront();
   const shownEntries = view.status === "ready" ? view.journal.entries : NO_ENTRIES;
-  const waiting = useMemo(
-    () =>
-      held.outgoing.filter(
-        (going) => going.standing.state === "waiting" || going.standing.state === "resending",
-      ),
-    [held.outgoing],
-  );
+  const waiting = useMemo(() => held.outgoing.filter(waits), [held.outgoing]);
   const shownOwner = view.status === "ready" ? view.owner : undefined;
   const waitingOn = (going: Outgoing): WaitingFor =>
     away || !read
@@ -1061,14 +1048,8 @@ export function ConversationAt({
                         retry={() => turnRequest({ op: "retry" })}
                         reconnect={() => turnRequest({ op: "reconnect" })}
                         {...(engine && host?.tooOld?.(engine) ? { retryable: false } : {})}
-                        {...(host?.signInAction && engine
-                          ? (() => {
-                              const signIn = host.signInAction(engine);
-                              return signIn
-                                ? { signIn, ...(runsOn ? { engineName: runsOn } : {}) }
-                                : {};
-                            })()
-                          : {})}
+                        signIn={engine ? host?.signInAction?.(engine) : undefined}
+                        engineName={runsOn}
                       />
                     </>
                   }

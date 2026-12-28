@@ -94,6 +94,11 @@ export type Outgoing = {
   owner?: ConversationAddress;
 };
 
+/** Whether a message is drawn with those that wait for their computer
+ * (`WaitingMessages`): one never sent, or one going again by itself. */
+export const waits = ({ standing }: Outgoing): boolean =>
+  standing.state === "waiting" || standing.state === "resending";
+
 /** Whether the life a message was written in is no longer the one its
  * window reads: it goes to no other. */
 export const lifeGone = (going: Outgoing, now: ConversationAddress | undefined): boolean =>
@@ -229,10 +234,7 @@ export function conversationTranscript(
   // A waiting message isn't in the conversation yet: its window draws it after.
   const onItsWay = outgoing.flatMap((going): JournalMessage[] => {
     const { message, stagedAttachments, at, standing } = going;
-    // One waiting or going again is drawn with those that wait (`WaitingMessages`).
-    if (kept.has(message.id) || standing.state === "waiting" || standing.state === "resending") {
-      return [];
-    }
+    if (kept.has(message.id) || waits(going)) return [];
     const attachments = [
       ...(message.attachments ? message.attachments.map((each) => publicAttachment(each)) : []),
       ...(stagedAttachments ? stagedAttachments.map(({ id, name }) => ({ id, name })) : []),
