@@ -5,6 +5,8 @@ import type * as Fiber from "effect/Fiber";
 import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
 import type { StoredFailure } from "../../home/file.ts";
+import { computerZone, stampedAt } from "../../home/schedule-times.ts";
+import { MISSED_MS } from "../../home/schedules.ts";
 import type {
   Delivery,
   Entry,
@@ -396,6 +398,15 @@ function parts(text: string): InputPart[] {
   return text.trim() ? [{ kind: "text", text }] : [];
 }
 
+/** A schedule's run in Matter's words: which schedule, the time it was for,
+ * which its run's ID ends in (`occurrenceOf`), and whether it goes late. */
+function scheduledWords({ id, occurrence }: { id: string; occurrence: string }, at: number) {
+  const planned = occurrence.slice(id.length + 1);
+  if (planned.startsWith("now:")) return `Schedule ${id}, which the person set, sends this now: `;
+  const late = at - stampedAt(planned, computerZone()) > MISSED_MS ? " late" : "";
+  return `Schedule ${id}, which the person set, sends this${late}, for ${planned}: `;
+}
+
 /** What the engine is sent: the person's words as they are, a schedule's run
  * as that schedule's, which the person set but didn't type now; Matter's
  * report with what it brought set apart as data, which it never mistakes for
@@ -403,7 +414,7 @@ function parts(text: string): InputPart[] {
 export function prompt(message: MessageEntry): InputPart[] {
   if (message.kind === "user") {
     const words = message.schedule
-      ? `Schedule ${message.schedule.id}, which the person set, sends this: ${message.text}`
+      ? `${scheduledWords(message.schedule, message.at)}${message.text}`
       : message.text;
     const carried = contextText(message);
     return carried ? [...parts(words), { kind: "text", text: carried }] : parts(words);

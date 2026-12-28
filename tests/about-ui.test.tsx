@@ -755,7 +755,7 @@ describe("Settings → About", () => {
     const entries = matterEntries([], false, true, SHOWN_NOW);
     for (const query of ["update", "version"]) {
       const scored = scoreEntries(entries, query, { uses: new Map(), now: 0 });
-      const top = sectionsOf(scored, query, { uses: new Map() })[0]?.rows[0];
+      const top = sectionsOf(scored)[0]?.rows[0];
       expect(top?.entry.id, `palette top match for "${query}"`).toBe("setting:version");
     }
   });

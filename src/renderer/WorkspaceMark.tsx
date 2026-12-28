@@ -12,6 +12,7 @@ import { MatterMenu } from "./MatterMenu.tsx";
 import { headline, markHeading, matterStatus, setupNeeds } from "./matter-status.tsx";
 import { Nucleus, type NucleusControl } from "./Nucleus.tsx";
 import type { useFirstOpen } from "./onboarding/use-first-open.ts";
+import type { PaletteTarget } from "./palette/entries.ts";
 import { PublishedPaletteView } from "./palette/Palette.tsx";
 import type { useQuarkRuntimes } from "./QuarkLoaders.tsx";
 import type { OpensOn } from "./shell/settings.ts";
@@ -29,11 +30,20 @@ import { farAskOf, type WaitingItem } from "./waiting.ts";
 import { rearranged, type WindowId } from "./window-area.ts";
 import { planOneAtATime } from "./window-requests.ts";
 
+/** Whether a row of the bar opens no window: a look, how windows sit, a
+ * quark's operation, or a quark's command that runs something, found by
+ * search or run as such. */
+const opensNothing = (target: PaletteTarget): boolean =>
+  ["theme", "background", "layout", "operation", "commandRun"].includes(target.kind) ||
+  (target.kind === "command" && target.command.action.kind === "run");
+
 /**
- * Matter's mark and its menu: the galaxy that says what Matter is doing
- * (an agent at work, something waiting, a notification, trouble, updates),
- * Matter's status as the menu heads it, and the menu's quarks, layouts,
- * conversations and, compact, home with its windows and search.
+ * Matter's mark and its bar: the galaxy that says what Matter is doing
+ * (an agent at work, something waiting, a notification, trouble, updates);
+ * the bar's field over everything Matter and its quarks offer, which asks
+ * Matter too; under it while nothing is typed, the menu: quarks, Matter's
+ * status, its conversations, layouts and Matter's own windows. Compact, the
+ * menu is home instead, with its windows and its own search.
  */
 export function WorkspaceMark({
   palette,
@@ -64,8 +74,8 @@ export function WorkspaceMark({
   names: { title, titleParts },
   opens: { openedForPerson, showQuark, openSettings, openForPerson },
   conversation: { openConversation, showConversation, conversations },
-  asking: { askMatter, askToFix },
-  commands: { command, setFinding },
+  asking: { askMatter, sendToMatter, askToFix },
+  commands: { command },
   searchBox,
   runFound,
   mark,
@@ -177,9 +187,6 @@ export function WorkspaceMark({
       // The empty screen's menu steps aside for a card hanging from the mark, in its place.
       empty={visible.length === 0 && card.kind === "none"}
       command={command}
-      onType={(letter) => {
-        setFinding({ initial: letter });
-      }}
       dictation={
         dictation.card.kind === "listening" || dictation.card.kind === "writing"
           ? dictation.card.kind
@@ -187,98 +194,124 @@ export function WorkspaceMark({
       }
       voice={voice}
     >
-      {(close) => (
-        <MatterMenu
-          onSearch={() => {
-            setFinding({ initial: "" });
-          }}
-          summary={summary}
-          heading={heading}
-          needs={needs}
-          open={(quarkId) => open.some((id) => area.quarks[id]?.quarkId === quarkId)}
-          arrangement={layout}
-          onArrangement={(value) => changeArea((current) => rearranged(current, value))}
-          // A tile brings its quark's window forward, wherever that window
-          // is and on whichever computer, at any width (`planOneAtATime`).
-          onQuark={(quarkId) =>
-            openedForPerson(openQuarkWindow({ action: "open", quark: quarkId }, planOneAtATime))
-          }
-          // What a tile says it opens is where its press lands: the same plan.
-          tileOn={(quarkId) => {
-            const plan = planOneAtATime(
-              area,
-              { action: "open", quark: quarkId },
-              { layout: area.arrangement, quarks: windowed },
-            );
-            return plan.ok ? plan.quark.computer : undefined;
-          }}
-          onSetUp={(quarkId, tab, row) => showQuark(quarkId, tab, row)}
-          onSettings={openSettings}
-          onMarketplace={() => openForPerson("marketplace")}
-          onConversation={() => openConversation(SHOWN_NOW)}
-          onActiveConversation={showConversation}
-          // Its asks are on the card: the press brings the card up at the oldest.
-          onFarAsk={(root, computer) => {
-            const item = farAskOf(dialogItems, root, computer);
-            if (item) dialog.pick(item.id);
-          }}
-          conversationName={(conversation) => {
-            if (conversation.kind === "matter") return "Matter";
-            const id = open.find((id) => conversations.drawsIn(id, conversation));
-            return id && titleParts(id).place ? title(id) : undefined;
-          }}
-          onAddQuarks={() => askMatter(SHOWN_NOW)}
-          {...(waiting.length
-            ? {
-                onWaiting: () => (dialogItems.length ? dialog.show() : openConversation(SHOWN_NOW)),
-              }
-            : {})}
-          {...(heading.lead === "notification" && newest
-            ? { onNotification: () => openNotification.current(newest) }
-            : {})}
-          updates={label}
-          onUpdates={showUpdates}
-          close={close}
-          home={
-            compact
+      {(close, handOver) => {
+        const menu = (
+          <MatterMenu
+            summary={summary}
+            heading={heading}
+            needs={needs}
+            open={(quarkId) => open.some((id) => area.quarks[id]?.quarkId === quarkId)}
+            arrangement={layout}
+            onArrangement={(value) => changeArea((current) => rearranged(current, value))}
+            // A tile brings its quark's window forward, wherever that window
+            // is and on whichever computer, at any width (`planOneAtATime`).
+            onQuark={(quarkId) =>
+              openedForPerson(openQuarkWindow({ action: "open", quark: quarkId }, planOneAtATime))
+            }
+            // What a tile says it opens is where its press lands: the same plan.
+            tileOn={(quarkId) => {
+              const plan = planOneAtATime(
+                area,
+                { action: "open", quark: quarkId },
+                { layout: area.arrangement, quarks: windowed },
+              );
+              return plan.ok ? plan.quark.computer : undefined;
+            }}
+            onSetUp={(quarkId, tab, row) => showQuark(quarkId, tab, row)}
+            onSettings={openSettings}
+            onMarketplace={() => openForPerson("marketplace")}
+            onConversation={() => openConversation(SHOWN_NOW)}
+            onActiveConversation={showConversation}
+            // Its asks are on the card: the press brings the card up at the oldest.
+            onFarAsk={(root, computer) => {
+              const item = farAskOf(dialogItems, root, computer);
+              if (item) dialog.pick(item.id);
+            }}
+            conversationName={(conversation) => {
+              if (conversation.kind === "matter") return "Matter";
+              const id = open.find((id) => conversations.drawsIn(id, conversation));
+              return id && titleParts(id).place ? title(id) : undefined;
+            }}
+            onAddQuarks={() => askMatter(SHOWN_NOW)}
+            {...(waiting.length
               ? {
-                  windows: open.map((id) => ({
-                    id,
-                    title: titleParts(id),
-                    front: id === drawnFront,
-                    computer: area.computers[id],
-                  })),
-                  onWindow: (id) => {
-                    const shown = open.find((each) => each === id);
-                    if (!shown) return;
-                    raiseWindow(shown);
-                    registry.set(personOpenedAtom, shown);
-                  },
-                  onClose: (id) => {
-                    const shown = open.find((each) => each === id);
-                    if (shown) closeWindow(shown);
-                  },
-                  search: (
-                    <PublishedPaletteView
-                      {...searchBox}
-                      dock={{
-                        onAsk: (words) => {
-                          close();
-                          askMatter(SHOWN_NOW, words);
-                        },
-                      }}
-                      onRun={(entry, action) => {
-                        close();
-                        runFound(entry, action);
-                      }}
-                      onClose={close}
-                    />
-                  ),
+                  onWaiting: () =>
+                    dialogItems.length ? dialog.show() : openConversation(SHOWN_NOW),
                 }
-              : undefined
-          }
-        />
-      )}
+              : {})}
+            {...(heading.lead === "notification" && newest
+              ? { onNotification: () => openNotification.current(newest) }
+              : {})}
+            updates={label}
+            onUpdates={showUpdates}
+            // What the menu opens takes the focus: on a phone home's close is the same.
+            close={handOver}
+            home={
+              compact
+                ? {
+                    windows: open.map((id) => ({
+                      id,
+                      title: titleParts(id),
+                      front: id === drawnFront,
+                      computer: area.computers[id],
+                    })),
+                    onWindow: (id) => {
+                      const shown = open.find((each) => each === id);
+                      if (!shown) return;
+                      raiseWindow(shown);
+                      registry.set(personOpenedAtom, shown);
+                    },
+                    onClose: (id) => {
+                      const shown = open.find((each) => each === id);
+                      if (shown) closeWindow(shown);
+                    },
+                    search: (
+                      <PublishedPaletteView
+                        {...searchBox}
+                        dock={{
+                          onAsk: (words) => {
+                            close();
+                            askMatter(SHOWN_NOW, words);
+                          },
+                        }}
+                        onRun={(entry, action) => {
+                          close();
+                          runFound(entry, action);
+                        }}
+                        onClose={close}
+                      />
+                    ),
+                  }
+                : undefined
+            }
+          />
+        );
+        // On a phone the menu is home, with its own search; elsewhere it is
+        // the bar's, under the bar's field.
+        return compact ? (
+          menu
+        ) : (
+          <PublishedPaletteView
+            {...searchBox}
+            bar={{
+              rest: menu,
+              // Words go to Matter at once; with none, its window, the cursor in its box.
+              onAsk: (words) => {
+                handOver();
+                if (words) sendToMatter(SHOWN_NOW, words);
+                else askMatter(SHOWN_NOW);
+              },
+            }}
+            onRun={(entry, action) => {
+              // What opens nothing leaves the focus where it was before the bar.
+              if (opensNothing(action.target)) close();
+              else handOver();
+              runFound(entry, action, true);
+            }}
+            onClose={close}
+          />
+        );
+      }}
     </Nucleus>
   );
 }

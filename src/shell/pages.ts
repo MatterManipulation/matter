@@ -22,6 +22,8 @@ import {
   PAGES_PARTITION,
   type PageTheme,
 } from "../sdk/pages.ts";
+import type { PagePress } from "../sdk/shortcuts.ts";
+import { watchCommandTaps } from "./command-taps.ts";
 import { type PageLook, pageFaces } from "./page-faces.ts";
 import {
   admitPage,
@@ -208,6 +210,8 @@ interface Said {
    * hears too, or one of Matter's shortcuts that work in a page, which it
    * doesn't. True keeps it from the page. */
   matterKey(url: string, input: Input): boolean;
+  /** The command key tapped twice in it (`watchCommandTaps`). */
+  commandTwice(url: string, press: PagePress): void;
 }
 
 const pageSaid = Effect.gen(function* () {
@@ -232,6 +236,8 @@ const pageSaid = Effect.gen(function* () {
         said({ type: "window", push: "matter.web.onShortcut", args: [url, press] });
       return true;
     },
+    commandTwice: (url, press) =>
+      said({ type: "window", push: "matter.web.onShortcut", args: [url, press] }),
   } satisfies Said;
 });
 
@@ -262,6 +268,7 @@ function embed(
     guest.on("preferred-size-changed", (_changed, { height }) =>
       heard.height(servedAddress(guest.getURL()), height),
     );
+    watchCommandTaps(guest, (press) => heard.commandTwice(servedAddress(guest.getURL()), press));
     guest.on("before-input-event", (event, input) => {
       if (heard.matterKey(servedAddress(guest.getURL()), input) || heard.key(guest, input))
         event.preventDefault();

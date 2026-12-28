@@ -63,19 +63,6 @@ const MEASURE = `(() => {
   ).length;
   home.hidden = true;
 
-  const palette = document.querySelector(".palette");
-  palette.hidden = false;
-  const paletteBox = r(".palette");
-  const paletteList = r(".palette > .palette-list");
-  const paletteVisibleRows = [...palette.querySelectorAll(".palette-row")].filter((row) => {
-    const b = row.getBoundingClientRect();
-    return (
-      b.height > 0 &&
-      b.top >= paletteList.top - 1 &&
-      b.bottom <= Math.min(paletteList.bottom, window.innerHeight) + 1
-    );
-  }).length;
-  palette.hidden = true;
 
   const modal = document.querySelector(".matter-modal-backdrop");
   modal.hidden = false;
@@ -105,11 +92,6 @@ const MEASURE = `(() => {
     homeFound: { top: homeFound.top, bottom: homeFound.bottom },
     homeRowsWhole,
     homeDock: { top: homeDock.top, bottom: homeDock.bottom, left: homeDock.left, right: homeDock.right },
-    paletteTop: paletteBox.top,
-    paletteBottom: paletteBox.bottom,
-    paletteLeft: paletteBox.left,
-    paletteRight: paletteBox.right,
-    paletteVisibleRows,
     modalBackdrop: {
       top: modalBackdrop.top,
       left: modalBackdrop.left,

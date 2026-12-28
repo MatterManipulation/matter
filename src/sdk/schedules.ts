@@ -1,4 +1,4 @@
-import type { AgentEngine } from "./agents.ts";
+import { AGENT_ENGINE_NAMES, type AgentEngine } from "./agents.ts";
 import { type ClockStyle, clockText } from "./clock.ts";
 import type { ConversationAddress } from "./conversations.ts";
 
@@ -42,7 +42,12 @@ import type { ScheduleRepeat } from "./schedules-schema.ts";
 export type ScheduleLast =
   | { outcome: "sent"; at: number }
   /** `reason`: a sentence that stands alone, saying what happened. */
-  | { outcome: "skipped"; at: number; reason: string };
+  | { outcome: "skipped"; at: number; reason: string }
+  /** A check ran and found nothing new. */
+  | { outcome: "checked"; at: number }
+  /** A check failed, or a tool it uses changed: it is off until someone
+   * restarts it. `detail` is its agent's to read, never the person's. */
+  | { outcome: "stopped"; at: number; reason: string; detail: string };
 
 /** Continue at reset's one run: "continue" at the instant (milliseconds)
  * the usage limit that failed `turn` resets, whatever the clock's zone,
@@ -54,6 +59,16 @@ export interface ResetRule {
   turn: string;
   engine: AgentEngine;
 }
+/** The engines whose account's connectors Matter calls with no turn. */
+export const CONNECTOR_ENGINES = ["claude", "codex"] as const satisfies readonly AgentEngine[];
+export type ConnectorEngine = (typeof CONNECTOR_ENGINES)[number];
+/** A connector a check reads, as its card and row name it: each engine has
+ * its own account, so its own Gmail. */
+export const connectorTitle = ({ engine, name }: { engine: ConnectorEngine; name: string }) =>
+  `${name} in ${AGENT_ENGINE_NAMES[engine]}`;
+/** A connector as what a check reads is named across Matter: `claude/Gmail`. */
+export const sourceOf = ({ engine, name }: { engine: ConnectorEngine; name: string }) =>
+  `${engine}/${name}`;
 /** How any schedule runs: as someone set it, or Continue at reset's. */
 export type ScheduleRule = ScheduleRepeat | ResetRule;
 
@@ -65,6 +80,11 @@ export interface ScheduleView {
   on: boolean;
   /** The conversation it writes to: one life of a quark's agent never gets another's. */
   conversation: ConversationAddress;
+  /** What its conversation's agent is called, for a quark's agent. */
+  agent?: string;
+  /** It is a check: the quarks it reads, by ID, and the connectors, each by
+   * its name and the engine whose account brings it. */
+  check?: { quarks: string[]; connectors: { engine: ConnectorEngine; name: string }[] };
   /** When it runs next, while it is on. */
   next?: number;
   last?: ScheduleLast;
@@ -106,6 +126,7 @@ export function repeatText(repeat: ScheduleRule, style: ClockStyle): string {
   }
   if (repeat.kind === "hours")
     return repeat.every === 1 ? "Every hour" : `Every ${repeat.every} hours`;
+  if (repeat.kind === "minutes") return `Every ${repeat.every} minutes`;
   const at = clockTime(repeat.hour, repeat.minute, style);
   const days = repeat.days.join();
   if (days === WEEKDAYS.join()) return `Every day at ${at}`;
@@ -114,16 +135,23 @@ export function repeatText(repeat: ScheduleRule, style: ClockStyle): string {
   return `Every ${repeat.days.map((day) => dayName(day, "short", locale)).join(", ")} at ${at}`;
 }
 
-/** When a schedule runs next, from `now`, as its row says it: "in under a
- * minute", "in 12m", "in 2h", "in 3d". */
+/** When a schedule runs next, from `now`, as its row says it: "in 1m",
+ * "in 12m", "in 2h", "in 3d". A window's `now` can be half a minute old, so
+ * it rounds: a check every 5 minutes never says 6. */
 export function nextRunText(next: number, now: number): string {
-  const minutes = Math.ceil((next - now) / 60_000);
-  if (minutes <= 1) return "in under a minute";
+  const minutes = Math.max(1, Math.round((next - now) / 60_000));
   if (minutes < 60) return `in ${minutes}m`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `in ${hours}h`;
   return `in ${Math.floor(hours / 24)}d`;
 }
 
-/** A schedule's name in lists and tool answers: its message's first line. */
-export const scheduleName = (text: string) => text.trim().split("\n")[0]?.slice(0, 80) ?? "";
+const NAME_MAX = 80;
+/** A schedule's name in lists and tool answers: its message's first line, a
+ * long one cut after a word. */
+export const scheduleName = (text: string) => {
+  const line = text.trim().split("\n")[0] ?? "";
+  if (line.length <= NAME_MAX) return line;
+  const cut = line.slice(0, NAME_MAX);
+  return `${cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : NAME_MAX - 1)}…`;
+};

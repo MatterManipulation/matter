@@ -3,8 +3,9 @@ import * as Schema from "effect/Schema";
 import { AGENT_MESSAGE_MAX } from "./agents.ts";
 import { clockParts, WEEKDAYS } from "./schedules.ts";
 /** How a schedule runs: once, at a day and time; on chosen days at a time
- * of day (every day is all seven); or every few hours. Days and times are
- * the computer's clock's. */
+ * of day (every day is all seven); every few hours; or, for a check alone,
+ * which costs no agent's turn, every few minutes. Days and times are the
+ * computer's clock's. */
 export const scheduleRepeatSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("once"),
@@ -31,6 +32,10 @@ export const scheduleRepeatSchema = Schema.Union([
     kind: Schema.Literal("hours"),
     every: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 168 })),
   }),
+  Schema.Struct({
+    kind: Schema.Literal("minutes"),
+    every: Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 59 })),
+  }),
 ]);
 export type ScheduleRepeat = typeof scheduleRepeatSchema.Type;
 
@@ -38,8 +43,10 @@ export type ScheduleRepeat = typeof scheduleRepeatSchema.Type;
  * it repeats, and whether it is on. */
 export const scheduleDraftSchema = Schema.Struct({
   text: Schema.String.check(
-    Schema.isMaxCodePoints(AGENT_MESSAGE_MAX),
     Schema.makeFilter((text) => text.trim() !== "", { message: "A schedule sends some words" }),
+    // Last: a description added later goes on the last check, and only one JSON
+    // Schema knows carries it to agents.
+    Schema.isMaxCodePoints(AGENT_MESSAGE_MAX),
   ),
   repeat: scheduleRepeatSchema,
   on: Schema.Boolean,

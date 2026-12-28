@@ -325,11 +325,17 @@ it.effect(
         engine: "claude",
         engineChoice: { state: "pending", value: "codex", when: "turn" },
       });
+      // Whose connectors it reads is still Claude's, though Codex is what it keeps.
+      const { record } = yield* snapshot();
+      const life = { kind: "quark" as const, ...agent, record };
+      expect(yield* sessions.runsOn(life)).toBe("claude");
+      expect(yield* sessions.runsOn({ ...life, record: "f".repeat(32) })).toBeUndefined();
       yield* finishing.release;
       yield* when((s) => !s.view.running);
       yield* say("m2", "Next");
       yield* engines.codex.when(() => engines.codex.record.prompts.length === 1);
       expect(engines.codex.record.prompts[0]?.endsWith("Next")).toBe(true);
+      expect(yield* sessions.runsOn(life)).toBe("codex");
       expect(engines.claude.record.prompts).toEqual(["Long job"]);
       const state = publicSnapshot(yield* snapshot()).state;
       expect(state.engine).toBe("codex");

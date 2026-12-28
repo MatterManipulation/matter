@@ -1,6 +1,6 @@
 # The search box
 
-Cmd+K (Ctrl+K off a Mac) opens one box that finds Matter's places and every [quark](../glossary.md#quark)'s items: sessions, repositories, threads, and the actions they offer. It is the [search box](../glossary.md#search-box), `Palette` in the code.
+Cmd+K (Ctrl+K off a Mac), the command key tapped twice, or a press on Matter's mark opens the bar: one box that finds Matter's places and every [quark](../glossary.md#quark)'s items (sessions, repositories, threads, and the actions they offer) and asks Matter. It is the [search box](../glossary.md#search-box), `Palette` in the code, held by the mark (`Nucleus`, `src/renderer/Nucleus.tsx`), centred over the windows, which a scrim dims and which take no keys while it is open. With nothing typed it shows the mark's menu under its field (`MatterMenu`): the quarks, what needs the person or works, window layouts, updates, Matter, Marketplace and Settings. Typed, it lists what matches, the best first, and, last, Ask Matter with the words, which only the person selects (Tab, a click, the arrows): with nothing matching, Return does nothing. Tab asks Matter at any time but over a row's actions, whose words are hidden, as is the Ask Matter button; Tab and Shift+Tab go round inside the bar; → at the end of the words shows a row's other actions. The bar closes only as it is put away (Escape, a press outside, its keys again): a press on what takes no focus in it gives its field the focus back. The one the empty stage opened by itself goes as a window or a card comes, until the person types in it. The command key tapped twice in a web page, a quark's or one an agent shows, opens it too (`watchCommandTaps`). On a phone the menu is home instead, with the box in its dock.
 
 ```mermaid
 flowchart TB
@@ -50,3 +50,4 @@ A place opens directly in the window from the index main sent it. For anything e
 | Host validation against running manifest | `src/quark-host/run-events.ts`, `src/quark-host/rpc.ts` |
 | Main-side index store, stamping, dispatch | `src/server/palette.ts`, `src/server/host-handlers.ts` |
 | Renderer entries, ranking, recency, execution | `src/renderer/palette/`, `src/renderer/Commands.tsx`, `src/renderer/window-requests.ts`, `src/renderer/shortcuts/registry.ts` |
+| The bar, its menu, and the mark over it | `src/renderer/Nucleus.tsx`, `src/renderer/WorkspaceMark.tsx`, `src/renderer/MatterMenu.tsx`, `src/renderer/mark-place.ts` (`barMark`) |

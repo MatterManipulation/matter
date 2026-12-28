@@ -208,7 +208,7 @@ export function Integrations({
           {query.trim() ? "Search results" : pluginPage ? "Installed plugins" : "Your connectors"}
         </h3>
         <SearchField
-          label={pluginPage ? "Find a plugin" : "Find a connector"}
+          label={pluginPage ? "Search plugins" : "Search connectors"}
           placeholder={
             list && list.items.length > 1 && !partial && !list.directoryUnavailable
               ? `Search ${list.items.length.toLocaleString()} ${noun}`

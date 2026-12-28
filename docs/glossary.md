@@ -26,11 +26,11 @@ A panel Matter draws, of three kinds. A request's card, where a question waits f
 
 ### mark
 
-Matter's mark: the streams of particles at the start of the title row, the top row of windows' headers (after a Mac's traffic lights), shaped by what Matter is doing (at rest, the agent working, something waiting for the person, dictation listening). A click opens Matter's menu, and cards for installs and notices hang under it. `Nucleus` in the code (`src/renderer/Nucleus.tsx`).
+Matter's mark: the streams of particles at the start of the title row, the top row of windows' headers (after a Mac's traffic lights), shaped by what Matter is doing (at rest, the agent working, something waiting for the person, dictation listening). A click opens Matter's bar, its menu under the search box, and cards for installs and notices hang under it. `Nucleus` in the code (`src/renderer/Nucleus.tsx`).
 
 ### search box
 
-The box Cmd+K (Ctrl+K) opens, which finds Matter's places and each quark's items. `Palette` in the code.
+The box Cmd+K (Ctrl+K) or a click on the [mark](#mark) opens, which finds Matter's places and each quark's items and asks Matter; the bar's field. `Palette` in the code.
 
 ### allowed action
 
@@ -213,6 +213,14 @@ A question asked beside a conversation without adding to it: a read-only copy of
 ### lane
 
 The one line a conversation's work waits in: the engine's events, every message and the session's own steps, one at a time, in order. The journal orders its own writes, and your answer to a card writes there directly. What must act at once (Stop, your answer to a card) doesn't wait in the lane.
+
+### check
+
+A schedule that looks for news: every few minutes or hours Matter runs its [Matter script](#matter-script) with no agent at work, and wakes the agent only when the script says so. The person sees its name and what it reads, never a script. See [Schedules](architecture/agent-schedules.md).
+
+### Matter script
+
+JavaScript an agent writes over tools that only read, run by Matter: once in chat (`matter_script`), or again and again as a [check](#check). It is Matter's code mode; OpenCode's and Pi's own are theirs, over their own tools.
 
 ### MCP App
 

@@ -7,6 +7,7 @@ import { AgentEngine } from "../sdk/agents.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import type { ConversationAddress } from "../sdk/conversations.ts";
 import { conversationAddressSchema } from "../sdk/conversations-schema.ts";
+import type { JsonValue } from "../sdk/json.ts";
 import type { ResetRule, ScheduleLast, ScheduleRepeat } from "../sdk/schedules.ts";
 import { scheduleDraftSchema, scheduleRepeatSchema } from "../sdk/schedules-schema.ts";
 import { text, type Unsaved } from "./file.ts";
@@ -30,6 +31,36 @@ export interface ScheduledMessage {
   continues?: { turn: string; engine: AgentEngine };
 }
 
+/** A tool as a check uses it: its name, and what it takes and says it
+ * answers, as they were when the check was last set or switched on. */
+export interface CheckTool {
+  name: string;
+  /** Whose it is; none for a connector's, whose name says (`connectorNamed`). */
+  quark?: string;
+  /** Null where a connector's engine doesn't say. */
+  takes: JsonValue;
+  gives?: JsonValue;
+}
+/** A script an agent wrote, which Matter runs in its place: it reads through
+ * `uses` alone, and its agent hears of it only when it finds something. */
+export interface Check {
+  script: string;
+  uses: readonly CheckTool[];
+  /** What its last run remembered, which its next starts from. */
+  last: JsonValue;
+  /** A run of it went well since it was last started: should it stop, its
+   * agent may restart it as the person approved it, asking nobody. */
+  proven?: true;
+}
+export const CHECK_LIMITS = {
+  /** Its title, in code points. */
+  title: 60,
+  /** Tools one check may use. */
+  uses: 8,
+  /** What it may remember, as JSON bytes: every change of a schedule writes it. */
+  rememberBytes: 16_384,
+} as const;
+
 /** What Continue at reset sends, as the person would type it. */
 const CONTINUE_TEXT = "continue";
 
@@ -46,10 +77,10 @@ export type Schedule = {
   after: number;
   /** What its last run did, and when: shown, never counted. */
   last?: ScheduleLast;
-} & (
-  | { text: string; repeat: ScheduleRepeat }
+} /** `text` is its message; a check's is its name. */ & (
+  | { text: string; repeat: ScheduleRepeat; check?: Check }
   /** Continue at reset's, whose words are always `CONTINUE_TEXT`. */
-  | { text?: never; repeat: ResetRule }
+  | { text?: never; repeat: ResetRule; check?: never }
 );
 
 /** The words a schedule sends. */
@@ -66,15 +97,36 @@ const scheduleBase = {
     Schema.Union([
       Schema.Struct({ outcome: Schema.Literal("sent"), at: instant }),
       Schema.Struct({ outcome: Schema.Literal("skipped"), at: instant, reason: text(1_000) }),
+      Schema.Struct({ outcome: Schema.Literal("checked"), at: instant }),
+      Schema.Struct({
+        outcome: Schema.Literal("stopped"),
+        at: instant,
+        reason: text(1_000),
+        detail: Schema.String,
+      }),
     ]),
   ),
 };
+const checkSchema = Schema.Struct({
+  script: Schema.String,
+  uses: Schema.Array(
+    Schema.Struct({
+      name: text(256),
+      quark: Schema.optionalKey(text(256)),
+      takes: Schema.Json,
+      gives: Schema.optionalKey(Schema.Json),
+    }),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(CHECK_LIMITS.uses)),
+  last: Schema.Json,
+  proven: Schema.optionalKey(Schema.Literal(true)),
+});
 const formatSchema = Schema.Array(
   Schema.Union([
     Schema.Struct({
       ...scheduleBase,
       text: scheduleDraftSchema.fields.text,
       repeat: scheduleRepeatSchema,
+      check: Schema.optional(checkSchema),
     }),
     Schema.Struct({
       ...scheduleBase,
@@ -101,9 +153,22 @@ function repeatOf(repeat: ScheduleRepeat): ScheduleRepeat {
     case "days":
       return { kind: "days", days: [...repeat.days], hour: repeat.hour, minute: repeat.minute };
     case "hours":
-      return { kind: "hours", every: repeat.every };
+    case "minutes":
+      return { kind: repeat.kind, every: repeat.every };
   }
 }
+
+const checkOf = ({ script, uses, last, proven }: Check): Check => ({
+  script,
+  uses: uses.map(({ name, quark, takes, gives }) => ({
+    name,
+    ...(quark === undefined ? {} : { quark }),
+    takes,
+    ...(gives === undefined ? {} : { gives }),
+  })),
+  last,
+  ...(proven ? { proven } : {}),
+});
 
 /** Explicit fields keep runtime additions out of the file. */
 const toFormat = (schedules: readonly Schedule[]): Schedule[] =>
@@ -121,7 +186,12 @@ const toFormat = (schedules: readonly Schedule[]): Schedule[] =>
           ...base,
           repeat: { kind: "reset", at: repeat.at, turn: repeat.turn, engine: repeat.engine },
         }
-      : { ...base, text: textOf(schedule), repeat: repeatOf(repeat) };
+      : {
+          ...base,
+          text: textOf(schedule),
+          repeat: repeatOf(repeat),
+          ...(schedule.check ? { check: checkOf(schedule.check) } : {}),
+        };
   });
 
 function addressOf(conversation: ConversationAddress): ConversationAddress {

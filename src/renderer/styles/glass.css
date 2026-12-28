@@ -60,6 +60,8 @@
 .dialog-backdrop,
 .matter-modal-backdrop,
 .nucleus-panel,
+.bar,
+.bar-scrim,
 .nucleus-mark,
 .title-row-beside,
 .title-row-beside *,
@@ -92,23 +94,16 @@
     transparent
   );
 }
-/* What opens over the windows (the mark's menu, the palette, the cards that
+/* What opens over the windows (the mark's bar, the cards that
    wait, notifications, dictation) has text behind it, not the sky: it is
    solid whatever the glass, so no word behind shows through its own. */
-.matter-glass:is(.nucleus-panel, .palette, .waiting-card, .notification-card, .dictation-card) {
+.matter-glass:is(.nucleus-panel, .bar, .waiting-card, .notification-card, .dictation-card) {
   background: var(--matter-solid-window);
 }
 /* Solid glass (no data-glass): the windows are that colour themselves, so
    what opens over them is raised, as what floats over a view is. The mark's
    menu filling a compact page lies over no window and keeps the window's. */
-:root:not([data-glass])
-  .matter-glass:is(
-    .nucleus-panel:not([data-fills]),
-    .palette,
-    .waiting-card,
-    .notification-card,
-    .dictation-card
-  ) {
+:root:not([data-glass]) .matter-glass:is(.bar, .waiting-card, .notification-card, .dictation-card) {
   background: var(--matter-raised);
 }
 /* Solid glass: nothing in a conversation shows the words behind it. What

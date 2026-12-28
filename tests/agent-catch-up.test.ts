@@ -527,3 +527,25 @@ test("catchUpCharLimit and catchUp narrow to the target engine's remaining conte
     }),
   ).toBeUndefined();
 });
+
+test("a schedule's message says the time it was for, and when it goes late", () => {
+  const goes = (occurrence: string, sentAt: string) =>
+    prompt({
+      kind: "user",
+      id: occurrence,
+      at: Date.parse(sentAt),
+      text: "Call the bank",
+      schedule: { id: "s-1", occurrence },
+      delivery: { state: "accepted", turn: "t" },
+    })[0];
+  const nine = "s-1@2026-10-26T09:00";
+  expect(goes(nine, "2026-10-26T09:00:20")).toMatchObject({
+    text: "Schedule s-1, which the person set, sends this, for 2026-10-26T09:00: Call the bank",
+  });
+  expect(goes(nine, "2026-10-26T09:10:00")).toMatchObject({
+    text: "Schedule s-1, which the person set, sends this late, for 2026-10-26T09:00: Call the bank",
+  });
+  expect(goes("s-1@now:2026", "2026-10-26T09:10:00")).toMatchObject({
+    text: "Schedule s-1, which the person set, sends this now: Call the bank",
+  });
+});

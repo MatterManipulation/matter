@@ -38,6 +38,7 @@ import { QuarkIcon } from "../ui/QuarkIcon.tsx";
 import { WorkingDots } from "../ui/waiting.tsx";
 import { AwayHeaderBadge } from "./AwayWindow.tsx";
 import { type ComputerChoice, ComputerName, ComputerNameBehind, TitleWords } from "./HeadParts.tsx";
+import { type HeadPlace, HeadPlaceContext } from "./head-place.ts";
 import { NavIcon } from "./nav-icon.tsx";
 import { paneScroll, useHeadRoom } from "./pane-heads.ts";
 import { CommandRegisterContext } from "./shortcuts/use-shortcuts.tsx";
@@ -453,6 +454,13 @@ export function WindowFrame({
     return () => setActs((current) => (current === shown ? NO_ACTS : current));
   }, []);
   const { actions } = acts;
+  // Where one of Matter's own windows is, which a compact window's pill says
+  // after its name, with Back where that place is part of another.
+  const [headPlace, setHeadPlace] = useState<HeadPlace>();
+  const showPlace = useCallback((place: HeadPlace) => {
+    setHeadPlace(place);
+    return () => setHeadPlace((current) => (current === place ? undefined : current));
+  }, []);
   const [docked, setDocked] = useState<readonly LeadRow[]>([]);
   const showDockLead = useCallback((lead: LeadRow) => {
     setDocked((now) => [...now, lead]);
@@ -756,6 +764,8 @@ export function WindowFrame({
     </>
   );
   const shownTitle = titleOf(id);
+  /** A compact window's pill: its title with its view's place in it (`useHeadPlace`). */
+  const pillTitle = compact && headPlace ? { ...shownTitle, place: headPlace.place } : shownTitle;
   const groupedAway = grouped && (awayComputer !== undefined || spans != null) && (
     <AwayHeaderBadge
       computer={awayComputer}
@@ -868,13 +878,13 @@ export function WindowFrame({
         {compact ? (
           // Other windows are home's to list (`MatterMenu`): no tabs show.
           <WindowPill
-            title={title}
-            parts={shownTitle}
+            title={headPlace ? titleText(pillTitle) : title}
+            parts={pillTitle}
             icon={shownTitle.icon && <TitleIcon icon={shownTitle.icon} />}
             computer={computer}
             sidebar={sidebar}
             endPanel={endPanel}
-            back={back}
+            back={headPlace?.back ?? back}
             acts={acts}
             docked={docked}
             recording={recordingMark}
@@ -917,9 +927,11 @@ export function WindowFrame({
         )}
       </header>
       <WindowFrameContext.Provider value={frame}>
-        <div ref={setBody} className="floating-window-body">
-          <DockSide compact={compact}>{children}</DockSide>
-        </div>
+        <HeadPlaceContext value={showPlace}>
+          <div ref={setBody} className="floating-window-body">
+            <DockSide compact={compact}>{children}</DockSide>
+          </div>
+        </HeadPlaceContext>
       </WindowFrameContext.Provider>
     </div>
   );

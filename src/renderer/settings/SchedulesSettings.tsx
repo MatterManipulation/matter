@@ -1,8 +1,10 @@
 import { Button, ListState, ProblemNotice, SettingsCard } from "@matter/ui";
 import {
+  SCHEDULE_GROUPS,
   type ScheduleEditing,
   ScheduleEditor,
   ScheduleRow,
+  scheduleGroup,
   useScheduleBook,
 } from "@matter/ui/host";
 import { type ReactNode, useState } from "react";
@@ -10,17 +12,20 @@ import type { ClockStyle } from "../../sdk/clock.ts";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
 import type { ConversationAddress } from "../../sdk/conversations.ts";
 import type { ShownConversation } from "../../sdk/desktop.ts";
+import { connectorTitle, type ScheduleView, sourceOf } from "../../sdk/schedules.ts";
 import { MatterSign } from "../../ui/conversation/marks.tsx";
 import { QuarkIcon } from "../../ui/QuarkIcon.tsx";
 import { NavIcon } from "../nav-icon.tsx";
+import { SourceIcon } from "../SourceIcon.tsx";
 import { PageActions } from "./Setting.tsx";
 
 /** The conversation a schedule writes to, as its row names it, and where a
- * press takes the person: Matter's, a quark's agent, by its quark, or a
- * subagent in one of those, whose row opens there. */
+ * press takes the person: Matter's, a quark's agent (`agent`, its own name,
+ * else its quark's), or a subagent in one of those, whose row opens there. */
 function conversationOf(
   conversation: ConversationAddress,
   quarks: readonly QuarkDescriptor[],
+  agent?: string,
 ): { name: string; icon?: ReactNode; shown: ShownConversation } | undefined {
   if (conversation.kind === "matter")
     return { name: "Matter", icon: <MatterSign />, shown: { kind: "matter" } };
@@ -33,14 +38,28 @@ function conversationOf(
   const quark = quarks.find((each) => each.installation === conversation.installation);
   if (!quark) return undefined;
   return {
-    name: quark.manifest.title,
+    name: agent ?? quark.manifest.title,
     ...(quark.iconUrl ? { icon: <QuarkIcon url={quark.iconUrl} /> } : {}),
     shown: { kind: "quark", installation: conversation.installation, key: conversation.key },
   };
 }
 
-/** Settings → Schedules: every conversation's schedules, each a row naming
- * the conversation it writes to, and New schedule, which writes to Matter's
+/** The quarks and connectors a check reads, as its row names them. */
+const readsOf = ({ check }: ScheduleView, quarks: readonly QuarkDescriptor[]) => [
+  ...quarks.flatMap(({ manifest }) =>
+    check?.quarks.includes(manifest.id)
+      ? [{ name: manifest.title, icon: <SourceIcon source={manifest.id} /> }]
+      : [],
+  ),
+  ...(check?.connectors ?? []).map((connector) => ({
+    name: connectorTitle(connector),
+    icon: <SourceIcon source={sourceOf(connector)} />,
+  })),
+];
+
+/** Settings → Schedules: every conversation's schedules, grouped by what each
+ * is doing and soonest first, each a row naming the conversation it writes
+ * to, and New schedule, which writes to Matter's
  * own: a quark's agent gets one from its own message box. */
 export function SchedulesSettings({
   quarks,
@@ -82,28 +101,38 @@ export function SchedulesSettings({
             </p>
           </div>
         ) : (
-          <SettingsCard>
-            <ul className="schedule-list">
-              {schedules.map((schedule) => {
-                const where = conversationOf(schedule.conversation, quarks);
-                return (
-                  <ScheduleRow
-                    key={schedule.id}
-                    schedule={schedule}
-                    clock={clock}
-                    conversation={
-                      where && {
-                        name: where.name,
-                        icon: where.icon,
-                        onOpen: () => onOpen(where.shown),
-                      }
-                    }
-                    onEdit={(each) => setEditing({ schedule: each })}
-                  />
-                );
-              })}
-            </ul>
-          </SettingsCard>
+          SCHEDULE_GROUPS.map((group) => {
+            const rows = schedules
+              .filter((schedule) => scheduleGroup(schedule) === group)
+              .sort((a, b) => (a.next ?? 0) - (b.next ?? 0));
+            return (
+              rows.length > 0 && (
+                <SettingsCard key={group} title={group}>
+                  <ul className="schedule-list">
+                    {rows.map((schedule) => {
+                      const where = conversationOf(schedule.conversation, quarks, schedule.agent);
+                      return (
+                        <ScheduleRow
+                          key={schedule.id}
+                          schedule={schedule}
+                          clock={clock}
+                          reads={readsOf(schedule, quarks)}
+                          conversation={
+                            where && {
+                              name: where.name,
+                              icon: where.icon,
+                              onOpen: () => onOpen(where.shown),
+                            }
+                          }
+                          onEdit={(each) => setEditing({ schedule: each })}
+                        />
+                      );
+                    })}
+                  </ul>
+                </SettingsCard>
+              )
+            );
+          })
         ))}
       {editing && (
         <ScheduleEditor editing={editing} clock={clock} onClose={() => setEditing(undefined)} />

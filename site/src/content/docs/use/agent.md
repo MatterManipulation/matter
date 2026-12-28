@@ -156,6 +156,7 @@ Switch in the message box’s picker. Matter runs the engine you have installed,
 | Quarks' skills | Claude, Codex, OpenCode, Pi. Other engines read them with `matter_skill`. |
 | Your own skills | All engines read `~/.agents/skills/<name>/SKILL.md`. Matter links them into Claude's skills folder at session start. |
 | Apps from MCP servers | Claude, Codex |
+| [Checks](#have-an-agent-keep-an-eye-on-something) on connectors | Claude, Codex |
 | **Decides when to ask** | Pi, and some of the agents you add, ask before every command and edit. OpenCode edits in the folder and asks before commands. |
 
 ## Send a message on a schedule
@@ -166,7 +167,25 @@ Switch in the message box’s picker. Matter runs the engine you have installed,
 
 Once a conversation has one, the clock in its message box lists them. **Settings → Schedules** lists every conversation's, with **New schedule** at its top for Matter's own. Each row has a switch, and **…** with **Edit**, **Run now**, which sends its message once now without moving its next run, and **Delete**.
 
-Each run arrives as your own message, marked with its schedule. Schedules run while Matter is open and awake: a run missed while Matter was closed, or more than two minutes late after sleep, is skipped, and the schedule says so. The agent can set one up for you too, on a card with **Add**.
+Each run arrives as your own message, marked with its schedule. Schedules run while Matter is open and awake: a run missed while Matter was closed, or more than two minutes late after sleep, is skipped, and the schedule says so. One set for **Once** still goes when Matter is next open, late. The agent can set one up for you too, on a card with **Add**.
+
+## Have an agent keep an eye on something
+
+Ask for a **check** in your own words:
+
+- "Tell me when I get a new email. Check every 5 minutes."
+- "Keep an eye on my pull requests and tell me when one needs me."
+
+The agent sets it up and shows one card, with what it reads and how often. Press **Start**. From then on Matter looks by itself, at most every 5 minutes, without starting the agent, and wakes the agent only when there's something new. A check can only read.
+
+What it can read depends on the agent:
+
+| Agent | Your quarks | Connectors, such as Gmail |
+|---|---|---|
+| Claude, Codex | Yes | Yes, those of its own account |
+| OpenCode, Pi, Antigravity | Yes | Not in a check. The agent can still use its own in a chat. |
+
+If a look fails, or something it reads changes, the check stops and says why. Its agent fixes it and tells you, or shows you a card first. You can also press **Restart** in **Settings → Schedules**, which lists checks with your other schedules. If you move the conversation to another engine, its checks on the first one's connectors stop.
 
 ## Long conversations
 

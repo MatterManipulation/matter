@@ -634,10 +634,20 @@ test("quarks' skills folders merge into inline OPENCODE_CONFIG_CONTENT with brac
   const plain = await launchedEnv({}, ["/home/q/projects/skills", "/home/q/pdf/skills"]);
   expect(JSON.parse(plain.OPENCODE_CONFIG_CONTENT ?? "{}")).toEqual({
     skills: ["/home/q/projects/skills", "/home/q/pdf/skills"],
+    automations: false,
   });
   expect(plain).not.toHaveProperty("OPENCODE_CONFIG");
   expect(plain).not.toHaveProperty("OPENCODE_CONFIG_DIR");
-  expect(await launchedEnv({})).not.toHaveProperty("OPENCODE_CONFIG_CONTENT");
+  // Its own timers are off, whatever the person's configuration says of them.
+  const inline = async (config?: string) =>
+    (await launchedEnv(config === undefined ? {} : { OPENCODE_CONFIG_CONTENT: config }))
+      .OPENCODE_CONFIG_CONTENT ?? "";
+  expect(await inline()).toBe('{"automations":false}');
+  expect(await inline("{}")).toBe('{"automations":false}');
+  // Theirs stays as they wrote it: an escaped brace is no template of OpenCode's.
+  const literal = '{ "automations": true, "model": "\\u007benv:HOME\\u007d" }\n';
+  expect(await inline(literal)).toContain("\\u007benv:HOME\\u007d");
+  expect(JSON.parse(await inline(literal))).toEqual({ automations: false, model: "{env:HOME}" });
 
   const theirs = JSON.stringify({
     model: "anthropic/claude-x",
@@ -651,6 +661,7 @@ test("quarks' skills folders merge into inline OPENCODE_CONFIG_CONTENT with brac
     model: "anthropic/claude-x",
     skills: ["~/my-skills", ...skills],
     instructions: ["{env:HOME}/rules.md"],
+    automations: false,
   });
   expect(merged).toContain("{env:HOME}");
   expect(merged).not.toContain("{env:REVIEW_UNSET}");

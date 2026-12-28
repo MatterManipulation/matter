@@ -59,7 +59,7 @@ export function useReview(quarks: Pick<DesktopBridge["quarks"], "discard">) {
     },
     [drop, hold],
   );
-  /** Cancel, and Retry after a discard that failed: the card waits for the
+  /** Cancel, and Try again after a discard that failed: the card waits for the
    * discard, and goes only once it is done. */
   const close = useCallback(() => {
     const left = owned.current;

@@ -12,7 +12,7 @@ interface Key {
  * shortcut that holds the key (⌘C), a click, a drag or the wheel with it (a
  * Ctrl+click picking a row), a long hold and key repeat never count, and the
  * second release is what fires, so a tap that turns into a shortcut can't. */
-function doubleTap(key: string, onDoubleTap: () => void, within = DOUBLE_TAP_MS) {
+export function doubleTap(key: string, onDoubleTap: () => void, within = DOUBLE_TAP_MS) {
   /** When the key went down, while it is held with nothing else pressed. */
   let downAt: number | null = null;
   /** When the last tap ended, while a second one may follow it. */

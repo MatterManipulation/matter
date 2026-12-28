@@ -1,7 +1,6 @@
 import { Tooltip } from "@matter/ui";
 import { useEscapeLayer } from "@matter/ui/host";
 import {
-  type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -15,11 +14,12 @@ import {
   useState,
 } from "react";
 import { type ThemePalette, themeVariables } from "../sdk/appearance.ts";
+import { tabStops } from "../ui/tab-stops.ts";
 import { markNow, onFrames } from "./clock.ts";
 import type { CommandKey } from "./command-key.ts";
 import { listenForDoubleTap } from "./double-tap.ts";
 import { type MarkPainter, markPainter } from "./mark-painter.ts";
-import type { MarkPlace } from "./mark-place.ts";
+import { barMark, type MarkPlace } from "./mark-place.ts";
 import { isArrow, menuStep } from "./menu-keys.ts";
 import { motionMs, motionStill, motionToken } from "./motion.ts";
 import {
@@ -36,6 +36,7 @@ import {
   streamInks,
   turnTo,
 } from "./nucleus-streams.ts";
+import { heldByDialog } from "./shortcuts/listener.ts";
 import { useStill } from "./use-media.ts";
 
 /** The most frames a second the mark paints: every other refresh of a 60 Hz
@@ -181,16 +182,109 @@ function useMoveToRow(
 }
 
 /**
+ * The mark's art going to the open bar and back home again, `inBar` its place
+ * over the bar: placed there at full size at once, it glides from home by
+ * transform alone; going home it glides back the same way and only then is
+ * drawn home again (`home()`), so no small canvas is ever drawn large.
+ * Reopened midway, it turns from where it is. Still, it simply moves.
+ */
+function useGlideToBar(
+  nucleus: RefObject<HTMLDivElement | null>,
+  art: RefObject<HTMLSpanElement | null>,
+  { inBar, open, lift }: { inBar: boolean; open: boolean; lift: number },
+  home: () => void,
+) {
+  const done = useEffectEvent(home);
+  // How far above the nucleus's box its art starts at home (its hit's top).
+  const above = useEffectEvent(() => lift);
+  const glide = useRef<Animation | null>(null);
+  useLayoutEffect(() => {
+    const element = art.current;
+    // Where it is now, mid-glide or not; then, the glide gone, its own place.
+    const now = element && glide.current ? getComputedStyle(element).transform : "none";
+    glide.current?.cancel();
+    glide.current = null;
+    const box = nucleus.current?.getBoundingClientRect();
+    if (!inBar || !element || !box) return;
+    if (motionStill()) return open ? undefined : done();
+    const bar = element.getBoundingClientRect();
+    if (bar.width === 0) return open ? undefined : done();
+    const atHome = `translate(${box.left - bar.left}px, ${box.top - above() - bar.top}px) scale(${box.width / bar.width})`;
+    const from = now !== "none" ? now : open ? atHome : "none";
+    const going = element.animate(
+      [
+        { transformOrigin: "0 0", transform: from },
+        { transformOrigin: "0 0", transform: open ? "none" : atHome },
+      ],
+      {
+        duration: motionMs("--matter-motion-move", 220),
+        easing: motionToken("--matter-ease-move") || "ease-in-out",
+        fill: open ? "none" : "forwards",
+      },
+    );
+    glide.current = going;
+    if (!open) going.onfinish = () => done();
+  }, [nucleus, art, inBar, open]);
+}
+
+/**
+ * What the open bar holds: the windows under it take no keys (`inert`), so
+ * their web pages give up the focus too (web-pages-engine.ts); and where the
+ * focus was before it opened (`noteFocus`, called as it opens, before
+ * anything of it takes the focus), given back as it closes when the person
+ * put it away (`focusBack`) and nothing but the mark took the focus meanwhile.
+ */
+function useBarHolds(open: boolean, mark: RefObject<HTMLButtonElement | null>) {
+  const before = useRef<HTMLElement | null>(null);
+  const focusBack = useRef(false);
+  const workspace = useRef<HTMLElement | null>(null);
+  const releaseWorkspace = useCallback(() => {
+    if (workspace.current) workspace.current.inert = false;
+    workspace.current = null;
+  }, []);
+  const noteFocus = useCallback(() => {
+    const held = document.activeElement;
+    before.current ??= held instanceof HTMLElement ? held : null;
+  }, []);
+  useLayoutEffect(() => {
+    if (!open) return;
+    workspace.current = document.querySelector<HTMLElement>(".matter-workspace");
+    if (workspace.current) workspace.current.inert = true;
+    return () => {
+      // Gone by now, the bar left the focus nowhere, unless something took it.
+      releaseWorkspace();
+      const was = before.current;
+      const back = focusBack.current;
+      before.current = null;
+      focusBack.current = false;
+      if (!back) return;
+      // After the commit, which gives the focus back to what held it as the
+      // commit began, the mark pressed to close it among them; the mark's
+      // focus is still the bar's to give.
+      queueMicrotask(() => {
+        const held = document.activeElement;
+        const free = !held || held === document.body || held === mark.current;
+        if (was?.isConnected && free) was.focus();
+      });
+    };
+  }, [open, releaseWorkspace, mark]);
+  return { noteFocus, focusBack, releaseWorkspace };
+}
+
+/**
  * Matter's mark, and its menu: streams of particles at the start of the title
  * row (on the stage, hanging from its middle, while the first open holds the
  * screen; `place`). What Matter is doing shapes
  * them (a spiral galaxy at rest, a black hole while the agent works, a pulsar
  * while something waits for the person, a star flaring with the voice while
  * dictation listens) and whether it needs the person colours them; the
- * pointer on it, or its menu open, makes it larger. Click opens `children` as
- * a menu below it; with no window or card up, the menu opens by itself
- * and can be closed as usual. It moves up to MARK_FPS frames a second,
- * only while it is shown; under reduced motion it holds each shape still.
+ * pointer on it, or its menu open, makes it larger. Click opens `children`:
+ * on a desktop the bar, centred over the windows, which a scrim dims, the
+ * mark's art gliding to over it (`useGlideToBar`) while its button and what
+ * hangs from it stay in the row; filling a compact page, home. With no window
+ * or card up, it opens by itself, the bar without its scrim, and can be
+ * closed as usual. It moves up to MARK_FPS frames a second, only while it is
+ * shown; under reduced motion it holds each shape still.
  */
 export function Nucleus({
   palette,
@@ -210,14 +304,17 @@ export function Nucleus({
   empty = false,
   kept,
   command,
-  onType,
   dictation,
   voice,
 }: {
   palette: ThemePalette;
   /** Its accessible name, with what needs the person if anything does. */
   label: string;
-  children: (close: () => void) => ReactNode;
+  /** What it opens, given `close`, which closes it as the person puts it away
+   * (Escape, a press outside, its keys again: on a desktop the focus goes
+   * back where it was), and `handOver`, which closes it for what it opened,
+   * leaving the focus to that. */
+  children: (close: () => void, handOver: () => void) => ReactNode;
   working: boolean;
   waiting: boolean;
   notified: boolean;
@@ -248,43 +345,54 @@ export function Nucleus({
   kept?: { readonly shown: boolean; keep(shown: boolean): void } | undefined;
   /** Tapped twice, it opens the menu. */
   command: CommandKey;
-  /** A letter typed in the menu, which closes for what finds things; home has
-   * its own search, where the letter goes. */
-  onType?: (letter: string) => void;
   /** What dictation is doing, which turns it into a star. */
   dictation: MarkState["dictation"];
   /** How loud the person speaks now (0–1), while dictation listens. */
   voice: () => number;
 }) {
   const [opened, setOpen] = useState(() => kept?.shown ?? false);
-  const open = menu && opened;
-  const shown = open;
+  // Whether the bar showing is the empty stage's, untouched: the first word
+  // typed in it makes it the person's.
   const automatic = useRef(false);
+  // That bar goes in the same draw the stage stops being empty (a window or a
+  // card came), so what came finds no field holding the focus; the person's
+  // stays.
+  const open = menu && opened && (fills || empty || !automatic.current);
+  const shown = open;
+  // Not filling the page, its menu is the bar: centred over the windows, the
+  // art over it while it is open and until it is home again.
+  const barred = !fills;
+  const button = useRef<HTMLButtonElement>(null);
+  const { noteFocus, focusBack, releaseWorkspace } = useBarHolds(barred && shown, button);
   // As the page starts, home kept showing shows whatever is open behind it.
   const starting = useRef(kept?.shown ?? false);
+  const filled = useRef(fills);
   useEffect(() => {
     const keptShowing = starting.current;
+    const wasHome = filled.current;
     starting.current = false;
+    filled.current = fills;
     if (keptShowing) return;
     if (empty && menu) {
       automatic.current = true;
+      noteFocus();
       setOpen(true);
-    } else if (!menu) {
-      automatic.current = false;
-      setOpen(false);
-    } else if (!fills) {
+    } else if (!menu || (!fills && (automatic.current || wasHome))) {
+      // Home, as the page widens, goes too.
       automatic.current = false;
       setOpen(false);
     }
-  }, [empty, menu, fills]);
+  }, [empty, menu, fills, noteFocus]);
   const keep = useEffectEvent((now: boolean) => kept?.keep(now));
   // Kept again as the page turns compact, which the menu may have come or gone before.
   useEffect(() => {
     if (fills) keep(opened);
   }, [opened, fills]);
   const [hovering, setHovering] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLFieldSetElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const [inBar, setInBar] = useState(false);
+  if (barred && shown && !inBar) setInBar(true);
+  if (!barred && inBar) setInBar(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const nucleus = useRef<HTMLDivElement>(null);
   const art = useRef<HTMLSpanElement>(null);
@@ -302,12 +410,14 @@ export function Nucleus({
   const growth = growthFor(state);
   const box = markLayout(width, 1).canvas;
   const hit = place.hit(growth);
+  const bar = barMark();
+  useGlideToBar(nucleus, art, { inBar, open: shown, lift: hit.top }, () => setInBar(false));
   // Under a finger it rests at rest, a phone's battery and its scrolling's
   // frames kept: it moves while an agent works, something waits for the
   // person, or dictation listens. With a mouse it moves as ever.
   usePaintedMark(canvas, {
     palette,
-    width,
+    width: inBar ? bar.width : width,
     shape: shapeFor(state),
     ink: inkFor(state),
     growth,
@@ -316,10 +426,20 @@ export function Nucleus({
     voice,
   });
 
+  // Put away, home gives the focus to the mark; the bar gives it back where
+  // it was before it opened (`useBarHolds`).
   const close = useCallback(() => {
+    if (barred) focusBack.current = true;
     setOpen(false);
-    button.current?.focus();
-  }, []);
+    if (!barred) button.current?.focus();
+  }, [barred, focusBack]);
+  const handOver = useCallback(() => {
+    if (!barred) return close();
+    focusBack.current = false;
+    releaseWorkspace();
+    setOpen(false);
+  }, [barred, close, releaseWorkspace, focusBack]);
+  const putAway = useEffectEvent(close);
   // The page's Back reads it as it is when Back comes, and opens it as the mark does.
   const isShown = useEffectEvent(() => shown);
   useEffect(() => {
@@ -328,56 +448,80 @@ export function Nucleus({
       shown: () => isShown(),
       show: () => {
         automatic.current = false;
+        noteFocus();
         setOpen(true);
       },
       close: () => {
         automatic.current = false;
-        setOpen(false);
+        putAway();
       },
     };
     return () => {
       control.current = null;
     };
-  }, [control]);
+  }, [control, noteFocus]);
   // The command key tapped twice opens its menu from anywhere in the window,
   // and closes it again; while it is out of sight, it isn't there to open.
   useEffect(() => {
     if (hidden || !menu) return;
     return listenForDoubleTap(window, command.key, () => {
       if (open) return close();
+      // Not behind a dialog over all of Matter, a confirmation's or another's.
+      if (heldByDialog(document.activeElement, { bar: true })) return;
       automatic.current = false;
+      noteFocus();
       setOpen(true);
     });
-  }, [command, open, close, hidden, menu]);
+  }, [command, open, close, hidden, menu, noteFocus]);
   // While open: a press elsewhere closes it, and so does Escape anywhere
   // while nothing opened over it.
   // Filling the page it is home, the page's root: Escape closes it, the page's Back never does.
-  useEscapeLayer(close, open, undefined, { root: fills });
+  // The bar's field takes Escape itself: it goes back from a row's actions first.
+  useEscapeLayer(close, open && !barred, undefined, { root: fills });
   useEffect(() => {
     // Home is the page: what lies over it, a card that arrived, is no press elsewhere.
     if (!open || fills) return;
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (!panel.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
+      if (panel.current?.contains(target) || button.current?.contains(target)) return;
+      // The bar is gone before this press's mousedown, which would move the
+      // focus to what lay under it: it goes back where it was instead.
+      if (barred) {
+        const keep = (press: MouseEvent) => press.preventDefault();
+        document.addEventListener("mousedown", keep, { capture: true, once: true });
+        setTimeout(() => document.removeEventListener("mousedown", keep, true));
+      }
+      close();
     };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
-  }, [open, fills]);
+  }, [open, fills, close, barred]);
   // Opened, its first item takes the focus; shown for an empty screen, only
   // a focus nothing holds, so one a card gave back to the mark stays there.
   useEffect(() => {
-    if (!shown) return;
+    // The bar's field takes it as it opens.
+    if (!shown || barred) return;
     const held = document.activeElement;
     if (!automatic.current || !held || held === document.body)
       panel.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }, [shown]);
+  }, [shown, barred]);
   // Every arrow moves: the menu is rows, an item alone or the items a
   // `data-menu-row` holds side by side.
-  const onMenuKey = (event: KeyboardEvent<HTMLFieldSetElement>) => {
-    // Home's search has its own keys.
+  const onMenuKey = (event: KeyboardEvent<HTMLElement>) => {
+    // Tab goes round inside the bar, which holds the keys while it is open;
+    // what the field took itself (Tab asking Matter) is the field's.
+    if (barred && event.key === "Tab" && !event.isDefaultPrevented()) {
+      const stops = tabStops(event.currentTarget);
+      if (document.activeElement === (event.shiftKey ? stops[0] : stops.at(-1))) {
+        event.preventDefault();
+        (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
+      }
+      return;
+    }
+    // The search field, home's or the bar's, has its own keys.
     if (event.target instanceof HTMLInputElement) return;
-    // A letter typed anywhere in the menu starts a search with it; the space
-    // bar still presses the focused item.
+    // A letter typed anywhere in the menu goes to the search field, home's or
+    // the bar's, as it is typed; the space bar still presses the focused item.
     const letter =
       event.key.length === 1 &&
       event.key !== " " &&
@@ -385,25 +529,23 @@ export function Nucleus({
       !event.ctrlKey &&
       !event.altKey &&
       !event.nativeEvent.isComposing;
-    // Home's search is in it: the letter goes there as it is typed.
-    if (letter && fills) return panel.current?.querySelector("input")?.focus();
-    if (letter && onType) {
-      event.preventDefault();
-      close();
-      onType(event.key);
-      return;
-    }
+    if (letter) return panel.current?.querySelector("input")?.focus();
     if (!isArrow(event.key)) return;
     event.preventDefault();
     const rows: HTMLElement[][] = [];
     let last: Element | undefined;
-    for (const item of event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled)")) {
+    // In the bar, the menu under its field.
+    const items = barred ? ".nucleus-menu button:not(:disabled)" : "button:not(:disabled)";
+    for (const item of event.currentTarget.querySelectorAll<HTMLElement>(items)) {
       const row = item.closest("[data-menu-row]") ?? item;
       if (row === last) rows.at(-1)?.push(item);
       else rows.push([item]);
       last = row;
     }
     const row = rows.findIndex((items) => items.includes(document.activeElement as HTMLElement));
+    // Up from the bar's first row is its field again.
+    if (barred && row === 0 && event.key === "ArrowUp")
+      return panel.current?.querySelector("input")?.focus();
     const from =
       row < 0
         ? { row: 0, col: 0 }
@@ -421,13 +563,16 @@ export function Nucleus({
     );
     rows[to.row]?.[to.col]?.focus();
   };
-  // Tabbing out of the menu closes it, as a press elsewhere does; focus going
-  // to the mark leaves that to the mark's own click, which closes it.
-  const onMenuBlur = (event: FocusEvent<HTMLFieldSetElement>) => {
-    const to = event.relatedTarget as Node | null;
-    // Home is the page: a card that takes the focus, or a keyboard put away, leaves it.
-    if (fills) return;
-    if (!panel.current?.contains(to) && to !== button.current) setOpen(false);
+  // The bar closes only as it is put away: a press on what takes no focus in
+  // it (its padding, a heading) gives the focus back to its field, and
+  // another app taking the keyboard leaves it as it was.
+  const onBarBlur = (event: FocusEvent<HTMLElement>) => {
+    if (event.relatedTarget) return;
+    const bar = panel.current;
+    setTimeout(() => {
+      if (bar?.isConnected && document.activeElement === document.body)
+        bar.querySelector<HTMLElement>("input")?.focus();
+    });
   };
 
   return (
@@ -436,6 +581,7 @@ export function Nucleus({
         ref={nucleus}
         className="nucleus"
         data-place={inRow ? "row" : "stage"}
+        data-bar={inBar || undefined}
         style={{
           width: box.width,
           height: box.height,
@@ -445,11 +591,31 @@ export function Nucleus({
           // to a layout unit, and two added could put the ring a fraction
           // outside the row.
           top: place.canvas.top + hit.top,
-          ...(place.canvas.left === null ? {} : { left: place.canvas.left }),
+          // On the stage, centred across: by its left alone, so the art over
+          // the bar, fixed, is placed by the page and not by this box.
+          left: place.canvas.left ?? `calc(50% - ${box.width / 2}px)`,
         }}
       >
-        <span ref={art} className="nucleus-art" aria-hidden="true" style={{ top: -hit.top }}>
-          <canvas ref={canvas} style={{ width: box.width, height: box.height }} />
+        <span
+          ref={art}
+          className="nucleus-art"
+          aria-hidden="true"
+          data-bar={inBar || undefined}
+          style={
+            inBar
+              ? {
+                  width: bar.canvas.width,
+                  height: bar.canvas.height,
+                  top: `calc(var(--matter-bar-top) - ${bar.above}px)`,
+                  left: `calc(50% - ${bar.canvas.width / 2}px)`,
+                }
+              : { top: -hit.top }
+          }
+        >
+          <canvas
+            ref={canvas}
+            style={inBar ? bar.canvas : { width: box.width, height: box.height }}
+          />
         </span>
         <Tooltip
           label={label}
@@ -463,20 +629,28 @@ export function Nucleus({
             type="button"
             className="nucleus-mark"
             aria-label={label}
-            aria-haspopup={menu ? "menu" : undefined}
+            aria-haspopup={menu ? (barred ? "dialog" : "menu") : undefined}
             aria-expanded={menu ? shown : undefined}
             // Out of sight, the keyboard doesn't reach it either.
             tabIndex={hidden ? -1 : undefined}
             style={{ top: 0, width: hit.width, height: hit.height }}
             onPointerEnter={() => setHovering(true)}
             onPointerLeave={() => setHovering(false)}
+            // Where the focus is before the press gives it to the mark.
+            onPointerDown={() => {
+              if (!open) noteFocus();
+            }}
             onClick={() => {
               automatic.current = false;
-              if (menu) setOpen((value) => !value);
+              if (!menu) return;
+              if (open) return close();
+              noteFocus();
+              setOpen(true);
             }}
           />
         </Tooltip>
-        {updates && !hidden && (
+        {/* Over the bar, the bar's own button says the updates. */}
+        {updates && !hidden && !inBar && (
           <span
             className="nucleus-updates-dot"
             aria-hidden="true"
@@ -484,25 +658,37 @@ export function Nucleus({
           />
         )}
       </div>
-      {shown && (
+      {shown && barred && (
+        <>
+          {/* What is open dims behind it; an empty stage has nothing to dim. */}
+          {!empty && <div className="bar-scrim" aria-hidden="true" />}
+          <div
+            ref={panel as RefObject<HTMLDivElement | null>}
+            className="bar matter-glass"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Open or ask Matter"
+            data-matter-bar=""
+            onKeyDown={onMenuKey}
+            onBlur={onBarBlur}
+            onInput={() => {
+              automatic.current = false;
+            }}
+          >
+            {children(close, handOver)}
+          </div>
+        </>
+      )}
+      {shown && !barred && (
         // The menu itself is inside, beside what a menu can't hold, such as a search field.
         <fieldset
-          ref={panel}
+          ref={panel as RefObject<HTMLFieldSetElement | null>}
           tabIndex={-1}
           className="nucleus-panel matter-glass"
-          data-fills={fills || undefined}
-          style={
-            fills
-              ? undefined
-              : ({
-                  top: place.drop,
-                  ...(place.hang === null ? {} : { "--panel-left": `${place.hang}px` }),
-                } as CSSProperties)
-          }
+          data-fills=""
           onKeyDown={onMenuKey}
-          onBlur={onMenuBlur}
         >
-          {children(close)}
+          {children(close, handOver)}
         </fieldset>
       )}
     </>

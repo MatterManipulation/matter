@@ -303,11 +303,11 @@ export function refusalOf(
       fields: [
         {
           key: "choice",
-          title: `Retry with ${fallbackModel}?`,
+          title: `Try again with ${fallbackModel}?`,
           required: true,
           kind: "choice",
           options: [
-            { value: RETRY, title: `Retry with ${fallbackModel}` },
+            { value: RETRY, title: `Try again with ${fallbackModel}` },
             { value: KEEP, title: "Keep the refusal" },
           ],
         },

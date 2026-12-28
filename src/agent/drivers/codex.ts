@@ -27,6 +27,7 @@ import { parse } from "./codex-decode.ts";
 import { CodexEvents, type Taken } from "./codex-events.ts";
 import { codexGenerate } from "./codex-generate.ts";
 import {
+  codexConnectors,
   codexDirectory,
   codexIntegrations,
   codexLogos,
@@ -856,6 +857,10 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
               cause,
             }),
         ),
+      ),
+    connectors: (folder) =>
+      connect(folder, UNHEARD, true).pipe(
+        Effect.flatMap(({ peer }) => codexConnectors(peer, folder)),
       ),
     integrationLogos: (folder, ids) =>
       connect(folder, UNHEARD, true).pipe(

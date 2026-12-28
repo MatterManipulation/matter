@@ -122,7 +122,6 @@ async function show(view: AgentView | null = matter, activity: QuarkAgentActivit
           updates={undefined}
           onUpdates={() => {}}
           close={() => closed.push(true)}
-          onSearch={() => {}}
         />
       </ShellAtoms>,
     ),

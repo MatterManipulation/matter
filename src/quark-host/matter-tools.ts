@@ -28,6 +28,7 @@ import { installTools } from "./matter-tools/installs.ts";
 import { AgentSkillsRoot } from "./matter-tools/personal-skills.ts";
 import { quarkTools } from "./matter-tools/quarks.ts";
 import { remoteAccessTools } from "./matter-tools/remote-access.ts";
+import { scriptTools } from "./matter-tools/scripts.ts";
 import { subagentTools } from "./matter-tools/subagents.ts";
 import {
   type MatterTool,
@@ -76,6 +77,7 @@ const TOOLS = {
   [MATTER_TOOLS.scheduleSet]: askTools[MATTER_TOOLS.scheduleSet],
   [MATTER_TOOLS.scheduleRemove]: askTools[MATTER_TOOLS.scheduleRemove],
   [MATTER_TOOLS.scheduleRun]: askTools[MATTER_TOOLS.scheduleRun],
+  [MATTER_TOOLS.script]: scriptTools[MATTER_TOOLS.script],
   [MATTER_TOOLS.htmlPreview]: taskAndPageTools[MATTER_TOOLS.htmlPreview],
   [MATTER_TOOLS.htmlRender]: taskAndPageTools[MATTER_TOOLS.htmlRender],
   [MATTER_TOOLS.engines]: engineTools[MATTER_TOOLS.engines],

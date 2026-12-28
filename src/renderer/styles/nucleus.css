@@ -6,12 +6,11 @@
 .nucleus {
   position: fixed;
   z-index: 400;
-  left: 50%;
-  transform: translateX(-50%);
   pointer-events: none;
 }
-.nucleus[data-place="row"] {
-  transform: none;
+/* Its art over the open bar is over the bar's scrim too. */
+.nucleus[data-bar] {
+  z-index: 412;
 }
 /* What stands beside the mark in the title row: a line each, at the row's
    middle, over the header there, which keeps clear of it. */
@@ -35,6 +34,11 @@
 }
 .nucleus-art canvas {
   display: block;
+}
+/* Over the open bar, centred across, the page places it (Nucleus.tsx). */
+.nucleus-art[data-bar] {
+  position: fixed;
+  inset: auto;
 }
 .nucleus-mark {
   /* What hangs from the mark (a waiting line) is placed by its box. */
@@ -70,7 +74,7 @@
   outline-offset: -2px;
 }
 
-/* Its menu: glass dropping from it, once, quickly. */
+/* Home, its menu filling a compact page (compact.css). */
 .nucleus-panel {
   /* A fieldset: none of its own margin, border or minimum width. */
   margin: 0;
@@ -78,16 +82,6 @@
   min-inline-size: 0;
   position: fixed;
   z-index: 410;
-  /* Wide enough that how windows sit and the four tools stand apart on one row. */
-  --panel-width: min(330px, calc(100vw - 24px));
-  left: clamp(
-    12px,
-    var(--panel-left, calc((100vw - var(--panel-width)) / 2)),
-    calc(100vw - 12px - var(--panel-width))
-  );
-  width: var(--panel-width);
-  max-height: calc(100dvh - 100px);
-  transform-origin: 50% 0;
   animation: nucleus-drop var(--matter-motion-arrive) var(--matter-ease-out);
   overflow: auto;
   padding: 6px;
@@ -304,9 +298,23 @@
   color: var(--matter-text-secondary);
   cursor: pointer;
 }
-.nucleus-foot .nucleus-arrangement-choice + .nucleus-tool,
-.nucleus-foot > .nucleus-tool:first-child {
-  margin-left: auto;
+/* How many updates wait, on the updates button's shoulder. */
+.nucleus-tool {
+  position: relative;
+}
+.nucleus-tool-count {
+  position: absolute;
+  top: -2px;
+  left: 17px;
+  display: grid;
+  place-items: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: var(--matter-radius-pill);
+  background: var(--matter-accent);
+  color: var(--matter-on-accent);
+  font: 600 10px / 1 var(--matter-font);
 }
 /* How windows sit, drawn as its panes (`ArrangementPanes`), here and in the
    first open: a tiled arrangement's slots, or two windows over each other. */
@@ -383,6 +391,178 @@
   background: var(--matter-border-subtle);
 }
 
+/* ── The bar: one field over everything, the menu under it while nothing is
+   typed, centred over the windows, which a scrim dims (no live blur: every
+   frame of a moving background would be filtered again, glass.css). Its top
+   stays put and it is as tall as what it shows: no height is animated, what
+   comes in fades in. The mark's art hangs over it (`barMark`). */
+:root {
+  --matter-bar-top: max(calc(150px + var(--safe-top)), 27dvh);
+}
+.bar-scrim {
+  position: fixed;
+  z-index: 406;
+  inset: 0;
+  background: color-mix(in srgb, var(--matter-shadow-color) 50%, transparent);
+  animation: bar-fade var(--matter-motion-arrive) var(--matter-ease-out);
+}
+.bar {
+  position: fixed;
+  z-index: 414;
+  /* Solid (glass.css): nothing behind reads through, so nothing is filtered. */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  top: var(--matter-bar-top);
+  left: calc(50% + (var(--safe-left) - var(--safe-right)) / 2);
+  width: min(640px, calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(100dvh - var(--matter-bar-top) - 16px - var(--safe-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  /* What scrolls in it scrolls itself; the kind filter's menu may reach past it. */
+  overflow: visible;
+  color: var(--matter-text);
+  font-size: 13px;
+  animation: bar-in var(--matter-motion-arrive) var(--matter-ease-out);
+}
+.bar .palette-head {
+  min-height: 56px;
+  padding: 0 12px 0 18px;
+}
+/* What Tab does, at the field's end. */
+.bar-ask {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 6px 0 12px;
+  border: 1px solid var(--matter-border-subtle);
+  border-radius: var(--matter-radius-pill);
+  background: transparent;
+  color: var(--matter-text);
+  font: 500 12px var(--matter-font);
+  cursor: pointer;
+}
+.bar-ask kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: var(--matter-radius-pill);
+  background: var(--matter-selection);
+  color: var(--matter-text-secondary);
+  font: 500 11px var(--matter-font);
+}
+.bar-ask:hover {
+  background: color-mix(in srgb, var(--matter-text) 6%, transparent);
+}
+.bar-ask:focus-visible {
+  outline: none;
+  box-shadow: var(--matter-focus-ring);
+}
+/* One face or the other under the field, changed at once, what comes in
+   fading in. */
+.bar :is(.palette-list, .nucleus-menu) {
+  animation: bar-face var(--matter-motion-quick) var(--matter-ease-out);
+}
+/* What was found scrolls; the last line, which asks Matter, stays in sight
+   under it, apart. */
+.bar .palette-list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(440px, calc(100dvh - var(--matter-bar-top) - 72px - var(--safe-bottom)));
+  overflow: hidden;
+}
+.bar .palette-list-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.bar .palette-section {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 28px 0 6px;
+}
+.bar .palette-section[aria-labelledby$="-ask"] {
+  flex: none;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--matter-glass-edge);
+}
+.bar .nucleus-menu {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 10px 0;
+}
+.bar .nucleus-tile-row {
+  grid-template-columns: repeat(6, 1fr);
+}
+.bar .nucleus-tiles {
+  margin-bottom: 8px;
+}
+.bar .nucleus-foot {
+  min-height: 44px;
+  margin: 4px -10px 0;
+  padding: 0 12px 0 16px;
+  border-top: 1px solid var(--matter-glass-edge);
+}
+/* How windows sit, as the drawing has them: bare glyphs 16 × 12, the chosen
+   one in the accent, each in a room the pointer finds easily. */
+.bar .nucleus-arrangement-choice {
+  width: 26px;
+  height: 28px;
+  padding: 8px 5px;
+  border: 0;
+  background: transparent;
+}
+.bar .nucleus-arrangement-choice i {
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--matter-text-secondary) 55%, transparent);
+}
+.bar .nucleus-arrangement-choice:hover {
+  background: color-mix(in srgb, var(--matter-text) 6%, transparent);
+}
+.bar .nucleus-arrangement-choice:hover i {
+  background: var(--matter-text-secondary);
+}
+.bar .nucleus-arrangement-choice[aria-checked="true"] {
+  background: transparent;
+}
+.bar .nucleus-arrangement-choice[aria-checked="true"] i {
+  background: var(--matter-accent);
+}
+.bar .nucleus-arrangement-choice:hover[aria-checked="true"] {
+  background: color-mix(in srgb, var(--matter-accent) 10%, transparent);
+}
+.bar .nucleus-foot {
+  gap: 0;
+}
+.bar .nucleus-foot > .nucleus-tool + .nucleus-tool {
+  margin-left: 6px;
+}
+.nucleus-foot-room {
+  flex: 1;
+}
+@keyframes bar-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes bar-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-6px);
+  }
+}
+@keyframes bar-face {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
 @keyframes nucleus-drop {
   from {
     opacity: 0;
@@ -390,7 +570,10 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nucleus-panel {
+  .nucleus-panel,
+  .bar,
+  .bar-scrim,
+  .bar :is(.palette-list, .nucleus-menu) {
     animation: none;
   }
 }

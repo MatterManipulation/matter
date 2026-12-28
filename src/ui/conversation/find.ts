@@ -8,7 +8,7 @@ import { markdownWords } from "./markdown/words.ts";
 import { answeredWords, askedLines } from "./requests.ts";
 import { subagentLine, subagentWordsKey } from "./subagent-reading.ts";
 import { terminalSpans } from "./terminal-output.ts";
-import { type QuarkTools, stepOf } from "./tool-steps.ts";
+import { insideForAgent, type QuarkTools, stepOf } from "./tool-steps.ts";
 import type { ConversationTool as ToolEntry } from "./types.ts";
 import { servedLine, taskLine, workSentence } from "./work-sentences.ts";
 import { shortPaths } from "./work-status.ts";
@@ -98,6 +98,7 @@ export function findRows(
     add(row, call.id, shortPaths(stepOf(call, quarkTools).label), folds);
     // In its card's place, in view.
     if (call.ended) add(row, call.id, call.ended, folds);
+    if (insideForAgent(call)) return;
     const under = [...folds, `step:${call.id}`];
     if (call.locations && call.locations.length > 1)
       add(

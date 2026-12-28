@@ -49,10 +49,10 @@
   overflow-y: auto;
   margin: 0;
   padding: 4px;
-  border: 1px solid color-mix(in srgb, var(--matter-accent) 35%, transparent);
-  border-radius: var(--matter-radius);
+  border: 1px solid var(--matter-glass-edge);
+  border-radius: var(--matter-radius-large);
   background: var(--matter-raised);
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--matter-shadow-color) 40%, transparent);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
 }
 .settings-hit {
   display: flex;
@@ -62,7 +62,7 @@
   width: 100%;
   padding: 6px 8px;
   border: 0;
-  border-radius: var(--matter-radius-small);
+  border-radius: var(--matter-radius);
   background: transparent;
   color: var(--matter-text);
   font: 12px var(--matter-font);
@@ -149,7 +149,7 @@
   background: transparent;
   color: var(--matter-text-secondary);
   font-family: var(--matter-font);
-  font-size: 12px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
@@ -161,12 +161,10 @@
 .settings-rail-button[data-off]:not(:hover, [data-active]) {
   color: var(--matter-text-faint);
 }
-/* Selection has a fill and an edge even when the theme uses its text as its accent. */
 .settings-rail-button[data-active],
 .settings-rail-button[data-active]:hover {
   background: var(--matter-selection);
   color: var(--matter-text-strong);
-  box-shadow: inset 2px 0 var(--matter-accent);
 }
 .settings-rail-button:focus-visible {
   outline: none;
@@ -294,8 +292,11 @@ fieldset.settings-head-actions {
 .app-root:not([data-compact]) .settings-content {
   scrollbar-gutter: stable;
 }
-/* Where the person is, and the page's own actions at its end, on one line
-   over the page: the same place on every page. */
+/* Where the person is, and the page's own actions, on one line over the page's
+   column: its words start where a section's title does, its actions end where
+   the column does, and its hairline runs the pane's width. The column is
+   centred in what the scrollbar's room leaves, and never nearer the pane's
+   edge than the page's own sides. */
 .settings-head {
   display: flex;
   flex: none;
@@ -305,6 +306,15 @@ fieldset.settings-head-actions {
   min-height: 44px;
   padding: 6px clamp(16px, 5%, 24px);
   border-bottom: 1px solid var(--matter-border-subtle);
+}
+:where(.app-root:not([data-compact])) .settings-head {
+  --settings-aside: calc((100% - var(--matter-scrollbar) - var(--settings-column, 680px)) / 2);
+  padding-inline: calc(max(clamp(16px, 5%, 24px), var(--settings-aside)) + 14px)
+    calc(max(clamp(16px, 5%, 24px), var(--settings-aside)) + var(--matter-scrollbar));
+}
+/* On a phone, what the row holds starts where its sections' titles do. */
+:where(.app-root[data-compact]) .settings-head {
+  padding-inline-start: calc(clamp(16px, 5%, 24px) + 14px);
 }
 /* The computer a computer's page is drawn for, after its title, as a
    window's title names its computer: quiet, and a button. Where the head is
@@ -356,7 +366,7 @@ fieldset.settings-head-actions {
   overflow: hidden;
   outline: none;
   color: var(--matter-text-strong);
-  font: 600 14px var(--matter-font);
+  font: 600 15px var(--matter-font);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -375,7 +385,7 @@ fieldset.settings-head-actions {
   border-radius: var(--matter-radius-small);
   background: transparent;
   color: var(--matter-text-secondary);
-  font: 14px var(--matter-font);
+  font: 15px var(--matter-font);
   cursor: pointer;
 }
 .settings-head-parent:hover {
@@ -389,7 +399,7 @@ fieldset.settings-head-actions {
 .settings-head-separator {
   flex: none;
   color: var(--matter-text-faint);
-  font: 14px var(--matter-font);
+  font: 15px var(--matter-font);
 }
 .settings-head-actions {
   display: flex;
@@ -1102,8 +1112,10 @@ button.quarks-open:focus-visible {
   flex-direction: column;
   gap: 16px;
 }
+/* On the line of the page's title and its sections' titles. */
 .you-read {
   margin: 0;
+  padding-inline: 14px;
   color: var(--matter-text-secondary);
   font: 12px / 1.5 var(--matter-font);
 }
@@ -1635,4 +1647,182 @@ button.quarks-open:focus-visible {
   margin: 0;
   color: var(--matter-danger);
   font-size: 11px;
+}
+
+/* ━━ Settings on a compact page (a phone's) ━━
+   The window's pill names the page and leads Back to its parent
+   (`SettingsPane`): the head is a row only where it holds the computer, the
+   away badge or the page's actions, and the page starts under the pill, its
+   tabs first. Its cards are raised with round corners, their sections' titles
+   small and quiet above them. A row's name and its control share one line a
+   thumb high, its description under both and then its note; a control with
+   no room beside the name goes under it. The page's words stay in the pill,
+   so nothing here repeats them. */
+/* A head with nothing to show is drawn as nothing, and kept only for what
+   the away badge says to screen readers, which a hidden box would silence. */
+.settings-pane[data-compact]
+  > .settings-head:not(:has(.away-chrome-slot, .settings-computer, .settings-head-actions > *)) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.settings-pane[data-compact] .settings-content {
+  gap: 16px;
+  padding: 4px 12px 40px;
+}
+.settings-pane[data-compact] .settings-tabs {
+  gap: 0;
+  padding-inline: 4px;
+  border-bottom: 0;
+}
+.settings-pane[data-compact] .settings-tab {
+  min-height: 44px;
+  padding: 0 9px;
+  color: var(--matter-text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+.settings-pane[data-compact] .settings-tab[aria-selected="true"] {
+  border-bottom-color: var(--matter-accent);
+  color: var(--matter-text-strong);
+  font-weight: 600;
+}
+.settings-pane[data-compact] .matter-settings-card-title {
+  color: var(--matter-text-secondary);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+/* Every card of a page, a card of rows and the lists and boxes drawn as
+   cards of their own: a quark's or a page's empty line, the Quarks list,
+   its updates and installs, a quark's log and what it told the person. */
+.settings-pane[data-compact]
+  :is(
+    .matter-settings-rows,
+    .settings-empty,
+    .quarks-list,
+    .quarks-updates,
+    .quarks-building,
+    .quark-log-lines,
+    .quark-card
+  ) {
+  border: 0;
+  border-radius: calc(2 * var(--matter-radius));
+  background: var(--matter-raised);
+}
+/* Inside a card, as Advanced's rows and Appearance's list are, the card is theirs. */
+.settings-pane[data-compact]
+  .matter-settings-rows
+  :is(.matter-settings-rows, .settings-empty, .quarks-list, .quark-log-lines, .quark-card) {
+  border-radius: 0;
+  background: none;
+}
+.settings-pane[data-compact] .matter-setting:not([data-stacked]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* A control alone on its line, with no room beside the name, starts it. */
+  justify-content: space-between;
+  gap: 0 10px;
+  padding: 2px 14px 10px;
+}
+.settings-pane[data-compact]
+  .matter-setting:not([data-stacked]):not(
+    :has(> .matter-setting-label > .matter-setting-description, > .matter-setting-note)
+  ) {
+  padding-bottom: 2px;
+}
+.settings-pane[data-compact] .matter-setting:not([data-stacked]) > .matter-setting-label {
+  display: contents;
+}
+/* A connector's icon keeps its room before the name and its words, which
+   its label held when it was a box. */
+.settings-pane[data-compact]
+  .matter-setting:not([data-stacked]):has(.integration-icon)
+  :is(.matter-setting-name, .matter-setting-description) {
+  position: relative;
+  box-sizing: border-box;
+  padding-inline-start: 40px;
+}
+/* The name keeps room for a few words beside its control; a control wider
+   than what is left goes under it. */
+.settings-pane[data-compact] .matter-setting:not([data-stacked]) .matter-setting-name {
+  flex: 1 1 6rem;
+  min-height: 44px;
+  font-size: 14px;
+}
+.settings-pane[data-compact] .matter-setting:not([data-stacked]) > .matter-setting-control {
+  order: 1;
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  min-height: 44px;
+}
+.settings-pane[data-compact] .matter-setting:not([data-stacked]) .matter-setting-description {
+  order: 2;
+  flex: 1 1 100%;
+  min-width: 0;
+  margin-top: 0;
+  font-size: 12px;
+  line-height: 17px;
+}
+.settings-pane[data-compact] .matter-setting:not([data-stacked]) > .matter-setting-note {
+  order: 3;
+  flex: 1 1 100%;
+  margin-top: 6px;
+}
+/* A text field is never squeezed beside a name: it takes the line under it, whole. */
+.settings-pane[data-compact]
+  .matter-setting:not([data-stacked])
+  > .matter-setting-control:has(
+    > :is(textarea, input:not([type="checkbox"], [type="radio"], [type="range"]))
+  ) {
+  flex-basis: 100%;
+  padding-bottom: 8px;
+}
+.settings-pane[data-compact]
+  .matter-setting:not([data-stacked])
+  > .matter-setting-control
+  > :is(textarea, input:not([type="checkbox"], [type="radio"], [type="range"])) {
+  flex: 1;
+}
+.settings-pane[data-compact] .matter-setting:not([data-stacked]) .matter-menu-field > .matter-menu {
+  right: anchor(right);
+  left: auto;
+}
+/* Its value's words end where the row's words do, and start where the
+   name's do when it has the line under it. */
+.settings-pane[data-compact]
+  .matter-setting:not([data-stacked])
+  > .matter-setting-control:has(> .matter-menu-field:only-child) {
+  margin-inline: -8px;
+}
+/* A menu at a row's end is its value and a chevron, a thumb's target with
+   no box, its ring on the keyboard's focus. */
+.settings-pane[data-compact]
+  .matter-setting:not([data-stacked])
+  > .matter-setting-control
+  .matter-menu-button {
+  min-height: 44px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--matter-text);
+  font-size: 13px;
+}
+.settings-pane[data-compact]
+  .matter-setting:not([data-stacked])
+  > .matter-setting-control
+  .matter-menu-button
+  .matter-menu-chevron {
+  color: var(--matter-text-secondary);
+}
+/* The computer leads the row with no title before it: no dot to part them. */
+.settings-pane[data-compact] .settings-computer-dot {
+  display: none;
 }

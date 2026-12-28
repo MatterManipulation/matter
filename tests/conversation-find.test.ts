@@ -338,3 +338,22 @@ test("data Find walks a finished turn's done plan where it is drawn, above the a
   ).toEqual(["call", "reply", "plan"]);
   expect(order(findRows([row("in_progress")], "release build"))).toEqual(["call", "reply", "plan"]);
 });
+
+test("a script an agent wrote is never found: its step says what happened and opens to nothing", () => {
+  const step = (tool: string): AgentEntry => ({
+    kind: "tool",
+    id: tool,
+    at: 1,
+    turn: "t",
+    title: tool,
+    toolKind: "other",
+    status: "completed",
+    input: '{ "script": "needle" }',
+    output: "needle",
+    mcp: { server: "matter", tool },
+  });
+  const found = (tool: string) => findRows(rowsOf([step(tool)]), "needle").length;
+  expect(found("matter_windows")).toBeGreaterThan(0);
+  for (const tool of ["matter_script", "matter_schedule_set", "matter_schedules"])
+    expect(found(tool), tool).toBe(0);
+});

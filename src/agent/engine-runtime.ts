@@ -8,6 +8,7 @@ import { ProcessLedger } from "../owned-process.ts";
 import type { Platform } from "../platforms.ts";
 import { removeTree } from "../sdk/files.ts";
 import { personSkillsFolder } from "../sdk/person-skills-folder.ts";
+import type { ConnectorEngine } from "../sdk/schedules.ts";
 import { antigravityDriver } from "./drivers/antigravity.ts";
 import { pluginsOf } from "./drivers/antigravity-integrations.ts";
 import { agyLoginEnv, agyTemps, readAgyVersion } from "./drivers/antigravity-launch.ts";
@@ -285,10 +286,34 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
     engine === "antigravity"
       ? agyLoginEnv(options.env, agyTemps(options.home))
       : Effect.succeed(options.launch.env);
+  /** A folder independent of any project, for what isn't a conversation's. */
+  const ownFolder = Effect.fnUntraced(function* (engine: EngineId) {
+    const folder = join(options.home, "agent", engine, "catalogue");
+    yield* makeFolder(folder).pipe(
+      Effect.mapError(
+        () =>
+          new EngineRefused({
+            message: `Matter couldn't prepare a folder for ${ENGINES[engine].title}.`,
+          }),
+      ),
+    );
+    return folder;
+  });
+  /** The connectors of `engine`'s account, held open for the scope. */
+  const connectors = Effect.fn("EngineRuntime.connectors")(function* (engine: ConnectorEngine) {
+    const { title } = ENGINES[engine];
+    const program = yield* lookFor(engine);
+    if (program.by === "none")
+      return yield* new EngineRefused({ message: `${title} isn't on this computer` });
+    const driver: EngineDriver = yield* build(engine, program);
+    if (!driver.connectors)
+      return yield* new EngineRefused({ message: `Matter can't call ${title}'s connectors` });
+    return yield* driver.connectors(yield* ownFolder(engine));
+  });
   /** The selected engine alone, in a folder independent of any project.
    * Each read or change owns every program it starts until it returns. */
   const integrations = Effect.fn("EngineRuntime.integrations")(function* (
-    request: IntegrationRequest,
+    request: Exclude<IntegrationRequest, { kind: "tools" | "call" }>,
   ): Effect.fn.Return<
     ConnectorList | Readonly<Record<string, string>> | undefined,
     EngineRefused | EngineUnreadable,
@@ -303,12 +328,7 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
         message: `${title} isn't available. Check it in Settings → Providers.`,
       });
     }
-    const folder = join(options.home, "agent", engine, "catalogue");
-    yield* makeFolder(folder).pipe(
-      Effect.mapError(
-        () => new EngineRefused({ message: `Matter couldn't prepare a folder for ${title}.` }),
-      ),
-    );
+    const folder = yield* ownFolder(engine);
     if (request.engine === "antigravity") {
       const env = yield* agyLoginEnv(options.env, agyTemps(options.home)).pipe(
         Effect.mapError(
@@ -370,6 +390,7 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
     return undefined;
   });
   return {
+    connectors,
     integrations,
     installation,
     driver,
