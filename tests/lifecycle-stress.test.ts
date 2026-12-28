@@ -36,8 +36,6 @@ const failed = (host: QuarkHost) =>
     });
   });
 
-// Seeds 2 and 5 found a crashed update still reported ready and a refused
-// start left running. These traces fix the interleavings at those boundaries.
 it.live(
   "an updated process that crashes stops being ready, and reapplying starts its same revision",
   () =>

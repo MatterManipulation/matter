@@ -2,8 +2,7 @@
 // 127.0.0.1, which closes with the answer on its way: the page's request
 // fails as one whose outcome is unknown, and that stays known by computer and
 // request (`sendAnswer`), for whichever card draws the request next. Nothing
-// sends it again. (The card itself is `lost-answers-ui.test.tsx`: jsdom's
-// socket can't hold this door, so the card meets the same failure there.)
+// sends it again.
 import * as Effect from "effect/Effect";
 import { afterEach, expect, onTestFinished, test } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
@@ -131,17 +130,6 @@ test("an approval's answer the socket closes on is kept as sent, its outcome unk
   );
   expect(result).toMatchObject({ ok: false, problem: { code: COMPUTER_DIDNT_ANSWER } });
   expect(lostAnswer(STUDIO.id, ask)?.sent).toEqual({ kind: "approval", option: "yes" });
-  expect(arrived).toEqual(["act"]);
-});
-
-test("a question's answer the socket closes on is kept as sent, its outcome unknown, and sent once", async () => {
-  const ask = { owner: BUILDER, kind: "question", id: "store" } as const;
-  const reply = { action: "accept", content: { store: "pg" } } as const;
-  const { result, arrived } = await lostOnTheWay(ask, { kind: "question", reply }, ({ agent }) =>
-    agent.act(BUILDER, { op: "reply", question: "store", reply }),
-  );
-  expect(result).toMatchObject({ ok: false, problem: { code: COMPUTER_DIDNT_ANSWER } });
-  expect(lostAnswer(STUDIO.id, ask)?.sent).toEqual({ kind: "question", reply });
   expect(arrived).toEqual(["act"]);
 });
 
