@@ -1,7 +1,6 @@
 // A view of another computer's `localhost` in a real Electron: its page and
 // the page's WebSocket reach that computer's loopback through the listener and
 // the route, its credential answered from main alone, and it goes nowhere else.
-import { createHash } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { join, resolve } from "node:path";
 import { WebSocket } from "@effect/platform-node/NodeWS";
@@ -14,6 +13,7 @@ import { loopbackRoute } from "../src/door/loopback.ts";
 import { leftOf, pairedBy, sessionCookieName } from "../src/door/session.ts";
 import { listeners } from "../src/listeners.ts";
 import { loopbackProxy } from "../src/server/loopback-proxy.ts";
+import { acceptUpgrade } from "./accept-upgrade.ts";
 import { bundleMain, drawable, jsonLines, runElectron } from "./electron-page.ts";
 import { served } from "./served-door.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -50,12 +50,7 @@ async function devPage() {
   });
   page.on("upgrade", (request, socket) => {
     heard.push(request.headers);
-    const accept = createHash("sha1")
-      .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
-      .digest("base64");
-    socket.write(
-      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
-    );
+    acceptUpgrade(request, socket);
     // The page's one masked frame, answered upper-cased.
     socket.once("data", (frame: Buffer) => {
       const length = (frame[1] ?? 0) & 127;
