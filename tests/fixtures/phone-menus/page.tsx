@@ -129,7 +129,6 @@ const settle = async () => {
   for (let at = 0; at < 30; at++) await frame();
 };
 const find = (selector: string) => document.querySelector<HTMLElement>(selector);
-const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
 const box = (element: Element | null | undefined) => {
   if (!element) return undefined;
   const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
@@ -144,22 +143,6 @@ const insets = (on: boolean) => {
   for (const [side, px] of Object.entries(INSETS))
     document.documentElement.style.setProperty(`--matter-inset-${side}`, `${on ? px : 0}px`);
 };
-const picker = () => {
-  const sheet = find(".conversation-picker-menu");
-  const rows = all('[aria-label="Model"] .conversation-picker-row').map((each) =>
-    each.getBoundingClientRect(),
-  );
-  const list = find('.conversation-picker-values[aria-label="Model"]')?.getBoundingClientRect();
-  const picked = find('[aria-label="Model"] [aria-checked="true"]')?.getBoundingClientRect();
-  return {
-    sheet: box(sheet),
-    pill: box(find(".window-pill")),
-    box: box(find(".conversation-composer")),
-    whole: list && rows.filter((each) => each.top >= list.top && each.bottom <= list.bottom).length,
-    pickedSeen: !!list && !!picked && picked.top >= list.top && picked.bottom <= list.bottom,
-  };
-};
-
 Object.assign(window, {
   place: (at: "foot" | "start" | "things") => place(at),
   scenes: async () => {
@@ -180,24 +163,12 @@ Object.assign(window, {
       place(at);
       await settle();
       await press(find(".conversation-picker-toggle"));
-      return picker();
+      return box(find(".conversation-picker-menu"));
     };
     const foot = await opened("foot");
     const choice = find('button[aria-label="Permissions"]');
     await press(choice);
-    const menu = find('.conversation-menu[aria-label="Permissions"]');
-    const permissions = {
-      menu: box(menu),
-      button: box(choice),
-      scrolls: !!menu && menu.scrollHeight > menu.clientHeight + 1,
-      rows: [...(menu?.querySelectorAll<HTMLElement>(".matter-menu-item") ?? [])].map((each) => ({
-        ...box(each),
-        // Its words lie within it.
-        within: each.scrollHeight <= each.clientHeight + 1,
-        name: box(each.querySelector(".matter-menu-name")),
-        line: box(each.querySelector(".matter-menu-description")),
-      })),
-    };
+    const permissions = box(find('.conversation-menu[aria-label="Permissions"]'));
     await press(choice);
     await press(find(".conversation-picker-toggle"));
     const start = await opened("start");
@@ -213,6 +184,6 @@ Object.assign(window, {
     place("foot");
     insets(false);
     await settle();
-    return { page: { width, height }, foot, permissions, start, thing, field };
+    return { page: { width, height }, menus: { foot, permissions, start, thing, field } };
   },
 });

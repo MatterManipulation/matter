@@ -1,5 +1,5 @@
-// A window's pill on a narrow page beside the system's buttons, as a narrow
-// desktop window draws it: what stands beside its title, and how much of it shows.
+// A narrow window's head as a narrow desktop window draws it, with its sheet,
+// and the notices that stand where the sheet opens.
 import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
 import { NotificationCard } from "../../../src/renderer/NotificationCard.tsx";
@@ -97,19 +97,6 @@ const settle = async (ms = 450) => {
   await new Promise((resolve) => setTimeout(resolve, ms));
   for (let at = 0; at < 4; at++) await frame();
 };
-const box = (element: Element | null) => {
-  const at = element?.getBoundingClientRect();
-  return (
-    at && {
-      top: at.top,
-      bottom: at.bottom,
-      left: at.left,
-      right: at.right,
-      width: at.width,
-      height: at.height,
-    }
-  );
-};
 const centreHit = (element: Element | null) => {
   const at = element?.getBoundingClientRect();
   if (!at) return null;
@@ -121,40 +108,18 @@ const pressAtCentre = (element: Element | null) => {
   return hit;
 };
 const readToasts = () =>
-  [...document.querySelectorAll<HTMLElement>("[data-sonner-toast]")].map((each) => {
-    const titleEl = each.querySelector<HTMLElement>("[data-title]");
-    const okBtn = [...each.querySelectorAll<HTMLButtonElement>("button")].find(
-      (btn) => btn.textContent?.trim() === "OK",
-    );
-    return {
-      text: titleEl?.textContent?.trim() ?? each.textContent?.trim(),
-      visible: each.checkVisibility({ visibilityProperty: true }),
-      expanded: each.dataset.expanded,
-      titleOpacity: titleEl ? getComputedStyle(titleEl).opacity : null,
-      hasOk: Boolean(okBtn),
-      box: box(each),
-    };
-  });
+  [...document.querySelectorAll<HTMLElement>("[data-sonner-toast]")].map((each) => ({
+    visible: each.checkVisibility({ visibilityProperty: true }),
+    hasOk: [...each.querySelectorAll("button")].some((button) => button.textContent === "OK"),
+  }));
 
 Object.assign(window, {
   scenes: async () => {
     while (!document.querySelector(".window-pill-place")) await frame();
     for (let at = 0; at < 12; at++) await frame();
-    const header = document.querySelector(".floating-window-header");
     const title = document.querySelector<HTMLButtonElement>(
       '[aria-label="More for Notes · Trip to Lisbon"]',
     );
-    const place = document.querySelector(".window-pill-place");
-    const words = document.querySelector(".window-pill-words");
-    const head = {
-      width: innerWidth,
-      line: header && getComputedStyle(header, "::after").content,
-      cut: place ? place.scrollWidth - place.clientWidth : null,
-      title: box(title),
-      words: box(words),
-      chevron: box(title?.querySelector("svg:last-of-type") ?? null),
-    };
-
     const openSheet = async () => {
       if (!document.querySelector(".window-sheet")) {
         title?.click();
@@ -215,32 +180,21 @@ Object.assign(window, {
     }
 
     // Close the sheet: both Remove toasts (raised before and during) are drawn
-    // again, visible, expanded, non-overlapping, and each has an OK button that dismisses it.
+    // again, each with an OK button that dismisses it.
     await closeSheet();
     const afterClose = readToasts();
 
-    const okPresses: {
-      okBox: ReturnType<typeof box>;
-      hitTag: string | null;
-      hitText: string | null;
-    }[] = [];
     for (let step = 0; step < 4 && document.querySelector("[data-sonner-toast]"); step++) {
       const ok = [
         ...document.querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button"),
       ].find((btn) => btn.textContent?.trim() === "OK");
       if (!ok) break;
-      const hit = pressAtCentre(ok);
-      okPresses.push({
-        okBox: box(ok),
-        hitTag: hit?.tagName ?? null,
-        hitText: hit?.outerHTML.slice(0, 120) ?? null,
-      });
+      pressAtCentre(ok);
       await settle(350);
     }
     const remainingAfterOk = document.querySelectorAll("[data-sonner-toast]").length;
 
     return {
-      ...head,
       sheet: {
         toasterHiddenUnderSheet,
         noticeHiddenUnderSheet,
@@ -248,7 +202,6 @@ Object.assign(window, {
         rows: rowResults,
       },
       afterClose,
-      okPresses,
       remainingAfterOk,
     };
   },

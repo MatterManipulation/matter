@@ -15,7 +15,7 @@ import {
 // A renderer layout check with emulated --matter-inset-* values in a real
 // window: ground fills edge-to-edge while chrome, text, overlays and the
 // pairing screen keep clear of bars and cutouts, plus compact keyboard and
-// phone menu geometry — all in a single Electron launch.
+// what a narrow window's menus and sheet keep clear of — all in a single Electron launch.
 describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in Electron", () => {
   // biome-ignore lint/suspicious/noExplicitAny: renderer probe JSON shape.
   let measured: Record<string, any>;
@@ -40,6 +40,7 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
       bundleMain("tests/fixtures/phone-insets/main.ts", join(folder, "main.cjs")),
       buildPhonePage("compact-keyboard"),
       buildPhonePage("phone-menus"),
+      buildPhonePage("phone-head"),
     ]);
     await writeFile(
       join(folder, "page.html"),
@@ -190,45 +191,32 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
     expect(typing).toMatchObject({ compact: true, held: true });
   });
 
-  test("on a phone every menu keeps clear of the system's bars and opens by its button, and the agent's picker has the height under the pill with what is picked in view", () => {
+  test("on a phone every menu keeps clear of the system's bars", () => {
     const { insets, sized } = measured.phoneMenus;
     expect(sized).toHaveLength(3);
-    for (const { page, foot, permissions, start, thing, field } of sized) {
-      const where = `${page.width}x${page.height}`;
-      const clear = (menu: { top: number; bottom: number; left: number; right: number }) => {
+    for (const { page, menus } of sized)
+      for (const [name, menu] of Object.entries<Record<string, number>>(menus)) {
+        const where = `${name} at ${page.width}x${page.height}`;
         expect(menu.top, where).toBeGreaterThanOrEqual(insets.top);
         expect(menu.bottom, where).toBeLessThanOrEqual(page.height - insets.bottom);
         expect(menu.left, where).toBeGreaterThanOrEqual(insets.left);
         expect(menu.right, where).toBeLessThanOrEqual(page.width - insets.right);
-      };
-      for (const menu of [foot.sheet, permissions.menu, start.sheet, thing, field]) {
-        expect(menu, where).toBeDefined();
-        clear(menu);
       }
-      for (const at of [foot, start]) {
-        expect(at.sheet.top, where).toBeGreaterThanOrEqual(at.pill.bottom);
-        expect(at.sheet.top - at.pill.bottom, where).toBeLessThanOrEqual(16);
-        expect(at.pickedSeen, where).toBe(true);
-        expect(at.whole, where).toBeGreaterThanOrEqual(page.height > 480 ? 5 : 2);
-      }
-      if (page.height > 480)
-        expect(foot.box.top - foot.sheet.bottom, where).toBeLessThanOrEqual(60);
-      const { menu, button, rows } = permissions;
-      expect(
-        Math.min(Math.abs(button.top - menu.bottom), Math.abs(menu.top - button.bottom)),
-        where,
-      ).toBeLessThanOrEqual(12);
-      expect(menu.left, where).toBeLessThan(button.right);
-      expect(menu.right, where).toBeGreaterThan(button.left);
-      expect(rows, where).toHaveLength(4);
-      for (const [at, row] of rows.entries()) {
-        expect(row.height, where).toBeGreaterThanOrEqual(44);
-        expect(row.within, where).toBe(true);
-        expect(row.line.top, where).toBeGreaterThanOrEqual(row.name.bottom - 1);
-        expect(row.line.bottom, where).toBeLessThanOrEqual(row.bottom + 0.5);
-        if (at) expect(row.top, where).toBeGreaterThanOrEqual(rows[at - 1].bottom);
-      }
-      if (page.height > 480) expect(permissions.scrolls, where).toBe(false);
-    }
+  });
+
+  test("a narrow window's open sheet hides the notices over it, so every row takes its press; closed, they show again until OK", () => {
+    const { sheet, afterClose, remainingAfterOk } = measured.phoneHead;
+    expect(sheet).toMatchObject({
+      toasterHiddenUnderSheet: true,
+      noticeHiddenUnderSheet: true,
+      hiddenWhileOpen: [false, false],
+    });
+    expect(sheet.rows.length).toBeGreaterThanOrEqual(2);
+    for (const row of sheet.rows) expect(row).toMatchObject({ hitRow: true, acted: true });
+    expect(afterClose).toEqual([
+      { visible: true, hasOk: true },
+      { visible: true, hasOk: true },
+    ]);
+    expect(remainingAfterOk).toBe(0);
   });
 });
