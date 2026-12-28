@@ -66,7 +66,7 @@ function candidatesFor(
       return [dotted.toLowerCase(), dotted];
     });
   const unique = [...new Set(exts)];
-  return [command, ...unique.map((ext) => `${command}${ext}`)];
+  return unique.map((ext) => `${command}${ext}`);
 }
 
 /** Whether `file` is a runnable file on `platform` (follows symlinks). */
