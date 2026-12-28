@@ -479,18 +479,20 @@ function message(
   };
 }
 
+/** Every record of `snapshot` a reader is shown. What waits for Try again to
+ * write it isn't in the journal yet: it shows too, so nothing the person sent
+ * looks gone. */
+export function shownEntries({ entries, view }: MatterSnapshot): Entry[] {
+  const written = new Set(entries.map((entry) => entry.id));
+  return [...entries, ...view.queued.filter((entry) => !written.has(entry.id))];
+}
+
 /** A snapshot as its quark, or its window, reads it. */
 export function publicSnapshot(snapshot: MatterSnapshot): AgentSnapshot {
-  // What waits for Try again to write it isn't in the journal yet: it shows
-  // too, so nothing the person sent looks gone.
-  const written = new Set(snapshot.entries.map((entry) => entry.id));
   return {
     seq: snapshot.seq,
     state: publicState(snapshot.view, snapshot.settled, snapshot.engineChoice),
-    entries: publicEntries([
-      ...snapshot.entries,
-      ...snapshot.view.queued.filter((entry) => !written.has(entry.id)),
-    ]),
+    entries: publicEntries(shownEntries(snapshot)),
   };
 }
 
