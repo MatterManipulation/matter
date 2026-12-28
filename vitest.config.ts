@@ -32,15 +32,18 @@ const BUILDS = [
   .map((name) => `tests/${name}.test.ts`)
   // A window's bundles drawn in the page: built quarks, through React.
   .concat("tests/held-built.test.tsx", "tests/examples-windows.test.tsx");
-/** Source the fast tests run as processes and command lines built from it
- * (`tests/global-setup.ts`), which no test file's imports name: a change here
- * runs every test under `--changed`, which would otherwise pass over them. */
-const BUILT_FOR_TESTS = [
-  "**/src/quark-host/**",
-  "**/src/sdk/**",
-  "**/src/testing/**",
+/** What many fast tests run or read without importing it, so `--changed` can't
+ * tell which: source built into the processes and command lines they start
+ * (`tests/global-setup.ts`), and the examples they check. A change here runs
+ * them all. */
+const NOT_IMPORTED = [
+  "**/src/*.ts",
+  "**/src/{agent,home,quark-host,sdk,state,testing}/**",
   "**/src/**/*-process.ts",
   "**/scripts/**",
+  "**/templates/**",
+  "**/docs/quark-contract.md",
+  "**/effect-diagnostics.json",
   "**/tests/global-setup.ts",
 ];
 /** Files that launch Electron: one launch a test, or one a file running
@@ -81,7 +84,7 @@ export default defineConfig({
     // loaded machine slows past expect.poll's own second.
     expect: { poll: { timeout: 10_000 } },
     globalSetup: ["tests/global-setup.ts"],
-    forceRerunTriggers: [...configDefaults.forceRerunTriggers, ...BUILT_FOR_TESTS],
+    forceRerunTriggers: [...configDefaults.forceRerunTriggers, ...NOT_IMPORTED],
     // `pnpm test` runs `matter` alone: the run made while developing.
     // `builds` and `electron` take minutes and load the machine, and
     // Electron's windows show on macOS. They run in `pnpm test:all`.
