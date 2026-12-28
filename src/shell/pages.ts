@@ -13,9 +13,14 @@ import {
   type WebContents,
   type WebPreferences,
 } from "electron";
-import { DRAW_MS, type DrawFailed, PageStopped, PageTimedOut } from "../contract/desk-web.ts";
 import {
+  DRAW_MS,
+  type DrawFailed,
   type DrawnPage,
+  PageStopped,
+  PageTimedOut,
+} from "../contract/desk-web.ts";
+import {
   PAGE_HEIGHT_SEEN,
   PAGE_HEIGHT_SHOWN,
   PAGE_WIDTH,

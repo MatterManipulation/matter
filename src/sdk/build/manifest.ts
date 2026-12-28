@@ -45,6 +45,16 @@ const jsonObject = Schema.declare(
   (value): value is typeof objectSchema.Type => Schema.is(objectSchema)(value),
   { expected: 'a JSON Schema of an object: { "type": "object", … }' },
 );
+/** A window's first size. A source refuses any other key in it; a built
+ * package's is dropped (`stripObject`). */
+export const windowSize = Schema.Struct({
+  width: Schema.Int.check(Schema.isGreaterThanOrEqualTo(300)).check(
+    Schema.isLessThanOrEqualTo(2400),
+  ),
+  height: Schema.Int.check(Schema.isGreaterThanOrEqualTo(200)).check(
+    Schema.isLessThanOrEqualTo(1600),
+  ),
+}).mapFields(Struct.map(Schema.mutableKey));
 const toolFields = {
   inputSchema: jsonObject,
   outputSchema: Schema.optional(jsonObject),
@@ -326,18 +336,7 @@ export const manifestObject = Schema.Struct({
   renderer: Schema.optional(relativeFile),
   styles: Schema.optional(Schema.mutable(Schema.Array(relativeFile))),
   /** How its windows open: their first size. A `title` it held before is dropped. */
-  window: Schema.optional(
-    stripObject(
-      Schema.Struct({
-        width: Schema.Int.check(Schema.isGreaterThanOrEqualTo(300)).check(
-          Schema.isLessThanOrEqualTo(2400),
-        ),
-        height: Schema.Int.check(Schema.isGreaterThanOrEqualTo(200)).check(
-          Schema.isLessThanOrEqualTo(1600),
-        ),
-      }).mapFields(Struct.map(Schema.mutableKey)),
-    ),
-  ),
+  window: Schema.optional(stripObject(windowSize)),
   /** Its glyph, an SVG file in the package; every package has one. The
    * shell masks it with the text color. */
   icon: relativeFile.check(

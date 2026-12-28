@@ -9,6 +9,7 @@ import {
   manifestObject,
   settingsPage,
   settingsPagesOf,
+  windowSize,
 } from "./manifest.ts";
 
 // What a quark's source folder holds, read from text alone: no file system
@@ -54,16 +55,7 @@ const sourceSchema = Schema.Struct({
   files: shape.files,
   backgrounds: shape.backgrounds,
   /** How a UI's windows open; a quark with no window, or no UI, leaves it out. */
-  window: Schema.optional(
-    Schema.Struct({
-      width: Schema.Int.check(Schema.isGreaterThanOrEqualTo(300)).check(
-        Schema.isLessThanOrEqualTo(2400),
-      ),
-      height: Schema.Int.check(Schema.isGreaterThanOrEqualTo(200)).check(
-        Schema.isLessThanOrEqualTo(1600),
-      ),
-    }).mapFields(Struct.map(Schema.mutableKey)),
-  ),
+  window: Schema.optional(windowSize),
   /** Packages left out of the bundle besides those that load a compiled
    * addon, which the build finds: one the quark runs as a program from its
    * folder, or that reads its own files. Each is one of the quark's

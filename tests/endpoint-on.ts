@@ -17,6 +17,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { UnderCall } from "../src/agent/protocol.ts";
+import type { DrawnPage } from "../src/contract/desk-web.ts";
 import { Home } from "../src/home/home.ts";
 import type { PageDraft } from "../src/home/transcript.ts";
 import { type Caller, outsideCaller, type QuarkAgentCaller } from "../src/quark-host/callers.ts";
@@ -45,7 +46,6 @@ import type { ConversationAddress, HelperConversation } from "../src/sdk/convers
 import type { QuarkInstallFailure } from "../src/sdk/desktop.ts";
 import type { GluonPage, GluonSearch } from "../src/sdk/gluons.ts";
 import type { MatterToolName } from "../src/sdk/matter-names.ts";
-import type { DrawnPage } from "../src/sdk/pages.ts";
 import { personSkillsFolder } from "../src/sdk/person-skills-folder.ts";
 import type { WindowReply, WindowRequest } from "../src/sdk/windows.ts";
 import { type QuarkHost, testHost } from "./host-fixture.ts";

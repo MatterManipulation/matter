@@ -242,8 +242,6 @@ export function elicitationOf(
 ): QuestionRequest | undefined {
   if (request.mode === "url") return undefined;
   const question = questionOf({
-    mode: "form",
-    sessionId: id,
     message: request.message,
     requestedSchema: request.requestedSchema ?? {},
   });

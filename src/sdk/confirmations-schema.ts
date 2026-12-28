@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
-import * as SchemaGetter from "effect/SchemaGetter";
 
-const resolutionSchema = Schema.Struct({
+/** Only the dialog's fields cross IPC. */
+export const confirmationResolutionSchema = Schema.Struct({
   id: Schema.String.check(Schema.isMinCodePoints(1)),
   decision: Schema.Literals(["confirmed", "cancelled"]),
   /** Confirmed with the request's alternative. */
@@ -11,18 +11,6 @@ const resolutionSchema = Schema.Struct({
   /** The human-only value unlocking approval; it may be a password. */
   inputValue: Schema.optional(Schema.String),
 });
-/** Only the dialog's fields cross IPC; absent optional values stay absent. */
-export const confirmationResolutionSchema = resolutionSchema.pipe(
-  Schema.decodeTo(resolutionSchema, {
-    decode: SchemaGetter.transform(({ note, inputValue, alternative, ...answer }) => ({
-      ...answer,
-      ...(alternative !== undefined ? { alternative } : {}),
-      ...(note !== undefined ? { note } : {}),
-      ...(inputValue !== undefined ? { inputValue } : {}),
-    })),
-    encode: SchemaGetter.transform((answer) => answer),
-  }),
-);
 export type ConfirmationResolution = typeof confirmationResolutionSchema.Type;
 
 import { CONFIRMATION_DECISIONS, CONFIRMATION_NOTE_MAX } from "./confirmations.ts";

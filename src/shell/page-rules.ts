@@ -1,6 +1,7 @@
 import type { ProxyConfig, WebPreferences } from "electron";
+import type { ConsoleLine } from "../contract/desk-web.ts";
 import type { Appearance } from "../sdk/appearance-schema.ts";
-import { type ConsoleLine, PAGES_PARTITION, type PageTheme } from "../sdk/pages.ts";
+import { PAGES_PARTITION, type PageTheme } from "../sdk/pages.ts";
 
 /** The scheme pages are served from, by the pages' session alone. */
 export const PAGE_SCHEME = "matter-page";

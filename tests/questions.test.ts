@@ -12,8 +12,6 @@ import { answerSchema, questionOf, unfitFields } from "../src/sdk/agent-question
 import { contextItemSchema } from "../src/sdk/context-items-schema.ts";
 
 const asked = (properties: object, required: string[] = []) => ({
-  mode: "form",
-  sessionId: "s1",
   message: "Which database should the quark use?",
   requestedSchema: { type: "object", properties, required },
 });
@@ -39,7 +37,6 @@ test("a form request becomes a question with each field it asks for", () => {
     ),
   );
   expect(question).toEqual({
-    sessionId: "s1",
     message: "Which database should the quark use?",
     fields: [
       { key: "name", title: "Name", required: true, kind: "text", maxLength: 40 },
@@ -81,7 +78,6 @@ test("a form request becomes a question with each field it asks for", () => {
 });
 
 test("a request Matter can't show isn't a question, so it is declined whole", () => {
-  expect(questionOf({ ...asked({}), mode: "url", url: "https://example.com" })).toBeUndefined();
   expect(questionOf(asked({ file: { type: "file" } }))).toBeUndefined();
   expect(
     questionOf(
