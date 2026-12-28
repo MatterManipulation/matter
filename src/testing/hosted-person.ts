@@ -324,12 +324,8 @@ export function standIns(options: RunQuarkOptions, quark: InstalledQuark) {
       Context.add(Notices, {
         notify: (from, notification) =>
           Effect.sync(() => {
-            if (from.id === id)
-              notified.push({
-                title: notification.title,
-                ...(notification.body === undefined ? {} : { body: notification.body }),
-                ...(notification.key === undefined ? {} : { key: notification.key }),
-              });
+            // As it was sent, its place by its view and params, as `startQuark` records it.
+            if (from.id === id) notified.push(notification as Notification);
             return "shown" as const;
           }),
       }),
