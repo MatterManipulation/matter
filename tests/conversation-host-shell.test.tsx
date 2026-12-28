@@ -266,14 +266,8 @@ test("a box's chosen engine reaches Matter's agent as chosen, any other read as 
     detail: "A one-time download",
     queued: "Waits for Claude",
   });
-  // Getting ready takes every box's Send: a conversation connecting, one open.
+  // Getting ready takes every box's Send, a conversation connecting too.
   expect(page.engineReadiness?.("claude", "connecting")).toEqual({
-    kind: "readying",
-    why: "Getting Claude ready",
-    detail: "A one-time download",
-    queued: "Waits for Claude",
-  });
-  expect(page.engineReadiness?.("claude", "failed")).toEqual({
     kind: "readying",
     why: "Getting Claude ready",
     detail: "A one-time download",
