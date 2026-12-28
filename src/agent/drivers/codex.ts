@@ -55,7 +55,9 @@ import {
   endedReport,
   type ForkStart,
   type InputPart,
+  inOwnScope,
   type MatterTools,
+  noHost,
   OptionRefused,
   type SessionStart,
   SubagentNotStoppable,
@@ -95,11 +97,6 @@ const inputOf = (parts: readonly InputPart[]) =>
       : { type: "image", url: `data:${part.mimeType};base64,${part.data}` },
   );
 const stringify = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
-const UNHEARD: DriverHost = {
-  approve: () => Effect.succeed({ cancelled: true }),
-  ask: () => Effect.succeed({ action: "cancel" }),
-  askAsync: () => Effect.void,
-};
 interface Running {
   turn: string;
   stop: boolean;
@@ -801,18 +798,9 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
     yield* connection.begin(start);
     return connection.session;
   });
-  const open = Effect.fn("Codex.open")(function* (
-    start: SessionStart | ForkStart,
-    host: DriverHost,
-  ) {
-    // A failed or interrupted start ends its child scope before returning,
-    // even when its caller keeps the conversation scope open.
-    const scope = yield* Scope.fork(yield* Effect.scope);
-    return yield* acquire(start, host).pipe(
-      Scope.provide(scope),
-      Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void)),
-    );
-  });
+  const open = Effect.fn("Codex.open")((start: SessionStart | ForkStart, host: DriverHost) =>
+    inOwnScope(acquire(start, host)),
+  );
   const driver: EngineDriver = {
     engine: "codex",
     generate: codexGenerate(config, launcher),
@@ -824,7 +812,7 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
     open,
     fork: open,
     setIntegration: (folder, action) =>
-      connect(folder, UNHEARD, true).pipe(
+      connect(folder, noHost, true).pipe(
         Effect.flatMap(({ peer }) =>
           "marketplace" in action
             ? setCodexPlugin(peer, action)
@@ -839,7 +827,7 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
         ),
       ),
     integrations: (folder, directory, plugins) =>
-      connect(folder, UNHEARD, true).pipe(
+      connect(folder, noHost, true).pipe(
         Effect.flatMap(({ peer }) =>
           plugins
             ? codexPlugins(peer, !!directory)
@@ -858,11 +846,11 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
         ),
       ),
     connectors: (folder) =>
-      connect(folder, UNHEARD, true).pipe(
+      connect(folder, noHost, true).pipe(
         Effect.flatMap(({ peer }) => codexConnectors(peer, folder)),
       ),
     integrationLogos: (folder, ids) =>
-      connect(folder, UNHEARD, true).pipe(
+      connect(folder, noHost, true).pipe(
         Effect.flatMap(({ peer }) => codexLogos(peer, ids)),
         Effect.mapError(
           (cause) => new EngineUnreadable({ message: "Codex couldn’t load these logos.", cause }),
@@ -870,7 +858,7 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
       ),
     identity: Effect.scoped(
       Effect.gen(function* () {
-        const connection = yield* connect(tmpdir(), UNHEARD);
+        const connection = yield* connect(tmpdir(), noHost);
         return yield* connection.identify();
       }),
     ),
@@ -878,7 +866,7 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
       Effect.scoped(
         Effect.gen(function* () {
           yield* requireMode(start.mode);
-          const connection = yield* connect(start.folder, UNHEARD);
+          const connection = yield* connect(start.folder, noHost);
           if (!(yield* connection.identify()).signedIn)
             return yield* Effect.fail(
               new EngineSignedOut({ message: "Nobody is signed in to Codex" }),

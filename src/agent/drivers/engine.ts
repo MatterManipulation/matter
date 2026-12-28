@@ -1,8 +1,9 @@
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
-import type * as Scope from "effect/Scope";
+import * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
 import type { ConnectorAction, ConnectorList, ConnectorTool } from "../../contract/integrations.ts";
 import type { ReportedImage } from "../../home/tool-images.ts";
@@ -695,6 +696,25 @@ export interface DriverHost {
    * conversation's next message; returns once the card shows. */
   readonly askAsync: (question: QuestionRequest) => Effect.Effect<void>;
 }
+
+/** The host of a connection nobody watches: every request is cancelled. */
+export const noHost: DriverHost = {
+  approve: () => Effect.succeed({ cancelled: true }),
+  ask: () => Effect.succeed({ action: "cancel" }),
+  askAsync: () => Effect.void,
+};
+
+/** `start` in a child scope of its caller's. A failed or interrupted start
+ * ends its child scope before returning, even when its caller keeps the
+ * conversation scope open. */
+export const inOwnScope = <A, E, R>(start: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const scope = yield* Scope.fork(yield* Effect.scope);
+    return yield* start.pipe(
+      Scope.provide(scope),
+      Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void)),
+    );
+  });
 
 export interface EngineDriver {
   readonly engine: AgentEngine;

@@ -1,7 +1,6 @@
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FiberMap from "effect/FiberMap";
 import * as Option from "effect/Option";
@@ -37,7 +36,9 @@ import {
   EngineUnreadable,
   EngineUntilUsed,
   type ForkStart,
+  inOwnScope,
   ModeRefused,
+  noHost,
   type SessionStart,
 } from "./engine.ts";
 
@@ -118,12 +119,6 @@ function installedConnectors(
 /** The longest Matter waits, once a read of who is signed in is over, for
  * the Claude Code it started to exit by itself. */
 const IDENTITY_EXIT_MS = 15_000;
-
-const noHost: DriverHost = {
-  approve: () => Effect.succeed({ cancelled: true }),
-  ask: () => Effect.succeed({ action: "cancel" }),
-  askAsync: () => Effect.void,
-};
 
 /** The one `SignedIn` there is, made only here, from Claude's own answer
  * (`identity`). A provider other than Anthropic's own that the person
@@ -485,11 +480,7 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
     host: DriverHost,
   ) {
     const sdk = yield* atHand(config.sdk);
-    const scope = yield* Scope.fork(yield* Effect.scope);
-    return yield* acquire(sdk, start, host).pipe(
-      Scope.provide(scope),
-      Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void)),
-    );
+    return yield* inOwnScope(acquire(sdk, start, host));
   });
   /** Claude Code's own list, for a computer whose SDK the first chat has yet
    * to bring. Only claude.ai's connectors have this type: Claude Code refuses

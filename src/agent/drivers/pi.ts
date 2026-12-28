@@ -8,7 +8,6 @@ import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
-import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import {
   type ApprovalAnswer,
@@ -28,6 +27,7 @@ import {
   EngineStartFailed,
   type ForkStart,
   type InputPart,
+  inOwnScope,
   MODEL_OPTION,
   ModeRefused,
   OptionRefused,
@@ -228,14 +228,7 @@ export const piDriver = Effect.fn("Pi.make")(function* (config: PiDriverDeps) {
     start: SessionStart,
     host: DriverHost,
     fork?: { file: string; ephemeral: boolean },
-  ) =>
-    Effect.gen(function* () {
-      const scope = yield* Scope.fork(yield* Effect.scope);
-      return yield* session(deps, start, host, fork).pipe(
-        Scope.provide(scope),
-        Effect.onExit((exit) => (exit._tag === "Failure" ? Scope.close(scope, exit) : Effect.void)),
-      );
-    });
+  ) => inOwnScope(session(deps, start, host, fork));
   const driver: EngineDriver = {
     engine: "pi",
     generate: piGenerate(config, launcher),

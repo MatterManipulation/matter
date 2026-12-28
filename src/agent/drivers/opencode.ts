@@ -27,14 +27,12 @@ import { homedir } from "node:os";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { offers } from "../../sdk/agent-choices.ts";
@@ -56,6 +54,7 @@ import {
   EngineSessionGone,
   EngineStartFailed,
   type ForkStart,
+  inOwnScope,
   MODEL_OPTION,
   ModeRefused,
   type OpenFailure,
@@ -293,15 +292,13 @@ export const driverFromServer = Effect.gen(function* () {
       const posture = postureOf(start.mode);
       if (!posture)
         return yield* new ModeRefused({ message: `OpenCode has no mode "${start.mode}"` });
-      const scope = yield* Scope.fork(yield* Effect.scope);
       return yield* live(start, host, posture, session).pipe(
-        Scope.provide(scope),
         Effect.catchTag("Refused", (refused) =>
           Effect.fail(
             new EngineRefused({ message: "OpenCode said no", detail: { report: refused.report } }),
           ),
         ),
-        Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void)),
+        inOwnScope,
       );
     });
 
