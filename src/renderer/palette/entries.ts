@@ -199,12 +199,8 @@ export function matterEntries(
       }),
     ),
     // Each of Matter's settings, found by its name and the words it never
-    // shows; the row’s effect line is for reading after opening it. One
-    // named as its page is that page's row already.
-    ...SETTINGS.filter(
-      (setting) =>
-        setting.name !== pageLabel(setting.page) && settingShown(setting, onTheComputer, keyless),
-    ).map(
+    // shows; the row’s effect line is for reading after opening it.
+    ...SETTINGS.filter((setting) => settingShown(setting, onTheComputer, keyless)).map(
       (setting): PaletteEntry => ({
         id: `setting:${setting.id}`,
         title: setting.name,

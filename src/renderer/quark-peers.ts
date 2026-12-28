@@ -21,7 +21,7 @@ export const onOf = (computer: string, installation: string): string =>
  * a new one or takes another name or icon. */
 const numbers = new WeakMap<RunPort | Connection, number>();
 let minted = 0;
-const numberOf = (of: RunPort | Connection): number => {
+export const numberOf = (of: RunPort | Connection): number => {
   const known = numbers.get(of);
   if (known !== undefined) return known;
   minted += 1;

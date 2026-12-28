@@ -1,3 +1,4 @@
+import * as Equal from "effect/Equal";
 import { CHANGE_LOOK } from "../../contract/look.ts";
 import { type Appearance, DEFAULT_APPEARANCE } from "../../sdk/appearance.ts";
 import type { DictationKeyChoice } from "../../sdk/dictation.ts";
@@ -401,12 +402,6 @@ const CATALOG = [
     value: viewOf("wrapCode"),
   },
   {
-    id: "schedules",
-    page: "schedules",
-    name: "Schedules",
-    words: ["schedule", "automation", "recurring", "timer", "repeat", "every day", "run now"],
-  },
-  {
     id: "idleCompaction",
     page: "agent",
     name: "Long conversations",
@@ -657,19 +652,6 @@ export interface SettingValues {
 
 const DICTATION_DEFAULT: DictationKeyChoice = "either";
 
-/** Plain values compared by what they hold, in any key order. */
-function same(left: unknown, right: unknown): boolean {
-  if (left === right) return true;
-  if (typeof left !== "object" || typeof right !== "object" || !left || !right) return false;
-  const keys = Object.keys(left);
-  return (
-    keys.length === Object.keys(right).length &&
-    keys.every((key) =>
-      same((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]),
-    )
-  );
-}
-
 /** Whether a setting's value can't be read now: it is neither changed nor at its default. */
 export function isUnknown(setting: Setting, values: SettingValues): boolean {
   switch (setting.value?.store) {
@@ -695,11 +677,17 @@ export function isChanged(setting: Setting, values: SettingValues): boolean {
   if (!bound || isUnknown(setting, values)) return false;
   switch (bound.store) {
     case "view":
-      return !same(preference(values.view ?? {}, bound.key), DEFAULT_PREFERENCES[bound.key]);
+      return !Equal.equals(
+        preference(values.view ?? {}, bound.key),
+        DEFAULT_PREFERENCES[bound.key],
+      );
     case "agents":
-      return !same(preference(values.agents ?? {}, bound.key), DEFAULT_PREFERENCES[bound.key]);
+      return !Equal.equals(
+        preference(values.agents ?? {}, bound.key),
+        DEFAULT_PREFERENCES[bound.key],
+      );
     case "appearance":
-      return !same(values.appearance[bound.key], DEFAULT_APPEARANCE[bound.key]);
+      return !Equal.equals(values.appearance[bound.key], DEFAULT_APPEARANCE[bound.key]);
     case "dictation":
       return values.dictationKey !== DICTATION_DEFAULT;
     case "seeWindows":

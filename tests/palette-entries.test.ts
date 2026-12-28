@@ -108,14 +108,6 @@ test("each of Matter's settings is found by its words, and opens its row in Sett
   });
 });
 
-test("a setting named as its page is found once, as that page", () => {
-  const found = scoreEntries(matterEntries([], false, true, SHOWN_NOW), "schedules", {
-    uses: new Map(),
-    now: 0,
-  }).map(({ entry }) => entry.title);
-  expect(found.filter((title) => title === "Schedules")).toEqual(["Schedules"]);
-});
-
 test("with no background installed there is no No background to choose", () => {
   const entries = appearanceEntries([tokyo], []);
   expect(entries.some((entry) => entry.kind === "Background")).toBe(false);

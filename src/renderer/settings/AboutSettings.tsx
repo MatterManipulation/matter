@@ -14,7 +14,6 @@ import {
   type AboutCommands,
   type AboutLicences,
   type CommandStanding,
-  filterLicencePackages,
   type LicencePackageSummary,
   MATTER_BUG_URL,
   MATTER_PHONE_APPS_URL,
@@ -28,6 +27,7 @@ import type { UpdatesView } from "../../sdk/updates.ts";
 import { WaitingLine } from "../../ui/waiting.tsx";
 import type { AboutBridge } from "../bridges.ts";
 import { MatterPanel } from "../MatterUpdates.tsx";
+import { matchesAll, searchWords } from "../search.ts";
 import type { SettingId } from "./catalog.ts";
 import { HeldWhileAway, SettingsPart, useFound } from "./Setting.tsx";
 
@@ -398,19 +398,14 @@ function LicenceViewer({
   const [openPackage, setOpenPackage] = useState<string | null>(initialPackage ?? null);
   const [texts, setTexts] = useState<ReadonlyMap<string, ReadState<string>>>(() => new Map());
   const matterPanelId = useId();
-  const mounted = useRef(true);
   const backButtonRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const focusedSearch = useRef(false);
 
   useEffect(() => {
-    mounted.current = true;
     // Place focus inside the viewer immediately so it never falls to document.body
     // while the package list is loading.
     backButtonRef.current?.focus();
-    return () => {
-      mounted.current = false;
-    };
   }, []);
 
   useEffect(() => {
@@ -440,29 +435,13 @@ function LicenceViewer({
 
   const loadPackageText = useCallback(
     (id: string) => {
-      setTexts((current) => {
-        const next = new Map(current);
-        next.set(id, { kind: "loading" });
-        return next;
-      });
+      const put = (state: ReadState<string>) =>
+        setTexts((current) => new Map(current).set(id, state));
+      put({ kind: "loading" });
       void about
         .licenceText(id)
-        .then((value) => {
-          if (!mounted.current) return;
-          setTexts((current) => {
-            const next = new Map(current);
-            next.set(id, { kind: "ready", value });
-            return next;
-          });
-        })
-        .catch((cause) => {
-          if (!mounted.current) return;
-          setTexts((current) => {
-            const next = new Map(current);
-            next.set(id, { kind: "failed", problem: problemOf(cause) });
-            return next;
-          });
-        });
+        .then((value) => put({ kind: "ready", value }))
+        .catch((cause) => put({ kind: "failed", problem: problemOf(cause) }));
     },
     [about],
   );
@@ -476,7 +455,10 @@ function LicenceViewer({
   }, [state.kind, initialPackage, loadPackageText]);
 
   const packages = state.kind === "ready" ? state.value.packages : [];
-  const filtered = useMemo(() => filterLicencePackages(packages, query), [packages, query]);
+  const filtered = useMemo(() => {
+    const words = searchWords(query);
+    return packages.filter((pkg) => matchesAll(words, pkg.name, pkg.version, pkg.licence));
+  }, [packages, query]);
 
   const togglePackage = (id: string) => {
     if (openPackage === id) {
