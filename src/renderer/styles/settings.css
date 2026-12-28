@@ -104,7 +104,6 @@
     21px
   );
   inset: auto 0 calc(100% + 8px);
-  box-sizing: border-box;
   max-height: calc(clamp(var(--row), var(--room), 7 * var(--row)) + 9px);
 }
 @supports (height: round(down, 1px, 1px)) {
@@ -113,7 +112,6 @@
   }
 }
 .matter-dock .settings-hit {
-  box-sizing: border-box;
   justify-content: center;
   height: 44px;
   padding-block: 0;
@@ -166,7 +164,9 @@
   background: var(--matter-selection);
   color: var(--matter-text-strong);
 }
-.settings-rail-button:focus-visible {
+.settings-rail-button:focus-visible,
+.settings-head-parent:focus-visible,
+.about-back-link:focus-visible {
   outline: none;
   box-shadow: var(--matter-focus-ring);
 }
@@ -283,10 +283,6 @@ fieldset.settings-head-actions {
   min-width: 0;
   min-height: 0;
 }
-.settings-pane > .settings-content,
-.settings-pane > .settings-held > .settings-content {
-  min-height: 0;
-}
 /* The scrollbar's room is kept on a page that fits, so no page or tab moves
    sideways. A compact page is never beside another: its two sides stay even. */
 .app-root:not([data-compact]) .settings-content {
@@ -392,10 +388,6 @@ fieldset.settings-head-actions {
   background: var(--matter-hover);
   color: var(--matter-text);
 }
-.settings-head-parent:focus-visible {
-  outline: none;
-  box-shadow: var(--matter-focus-ring);
-}
 .settings-head-separator {
   flex: none;
   color: var(--matter-text-faint);
@@ -456,7 +448,8 @@ fieldset.settings-head-actions {
   color: var(--matter-text);
   text-decoration: underline;
 }
-.settings-pane-status {
+.settings-pane-status,
+.shortcut-twice {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -467,11 +460,9 @@ fieldset.settings-head-actions {
 /* ── A page's tabs: Appearance's and each quark's ── */
 .settings-tabs {
   display: flex;
-  flex-wrap: nowrap;
   /* A scrolling grid item has no automatic minimum. Give the strip its
      intrinsic height so a tall tab body cannot squeeze its text and padding. */
   height: max-content;
-  gap: 0;
   border-bottom: 1px solid var(--matter-border-subtle);
 }
 .settings-tab {
@@ -522,12 +513,9 @@ fieldset.settings-head-actions {
 
 /* ── Appearance ── */
 .appearance-hint {
-  margin: 0;
+  margin: 6px 0 0;
   color: var(--matter-text-secondary);
   font-size: 12px;
-}
-.appearance-hint {
-  margin-top: 6px;
 }
 .connect-agent {
   display: flex;
@@ -855,13 +843,6 @@ button.quarks-open:focus-visible {
 }
 
 /* ── Matter: its version and update ── */
-.settings-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 26px;
-}
 .settings-row-progress {
   flex: 0 1 160px;
   min-width: 80px;
@@ -883,19 +864,6 @@ button.quarks-open:focus-visible {
 }
 .settings-row-note {
   margin: 0;
-  color: var(--matter-text-secondary);
-  font-size: 12px;
-}
-.settings-version {
-  color: var(--matter-text-secondary);
-  font: 13px var(--matter-font);
-}
-/* An update's line in the version's card: a row among its rows. */
-.settings-update-row {
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 12px 14px;
-  border-top: 1px solid var(--matter-border-subtle);
   color: var(--matter-text-secondary);
   font-size: 12px;
 }
@@ -1045,23 +1013,7 @@ button.quarks-open:focus-visible {
   flex: 1 1 200px;
   min-width: 0;
 }
-/* What a card's rows share, said once above them. */
-.settings-card-line {
-  margin: 0;
-  padding: 10px 14px 0;
-  color: var(--matter-text-secondary);
-  font: 12px / 1.45 var(--matter-font);
-}
-/* Adding an agent is the last row of its list. */
-/* Add an agent sits under the list it adds to, its words in line with the rows'. */
-.settings-add-agent {
-  align-self: flex-start;
-  justify-self: start;
-  margin: -6px 0 0 6px;
-}
 
-/* Its two lines are kept while empty, so the list stays put as it comes and
-   goes: the instruction while recording wraps to two in a narrow window. */
 /* Where a row's thing stands, beside its action: "On this computer". */
 .settings-state {
   color: var(--matter-text-secondary);
@@ -1072,13 +1024,6 @@ button.quarks-open:focus-visible {
   padding: 3px 8px;
   border: 1px solid var(--matter-border-subtle);
   border-radius: var(--matter-radius-small);
-  color: var(--matter-text-secondary);
-  font: 12px var(--matter-font);
-}
-.shortcut-twice {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   color: var(--matter-text-secondary);
   font: 12px var(--matter-font);
 }
@@ -1218,7 +1163,9 @@ button.quarks-open:focus-visible {
 .about-link-row:hover:not(:disabled) {
   background: var(--matter-hover);
 }
-.about-link-row:focus-visible {
+.about-link-row:focus-visible,
+.about-disclosure-toggle:focus-visible,
+.about-licence-trigger:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 1px var(--matter-accent);
 }
@@ -1362,10 +1309,6 @@ button.quarks-open:focus-visible {
   background: var(--matter-hover);
   color: var(--matter-text);
 }
-.about-disclosure-toggle:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 1px var(--matter-accent);
-}
 .about-disclosure-bar > .matter-button.about-privacy-link {
   flex: none;
   gap: 4px;
@@ -1469,10 +1412,6 @@ button.quarks-open:focus-visible {
   background: var(--matter-hover);
   color: var(--matter-text);
 }
-.about-back-link:focus-visible {
-  outline: none;
-  box-shadow: var(--matter-focus-ring);
-}
 .about-back-icon {
   width: 14px;
   height: 14px;
@@ -1512,10 +1451,6 @@ button.quarks-open:focus-visible {
 }
 .about-licence-trigger:hover {
   background: var(--matter-hover);
-}
-.about-licence-trigger:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 1px var(--matter-accent);
 }
 .about-pkg-title {
   display: flex;
@@ -1709,8 +1644,7 @@ button.quarks-open:focus-visible {
     .quarks-list,
     .quarks-updates,
     .quarks-building,
-    .quark-log-lines,
-    .quark-card
+    .quark-log-lines
   ) {
   border: 0;
   border-radius: calc(2 * var(--matter-radius));
@@ -1719,7 +1653,7 @@ button.quarks-open:focus-visible {
 /* Inside a card, as Advanced's rows and Appearance's list are, the card is theirs. */
 .settings-pane[data-compact]
   .matter-settings-rows
-  :is(.matter-settings-rows, .settings-empty, .quarks-list, .quark-log-lines, .quark-card) {
+  :is(.matter-settings-rows, .settings-empty, .quarks-list, .quark-log-lines) {
   border-radius: 0;
   background: none;
 }

@@ -67,9 +67,6 @@
   .matter-button,
   .matter-menu-button,
   .matter-settings-advanced-toggle,
-  .about-disclosure-toggle,
-  .about-licence-trigger,
-  .about-link-row,
   .about-back-link,
   .settings-content :is(.matter-button, .matter-menu-button)[data-size="sm"],
   .nucleus-away-try,
@@ -136,7 +133,6 @@
   .matter-menu-item,
   .matter-action,
   .palette-row,
-  .nucleus-window,
   .settings-rail-button,
   .marketplace-rail-item,
   .conversation-picker-row,
@@ -197,7 +193,6 @@
   }
   .nucleus-away-try--compact {
     min-width: 44px;
-    min-height: 40px;
     height: 40px;
     padding-inline: 12px;
   }

@@ -38,8 +38,7 @@
   font-size: 15px;
 }
 /* The palette itself is the field's frame: no ring of a field's own. */
-.palette .palette-field:focus,
-.palette .palette-field:focus-visible {
+.palette .palette-field:focus {
   outline: none;
   box-shadow: none;
 }
@@ -275,7 +274,6 @@
   --room: calc(100dvh - var(--home-row) - var(--compact-bottom) - var(--dock-band) - 22px);
   position: absolute;
   inset: auto 0 calc(100% + 8px);
-  box-sizing: border-box;
   max-height: calc(max(var(--row), var(--room)) + 10px);
   border: 1px solid var(--matter-glass-edge);
   border-radius: var(--matter-radius-window);

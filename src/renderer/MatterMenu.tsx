@@ -89,7 +89,7 @@ function AwayComputers({ close }: { close: () => void }) {
   return (
     <div className="nucleus-away-card">
       {offline && (
-        <div className="nucleus-away nucleus-away-row" role="status">
+        <div className="nucleus-away" role="status">
           <StatusDot
             size="sm"
             style={{ "--matter-status-color": statusColor("warn") } as CSSProperties}
@@ -122,7 +122,7 @@ function AwayComputer({ record, close }: { record: ComputerRecord; close: () => 
   if (!shows || offline) return null;
   if (waits)
     return (
-      <div className="nucleus-away nucleus-away-row" role="status">
+      <div className="nucleus-away" role="status">
         <div className="nucleus-away-copy">
           <span className="nucleus-away-said">
             {trimDots(words.said)}
@@ -132,9 +132,8 @@ function AwayComputer({ record, close }: { record: ComputerRecord; close: () => 
       </div>
     );
   const check = checkBesideName(words.check, record.computer.name);
-  const _id = record.computer.id;
   return (
-    <div className="nucleus-away nucleus-away-row" role="none" data-menu-row="">
+    <div className="nucleus-away" role="none" data-menu-row="">
       <StatusDot
         size="sm"
         style={{ "--matter-status-color": statusColor("warn") } as CSSProperties}

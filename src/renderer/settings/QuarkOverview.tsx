@@ -128,7 +128,10 @@ export function QuarkOverview({
       />
       {update}
       {unseen.length > 0 && (
-        <ul className="quark-card quark-notifications" aria-label={`What ${title} told you`}>
+        <ul
+          className="matter-settings-rows quark-notifications"
+          aria-label={`What ${title} told you`}
+        >
           {unseen.map(({ id, notification }) => (
             <li key={id} className="quark-notification">
               <div>
