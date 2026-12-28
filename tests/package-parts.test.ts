@@ -126,6 +126,11 @@ it.live(
         expect(said).toContain(`skills/${manifest}`);
         await rm(join(file, ".."), { recursive: true });
       }
+      // Folded over lines, which would list the skill as ">-".
+      await writeFile(skill, "---\nname: greet\ndescription: >-\n  Say hello.\n---\n");
+      await expect(Effect.runPromise(checkSkills(directory, "greeter"))).rejects.toThrow(
+        /one-line description/,
+      );
       await writeFile(skill, "---\nname: wave\ndescription: Wave.\n---\n");
       await expect(Effect.runPromise(checkSkills(directory, "greeter"))).rejects.toThrow();
       // A quark with no skills is no plugin.
