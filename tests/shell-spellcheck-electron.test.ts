@@ -1,17 +1,8 @@
-import { spawn } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { build } from "esbuild";
-import { describe, expect, onTestFinished, test } from "vitest";
-import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
-import { groupLeader, groupOf } from "../src/process-group.ts";
-import { programEnv } from "../src/program-path.ts";
+import { describe, expect, test } from "vitest";
+import { bundleMain, drawable, runElectron } from "./electron-page.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const drawable = process.platform !== "linux" || !!process.env.DISPLAY;
-const electron = createRequire(import.meta.url)("electron") as string;
-const sandbox = process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
 
 interface ProbeResult {
   readonly sessions: readonly {
@@ -176,33 +167,8 @@ void app.whenReady().then(async () => {
 `,
     );
 
-    await build({
-      entryPoints: [entry],
-      outfile: bundle,
-      bundle: true,
-      platform: "node",
-      format: "cjs",
-      external: ["electron"],
-    });
-
-    const child = spawn(electron, [...sandbox, `--log-net-log=${netLogPath}`, bundle], {
-      ...groupLeader,
-      stdio: ["ignore", "pipe", "pipe"],
-      env: programEnv(process.env, { HOME: dir, SHELL: "/bin/sh" }),
-    });
-    const group = groupOf(child);
-    onTestFinished(async () => {
-      if (child.exitCode === null && child.signalCode === null) await group.kill();
-    });
-
-    let stderr = "";
-    child.stderr?.on("data", (chunk) => {
-      stderr += chunk;
-    });
-    child.stdout?.resume();
-
-    const code = await new Promise<number | null>((done) => child.once("exit", done));
-    expect(code, `Electron probe failed: ${stderr}`).toBe(0);
+    await bundleMain(entry, bundle);
+    await runElectron([`--log-net-log=${netLogPath}`, bundle], { HOME: dir, SHELL: "/bin/sh" });
 
     const probe = JSON.parse(await readFile(resultPath, "utf8")) as ProbeResult;
     for (const item of probe.sessions) {

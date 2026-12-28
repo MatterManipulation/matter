@@ -1,30 +1,22 @@
 // A view of another computer's `localhost` in a real Electron: its page and
 // the page's WebSocket reach that computer's loopback through the listener and
 // the route, its credential answered from main alone, and it goes nowhere else.
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
-import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { WebSocket } from "@effect/platform-node/NodeWS";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
-import { build } from "esbuild";
 import { expect, onTestFinished, test } from "vitest";
-import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
 import type { Device, Devices } from "../src/door/devices.ts";
 import { makeDoor } from "../src/door/dispatch.ts";
 import { loopbackRoute } from "../src/door/loopback.ts";
 import { leftOf, pairedBy, sessionCookieName } from "../src/door/session.ts";
 import { listeners } from "../src/listeners.ts";
 import { loopbackProxy } from "../src/server/loopback-proxy.ts";
+import { bundleMain, drawable, jsonLines, runElectron } from "./electron-page.ts";
 import { served } from "./served-door.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-/** Electron draws nothing on Linux without a display: there the test waits for one. */
-const drawable = process.platform !== "linux" || !!process.env.DISPLAY;
-const electron = createRequire(import.meta.url)("electron") as string;
-const sandbox = process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
 
 const STUDIO = "0f9a3c1e-2b4d-4e6f-8a1b-3c5d7e9f1a2b";
 const ORIGIN = "https://studio.example.ts.net:4000";
@@ -141,51 +133,21 @@ test.skipIf(!drawable)(
     const dev = await devPage();
     const mac = await carried();
     const main = resolve("artifacts", "test", "loopback-view-main.cjs");
-    await build({
-      entryPoints: [resolve("tests/fixtures/loopback-view/main.ts")],
-      outfile: main,
-      bundle: true,
-      platform: "node",
-      format: "cjs",
-      external: ["electron"],
-      logLevel: "silent",
-    });
+    await bundleMain("tests/fixtures/loopback-view/main.ts", main);
     const userData = await tempFolder("loopback-view");
     const closed = await closedPort();
-    const steps = new Map<string, unknown>();
-    await new Promise<void>((done, failed) => {
-      const child = spawn(electron, [...sandbox, main], {
-        env: {
-          ...process.env,
-          LOOPBACK_COMPUTER: STUDIO,
-          LOOPBACK_LISTENER: String(mac.port),
-          LOOPBACK_PAGE: `http://localhost:${dev.port}/`,
-          // As a dev server prints it: every address, read as localhost.
-          LOOPBACK_FIRST: `http://0.0.0.0:${dev.port}/`,
-          LOOPBACK_CLOSED: String(closed),
-          LOOPBACK_PUBLIC: `http://${PUBLIC}:${dev.port}`,
-          LOOPBACK_CREDENTIAL: CREDENTIAL,
-          LOOPBACK_USER_DATA: join(userData, "electron"),
-        },
-        stdio: ["ignore", "pipe", "inherit"],
-      });
-      let text = "";
-      child.stdout.on("data", (chunk) => {
-        text += chunk;
-        for (const line of text.split("\n").slice(0, -1)) {
-          try {
-            const { step, value } = JSON.parse(line) as { step: string; value: unknown };
-            steps.set(step, value);
-          } catch {
-            // Electron's own lines.
-          }
-        }
-        text = text.slice(text.lastIndexOf("\n") + 1);
-      });
-      child.once("exit", () =>
-        steps.has("done") ? done() : failed(new Error("The fixture ended early")),
-      );
+    const output = await runElectron([main], {
+      LOOPBACK_COMPUTER: STUDIO,
+      LOOPBACK_LISTENER: String(mac.port),
+      LOOPBACK_PAGE: `http://localhost:${dev.port}/`,
+      // As a dev server prints it: every address, read as localhost.
+      LOOPBACK_FIRST: `http://0.0.0.0:${dev.port}/`,
+      LOOPBACK_CLOSED: String(closed),
+      LOOPBACK_PUBLIC: `http://${PUBLIC}:${dev.port}`,
+      LOOPBACK_CREDENTIAL: CREDENTIAL,
+      LOOPBACK_USER_DATA: join(userData, "electron"),
     });
+    const steps = new Map(jsonLines(output).map(({ step, value }) => [step, value]));
 
     expect(steps.get("socket")).toBe("HELLO");
     expect(steps.get("location")).toBe(`http://localhost:${dev.port}/`);
