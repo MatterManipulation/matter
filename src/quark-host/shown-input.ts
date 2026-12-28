@@ -11,7 +11,7 @@ import type { JsonValue } from "../sdk/json.ts";
 /** What a masked value reads as. */
 export const MASKED = "••••••";
 /** The most values a card lists, and the most characters of each. */
-const MOST_FIELDS = 40;
+const MOST_FIELDS = 500;
 const LONGEST_VALUE = 2_000;
 
 /** One value of the input, by its path in it. */
@@ -123,8 +123,12 @@ const said = (value: JsonValue) => {
   return points.length > LONGEST_VALUE ? `${points.slice(0, LONGEST_VALUE - 1).join("")}…` : text;
 };
 
-/** `input` as the card lists it, under its tool's input `schema`. */
-export function shownInput(input: JsonValue | undefined, schema: unknown): ShownField[] {
+/** `input` as the card lists it, under its tool's input `schema`, and how many
+ * of its values the list leaves out. */
+export function shownInput(
+  input: JsonValue | undefined,
+  schema: unknown,
+): { readonly fields: ShownField[]; readonly more: number } {
   const fields: ShownField[] = [];
   /** `step` is the value's key in its object, or its place in its array. */
   const walk = (
@@ -133,7 +137,6 @@ export function shownInput(input: JsonValue | undefined, schema: unknown): Shown
     parent: string,
     step: { key: string } | { index: number } | undefined,
   ) => {
-    if (fields.length >= MOST_FIELDS) return;
     const schemas = applying === "unknown" ? "unknown" : expanded(schema, applying);
     const own = step === undefined ? "" : "index" in step ? `${step.index + 1}` : step.key;
     const name = parent && own ? `${parent}.${own}` : own;
@@ -155,8 +158,8 @@ export function shownInput(input: JsonValue | undefined, schema: unknown): Shown
     const path = step !== undefined && "key" in step && step.key === PATH_KEY;
     fields.push({ name, value: said(value), ...(path ? { path: true as const } : {}) });
   };
-  if (input === undefined) return fields;
-  walk(input, [schema], "", undefined);
-  // Where it goes first, whatever order the agent sent its fields in.
-  return [...fields.filter((field) => field.path), ...fields.filter((field) => !field.path)];
+  if (input !== undefined) walk(input, [schema], "", undefined);
+  // Where it goes first, whatever order the agent sent its fields in, so it is never left out.
+  const all = [...fields.filter((field) => field.path), ...fields.filter((field) => !field.path)];
+  return { fields: all.slice(0, MOST_FIELDS), more: Math.max(0, all.length - MOST_FIELDS) };
 }

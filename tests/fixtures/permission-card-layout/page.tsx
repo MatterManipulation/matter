@@ -64,6 +64,7 @@ const request = (scene: string, id = "turn-on"): ConfirmationRequest => {
             },
           ]
         : [{ name: "title", value: "Launch plan" }],
+      more: long ? 12 : 0,
     },
     covers: tools(long),
   };
