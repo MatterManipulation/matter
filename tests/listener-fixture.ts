@@ -152,7 +152,7 @@ export const listening = Effect.suspend(() => listeningWith());
 /** A development run's updates, and another computer's press answered as
  * its `RemoteUpdate` would with no desk to restart: what a listener's test
  * of anything but an update runs with. */
-const noUpdates = RemoteUpdate.layerWith(Effect.succeed(0)).pipe(
+export const noUpdates = RemoteUpdate.layerWith(Effect.succeed(0)).pipe(
   Layer.provideMerge(Updates.layerOff("0.0.0-test", false)),
   Layer.provide(
     Layer.succeed(UpdateDesk, {
@@ -163,7 +163,7 @@ const noUpdates = RemoteUpdate.layerWith(Effect.succeed(0)).pipe(
 
 /** Another computer's agents, as a listener's test of anything else meets
  * them: every call of theirs fails. */
-const noAgents = ComputerAgents.of({
+export const noAgents = ComputerAgents.of({
   tool: () => Effect.succeed("unpaired"),
   follow: () => Effect.succeed("failed"),
 });

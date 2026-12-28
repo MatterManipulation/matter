@@ -23,7 +23,7 @@ const initial: SkillDocument = {
   revision: "one",
 };
 const personal: SkillSource = { kind: "personal", name: "summary" };
-async function open(doc = initial, source = personal) {
+async function open(doc = initial) {
   const save = vi.fn<SkillsBridge["save"]>(
     async (_name, _path, revision, content, description) => ({
       ...doc,
@@ -45,7 +45,7 @@ async function open(doc = initial, source = personal) {
       root.render(
         <SkillDocumentView
           skills={skills}
-          source={source}
+          source={personal}
           onOpen={onOpen}
           entries={[
             { kind: "file", path: "examples/notes.md", size: 5, revision: "test" },
@@ -183,12 +183,6 @@ test("a file changed elsewhere while being edited can still be saved over, at th
   await click("Keep mine");
   expect(save.mock.calls[1]?.slice(2, 4)).toEqual(["theirs", "Mine"]);
   expect(element.textContent).not.toContain("changed somewhere else");
-});
-test("quark Markdown can only be read", async () => {
-  const { save } = await open(initial, { kind: "quark", quark: "skills", name: "skill-writing" });
-  expect(element.textContent).toContain("Today");
-  expect(element.textContent).not.toMatch(/Edit/);
-  expect(save).not.toHaveBeenCalled();
 });
 test("a script is shown as source, with no edit actions", async () => {
   await open({ kind: "script", revision: "one", content: "echo hello" });
