@@ -765,14 +765,16 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
         yield* deleteAgent(deps.home, owner.installation, owner.key);
       }),
     );
-  /** Closes the installation's agents, each saying its quark `what`, by the quark's title. */
-  const closeAllOf = (installation: string, what: "stopped" | "was removed") =>
-    Effect.forEach(
-      [...agents.ref.current.values()].filter(
-        (running) => running.owner.installation === installation,
+  /** Closes the installation's agents, each saying `why`, by its quark's title. */
+  const closeAllOf = (installation: string, why: (title: string) => string, cutOff?: CutOffKind) =>
+    Effect.suspend(() =>
+      Effect.forEach(
+        [...agents.ref.current.values()].filter(
+          (running) => running.owner.installation === installation,
+        ),
+        (running) => close(running, why(running.owner.quark.title), cutOff),
+        { concurrency: 8, discard: true },
       ),
-      (running) => close(running, `${running.owner.quark.title} ${what}`),
-      { concurrency: 8, discard: true },
     );
   /** The quark stopped: each of its agents closes, its turn interrupted and
    * its engine ended. Its records stay for the quark's next start. When
@@ -784,32 +786,22 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
       readonly cutOff?: CutOffKind;
       readonly stopReason?: "quit" | "update" | "restart" | "crash";
     },
-  ) =>
-    lane(
-      installation,
-      Effect.suspend(() => {
-        if (!stop?.cutOff) return closeAllOf(installation, "stopped");
-        const { cutOff, stopReason } = stop;
-        return Effect.forEach(
-          [...agents.ref.current.values()].filter(
-            (running) => running.owner.installation === installation,
-          ),
-          (running) => {
-            const title = running.owner.quark.title;
-            const why =
-              stopReason === "update"
-                ? "Matter updated"
-                : stopReason === "quit"
-                  ? "Matter quit"
-                  : stopReason === "crash"
-                    ? `${title} crashed`
-                    : `${title} restarted`;
-            return close(running, why, cutOff);
-          },
-          { concurrency: 8, discard: true },
-        );
-      }),
-    );
+  ) => {
+    const why = (title: string) => {
+      if (!stop?.cutOff) return `${title} stopped`;
+      switch (stop.stopReason) {
+        case "update":
+          return "Matter updated";
+        case "quit":
+          return "Matter quit";
+        case "crash":
+          return `${title} crashed`;
+        default:
+          return `${title} restarted`;
+      }
+    };
+    return lane(installation, closeAllOf(installation, why, stop?.cutOff));
+  };
   /** Matter quits or updates: a turn each agent runs carries on once Matter starts again. */
   const closeAll = (reason: string, cutOff: CutOffKind = "clean") =>
     Effect.suspend(() =>
@@ -852,7 +844,7 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
       yield* lane(
         installation,
         Effect.gen(function* () {
-          yield* closeAllOf(installation, "was removed");
+          yield* closeAllOf(installation, (title) => `${title} was removed`);
           yield* deleteInstallation(deps.home, installation);
         }),
       );
