@@ -33,6 +33,7 @@ import {
 import type { GitSourceInput } from "../sdk/quark-installs.ts";
 import { tryPromiseToEnd } from "../settled-promise.ts";
 import { sharedRuns } from "../shared-runs.ts";
+import { answered, boundedText } from "../updates/download.ts";
 import type { SiteFetch } from "../updates/site.ts";
 import {
   DiskFailed,
@@ -625,31 +626,12 @@ const download = (
   });
 
 /** A response's text, refusing past `limit` bytes. */
-const bounded = Effect.fn("bounded")(function* (response: Response, limit: number) {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  if (response.body)
-    yield* Effect.acquireUseRelease(
-      Effect.sync(() => Readable.fromWeb(response.body as WebStream<Uint8Array>)),
-      (body) =>
-        Stream.fromAsyncIterable(body, diskFailed).pipe(
-          Stream.runForEach((chunk) =>
-            Effect.suspend(() => {
-              size += (chunk as Buffer).length;
-              if (size > limit)
-                return Effect.fail(diskFailed(new Error(`More than ${limit} bytes`)));
-              chunks.push(chunk as Buffer);
-              return Effect.void;
-            }),
-          ),
-        ),
-      (body) =>
-        Effect.sync(() => {
-          body.destroy();
-        }),
-    );
-  return Buffer.concat(chunks).toString("utf8");
-});
+const bounded = (response: Response, limit: number) =>
+  Effect.gen(function* () {
+    const { reader } = yield* answered(Effect.succeed(response));
+    const text = yield* boundedText({ reader, limit, onError: diskFailed });
+    return text ?? (yield* Effect.fail(diskFailed(new Error(`More than ${limit} bytes`))));
+  }).pipe(Effect.scoped);
 
 /** Every entry in the one top folder a repository archive must have. */
 const eachRepositoryEntry = <E>(
