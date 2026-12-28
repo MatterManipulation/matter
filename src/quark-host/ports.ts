@@ -10,6 +10,11 @@ import type * as Scope from "effect/Scope";
 import type { ComputerToolCall, SubagentCall, UnderCall } from "../agent/protocol.ts";
 import type { SubagentResult } from "../agent/subagents.ts";
 import type { ComputerToolAnswer } from "../contract/computer-agents.ts";
+import type {
+  AgentConversation,
+  IntegrationRequest,
+  OwnConnectors,
+} from "../contract/integrations.ts";
 import type { ComputerChange } from "../home/computer.ts";
 import type { PageDraft } from "../home/transcript.ts";
 import type { OwnAgentEvent } from "../sdk/agent-journal.ts";
@@ -26,6 +31,7 @@ import type { ConversationAddress, HelperConversation } from "../sdk/conversatio
 import type { KitStatus, QuarkInstallFailure } from "../sdk/desktop.ts";
 import { failureOf, type Problem, type WireFailure } from "../sdk/errors.ts";
 import { GenerateUnavailable } from "../sdk/failures.ts";
+import type { JsonValue } from "../sdk/json.ts";
 import { KIT } from "../sdk/kit-version.ts";
 import type { MarketplaceReply, MarketplaceRequest } from "../sdk/marketplace-requests.ts";
 import type { NotificationOutcome, QuarkNotification } from "../sdk/notifications.ts";
@@ -178,6 +184,15 @@ export class OwnAgents extends Context.Service<
       to: Reachable,
       text: string,
     ) => Effect.Effect<void, PortFailure>;
+    /** The read-only tools of the connectors the account of `agent`'s own
+     * engine brings, and a call of one, through that engine and with no turn
+     * of it: refused once the agent runs on another. */
+    readonly connectorTools: (
+      agent: AgentConversation,
+    ) => Effect.Effect<OwnConnectors, PortFailure>;
+    readonly callConnector: (
+      call: Omit<Extract<IntegrationRequest, { kind: "call" }>, "kind">,
+    ) => Effect.Effect<JsonValue, PortFailure>;
     /** Another quark's agent, as a quark it calls hears of it. */
     readonly describe: (agent: QuarkAgentCaller) => Effect.Effect<AgentDescription, PortFailure>;
     /** How the person lets `agent` work now. */
@@ -620,6 +635,8 @@ export const HostPorts = {
       request: () => Effect.fail(new AgentsUnreachable()),
       release: () => Effect.void,
       tell: () => Effect.fail(new AgentsNotThere()),
+      connectorTools: () => Effect.succeed({ tools: [] }),
+      callConnector: () => Effect.fail(new EnginesUnavailable()),
       describe: () => Effect.fail(new CallerUnknown()),
       // Without Matter's agents to say, it asks before each change.
       access: () => Effect.succeed("asks" as const),

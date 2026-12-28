@@ -64,7 +64,7 @@ export { idOf, isInert, MenuLevel, type MenuRow, offOf, signOf } from "./menu-le
 // quark's test reaches only through `testWindowPort`.
 export type { QuarkWindowPort, WindowFailure } from "./port.ts";
 export { type ScheduleEditing, ScheduleEditor } from "./ScheduleEditor.tsx";
-export { ScheduleRow } from "./ScheduleRow.tsx";
+export { SCHEDULE_GROUPS, ScheduleRow, scheduleGroup } from "./ScheduleRow.tsx";
 export {
   type QuarkOwner,
   type QuarkPeer,

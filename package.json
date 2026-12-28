@@ -57,6 +57,7 @@
     "lean-qr": "2.7.4",
     "node-pty": "1.2.0-beta.18",
     "npm": "12.2.2",
+    "quickjs-wasi": "3.6.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tar": "8.1.3",

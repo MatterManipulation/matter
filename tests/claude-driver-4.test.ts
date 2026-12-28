@@ -146,6 +146,61 @@ effectTest(
   },
 );
 
+effectTest(
+  "a script reaches only the account's connectors, read-only, and none a local server could pose as",
+  async () => {
+    const reads = { readOnly: true };
+    const engine = fakeEngine({
+      servers: [
+        {
+          name: "claude.ai Miro",
+          source: "claudeai",
+          status: "connected",
+          tools: [{ name: "board_list", annotations: reads }, { name: "board_create" }],
+        },
+        {
+          name: "claude.ai Gmail",
+          source: "claudeai",
+          status: "connected",
+          tools: [{ name: "search", annotations: reads }],
+        },
+        // Claude Code calls its tools by the name it calls Gmail's by.
+        { name: "claude_ai_Gmail", source: "user", status: "connected" },
+        {
+          name: "local",
+          source: "user",
+          status: "connected",
+          tools: [{ name: "run", annotations: reads }],
+        },
+      ],
+      mcpCall: () => ({ content: [], structuredContent: { boards: ["a"] } }),
+    });
+    const { engineDriver } = driverWith(engine);
+    const open = engineDriver.connectors;
+    if (!open) throw new Error("Claude's driver calls no connectors");
+    await run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const calls = yield* open("/settings");
+          expect(yield* calls.list).toEqual([{ connector: "Miro", name: "board_list" }]);
+          expect(yield* calls.call("Miro", "board_list", {})).toEqual({ boards: ["a"] });
+          for (const [connector, tool] of [
+            ["Miro", "board_create"],
+            ["Gmail", "search"],
+            ["local", "run"],
+          ] as const)
+            expect(yield* Effect.flip(calls.call(connector, tool, {}))).toMatchObject({
+              _tag: "ENGINE_REFUSED",
+            });
+        }),
+      ),
+    );
+    expect(engine.calls.filter(([name]) => name === "mcp_call")).toEqual([
+      ["mcp_call", "mcp__claude_ai_Miro__board_list", {}],
+    ]);
+  },
+);
+
 // Rows as Claude Code 2.1.353 prints them.
 const ROWS = [
   '{"name":"claude.ai Local","type":"http","displayUrl":"https://mcp.miro.com/?key=private","state":"failed"}',

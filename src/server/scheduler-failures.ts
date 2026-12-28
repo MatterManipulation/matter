@@ -1,5 +1,7 @@
 // How a change of the schedules is refused, each code and its words as they were.
+import * as Effect from "effect/Effect";
 import { matterFailure } from "../sdk/coded-error.ts";
+import type { ScheduleRepeat } from "../sdk/schedules-schema.ts";
 
 export class SchedulePast extends matterFailure<SchedulePast>()("SCHEDULE_PAST", {
   message: "This time has already passed.",
@@ -35,6 +37,27 @@ export class ScheduleNotFound extends matterFailure<ScheduleNotFound>()("SCHEDUL
   message: "This schedule is no longer there.",
   guidance: "Open the schedules again to see them as they are.",
 }) {}
+
+export class ScheduleTooOften extends matterFailure<ScheduleTooOften>()("SCHEDULE_TOO_OFTEN", {
+  message: "A message can go every hour at most.",
+  agentGuidance: "Every few minutes is for a check: give script and uses.",
+}) {}
+
+export class ScheduleCheckOnce extends matterFailure<ScheduleCheckOnce>()("SCHEDULE_CHECK_ONCE", {
+  message: "A check repeats.",
+  agentGuidance: "For one time, add a message to yourself, with no script.",
+}) {}
+
+/** What a repeat is for: every few minutes a check alone, as each message is
+ * an agent's turn, and once a message alone. */
+export const refuseRepeat = (
+  { kind }: ScheduleRepeat,
+  check: boolean,
+): Effect.Effect<void, ScheduleTooOften | ScheduleCheckOnce> => {
+  if (kind === "minutes" && !check) return Effect.fail(new ScheduleTooOften({}));
+  if (kind === "once" && check) return Effect.fail(new ScheduleCheckOnce({}));
+  return Effect.void;
+};
 
 /** Run now while no run can be recorded first. */
 export class SchedulesUnsaved extends matterFailure<SchedulesUnsaved>()("SCHEDULES_UNSAVED", {

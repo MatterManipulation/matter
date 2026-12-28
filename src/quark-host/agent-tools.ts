@@ -11,7 +11,7 @@ import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import type { QuarkDescriptor, QuarkManifest } from "../sdk/contracts.ts";
 import { invalidInput } from "../sdk/errors.ts";
 import { GLUONS_META } from "../sdk/gluons.ts";
-import { isJsonObject, isJsonValue } from "../sdk/json.ts";
+import { isJsonObject, isJsonValue, type JsonValue } from "../sdk/json.ts";
 import { QUARK_LIMITS } from "../sdk/limits.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { jsonContent, textContent } from "../sdk/mcp-results.ts";
@@ -51,6 +51,13 @@ class NoSuchTool extends matterFailure<NoSuchTool>()("UNKNOWN_OPERATION", {
   message: "No running quark offers that action.",
   agentGuidance: ({ tool }) =>
     `${MATTER_TOOLS.quarks} lists the quarks, and ${MATTER_TOOLS.quarkOperations} each one's tools.\nNo running quark has a tool ${tool}.`,
+}) {}
+/** A script's call can't wait on the person, who doesn't know of it. */
+class AsksThePerson extends matterFailure<AsksThePerson>()("SCRIPT_TOOL_ASKS", {
+  fields: { tool: Schema.String },
+  unsent: ["tool"],
+  message: "It needs the person's answer.",
+  agentGuidance: ({ tool }) => `${tool} asks the person: call it yourself.`,
 }) {}
 export const noSuchTool = (tool: string) => new NoSuchTool({ tool });
 
@@ -107,6 +114,14 @@ export class AgentTools extends Context.Service<
       /** Puts Matter's own line under the call (`CallOptions.told`). */
       told?: (line: string) => Effect.Effect<void>,
     ) => Effect.Effect<CallToolResult, Error>;
+    /** What a tool answers `agent`, as its method gives it: for a script,
+     * whose calls no one watches. An allowed action the person hasn't turned
+     * on refuses the call, and no card asks for it. */
+    readonly value: (
+      tool: AgentTool,
+      input: JsonValue,
+      agent: Caller,
+    ) => Effect.Effect<JsonValue | undefined, Error>;
     /** A tool called by its name with no agent behind it, as Matter's own tests reach one. */
     readonly query: (name: string, input: unknown) => Effect.Effect<CallToolResult, Error>;
     /** The MCP App document of an installed quark's card visible to `viewer`,
@@ -160,6 +175,20 @@ export class AgentTools extends Context.Service<
           yield* router.running(chosen.quark);
           return chosen;
         });
+      /** The agent behind a call of `chosen`, as its quark and a card name it. */
+      const behindCall = (agent: Caller, chosen: ReturnType<typeof identityOf>) =>
+        Effect.gen(function* () {
+          const caller = yield* toolCallerFor(agent, chosen.installation, agents.describe);
+          const callAgent = yield* callAgents.of(agent, chosen.id);
+          // Named only when a request needs it.
+          const asker: Asker = requestCallerFor(agent, agents.describe).pipe(
+            Effect.catch((error) => {
+              const cause = unthrown(error);
+              return cause instanceof Error ? Effect.fail(cause) : Effect.die(cause);
+            }),
+          );
+          return { caller, callAgent, asker };
+        }).pipe(Effect.mapError((failure) => asError(unthrown(failure))));
       const runTool = (
         target: CallTarget,
         name: string,
@@ -180,37 +209,18 @@ export class AgentTools extends Context.Service<
           // The tool is this installation's package's from here on: who
           // called may wait on Matter's records, and the call goes to no other.
           const chosen = typeof target === "string" ? identityOf(quark) : target;
-          const caller = agent
-            ? yield* Effect.mapError(
-                toolCallerFor(agent, chosen.installation, agents.describe),
-                (failure) => asError(unthrown(failure)),
-              )
-            : undefined;
+          const behind = agent ? yield* behindCall(agent, chosen) : undefined;
           if (!isJsonValue(input))
             return yield* Effect.fail(
               invalidInput(operation.name, "input must be JSON", {
                 detail: { inputSchema: operation.inputSchema },
               }),
             );
-          // Named only when a request needs it.
-          const asker: Asker | undefined = agent
-            ? requestCallerFor(agent, agents.describe).pipe(
-                Effect.catch((error) => {
-                  const cause = unthrown(error);
-                  return cause instanceof Error ? Effect.fail(cause) : Effect.die(cause);
-                }),
-              )
-            : undefined;
-          const callAgent = agent
-            ? yield* Effect.mapError(callAgents.of(agent, chosen.id), (failure) =>
-                asError(unthrown(failure)),
-              )
-            : undefined;
           // Only an agent's direct call may ask the person to turn its tool's
           // action on: standing again at their yes as the same life of that
           // agent, in the same mode as when its card was raised.
           const ask: PermissionAsk | undefined =
-            agent && callAgent
+            agent && behind
               ? {
                   standing: Effect.all([
                     callAgents.of(agent, chosen.id),
@@ -233,10 +243,8 @@ export class AgentTools extends Context.Service<
                 parts = attached;
               },
               ...(operation.effect ? { agent: operation.effect } : {}),
-              ...(asker ? { asker } : {}),
+              ...behind,
               ...(ask ? { ask } : {}),
-              ...(caller ? { caller } : {}),
-              ...(callAgent ? { callAgent } : {}),
               ...(toolCall ? { toolCall } : {}),
               ...(opened ? { opened } : {}),
               ...(told ? { told } : {}),
@@ -312,6 +320,21 @@ export class AgentTools extends Context.Service<
               .map((operation) => ({ quark, operation })),
           ),
         runTool,
+        value: ({ quark, operation }, input, agent) =>
+          Effect.gen(function* () {
+            const chosen = identityOf(quark);
+            return yield* router.into(
+              chosen,
+              { service: operation.service, member: operation.member, input },
+              false,
+              {
+                ...(yield* behindCall(agent, chosen)),
+                // A card its handler raises ends the call: nobody is asked.
+                asker: Effect.fail(new AsksThePerson({ tool: operation.name })),
+                ...(operation.effect ? { agent: operation.effect } : {}),
+              },
+            );
+          }),
         query: (name, input) =>
           Effect.flatMap(tool(name, HOST_VIEWER), ({ quark, operation }) =>
             runTool(identityOf(quark), operation.name, input),

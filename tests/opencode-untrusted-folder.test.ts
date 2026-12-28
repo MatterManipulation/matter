@@ -46,6 +46,8 @@ const startedWith = (env: NodeJS.ProcessEnv, options?: ServerOptions) =>
 
 // Only what the test names: none of the machine's own OPENCODE_ variables.
 const PLAIN = { PATH: process.env.PATH };
+/** Matter's schedules are the ones the person sees. */
+const TIMERS_OFF = { automations: false };
 const ARGS = ["serve", "--hostname=127.0.0.1", "--port=0"];
 
 it.live(
@@ -54,7 +56,8 @@ it.live(
     Effect.gen(function* () {
       expect(yield* startedWith(PLAIN, { untrustedFolder: true })).toEqual({
         args: ARGS,
-        env: ["OPENCODE_CONFIG_PROJECT_DISABLE"],
+        env: ["OPENCODE_CONFIG_CONTENT", "OPENCODE_CONFIG_PROJECT_DISABLE"],
+        config: JSON.stringify(TIMERS_OFF),
         projectConfigOff: "1",
       });
       const skills = ["/home/q/projects/skills"];
@@ -67,7 +70,7 @@ it.live(
       ).toEqual({
         args: ARGS,
         env: ["OPENCODE_CONFIG_CONTENT", "OPENCODE_CONFIG_PROJECT_DISABLE"],
-        config: JSON.stringify({ model: "x", plugins: ["their-plugin"], skills }),
+        config: JSON.stringify({ model: "x", plugins: ["their-plugin"], skills, ...TIMERS_OFF }),
         projectConfigOff: "1",
       });
       // The person's own switch for project configuration doesn't turn it on here.
@@ -77,11 +80,15 @@ it.live(
           { untrustedFolder: true },
         )).projectConfigOff,
       ).toBe("1");
-      expect(yield* startedWith(PLAIN)).toEqual({ args: ARGS, env: [] });
+      expect(yield* startedWith(PLAIN)).toEqual({
+        args: ARGS,
+        env: ["OPENCODE_CONFIG_CONTENT"],
+        config: JSON.stringify(TIMERS_OFF),
+      });
       expect(yield* startedWith(PLAIN, { skills })).toEqual({
         args: ARGS,
         env: ["OPENCODE_CONFIG_CONTENT"],
-        config: JSON.stringify({ skills }),
+        config: JSON.stringify({ skills, ...TIMERS_OFF }),
       });
     }),
 );

@@ -6,30 +6,44 @@ import { nextRunText, repeatText, type ScheduleView, scheduleName } from "../sdk
 import { ActionMenu, type MenuAction, type MenuGroups, useActionMenu } from "./action-menu.tsx";
 import { useScheduleChanges } from "./conversation/schedules.ts";
 import { Icon, type IconName } from "./icons.tsx";
-import { ProblemNotice, Switch } from "./primitives.tsx";
+import { Button, ProblemNotice, Switch } from "./primitives.tsx";
 import { resetTime, useNow } from "./relative-time.ts";
 import { Tooltip } from "./Tooltip.tsx";
+
+/** Where Settings groups a schedule: what stopped first, then what
+ * comes, what is paused, and one-offs that had their run. */
+export const SCHEDULE_GROUPS = ["Needs you", "Up next", "Paused", "Past"] as const;
+export type ScheduleGroup = (typeof SCHEDULE_GROUPS)[number];
+export function scheduleGroup({ on, last, repeat }: ScheduleView): ScheduleGroup {
+  if (!on && last?.outcome === "stopped") return "Needs you";
+  if (on) return "Up next";
+  return last && (repeat.kind === "once" || repeat.kind === "reset") ? "Past" : "Paused";
+}
 
 /** What the person just asked of a schedule, shown at once until main answers. */
 type Asked = { on: boolean } | "remove" | "run";
 
 /**
  * One schedule, as Settings → Schedules and a conversation's clock list it:
- * its message on one line; how it repeats and when it runs next, or Paused;
- * why its last run didn't go; the conversation it writes to, where one is
- * given; a switch, and a menu with Edit, Run now and Delete. Continue at
- * reset's is Matter's own and offers only Delete.
+ * its message, or what a check looks for, on one line; how it repeats, or why
+ * it stopped or its last run didn't go; the conversation it writes to, where
+ * one is given; when it runs next; a switch, or Restart for a check that
+ * stopped; and a menu with Edit, Run now and Delete. A check is its agent's
+ * to edit. Continue at reset's is Matter's own and offers only Delete.
  */
 export function ScheduleRow({
   schedule,
   clock,
   conversation,
+  reads = [],
   onEdit,
 }: {
   schedule: ScheduleView;
   clock: ClockStyle;
   /** The conversation it writes to, named, which a press opens: Settings lists every one's. */
   conversation?: { name: string; icon?: ReactNode; onOpen(): void } | undefined;
+  /** The quarks and connectors a check reads, as the person knows them. */
+  reads?: readonly { name: string; icon?: ReactNode }[];
   onEdit(schedule: ScheduleView): void;
 }) {
   const now = useNow();
@@ -46,18 +60,34 @@ export function ScheduleRow({
     if (!result.ok) setProblem(result.problem);
   };
   const on = typeof asked === "object" ? asked.on : schedule.on;
-  const { last, repeat, next } = schedule;
-  const oneOff = repeat.kind === "once" || repeat.kind === "reset";
+  const { last, repeat, next, check } = schedule;
+  const group = scheduleGroup(schedule);
+  const often = repeatText(repeat, clock);
+  const rule = reads.length
+    ? `Checks ${new Intl.ListFormat(clock.locale, { type: "conjunction" }).format(reads.map((each) => each.name))} ${often.charAt(0).toLowerCase()}${often.slice(1)}`
+    : often;
+  // Only a run that failed is said: that one went is the conversation's to show.
+  const wrong =
+    asked === "run" || !(last?.outcome === "stopped" || last?.outcome === "skipped")
+      ? undefined
+      : last.reason;
   const when =
     asked === "run"
       ? "Running…"
-      : oneOff && !on && last?.outcome === "sent"
+      : group === "Past" && last?.outcome === "sent"
         ? `Sent ${resetTime(last.at, now, clock)}`
-        : !on
-          ? "Paused"
-          : next !== undefined
-            ? `Next run ${nextRunText(next, now)}`
+        : !conversation && group === "Paused"
+          ? // Settings says it over the group.
+            group
+          : on && next !== undefined
+            ? nextRunText(next, now)
             : undefined;
+  const turn = (to: boolean) => {
+    if (repeat.kind === "reset") return;
+    void ask({ on: to }, () =>
+      scheduleChanges.update(schedule.id, { text: schedule.text, repeat, on: to }),
+    );
+  };
   const menu = useActionMenu({ disabled: asked !== undefined });
   const remove: MenuAction<{ icon: IconName }> = {
     label: "Delete",
@@ -69,51 +99,74 @@ export function ScheduleRow({
     ? [[remove]]
     : [
         [
-          { label: "Edit", icon: "pencil", onSelect: () => onEdit(schedule) },
-          {
-            label: "Run now",
-            icon: "run",
-            onSelect: () => void ask("run", () => scheduleChanges.runNow(schedule.id)),
-          },
+          ...(check
+            ? []
+            : [
+                {
+                  label: "Edit",
+                  icon: "pencil" as const,
+                  onSelect: () => onEdit(schedule),
+                },
+              ]),
+          // A check that stopped restarts first.
+          ...(group === "Needs you"
+            ? []
+            : [
+                {
+                  label: "Run now",
+                  icon: "run" as const,
+                  onSelect: () => void ask("run", () => scheduleChanges.runNow(schedule.id)),
+                },
+              ]),
         ],
         [remove],
       ];
   return (
-    <li className="schedule-row" data-on={on ? "" : undefined} {...menu.target}>
+    <li
+      className="schedule-row"
+      data-idle={!on && group !== "Needs you" ? "" : undefined}
+      {...menu.target}
+    >
+      {conversation && (
+        <span className="schedule-row-icons" aria-hidden="true">
+          {(reads.length ? reads : [{ name: "", icon: undefined }]).map((each) => (
+            <span className="schedule-row-icon" key={each.name}>
+              {each.icon ?? <Icon name="clock" />}
+            </span>
+          ))}
+        </span>
+      )}
       <div className="schedule-row-words">
         <span className="schedule-row-message">{name}</span>
-        <span className="schedule-row-when">
-          {[repeatText(repeat, clock), when].filter(Boolean).join(" · ")}
-        </span>
-        {last?.outcome === "skipped" && asked !== "run" && (
-          <span className="schedule-row-problem">{last.reason}</span>
-        )}
-        {conversation && (
-          <button
-            type="button"
-            className="schedule-row-conversation"
-            aria-label={`Open ${conversation.name}`}
-            onClick={conversation.onOpen}
-          >
-            {conversation.icon}
-            <span>{conversation.name}</span>
-          </button>
-        )}
+        <span className="schedule-row-rule">{rule}</span>
+        {wrong && <span className="schedule-row-problem">{wrong}</span>}
         {problem && <ProblemNotice problem={problem} />}
       </div>
+      {conversation && (
+        <button
+          type="button"
+          className="schedule-row-conversation"
+          aria-label={`Open ${conversation.name}`}
+          onClick={conversation.onOpen}
+        >
+          {conversation.icon}
+          <span>{conversation.name}</span>
+          <Icon name="arrowRight" />
+        </button>
+      )}
       <div className="schedule-row-controls">
-        {!fixed && (
-          <Switch
-            label={name}
-            checked={on}
+        {when && <span className="schedule-row-when">{when}</span>}
+        {group === "Needs you" ? (
+          <Button
+            size="sm"
+            aria-label={`Restart ${name}`}
             busy={asked !== undefined}
-            onChange={(next) => {
-              if (repeat.kind === "reset") return;
-              void ask({ on: next }, () =>
-                scheduleChanges.update(schedule.id, { text: schedule.text, repeat, on: next }),
-              );
-            }}
-          />
+            onClick={() => turn(true)}
+          >
+            Restart
+          </Button>
+        ) : (
+          !fixed && <Switch label={name} checked={on} busy={asked !== undefined} onChange={turn} />
         )}
         <Tooltip label="More">
           <button

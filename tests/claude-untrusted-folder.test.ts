@@ -38,6 +38,7 @@ const started = (settingSources: string[]) => ({
   pathToClaudeCodeExecutable: "/claude",
   spawnClaudeCodeProcess: expect.any(Function),
   extraArgs: { "replay-user-messages": null },
+  disallowedTools: ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup"],
   env: {
     CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
     CLAUDE_CODE_MCP_APPS_HOST: "1",
