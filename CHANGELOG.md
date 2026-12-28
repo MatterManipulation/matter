@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- New kit version, 2026.12.28.22: `window.matter.updates.apply` and `window.matter.devices.unpairOthers` are gone. Quarks already built go on working unless they call one of them.
 - The search bar's kinds open in Matter's own menu, which stays inside a short window, and an approval's Details shows the right path for an edit when the agent's folder is relative or the file is outside it.
 - An agent's question is no longer taken as already shown because an earlier agent with the same key had asked one.
 - Settings → Appearance keeps the reason a theme quark's switch was refused until you press again, and Settings → About keeps a failure on screen while Try again runs.
