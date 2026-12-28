@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { isQueued, keepEntry } from "../contract/queued-entries.ts";
+import { ifMissing } from "../file-step.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { problemOf, problemText } from "../sdk/errors.ts";
 import { fileCause, missingFile, removeLeftCopies, syncFolder, writeWhole } from "../sdk/files.ts";
@@ -379,12 +380,7 @@ export const readEntries = Effect.fn("Transcript.readEntries")(function* (path: 
   const text = yield* Effect.tryPromise({
     try: () => readFile(path, "utf8"),
     catch: (cause) => new TranscriptFileFailure({ cause }),
-  }).pipe(
-    Effect.catchIf(
-      ({ cause }) => missingFile(cause),
-      () => Effect.succeed(""),
-    ),
-  );
+  }).pipe(ifMissing(""));
   const entries = new Map<string, Entry>();
   for (const line of text.split("\n")) {
     const entry = readEntry(line);

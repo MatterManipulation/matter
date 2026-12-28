@@ -3,9 +3,10 @@ import { cp, mkdir, readdir, rename, rmdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { fileStep, ifMissing } from "../file-step.ts";
 import { gitFormat } from "../home/registry.ts";
 import { optional } from "../sdk/build/effects.ts";
-import { FileError, missingFile, removeTree } from "../sdk/files.ts";
+import { removeTree } from "../sdk/files.ts";
 import { changedFiles, unlinked, upstreamCall, writeOriginal } from "./changed-quarks.ts";
 import { FolderNotEmpty, NotFromGit, NotInstalled, NoUpstreamUpdate } from "./failures.ts";
 import { type Installing, installedAs } from "./installs.ts";
@@ -43,23 +44,14 @@ export const writeSource = (ctx: Installing, quarkId: string, into: string) =>
       yield* Effect.promise(() =>
         cp(fetched.folder, writing, { recursive: true, errorOnExist: true, force: false }),
       );
-      const cleared = yield* Effect.tryPromise({
-        try: () => rmdir(into),
-        catch: (cause) => new FileError({ cause }),
-      }).pipe(
+      const cleared = yield* fileStep(() => rmdir(into)).pipe(
         Effect.as(true),
-        Effect.catchIf(
-          ({ cause }) => missingFile(cause),
-          () => Effect.succeed(true),
-        ),
+        ifMissing(true),
         Effect.catch(() => Effect.succeed(false)),
       );
       return (
         cleared &&
-        (yield* Effect.tryPromise({
-          try: () => rename(writing, into),
-          catch: (cause) => new FileError({ cause }),
-        }).pipe(
+        (yield* fileStep(() => rename(writing, into)).pipe(
           Effect.as(true),
           Effect.catch(() => Effect.succeed(false)),
         ))

@@ -17,6 +17,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
+import { fileStep, ifMissing } from "../file-step.ts";
 import { STRICT } from "../home/file.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import { closedOrEnded, ownProcess } from "../owned-process.ts";
@@ -30,7 +31,7 @@ import { QUARK_PACKAGE } from "../sdk/build/package-manifest.ts";
 import { QUARK_FILE } from "../sdk/build/source-manifest.ts";
 import { matterFailureOf } from "../sdk/coded-error.ts";
 import { failureAccount, problemAccount, problemOf } from "../sdk/errors.ts";
-import { FileError, missingFile, removeTree } from "../sdk/files.ts";
+import { removeTree } from "../sdk/files.ts";
 import { kitStanding } from "../sdk/kit-version.ts";
 import { tryPromiseToEnd } from "../settled-promise.ts";
 import {
@@ -95,14 +96,8 @@ const exists = (path: string) => present(() => stat(path));
  * hidden lockfile) tells from never installed; with no `package-lock.json`
  * nothing can install it, and its absence is the quark's to handle. */
 export const packagesInstalled = Effect.fn("packagesInstalled")(function* (folder: string) {
-  const text = yield* Effect.tryPromise({
-    try: () => readFile(join(folder, "package.json"), "utf8"),
-    catch: (cause) => new FileError({ cause }),
-  }).pipe(
-    Effect.catchIf(
-      ({ cause }) => missingFile(cause),
-      () => Effect.succeed(undefined),
-    ),
+  const text = yield* fileStep(() => readFile(join(folder, "package.json"), "utf8")).pipe(
+    ifMissing(undefined),
     Effect.catch(() => Effect.fail(QuarkBuildFailedError.of("package.json is not valid JSON"))),
   );
   if (text === undefined) return true;
@@ -343,10 +338,7 @@ const carriedFailure = Effect.fn("carriedFailure")(function* (file: string) {
     try: () => readFile(file, "utf8"),
     catch: diskFailed,
   }).pipe(
-    Effect.catchIf(
-      (error) => missingFile(error.cause),
-      () => Effect.succeed(undefined),
-    ),
+    ifMissing(undefined),
     Effect.mapError((error) =>
       buildFailed("Matter couldn't read why the build failed")(error.cause),
     ),

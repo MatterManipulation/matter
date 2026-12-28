@@ -19,11 +19,12 @@ import {
   skillBundleHeaderSchema,
 } from "../contract/skills-sync.ts";
 import type { ItemVersion } from "../contract/synced-items.ts";
+import { fileStep, ifMissing } from "../file-step.ts";
 import { STRICT } from "../home/file.ts";
 import { failureAccount } from "../sdk/errors.ts";
-import { FileError, missingFile, portable, removeTree, replace } from "../sdk/files.ts";
+import { FileError, portable, removeTree, replace } from "../sdk/files.ts";
 import { skillFolder } from "./person-skills.ts";
-import { attempt, isJunk, lstatIfThere } from "./skill-files.ts";
+import { isJunk, lstatIfThere } from "./skill-files.ts";
 
 const gzipAsync = promisify(gzip);
 
@@ -119,7 +120,7 @@ const walkSkillFolder = (
   | { readonly ok: false; readonly reason: HeldBackReason }
 > =>
   Effect.gen(function* () {
-    const rootInfo = yield* attempt(() => lstat(folder)).pipe(
+    const rootInfo = yield* fileStep(() => lstat(folder)).pipe(
       Effect.catch(() => Effect.succeed(undefined)),
     );
     if (!rootInfo) return { ok: false as const, reason: "unreadable" as const };
@@ -142,7 +143,7 @@ const walkSkillFolder = (
           return;
         }
         const current = relativeDir ? join(folder, relativeDir) : folder;
-        const entries = yield* attempt(() => readdir(current, { withFileTypes: true })).pipe(
+        const entries = yield* fileStep(() => readdir(current, { withFileTypes: true })).pipe(
           Effect.catch(() => {
             held = "unreadable";
             return Effect.succeed([]);
@@ -173,7 +174,7 @@ const walkSkillFolder = (
             return;
           }
           const full = join(folder, rel);
-          const info = yield* attempt(() => lstat(full)).pipe(
+          const info = yield* fileStep(() => lstat(full)).pipe(
             Effect.catch(() => {
               held = "unreadable";
               return Effect.succeed(undefined);
@@ -280,11 +281,8 @@ export const scanSkillsFolder = (
   >,
 ): Effect.Effect<ScanSkillsResult, FileError> =>
   Effect.gen(function* () {
-    const entries = yield* attempt(() => readdir(skillsRoot, { withFileTypes: true })).pipe(
-      Effect.catchIf(
-        (failure) => missingFile(failure.cause),
-        () => Effect.succeed(undefined),
-      ),
+    const entries = yield* fileStep(() => readdir(skillsRoot, { withFileTypes: true })).pipe(
+      ifMissing(undefined),
     );
     const candidates = (entries ?? []).filter(
       (entry) => !entry.name.startsWith(".") && !entry.isFile(),
@@ -370,12 +368,9 @@ export const packSkillBundle = (
     if (!isPortableSkillName(name)) return { ok: false as const, reason: "name" as const };
     const folder = skillFolder(skillsRoot, name);
     if (!folder) return { ok: false as const, reason: "name" as const };
-    const exists = yield* attempt(() => lstat(folder)).pipe(
+    const exists = yield* fileStep(() => lstat(folder)).pipe(
       Effect.as(true),
-      Effect.catchIf(
-        (failure) => missingFile(failure.cause),
-        () => Effect.succeed(false),
-      ),
+      ifMissing(false),
       Effect.catch(() => Effect.succeed(true)),
     );
     if (!exists) return { ok: false as const, reason: "missing" as const };
@@ -389,7 +384,7 @@ export const packSkillBundle = (
     let totalBytes = 0;
 
     for (const entry of walked.files) {
-      const data = yield* attempt(() => readFile(join(folder, entry.path))).pipe(
+      const data = yield* fileStep(() => readFile(join(folder, entry.path))).pipe(
         Effect.catch(() => Effect.succeed(undefined)),
       );
       if (data === undefined) return { ok: false as const, reason: "unreadable" as const };
@@ -422,7 +417,7 @@ export const packSkillBundle = (
     const prefix = Buffer.alloc(4);
     prefix.writeUInt32BE(headerBuf.byteLength, 0);
     const raw = Buffer.concat([prefix, headerBuf, ...buffers]);
-    const gzipped = yield* attempt(() => gzipAsync(raw)).pipe(
+    const gzipped = yield* fileStep(() => gzipAsync(raw)).pipe(
       Effect.catch(() => Effect.succeed(undefined)),
     );
     if (!gzipped) return { ok: false as const, reason: "unreadable" as const };
@@ -531,7 +526,7 @@ export const unpackSkillBundle = (
 export const cleanupSkillsSyncStaging = (skillsRoot: string): Effect.Effect<void> =>
   Effect.gen(function* () {
     const staging = skillsSyncStagingRoot(skillsRoot);
-    const entries = yield* attempt(() => readdir(staging)).pipe(
+    const entries = yield* fileStep(() => readdir(staging)).pipe(
       Effect.catch(() => Effect.succeed([])),
     );
     for (const name of entries) {
@@ -567,20 +562,20 @@ export const applySkillBundle = (
     const backup = join(stagingRoot, `old-${randomUUID()}`);
 
     const buildStaged = Effect.gen(function* () {
-      yield* attempt(() => mkdir(stagingRoot, { recursive: true, mode: 0o700 }));
-      yield* attempt(() => mkdir(skillsRoot, { recursive: true }));
-      yield* attempt(() => mkdir(staged, { recursive: true }));
+      yield* fileStep(() => mkdir(stagingRoot, { recursive: true, mode: 0o700 }));
+      yield* fileStep(() => mkdir(skillsRoot, { recursive: true }));
+      yield* fileStep(() => mkdir(staged, { recursive: true }));
       const madeDirs = new Set<string>();
       for (const file of bundle.files) {
         const dest = join(staged, file.path);
         const dir = dirname(dest);
         if (dir !== staged && !madeDirs.has(dir)) {
-          yield* attempt(() => mkdir(dir, { recursive: true }));
+          yield* fileStep(() => mkdir(dir, { recursive: true }));
           madeDirs.add(dir);
         }
-        yield* attempt(() => writeFile(dest, file.bytes));
+        yield* fileStep(() => writeFile(dest, file.bytes));
         if (process.platform !== "win32" && file.exec) {
-          yield* attempt(() => chmod(dest, 0o755));
+          yield* fileStep(() => chmod(dest, 0o755));
         }
       }
     });
@@ -680,7 +675,7 @@ export const removeSkillSafely = (
     const trash = join(stagingRoot, `rm-${randomUUID()}`);
     // Uninterruptible move out of `~/.agents/skills`, then cleanup.
     return yield* Effect.gen(function* () {
-      yield* attempt(() => mkdir(stagingRoot, { recursive: true, mode: 0o700 }));
+      yield* fileStep(() => mkdir(stagingRoot, { recursive: true, mode: 0o700 }));
       yield* replace(target, trash);
       const moved = yield* inspectSkill(stagingRoot, basename(trash), now);
       if (moved.kind === "heldBack" || moved.hash !== now.hash) {
@@ -699,7 +694,7 @@ export const removeSkillSafely = (
  * the first incoming copy arrives. A failed start retries on the next scan. */
 export const startSkillsWatcher = (skillsRoot: string, onChange: () => void) =>
   Effect.gen(function* () {
-    yield* attempt(() => mkdir(skillsRoot, { recursive: true, mode: 0o700 }));
+    yield* fileStep(() => mkdir(skillsRoot, { recursive: true, mode: 0o700 }));
     const watcher = yield* Effect.try({
       try: () =>
         watch(skillsRoot, { recursive: true }, (_event, filename) => {

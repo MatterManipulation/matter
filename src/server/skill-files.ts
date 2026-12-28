@@ -5,8 +5,9 @@ import { basename, dirname, extname, isAbsolute, join, relative } from "node:pat
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SkillDocument, SkillEntry } from "../contract/skills.ts";
+import { fileStep, ifMissing } from "../file-step.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
-import { FileError, missingFile, replace } from "../sdk/files.ts";
+import { FileError, replace } from "../sdk/files.ts";
 import { rasterType } from "../sdk/images.ts";
 import { readFrontField, splitSkillDocument } from "./skill-frontmatter.ts";
 
@@ -26,18 +27,9 @@ const MAX_TREE_ENTRIES = 2_000;
  * churn. A name added here changes the hash of every skill that holds it. */
 const OS_JUNK = new Set([".ds_store", "thumbs.db", "desktop.ini"]);
 
-/** One native call, its refusal kept as it is for the caller to read. */
-export const attempt = <A>(call: () => Promise<A>) =>
-  Effect.tryPromise({ try: call, catch: (cause) => new FileError({ cause }) });
-
 /** What is at `path`, never followed when a link; none where nothing is. */
 export const lstatIfThere = (path: string) =>
-  attempt(() => lstat(path)).pipe(
-    Effect.catchIf(
-      (failure) => missingFile(failure.cause),
-      () => Effect.succeed(undefined),
-    ),
-  );
+  fileStep(() => lstat(path)).pipe(ifMissing(undefined));
 
 const errnoOf = (cause: unknown): string =>
   (cause as NodeJS.ErrnoException | undefined)?.code ?? "";
@@ -110,9 +102,9 @@ export const writeFailed = (cause: unknown) =>
 /** `lstatIfThere`, for a look at a skill's files. */
 export const infoAt = (path: string) =>
   lstatIfThere(path).pipe(Effect.mapError(({ cause }) => unreadable(cause)));
-/** `attempt`, for a read of a skill's files. */
+/** `fileStep`, for a read of a skill's files. */
 const reading = <A>(call: () => Promise<A>) =>
-  attempt(call).pipe(Effect.mapError(({ cause }) => unreadable(cause)));
+  fileStep(call).pipe(Effect.mapError(({ cause }) => unreadable(cause)));
 
 const isInside = (parent: string, child: string): boolean => {
   const rel = relative(parent, child);
@@ -215,7 +207,7 @@ export const readSafeFile = (
     const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 
     return yield* Effect.acquireUseRelease(
-      attempt(() => open(target, flags)).pipe(
+      fileStep(() => open(target, flags)).pipe(
         Effect.mapError(({ cause }) => {
           const code = errnoOf(cause);
           if (code === "ELOOP") return new SkillLinked();
@@ -259,7 +251,7 @@ export const readSafeFile = (
             revision: hashBytes(bytes),
           };
         }),
-      (handle) => Effect.ignore(attempt(() => handle.close())),
+      (handle) => Effect.ignore(fileStep(() => handle.close())),
     );
   });
 
@@ -271,7 +263,7 @@ const skipTreeName = (name: string) => name.startsWith(".") || isJunk(name);
 /** Whether `folder` holds anything the tree leaves out, other than what the
  * system itself puts in folders: it can't go unseen with the rest. */
 export const holdsUnlisted = (folder: string): Effect.Effect<boolean, SkillUnreadable> =>
-  attempt(() => readdir(folder, { recursive: true, withFileTypes: true })).pipe(
+  fileStep(() => readdir(folder, { recursive: true, withFileTypes: true })).pipe(
     Effect.map(
       (found) =>
         found.length > MAX_TREE_ENTRIES ||
@@ -312,7 +304,7 @@ const walkVisibleTree = (
       if (budget.count >= MAX_TREE_ENTRIES) break;
       const rel = relDir ? `${relDir}/${name}` : name;
       const full = join(current, name);
-      const info = yield* attempt(() => lstat(full)).pipe(
+      const info = yield* fileStep(() => lstat(full)).pipe(
         Effect.catch(() => Effect.succeed(undefined)),
       );
       if (!info || info.isSymbolicLink()) continue;
@@ -566,7 +558,7 @@ export const writeSkillFileAtomic = (
       if (!info.isFile()) return yield* new SkillFileChanged();
       const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
       const current = yield* Effect.acquireUseRelease(
-        attempt(() => open(target, flags)).pipe(
+        fileStep(() => open(target, flags)).pipe(
           Effect.mapError(({ cause }) => {
             const code = errnoOf(cause);
             if (code === "ELOOP") return new SkillLinked();
@@ -575,8 +567,10 @@ export const writeSkillFileAtomic = (
           }),
         ),
         (handle) =>
-          attempt(() => handle.readFile()).pipe(Effect.mapError(({ cause }) => writeFailed(cause))),
-        (handle) => Effect.ignore(attempt(() => handle.close())),
+          fileStep(() => handle.readFile()).pipe(
+            Effect.mapError(({ cause }) => writeFailed(cause)),
+          ),
+        (handle) => Effect.ignore(fileStep(() => handle.close())),
       );
       if (hashBytes(current) !== expectedRevision) return yield* new SkillFileChanged();
       return info.mode & 0o777;
@@ -585,7 +579,7 @@ export const writeSkillFileAtomic = (
     const mode = yield* verifyUnchanged;
     const temporary = join(dirname(target), `.${basename(target)}.${process.pid}.${randomUUID()}`);
     yield* Effect.gen(function* () {
-      yield* attempt(async () => {
+      yield* fileStep(async () => {
         await writeFile(temporary, nextBytes, { flag: "wx", mode });
         if (process.platform !== "win32") await chmod(temporary, mode);
       }).pipe(Effect.mapError(({ cause }) => writeFailed(cause)));
@@ -596,7 +590,7 @@ export const writeSkillFileAtomic = (
       );
     }).pipe(
       Effect.catch((failure) =>
-        Effect.ignore(attempt(() => rm(temporary, { force: true }))).pipe(
+        Effect.ignore(fileStep(() => rm(temporary, { force: true }))).pipe(
           Effect.andThen(Effect.fail(failure)),
         ),
       ),

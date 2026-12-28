@@ -2,9 +2,10 @@ import { mkdir, open, readdir, readFile, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { ifMissing } from "../file-step.ts";
 import { type CodedFailure, isCodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import { problemText } from "../sdk/errors.ts";
-import { fileCause, missingFile, removeTree, syncFolder, writeWhole } from "../sdk/files.ts";
+import { fileCause, removeTree, syncFolder, writeWhole } from "../sdk/files.ts";
 
 /** A format a file of Matter's home holds: its value, and the JSON it is
  * written as. */
@@ -109,12 +110,7 @@ export const namesIn = (folder: string): Effect.Effect<string[], HomeFileUnreada
   Effect.tryPromise({
     try: () => readdir(folder),
     catch: (error) => fileFailure(folder, error),
-  }).pipe(
-    Effect.catchIf(
-      (failure) => missingFile(failure.cause),
-      () => Effect.succeed<string[]>([]),
-    ),
-  );
+  }).pipe(ifMissing<string[]>([]));
 
 /** The existing coded failures a checked home record can raise. */
 export type StoredFailure = CodedFailure | HomeFileUnreadable | Unsaved;
@@ -153,10 +149,7 @@ export function readStored<T>(
     Effect.flatMap((json) =>
       Effect.mapError(Schema.decodeUnknownEffect(format)(json, STRICT), unreadable),
     ),
-    Effect.catchIf(
-      (failure) => missingFile(failure.cause),
-      () => Effect.succeed(undefined),
-    ),
+    ifMissing(undefined),
   );
 }
 

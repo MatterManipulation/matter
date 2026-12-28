@@ -19,6 +19,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import { ifMissing } from "../file-step.ts";
 import { STRICT } from "../home/file.ts";
 import { ownProcess } from "../owned-process.ts";
 import { errorOf, recover } from "../sdk/build/effects.ts";
@@ -26,8 +27,8 @@ import { KIT_PACKAGES } from "../sdk/build/kit-packages.ts";
 import { isSnapshot, readyFor, SNAPSHOT_READY } from "../sdk/build/snapshot-path.ts";
 import { systemTar } from "../sdk/commands.ts";
 import { problemOf, problemText } from "../sdk/errors.ts";
-import { fileCause, missingFile, removeTree, replace } from "../sdk/files.ts";
-import { DiskFailed, diskFailed, KitUnavailable, onDisk } from "./failures.ts";
+import { fileCause, removeTree, replace } from "../sdk/files.ts";
+import { type DiskFailed, diskFailed, KitUnavailable, onDisk } from "./failures.ts";
 import { entryOf, HOME_COMMANDS, writeHomeLaunchers, writeNodeTools } from "./launchers.ts";
 import { collectSnapshots, removeSnapshot, selectSnapshot } from "./snapshots.ts";
 
@@ -209,10 +210,7 @@ const planned = Effect.fn("planned")(function* (home: string, archiveFolder: str
    * collect somewhere else. */
   const notLinked = (path: string) =>
     onDisk(() => lstat(path)).pipe(
-      Effect.catchIf(
-        (error) => error instanceof DiskFailed && missingFile(error.cause),
-        () => Effect.succeed(undefined),
-      ),
+      ifMissing(undefined),
       Effect.filterOrFail(
         (found) => !found?.isSymbolicLink(),
         () => diskFailed(new Error(`${path} links elsewhere; choose a home of its own`)),

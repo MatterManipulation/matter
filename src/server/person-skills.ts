@@ -30,6 +30,7 @@ import {
   type YourSkill,
 } from "../contract/skills.ts";
 import { isPortableSkillName, isPortableSkillPath } from "../contract/skills-sync.ts";
+import { fileStep, ifMissing } from "../file-step.ts";
 import { AGENT_ENGINES, type AgentEngine } from "../sdk/agents.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { failureAccount } from "../sdk/errors.ts";
@@ -37,7 +38,6 @@ import { type FileError, missingFile, removeTree, replace } from "../sdk/files.t
 import { problemOf } from "../sdk/problems.ts";
 import { frontField, skillFile, skillTitle } from "../sdk/skill-file.ts";
 import {
-  attempt,
   computeEntryRevision,
   decodeUtf8Strict,
   documentFromBytes,
@@ -190,7 +190,7 @@ const revisionOf = (link: string | undefined, text: string | undefined) =>
 
 /** Where `path` leads, links followed; none where it leads nowhere. */
 const realOf = (path: string) =>
-  attempt(() => realpath(path)).pipe(Effect.orElseSucceed(() => undefined));
+  fileStep(() => realpath(path)).pipe(Effect.orElseSucceed(() => undefined));
 
 /** Whether Claude's skills folder (`claudeRoot`) holds another skill of
  * `name` than the person's `folder`: a real folder, or a link elsewhere.
@@ -210,11 +210,11 @@ const readSkill = (root: string, name: string, linked: boolean, claudeRoot?: str
   Effect.gen(function* () {
     const folder = join(root, name);
     const link = linked
-      ? yield* attempt(() => readlink(folder)).pipe(Effect.orElseSucceed(() => ""))
+      ? yield* fileStep(() => readlink(folder)).pipe(Effect.orElseSucceed(() => ""))
       : undefined;
     // A link Matter can't follow, or a folder it can't open, is a skill
     // that can't be read: shown so, never left out.
-    const kind = yield* attempt(() => stat(folder)).pipe(
+    const kind = yield* fileStep(() => stat(folder)).pipe(
       Effect.map((info) => (info.isDirectory() ? "folder" : "other")),
       Effect.orElseSucceed(() => "unreachable" as const),
     );
@@ -222,11 +222,11 @@ const readSkill = (root: string, name: string, linked: boolean, claudeRoot?: str
     const file = join(folder, SKILL_FILE);
     const text =
       kind === "folder"
-        ? yield* attempt(() => readFile(file, "utf8")).pipe(Effect.orElseSucceed(() => undefined))
+        ? yield* fileStep(() => readFile(file, "utf8")).pipe(Effect.orElseSucceed(() => undefined))
         : undefined;
     const claudeHasOwn =
       claudeRoot !== undefined && (yield* claudeHasOwnOf(claudeRoot, name, folder));
-    const onlyHere = yield* attempt(() => lstat(join(folder, ONLY_HERE_FILE))).pipe(
+    const onlyHere = yield* fileStep(() => lstat(join(folder, ONLY_HERE_FILE))).pipe(
       Effect.as(true),
       Effect.orElseSucceed(() => false),
     );
@@ -245,8 +245,8 @@ const readSkill = (root: string, name: string, linked: boolean, claudeRoot?: str
 /** Every name in the skills folder that may be a skill: not hidden, as an
  * import's copy on its way is. A folder that isn't there holds none. */
 const namesIn = (root: string) =>
-  attempt(() => readdir(root, { withFileTypes: true })).pipe(
-    Effect.catchIf(absent, () => Effect.succeed([])),
+  fileStep(() => readdir(root, { withFileTypes: true })).pipe(
+    ifMissing([]),
     Effect.mapError(({ cause }) => new SkillsUnreadable({ report: reasonOf(cause), cause })),
     Effect.map((entries) =>
       entries
@@ -279,7 +279,7 @@ const onlyIn = (root: string, only: AgentEngine, folder: string) =>
           const real = yield* realOf(join(folder, name));
           if (!real || given.has(real) || (shared && real.startsWith(shared + sep)))
             return undefined;
-          const holdsSkill = yield* attempt(() => stat(join(real, SKILL_FILE))).pipe(
+          const holdsSkill = yield* fileStep(() => stat(join(real, SKILL_FILE))).pipe(
             Effect.as(true),
             Effect.catch((failure) => Effect.succeed(!absent(failure))),
           );
@@ -316,16 +316,16 @@ const removeIn = (root: string, name: string, revision: string) =>
   Effect.gen(function* () {
     const folder = skillFolder(root, name);
     if (!folder) return yield* new SkillGone();
-    const linked = yield* attempt(() => lstat(folder)).pipe(
+    const linked = yield* fileStep(() => lstat(folder)).pipe(
       Effect.map((info) => info.isSymbolicLink()),
-      Effect.catchIf(absent, () => Effect.succeed(undefined)),
+      ifMissing(undefined),
       Effect.mapError(({ cause }) => new SkillNotRemoved({ report: reasonOf(cause), cause })),
     );
     if (linked === undefined) return yield* new SkillGone();
     const seen = yield* readSkill(root, name, linked);
     if (!seen) return yield* new SkillGone();
     if (seen.revision !== revision) return yield* new SkillChanged();
-    yield* (linked ? attempt(() => unlink(folder)) : removeTree(folder)).pipe(
+    yield* (linked ? fileStep(() => unlink(folder)) : removeTree(folder)).pipe(
       Effect.mapError(({ cause }) => new SkillNotRemoved({ report: reasonOf(cause), cause })),
     );
   });
@@ -364,7 +364,7 @@ const filesOf = (source: string) =>
 const importIn = (root: string, chosen: string) =>
   Effect.gen(function* () {
     const source = yield* Effect.tryPromise({ try: () => realpath(chosen), catch: notImported });
-    const text = yield* attempt(() => readFile(join(source, SKILL_FILE), "utf8")).pipe(
+    const text = yield* fileStep(() => readFile(join(source, SKILL_FILE), "utf8")).pipe(
       Effect.mapError((failure) =>
         absent(failure) || refusedAs("EISDIR")(failure)
           ? new NoSkillInFolder()
@@ -376,9 +376,9 @@ const importIn = (root: string, chosen: string) =>
     const { folders, files } = yield* filesOf(source);
     yield* Effect.tryPromise({ try: () => mkdir(root, { recursive: true }), catch: notImported });
     const target = join(root, name);
-    const taken = yield* attempt(() => lstat(target)).pipe(
+    const taken = yield* fileStep(() => lstat(target)).pipe(
       Effect.as(true),
-      Effect.catchIf(absent, () => Effect.succeed(false)),
+      ifMissing(false),
       Effect.mapError(({ cause }) => notImported(cause)),
     );
     if (taken) return yield* new SkillExists({ skill: name });
@@ -398,7 +398,7 @@ const importIn = (root: string, chosen: string) =>
             catch: notImported,
           }).pipe(Effect.uninterruptible);
           // One made meanwhile under the same name is never replaced.
-          yield* attempt(() => rename(building, target)).pipe(
+          yield* fileStep(() => rename(building, target)).pipe(
             Effect.mapError((failure) =>
               refusedAs("EEXIST", "ENOTEMPTY")(failure)
                 ? new SkillExists({ skill: name })
@@ -431,8 +431,8 @@ const resolvePersonalSkillDir = (
 
 /** Checks whether `dir` already has an entry matching `name` case-insensitively. */
 const hasCaseSibling = (dir: string, name: string, excludeExact?: string) =>
-  attempt(() => readdir(dir)).pipe(
-    Effect.catchIf(absent, () => Effect.succeed<string[]>([])),
+  fileStep(() => readdir(dir)).pipe(
+    ifMissing<string[]>([]),
     Effect.mapError(({ cause }) => unreadable(cause)),
     Effect.map((entries) => {
       const lowered = name.toLowerCase();
@@ -458,11 +458,11 @@ const ensureParentDirs = (
         continue;
       }
       if (yield* hasCaseSibling(current, segment)) return yield* new SkillPathInvalid();
-      yield* attempt(() => mkdir(next)).pipe(
+      yield* fileStep(() => mkdir(next)).pipe(
         Effect.catchIf(refusedAs("EEXIST"), () => Effect.void),
         Effect.mapError(({ cause }) => writeFailed(cause)),
       );
-      const created = yield* attempt(() => lstat(next)).pipe(
+      const created = yield* fileStep(() => lstat(next)).pipe(
         Effect.mapError(({ cause }) => unreadable(cause)),
       );
       if (created.isSymbolicLink()) return yield* new SkillLinked();
@@ -537,7 +537,7 @@ const saveIn = (
 /** Keeps the skill in `folder` on this computer, or shares it again. */
 const keepHereIn = (folder: string, on: boolean) => {
   const mark = join(folder, ONLY_HERE_FILE);
-  return attempt(() => (on ? writeFile(mark, "", { flag: "wx" }) : unlink(mark))).pipe(
+  return fileStep(() => (on ? writeFile(mark, "", { flag: "wx" }) : unlink(mark))).pipe(
     Effect.catchIf(on ? refusedAs("EEXIST") : absent, () => Effect.void),
     Effect.mapError(({ cause }) => writeFailed(cause)),
   );
@@ -546,22 +546,22 @@ const keepHereIn = (folder: string, on: boolean) => {
 const createSkillIn = (root: string, name: string, description: string, onlyHere: boolean) =>
   Effect.gen(function* () {
     const target = yield* freeFolder(root, name);
-    yield* attempt(() => mkdir(root, { recursive: true })).pipe(
+    yield* fileStep(() => mkdir(root, { recursive: true })).pipe(
       Effect.mapError(({ cause }) => writeFailed(cause)),
     );
     const building = join(root, `.create-${randomUUID()}`);
     yield* Effect.acquireUseRelease(
-      attempt(() => mkdir(building)).pipe(Effect.mapError(({ cause }) => writeFailed(cause))),
+      fileStep(() => mkdir(building)).pipe(Effect.mapError(({ cause }) => writeFailed(cause))),
       () =>
         Effect.gen(function* () {
           if (onlyHere) yield* keepHereIn(building, true);
-          yield* attempt(() =>
+          yield* fileStep(() =>
             writeFile(join(building, SKILL_FILE), createSkillMarkdown(name, description), "utf8"),
           ).pipe(
             Effect.uninterruptible,
             Effect.mapError(({ cause }) => writeFailed(cause)),
           );
-          yield* attempt(() => rename(building, target)).pipe(
+          yield* fileStep(() => rename(building, target)).pipe(
             Effect.mapError((failure) =>
               refusedAs("EEXIST", "ENOTEMPTY")(failure)
                 ? new SkillExists({ skill: name })
@@ -588,7 +588,7 @@ const createEntryIn = (root: string, name: string, kind: "file" | "folder", rela
 
     yield* ensureParentDirs(folder, parentSegments);
     const target = join(parentDir, leafName);
-    yield* attempt(() =>
+    yield* fileStep(() =>
       kind === "folder" ? mkdir(target) : writeFile(target, "", { flag: "wx" }),
     ).pipe(
       Effect.mapError((failure) =>
@@ -629,7 +629,7 @@ const moveEntryIn = (
 
     if (sameDirCaseOnly) {
       // On case-sensitive volumes a distinct sibling with the target casing may already exist.
-      const srcInfo = yield* attempt(() => lstat(source)).pipe(
+      const srcInfo = yield* fileStep(() => lstat(source)).pipe(
         Effect.mapError(({ cause }) => unreadable(cause)),
       );
       const dstInfo = yield* infoAt(target);
@@ -687,7 +687,7 @@ const removeEntryIn = (root: string, name: string, relativePath: string, revisio
     if (!latest) return yield* new SkillEntryGone();
     if (latest.isSymbolicLink()) return yield* new SkillLinked();
     if (!latest.isFile()) return yield* new SkillFileChanged();
-    yield* attempt(() => unlink(target)).pipe(
+    yield* fileStep(() => unlink(target)).pipe(
       Effect.mapError((failure) =>
         absent(failure) ? new SkillEntryGone() : writeFailed(failure.cause),
       ),
@@ -717,9 +717,9 @@ const freeFolder = (root: string, name: string, from?: string) =>
   Effect.gen(function* () {
     const folder = isStandardSkillName(name) ? skillFolder(root, name) : undefined;
     if (!folder) return yield* new SkillNameUnusable({ skill: name });
-    const taken = yield* attempt(() => lstat(folder)).pipe(
+    const taken = yield* fileStep(() => lstat(folder)).pipe(
       Effect.as(true),
-      Effect.catchIf(absent, () => Effect.succeed(false)),
+      ifMissing(false),
       Effect.mapError(({ cause }) => unreadable(cause)),
     );
     if (taken || (yield* hasCaseSibling(root, name, from)))
@@ -740,7 +740,7 @@ const giveToAllIn = (
   Effect.gen(function* () {
     const source = yield* unchangedFolder(ownFolder, name, revision);
     const target = yield* freeFolder(root, name);
-    yield* attempt(() => mkdir(root, { recursive: true })).pipe(
+    yield* fileStep(() => mkdir(root, { recursive: true })).pipe(
       Effect.mapError(({ cause }) => notGiven(cause)),
     );
     yield* Effect.gen(function* () {
@@ -781,7 +781,7 @@ const renameSkillIn = (root: string, name: string, to: string, revision: string)
 
     let rewrite: { readonly bytes: Buffer; readonly over: string } | undefined;
     if (skillFileInfo?.isFile()) {
-      const bytes = yield* attempt(() => readFile(sourceSkillFile)).pipe(
+      const bytes = yield* fileStep(() => readFile(sourceSkillFile)).pipe(
         Effect.mapError(({ cause }) => unreadable(cause)),
       );
       if (decodeUtf8Strict(bytes) === undefined) return yield* new SkillNotText();

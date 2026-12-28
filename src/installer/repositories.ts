@@ -7,13 +7,14 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
+import { fileStep } from "../file-step.ts";
 import type { HomeFileUnreadable } from "../home/file.ts";
 import { Home } from "../home/home.ts";
 import { type GitQuarkSource, InstalledQuarks } from "../home/registry.ts";
 import { optional } from "../sdk/build/effects.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { problemOf, problemText } from "../sdk/errors.ts";
-import { FileError, replace } from "../sdk/files.ts";
+import { replace } from "../sdk/files.ts";
 import {
   OFFICIAL_MARKETPLACE,
   officialRepository,
@@ -199,21 +200,14 @@ const make = (site: Site, keys: ReadonlyMap<string, string>) =>
         Effect.gen(function* () {
           const store = storeOf(tree);
           if (yield* kept(store)) return;
-          yield* Effect.tryPromise({
-            try: () => mkdir(root, { recursive: true }),
-            catch: (cause) => new FileError({ cause }),
-          });
+          yield* fileStep(() => mkdir(root, { recursive: true }));
           const making = `${store}.making-${randomUUID()}`;
-          yield* Effect.tryPromise({
-            try: () => copyFile(files, making),
-            catch: (cause) => new FileError({ cause }),
-          }).pipe(
+          yield* fileStep(() => copyFile(files, making)).pipe(
             Effect.andThen(replace(making, store)),
             Effect.catchCause((cause) =>
-              Effect.tryPromise({
-                try: () => rm(making, { force: true }),
-                catch: (cause) => new FileError({ cause }),
-              }).pipe(Effect.andThen(Effect.failCause(cause))),
+              fileStep(() => rm(making, { force: true })).pipe(
+                Effect.andThen(Effect.failCause(cause)),
+              ),
             ),
             Effect.uninterruptible,
           );

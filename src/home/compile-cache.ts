@@ -1,4 +1,3 @@
-import { FileError, missingFile } from "../sdk/files.ts";
 // Node's compile cache for Matter's processes: the V8 code of the server's
 // program, of quark-process.mjs, the shared Effect and each quark's own
 // bundle, kept between starts so the next process can reuse it. The server
@@ -10,6 +9,7 @@ import { FileError, missingFile } from "../sdk/files.ts";
 import { readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
+import { fileStep, ifMissing } from "../file-step.ts";
 import { compileCacheOf } from "./home-path.ts";
 
 /** Past this, the cache is trimmed as the host starts: each quark revision
@@ -20,14 +20,10 @@ const COMPILE_CACHE_MAX_BYTES = 64 * 1024 * 1024;
  * the system doesn't record reads (a volume mounted so, most Windows disks),
  * that is when it was compiled. */
 const entriesOf = Effect.fn(function* (folder: string) {
-  const listed = yield* Effect.tryPromise({
-    try: () => readdir(folder, { withFileTypes: true, recursive: true }),
-    catch: (cause) => new FileError({ cause }),
-  }).pipe(
-    Effect.catchIf(
-      (failure) => missingFile(failure.cause),
-      () => Effect.succeed([]),
-    ),
+  const listed = yield* fileStep(() =>
+    readdir(folder, { withFileTypes: true, recursive: true }),
+  ).pipe(
+    ifMissing([]),
     Effect.catch(({ cause }) => Effect.die(cause)),
   );
   return yield* Effect.forEach(

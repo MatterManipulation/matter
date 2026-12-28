@@ -1,8 +1,9 @@
 import { lstat, mkdir, readdir, readlink, rmdir, stat, symlink, unlink } from "node:fs/promises";
 import { join, posix, resolve, win32 } from "node:path";
 import * as Effect from "effect/Effect";
+import { fileStep } from "../../file-step.ts";
 import { failureAccount } from "../../sdk/errors.ts";
-import { FileError, missingFile } from "../../sdk/files.ts";
+import { type FileError, missingFile } from "../../sdk/files.ts";
 import { engineFolder } from "./engine-folder.ts";
 
 /** Where Claude Code keeps its skills folder: `<CLAUDE_CONFIG_DIR>/skills`
@@ -33,9 +34,6 @@ function pointsTo(targetDir: string, rawTarget: string, expected: string): boole
     ? resolved.toLowerCase() === want.toLowerCase()
     : resolved === want;
 }
-
-const fileStep = <A>(work: () => Promise<A>) =>
-  Effect.tryPromise({ try: work, catch: (cause) => new FileError({ cause }) });
 
 const codeOf = (cause: unknown): string | undefined =>
   cause !== null && typeof cause === "object" && "code" in cause && typeof cause.code === "string"

@@ -4,9 +4,10 @@ import { open, readFile, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import { ifMissing } from "../file-step.ts";
 import { isDiskPath } from "../sdk/disk.ts";
 import { failureAccount } from "../sdk/errors.ts";
-import { fileCause, missingFile, syncFolder, writeWhole } from "../sdk/files.ts";
+import { fileCause, syncFolder, writeWhole } from "../sdk/files.ts";
 import {
   IMAGE_MAX_BYTES,
   rasterType,
@@ -92,12 +93,7 @@ export const copyToolImage = Effect.fn("copyToolImage")(function* (
   const bytes = yield* Effect.tryPromise({
     try: () => readFile(source),
     catch: (error) => fileFailure(source, error),
-  }).pipe(
-    Effect.catchIf(
-      (failure) => missingFile(failure.cause),
-      () => Effect.succeed(undefined),
-    ),
-  );
+  }).pipe(ifMissing(undefined));
   if (!bytes) return;
   const copy = toolImagePath(to, image);
   yield* write(copy, bytes).pipe(Effect.mapError(({ cause }) => writeFailure(copy, cause)));

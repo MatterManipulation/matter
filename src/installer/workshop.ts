@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import { ifMissing } from "../file-step.ts";
 import { workshopOf } from "../home/conversation-files.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import { writeDevelopment } from "../sdk/build/development.ts";
@@ -15,12 +16,12 @@ import { linkPackage } from "../sdk/build/package-link.ts";
 import { isSnapshot, readyFor, SNAPSHOT_READY } from "../sdk/build/snapshot-path.ts";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import { problemOf } from "../sdk/errors.ts";
-import { missingFile, removeTree, replace } from "../sdk/files.ts";
+import { removeTree, replace } from "../sdk/files.ts";
 import { type Contract, contractsOf, matterPackages } from "./build.ts";
 import {
   allAsDiskFailed,
   asDiskFailed,
-  DiskFailed,
+  type DiskFailed,
   diskFailed,
   type KitUnavailable,
   onDisk,
@@ -160,14 +161,7 @@ export const makeWorkshop = (home: string, sources: WorkshopSources) =>
  * reported. The immutable files those aliases name remain available. */
 const swapIn = Effect.fn("swapIn")(function* (made: string, target: string) {
   const aside = `${made}-old`;
-  const had = yield* replace(target, aside).pipe(
-    asDiskFailed,
-    Effect.as(true),
-    Effect.catchIf(
-      (error) => error instanceof DiskFailed && missingFile(error.cause),
-      () => Effect.succeed(false),
-    ),
-  );
+  const had = yield* replace(target, aside).pipe(asDiskFailed, Effect.as(true), ifMissing(false));
   yield* replace(made, target).pipe(
     asDiskFailed,
     Effect.onError(() => (had ? Effect.ignore(replace(aside, target)) : Effect.void)),
@@ -270,12 +264,7 @@ const linkPackages = (
     const snapshot = join(home, "development", key);
     const root = join(home, "development");
     const modules = join(snapshot, "node_modules");
-    const present = yield* step(() => lstat(root)).pipe(
-      Effect.catchIf(
-        (error) => error instanceof DiskFailed && missingFile(error.cause),
-        () => Effect.succeed(undefined),
-      ),
-    );
+    const present = yield* step(() => lstat(root)).pipe(ifMissing(undefined));
     if (present?.isSymbolicLink())
       return yield* new DevelopmentLinked({ report: `${root} is a link` });
     const made = yield* isSnapshot(snapshot, "development").pipe(allAsDiskFailed);

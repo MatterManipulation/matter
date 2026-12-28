@@ -2,13 +2,14 @@ import { lstat, mkdir, readFile, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { fileStep } from "../file-step.ts";
 import { type GitQuarkSource, QuarkPlatformUnsupported } from "../home/registry.ts";
 import { probe } from "../sdk/build/effects.ts";
 import { isBuiltPackage, readSource } from "../sdk/build/package-manifest.ts";
 import { QUARK_FILE } from "../sdk/build/source-manifest.ts";
 import { type Coded, matterFailure } from "../sdk/coded-error.ts";
 import { problemText } from "../sdk/errors.ts";
-import { FileError, missingFile, removeTree } from "../sdk/files.ts";
+import { missingFile, removeTree } from "../sdk/files.ts";
 import { newerKitRefusal } from "../sdk/kit-version.ts";
 import { OFFICIAL_MARKETPLACE, officialRepository, officialSpelling } from "../sdk/marketplace.ts";
 import { type GitSourceInput, gitSourceInputSchema } from "../sdk/quark-installs.ts";
@@ -366,10 +367,7 @@ const packTree = Effect.fn("packTree")(function* (repository: string, tree: stri
  * quark for other systems than this one, or one written for a newer kit than
  * this Matter's, which Matter neither reviews nor installs here. */
 export const readSourceText = Effect.fn("readSourceText")(function* (folder: string) {
-  const text = yield* Effect.tryPromise({
-    try: () => readFile(join(folder, QUARK_FILE), "utf8"),
-    catch: (cause) => new FileError({ cause }),
-  }).pipe(
+  const text = yield* fileStep(() => readFile(join(folder, QUARK_FILE), "utf8")).pipe(
     Effect.catch(({ cause }) =>
       Effect.gen(function* () {
         const found = yield* probe(() => stat(folder), undefined);
