@@ -60,7 +60,7 @@
   border-radius: var(--matter-radius-pill);
   background: color-mix(in srgb, var(--matter-window) 70%, transparent);
   color: var(--matter-text-secondary);
-  font: 12px var(--matter-font);
+  font: var(--matter-size-small) var(--matter-font);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -111,7 +111,7 @@
 }
 .install-card-title {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--matter-size-caption);
   letter-spacing: 0.02em;
   color: var(--matter-text-faint);
 }
@@ -131,7 +131,7 @@
   justify-items: start;
   align-items: center;
   column-gap: 10px;
-  font-size: 13px;
+  font-size: var(--matter-size-body);
 }
 .install-card-row > :first-child {
   justify-self: center;
@@ -143,7 +143,7 @@
   color: var(--matter-text);
 }
 .install-card-state {
-  font-size: 12px;
+  font-size: var(--matter-size-small);
   color: var(--matter-text-secondary);
 }
 .install-card-reason,
@@ -152,7 +152,7 @@
 }
 .install-card-reason {
   margin: 4px 0 0;
-  font-size: 12px;
+  font-size: var(--matter-size-small);
   line-height: 1.45;
   color: var(--matter-text-secondary);
 }
@@ -164,7 +164,7 @@
 }
 .install-card-more {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--matter-size-small);
   color: var(--matter-text-faint);
 }
 
@@ -192,7 +192,7 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .install-notice {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--matter-size-small);
   line-height: 1.4;
   color: var(--matter-text-faint);
 }
@@ -229,7 +229,7 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .install-notice {
 .waiting-position {
   margin-right: 4px;
   white-space: nowrap;
-  font: 11px var(--matter-font-mono);
+  font: var(--matter-size-caption) var(--matter-font-mono);
   color: var(--matter-text-secondary);
 }
 .waiting-glyph {
@@ -238,7 +238,7 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .install-notice {
   width: 14px;
   height: 14px;
   flex: none;
-  font-size: 11px;
+  font-size: var(--matter-size-caption);
 }
 
 .waiting-detail {
@@ -258,7 +258,7 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .install-notice {
 }
 .waiting-body {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--matter-size-body);
   line-height: 1.5;
   color: var(--matter-text-secondary);
   overflow-wrap: anywhere;
@@ -347,7 +347,7 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .install-notice {
 .waiting-line-ask {
   overflow: hidden;
   color: var(--matter-text-secondary);
-  font: 12px var(--matter-font);
+  font: var(--matter-size-small) var(--matter-font);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

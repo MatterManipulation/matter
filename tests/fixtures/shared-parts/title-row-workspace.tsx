@@ -150,10 +150,12 @@ export async function drawRowWorkspace(
   function Workspace() {
     const title = useTitleRow({
       width: innerWidth,
+      height: innerHeight,
       bridge,
       inRow: true,
       size: MARK_SIZE.max,
       compact: false,
+      inHand: false,
     });
     const view = windowView({
       area,

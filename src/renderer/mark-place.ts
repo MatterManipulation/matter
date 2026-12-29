@@ -10,11 +10,14 @@ import { compactMarkRoom, rowBand, TITLE_ROW_HEIGHT, type TitleRowRoom } from ".
 import { STAGE_PADDING } from "./window-layout.ts";
 
 /** Where Matter's mark is drawn, in CSS pixels on the page: on the stage, top
- * centre, while the first open holds the screen; in the title row, at its
- * start and as wide as Settings says, everywhere else. */
+ * centre, while the first open holds the screen; in the hand, in a circle at
+ * the start of the bar at the page's foot; in the title row, at its start and
+ * as wide as Settings says, everywhere else. */
 export interface MarkPlace {
+  at: "stage" | "row" | "bar";
   width: number;
-  /** Its canvas's top left; on the stage, its top, centred across. */
+  /** Its canvas's top left; on the stage, its top, centred across; in the bar,
+   * from the middle of its circle, which the page's styles place (nucleus.css). */
   canvas: { left: number | null; top: number };
   /** The pointer's room on the canvas, for a growth, centred across it. */
   hit(growth: number): { top: number; width: number; height: number };
@@ -42,6 +45,7 @@ export function shownMarkWidth(size: number, room: TitleRowRoom, compact: boolea
 export function stageMark(): MarkPlace & { middle: number } {
   const { canvas, extent, centre } = markLayout(STAGE_MARK_WIDTH, 1);
   return {
+    at: "stage",
     width: STAGE_MARK_WIDTH,
     canvas: { left: null, top: 0 },
     hit: (growth) => markHit(STAGE_MARK_WIDTH, growth, TITLE_ROW_HEIGHT),
@@ -77,6 +81,7 @@ export function rowMark(
   const end = left + extent.width;
   const canvasEnd = canvasLeft + canvas.width;
   return {
+    at: "row",
     width,
     canvas: { left: canvasLeft, top },
     // The whole header's height, as wide as the shapes.
@@ -91,6 +96,36 @@ export function rowMark(
     drop: Math.max(TITLE_ROW_HEIGHT + 6, Math.round(top + markFoot(width) + 6)),
     hang: Math.max(STAGE_PADDING, left - 8),
     end,
+  };
+}
+
+/** How wide the mark is drawn in the hand: its shapes 46 px across, clear of
+ * its circle's edge even on its side, where that is 44 (`--matter-bar`). */
+const HAND_MARK_WIDTH = 43;
+/** The bar in the hand, as the page's styles draw it (`--matter-bar`, dock.css):
+ * how far it keeps from the page's sides and foot, and how tall it is upright. */
+const HAND_BAR = { side: 12, foot: 8, height: 52 } as const;
+/** How far down the page a window's head reaches in the hand: a list's, the taller. */
+const HAND_HEAD = 56;
+
+/** The mark in the hand, in the bar at the foot of a page `height` tall. What
+ * hangs from it hangs under the head instead, across the page. */
+export function handMark(
+  height: number,
+): MarkPlace & { hang: number; middle: { x: number; y: number } } {
+  const { canvas, extent, centre, unit } = markLayout(HAND_MARK_WIDTH, 1);
+  return {
+    at: "bar",
+    width: HAND_MARK_WIDTH,
+    canvas: { left: -canvas.width / 2, top: -Math.round(centre.y + unit * 0.04) },
+    hit: () => ({ top: 0, width: HAND_BAR.height, height: HAND_BAR.height }),
+    dotInset: Math.round((canvas.width - extent.width) / 2),
+    drop: HAND_HEAD + HAND_BAR.foot,
+    hang: HAND_BAR.side,
+    middle: {
+      x: HAND_BAR.side + HAND_BAR.height / 2,
+      y: height - HAND_BAR.foot - HAND_BAR.height / 2,
+    },
   };
 }
 

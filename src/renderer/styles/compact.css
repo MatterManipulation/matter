@@ -34,6 +34,21 @@
   --compact-glass: var(--matter-raised);
 }
 
+/* In the hand the bar's shapes lie over whatever the page shows, a white slide
+   too, so its glass is nearly solid. On its side a phone has no height to give. */
+.app-root[data-hand] {
+  --compact-glass: color-mix(
+    in srgb,
+    var(--matter-raised) max(var(--matter-glass-density), 94%),
+    transparent
+  );
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  :root[data-hand] {
+    --matter-bar: 44px;
+  }
+}
+
 /* The window: no margin, rounded frame or shadow; the page's edges are its edges. */
 .app-root[data-compact] .floating-window {
   --matter-glass-blur: max(0px, calc(var(--matter-page-blur, 0px) - var(--compact-clear)));
@@ -510,6 +525,21 @@
   margin-left: var(--compact-left);
 }
 
+/* In the hand what stands beside the mark elsewhere stands under the head, at
+   the page's end, where it covers the least. */
+.app-root[data-hand] .title-row-beside {
+  margin-left: 0;
+  margin-right: var(--compact-right);
+}
+/* Home has no head to keep clear of: a card there starts at the safe top, over
+   its own line whole. */
+:root[data-hand]:has(.matter-workspace[data-home]) :is(.waiting-card, .notification-card) {
+  top: calc(8px + var(--safe-top));
+}
+.app-root[data-hand]:has(.matter-workspace[data-home]) .title-row-beside {
+  display: none;
+}
+
 /* Home: the mark's menu fills the page, the page's root: the mark's row, which
    is the mark's alone, its rows, keeping a reading width on a wide, short page,
    and its search in a dock at its foot. It is the windows' glass over the
@@ -906,6 +936,31 @@
   display: none;
 }
 
+/* In the hand the box at rest is the bar's field, beside the mark; opened, it
+   has the mark's room too. What stands over it is as wide as the bar. */
+.app-root[data-hand] .conversation-dock {
+  padding: 0 12px 8px;
+}
+.app-root[data-hand]
+  .conversation-dock
+  > :is(.conversation-composer[data-rest], .conversation-subagent-bar, .conversation-boxless) {
+  margin-inline-start: calc(var(--matter-bar) + 8px);
+}
+.app-root[data-hand] .conversation-composer[data-rest] {
+  min-height: var(--matter-bar);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-small);
+}
+.app-root[data-hand] .conversation-dock > .conversation-boxless {
+  align-content: center;
+  min-height: var(--matter-bar);
+}
+/* With no box at all, what stands there ends over the mark. */
+.app-root[data-hand]
+  .conversation-dock:not(:has(> :is(.conversation-composer, .conversation-boxless))) {
+  /* The bar, its 8 px under it and 8 over it. */
+  padding-bottom: calc(var(--matter-bar) + 16px);
+}
+
 /* A conversation's subagents: folded, one line, where "Subagents" gives way
    whole to its counts, and of those the quiet ones to what needs the person.
    Each count is a whole target, its tint round its words alone. */
@@ -1144,6 +1199,26 @@
 .app-root[data-compact] .conversation-now-stop {
   min-height: 40px;
   height: 40px;
+}
+
+/* Wider than the box at rest, what stands over it stands whole: no foot tucked
+   behind it, and no edge shared with it. */
+.app-root[data-hand] .conversation-pending:has(~ .conversation-composer[data-rest]) {
+  margin-bottom: 2px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--matter-warn) 30%, var(--matter-glass-edge));
+}
+.app-root[data-hand] .conversation-now[data-joins]:has(~ .conversation-composer[data-rest]) {
+  margin-bottom: 2px;
+}
+.app-root[data-hand]
+  .conversation-now[data-joins]:has(~ .conversation-composer[data-rest])
+  > .conversation-now-subagents {
+  border-bottom: 1px solid var(--matter-glass-edge);
+  border-radius: 26px;
+}
+.app-root[data-hand] .conversation-now[data-joins] ~ .conversation-composer[data-rest] {
+  border-radius: 26px;
 }
 
 /* Compact, the agent's picker has the height there is under the pill, over its

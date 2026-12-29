@@ -1,0 +1,310 @@
+/* ━━ Home in the hand (`HandHome`) ━━
+   What needs the person and what works from the top, two lines each and no box
+   round them; over the bar what Matter says of itself and two rows of tiles. */
+.app-root[data-hand] .nucleus-panel[data-fills] {
+  --home-row: calc(var(--compact-top) + 8px);
+  /* Over the window, under the mark (nucleus.css). */
+  z-index: 100;
+}
+.app-root[data-hand] .nucleus-panel[data-fills] > .hand-home {
+  gap: 0;
+  padding: var(--compact-top) var(--compact-right) 0 var(--compact-left);
+}
+/* The person's art shows behind it. Its words stand on a little of the page's
+   own ground, unseen where the ground is plain, so none is lost over a star:
+   6:1 at the least on a dark theme and 4.4:1 on a light one, measured on what is
+   behind the strokes over the busiest of Matter's backgrounds. A button takes
+   no shadow from what it is in. */
+:where(.app-root[data-hand]) :is(.hand-home, .hand-home button) {
+  /* The colour that is there: the glass as it lies on the backdrop. */
+  --ground: color-mix(
+    in srgb,
+    var(--matter-solid-window) var(--matter-glass-density),
+    var(--matter-backdrop)
+  );
+  text-shadow:
+    0 0 2px var(--ground),
+    0 0 2px var(--ground),
+    0 0 4px var(--ground),
+    0 0 8px var(--ground),
+    0 0 8px var(--ground);
+}
+/* It scrolls between the system's bar and the tiles, which stay. */
+.hand-home-activity {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-block: 12px;
+  scroll-padding-block: 12px;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 12px,
+    #000 calc(100% - var(--page-more)),
+    transparent
+  );
+  animation: page-more linear both;
+  animation-timeline: scroll(self);
+  animation-range: calc(100% - 24px) 100%;
+}
+.hand-home-group + .hand-home-group {
+  margin-top: 8px;
+}
+.hand-home-heading {
+  display: block;
+  padding: 4px var(--matter-gutter) 0;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+  font-weight: 500;
+}
+.hand-home-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  gap: 1px 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(var(--matter-row-tall) + 4px);
+  padding: 8px var(--matter-gutter);
+}
+:is(.hand-home-row, .hand-home-more, .hand-sheet-row, .hand-window-close) {
+  border: 0;
+  background: transparent;
+  color: var(--matter-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+:is(.hand-home-title, .hand-home-says, .hand-window-title, .hand-window-quark) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hand-home-title {
+  font-size: var(--matter-size-body);
+  font-weight: 500;
+  line-height: 22px;
+}
+.hand-home-says {
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+  line-height: 20px;
+}
+:is(.hand-home-says, .hand-home-sign)[data-tone="warn"] {
+  color: var(--matter-warn);
+}
+:is(.hand-home-says, .hand-home-sign)[data-tone="danger"] {
+  color: var(--matter-danger);
+}
+.hand-home-sign[data-tone="info"] {
+  color: var(--matter-info);
+}
+.hand-home-time {
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.hand-home-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-caption);
+}
+.hand-home-end svg {
+  width: 17px;
+  height: 17px;
+}
+.hand-home-sign {
+  display: inline-flex;
+}
+.hand-home-more {
+  min-height: var(--matter-target);
+  padding: 0 var(--matter-gutter);
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+}
+
+/* What Matter says of itself, quiet lines over the tiles. */
+.hand-home-lines {
+  flex: none;
+  padding-inline: 8px;
+}
+.hand-home-lines .nucleus-status-row {
+  margin: 0;
+}
+.hand-home-lines :is(.nucleus-setup, .nucleus-away-try) {
+  border: 0;
+  min-height: var(--matter-target);
+  background: none;
+  color: var(--matter-accent);
+  font-size: var(--matter-size-small);
+  font-weight: 600;
+}
+.hand-home-lines .nucleus-away-card {
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.hand-home-lines .nucleus-away-said {
+  font-size: var(--matter-size-small);
+}
+.hand-home-lines .nucleus-away-check {
+  font-size: var(--matter-size-caption);
+}
+
+/* ━━ Its sheets: every quark, and the open windows ━━ */
+.hand-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: var(--matter-row);
+  padding: 4px var(--matter-gutter);
+  border-radius: var(--matter-radius);
+  font-size: var(--matter-size-body);
+}
+.hand-sheet-row :is(.matter-nav-icon, .matter-quark-icon) {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--matter-text-secondary);
+}
+.hand-window {
+  display: flex;
+  align-items: center;
+}
+.hand-window > .hand-sheet-row {
+  flex: 1;
+  min-width: 0;
+}
+.hand-window-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.hand-window-quark {
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+}
+.hand-window[data-front] .hand-window-title {
+  color: var(--matter-accent);
+}
+.hand-window-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--matter-target);
+  height: var(--matter-target);
+  border-radius: var(--matter-radius-pill);
+  color: var(--matter-text-secondary);
+}
+.hand-window-close svg {
+  width: 18px;
+  height: 18px;
+}
+.hand-sheet-none {
+  margin: 0;
+  padding: 16px;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-body);
+}
+
+/* ━━ Its tiles, there and in the sheet ━━ */
+.hand-home-tiles {
+  flex: none;
+  gap: 0;
+}
+.app-root[data-hand] .hand-home > .hand-home-tiles {
+  padding: 4px 8px 0;
+}
+.hand-home-tiles .nucleus-tile-row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+}
+.hand-home-tiles .nucleus-tile {
+  gap: 6px;
+  height: 68px;
+  padding: 10px 2px 0;
+  background: none;
+  color: var(--matter-text);
+  font-size: var(--matter-size-caption);
+}
+.hand-home-tiles .nucleus-tile :is(.matter-nav-icon, .matter-quark-icon) {
+  width: 24px;
+  height: 24px;
+  color: var(--matter-text);
+}
+/* Cut short past its ground's edge, not at its letters'. */
+.hand-home-tiles .nucleus-tile-name {
+  max-width: calc(100% + 16px);
+  margin: -8px;
+  padding: 8px;
+}
+/* Its window is open. */
+.hand-home-tiles .nucleus-tile[data-open]::before {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--matter-accent);
+}
+.hand-home-tiles .nucleus-tile[data-tone]::after {
+  top: 8px;
+  right: calc(50% - 18px);
+}
+:is(
+  .hand-home-row,
+  .hand-home-more,
+  .hand-sheet-row,
+  .hand-window-close,
+  .hand-home-tiles .nucleus-tile
+):active {
+  background: var(--matter-press);
+}
+:is(
+  .hand-home-row,
+  .hand-home-more,
+  .hand-sheet-row,
+  .hand-window-close,
+  .hand-home-tiles .nucleus-tile
+):focus-visible {
+  outline: 2px solid var(--matter-accent);
+  outline-offset: -2px;
+}
+
+/* On its side the tiles are one row. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .app-root[data-hand] .hand-home > .hand-home-tiles {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .hand-home > .hand-home-tiles .nucleus-tile-row {
+    display: contents;
+  }
+}
+
+/* Home's search, the bar's field: its words begin at the page's own. */
+.app-root[data-hand] .nucleus-home-dock {
+  padding: 12px calc(12px + var(--compact-right)) calc(8px + var(--compact-bottom))
+    calc(20px + var(--matter-bar) + var(--compact-left));
+}
+.app-root[data-hand] .nucleus-home-dock:has(input:focus) {
+  padding-inline-start: calc(12px + var(--compact-left));
+}
+.app-root[data-hand] .palette-dock > .palette-glass {
+  margin-inline: 12px 6px;
+  padding: 0;
+}
+.app-root[data-hand] .palette-dock > .palette-glass svg {
+  width: 20px;
+  height: 20px;
+}

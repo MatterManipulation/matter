@@ -27,14 +27,14 @@ const seconds = () => performance.now() / 1000;
 /** The pours under way, and `pour`, which pours from the galaxy into a window
  * once its frame is in the page, and has the window form as the pour lands,
  * from the same frame; it settles once the window has formed, at once when
- * nothing pours: under reduced motion, while Matter's window is hidden, or
- * with the window not drawn. */
-export function usePours(mark: { x: number; y: number }) {
+ * nothing pours: under reduced motion, in the hand (`runs` false), while
+ * Matter's window is hidden, or with the window not drawn. */
+export function usePours(mark: { x: number; y: number }, runs: boolean) {
   const { x, y } = mark;
   const into = useRef<{ id: string; formed(): void }[]>([]);
   const count = useRef(0);
   const [pours, setPours] = useState<readonly Pouring[]>([]);
-  const still = useStill();
+  const still = useStill() || !runs;
   useEffect(() => {
     const asked = into.current.splice(0);
     if (asked.length === 0) return;

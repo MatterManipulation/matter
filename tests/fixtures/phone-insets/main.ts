@@ -240,6 +240,7 @@ void drawn({ width: 360, height: 800, useContentSize: true }, async (window, fil
   const compactKeyboard = await runPhoneScenes("compact-keyboard.html");
   const phoneMenus = await runPhoneScenes("phone-menus.html");
   const phoneHead = await runPhoneScenes("phone-head.html");
+  const phoneBar = await runPhoneScenes("phone-bar.html");
 
   process.stdout.write(
     `INSETS ${JSON.stringify({
@@ -258,6 +259,7 @@ void drawn({ width: 360, height: 800, useContentSize: true }, async (window, fil
       compactKeyboard,
       phoneMenus,
       phoneHead,
+      phoneBar,
     })}\n`,
   );
 });

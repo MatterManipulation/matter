@@ -41,6 +41,7 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
       buildPhonePage("compact-keyboard"),
       buildPhonePage("phone-menus"),
       buildPhonePage("phone-head"),
+      buildPhonePage("phone-bar"),
     ]);
     await writeFile(
       join(folder, "page.html"),
@@ -218,5 +219,82 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
       { visible: true, hasOk: true },
     ]);
     expect(remainingAfterOk).toBe(0);
+  });
+
+  /** The page's own foot, over the system's bar. */
+  const foot = () => measured.phoneBar.page.height - measured.phoneBar.insets.bottom;
+
+  test("in the hand the mark is a circle at the foot of every page, in one place", () => {
+    const { bars, home } = measured.phoneBar;
+    expect(bars.both.mark).toMatchObject({ left: 12, width: 52, height: 52, bottom: foot() - 8 });
+    for (const [name, bar] of Object.entries<Record<string, unknown>>(bars)) {
+      expect(bar.mark, name).toEqual(bars.both.mark);
+      expect(bar.marks, name).toBe(1);
+    }
+    expect(home.mark).toEqual(bars.both.mark);
+  });
+
+  test("the bar holds a field and an act, either alone, or neither, on the mark's line", () => {
+    const { page, bars } = measured.phoneBar;
+    const line = { top: bars.both.mark.top, height: 52 };
+    expect(bars.both.field).toMatchObject({ ...line, left: 72, right: page.width - 72 });
+    expect(bars.both.act).toMatchObject({ ...line, width: 52, right: page.width - 12 });
+    expect(bars.field.field).toMatchObject({ ...line, left: 72, right: page.width - 12 });
+    expect(bars.field.act).toBeUndefined();
+    expect(bars.act.field).toBeUndefined();
+    expect(bars.act.act).toMatchObject({ ...line, left: 72, right: page.width - 12 });
+    expect(bars.neither).not.toHaveProperty("field");
+    for (const name of ["both", "field", "act", "neither"]) {
+      expect(bars[name].scrolls.bottom, name).toBeLessThanOrEqual(bars.both.mark.top - 8);
+      expect(bars[name].fades, name).toBe(true);
+    }
+  });
+
+  test("an act that is off says why over the bar", () => {
+    const { said } = measured.phoneBar;
+    expect(said.words).toBe("Nothing to commit yet");
+  });
+
+  test("the message box at rest is the bar's field; opened, it has the mark's room", () => {
+    const { page, bars, typing, writing } = measured.phoneBar;
+    const { mark, composer } = bars.talk;
+    expect(composer).toMatchObject({ top: mark.top, height: 52, left: 72, right: page.width - 12 });
+    expect(bars.talk.markShows).toBe(true);
+    expect(writing.composer).toMatchObject({
+      left: 12,
+      right: page.width - 12,
+      bottom: composer.bottom,
+    });
+    expect(writing.composer.height).toBeGreaterThan(52);
+    expect(writing.markShows).toBe(false);
+    expect(typing.field.left).toBe(12);
+    expect(typing.markShows).toBe(false);
+  });
+
+  test("a box that takes no words says why whole, and a card over the box has the bar's width", () => {
+    const { page, bars } = measured.phoneBar;
+    expect(bars.blocked.composer).toMatchObject({ left: 72, right: page.width - 12 });
+    expect(bars.blocked.composer.height).toBeGreaterThan(52);
+    expect(bars.blocked.composer.bottom).toBe(bars.talk.composer.bottom);
+    expect(bars.asks.card).toMatchObject({ left: 12, right: page.width - 12 });
+    expect(bars.asks.card.bottom).toBeLessThanOrEqual(bars.asks.mark.top);
+  });
+
+  test("home's tiles stay over the bar as its lines scroll, on its side in one row", () => {
+    const { page, insets, home, sized } = measured.phoneBar;
+    expect(home.field).toMatchObject({ top: home.mark.top, left: 72, right: page.width - 12 });
+    expect(home.tiles).toHaveLength(8);
+    expect(home.tiles[0].left).toBe(home.tiles[4].left);
+    expect(home.tiles[7].bottom).toBeLessThanOrEqual(home.mark.top);
+    expect(home.activity.bottom).toBeLessThanOrEqual(home.tiles[0].top);
+    expect(home.heading.top).toBeGreaterThanOrEqual(insets.top);
+    const [turned] = sized;
+    expect(turned.home.mark).toMatchObject({ height: 44, bottom: turned.page.height - 8 });
+    expect(new Set(turned.home.tiles.map((tile: { top: number }) => tile.top)).size).toBe(1);
+    expect(turned.both.act).toMatchObject({
+      height: 44,
+      top: turned.both.mark.top,
+      right: turned.page.width - turned.insets.right - 12,
+    });
   });
 });

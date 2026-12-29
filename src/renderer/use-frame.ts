@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
+import { onKeyboardGone } from "@matter/ui/host";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { Device } from "./bridges.ts";
 import { usePours } from "./Pour.tsx";
@@ -7,6 +8,18 @@ import { handOf, useAskTouch } from "./touch.ts";
 import { useCoarse } from "./use-media.ts";
 import { useTitleRow } from "./use-title-row.ts";
 import { fullHeight, isCompact } from "./window-layout.ts";
+
+/** In the hand, the bar's field lets the focus go as the keyboard is dismissed:
+ * the mark, which stepped aside for it, is back. */
+function useKeyboardGoes(inHand: boolean) {
+  useEffect(() => {
+    if (!inHand) return;
+    return onKeyboardGone(() => {
+      const held = document.activeElement;
+      if (held instanceof HTMLElement && held.closest(".matter-dock-foot")) held.blur();
+    });
+  }, [inHand]);
+}
 
 /**
  * The frame the page draws in: the viewport (its full height kept as a
@@ -51,13 +64,16 @@ export function useFrame({
     document.documentElement.toggleAttribute("data-hand", inHand);
     return () => document.documentElement.removeAttribute("data-hand");
   }, [inHand]);
+  useKeyboardGoes(inHand);
   const titleRow = useTitleRow({
     width: viewport.width,
+    height: viewport.height,
     bridge: device,
     inRow: workspaceShows,
     size: markSize,
     compact,
+    inHand,
   });
-  const { pours, pour, pourHome, done: poured } = usePours(titleRow.middle);
+  const { pours, pour, pourHome, done: poured } = usePours(titleRow.middle, !inHand);
   return { viewport, coarse, hand, compact, inHand, titleRow, pours, pour, pourHome, poured };
 }

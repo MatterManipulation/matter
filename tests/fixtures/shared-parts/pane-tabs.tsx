@@ -44,6 +44,7 @@ async function drawPaneTabs(layout: WindowLayout, count: number) {
   function Pane() {
     const row = useTitleRow({
       width: innerWidth,
+      height: innerHeight,
       bridge: {
         platform: "darwin",
         inApp: true,
@@ -53,6 +54,7 @@ async function drawPaneTabs(layout: WindowLayout, count: number) {
       inRow: true,
       size: MARK_SIZE.max,
       compact: false,
+      inHand: false,
     });
     const viewOf = (area: WindowArea) =>
       windowView({

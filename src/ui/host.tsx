@@ -53,8 +53,17 @@ export {
   WindowFrameContext,
 } from "./frame.tsx";
 export { GluonHostContext, type GluonShowing } from "./gluons/host.ts";
-export { byFinger, type Hand, HandContext, NO_HAND, type Shared, type Touch } from "./hand.ts";
+export {
+  byFinger,
+  type Hand,
+  HandContext,
+  NO_HAND,
+  type Shared,
+  type Touch,
+  useHand,
+} from "./hand.ts";
 export * from "./index.tsx";
+export { onKeyboardGone } from "./keyboard-gone.ts";
 export {
   type Places,
   PlacesContext,

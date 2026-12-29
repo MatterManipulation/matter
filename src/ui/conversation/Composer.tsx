@@ -289,6 +289,7 @@ function Composer(props: ConversationComposerProps) {
           className="matter-conversation conversation-composer"
           data-blocked={availability.kind === "blocked" && reason ? "" : undefined}
           data-rest={resting ? "" : undefined}
+          data-opened={rest?.open ? "" : undefined}
         >
           {showsMenu && trigger && (
             <OfferMenu

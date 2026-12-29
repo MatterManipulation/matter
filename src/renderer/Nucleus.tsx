@@ -40,6 +40,7 @@ import {
   turnTo,
 } from "./nucleus-streams.ts";
 import { heldByDialog } from "./shortcuts/listener.ts";
+import { useHold } from "./use-bar-touch.ts";
 import { useStill } from "./use-media.ts";
 
 /** The most frames a second the mark paints: every other refresh of a 60 Hz
@@ -195,7 +196,7 @@ export interface NucleusControl {
 }
 
 /** As the first open ends, the mark moves from the stage to its place in the
- * title row, from where it was drawn and as large, once. */
+ * title row (in the hand, the bar), from where it was drawn and as large, once. */
 function useMoveToRow(
   nucleus: RefObject<HTMLDivElement | null>,
   art: RefObject<HTMLSpanElement | null>,
@@ -331,7 +332,9 @@ function useBarHolds(open: boolean, mark: RefObject<HTMLButtonElement | null>) {
  * or card up, it opens by itself, the bar without its scrim, and can be
  * closed as usual. It moves up to MARK_FPS frames a second, only while it is
  * shown, and stops where it is while nothing happens and the person is in
- * another window; under reduced motion it holds each shape still.
+ * another window; under reduced motion it holds each shape still. In the hand
+ * it sits in the bar at the page's foot: a press goes home, and at home back to
+ * the window that was in front; held, it opens the open windows (`onHold`).
  */
 export function Nucleus({
   palette,
@@ -353,6 +356,7 @@ export function Nucleus({
   command,
   dictation,
   voice,
+  onHold,
 }: {
   palette: ThemePalette;
   /** Its accessible name, with what needs the person if anything does. */
@@ -396,6 +400,8 @@ export function Nucleus({
   dictation: MarkState["dictation"];
   /** How loud the person speaks now (0–1), while dictation listens. */
   voice: () => number;
+  /** In the hand, what holding it opens. */
+  onHold?: (() => void) | undefined;
 }) {
   const [opened, setOpen] = useState(() => kept?.shown ?? false);
   // Whether the bar showing is the empty stage's, untouched: the first word
@@ -444,14 +450,16 @@ export function Nucleus({
   const nucleus = useRef<HTMLDivElement>(null);
   const art = useRef<HTMLSpanElement>(null);
   const { width } = place;
-  const inRow = place.canvas.left !== null;
+  const inRow = place.at !== "stage";
+  const inHand = place.at === "bar";
   useMoveToRow(nucleus, art, inRow);
   const state: MarkState = {
     working,
     waiting,
     notified,
     trouble,
-    pointing: hovering || open,
+    // In its circle in the hand it keeps its size.
+    pointing: (hovering || open) && !inHand,
     dictation,
   };
   const growth = growthFor(state);
@@ -619,6 +627,7 @@ export function Nucleus({
     );
     rows[to.row]?.[to.col]?.focus();
   };
+  const held = useHold(inHand && menu ? onHold : undefined);
   // The bar closes only as it is put away: a press on what takes no focus in
   // it (its padding, a heading) gives the focus back to its field, and
   // another app taking the keyboard leaves it as it was.
@@ -636,21 +645,26 @@ export function Nucleus({
       <div
         ref={nucleus}
         className="nucleus"
-        data-place={inRow ? "row" : "stage"}
+        data-place={place.at}
         data-bar={inBar || undefined}
-        style={{
-          width: box.width,
-          height: box.height,
-          // It starts where the pointer's room does, the art drawn from its
-          // canvas's top above or below: the room's edge, its focus ring's, is
-          // then one offset on the page. At a page zoom each offset is snapped
-          // to a layout unit, and two added could put the ring a fraction
-          // outside the row.
-          top: place.canvas.top + hit.top,
-          // On the stage, centred across: by its left alone, so the art over
-          // the bar, fixed, is placed by the page and not by this box.
-          left: place.canvas.left ?? `calc(50% - ${box.width / 2}px)`,
-        }}
+        // In the hand its circle is the bar's own, placed by its styles.
+        style={
+          inHand
+            ? undefined
+            : {
+                width: box.width,
+                height: box.height,
+                // It starts where the pointer's room does, the art drawn from its
+                // canvas's top above or below: the room's edge, its focus ring's, is
+                // then one offset on the page. At a page zoom each offset is snapped
+                // to a layout unit, and two added could put the ring a fraction
+                // outside the row.
+                top: place.canvas.top + hit.top,
+                // On the stage, centred across: by its left alone, so the art over
+                // the bar, fixed, is placed by the page and not by this box.
+                left: place.canvas.left ?? `calc(50% - ${box.width / 2}px)`,
+              }
+        }
       >
         <span
           ref={art}
@@ -665,7 +679,12 @@ export function Nucleus({
                   top: `calc(var(--matter-bar-top) - ${bar.above}px)`,
                   left: `calc(50% - ${bar.canvas.width / 2}px)`,
                 }
-              : { top: -hit.top }
+              : inHand
+                ? {
+                    top: `calc(50% + ${place.canvas.top}px)`,
+                    left: `calc(50% + ${place.canvas.left}px)`,
+                  }
+                : { top: -hit.top }
           }
         >
           <canvas
@@ -690,7 +709,8 @@ export function Nucleus({
             aria-expanded={menu ? open : undefined}
             // Out of sight, the keyboard doesn't reach it either.
             tabIndex={hidden ? -1 : undefined}
-            style={{ top: 0, width: hit.width, height: hit.height }}
+            style={inHand ? undefined : { top: 0, width: hit.width, height: hit.height }}
+            {...held}
             onPointerEnter={() => setHovering(true)}
             onPointerLeave={() => setHovering(false)}
             // Where the focus is before the press gives it to the mark.
@@ -700,7 +720,8 @@ export function Nucleus({
             onClick={() => {
               automatic.current = false;
               if (!menu) return;
-              if (open) return close();
+              // With no window to go back to, home stays.
+              if (open) return inHand && empty ? undefined : close();
               noteFocus();
               setOpen(true);
             }}
@@ -711,7 +732,7 @@ export function Nucleus({
           <span
             className="nucleus-updates-dot"
             aria-hidden="true"
-            style={{ top: `calc(50% - ${hit.top}px)`, right: place.dotInset }}
+            style={inHand ? undefined : { top: `calc(50% - ${hit.top}px)`, right: place.dotInset }}
           />
         )}
       </div>

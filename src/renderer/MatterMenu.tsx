@@ -15,6 +15,9 @@ import { useComputerAct } from "./computer-act.ts";
 import { OFFLINE, present } from "./computer-presentation.ts";
 import { connectionOf, type FramedQuark, oncePerQuark } from "./connections.ts";
 import type { OpensConversation } from "./conversation-activity.ts";
+import { HandHome } from "./HandHome.tsx";
+import { type HomeRow, homeActivity } from "./home-activity.ts";
+import { homeTiles } from "./home-tiles.ts";
 
 import {
   type headline,
@@ -39,6 +42,7 @@ import { useShortcutRegistry } from "./shortcuts/use-shortcuts.tsx";
 import { updateCountAtom } from "./update-plan.ts";
 import { useTrying } from "./use-trying.ts";
 import { TitleIcon } from "./WindowFrame.tsx";
+import type { WaitingItem } from "./waiting.ts";
 import type { WindowId } from "./window-area.ts";
 import { WINDOW_LAYOUTS, type WindowLayout } from "./window-layout.ts";
 import { titleText, type WindowTitle } from "./window-places.ts";
@@ -184,7 +188,7 @@ function AwayComputer({ record, close }: { record: ComputerRecord; close: () => 
  * sit (the tiled arrangements and floating), and updates while some wait,
  * Matter, the Marketplace and Settings. Home has its status, conversations,
  * windows and tiles, updates in words, Settings and the Marketplace as rows,
- * and its own search at its foot. A letter typed in it goes to the search field. */
+ * and its own search at its foot; in the hand it is `HandHome`'s. A letter typed in it goes to the search field. */
 export function MatterMenu({
   summary,
   heading,
@@ -250,6 +254,16 @@ export function MatterMenu({
         onWindow(id: WindowId): void;
         onClose(id: WindowId): void;
         readonly search: ReactNode;
+        /** In the hand it hugs the thumb instead (`HandHome`), its open windows
+         * behind the mark's hold: everything that waits, what a press on one
+         * that no conversation holds does, and the quarks used last. */
+        readonly hand?:
+          | {
+              readonly waiting: readonly WaitingItem[];
+              onItem(item: WaitingItem): void;
+              readonly used: readonly string[];
+            }
+          | undefined;
       }
     | undefined;
 }) {
@@ -338,9 +352,12 @@ export function MatterMenu({
               })()
             : undefined;
   /** A conversation that waits for the person has its own row under "Needs
-   * you", which opens it: the status line doesn't say it a second time. */
+   * you", which opens it, and so has all that waits in the hand: the status
+   * line doesn't say it a second time. */
   const waitingListed =
-    onWaiting !== undefined && conversations.some((each) => AGENT_STANDS_ON_PERSON.has(each.state));
+    onWaiting !== undefined &&
+    (home?.hand !== undefined ||
+      conversations.some((each) => AGENT_STANDS_ON_PERSON.has(each.state)));
   const status =
     !waitingListed &&
     (heading.attention || summary.tone === "active" || onWaiting !== undefined || !!onNotification);
@@ -354,6 +371,7 @@ export function MatterMenu({
       : undefined);
   /** Whether home lists one of Matter's own windows as open. */
   const homeOpen = (id: string) => home?.windows.some((window) => window.id === id) ?? false;
+  const inHand = home?.hand;
   const footOffered = !homeOpen("settings") || !homeOpen("marketplace");
   const rows: FramedQuark[][] = [];
   const across = home ? HOME_PER_ROW : PER_ROW;
@@ -367,6 +385,34 @@ export function MatterMenu({
     ) : (
       rows
     );
+  const tileOf = (quark: FramedQuark) => {
+    const id = quark.manifest.id;
+    const need = needs[id];
+    const failed = problem(id);
+    const name = nameOf(quark);
+    const notified = notificationOf(quark);
+    const said = failed ?? need?.label ?? notified;
+    // Said as Matter's own tooltips are, its computer only while there are several.
+    const told = [said ? `${name}: ${said}` : name, onComputer(quark) && `on ${onComputer(quark)}`]
+      .filter(Boolean)
+      .join(", ");
+    return (
+      <Tooltip key={id} label={told}>
+        <button
+          type="button"
+          role="menuitem"
+          className="nucleus-tile"
+          aria-label={[name, said ?? (open(id) ? "open" : undefined)].filter(Boolean).join(", ")}
+          data-open={open(id) || undefined}
+          data-tone={failed ? "danger" : need || notified ? "warn" : undefined}
+          onClick={act(() => onQuark(id))}
+        >
+          {quark.iconUrl ? <QuarkIcon url={quark.iconUrl} /> : <NavIcon name="quarks" />}
+          <span className="nucleus-tile-name">{name}</span>
+        </button>
+      </Tooltip>
+    );
+  };
   const tiles =
     quarks.length === 0 ? (
       <button type="button" role="menuitem" className="nucleus-item" onClick={act(onAddQuarks)}>
@@ -377,81 +423,127 @@ export function MatterMenu({
       <div className="nucleus-tiles" role="none">
         {rows.map((row) => (
           <div key={row[0]?.manifest.id} className="nucleus-tile-row" role="none" data-menu-row="">
-            {row.map((quark) => {
-              const id = quark.manifest.id;
-              const need = needs[id];
-              const failed = problem(id);
-              const name = nameOf(quark);
-              const notified = notificationOf(quark);
-              const said = failed ?? need?.label ?? notified;
-              // Said as Matter's own tooltips are, its computer only while there are several.
-              const told = [
-                said ? `${name}: ${said}` : name,
-                onComputer(quark) && `on ${onComputer(quark)}`,
-              ]
-                .filter(Boolean)
-                .join(", ");
-              return (
-                <Tooltip key={id} label={told}>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="nucleus-tile"
-                    aria-label={[name, said ?? (open(id) ? "open" : undefined)]
-                      .filter(Boolean)
-                      .join(", ")}
-                    data-open={open(id) || undefined}
-                    data-tone={failed ? "danger" : need || notified ? "warn" : undefined}
-                    onClick={act(() => onQuark(id))}
-                  >
-                    {quark.iconUrl ? <QuarkIcon url={quark.iconUrl} /> : <NavIcon name="quarks" />}
-                    <span className="nucleus-tile-name">{name}</span>
-                  </button>
-                </Tooltip>
-              );
-            })}
+            {row.map(tileOf)}
           </div>
         ))}
       </div>
     );
+  const statusRow = (
+    <>
+      {status && (
+        <div className="nucleus-status-row" role="none" data-menu-row="">
+          <button
+            type="button"
+            role="menuitem"
+            className="nucleus-status"
+            aria-label={`Matter status: ${line}`}
+            aria-expanded={details}
+            onClick={() => setDetails((value) => !value)}
+          >
+            <StatusDot
+              size="sm"
+              glow={tone !== "ok"}
+              pulse={tone === "active"}
+              style={{ "--matter-status-color": statusColor(tone) } as CSSProperties}
+            />
+            <span className="nucleus-status-line">{line}</span>
+          </button>
+          {fix && (
+            <button
+              type="button"
+              role="menuitem"
+              className="nucleus-setup"
+              aria-label={fix.label}
+              onClick={act(fix.run)}
+            >
+              {fix.text}
+            </button>
+          )}
+        </div>
+      )}
+      {details && <StatusDetails items={summary.items} act={act} />}
+    </>
+  );
+  /* Quarks made from a folder that need changes, on a line of their own
+     whenever the status line says something else. */
+  const changesRow = summary.changes &&
+    !(worstLeads && summary.changes === summary.worst) &&
+    summary.changes.action && (
+      <div className="nucleus-status-row nucleus-updates" role="none" data-menu-row="">
+        <span className="nucleus-status-line">{summary.changes.problem}</span>
+        <button
+          type="button"
+          role="menuitem"
+          className="nucleus-setup"
+          aria-label={`${summary.changes.action.label}: ${summary.changes.problem}`}
+          onClick={act(summary.changes.action.run)}
+        >
+          {summary.changes.action.label}
+        </button>
+      </div>
+    );
+  const updatesRow = updates && !updatesLead && (
+    <div className="nucleus-status-row nucleus-updates" role="none" data-menu-row="">
+      <span className="nucleus-status-line">{updates}</span>
+      <button
+        type="button"
+        role="menuitem"
+        className="nucleus-setup"
+        aria-label={`Review ${updates}`}
+        onClick={act(onUpdates)}
+      >
+        Review
+      </button>
+    </div>
+  );
+  if (home && inHand) {
+    const { shown, more } = homeTiles(quarks, (quark) => quark.manifest.id, inHand.used);
+    const openRow = (row: HomeRow) => {
+      if (row.opens.kind === "item") return inHand.onItem(row.opens.item);
+      const { owner, computer } = row.opens.conversation;
+      if (owner.kind === "helper") onFarAsk(owner, computer);
+      else onActiveConversation(owner, computer);
+    };
+    return (
+      <>
+        <div className="nucleus-menu hand-home" role="menu" aria-label="Matter" data-home="">
+          <HandHome
+            {...homeActivity(active, inHand.waiting)}
+            computerOf={(id) =>
+              held.all.length > 1 ? connectionOf(held, id)?.computer : undefined
+            }
+            onOpen={(row) => act(() => openRow(row))()}
+            lines={
+              <>
+                {statusRow}
+                {changesRow}
+                {updatesRow}
+                <AwayComputers close={close} />
+              </>
+            }
+            quarks={quarks}
+            shown={shown}
+            more={more}
+            tileOf={tileOf}
+            settingsOpen={homeOpen("settings")}
+            onSettings={act(onSettings)}
+            onMarketplace={act(onMarketplace)}
+            onAddQuarks={act(onAddQuarks)}
+          />
+        </div>
+        <div className="matter-dock-foot nucleus-home-dock" data-menu-row="">
+          {home.search}
+        </div>
+      </>
+    );
+  }
   const menu = (
     <div className="nucleus-menu" role="menu" aria-label="Matter" data-home={home ? "" : undefined}>
       {listed(
         <>
           {/* In the bar, the quarks lead, six across. */}
           {!home && tiles}
-          {status && (
-            <div className="nucleus-status-row" role="none" data-menu-row="">
-              <button
-                type="button"
-                role="menuitem"
-                className="nucleus-status"
-                aria-label={`Matter status: ${line}`}
-                aria-expanded={details}
-                onClick={() => setDetails((value) => !value)}
-              >
-                <StatusDot
-                  size="sm"
-                  glow={tone !== "ok"}
-                  pulse={tone === "active"}
-                  style={{ "--matter-status-color": statusColor(tone) } as CSSProperties}
-                />
-                <span className="nucleus-status-line">{line}</span>
-              </button>
-              {fix && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="nucleus-setup"
-                  aria-label={fix.label}
-                  onClick={act(fix.run)}
-                >
-                  {fix.text}
-                </button>
-              )}
-            </div>
-          )}
-          {details && <StatusDetails items={summary.items} act={act} />}
+          {statusRow}
           {conversations.length > 0 && (
             <ConversationActivity
               conversations={conversations.map((conversation) => ({
@@ -523,39 +615,9 @@ export function MatterMenu({
             </div>
           )}
           {home && <AwayComputers close={close} />}
-          {/* Quarks made from a folder that need changes, on a line of their own
-          whenever the status line says something else. */}
-          {summary.changes &&
-            !(worstLeads && summary.changes === summary.worst) &&
-            summary.changes.action && (
-              <div className="nucleus-status-row nucleus-updates" role="none" data-menu-row="">
-                <span className="nucleus-status-line">{summary.changes.problem}</span>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="nucleus-setup"
-                  aria-label={`${summary.changes.action.label}: ${summary.changes.problem}`}
-                  onClick={act(summary.changes.action.run)}
-                >
-                  {summary.changes.action.label}
-                </button>
-              </div>
-            )}
+          {changesRow}
           {home && tiles}
-          {home && updates && !updatesLead && (
-            <div className="nucleus-status-row nucleus-updates" role="none" data-menu-row="">
-              <span className="nucleus-status-line">{updates}</span>
-              <button
-                type="button"
-                role="menuitem"
-                className="nucleus-setup"
-                aria-label={`Review ${updates}`}
-                onClick={act(onUpdates)}
-              >
-                Review
-              </button>
-            </div>
-          )}
+          {home && updatesRow}
           {home && footOffered && <hr className="nucleus-rule" />}
           {home ? (
             // Matter's own windows, while they aren't open: an open one is its row above.

@@ -1075,8 +1075,9 @@ A choice of one of several is `MenuField`; of two or three shown at once, `Segme
 | --- | --- |
 | On a computer, and outside Matter's window | Nothing: draw it unconditionally. What has a place there (a search at a sidebar's head) is drawn there by the quark, by `useCompact` |
 | On a compact page (a phone's) | A pill at the foot of the side that draws it (the sidebar, the main area or the end panel of a `SidebarLayout`, else the window), last in its order and out of reach with it. It is in flow: give that side one scroller that fills it, whose words then fade out over the dock until its end is in sight |
+| In the hand (`useInHand`, a phone) | The bar at the page's foot, beside Matter's mark, which is there on every page: `children` as its field, then `lead` as a round button. With no `children`, `lead` is in its words and takes the room. A page with no dock keeps the bar's room, for the mark |
 | `lead` | Its icon alone where it has one, named by its tooltip, else its words; filled while it can be pressed. Off with a reason, a press says it over the dock until a press elsewhere or Back. `quiet: true`, for an act that is only occasional, draws it unfilled in the hand |
-| None declared | Nothing, and no band. A quark's own footer stays as it is |
+| None declared | Nothing, and no band but in the hand. A quark's own footer stays as it is |
 
 - One for a side. A conversation's is its message box: draw none beside one.
 - What it holds is the quark's, state and all; keep it outside `children`, which are drawn anew as the page turns compact.

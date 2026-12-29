@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import type { DesktopBridge } from "../sdk/desktop.ts";
-import { rowMark, shownMarkWidth, stageMark } from "./mark-place.ts";
+import { handMark, rowMark, shownMarkWidth, stageMark } from "./mark-place.ts";
 import {
   ROW_CHIP_SIGN,
   rowEnds,
@@ -71,18 +71,24 @@ function useTitleRowRoom(
  * answer to place the chip and keep the headers clear of it. */
 export function useTitleRow({
   width,
+  height,
   bridge,
   inRow,
   size,
   compact,
+  inHand,
 }: {
   width: number;
+  height: number;
   bridge: Pick<DesktopBridge, "platform" | "inApp" | "windowState" | "onWindowState">;
   inRow: boolean;
   /** The mark's width in the row, as Settings says (`MARK_SIZE`). */
   size: number;
   /** The page draws one window under one row (`isCompact`). */
   compact: boolean;
+  /** The page is in the hand: the mark is in the bar at its foot, and nothing
+   * of Matter's takes room in the row. */
+  inHand: boolean;
 }) {
   const room = useTitleRowRoom(width, bridge);
   const [beside, setBeside] = useState<HTMLElement | null>(null);
@@ -110,9 +116,11 @@ export function useTitleRow({
     compact,
   );
   const onStage = stageMark();
-  const mark = inRow ? inTheRow : onStage;
+  const inTheHand = handMark(height);
+  const settled = inHand ? inTheHand : inTheRow;
+  const mark = inRow ? settled : onStage;
   // Where what pours from the mark starts, and what goes home to it lands.
-  const middle = inRow ? inTheRow.middle : { x: width / 2, y: onStage.middle };
+  const middle = inRow ? settled.middle : { x: width / 2, y: onStage.middle };
   // What hangs from the mark is drawn apart from the shell (portals), so it
   // reads where to hang from the page's root.
   const { hang } = mark;
@@ -126,21 +134,23 @@ export function useTitleRow({
   }, [hang]);
   return {
     middle,
-    bare: rowEnds(room, inTheRow.end, width),
+    bare: inHand ? { start: 0, end: width } : rowEnds(room, inTheRow.end, width),
     withFit: (fit: TitleRowFit) => ({
       room,
       mark,
-      ends: rowWithChip(fit.bare, occupied),
+      ends: inHand ? fit.bare : rowWithChip(fit.bare, occupied),
       beside: {
         ...fit.chip,
+        // In the hand it stands over the page, where its sign covers least.
+        words: fit.chip.words && !inHand,
         ref: setBeside,
         element: inRow ? beside : null,
         style: {
-          left: fit.bare.start,
-          top: rowMiddle(compact),
-          maxWidth: fit.chip.maxWidth,
-          "--title-row-chip-min": `${ROW_CHIP_SIGN}px`,
-        } as CSSProperties,
+          ...(inHand
+            ? { right: inTheHand.hang, top: inTheHand.drop + ROW_CHIP_SIGN / 2 }
+            : { left: fit.bare.start, top: rowMiddle(compact), maxWidth: fit.chip.maxWidth }),
+          ...({ "--title-row-chip-min": `${ROW_CHIP_SIGN}px` } as CSSProperties),
+        },
       },
     }),
   };

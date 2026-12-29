@@ -242,6 +242,22 @@
     position: absolute;
     inset: min(0px, calc((100% - 40px) / 2));
   }
+  /* Held, a control does what its hold does, and its words aren't selected. */
+  :is(
+    button,
+    summary,
+    label,
+    select,
+    [role="button"],
+    [role="tab"],
+    [role="option"],
+    [role="switch"],
+    [role^="menuitem"]
+  ) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
   /* A tap flashes nothing of the browser's own: Matter's press states say it. */
   :root {
     -webkit-tap-highlight-color: transparent;

@@ -18,7 +18,7 @@
         "site/src/content.config.ts",
         "site/src/pages/**/*.{astro,ts,tsx,mdx}",
         "tests/fixtures/{action-menu,agent-card-fit,card-leaves,conversation-anchor,permission-card-layout,phone-insets,phone-rest,replace-card-layout,restore-focus,shared-parts,web-surface}/{main.ts,page.tsx}",
-        "tests/fixtures/{chooser-layout,compact-keyboard,phone-composer-layout,phone-head,phone-menus,phone-subagents,question-room,sheet-head}/page.tsx",
+        "tests/fixtures/{chooser-layout,compact-keyboard,phone-bar,phone-composer-layout,phone-head,phone-menus,phone-subagents,question-room,sheet-head}/page.tsx",
         "tests/fixtures/{loopback-view,matter-zoom,page-downloads}/main.ts",
         "tests/fixtures/import-again/{main,page}.ts",
         "tests/fixtures/shared-parts/page-view.tsx",
