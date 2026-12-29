@@ -30,6 +30,7 @@ import { commandKey } from "./command-key.ts";
 import { type Connection, connectionOf } from "./connections.ts";
 import { EngineSetupHere, engineReadiness, engineSetupShows } from "./EngineSetup.tsx";
 import { firstUseReadiness } from "./first-use.ts";
+import { framedPages } from "./framed-pages.ts";
 import { McpAppFrame } from "./McpAppFrame.tsx";
 import { WEB_PAGES_ON_THE_COMPUTER } from "./on-the-computer.tsx";
 import { quarkToolIndex } from "./quark-tools.ts";
@@ -259,8 +260,9 @@ export function useConversationHost({
     // An agent's page is a self-contained document, drawn by the pages of
     // Matter's window's own computer whatever computer the conversation is
     // on: their session loads nothing else (`Pages`). A page on another
-    // device draws none, and another computer's file an answer names opens
-    // nowhere (`away`).
+    // device draws it in a sandboxed frame, served by the conversation's
+    // computer (`framedPages`). Another computer's file an answer names
+    // opens nowhere (`away`).
     const pages: Pick<ConversationHost, "pages"> =
       device.inApp && ownPages
         ? {
@@ -273,7 +275,9 @@ export function useConversationHost({
               look: pageLook,
             },
           }
-        : {};
+        : !device.inApp && agent
+          ? { pages: framedPages(agent.apps, there.served.apps, { font, shape }) }
+          : {};
     const away: Pick<ConversationHost, "away"> =
       device.inApp && here
         ? {}
@@ -469,6 +473,8 @@ export function useConversationHost({
     tools,
     sendKey,
     runsShell,
+    font,
+    shape,
     pageLook,
   ]);
 }

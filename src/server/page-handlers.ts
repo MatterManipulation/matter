@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
+import { framedPage } from "../contract/page-document.ts";
 import { Connection, perConnection } from "../door/connection.ts";
 import { type Answers, declared } from "../door/dispatch.ts";
 import type { Permissions } from "../home/permissions.ts";
@@ -10,6 +11,7 @@ import { decideAllowedAction } from "./allowed-actions.ts";
 import { ConfirmationAnswers } from "./confirmation-answers.ts";
 import { Confirmations } from "./confirmations.ts";
 import { WebDesk } from "./desks.ts";
+import { AppDocuments } from "./mcp-apps.ts";
 import { Looks } from "./themes.ts";
 
 /** What Matter's page shows of main's: the pages agents show, its web
@@ -18,7 +20,7 @@ import { Looks } from "./themes.ts";
  * connection ends, whose end the shell is told once. */
 export const registerPageIpc = (
   answer: Answers<
-    WebDesk | Confirmations | ConfirmationAnswers | QuarkStates | Looks | Permissions
+    WebDesk | AppDocuments | Confirmations | ConfirmationAnswers | QuarkStates | Looks | Permissions
   >["answer"],
 ) =>
   Effect.gen(function* () {
@@ -52,6 +54,14 @@ export const registerPageIpc = (
       }),
     );
     answer("matter.pages.drop", (url) => desk.dropPage(url));
+    // On a paired device, which has no session of the pages' own: a document
+    // beside the MCP Apps', for a sandboxed frame there.
+    answer("matterAgent.apps.show", ({ html, theme, look }) =>
+      AppDocuments.use((documents) => documents.add(undefined, framedPage(html, theme, look))).pipe(
+        Effect.map((token) => ({ ok: true as const, value: token })),
+        Effect.catch((error) => Effect.succeed({ ok: false as const, problem: problemOf(error) })),
+      ),
+    );
     answer("matter.confirmations.snapshot", () =>
       Confirmations.use((confirmations) =>
         Effect.map(confirmations.snapshot, (requests) => [...requests]),

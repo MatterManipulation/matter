@@ -2,6 +2,12 @@ import type { WebPreferences } from "electron";
 import { expect, test } from "vitest";
 import { IPC } from "../src/contract/channels.ts";
 import {
+  framedPage,
+  PAGE_POLICY,
+  type PageType,
+  pageDocument,
+} from "../src/contract/page-document.ts";
+import {
   PAGE_HTML_LIMIT,
   PAGES_PARTITION,
   type PageTheme,
@@ -11,9 +17,6 @@ import {
   admitPage,
   ConsoleLines,
   PAGE_CONSOLE,
-  PAGE_POLICY,
-  type PageType,
-  pageDocument,
   pageGoes,
   pageUrl,
   servedAddress,
@@ -47,6 +50,26 @@ test("a page's document loads nothing from outside itself, and runs sandboxed wi
       expect({ [name]: sources.filter((source) => !inside.has(source)) }).toEqual({ [name]: [] });
   expect(directives.get("default-src")).toEqual(["'none'"]);
   expect(directives.get("sandbox")).toEqual(["allow-scripts"]);
+});
+
+test("a page framed on a device keeps the page's own policy, carries no font files, and tells its frame's holder ahead of the page's own scripts", () => {
+  const { html, policy, frames } = framedPage(
+    "<!doctype html><script>own()</script><p>Hi</p>",
+    theme,
+    {
+      font: "instrument-sans",
+      shape: "square",
+    },
+  );
+  expect(policy).toBe(PAGE_POLICY);
+  expect(frames).toEqual([]);
+  expect(html.startsWith("<!doctype html><style>")).toBe(true);
+  expect(html).toContain("--matter-radius: 0px");
+  expect(html).toContain(`--matter-text: ${theme["--matter-text"]}`);
+  expect(html).not.toContain("@font-face");
+  const [script, own] = [html.indexOf("postMessage"), html.indexOf("own()")];
+  expect(script).toBeGreaterThan(0);
+  expect(script).toBeLessThan(own);
 });
 
 test("a page's URL is its token alone, and nothing else reads as one", () => {

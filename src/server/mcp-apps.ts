@@ -106,7 +106,8 @@ interface Page {
  * frame no longer needs it, and the scope it is open for, inside the
  * connection that opened it. */
 interface Open {
-  readonly bound: Bound;
+  /** None for a page an agent showed, which has no server to call. */
+  readonly bound: Bound | undefined;
   /** Its page, until its frame loaded it and later documents needed the room. */
   readonly page?: {
     readonly html: string;
@@ -146,19 +147,20 @@ const pageBytes = (open: ReadonlyMap<string, Open>) =>
 export class AppDocuments extends Context.Service<
   AppDocuments,
   {
-    /** Opens a document for the asking connection, until it ends; refused,
+    /** Opens a document for the asking connection, `bound` to an app's call or
+     * to none for a page an agent showed, until that connection ends; refused,
      * coded, past the size cap, and while the pages still to load leave it no
      * room. For the window's, its frames are allowed on the desk before its
      * token is given, and forgotten as it closes. */
     readonly add: (
-      bound: Bound,
+      bound: Bound | undefined,
       page: Page,
     ) => Effect.Effect<string, AppDocumentOverLimit | AppDocumentsBusy | DeskGone, Connection>;
     /** What document `token` is bound to, for a call of its app. */
     readonly get: (token: string) => Effect.Effect<Bound, AppDocumentClosed>;
     /** Its frame closed it. */
     readonly close: (token: string) => Effect.Effect<void>;
-    /** Hears each document that closed, and whose conversation it was in. */
+    /** Hears each app's document that closed, and whose conversation it was in. */
     readonly closed: Listeners<{
       readonly token: string;
       readonly owner: ConversationAddress;
@@ -177,7 +179,7 @@ export class AppDocuments extends Context.Service<
         add: adding(open, told, yield* WindowDesk),
         get: Effect.fn("AppDocuments.get")(function* (token: string) {
           const found = (yield* Ref.get(open)).get(token);
-          if (!found) return yield* new AppDocumentClosed();
+          if (!found?.bound) return yield* new AppDocumentClosed();
           return found.bound;
         }),
         close: Effect.fn("AppDocuments.close")(function* (token: string) {
@@ -202,7 +204,10 @@ type Closed = { readonly token: string; readonly owner: ConversationAddress };
  * page has no desk guarding its frames: the document's own policy is its
  * bound, so the desk is asked only for the window's. */
 const adding = (open: Documents, told: Listeners<Closed>, desk: WindowDesk["Service"]) =>
-  Effect.fn("AppDocuments.add")(function* (bound: Bound, { html, policy, frames }: Page) {
+  Effect.fn("AppDocuments.add")(function* (
+    bound: Bound | undefined,
+    { html, policy, frames }: Page,
+  ) {
     const bytes = Buffer.byteLength(html);
     if (bytes > APP_DOCUMENT_BYTES) return yield* new AppDocumentOverLimit();
     const roomy = yield* Ref.modify(open, (all) => {
@@ -221,7 +226,7 @@ const adding = (open: Documents, told: Listeners<Closed>, desk: WindowDesk["Serv
     yield* Scope.addFinalizer(
       scope,
       Ref.update(open, (all) => withoutKey(all, token)).pipe(
-        Effect.andThen(told.tell({ token, owner: bound.owner })),
+        Effect.andThen(bound ? told.tell({ token, owner: bound.owner }) : Effect.void),
         Effect.andThen(guarded ? Effect.ignore(desk.forgetFrames(token)) : Effect.void),
       ),
     );

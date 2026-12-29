@@ -84,6 +84,12 @@ const receivedSchema = Schema.Struct({
   ),
 });
 
+/** A page an agent showed, as Matter's page asks for it to be served. */
+const shownPageSchema = Schema.Struct({
+  html: pageInputSchema.fields.html,
+  theme: pageThemeSchema,
+});
+
 /** A request whose arguments don't fit the table's schema: the client's bug. */
 export class RequestUnreadable extends matterFailure<RequestUnreadable>()("INVALID_INPUT", {
   message: "Matter couldn't read that request",
@@ -453,10 +459,7 @@ export const IPC = {
       onRecording: push("one"),
     },
     pages: {
-      show: request(
-        "desktop",
-        Schema.Struct({ html: pageInputSchema.fields.html, theme: pageThemeSchema }),
-      ),
+      show: request("desktop", shownPageSchema),
       drop: request("desktop", text),
       onHeight: push("one"),
       onWheel: push("one"),
@@ -842,6 +845,16 @@ export const IPC = {
     // An app's frame reaches its own server through the conversation's engine.
     apps: {
       open: request("server", conversationAddressSchema, id),
+      show: request(
+        "server",
+        Schema.Struct({
+          ...shownPageSchema.fields,
+          look: Schema.Struct({
+            font: appearanceSchema.fields.font,
+            shape: appearanceSchema.fields.shape,
+          }),
+        }),
+      ),
       call: request("server", appDocument, id, appArguments),
       close: request("server", appDocument),
       // The servers whose apps change things unasked, for Settings, where the person takes one back.
