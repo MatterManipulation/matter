@@ -6,6 +6,7 @@ import { useFingerAnswer } from "../hand.ts";
 import { Icon } from "../icons.tsx";
 import { usePopoverMenu } from "../menu.tsx";
 import { Button } from "../primitives.tsx";
+import { Risen } from "../sheet.tsx";
 import { Tooltip } from "../Tooltip.tsx";
 import { optionRoles } from "./asked-what.ts";
 import { enterSends, NO_KEYS } from "./composing.ts";
@@ -239,14 +240,16 @@ export function ApprovalOptions({
                   </button>
                 </Tooltip>
                 {menu.open && (
-                  <div
-                    role="menu"
-                    aria-label="More choices"
-                    className="matter-menu"
-                    onKeyDown={menu.onKeyDown}
-                  >
-                    {offers.map((offer) => item(offer.label, offer.run))}
-                  </div>
+                  <Risen className="matter-conversation" opener={menu.wrap} onClose={menu.close}>
+                    <div
+                      role="menu"
+                      aria-label="More choices"
+                      className="matter-menu"
+                      onKeyDown={menu.onKeyDown}
+                    >
+                      {offers.map((offer) => item(offer.label, offer.run))}
+                    </div>
+                  </Risen>
                 )}
               </span>
             )}

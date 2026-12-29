@@ -201,6 +201,13 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
         expect(menu.bottom, where).toBeLessThanOrEqual(page.height - insets.bottom);
         expect(menu.left, where).toBeGreaterThanOrEqual(insets.left);
         expect(menu.right, where).toBeLessThanOrEqual(page.width - insets.right);
+        // Each is the one sheet, 8 px over the system's bar and at most 85% of the page.
+        expect(menu.bottom, where).toBeCloseTo(page.height - insets.bottom - 8, 0);
+        expect(menu.height, where).toBeLessThanOrEqual(page.height * 0.85 + 1);
+        if (page.width < 480) {
+          expect(menu.left, where).toBeCloseTo(insets.left + 8, 0);
+          expect(menu.right, where).toBeCloseTo(page.width - insets.right - 8, 0);
+        }
       }
   });
 

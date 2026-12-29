@@ -13,6 +13,7 @@ import type { AgentChoice } from "../../sdk/agent-state.ts";
 import { type Problem, problemLine, problemOf } from "../../sdk/errors.ts";
 import { Icon } from "../icons.tsx";
 import { usePopoverMenu } from "../menu.tsx";
+import { Risen } from "../sheet.tsx";
 import { ConversationStarted } from "./host.ts";
 import { Chevron } from "./marks.tsx";
 import type { ConversationOption } from "./types.ts";
@@ -240,36 +241,38 @@ export function Choice({
       </button>
       {into === undefined && <Feedback label={label} value={current} choice={choice} />}
       {open && (
-        <div
-          className="matter-menu conversation-menu"
-          role="menu"
-          aria-label={label}
-          onKeyDown={onKeyDown}
-        >
-          {values.map((entry) => (
-            <button
-              key={entry.value}
-              type="button"
-              role="menuitemradio"
-              aria-checked={entry.value === shown}
-              className="matter-menu-item"
-              onClick={() => {
-                close();
-                if (entry.value !== shown || choice?.state === "failed")
-                  void local.pick(entry.value);
-              }}
-            >
-              <span className="matter-menu-check" aria-hidden="true">
-                {entry.value === shown && <Icon name="check" />}
-              </span>
-              <span className="matter-menu-name">{entry.name}</span>
-              {entry.description && (
-                <span className="matter-menu-description">{entry.description}</span>
-              )}
-            </button>
-          ))}
-          {action && <ActionItem action={action} onPicked={close} />}
-        </div>
+        <Risen className="matter-conversation" opener={wrap} name={label} onClose={close}>
+          <div
+            className="matter-menu conversation-menu"
+            role="menu"
+            aria-label={label}
+            onKeyDown={onKeyDown}
+          >
+            {values.map((entry) => (
+              <button
+                key={entry.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={entry.value === shown}
+                className="matter-menu-item"
+                onClick={() => {
+                  close();
+                  if (entry.value !== shown || choice?.state === "failed")
+                    void local.pick(entry.value);
+                }}
+              >
+                <span className="matter-menu-check" aria-hidden="true">
+                  {entry.value === shown && <Icon name="check" />}
+                </span>
+                <span className="matter-menu-name">{entry.name}</span>
+                {entry.description && (
+                  <span className="matter-menu-description">{entry.description}</span>
+                )}
+              </button>
+            ))}
+            {action && <ActionItem action={action} onPicked={close} />}
+          </div>
+        </Risen>
       )}
     </span>
   );

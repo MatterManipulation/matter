@@ -84,13 +84,13 @@ export function useResting(
     return () => conversation?.removeEventListener("click", tapped);
   }, [open, element]);
   /** A menu of the box is open, or the focus is on a control of it other than
-   * its words, or in a dialog it opened. */
+   * its words, or in a dialog or a sheet it opened. */
   const holds = useEffectEvent(() => {
     const held = document.activeElement;
     return (
       element?.querySelector('[aria-expanded="true"]') != null ||
       (element?.contains(held) === true && held !== words.current) ||
-      held?.closest('[aria-modal="true"]') != null
+      held?.closest('[aria-modal="true"], .matter-sheets') != null
     );
   });
   useEffect(() => {

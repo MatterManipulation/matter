@@ -7,7 +7,9 @@ import { useEscapeLayer } from "./escape-core.ts";
 import { focusBack } from "./focus-back.ts";
 import { focusInto } from "./focus-into.ts";
 import { WindowFrameContext } from "./frame.tsx";
+import { within } from "./popover.ts";
 import { QuarkScopeContext } from "./scope.tsx";
+import { SheetHandle, useSheetMotion, useSheets } from "./sheet.tsx";
 import { tabStops } from "./tab-stops.ts";
 
 type ModalWidth = "narrow" | "medium";
@@ -142,6 +144,9 @@ function holdFocus(event: FocusEvent): void {
   const root = holder(event.target);
   if (refocusing || !root || inOverlay(event.target)) return;
   if (event.target instanceof Node && root.contains(event.target)) return;
+  // In the hand a choice's sheet, opened from inside it, is drawn beside it.
+  if (event.target instanceof Element && event.target.closest(".matter-sheets"))
+    if (within(root, event.target)) return;
   refocusing = true;
   focusInto(root);
   refocusing = false;
@@ -242,7 +247,8 @@ type BackdropProps = {
 /** A dialog's scrim. A dialog drawn in a window covers that window's body, as a sheet, and
  *  leaves Matter's other windows and its own header usable: a quark's, and one of Matter's own
  *  windows' (Settings, Marketplace). One drawn in no window, as Matter's waiting card, or a
- *  quark's outside Matter's window (its own tests), covers all of Matter. */
+ *  quark's outside Matter's window (its own tests), covers all of Matter. In the hand its
+ *  panel (`ModalPanel`) is the one sheet, which a finger drags away unless it is held. */
 export function ModalBackdrop({
   children,
   onClose,
@@ -267,6 +273,7 @@ export function ModalBackdrop({
     // Over all of Matter, the dialog is where the person is.
     return root ? openLayer(root, sheet, () => !sheet || active()) : undefined;
   }, [sheet]);
+  useSheetMotion(overlay, { on: useSheets() && !waiting, held: !dismissible, onClose });
   if (waiting) return null;
   // Over all of Matter it goes on <body>, not inside a window: a glass window has a
   // backdrop-filter, which makes it the containing block of fixed descendants, so an overlay
@@ -297,6 +304,7 @@ type PanelProps =
   | ({ as: "form" } & PanelOf<FormHTMLAttributes<HTMLFormElement>>);
 
 export function ModalPanel(props: PanelProps) {
+  const handle = useSheets() && <SheetHandle />;
   const dialog = {
     role: "dialog",
     "aria-modal": "true",
@@ -306,9 +314,19 @@ export function ModalPanel(props: PanelProps) {
       .join(" "),
   } as const;
   if (props.as === "form") {
-    const { as: _form, width: _width, ...form } = props;
-    return <form {...form} {...dialog} />;
+    const { as: _form, width: _width, children, ...form } = props;
+    return (
+      <form {...form} {...dialog}>
+        {handle}
+        {children}
+      </form>
+    );
   }
-  const { as: _div, width: _width, ...div } = props;
-  return <div {...div} {...dialog} />;
+  const { as: _div, width: _width, children, ...div } = props;
+  return (
+    <div {...div} {...dialog}>
+      {handle}
+      {children}
+    </div>
+  );
 }
