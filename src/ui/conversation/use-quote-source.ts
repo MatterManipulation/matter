@@ -11,7 +11,6 @@ import {
   useState,
 } from "react";
 import type { AgentEntry } from "../../sdk/agent-entries.ts";
-import { ROWS_SHOWN } from "./drawing.ts";
 import { type EarlierRead, NONE, rowsHeld } from "./earlier.ts";
 import { rowsOf } from "./flow.ts";
 import type { Row } from "./flow-types.ts";
@@ -26,6 +25,7 @@ export function useQuoteSource({
   earlier,
   from,
   to,
+  tail,
   calm,
   setFirst,
   scroller,
@@ -38,6 +38,7 @@ export function useQuoteSource({
   earlier: EarlierRead | undefined;
   from: number;
   to: number;
+  tail: number;
   calm: RefObject<boolean>;
   setFirst: Dispatch<SetStateAction<string | undefined>>;
   scroller: RefObject<HTMLDivElement | null>;
@@ -56,7 +57,7 @@ export function useQuoteSource({
   // A record asked for, in a row not drawn yet, draws from there.
   const jumpRow =
     jump && jumped.current !== jump.at ? rows.findIndex((row) => holds(row, reveal)) : -1;
-  if (jumpRow >= 0 && (jumpRow < from || (jumpRow >= to && jumpRow < rows.length - ROWS_SHOWN))) {
+  if (jumpRow >= 0 && (jumpRow < from || (jumpRow >= to && jumpRow < tail))) {
     calm.current = true;
     setFirst(rows[jumpRow]?.key);
   }

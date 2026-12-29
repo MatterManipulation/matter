@@ -39,6 +39,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 test("a jump far up a long conversation draws a first part, then every row to the latest", async () => {
@@ -79,4 +80,11 @@ test("a short way up draws at once, with nothing left to fill", async () => {
   await show(rowsTo(400));
   await act(async () => seen.setFirst("row-345"));
   expect([seen.from, seen.to]).toEqual([345, 400]);
+});
+
+test("a jump draws every row at once where the browser doesn't hold the view as rows come in", async () => {
+  vi.stubGlobal("CSS", { supports: () => false });
+  await show(rowsTo(400));
+  await act(async () => seen.setFirst("row-0"));
+  expect([seen.from, seen.to]).toEqual([0, 400]);
 });

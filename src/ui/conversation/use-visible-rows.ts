@@ -6,8 +6,12 @@ import type { Row } from "./flow-types.ts";
 import type { ConversationPlace } from "./Transcript.tsx";
 import { holds } from "./transcript-context.tsx";
 
-/** Only slice when a jump or old open would mount more than this many rows. */
+/** Only slice when a jump or old open would mount more than this many rows, and
+ * only where the browser holds the view still as rows come in above it: without
+ * that, as on an iPhone, each slice would move what the person reads. */
 const FILL_OVER = 60;
+const holdsView = () =>
+  typeof CSS === "undefined" || !CSS.supports || CSS.supports("overflow-anchor", "auto");
 /** Rows painted at once on a jump or old open; the gap to the latest fills in slices. */
 const FILL_FIRST = 24;
 const FILL_SLICE = 16;
@@ -37,10 +41,10 @@ export function useVisibleRows({ rows, spot }: { rows: readonly Row[]; spot: Con
   const range = rowRange(rows, whole);
   if (first !== range.first) setFirst(range.first);
   const from = range.from;
-  const tail = Math.max(0, rows.length - ROWS_SHOWN);
+  const tailNow = Math.max(0, rows.length - ROWS_SHOWN);
   const [drawn, setDrawn] = useState(() =>
-    range.first !== undefined && rows.length - from > FILL_OVER
-      ? { forFirst: range.first, count: FILL_FIRST }
+    range.first !== undefined && rows.length - from > FILL_OVER && holdsView()
+      ? { forFirst: range.first, count: FILL_FIRST, tail: rows[tailNow]?.key }
       : undefined,
   );
   const prev = useRef({ key: rows[from]?.key, from, to: rows.length });
@@ -54,12 +58,16 @@ export function useVisibleRows({ rows, spot }: { rows: readonly Row[]; spot: Con
     const prevTo = prevFrom + (prev.current.to - prev.current.from);
     const jumped = prevFrom - from > ROWS_SHOWN || from >= prevTo;
     active =
-      jumped && rows.length - from > FILL_OVER
-        ? { forFirst: range.first, count: FILL_FIRST }
+      jumped && rows.length - from > FILL_OVER && holdsView()
+        ? { forFirst: range.first, count: FILL_FIRST, tail: drawn?.tail ?? rows[tailNow]?.key }
         : drawn
-          ? { forFirst: range.first, count: drawn.count + Math.max(0, prevFrom - from) }
+          ? { ...drawn, forFirst: range.first, count: drawn.count + Math.max(0, prevFrom - from) }
           : undefined;
   }
+  // Keep the tail's starting row drawn while the gap fills, even as new rows arrive at the end.
+  const tailKey = active?.tail;
+  const keptTail = tailKey ? rows.findIndex((row) => row.key === tailKey) : -1;
+  const tail = keptTail >= 0 ? Math.min(tailNow, keptTail) : tailNow;
   if (active && from + active.count >= tail) active = undefined;
   if (active !== drawn) setDrawn(active);
   const to = active ? Math.min(tail, from + active.count) : rows.length;
@@ -82,5 +90,5 @@ export function useVisibleRows({ rows, spot }: { rows: readonly Row[]; spot: Con
     };
   }, [filling, drawn]);
 
-  return { first, setFirst, from, to, calm };
+  return { first, setFirst, from, to, tail, calm };
 }

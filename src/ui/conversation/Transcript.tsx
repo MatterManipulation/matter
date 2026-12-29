@@ -360,7 +360,7 @@ function TranscriptBody({
   const latestTask = rows.findLast(
     (row) => row.kind === "matter" && row.entry.task?.status === "done",
   );
-  const { first, setFirst, from, to, calm } = useVisibleRows({ rows, spot });
+  const { first, setFirst, from, to, tail, calm } = useVisibleRows({ rows, spot });
   // What waits is answered over the box; the steps it is for say they wait.
   const under = useMemo(() => waitingCalls(requests), [requests]);
   const waitingSteps = useMemo(() => new Set(Object.keys(under)), [under]);
@@ -457,6 +457,7 @@ function TranscriptBody({
     entries,
     from,
     to,
+    tail,
     calm,
     setFirst,
     setFollowing,
@@ -482,11 +483,24 @@ function TranscriptBody({
     earlier,
     from,
     to,
+    tail,
     calm,
     setFirst,
     scroller,
     bringIntoView,
   });
+  // Hold the off-screen height of rows not drawn yet (96px intrinsic + 14px gap + 14px user top margin).
+  let gapHeight = 0;
+  if (to < tail) {
+    let missing = tail - to;
+    let users = rows[tail]?.kind === "user" ? 1 : 0;
+    for (let i = to; i < tail; i++) {
+      if (finding > 0 && rows[i]?.key === findMatch?.row) missing--;
+      else if (rows[i]?.kind === "user") users++;
+    }
+    if (missing > 0) gapHeight = missing * 110 - 14 + users * 14;
+  }
+  const gapBefore = gapHeight > 0 ? rows[tail]?.key : undefined;
   return (
     <div className="matter-conversation conversation-frame">
       <div
@@ -589,8 +603,7 @@ function TranscriptBody({
                         {rows
                           .filter(
                             (row, index) =>
-                              (index >= from &&
-                                (index < to || index >= rows.length - ROWS_SHOWN)) ||
+                              (index >= from && (index < to || index >= tail)) ||
                               (finding > 0 && row.key === findMatch?.row),
                           )
                           .map((row) => {
@@ -774,7 +787,24 @@ function TranscriptBody({
                                 )}
                               </p>
                             );
-                          })}
+                          })
+                          .flatMap((node) =>
+                            gapBefore !== undefined && node.key === gapBefore
+                              ? [
+                                  <div
+                                    key="__gap__"
+                                    aria-hidden="true"
+                                    style={{
+                                      height: gapHeight,
+                                      flex: "none",
+                                      contentVisibility: "visible",
+                                      overflowAnchor: "none",
+                                    }}
+                                  />,
+                                  node,
+                                ]
+                              : [node],
+                          )}
                       </AnsweredUnder.Provider>
                     </AskedUnder.Provider>
                   </Reveal.Provider>
@@ -940,7 +970,7 @@ function TranscriptBody({
             // A match drawn alone in an unfilled gap stays where the person is when Find closes.
             if (findMatch && to < rows.length) {
               const at = rows.findIndex((row) => row.key === findMatch.row);
-              if (at >= to && at < rows.length - ROWS_SHOWN) {
+              if (at >= to && at < tail) {
                 const holder = scroller.current?.querySelector<HTMLElement>(
                   `[data-row="${CSS.escape(findMatch.row)}"]`,
                 );

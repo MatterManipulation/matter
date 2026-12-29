@@ -3,7 +3,6 @@
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useEffectEvent, useLayoutEffect, useMemo, useState } from "react";
 import type { AgentEntry } from "../../sdk/agent-entries.ts";
-import { ROWS_SHOWN } from "./drawing.ts";
 import type { Row } from "./flow-types.ts";
 import { railReading } from "./rail.ts";
 import { laidOutTop } from "./transcript-geometry.ts";
@@ -20,6 +19,7 @@ export function useRail({
   entries,
   from,
   to,
+  tail,
   calm,
   setFirst,
   setFollowing,
@@ -31,6 +31,7 @@ export function useRail({
   entries: readonly AgentEntry[];
   from: number;
   to: number;
+  tail: number;
   calm: RefObject<boolean>;
   setFirst: Dispatch<SetStateAction<string | undefined>>;
   setFollowing(now: boolean): void;
@@ -106,7 +107,7 @@ export function useRail({
     if (!element || going === undefined) return;
     // A turn outside those drawn draws from there first.
     const row = rows.findIndex((each) => each.key === going);
-    if (row >= 0 && (row < from || (row >= to && row < rows.length - ROWS_SHOWN))) {
+    if (row >= 0 && (row < from || (row >= to && row < tail))) {
       calm.current = true;
       setFirst(going);
       return;

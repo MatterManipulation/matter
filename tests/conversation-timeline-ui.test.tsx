@@ -661,3 +661,84 @@ test("the closing words stay the same element when the turn ends with a done pla
   // Never taken out of the page in between, as moving it would.
   expect(removed.filter((node) => node === words || node.contains(words))).toEqual([]);
 });
+
+const manyTurns = (count: number): AgentEntry[] =>
+  Array.from({ length: count }, (_, i) => [
+    {
+      kind: "message" as const,
+      id: `q${i}`,
+      at: i * 1000,
+      text: `Question ${i}`,
+      from: { kind: "person" as const },
+      delivery: { state: "accepted" as const, turn: `t${i}` },
+    },
+    { kind: "start" as const, id: `s${i}`, at: i * 1000 + 1, turn: `t${i}` },
+    {
+      kind: "reply" as const,
+      id: `r${i}`,
+      at: i * 1000 + 2,
+      turn: `t${i}`,
+      agent: alice,
+      text: `Answer ${i}`,
+    },
+    { kind: "turn" as const, id: `t${i}`, at: i * 1000 + 3, outcome: "completed" as const },
+  ]).flat();
+
+test("a new message arriving mid-fill keeps the first kept tail row mounted", async () => {
+  vi.useFakeTimers();
+  const list = manyTurns(100);
+  const where: ConversationPlace = { folds: new Map(), scroll: { row: "q0", above: 0 } };
+  await render(transcript({ entries: list, where }));
+  const firstTail = container.querySelector<HTMLElement>('[data-row="q80"]');
+  expect(firstTail).not.toBeNull();
+
+  await render(
+    transcript({
+      entries: [
+        ...list,
+        {
+          kind: "message",
+          id: "q100",
+          at: 100_000,
+          text: "Question 100",
+          from: { kind: "person" },
+          delivery: { state: "accepted", turn: "t100" },
+        },
+        { kind: "start", id: "s100", at: 100_001, turn: "t100" },
+        { kind: "reply", id: "r100", at: 100_002, turn: "t100", agent: alice, text: "Answer 100" },
+        { kind: "turn", id: "t100", at: 100_003, outcome: "completed" },
+      ],
+      where,
+    }),
+  );
+  expect(container.querySelector<HTMLElement>('[data-row="q80"]')).toBe(firstTail);
+});
+
+test("an unfilled gap holds its height with an aria-hidden spacer that shrinks and disappears as slices fill", async () => {
+  vi.useFakeTimers();
+  const list = manyTurns(100);
+  const where: ConversationPlace = { folds: new Map(), scroll: { row: "q0", above: 0 } };
+  await render(transcript({ entries: list, where }));
+  const content = container.querySelector<HTMLElement>(".conversation-content");
+  if (!content) throw new Error("No content");
+  const spacer = () =>
+    [...content.children].find(
+      (child): child is HTMLElement =>
+        child.getAttribute("aria-hidden") === "true" && !child.hasAttribute("data-row"),
+    );
+
+  const first = spacer();
+  expect(first).toBeDefined();
+  const height0 = Number.parseFloat(first?.style.height ?? "0");
+  expect(height0).toBeGreaterThan(10_000);
+  expect(first?.textContent).toBe("");
+
+  await act(async () => vi.advanceTimersByTime(20));
+  const height1 = Number.parseFloat(spacer()?.style.height ?? "0");
+  expect(height1).toBeGreaterThan(0);
+  expect(height1).toBeLessThan(height0);
+
+  for (let i = 0; i < 30; i++) await act(async () => vi.advanceTimersByTime(20));
+  expect(spacer()).toBeUndefined();
+  expect(content.querySelectorAll(":scope > [data-row]").length).toBe(200);
+});
