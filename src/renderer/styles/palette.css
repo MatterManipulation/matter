@@ -64,6 +64,10 @@
   background: color-mix(in srgb, var(--matter-text) 8%, transparent);
   color: var(--matter-text);
 }
+/* Shortened to its window it scrolls: the scrollbar's room isn't taken from the words. */
+.palette-filter > .matter-menu {
+  scrollbar-gutter: stable;
+}
 /* A kind chosen reads in the accent: the list shows only that. */
 .palette-filter--chosen > .matter-menu-button {
   border-color: color-mix(in srgb, var(--matter-accent) 55%, transparent);
