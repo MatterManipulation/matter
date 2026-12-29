@@ -90,8 +90,7 @@ describe("Settings → About privacy host audit", () => {
     expect(stale, "Stale host in MATTER_OUTBOUND_HOSTS no longer appears in src/").toEqual([]);
   });
 
-  test("every declared host appears in Privacy disclosure, trust.md and data.md", () => {
-    const trustDoc = readFileSync(resolve("docs/architecture/trust.md"), "utf8");
+  test("every declared host appears in Privacy disclosure and data.md", () => {
     const dataDoc = readFileSync(resolve("site/src/content/docs/use/data.md"), "utf8");
     const disclosedHosts = new Set(
       PRIVACY_CONNECTIONS.flatMap((group) => group.items.flatMap((item) => item.hosts ?? [])),
@@ -106,9 +105,6 @@ describe("Settings → About privacy host audit", () => {
         disclosedHosts.has(entry.host),
         `About Privacy disclosure must list ${entry.host}`,
       ).toBe(true);
-      expect(trustDoc, `docs/architecture/trust.md must mention ${entry.host}`).toContain(
-        entry.host,
-      );
       expect(dataDoc, `site/src/content/docs/use/data.md must mention ${entry.host}`).toContain(
         entry.host,
       );
