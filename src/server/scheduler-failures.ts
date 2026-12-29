@@ -1,4 +1,3 @@
-// How a change of the schedules is refused, each code and its words as they were.
 import * as Effect from "effect/Effect";
 import { matterFailure } from "../sdk/coded-error.ts";
 import type { ScheduleRepeat } from "../sdk/schedules-schema.ts";

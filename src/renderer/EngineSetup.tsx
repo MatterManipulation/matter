@@ -45,15 +45,12 @@ export function EngineSetup({
   engine,
   step,
   openExternal,
-  size,
   row = false,
 }: {
   agent: AgentState;
   engine: EngineId;
   step: SetupStep;
   openExternal(url: string): void;
-  /** Small, on a conversation's line. */
-  size?: "sm";
   row?: boolean;
 }) {
   const { request } = agent;
@@ -76,9 +73,13 @@ export function EngineSetup({
       {checking ? <Working label={`Checking ${title}`} /> : "Check again"}
     </Button>
   );
-  const act = row
-    ? ({ size: "sm" } as const)
-    : ({ variant: "primary", ...(size ? { size } : {}) } as const);
+  const act = { size: "sm", ...(row ? {} : ({ variant: "primary" } as const)) } as const;
+  const canSignIn =
+    step.kind === "failed" &&
+    step.problem.code !== "ENGINE_TOO_OLD" &&
+    // A download that failed isn't a sign-in's to mend.
+    agent.view?.engines[engine]?.firstUse?.state !== "failed" &&
+    signsIn({ signIn: engineSpec(engine).signIn.kind });
   // In a row a button reads short, its engine's name beside it, and is named
   // whole for whoever can't see that, so one row's tells from the next's.
   const says = (short: string, whole: string, elsewhere = short) =>
@@ -116,13 +117,7 @@ export function EngineSetup({
           </>
         );
       case "signInFailed":
-      case "failed": {
-        const canSignIn =
-          step.kind === "failed" &&
-          step.problem.code !== "ENGINE_TOO_OLD" &&
-          // A download that failed isn't a sign-in's to mend.
-          agent.view?.engines[engine]?.firstUse?.state !== "failed" &&
-          signsIn({ signIn: engineSpec(engine).signIn.kind });
+      case "failed":
         return (
           <>
             {canSignIn && (
@@ -149,7 +144,6 @@ export function EngineSetup({
             </Button>
           </>
         );
-      }
       case "byHand":
         return (
           <>
@@ -235,21 +229,8 @@ export function EngineSetup({
       );
     }
     case "installing":
-      return (
-        <div className="engine-setup-progress">
-          <span className="engine-setup-line" title={step.line}>
-            {step.line ?? `Installing ${title}…`}
-          </span>
-          <Working label={`Installing ${title}`} />
-          <Button
-            size="sm"
-            aria-label={`Cancel installing ${title}`}
-            onClick={() => request({ type: "cancel-install", engine })}
-          >
-            Cancel
-          </Button>
-        </div>
-      );
+    case "installFailed":
+      return null;
     case "byHand":
       return (
         <div className="engine-setup-elsewhere">
@@ -297,15 +278,8 @@ export function EngineSetup({
     }
     case "signingIn":
       return <SigningIn agent={agent} engine={engine} step={step} openExternal={openExternal} />;
-    case "installFailed":
     case "signInFailed":
-    case "failed": {
-      const canSignIn =
-        step.kind === "failed" &&
-        step.problem.code !== "ENGINE_TOO_OLD" &&
-        // A download that failed isn't a sign-in's to mend.
-        agent.view?.engines[engine]?.firstUse?.state !== "failed" &&
-        signsIn({ signIn: engineSpec(engine).signIn.kind });
+    case "failed":
       return (
         <div className="engine-setup-problem" role="alert">
           <p>{step.problem.message}</p>
@@ -316,11 +290,9 @@ export function EngineSetup({
               {...says("Try again", `Try ${title} again`)}
               onClick={() =>
                 request(
-                  step.kind === "installFailed"
-                    ? { type: "install", engine }
-                    : step.kind === "signInFailed"
-                      ? { type: "sign-in", engine }
-                      : { type: "try-again" },
+                  step.kind === "signInFailed"
+                    ? { type: "sign-in", engine }
+                    : { type: "try-again" },
                 )
               }
             />
@@ -334,7 +306,6 @@ export function EngineSetup({
           </div>
         </div>
       );
-    }
   }
 }
 
@@ -444,7 +415,7 @@ export function EngineStatus({
   const title = engineSpec(session.engine).title;
   const shown = setupOf(standing)
     ? setupWords(session.engine, standing, computer)
-    : { line: standingLine(standing, computer).words };
+    : { line: standingLine(standing, computer) };
   const busy = standing.kind === "connecting" || standing.kind === "signingIn";
   return (
     <div className="engine-status-row">
@@ -634,13 +605,7 @@ function EngineSetupLine({
             : undefined;
       return line(
         lead,
-        <EngineSetup
-          agent={agent}
-          engine={engine}
-          step={step}
-          openExternal={openExternal}
-          size="sm"
-        />,
+        <EngineSetup agent={agent} engine={engine} step={step} openExternal={openExternal} />,
       );
     }
   }

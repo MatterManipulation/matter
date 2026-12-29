@@ -59,8 +59,6 @@ test("finds bounded overlaps", () => {
   expect(overlap("abcdef", "defghi", 0)).toBe(0);
 });
 
-// ─── Transactional overlay lifecycle ─────────────────────────────────────────
-
 test("allows Promise resolution to inspect a settled draft without reporting a false failure", async () => {
   const initial = JSON.parse('{"then":"document-value","value":1}') as {
     then: string;
@@ -124,8 +122,6 @@ test("detaches old handles for deeply equal object and array assignments before 
   expect(value.rows[0]).toBe(initial.rows[0]);
 });
 
-// ─── Policy view ─────────────────────────────────────────────────────────────
-
 test("keeps document keys distinct from object proxy target fields", () => {
   const initial = {
     object: { context: 1, base: 2, parent: 3, dirty: 4, target: 5, proxy: 6 },
@@ -184,8 +180,6 @@ test("uses one proxy identity per accessed container", () => {
     expect(draft.rows[0]).toBe(draft.rows[0]);
   });
 });
-
-// ─── By-value placements ─────────────────────────────────────────────────────
 
 // Matter's rule for undefined fields: Chord refused a placed object with an
 // undefined field (`{ nested: undefined }`); Matter leaves that field out, as
@@ -320,8 +314,6 @@ test("shares immutable operation placements with the value, and no draft with ei
   expect(splice[4][0]).toBe(value.rows[0]);
 });
 
-// ─── Lists ───────────────────────────────────────────────────────────────────
-
 test("normalizes restored overrides and cancelled structural edits to no operations", () => {
   const initial = { values: [1, 2, 3] };
   const { value, ops } = made(initial, (draft) => {
@@ -336,8 +328,6 @@ test("normalizes restored overrides and cancelled structural edits to no operati
   expect(ops).toEqual([]);
 });
 
-// ─── Object emission scaling ─────────────────────────────────────────────────
-
 test("edits every depth of a deep object, deepest first", () => {
   type DeepNode = { value: number; next?: DeepNode };
   let initial: DeepNode = { value: 0 };
@@ -350,8 +340,6 @@ test("edits every depth of a deep object, deepest first", () => {
   });
   expect(ops).toHaveLength(513);
 });
-
-// ─── Security ──────────────────────────────────────
 
 test("refuses to be frozen, redefined or given another prototype", () => {
   made({ values: [1], nested: { value: 1 } }, (draft) => {

@@ -55,16 +55,21 @@ export function answerWords(answer: readonly Reply[]): string {
 }
 
 /** A message's first line as plain words: Markdown's marks left out. */
-export function firstLine(text: string): string {
-  return plainLine(text.split("\n").find((each) => each.trim()) ?? "");
-}
+export const firstLine = (text: string): string => plainLine(firstOf(text));
 
-const plainLine = (line: string): string =>
+/** `firstLine`, its code spans' marks kept. */
+export const firstLineWithCode = (text: string): string => wordsWithCode(firstOf(text));
+
+const firstOf = (text: string): string => text.split("\n").find((each) => each.trim()) ?? "";
+
+const wordsWithCode = (line: string): string =>
   line
     .replace(/^\s*(?:#+|[-*>]|\d+\.)\s+/, "")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__|`)/g, "")
+    .replace(/(\*\*|__)/g, "")
     .trim();
+
+const plainLine = (line: string): string => wordsWithCode(line).replace(/`/g, "").trim();
 
 /** Whether a message is a command its engine runs: words that start with `/`, nothing attached. */
 export const isCommandText = (message: {

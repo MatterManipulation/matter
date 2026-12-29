@@ -925,7 +925,6 @@ const background = Effect.fn("Quark.background")(function* <A, E extends CodedFa
   return yield* quark.background(runAs(work, context));
 });
 
-/** Sandboxed pages Matter hosts in the quark's windows. */
 /** How a page is recorded: in the revision the quark expects, for at most
  * `ms`, `bytes` and `fps` (`WEB_RECORDING_LIMITS` where it names none). */
 export interface WebRecordOptions {
@@ -941,6 +940,7 @@ export interface WebRecorder {
   readonly stop: Effect.Effect<WebRecording, WebFailed>;
 }
 
+/** Sandboxed pages Matter hosts in the quark's windows. */
 export class Web extends Context.Service<
   Web,
   {

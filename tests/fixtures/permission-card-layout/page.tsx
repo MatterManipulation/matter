@@ -7,12 +7,12 @@ import {
   ConversationHostContext,
 } from "../../../src/ui/conversation/host.ts";
 import { PendingPanel } from "../../../src/ui/conversation/RequestCards.tsx";
-import { CardRow } from "../../../src/ui/conversation/ToolRows.tsx";
+import { answerable, atRest } from "../at-rest.ts";
 import "../../../src/renderer/index.css";
 
 // Matter's card turning "Change your notes" on for Notes, as main stamps it:
-// under the mark (one call, a long one, a tool that asks itself, two waiting),
-// over a conversation's box, and the line a call's step says after it.
+// under the mark (one call, a long one, a tool that asks itself, two waiting)
+// and over a conversation's box.
 const root = createRoot(document.getElementById("root") as HTMLElement);
 
 const tools = (many: boolean) =>
@@ -35,6 +35,9 @@ const tools = (many: boolean) =>
       ]
     : ["Add a note", "Rename a note", "Publish a note"]
   ).map((title) => ({ title, asks: title.startsWith("Publish") || title.startsWith("Share") }));
+
+/** What a card that can't list every value says. */
+const LEFT_OUT = "101 of its values aren't listed here. The call uses them too.";
 
 const request = (scene: string, id = "turn-on"): ConfirmationRequest => {
   const long = scene === "long";
@@ -70,6 +73,7 @@ const request = (scene: string, id = "turn-on"): ConfirmationRequest => {
   return {
     id,
     title: "Turn on “Change your notes” for Notes?",
+    ...(long ? { summary: LEFT_OUT } : {}),
     rows: [],
     confirmLabel: asks ? "Turn on" : "Turn on and do this",
     declineLabel: "Keep off",
@@ -90,14 +94,8 @@ const host = {
   },
 } as Partial<ConversationHost> as ConversationHost;
 
-const ENDINGS = [
-  "Turned on “Change your notes” for Notes.",
-  "“Change your notes” stays off for Notes, and agents can't ask for it again. You can turn it on in Settings → Allowed actions.",
-  "No answer: “Change your notes” is still off for Notes, and nothing ran.",
-];
-
 /** One scene: `waiting-<one|long|asks|two>`, `waiting-long-open` (its Details
- * open), `panel`, or `endings`. */
+ * open), or `panel`. */
 function draw(scene: string) {
   flushSync(() => root.render(null));
   if (scene === "panel")
@@ -122,29 +120,6 @@ function draw(scene: string) {
               calls={new Map()}
             />
             <div className="conversation-composer" style={{ height: 60 }} />
-          </div>
-        </ConversationHostContext.Provider>,
-      ),
-    );
-  if (scene === "endings")
-    return flushSync(() =>
-      root.render(
-        <ConversationHostContext.Provider value={host}>
-          <div className="matter-conversation" style={{ padding: 16, display: "grid", gap: 12 }}>
-            {ENDINGS.map((ended, at) => (
-              <CardRow
-                key={ended}
-                row={{
-                  kind: "card",
-                  id: `step-${at}`,
-                  at,
-                  turn: null,
-                  owner: { id: "notes", title: "Notes" },
-                  tool: "matter_notes_add",
-                  ended,
-                }}
-              />
-            ))}
           </div>
         </ConversationHostContext.Provider>,
       ),
@@ -194,12 +169,22 @@ function read() {
       element.scrollHeight > element.clientHeight + 1
     );
   });
+  const said = [...card.querySelectorAll("p")].find((each) => each.textContent === LEFT_OUT);
+  const line = said?.getBoundingClientRect();
   const { top, bottom, left, right, height } = card.getBoundingClientRect();
   return {
     card: { top, bottom, left, right, height },
     viewport: { width: innerWidth, height: innerHeight },
     sideways: document.documentElement.scrollWidth > innerWidth,
     scrolling: scrolling.map((element) => element.className),
+    /** The sentence on what isn't listed: all of it drawn, before any scrolling. */
+    leftOut:
+      said &&
+      line &&
+      said.scrollWidth <= said.clientWidth &&
+      [line.top + 1, line.bottom - 1].every((y) =>
+        said.contains(document.elementFromPoint(line.left + 1, y)),
+      ),
     answers: answers.map((button) => {
       const box = button.getBoundingClientRect();
       const hit = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
@@ -213,4 +198,9 @@ function read() {
   };
 }
 
-Object.assign(window, { draw, read });
+const ready = async () => {
+  await atRest();
+  await answerable(".confirm-answers button");
+};
+
+Object.assign(window, { draw, read, ready });

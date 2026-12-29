@@ -118,17 +118,10 @@ const ready = (as: string | undefined): Standing =>
 
 /** A standing that needs nothing set up, in the words of the chosen engine's
  * line, beside its name: Settings → Providers's rows say it the same. */
-export function standingLine(
-  standing: Exclude<Standing, SetupStep>,
-  computer: string,
-): {
-  words: string;
-  ready: boolean;
-} {
-  if (standing.kind === "here") return { words: `On ${computer}`, ready: false };
-  if (standing.kind === "connecting")
-    return { words: `${standing.doing ?? "Connecting"}…`, ready: false };
-  return { words: standing.as ? `Signed in as ${standing.as}` : "Ready", ready: true };
+export function standingLine(standing: Exclude<Standing, SetupStep>, computer: string): string {
+  if (standing.kind === "here") return `On ${computer}`;
+  if (standing.kind === "connecting") return `${standing.doing ?? "Connecting"}…`;
+  return standing.as ? `Signed in as ${standing.as}` : "Ready";
 }
 
 /** What an engine's row says of the program it runs, under its name and

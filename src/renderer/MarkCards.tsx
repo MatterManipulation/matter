@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import type { FinishedCard, ShownConversation } from "../sdk/desktop.ts";
 import type { UnseenNotification } from "../sdk/notifications.ts";
@@ -54,8 +54,6 @@ export function useMarkCards({
   /** Closes phone Home when the person explicitly opens a window from a card. */
   closeHome?: () => void;
 }) {
-  /** Takes the person to what a notification tells them about; set once the window area is. */
-  const openNotification = useRef<(unseen: On<UnseenNotification>) => void>(() => {});
   // Main hears whose window is in front: what that quark tells the person while
   // Matter is in front too is seen already.
   const frontWindow =
@@ -119,13 +117,11 @@ export function useMarkCards({
   const { installs: unwatched, computerOf: installedOn } = useAtomValue(installsAtom);
   // A notification opens its quark's window at its place. A quark with no
   // window says it on its page, where the person reads and dismisses each.
-  openNotification.current = (unseen) => {
+  const openNotification = (unseen: On<UnseenNotification>) => {
     const { quark, notification, computer } = unseen;
     const windows = windowed.quarks.some(
       (each) => each.manifest.id === quark.id && each.computer === computer,
     );
-    // A quark with no window says it on its Settings page, on its own computer,
-    // where the person reads and dismisses it themselves.
     if (!windows) {
       closeHome?.();
       showSettings({ target: { quark: quark.id }, on: { computer } });
@@ -152,8 +148,6 @@ export function useMarkCards({
   // Everything waiting waits until the first open is over, one plain rule: the first greeting's
   // question is answered in the conversation it opens onto, not over the agent card. Someone
   // replaying it can skip.
-  // One card hangs from the mark, the first that has something to say; the
-  // rest wait their turn (`underTheMark`).
   const cardFor = ({
     waiting,
     installsStepAside,
@@ -254,7 +248,7 @@ export function MarkCards({
         everyQuark.find((quark) => quark.installation === shown.quark.installation)?.iconUrl,
       open: () => {
         clearCard();
-        if (carded) openNotification.current(carded);
+        if (carded) openNotification(carded);
       },
       dismiss: () => {
         clearCard();

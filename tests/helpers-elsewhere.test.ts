@@ -5,7 +5,6 @@ import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
 import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
@@ -15,7 +14,15 @@ import { FOLLOWED_MAX, type HelperOrigin } from "../src/contract/computer-agents
 import { HomeFileUnreadable } from "../src/home/file.ts";
 import type { FollowedRecord } from "../src/home/helpers-elsewhere.ts";
 import { fakeComputer } from "./fake-computer.ts";
-import { call, helperHarness, row } from "./helper-harness.ts";
+import {
+  call,
+  type HelperHarness,
+  helperHarness,
+  parentTurn,
+  row,
+  rowOf,
+  settle,
+} from "./helper-harness.ts";
 
 const MAC = {
   id: "0d9c3a4e-8f5b-4c1d-9a2e-6b7f8c9d0e1f",
@@ -24,32 +31,25 @@ const MAC = {
 };
 const BUILD = { engine: "codex", description: "Build", prompt: "Fix the build." };
 
-/** Lets forked work reach where it waits. */
-const settle = Effect.repeat(Effect.yieldNow, { times: 200 });
-
-type H = Effect.Success<ReturnType<typeof helperHarness>>;
-
-/** The row of the call `id` in the parent's journal, as written now. */
-const rowOf = (h: H, id: string) =>
-  Effect.map(h.parent.session.transcript(), (entries) => {
-    const entry = entries.find((each) => each.id === row(id));
-    return entry?.kind === "tool" ? entry.subagent : undefined;
-  });
-
 /** A start on the Mac, and this computer's ID for the helper there. */
-const startOnMac = Effect.fn(function* (h: H, mac: ReturnType<typeof fakeComputer>, id = "sa1") {
+const startOnMac = Effect.fn(function* (
+  h: HelperHarness,
+  mac: ReturnType<typeof fakeComputer>,
+  id = "sa1",
+) {
   const answer = yield* call(h, id, BUILD, MAC);
   const started = mac.tools.filter((each) => each.origin !== undefined).at(-1);
   const helper = (started?.origin as { helper: string } | undefined)?.helper ?? "";
   return { answer, helper };
 });
 
-/** A turn of the parent's own, for a wait to run in. */
-const parentTurn = Effect.fn(function* (h: H, text: string) {
-  yield* h.parent.session.send({ text });
-  const c = h.connected.current ?? (yield* h.parent.opened);
-  h.connected.current = c;
-  return { c, p: yield* Queue.take(c.prompts) };
+/** A helper at work on the Mac, its start settled. */
+const onMac = Effect.fn(function* () {
+  const mac = fakeComputer(MAC.id);
+  const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
+  const { helper } = yield* startOnMac(h, mac);
+  yield* settle;
+  return { mac, h, helper };
 });
 
 it.effect(
@@ -176,10 +176,7 @@ it.effect(
   "a helper that rests, let go there, refuses a message in that computer's words, and rests as it was",
   () =>
     Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      const { helper } = yield* startOnMac(h, mac);
-      yield* settle;
+      const { mac, h, helper } = yield* onMac();
       yield* mac.end(helper);
       yield* h.parent.whenEntry(
         (entry) => entry.kind === "tool" && entry.subagent?.state === "done",
@@ -224,10 +221,7 @@ it.effect(
   "a stop while the other computer is away is kept, says so on the row, and goes with the next follow",
   () =>
     Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      const { helper } = yield* startOnMac(h, mac);
-      yield* settle;
+      const { mac, h, helper } = yield* onMac();
       mac.away = "unreachable";
       const stopped = yield* h.parent.session.subagent({
         tool: "stop",
@@ -265,10 +259,7 @@ it.effect("its tree's narrower mode goes with the next follow", () =>
 
 it.effect("removing the computer stops its helpers there first, and their rows say so", () =>
   Effect.gen(function* () {
-    const mac = fakeComputer(MAC.id);
-    const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-    yield* startOnMac(h, mac);
-    yield* settle;
+    const { mac, h } = yield* onMac();
     expect(h.index.counts?.get(MAC.id)).toBe(1);
     expect(yield* h.helpers.computerAct(MAC.id, "count")).toBe(1);
     expect(yield* h.helpers.computerAct(MAC.id, "stop")).toBe(1);
@@ -283,10 +274,7 @@ it.effect("removing the computer stops its helpers there first, and their rows s
 
 it.effect("a computer that no longer lets this one in ends its rows, told once", () =>
   Effect.gen(function* () {
-    const mac = fakeComputer(MAC.id);
-    const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-    const { helper } = yield* startOnMac(h, mac);
-    yield* settle;
+    const { mac, h, helper } = yield* onMac();
     mac.away = "unpaired";
     yield* h.helpers.computerAct(MAC.id, "on");
     // It was ended there, not failed: stopped, saying why.
@@ -309,10 +297,7 @@ it.effect(
   "turned off here, its rows say so and nothing is asked; turned on, it is followed again",
   () =>
     Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      const { helper } = yield* startOnMac(h, mac);
-      yield* settle;
+      const { mac, h, helper } = yield* onMac();
       yield* h.helpers.computerAct(MAC.id, "off");
       yield* settle;
       expect(yield* rowOf(h, "sa1")).toMatchObject({ state: "running", unheard: "off" });
@@ -329,10 +314,7 @@ it.effect(
 
 it.effect("an end that comes after two quiet answers reaches its row and its agent", () =>
   Effect.gen(function* () {
-    const mac = fakeComputer(MAC.id);
-    const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-    const { helper } = yield* startOnMac(h, mac);
-    yield* settle;
+    const { mac, h, helper } = yield* onMac();
     // That computer held each follow its whole wait, and nothing changed.
     yield* TestClock.adjust("50 seconds");
     yield* settle;
@@ -348,7 +330,7 @@ it.effect("an end that comes after two quiet answers reaches its row and its age
 );
 
 /** Starts on the Mac that the parent's agent calls together, in one turn. */
-const startsTogether = Effect.fn(function* (h: H, ids: readonly string[]) {
+const startsTogether = Effect.fn(function* (h: HelperHarness, ids: readonly string[]) {
   const { c, p } = yield* parentTurn(h, "Work in parallel");
   for (const id of ids)
     yield* c.emit({
@@ -444,10 +426,7 @@ it.effect(
   "removing a computer that doesn't answer waits a few seconds, and its rows end as removed here, not stopped",
   () =>
     Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      const { helper } = yield* startOnMac(h, mac);
-      yield* settle;
+      const { mac, h, helper } = yield* onMac();
       mac.away = "held";
       const removing = yield* Effect.forkScoped(h.helpers.computerAct(MAC.id, "stop"));
       yield* settle;
@@ -469,10 +448,7 @@ it.effect(
   "its tree's conversation closing here stops its helpers there, as it closes those here; Matter's quit stops none",
   () =>
     Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      const { helper } = yield* startOnMac(h, mac);
-      yield* settle;
+      const { mac, h, helper } = yield* onMac();
       yield* h.helpers.treeClosed({ kind: "matter" }, "clean");
       yield* settle;
       expect(h.index.current.map((each) => each.stop)).toEqual([undefined]);
@@ -490,10 +466,7 @@ it.effect(
   "a question there keeps its way until an answer is taken: one refused is answered again",
   () =>
     Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      const { helper } = yield* startOnMac(h, mac);
-      yield* settle;
+      const { mac, h, helper } = yield* onMac();
       yield* mac.question(helper, "q1");
       yield* h.parent.whenEntry(
         (entry) => entry.id.startsWith(`elsewhere:${helper}:`) && entry.kind === "matter",
@@ -528,10 +501,7 @@ it.effect(
   "a computer that answers each follow at once with nothing is asked at most twice a second",
   () =>
     Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      yield* startOnMac(h, mac);
-      yield* settle;
+      const { mac, h } = yield* onMac();
       mac.quietAtOnce = true;
       yield* h.helpers.computerAct(MAC.id, "on");
       yield* settle;
@@ -781,10 +751,7 @@ it.effect(
   "named again for a message, a helper isn't let go on what a follow sent before the message was answered says",
   () =>
     Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      const { helper } = yield* startOnMac(h, mac);
-      yield* settle;
+      const { mac, h, helper } = yield* onMac();
       yield* mac.end(helper);
       yield* settle;
       expect(h.index.current).toEqual([]);
@@ -809,10 +776,7 @@ it.effect(
   "a helper that computer no longer keeps, told while its starter's journal can't keep it, stays followed until the telling is kept, then goes",
   () =>
     Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      const { helper } = yield* startOnMac(h, mac);
-      yield* settle;
+      const { mac, h, helper } = yield* onMac();
       // The starter's journal can't be written while the Mac lets it go.
       h.parent.disk.refusing = true;
       yield* mac.forget(helper);
@@ -844,10 +808,7 @@ it.effect(
   "turned off and on again while it backs off from failures there, it is followed again at once, its rows no longer saying Off here",
   () =>
     Effect.gen(function* () {
-      const mac = fakeComputer(MAC.id);
-      const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-      yield* startOnMac(h, mac);
-      yield* settle;
+      const { mac, h } = yield* onMac();
       // Away for a while: its follower backs off further after each failure.
       mac.away = "unreachable";
       yield* h.helpers.computerAct(MAC.id, "on");
@@ -871,10 +832,7 @@ it.effect(
 
 it.effect("an update from there that nothing closed is closed once it settles there, once", () =>
   Effect.gen(function* () {
-    const mac = fakeComputer(MAC.id);
-    const h = yield* helperHarness({ elsewhere: { ask: mac.ask } });
-    const { helper } = yield* startOnMac(h, mac);
-    yield* settle;
+    const { mac, h, helper } = yield* onMac();
     yield* mac.update(helper, "Still checking.");
     yield* h.parent.whenEntry((entry) => entry.kind === "matter" && entry.ended?.waits === true);
     yield* mac.rests(helper);

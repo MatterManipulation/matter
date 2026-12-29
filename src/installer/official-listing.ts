@@ -7,19 +7,12 @@ import {
 import { verifyDocument } from "../signatures.ts";
 
 /** The listing `text` says, once its signatures check against `trusted`,
- * the listing's public keys by ID, as the site at `address` serves it. With
- * none set, nothing is trusted and nothing is read. */
+ * the listing's public keys by ID, as the site at `address` serves it. */
 export function readListing(
   text: string,
   trusted: ReadonlyMap<string, string>,
   address: string,
 ): { ok: true; listing: Listing } | ListingRefusal {
-  if (!trusted.size)
-    return {
-      ok: false,
-      kind: "keyless",
-      report: "This Matter has no key set for its marketplace's listing",
-    };
   let document: unknown;
   try {
     document = JSON.parse(text);

@@ -46,13 +46,7 @@ export const pageRefreshAtom = Atom.make((get) => {
   let ended = false;
   /** The app asked to look: an app without the call, or one that throws
    * making it, fails as a look that failed, so its end is the same. */
-  const refreshed = () => {
-    try {
-      return Promise.resolve(roster.refresh());
-    } catch (cause) {
-      return Promise.reject(cause);
-    }
-  };
+  const refreshed = async () => roster.refresh();
   const look = () => {
     const facts = registry.get(factsAtom);
     const outdated = outdatedOf(facts);

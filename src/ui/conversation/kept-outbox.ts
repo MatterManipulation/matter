@@ -12,7 +12,7 @@ import { carriedGluonsSchema } from "../../sdk/gluons-schema.ts";
 import { type DraftPlace, placeKey } from "./draft-place.ts";
 import type { Outgoing } from "./outbox.ts";
 import { stagedAttachmentsSchema } from "./staged-attachments.ts";
-import { type WindowStorage, windowStore } from "./window-store.ts";
+import { storage, type WindowStorage, windowStore } from "./window-store.ts";
 
 // The person's messages a conversation's window holds that its journal doesn't
 // yet: one never sent (waiting for its computer), one its computer didn't
@@ -75,13 +75,6 @@ const keptSchema = Schema.Struct({
 type Kept = typeof keptSchema.Type;
 
 const store = windowStore(PREFIX, keptSchema, OUTBOXES_KEPT);
-const storage = (): WindowStorage | undefined => {
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return undefined;
-  }
-};
 
 /** A place whose messages are kept: a conversation, never a side question
  * (it ends with its agent) nor one a quark's window hasn't started yet. */
@@ -129,11 +122,7 @@ export function keepOutgoing(
   const key = placeKey(computer, place);
   const own = storage();
   if (!outgoing.length) {
-    try {
-      store.remove(key, own);
-    } catch {
-      // Storage that refuses keeps what it had: the journal says on return.
-    }
+    store.remove(key, own);
     return true;
   }
   return store.replace(
@@ -153,24 +142,6 @@ export function keepOutgoing(
     },
     own,
   );
-}
-
-/** The conversations on `computer` whose kept messages include one waiting. */
-export function placesWaitingOn(computer: string): ConversationTarget[] {
-  const own = storage();
-  if (!own) return [];
-  try {
-    return store.keys(own).flatMap((key) => {
-      const kept = store.read(key, own);
-      return kept &&
-        key === placeKey(computer, kept.place) &&
-        kept.outgoing.some((each) => each.standing.state === "waiting")
-        ? [kept.place]
-        : [];
-    });
-  } catch {
-    return [];
-  }
 }
 
 /** Every conversation on `computer` holding any kept outgoing message. */

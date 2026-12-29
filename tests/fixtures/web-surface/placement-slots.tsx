@@ -7,7 +7,7 @@ import { WINDOW_ARRIVAL } from "../../../src/renderer/pour.ts";
 import { WINDOW_FLIGHT } from "../../../src/renderer/WindowMotion.tsx";
 import type { WindowId } from "../../../src/renderer/window-area.ts";
 import { WebSurface } from "../../../src/sdk/web-surface.tsx";
-import { FixtureWindow, HANDLE, heard, Pages } from "./pages.tsx";
+import { FixtureWindow, HANDLE, Pages } from "./pages.tsx";
 
 const style = document.createElement("style");
 style.textContent = `*{box-sizing:border-box} body{margin:0;background:#101820}.matter-workspace{position:fixed;inset:0}
@@ -241,7 +241,6 @@ Object.assign(window, {
   fixture: {
     update: (next: Partial<State>) => update(next),
     frames,
-    heard,
     slot: () => {
       const { x, y, width, height } = box.call(showing());
       return { x, y, width, height };

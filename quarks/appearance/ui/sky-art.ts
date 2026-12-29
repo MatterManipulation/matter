@@ -147,14 +147,6 @@ function drawQuasarFrame(layout: ReturnType<typeof inks>["layout"], time: number
   return places;
 }
 
-/** The quasar at `time` through its loop (0–1), transparent around it. Every
- * motion completes whole cycles per loop, so time 1 draws the same as time 0. */
-export function paintQuasarFrame(palette: ThemePalette, time: number, small = false): Pixels {
-  const { layout, words } = inks(palette, small);
-  const data = new Uint8ClampedArray(colored(drawQuasarFrame(layout, time), words).buffer);
-  return { width: QUASAR.width, height: QUASAR.height, data };
-}
-
 /** The whole loop as one strip of frames, drawn once for every theme. */
 const quasarStrip = (() => {
   let strip: Uint8Array | undefined;

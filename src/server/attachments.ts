@@ -20,6 +20,7 @@ import { attachmentName, attachmentSchema } from "../sdk/attachments-schema.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { fileCause, removeTree, replace, syncFolder, writeWhole } from "../sdk/files.ts";
 import { rasterType } from "../sdk/images.ts";
+import { withoutKey } from "../without-key.ts";
 
 /** A file's own name made one safe path segment, its extension kept so the
  * agent's tools know what it is, and plain enough to type: any space as a
@@ -236,10 +237,9 @@ const committing = (
         Effect.andThen(syncFolder(root)),
         Effect.catch((failure) => Effect.die(fileCause(failure))),
       );
-      yield* Ref.update(records, ({ made, sent }) => {
-        const left = new Map(made);
-        left.delete(attachment.id);
-        return { made: left, sent: new Map(sent).set(attachment.id, JSON.stringify(attachment)) };
-      });
+      yield* Ref.update(records, ({ made, sent }) => ({
+        made: withoutKey(made, attachment.id),
+        sent: new Map(sent).set(attachment.id, JSON.stringify(attachment)),
+      }));
     }
   });

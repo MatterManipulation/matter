@@ -111,11 +111,9 @@
 }
 .integrations-head .matter-settings-card-title {
   flex: 1 0 auto;
-  margin: 0;
 }
 .integrations-head .matter-search {
   flex: 0 1 300px;
-  min-width: 0;
 }
 /* On a phone it has a line of its own, so its words are read whole. */
 @container integrations (width < 440px) {

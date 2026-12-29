@@ -960,22 +960,27 @@ it.effect("engine exit fails a compaction still waiting for its completion", () 
   }),
 );
 
+/** A turn started elsewhere, at work: that proves it is one, not an unclaimed compaction. */
+const remoteTurn = Effect.fnUntraced(function* (side: Effect.Success<ReturnType<typeof opened>>) {
+  yield* side.say({
+    method: "turn/started",
+    params: { threadId: "thread", turn: { id: "remote", status: "inProgress", error: null } },
+  });
+  yield* side.say({
+    method: "item/started",
+    params: {
+      threadId: "thread",
+      turnId: "remote",
+      item: { type: "agentMessage", id: "remote-message", text: "Working", phase: "commentary" },
+    },
+  });
+  yield* side.event("turn-started");
+});
+
 it.effect("a prompt waits for an engine turn to end and then starts under its own ID", () =>
   Effect.gen(function* () {
     const side = yield* opened();
-    yield* side.say({
-      method: "turn/started",
-      params: { threadId: "thread", turn: { id: "remote", status: "inProgress", error: null } },
-    });
-    yield* side.say({
-      method: "item/started",
-      params: {
-        threadId: "thread",
-        turnId: "remote",
-        item: { type: "agentMessage", id: "remote-message", text: "Working", phase: "commentary" },
-      },
-    });
-    yield* side.event("turn-started");
+    yield* remoteTurn(side);
     const prompt = yield* side.session
       .prompt({ input: [], turn: "queued", speaker: "person" })
       .pipe(Effect.forkScoped);
@@ -1037,20 +1042,7 @@ for (const withdraw of ["resolved", "turn-ended", "session-ended"] as const) {
 it.effect("a prompt held behind an engine turn is withdrawn by Stop", () =>
   Effect.gen(function* () {
     const side = yield* opened();
-    yield* side.say({
-      method: "turn/started",
-      params: { threadId: "thread", turn: { id: "remote", status: "inProgress", error: null } },
-    });
-    // Work proves this is a remote turn, rather than an unclaimed compaction.
-    yield* side.say({
-      method: "item/started",
-      params: {
-        threadId: "thread",
-        turnId: "remote",
-        item: { type: "agentMessage", id: "message", text: "Working", phase: "commentary" },
-      },
-    });
-    yield* side.event("turn-started");
+    yield* remoteTurn(side);
     const prompt = yield* side.session
       .prompt({ input: [], turn: "held", speaker: "person" })
       .pipe(Effect.flip, Effect.forkScoped);
@@ -1067,6 +1059,25 @@ const generateInput = {
   model: "catalogue-model",
   schema: { type: "object" },
 };
+
+/** A generation's last message, which Codex may give no phase, then its turn's end. */
+const answered = Effect.fnUntraced(function* (
+  fake: Effect.Success<ReturnType<typeof server>>,
+  message: { text: string; phase?: string },
+) {
+  yield* fake.say({
+    method: "item/completed",
+    params: {
+      threadId: "thread",
+      turnId: "t",
+      item: { type: "agentMessage", id: "a", ...message },
+    },
+  });
+  yield* fake.say({
+    method: "turn/completed",
+    params: { threadId: "thread", turn: { id: "t", status: "completed", error: null } },
+  });
+});
 
 it.effect("Codex generates schema JSON without tools or an endpoint and releases its process", () =>
   Effect.gen(function* () {
@@ -1107,18 +1118,7 @@ it.effect("Codex generates schema JSON without tools or an endpoint and releases
     });
     expect(JSON.stringify(fake.written)).not.toContain("Bearer");
     expect(JSON.stringify(fake.written)).not.toContain("private-endpoint");
-    yield* fake.say({
-      method: "item/completed",
-      params: {
-        threadId: "thread",
-        turnId: "t",
-        item: { type: "agentMessage", id: "a", phase: "final_answer", text: '{"ok":true}' },
-      },
-    });
-    yield* fake.say({
-      method: "turn/completed",
-      params: { threadId: "thread", turn: { id: "t", status: "completed", error: null } },
-    });
+    yield* answered(fake, { phase: "final_answer", text: '{"ok":true}' });
     expect(yield* Fiber.join(fiber)).toEqual({ kind: "json", value: { ok: true } });
     yield* Deferred.await(fake.released);
   }),
@@ -1129,18 +1129,7 @@ it.effect("Codex preserves invalid JSON as text", () =>
     const fake = yield* server({ "turn/start": () => ({ turn: { id: "t" } }) });
     const fiber = yield* Effect.forkScoped(fake.driver.generate(generateInput));
     yield* fake.request("turn/start");
-    yield* fake.say({
-      method: "item/completed",
-      params: {
-        threadId: "thread",
-        turnId: "t",
-        item: { type: "agentMessage", id: "a", text: "raw answer" },
-      },
-    });
-    yield* fake.say({
-      method: "turn/completed",
-      params: { threadId: "thread", turn: { id: "t", status: "completed", error: null } },
-    });
+    yield* answered(fake, { text: "raw answer" });
     expect(yield* Fiber.join(fiber)).toEqual({ kind: "text", text: "raw answer" });
   }),
 );

@@ -81,7 +81,8 @@
 .connections-icon-button[aria-expanded="true"] {
   background: color-mix(in oklch, var(--connections-colour) 32%, transparent);
 }
-.connections-icon-button:focus-visible {
+.connections-icon-button:focus-visible,
+.devices-copy-button:focus-visible {
   outline: none;
   box-shadow: var(--matter-focus-ring);
 }
@@ -162,10 +163,6 @@
   background: var(--matter-hover);
   color: var(--matter-text);
 }
-.devices-copy-button:focus-visible {
-  outline: none;
-  box-shadow: var(--matter-focus-ring);
-}
 .devices-copy-button[data-copied] {
   color: var(--matter-ok);
 }
@@ -185,9 +182,8 @@
 }
 
 /* One axis: every part centred under the title. */
-.pairing-sheet {
-  display: flex;
-  flex-direction: column;
+.pairing-sheet,
+.computers-sheet {
   align-items: center;
   gap: 12px;
   text-align: center;
@@ -271,13 +267,6 @@
   color: var(--matter-text-secondary);
   font: 13px / 1.4 var(--matter-font);
 }
-.computers-sheet {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  text-align: center;
-}
 .computers-form {
   display: flex;
   flex-direction: column;
@@ -334,8 +323,6 @@
    height while it is open, about eleven rows of a folder: an empty folder, a
    failure or a note takes room from the rows, so no control moves. */
 .chooser-sheet {
-  display: flex;
-  flex-direction: column;
   gap: 10px;
   min-width: 0;
   height: min(564px, calc(100dvh - 32px));

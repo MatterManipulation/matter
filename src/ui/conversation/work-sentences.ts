@@ -39,15 +39,6 @@ export function taskLine(task: EndedTask, quarkTools?: QuarkTools): string {
   }
 }
 
-/** A run's steps alike, as one row says them: whose they are and what they
- * do, the calls themselves, and the sign they share. */
-export interface WorkGroup extends StepGroup {
-  key: string;
-  calls: ToolEntry[];
-  owner: StepOwner;
-  kind: ToolEntry["toolKind"];
-}
-
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 const times = (count: number) => (count === 1 ? "once" : `${count} times`);
@@ -86,7 +77,7 @@ function filesChanged(calls: readonly ToolEntry[]): number {
  * quark's under its title and another server's under its name, by its tool's
  * title where that is the only one ("Add a task ×2"). Each says how many failed and how many the person declined.
  */
-export function workGroups(calls: readonly ToolEntry[], quarkTools?: QuarkTools): WorkGroup[] {
+export function workGroups(calls: readonly ToolEntry[], quarkTools?: QuarkTools): StepGroup[] {
   const groups = new Map<
     string,
     { owner: StepOwner; kind: ToolEntry["toolKind"]; labels: Set<string>; calls: ToolEntry[] }
@@ -126,12 +117,8 @@ export function workGroups(calls: readonly ToolEntry[], quarkTools?: QuarkTools)
         : `Used ${plural(count, `${whose ?? ""} tool`.trim(), `${whose ?? ""} tools`.trim())}`;
     const outcomes = calls.map(outcomeOf);
     return {
-      key,
       text,
       count,
-      calls,
-      owner,
-      kind,
       failed: outcomes.filter((outcome) => outcome === "failed").length,
       declined: outcomes.filter((outcome) => outcome === "declined").length,
     };

@@ -6,8 +6,6 @@ import { type WindowFrame, WindowFrameContext } from "../src/ui/frame.tsx";
 import { ModalBackdrop, ModalPanel } from "../src/ui/Modal.tsx";
 import { QuarkScopeContext } from "../src/ui/scope.tsx";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 afterEach(() => {
   document.body.replaceChildren();
 });

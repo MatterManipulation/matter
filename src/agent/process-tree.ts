@@ -6,7 +6,7 @@ import { isRecorded, procProcess, type Seen, seen, startTime } from "../home/pro
 import { endProcess } from "../job-objects.ts";
 import { hasExited, procStatFields } from "../proc-stat.ts";
 import { waitForExit } from "../process-exit.ts";
-import { idTaken, type ProcessGroup, waitForGroupExit } from "../process-group.ts";
+import { idTaken, waitForGroupExit } from "../process-group.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 
 /** Engine processes (`ids`, their PIDs) whose first look failed. */
@@ -22,6 +22,9 @@ class ExitUnidentified extends matterFailure<ExitUnidentified>()("PROCESS_STOP_F
 // On Windows a group is a job: it holds every descendant, and only its owner
 // ends it. A recorded process is ended alone and outright: Windows has no asking.
 const windows = process.platform === "win32";
+
+/** How long a process asked to stop has before it is forced. */
+const GRACE_MS = 2_000;
 
 const run = promisify(execFile);
 
@@ -248,7 +251,7 @@ type GroupGone = (pid: number) => Promise<void>;
  * `PROCESS_STOP_FAILED`, and its owner keeps its record. */
 export async function endRecorded(
   records: readonly (ProcessIdentity & { group: boolean })[],
-  graceMs = 2_000,
+  graceMs = GRACE_MS,
   groupGone: GroupGone = waitForGroupExit,
 ): Promise<void> {
   // The records are ended even when the look fails; its failure is thrown once they are.
@@ -280,16 +283,14 @@ export async function endRecorded(
 
 /** Ends a group and every descendant known to belong to it, with what the
  * leader and those descendants started since they were last looked at:
- * asked first, then forced after `graceMs`; on Windows, which has no asking,
- * its job at once. Waits until the recorded identities and every descendant
- * found while ending them can no longer write. */
+ * asked first, then forced after `GRACE_MS`. Waits until the recorded
+ * identities and every descendant found while ending them can no longer
+ * write. On Windows it does nothing: whoever owns their job ends them all. */
 export async function endTree(
-  group: ProcessGroup,
   leader: ProcessIdentity,
   descendants: readonly ProcessIdentity[],
-  graceMs = 2_000,
 ): Promise<void> {
-  if (windows) return group.kill();
+  if (windows) return;
   const all = [
     ending(leader, true),
     ...[...descendants, ...(await unrecorded([leader, ...descendants]))].map((each) =>
@@ -300,14 +301,14 @@ export async function endTree(
   // actually asked to stop needs the grace period, as in endRecorded.
   let asked = false;
   for (const each of all) if (await signal(each, "SIGTERM")) asked = true;
-  if (asked && graceMs > 0) {
+  if (asked) {
     // Short-lived app servers normally exit at once. Keep the full grace
     // period for any surviving group member or recorded escapee.
     try {
       await waitForExit(
         "engine process tree",
         () => !idTaken(-leader.pid) && all.every(({ identity }) => !idTaken(identity.pid)),
-        graceMs,
+        GRACE_MS,
       );
     } catch {
       // The grace expired. Force and verify the exit below as usual.

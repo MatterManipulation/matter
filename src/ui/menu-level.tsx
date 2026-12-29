@@ -20,7 +20,7 @@ import type { CommandKeys } from "./command-keys.ts";
 import { useEscapeToClose } from "./escape-stack.ts";
 import { byFinger, useHand } from "./hand.ts";
 import { Icon } from "./icons.tsx";
-import { typeAhead } from "./menu.tsx";
+import { movedTo, TYPE_AHEAD_PAUSE } from "./menu.tsx";
 import { placeSubmenu, towardSubmenu } from "./menu-placement.ts";
 import { WaitingWords } from "./waiting.tsx";
 
@@ -29,8 +29,6 @@ const REST_MS = 120;
 /** How long a move toward an open submenu keeps it before the row under the
  * pointer takes over. */
 const AIM_MS = 300;
-/** How long after a letter the next one still adds to the same search. */
-const TYPE_AHEAD_PAUSE = 500;
 
 /** An entry as it is drawn. */
 export type MenuRow = MenuEntry<Sign>;
@@ -78,8 +76,6 @@ const rowsOf = (menu: HTMLElement | null) =>
     (row) => row.getAttribute("aria-disabled") !== "true",
   );
 const nameOf = (row: HTMLElement) => row.querySelector(".matter-action-label")?.textContent ?? "";
-const isLetter = (event: KeyboardEvent) =>
-  event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey;
 
 /** One menu, the first or a submenu: its rows, and the submenu one opened. */
 export function MenuLevel({
@@ -263,20 +259,7 @@ export function MenuLevel({
     const at = rows.indexOf(document.activeElement as HTMLElement);
     const focused = rows[at];
     const entry = focused ? entryAt(shown, focused.dataset.matterAction ?? "") : undefined;
-    const last = rows.length - 1;
-    const keyed: Record<string, number> = {
-      ArrowDown: at < 0 || at === last ? 0 : at + 1,
-      ArrowUp: at <= 0 ? last : at - 1,
-      Home: 0,
-      End: last,
-    };
-    let to = keyed[event.key];
-    if (to === undefined && isLetter(event)) {
-      const fresh = event.timeStamp - typed.current.at > TYPE_AHEAD_PAUSE;
-      const text = (fresh ? "" : typed.current.text) + event.key;
-      typed.current = { text, at: event.timeStamp };
-      to = typeAhead(rows.map(nameOf), at, text);
-    }
+    const to = movedTo(event, rows.map(nameOf), at, typed);
     const act = (run: () => void) => {
       event.preventDefault();
       event.stopPropagation();

@@ -9,57 +9,15 @@ import * as Redacted from "effect/Redacted";
 import { vi } from "vitest";
 import type { ComputersView } from "../src/contract/computers.ts";
 import { PRESENCE_PACE_MS } from "../src/contract/start.ts";
-import type { Device, Devices } from "../src/door/devices.ts";
-import { makeDoor } from "../src/door/dispatch.ts";
-import { loopbackRoute } from "../src/door/loopback.ts";
-import { leftOf, pairedBy, sessionCookieName } from "../src/door/session.ts";
 import { listeners } from "../src/listeners.ts";
 import { Computers } from "../src/server/computers.ts";
 import { WebDesk } from "../src/server/desks.ts";
 import { LoopbackProxy, loopbackProxy } from "../src/server/loopback-proxy.ts";
 import { OwnPorts } from "../src/server/own-ports.ts";
-import { served } from "./served-door.ts";
+import { closedPort } from "./loopback-fixture.ts";
+import { ORIGIN, reaching, STUDIO, studioDoor } from "./studio-door.ts";
 
 const SECRET = Redacted.make("the-views-credential");
-const STUDIO = "0f9a3c1e-2b4d-4e6f-8a1b-3c5d7e9f1a2b";
-const ORIGIN = "https://studio.example.ts.net:4000";
-const TOKEN = "mac-on-studio";
-/** The Mac's own ID, which its device's record on studio carries. */
-const MAC = "6b1f0e2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b";
-
-/** Studio's door with its real route, the Mac paired there as a device, at
- * most `most` carriers open for it at once. */
-async function studioDoor(most?: number, own: readonly number[] = []) {
-  const devices = {
-    address: () => 4000,
-    whose: (token: string) =>
-      token === TOKEN
-        ? ({ id: "mac", name: "Matter on mac", origin: ORIGIN, computer: MAC } as Device)
-        : undefined,
-    open: () => true,
-    unpaired: listeners<string>().heard,
-    off: listeners<void>().heard,
-  } as unknown as Devices["Service"];
-  const door = await served(
-    makeDoor<never>(() => {}),
-    undefined,
-    undefined,
-    false,
-    {
-      loopback: loopbackRoute(
-        {
-          paired: (headers) => pairedBy(headers, devices),
-          leaves: (paired) => leftOf(devices, paired),
-          own: Effect.succeed(new Set(own)),
-          offered: () => Effect.succeed(undefined),
-        },
-        most,
-      ),
-    },
-  );
-  return door.port;
-}
-
 /** A dev server on studio: a page, what each request's headers were, and a TCP echo. */
 async function devServer() {
   const heard: IncomingHttpHeaders[] = [];
@@ -122,14 +80,10 @@ async function macListener(
   const server = loopbackProxy(
     SECRET,
     (computer) => showing.includes(computer),
-    (_computer, port) => {
+    (computer, port) => {
       tunnels.push(port);
       opening?.();
-      return reachable
-        ? new WebSocket(`ws://127.0.0.1:${door}/computer/loopback?port=${port}`, {
-            headers: { cookie: `${sessionCookieName(4000)}=${TOKEN}`, origin: ORIGIN },
-          })
-        : undefined;
+      return reachable ? reaching(door)(computer, port) : undefined;
     },
   );
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -481,12 +435,7 @@ it.live("the listener going down ends every carrier it holds", () =>
     Effect.gen(function* () {
       const dev = yield* Effect.promise(devServer);
       const door = yield* Effect.promise(() => studioDoor());
-      const { views, own } = yield* viewsOn(
-        (_computer, port) =>
-          new WebSocket(`ws://127.0.0.1:${door}/computer/loopback?port=${port}`, {
-            headers: { cookie: `${sessionCookieName(4000)}=${TOKEN}`, origin: ORIGIN },
-          }),
-      );
+      const { views, own } = yield* viewsOn(reaching(door));
       yield* views.show("page-1", STUDIO);
       const [listener] = [...(yield* own.now)];
       const held = connect(listener as number, "127.0.0.1");
@@ -510,16 +459,6 @@ it.live("the listener going down ends every carrier it holds", () =>
     }),
   ),
 );
-
-/** A loopback port no one listens on now: one listened on and closed. */
-const closedPort = () =>
-  new Promise<number>((found) => {
-    const server = createServer();
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => found(port));
-    });
-  });
 
 it.live(
   "a top-level page that can't load fails as a load, and a page's own request is answered 502",
@@ -551,10 +490,6 @@ it.live("why a page can't load is said by its computer's name and address", () =
     Effect.gen(function* () {
       const dev = yield* Effect.promise(devServer);
       const closed = yield* Effect.promise(closedPort);
-      const reaching = (door: number) => (_computer: string, port: number) =>
-        new WebSocket(`ws://127.0.0.1:${door}/computer/loopback?port=${port}`, {
-          headers: { cookie: `${sessionCookieName(4000)}=${TOKEN}`, origin: ORIGIN },
-        });
       const words = (failure: { code: string; message: string }) => [failure.code, failure.message];
       const open = yield* viewsOn(
         reaching(yield* Effect.promise(() => studioDoor(64, [dev.echo]))),

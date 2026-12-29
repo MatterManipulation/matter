@@ -1,3 +1,4 @@
+import { answer, ended, pageDatabase } from "../ui/conversation/page-database.ts";
 import type { KeptStore } from "./kept-conversations.ts";
 
 // Where Matter's phone app keeps the conversations it drew: the web view's
@@ -7,33 +8,9 @@ import type { KeptStore } from "./kept-conversations.ts";
 const DATABASE = "matter-kept";
 const CONVERSATIONS = "conversations";
 
-/** `request`'s answer, as a promise. */
-const answer = <T>(request: IDBRequest<T>) =>
-  new Promise<T>((done, failed) => {
-    request.onsuccess = () => done(request.result);
-    request.onerror = () => failed(request.error);
-  });
-
-/** `transaction`'s end: written, or why not. */
-const ended = (transaction: IDBTransaction) =>
-  new Promise<void>((done, failed) => {
-    transaction.oncomplete = () => done();
-    transaction.onerror = () => failed(transaction.error);
-    transaction.onabort = () => failed(transaction.error);
-  });
-
 /** The web view's database, opened once, as first asked. */
 export function databaseStore(factory: IDBFactory = indexedDB): KeptStore {
-  let opened: Promise<IDBDatabase> | undefined;
-  const database = () => {
-    opened ??= new Promise((done, failed) => {
-      const request = factory.open(DATABASE, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore(CONVERSATIONS);
-      request.onsuccess = () => done(request.result);
-      request.onerror = () => failed(request.error);
-    });
-    return opened;
-  };
+  const database = pageDatabase(factory, DATABASE, CONVERSATIONS);
   return {
     all: async () => {
       const store = (await database()).transaction(CONVERSATIONS).objectStore(CONVERSATIONS);

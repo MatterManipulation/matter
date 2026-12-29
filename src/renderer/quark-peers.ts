@@ -1,4 +1,4 @@
-import type { QuarkPeer, QuarkPeers, WindowLocation } from "@matter/ui/host";
+import type { QuarkOwner, QuarkPeer, QuarkPeers, WindowLocation } from "@matter/ui/host";
 import type { ReactNode } from "react";
 import type { Computer, Standing } from "../contract/computers.ts";
 import { opensEmpty, viewsOf } from "../sdk/views.ts";
@@ -21,7 +21,7 @@ export const onOf = (computer: string, installation: string): string =>
  * a new one or takes another name or icon. */
 const numbers = new WeakMap<RunPort | Connection, number>();
 let minted = 0;
-const numberOf = (of: RunPort | Connection): number => {
+export const numberOf = (of: RunPort | Connection): number => {
   const known = numbers.get(of);
   if (known !== undefined) return known;
   minted += 1;
@@ -90,6 +90,21 @@ export interface PeerActs {
   say(words: string): void;
 }
 
+/** Whose a quark's window or run is, as its author reads it: `installation`
+ * on `computer`, `here` where the person looking is at that computer. */
+const ownerOn = (
+  computer: Pick<Computer, "id" | "name" | "icon">,
+  installation: string,
+  here: boolean,
+): QuarkOwner => ({
+  on: onOf(computer.id, installation),
+  computer: computer.id,
+  name: computer.name,
+  icon: computer.icon,
+  installation,
+  here,
+});
+
 /** The window's peers (`QuarkPeers`) from its runs: what each run's `on`,
  * name and acts are, holding a run's lease only while the window shows. */
 export function quarkPeers(
@@ -101,24 +116,16 @@ export function quarkPeers(
 ): QuarkPeers {
   return {
     unreached,
-    owner: {
-      on: onOf(owner.connection.computer.id, owner.quark.installation),
-      computer: owner.connection.computer.id,
-      name: owner.connection.computer.name,
-      icon: owner.connection.computer.icon,
-      installation: owner.quark.installation,
-      here: acts.here(owner.connection),
-    },
+    owner: ownerOn(
+      owner.connection.computer,
+      owner.quark.installation,
+      acts.here(owner.connection),
+    ),
     opensEmpty: (view) => opensEmpty(viewsOf(owner.quark.manifest), view),
     all: runs.map(
       ({ quark, connection, port }): QuarkPeer => ({
-        on: onOf(connection.computer.id, quark.installation),
-        computer: connection.computer.id,
-        name: connection.computer.name,
-        icon: connection.computer.icon,
-        installation: quark.installation,
+        ...ownerOn(connection.computer, quark.installation, acts.here(connection)),
         port,
-        here: acts.here(connection),
         scope: (children) => acts.scope(connection, children),
         hold: () => {
           const pane = port.pane();
@@ -152,25 +159,14 @@ export function heldPeers(
   here: boolean,
   port: RunPort | undefined,
 ): QuarkPeers {
+  const owner = ownerOn(computer, installation, here);
   return {
-    owner: {
-      on: onOf(computer.id, installation),
-      computer: computer.id,
-      name: computer.name,
-      icon: computer.icon,
-      installation,
-      here,
-    },
+    owner,
     all: port
       ? [
           {
-            on: onOf(computer.id, installation),
-            computer: computer.id,
-            name: computer.name,
-            icon: computer.icon,
-            installation,
+            ...owner,
             port,
-            here,
             scope: (children) => children,
             hold: () => () => {},
             navigate: unplaced,

@@ -12,6 +12,8 @@ export interface Line {
   params: Record<string, unknown>;
 }
 export type Answers = Record<string, ((params: Record<string, unknown>) => unknown) | null>;
+/** `codex app-server` as a script: setup requests answer at once, every
+ * other waits for the test to answer it, and the test says Codex's lines. */
 export const server = Effect.fn(function* (answers: Answers = {}) {
   const output = yield* Queue.unbounded<Uint8Array, Cause.Done>();
   const requests = yield* Queue.unbounded<Line>();
@@ -24,7 +26,6 @@ export const server = Effect.fn(function* (answers: Answers = {}) {
   }>();
   const released = yield* Deferred.make<void>();
   const exited = yield* Deferred.make<{ code: number | null; signal: string | null }>();
-  const looked = yield* Queue.unbounded<void>();
   const written: Line[] = [];
   let stalled = false;
   const say = (line: unknown) =>
@@ -64,7 +65,7 @@ export const server = Effect.fn(function* (answers: Answers = {}) {
         return {
           output: Stream.fromQueue(output),
           exited: Deferred.await(exited),
-          track: Queue.offer(looked, undefined).pipe(Effect.asVoid),
+          track: Effect.void,
           write: (bytes) =>
             Effect.gen(function* () {
               if (stalled) return yield* Effect.never;
@@ -106,7 +107,6 @@ export const server = Effect.fn(function* (answers: Answers = {}) {
   return {
     driver: yield* codexDriver({
       binary: "/codex",
-      version: "0.167.0",
       env: { PATH: "/bin" },
     }).pipe(Effect.provideService(EngineLauncher, launcher)),
     written,
@@ -114,16 +114,13 @@ export const server = Effect.fn(function* (answers: Answers = {}) {
     replies,
     launches,
     released,
-    looked,
     say,
     answer: (id: number, result: unknown) => say({ id, result }),
-    refuse: (id: number, message: string) => say({ id, error: { code: -32600, message } }),
     exit: (report: string) =>
       Deferred.succeed(exited, {
         code: Number(/code (\d+)/.exec(report)?.[1] ?? 0),
         signal: /ended by (\w+)/.exec(report)?.[1] ?? null,
       }),
-    close: Queue.end(output),
     stall: Effect.sync(() => {
       stalled = true;
     }),

@@ -23,14 +23,16 @@ import {
 } from "../sdk/appearance.ts";
 import { backgroundKey } from "../sdk/backgrounds.ts";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
-import type { QuarkChange } from "../sdk/desktop.ts";
-import type { Problem } from "../sdk/errors.ts";
 import { FONTS, type FontChoice, fontStack, resolveFont } from "../sdk/fonts.ts";
 import type { BackgroundCatalogue } from "./backgrounds.tsx";
 import { loadFont } from "./fonts.ts";
 import { QuarkRow } from "./QuarksPanel.tsx";
 import { Advanced, Setting } from "./settings/Setting.tsx";
 import { savedAppearanceAtom, themeCatalogueAtom } from "./shell/appearance.ts";
+import { NOWHERE } from "./shell/connection.tsx";
+import { quarkAskedAtom, quarkRefusedAtom, setQuarkEnabledAtom } from "./shell/quark-requests.ts";
+import { connectionsAtom } from "./shell/registry.tsx";
+import { useRequest } from "./shell/use-request.ts";
 
 /** The picker's value for no background: the theme's plain backdrop colour. */
 const NONE = "";
@@ -227,30 +229,22 @@ function FontMenu({
 }
 
 /** The installed quarks that bring themes and backgrounds, on
- * the page they feed: what each holds, and its switch. */
+ * the page they feed: what each holds, and its switch, which turns it on the
+ * app's own computer, whose quarks these are. */
 function AppearanceQuarks({
   quarks,
   onOpen,
-  onEnabled,
 }: {
   quarks: readonly QuarkDescriptor[];
   onOpen(id: string): void;
-  onEnabled(id: string, enabled: boolean): Promise<QuarkChange>;
 }) {
-  // The switch turning, and where it was asked to go.
-  const [asked, setAsked] = useState<{ id: string; enabled: boolean }>();
-  const [problem, setProblem] = useState<Problem>();
-  if (!quarks.length) return null;
-  const toggle = async (quark: QuarkDescriptor) => {
-    setAsked({ id: quark.manifest.id, enabled: !quark.enabled });
-    setProblem(undefined);
-    try {
-      const result = await onEnabled(quark.manifest.id, !quark.enabled);
-      if (!result.ok) setProblem(result.problem);
-    } finally {
-      setAsked(undefined);
-    }
-  };
+  const computer = useAtomValue(connectionsAtom).here?.computer.id ?? NOWHERE;
+  const setEnabled = useRequest(setQuarkEnabledAtom(computer));
+  const asked = useAtomValue(quarkAskedAtom);
+  const refused = useAtomValue(quarkRefusedAtom);
+  const places = quarks.map((quark) => `enable:${quark.installation}` as const);
+  const problem = places.map((place) => refused.get(place)).find(Boolean);
+  const changing = places.some((place) => asked.has(place));
   return (
     <>
       <ul className="quarks-list">
@@ -271,9 +265,14 @@ function AppearanceQuarks({
               // While it turns, the switch already shows where it is going.
               <Switch
                 label={quark.manifest.title}
-                checked={asked?.id === quark.manifest.id ? asked.enabled : quark.enabled}
-                busy={asked !== undefined}
-                onChange={() => void toggle(quark)}
+                checked={asked.get(`enable:${quark.installation}`)?.on ?? quark.enabled}
+                busy={changing}
+                onChange={() =>
+                  void setEnabled(
+                    { id: quark.manifest.id, installation: quark.installation },
+                    !quark.enabled,
+                  )
+                }
               />
             }
           />
@@ -294,13 +293,11 @@ export function AppearancePanel({
   onPreview,
   onReplay,
   onOpenQuark,
-  onQuarkEnabled,
 }: {
   backgrounds: BackgroundCatalogue;
   /** Every installed quark, including those switched off or failed. */
   quarks: readonly QuarkDescriptor[];
   onOpenQuark(id: string): void;
-  onQuarkEnabled(id: string, enabled: boolean): Promise<QuarkChange>;
   /** `live` while a slider moves, so a drag saves once it rests. */
   onChange(appearance: Appearance, live?: boolean): void;
   /** Paints a look without saving it; null paints the saved one again. */
@@ -454,11 +451,7 @@ export function AppearancePanel({
       </SettingsCard>
       {appearanceQuarks.length > 0 && (
         <SettingsCard title="Quarks with themes and backgrounds">
-          <AppearanceQuarks
-            quarks={appearanceQuarks}
-            onOpen={onOpenQuark}
-            onEnabled={onQuarkEnabled}
-          />
+          <AppearanceQuarks quarks={appearanceQuarks} onOpen={onOpenQuark} />
         </SettingsCard>
       )}
       <Advanced page="appearance">

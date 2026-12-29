@@ -120,13 +120,12 @@ const step = async (
   name: "install" | "validate" | "build",
   command: string,
   args: string[],
-  env = quarkEnv,
 ) => {
   const stepStarted = Date.now();
   const code = await run(command, args, {
     deadline: QUARK_TIMEOUT_MS,
     cwd: quark.folder,
-    env,
+    env: quarkEnv,
     log: quark.log,
   });
   quark.steps[name] = Math.round((Date.now() - stepStarted) / 1000);

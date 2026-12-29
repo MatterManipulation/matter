@@ -222,16 +222,7 @@ const UNCONFIRMED_LINE = "Couldn't confirm it took the work";
 export function rowOf(one: RowOf, view: SessionView, entries: readonly Entry[]): HelperRow {
   const engine = view.engine;
   const { mode, next } = modeShown(view);
-  const on = runsOn(
-    engine,
-    view.options.map((each) => ({
-      id: each.id,
-      name: each.name,
-      current: each.current,
-      values: each.values,
-      ...(each.default === undefined ? {} : { default: each.default }),
-    })),
-  );
+  const on = runsOn(engine, view.options);
   const runs = {
     engine,
     ...(on.model ? { model: on.model } : {}),
@@ -425,13 +416,15 @@ export function rowFromRecord(entry: Extract<Entry, { kind: "tool" }>): HelperRo
 /** What it does now, as its conversation's working line says it
  * (`workingLine`): the step in hand in its running turn, or Thinking between
  * steps; nothing until its engine has taken the message, which its row reads
- * as starting. With no turn of its own at work, that its own helpers work. */
+ * as starting. With no turn of its own at work while its own helpers work, the
+ * words its last turn ended with, else that they work. */
 function doing(entries: readonly Entry[], view: SessionView): { summary?: string } {
   const start = entries.findLast((entry) => entry.kind === "start");
   const turn = start?.kind === "start" ? start.turn : undefined;
   const open =
     turn !== undefined && !entries.some((entry) => entry.kind === "turn" && entry.id === turn);
-  if (!open) return view.helpersWorking ? { summary: "Subagents working" } : {};
+  if (!open)
+    return view.helpersWorking ? { summary: updateLine(entries) ?? "Subagents working" } : {};
   // The newest step still in hand: one that ended beside it doesn't hide it.
   const inHand = entries.findLast(
     (entry): entry is Extract<Entry, { kind: "tool" }> =>

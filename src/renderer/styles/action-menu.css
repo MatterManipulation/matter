@@ -99,10 +99,6 @@
   height: 14px;
   color: var(--matter-text-faint);
 }
-.matter-action-sign > .matter-icon {
-  width: 14px;
-  height: 14px;
-}
 .matter-action-words {
   display: flex;
   flex: 1;

@@ -1,12 +1,10 @@
+import { dayOf, daysSince } from "../../sdk/days.ts";
 import type { PairedDevice } from "../../sdk/devices.ts";
-
-/** Midnight of the computer's day that `at` falls on. */
-const dayOf = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 
 /** How many of the computer's days ago `at` was: "today", "yesterday",
  * "3 days ago". */
 const daysAgo = (at: number, now: number) => {
-  const days = Math.round((dayOf(now) - dayOf(at)) / 86_400_000);
+  const days = daysSince(at, now);
   return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
 };
 

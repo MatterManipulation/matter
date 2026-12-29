@@ -50,10 +50,6 @@ export interface EngineSpec {
   limits: Pick<AgentEngineChoice, "fork" | "side" | "asksEveryTime">;
   /** The account a person signs in with, which is how they recognise the engine. */
   account: string;
-  /** It runs as one account of `account`'s even where it signs in outside
-   * Matter (Antigravity's Google account), not on the person's providers:
-   * its card says so as Claude's and Codex's do (`engineAccountLine`). */
-  oneAccount?: true;
   signIn: EngineSignIn;
   /** Where the person's own program is looked for, and the version this
    * Matter was tried with. */
@@ -243,7 +239,6 @@ export const ENGINES = {
     // `agy` can't cut a conversation, so no fork and no throwaway copy of one.
     limits: { fork: "none", side: false, asksEveryTime: false },
     account: "Google",
-    oneAccount: true,
     // `agy acp --login` with browser launch suppressed prints Google's link
     // and reads the code its page shows (`agyLoginEnv`); it keeps the sign-in
     // where the person's own `agy` does.
@@ -306,24 +301,13 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** An engine whose driver refuses versions older than `program.oldest`. */
-type FlooredEngine = {
-  [K in EngineId]: "oldest" extends keyof (typeof ENGINES)[K]["program"] ? K : never;
-}[EngineId];
-
-const tooOldWords = (engine: EngineId, version: string, oldest: string): string =>
-  `${ENGINES[engine].title} ${version} is older than ${oldest}, the oldest Matter runs`;
-
-/** What a driver's `ENGINE_TOO_OLD` refusal says of a program older than the
- * oldest version Matter runs. The one place these words are. */
-export const tooOldLine = (engine: FlooredEngine, version: string): string =>
-  tooOldWords(engine, version, ENGINES[engine].program.oldest);
-
-/** `tooOldWords` when `engine` enforces a floor and `version` is below it. */
+/** What a driver's `ENGINE_TOO_OLD` refusal, and Settings, say of a program
+ * older than the oldest version of `engine` Matter runs; none for any other.
+ * The one place these words are. */
 export const tooOldNotice = (engine: EngineId, version: string): string | undefined => {
-  const own: OwnProgram = ENGINES[engine].program;
-  return own.oldest !== undefined && compareVersions(version, own.oldest) < 0
-    ? tooOldWords(engine, version, own.oldest)
+  const { title, program }: { title: string; program: OwnProgram } = ENGINES[engine];
+  return program.oldest !== undefined && compareVersions(version, program.oldest) < 0
+    ? `${title} ${version} is older than ${program.oldest}, the oldest Matter runs`
     : undefined;
 };
 
@@ -375,8 +359,6 @@ export function engineSpec(engine: EngineId): EngineSpec {
   return ENGINES[engine];
 }
 
-/** Who answered a question when it wasn't the person, as Matter words it:
- * the run's caller by its engine's title, or the stamped agent (`agentWords`). */
 /** Who gave a helper a message, as Matter names it inside a sentence: the
  * agent at its tree's root, or the subagent that started it. */
 export const writerWords = (writer: MessageWriter): string =>
@@ -395,11 +377,11 @@ export const asksEveryTimeLine = (name: string): string =>
  * its name: in the first open, in a conversation before an engine is chosen,
  * and on Matter's site. The one place these words are. */
 export function engineAccountLine(
-  choice: Pick<AgentEngineChoice, "id" | "signIn" | "account" | "name">,
+  choice: Pick<AgentEngineChoice, "signIn" | "account" | "name">,
 ): string {
-  if (choice.signIn === "command" || engineSpec(choice.id).oneAccount)
-    return `With a ${choice.account} account`;
   switch (choice.signIn) {
+    case "command":
+      return `With a ${choice.account} account`;
     // What it runs on is the person's own setup of it, whether Matter can open its
     // sign-in or not: never "no account", which is true only while it has free models.
     case "none":

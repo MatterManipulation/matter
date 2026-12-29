@@ -6,6 +6,7 @@ import type { MessageDraft } from "../../../src/ui/conversation/message-draft.ts
 import type { ConversationRequest } from "../../../src/ui/conversation/types.ts";
 import { type WindowFrame, WindowFrameContext } from "../../../src/ui/frame.tsx";
 import { SidebarLayout, useSidebar } from "../../../src/ui/sidebar.tsx";
+import { atRest } from "../at-rest.ts";
 import "../../../src/renderer/index.css";
 
 const entries: AgentEntry[] = Array.from({ length: 12 }, (_, index) => [
@@ -277,9 +278,7 @@ async function carried(width?: number) {
   const chips = [
     ...document.querySelectorAll<HTMLElement>(".conversation-user .conversation-attachment"),
   ];
-  const name = find(".conversation-quote-source");
   const said = {
-    row: row.width,
     chips: chips.map((chip) => {
       const box = chip.getBoundingClientRect();
       const words = chip.querySelector<HTMLElement>("button, span");
@@ -291,12 +290,12 @@ async function carried(width?: number) {
         dots: words && getComputedStyle(words).textOverflow,
       };
     }),
-    name: name.getBoundingClientRect().width,
   };
   pane.style.width = "";
   return said;
 }
 Object.assign(window, {
+  atRest,
   measure,
   carried,
   set: (next: Set) => change(next),

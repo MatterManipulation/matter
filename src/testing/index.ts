@@ -9,6 +9,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { identityOf } from "../contract/quark-identity.ts";
 import { Home as HomePath } from "../home/home.ts";
 import { processRecords } from "../home/processes.ts";
 import { ledgerOf, ProcessLedger } from "../owned-process.ts";
@@ -17,7 +18,6 @@ import { type Caller, HOST_VIEWER, outsideCaller, quarkCaller } from "../quark-h
 import { endpointLayer } from "../quark-host/endpoint.ts";
 import { EndpointAccess } from "../quark-host/endpoint-access.ts";
 import { Gluons } from "../quark-host/gluon-hub.ts";
-import { identityOf } from "../quark-host/identity.ts";
 import { type HostPorts, MainRequests, PaletteSink } from "../quark-host/ports.ts";
 import { type HostServices, hostLayer, QuarkHost } from "../quark-host/quark-host.ts";
 import { QuarkLogs } from "../quark-host/quark-log.ts";
@@ -34,7 +34,7 @@ import type { AgentUnderTest, HostedQuarkUnderTest, RunQuark, RunQuarkOptions } 
 import { endpointClient } from "./endpoint-client.ts";
 import { hostedCalls } from "./hosted-calls.ts";
 import { hostedHome } from "./hosted-home.ts";
-import { standIns } from "./hosted-person.ts";
+import { type Decide, standIns } from "./hosted-person.ts";
 
 export type {
   AgentRequest,
@@ -96,14 +96,7 @@ const refused = (error: unknown) => matterFailureOf(failureOf(error));
  * again, as Matter's own restart does; the grants and the indexes stay. */
 const hostedMatter = (
   { home, installed, quark, launch }: Home,
-  portsWith: (
-    palette: PaletteSink["Service"],
-    decide: (
-      identity: import("../quark-host/identity.ts").QuarkIdentity,
-      permission: string,
-      on: boolean,
-    ) => Effect.Effect<boolean, Error>,
-  ) => Context.Context<HostPorts>,
+  portsWith: (palette: PaletteSink["Service"], decide: Decide) => Context.Context<HostPorts>,
   options: Pick<RunQuarkOptions, "permissions" | "providerPermissions">,
 ) =>
   Effect.gen(function* () {
@@ -280,13 +273,6 @@ const paletteOf = (
   };
 };
 
-/**
- * Runs the quark's real processes in a temporary Matter home, on the live clock.
- *
- * Builds the project's quark and starts it as Matter does until the test's
- * scope ends, which stops it and removes the home. Use `startQuark` to run
- * in-process on the test's clock instead.
- */
 export const runQuark: RunQuark = (options = {}) =>
   Effect.gen(function* () {
     const home = yield* hostedHome(options);

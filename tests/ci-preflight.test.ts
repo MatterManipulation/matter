@@ -9,6 +9,15 @@ import {
 
 const SHA = "7305a3be50000000000000000000000000000000";
 
+/** A run of `SHA`: CI's, for a push, unless `over` says else. */
+const ciRun = (id: number, over: Partial<WorkflowRun> = {}): WorkflowRun => ({
+  id,
+  path: ".github/workflows/ci.yml",
+  head_sha: SHA,
+  event: "push",
+  ...over,
+});
+
 const CHECK_JOB_NAMES = [
   "Linux",
   "Linux (matter 1/3)",
@@ -43,12 +52,7 @@ function greenJobs(
 }
 
 test("refuses a run that only has one green check job (no Whole check gate)", () => {
-  const run: WorkflowRun = {
-    id: 101,
-    path: ".github/workflows/release.yml",
-    head_sha: SHA,
-    event: "workflow_dispatch",
-  };
+  const run = ciRun(101, { path: ".github/workflows/release.yml", event: "workflow_dispatch" });
   const page: WorkflowJobsPage = {
     total_count: 2,
     jobs: [
@@ -64,12 +68,7 @@ test("refuses a run that only has one green check job (no Whole check gate)", ()
 });
 
 test("refuses a run with a cancelled check job among green jobs", () => {
-  const run: WorkflowRun = {
-    id: 102,
-    path: ".github/workflows/ci.yml",
-    head_sha: SHA,
-    event: "push",
-  };
+  const run = ciRun(102);
   const page = greenJobs("check / ", {
     Windows: { status: "completed", conclusion: "cancelled" },
     "Whole check": { status: "completed", conclusion: "failure" },
@@ -86,12 +85,7 @@ test("refuses a run with a cancelled check job among green jobs", () => {
 });
 
 test("accepts a non-PR CI run where every check job and Whole check succeeded", () => {
-  const run: WorkflowRun = {
-    id: 103,
-    path: ".github/workflows/ci.yml",
-    head_sha: SHA,
-    event: "push",
-  };
+  const run = ciRun(103);
   const page = greenJobs("check / ");
 
   expect(wholeCheckPassed([run], new Map([[run.id, page]]), SHA)).toEqual({
@@ -102,12 +96,7 @@ test("accepts a non-PR CI run where every check job and Whole check succeeded", 
 });
 
 test("keeps reuse of an earlier Release run whose whole check passed when Package later failed", () => {
-  const run: WorkflowRun = {
-    id: 104,
-    path: ".github/workflows/release.yml",
-    head_sha: SHA,
-    event: "workflow_dispatch",
-  };
+  const run = ciRun(104, { path: ".github/workflows/release.yml", event: "workflow_dispatch" });
   const whole = greenJobs("whole / ");
   const page: WorkflowJobsPage = {
     total_count: whole.jobs.length + 4,
@@ -128,12 +117,7 @@ test("keeps reuse of an earlier Release run whose whole check passed when Packag
 });
 
 test("refuses a CI run whose Whole check or a group of Quarks skipped, or that has no Quarks", () => {
-  const run: WorkflowRun = {
-    id: 105,
-    path: ".github/workflows/ci.yml",
-    head_sha: SHA,
-    event: "push",
-  };
+  const run = ciRun(105);
   const page = greenJobs("check / ", {
     "Whole check": { status: "completed", conclusion: "skipped" },
   });
@@ -157,21 +141,11 @@ test("refuses a CI run whose Whole check or a group of Quarks skipped, or that h
 });
 
 test("refuses pull_request runs and truncated job responses", () => {
-  const prRun: WorkflowRun = {
-    id: 106,
-    path: ".github/workflows/ci.yml",
-    head_sha: SHA,
-    event: "pull_request",
-  };
+  const prRun = ciRun(106, { event: "pull_request" });
   const page = greenJobs("check / ");
   expect(runPassedWholeCheck(prRun, page, SHA).ok).toBe(false);
 
-  const pushRun: WorkflowRun = {
-    id: 107,
-    path: ".github/workflows/ci.yml",
-    head_sha: SHA,
-    event: "push",
-  };
+  const pushRun = ciRun(107);
   const truncated: WorkflowJobsPage = {
     total_count: page.jobs.length + 5,
     jobs: page.jobs,
@@ -180,12 +154,7 @@ test("refuses pull_request runs and truncated job responses", () => {
 });
 
 test("refuses a run whose macOS and Windows ran only their short checks, whatever its event", () => {
-  const run: WorkflowRun = {
-    id: 108,
-    path: ".github/workflows/ci.yml",
-    head_sha: SHA,
-    event: "push",
-  };
+  const run = ciRun(108);
   const jobs = greenJobs("check / ").jobs.map((job) =>
     job.name === "check / macOS" || job.name === "check / Windows"
       ? { ...job, name: `${job.name} (short)` }

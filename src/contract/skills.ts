@@ -47,21 +47,13 @@ export interface GuideTopic {
   readonly when: string;
 }
 
-/** What Matter's page reads the text of: a quark's skill, by its quark's ID
- * and the skill's name in its manifest, or a topic of the guide agents read
- * before they build or change a quark. The person's own are read whole with
- * the list. */
-export const shownSkillSchema = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("quark"),
-    quark: Schema.String.check(Schema.isBetweenCodePoints(1, 256)),
-    skill: Schema.String.check(Schema.isBetweenCodePoints(1, 256)),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("guide"),
-    topic: Schema.String.check(Schema.isBetweenCodePoints(1, 64)),
-  }),
-]);
+/** What Matter's page reads the text of: a topic of the guide agents read
+ * before they build or change a quark. The skills' own files are read by
+ * `skillSourceSchema`. */
+export const shownSkillSchema = Schema.Struct({
+  kind: Schema.Literal("guide"),
+  topic: Schema.String.check(Schema.isBetweenCodePoints(1, 64)),
+});
 export type ShownSkill = typeof shownSkillSchema.Type;
 
 /** A name the page sends for one of the person's skills: one folder's name in
@@ -247,7 +239,7 @@ export interface SkillsBridge {
   quarks(): Promise<readonly QuarkSkillListing[]>;
   /** The topics of the guide to building quarks. */
   guide(): Promise<readonly GuideTopic[]>;
-  /** What a quark's skill, or a topic of the guide, tells agents. */
+  /** What a topic of the guide tells agents. */
   read(skill: ShownSkill): Promise<string>;
   /** Removes one of the person's skills as they saw it at `revision`. */
   remove(skill: PersonalSkill, revision: string): Promise<void>;

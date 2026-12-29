@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
 import { HELD } from "../src/quark-host/failures.ts";
@@ -14,11 +14,6 @@ import { fixture } from "./fixture.ts";
 import { launch, testSupervisor } from "./host-fixture.ts";
 import { callNowOn } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** A supervisor running the fixture quark, and that quark's process as it
  * runs now. `closeAgents` stands for main's agents as that quark's stop
@@ -61,7 +56,7 @@ async function running(
           },
         }),
   });
-  cleanups.push(() => supervisor.close());
+  onTestFinished(() => supervisor.close());
   supervisor.start();
   await expect.poll(() => supervisor.state.hostStatus).toBe("ready");
   let calls = 0;

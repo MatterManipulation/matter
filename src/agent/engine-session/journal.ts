@@ -4,6 +4,7 @@ import * as Semaphore from "effect/Semaphore";
 import type { Entry } from "../../home/transcript.ts";
 import { isCodedFailure } from "../../sdk/coded-error.ts";
 import { type Problem, problemOf } from "../../sdk/errors.ts";
+import { withoutKey } from "../../without-key.ts";
 import { isQueued, isSending } from "../view.ts";
 import type { SessionError } from "./failures.ts";
 
@@ -32,11 +33,10 @@ export const makeSessionJournal = Effect.fn("SessionJournal.make")(function* (de
   const lane = yield* Semaphore.make(1);
   const pending = Effect.map(Ref.get(state), (current) => current.pending);
   const drop = Effect.fn("SessionJournal.forget")(function* (id: string) {
-    yield* Ref.update(state, (current) => {
-      const next = new Map(current.pending);
-      next.delete(id);
-      return { ...current, pending: next };
-    });
+    yield* Ref.update(state, (current) => ({
+      ...current,
+      pending: withoutKey(current.pending, id),
+    }));
   });
   const keep = Effect.fn("SessionJournal.stage")(function* (entry: Entry) {
     yield* Ref.update(state, (current) => ({

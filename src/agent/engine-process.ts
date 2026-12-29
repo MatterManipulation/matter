@@ -156,9 +156,7 @@ export function engineLauncherLayer(records: EngineRecords) {
             yield* Ref.set(closed, true);
             // ownProcess owns the real group (a Job Object on Windows). On Unix
             // endTree also reaches descendants that escaped that group.
-            yield* Effect.promise(() =>
-              endTree({ kill: async () => {}, release() {} }, identity, known),
-            );
+            yield* Effect.promise(() => endTree(identity, known));
             yield* owned.kill;
             treeEnded = true;
           }).pipe(Semaphore.withPermits(lane, 1), Effect.ignoreCause({ log: "Warn" })),

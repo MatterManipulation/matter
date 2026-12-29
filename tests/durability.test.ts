@@ -1,6 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import * as Effect from "effect/Effect";
 import { beforeEach, expect, test, vi } from "vitest";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -93,14 +92,9 @@ test("a zero-length processes.json is read as empty while a non-empty unreadable
 
   for (const invalid of [" ", "\n", "{corrupt", "[{}]"]) {
     await writeFile(file, invalid);
-    expect(() => processRecords(home)).toThrow(/HOME_FILE_UNREADABLE|can't be read/);
-    let caught: unknown;
-    try {
-      processRecords(home);
-    } catch (error) {
-      caught = error;
-    }
-    expect(caught).toMatchObject({ code: "HOME_FILE_UNREADABLE" });
+    expect(() => processRecords(home)).toThrow(
+      expect.objectContaining({ code: "HOME_FILE_UNREADABLE" }),
+    );
   }
 });
 
@@ -149,6 +143,4 @@ test("attached file bytes and .record.json are both flushed durably before folde
   expect(Object.keys(JSON.parse(onDisk))).toEqual(["id", "name", "kind", "type", "size"]);
   // After restart, byte-for-byte commit check still accepts it.
   await attachmentsOn(home).commit([result.attachment]);
-  // Verify Effect import isn't unused (keep helper clean).
-  await Effect.runPromise(Effect.void);
 });

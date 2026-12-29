@@ -358,12 +358,11 @@ export function Nucleus({
   // card came), so what came finds no field holding the focus; the person's
   // stays.
   const open = menu && opened && (fills || empty || !automatic.current);
-  const shown = open;
   // Not filling the page, its menu is the bar: centred over the windows, the
   // art over it while it is open and until it is home again.
   const barred = !fills;
   const button = useRef<HTMLButtonElement>(null);
-  const { noteFocus, focusBack, releaseWorkspace } = useBarHolds(barred && shown, button);
+  const { noteFocus, focusBack, releaseWorkspace } = useBarHolds(barred && open, button);
   // As the page starts, home kept showing shows whatever is open behind it.
   const starting = useRef(kept?.shown ?? false);
   const filled = useRef(fills);
@@ -391,7 +390,7 @@ export function Nucleus({
   const [hovering, setHovering] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const [inBar, setInBar] = useState(false);
-  if (barred && shown && !inBar) setInBar(true);
+  if (barred && open && !inBar) setInBar(true);
   if (!barred && inBar) setInBar(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const nucleus = useRef<HTMLDivElement>(null);
@@ -404,14 +403,14 @@ export function Nucleus({
     waiting,
     notified,
     trouble,
-    pointing: hovering || shown,
+    pointing: hovering || open,
     dictation,
   };
   const growth = growthFor(state);
   const box = markLayout(width, 1).canvas;
   const hit = place.hit(growth);
   const bar = barMark();
-  useGlideToBar(nucleus, art, { inBar, open: shown, lift: hit.top }, () => setInBar(false));
+  useGlideToBar(nucleus, art, { inBar, open, lift: hit.top }, () => setInBar(false));
   // Under a finger it rests at rest, a phone's battery and its scrolling's
   // frames kept: it moves while an agent works, something waits for the
   // person, or dictation listens. With a mouse it moves as ever.
@@ -441,7 +440,7 @@ export function Nucleus({
   }, [barred, close, releaseWorkspace, focusBack]);
   const putAway = useEffectEvent(close);
   // The page's Back reads it as it is when Back comes, and opens it as the mark does.
-  const isShown = useEffectEvent(() => shown);
+  const isShown = useEffectEvent(() => open);
   useEffect(() => {
     if (!control) return;
     control.current = {
@@ -500,17 +499,19 @@ export function Nucleus({
   // a focus nothing holds, so one a card gave back to the mark stays there.
   useEffect(() => {
     // The bar's field takes it as it opens.
-    if (!shown || barred) return;
+    if (!open || barred) return;
     const held = document.activeElement;
     if (!automatic.current || !held || held === document.body)
       panel.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }, [shown, barred]);
+  }, [open, barred]);
   // Every arrow moves: the menu is rows, an item alone or the items a
   // `data-menu-row` holds side by side.
   const onMenuKey = (event: KeyboardEvent<HTMLElement>) => {
-    // Tab goes round inside the bar, which holds the keys while it is open;
-    // what the field took itself (Tab asking Matter) is the field's.
-    if (barred && event.key === "Tab" && !event.isDefaultPrevented()) {
+    // Taken already: by the field (Tab asking Matter), or by a menu open over
+    // the bar, whose letters move in it.
+    if (event.isDefaultPrevented()) return;
+    // Tab goes round inside the bar, which holds the keys while it is open.
+    if (barred && event.key === "Tab") {
       const stops = tabStops(event.currentTarget);
       if (document.activeElement === (event.shiftKey ? stops[0] : stops.at(-1))) {
         event.preventDefault();
@@ -630,7 +631,7 @@ export function Nucleus({
             className="nucleus-mark"
             aria-label={label}
             aria-haspopup={menu ? (barred ? "dialog" : "menu") : undefined}
-            aria-expanded={menu ? shown : undefined}
+            aria-expanded={menu ? open : undefined}
             // Out of sight, the keyboard doesn't reach it either.
             tabIndex={hidden ? -1 : undefined}
             style={{ top: 0, width: hit.width, height: hit.height }}
@@ -658,7 +659,7 @@ export function Nucleus({
           />
         )}
       </div>
-      {shown && barred && (
+      {open && barred && (
         <>
           {/* What is open dims behind it; an empty stage has nothing to dim. */}
           {!empty && <div className="bar-scrim" aria-hidden="true" />}
@@ -679,7 +680,7 @@ export function Nucleus({
           </div>
         </>
       )}
-      {shown && !barred && (
+      {open && !barred && (
         // The menu itself is inside, beside what a menu can't hold, such as a search field.
         <fieldset
           ref={panel as RefObject<HTMLFieldSetElement | null>}

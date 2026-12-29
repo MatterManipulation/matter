@@ -1,8 +1,8 @@
 // A phone app's native half (`window.matterDevice`), scripted: its roster,
 // told as it changes; each computer's ticket, which opens a served door on
-// 127.0.0.1 as a computer's does, or refuses with the bridge's code; and what
-// the page asked of it (pairing, removing). Its page storage is a map, which
-// can refuse to read or write.
+// 127.0.0.1 as a computer's does, or refuses with the bridge's code; and how
+// often the page asked it to look for a newer page. Its page storage is a map,
+// which can refuse to write.
 import * as Effect from "effect/Effect";
 import type {
   Computer,
@@ -15,7 +15,6 @@ import { makeDoor } from "../src/door/dispatch.ts";
 import type { MatterDevice } from "../src/renderer/phone-device.ts";
 import type { PageStorage } from "../src/renderer/phone-kept.ts";
 import type { AppearanceSnapshot, ThemeRecord } from "../src/sdk/appearance.ts";
-import type { Shared, Touch } from "../src/ui/hand.ts";
 import { served } from "./served-door.ts";
 
 /** A quark's theme, as a computer's catalogue gives it: a file there, which
@@ -102,17 +101,10 @@ export function scriptedPhone(roster: readonly PhoneComputer[] = []) {
   let view: ComputersView | undefined;
   const listeners = new Set<(view: ComputersView) => void>();
   const asked = {
-    pairs: 0,
-    removed: [] as string[],
-    opened: [] as string[],
-    touches: [] as Touch[],
-    shared: [] as Shared[],
     refreshes: 0,
   };
   /** Each refresh asked and not yet answered: the test answers it. */
   const looking: (() => void)[] = [];
-  let online = true;
-  const networkListeners = new Set<(online: boolean) => void>();
   const viewOf = (): ComputersView =>
     view ?? { ok: true, computers: now.map((each) => each.computer) };
   const tell = () => {
@@ -129,7 +121,6 @@ export function scriptedPhone(roster: readonly PhoneComputer[] = []) {
         return () => void listeners.delete(listener);
       },
       remove: async (id) => {
-        asked.removed.push(id);
         now = now.filter((each) => each.computer.id !== id);
         tell();
       },
@@ -137,30 +128,16 @@ export function scriptedPhone(roster: readonly PhoneComputer[] = []) {
         const found = now.find((each) => each.computer.id === id);
         return found ? found.ticket() : Promise.reject({ code: "COMPUTER_NOT_ADDED" });
       },
-      pair: async () => {
-        asked.pairs += 1;
-      },
+      pair: async () => {},
       refresh: () => {
         asked.refreshes += 1;
         return new Promise<void>((done) => void looking.push(done));
       },
     },
-    openExternal: async (url) => {
-      asked.opened.push(url);
-      return url.startsWith("https:");
-    },
-    network: {
-      online: () => online,
-      onChange: (listener) => {
-        networkListeners.add(listener);
-        return () => void networkListeners.delete(listener);
-      },
-    },
-    haptic: (touch) => void asked.touches.push(touch),
-    share: async (what) => {
-      asked.shared.push(what);
-      return true;
-    },
+    openExternal: async (url) => url.startsWith("https:"),
+    network: { online: () => true, onChange: () => () => {} },
+    haptic: () => {},
+    share: async () => true,
   };
   return {
     bridge,
@@ -169,11 +146,6 @@ export function scriptedPhone(roster: readonly PhoneComputer[] = []) {
     change: (next: readonly PhoneComputer[]) => {
       now = next;
       tell();
-    },
-    /** The phone's network comes or goes, as the shell tells it. */
-    network: (next: boolean) => {
-      online = next;
-      for (const listener of networkListeners) listener(next);
     },
     /** The app has looked for the page its computers offer, and found none newer. */
     looked: () => {
@@ -187,15 +159,14 @@ export function scriptedPhone(roster: readonly PhoneComputer[] = []) {
   };
 }
 
-/** The page's storage as a map: what it holds, and whether it reads or writes. */
+/** The page's storage as a map: what it holds, and whether it writes. */
 export function pageStorage(
   held: Record<string, string> = {},
-  refuses: { read?: boolean; write?: boolean } = {},
+  refuses: { write?: boolean } = {},
 ): PageStorage & { readonly held: Record<string, string> } {
   return {
     held,
     getItem: (key) => {
-      if (refuses.read) throw new Error("storage can't be read");
       return held[key] ?? null;
     },
     setItem: (key, value) => {

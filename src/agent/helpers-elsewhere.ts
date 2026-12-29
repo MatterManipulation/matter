@@ -387,7 +387,7 @@ export const makeHelpersElsewhere = Effect.fn("HelpersElsewhere.make")(function*
   /** The most `record`'s helper may run in, read from its starter now. */
   const boundOf = (line: Line, record: FollowedRecord) =>
     line.reads.withPermit(
-      Effect.map(deps.bound(starterOf(record), record.access), (access) => {
+      Effect.map(deps.bound(record.starter, record.access), (access) => {
         const last = line.bounds.get(record.helper);
         const bound = last?.access === access ? last : { access, run, at: ++reads };
         line.bounds.set(record.helper, bound);
@@ -397,7 +397,6 @@ export const makeHelpersElsewhere = Effect.fn("HelpersElsewhere.make")(function*
 
   // Rows ---------------------------------------------------------------------
 
-  const starterOf = (record: FollowedRecord): Starter => record.starter;
   const addressOf = (record: FollowedRecord): HelperElsewhere => ({
     helper: record.helper,
     on: {
@@ -409,7 +408,7 @@ export const makeHelpersElsewhere = Effect.fn("HelpersElsewhere.make")(function*
 
   /** Its row as its starter's journal keeps it now. */
   const rowNow = Effect.fn("HelpersElsewhere.rowNow")(function* (record: FollowedRecord) {
-    const from = yield* deps.reach(starterOf(record));
+    const from = yield* deps.reach(record.starter);
     const entry = (yield* from.session.transcript()).find((each) => each.id === record.call);
     const row = entry?.kind === "tool" ? rowFromRecord(entry) : undefined;
     return { from, row };
@@ -433,49 +432,42 @@ export const makeHelpersElsewhere = Effect.fn("HelpersElsewhere.make")(function*
   /** Matter's message to its starter's agent, once by its ID: to a wait of
    * its for it if one waits, else into its conversation. Answers whether it
    * is kept in the starter's journal (its receipt), which no other proof
-   * stands for: a journal that couldn't write it keeps nothing. */
-  const tell = Effect.fn("HelpersElsewhere.tell")(function* (
-    record: FollowedRecord,
-    id: string,
-    said: { readonly text: string; readonly data?: string },
-    what: Told,
-    line?: string,
-  ) {
-    const from = yield* deps.reach(starterOf(record));
-    const message = {
-      kind: "matter" as const,
-      id: `elsewhere:${record.helper}:${id}`,
-      text: said.text,
-      ...(said.data === undefined ? {} : { data: said.data }),
-      report: record.call,
-      ended: endedOf(what, line),
-    };
-    const kept = Effect.map(from.session.transcript(), (entries) =>
-      entries.some((entry) => entry.id === message.id),
-    );
-    if (yield* kept) return true;
-    if (yield* deps.handOff(starterOf(record), record.helper, message, what)) return yield* kept;
-    yield* from.session.fromMatter(message);
-    return yield* kept;
-  });
-  /** `line`: the line that computer's row read for an end, where it said one. */
-  const told = (
-    record: FollowedRecord,
-    id: string,
-    said: { text: string; data?: string },
-    what: Told,
-    line?: string,
-  ) =>
-    tell(record, id, said, what, line).pipe(
-      Effect.catch((error) =>
-        Effect.as(
-          Effect.sync(() =>
-            deps.log(`A subagent's news elsewhere wasn't told: ${failureAccount(error)}`),
-          ),
-          false,
+   * stands for: a journal that couldn't write it keeps nothing. `line`: the
+   * line that computer's row read for an end, where it said one. */
+  const told = Effect.fn("HelpersElsewhere.told")(
+    function* (
+      record: FollowedRecord,
+      id: string,
+      said: { readonly text: string; readonly data?: string },
+      what: Told,
+      line?: string,
+    ) {
+      const from = yield* deps.reach(record.starter);
+      const message = {
+        kind: "matter" as const,
+        id: `elsewhere:${record.helper}:${id}`,
+        text: said.text,
+        ...(said.data === undefined ? {} : { data: said.data }),
+        report: record.call,
+        ended: endedOf(what, line),
+      };
+      const kept = Effect.map(from.session.transcript(), (entries) =>
+        entries.some((entry) => entry.id === message.id),
+      );
+      if (yield* kept) return true;
+      if (yield* deps.handOff(record.starter, record.helper, message, what)) return yield* kept;
+      yield* from.session.fromMatter(message);
+      return yield* kept;
+    },
+    Effect.catch((error) =>
+      Effect.as(
+        Effect.sync(() =>
+          deps.log(`A subagent's news elsewhere wasn't told: ${failureAccount(error)}`),
         ),
+        false,
       ),
-    );
+    ),
+  );
 
   /** Why each running row's computer isn't heard (`unheard`, its row's
    * own field, which the page words), written when it changes: a stop or a
@@ -485,7 +477,7 @@ export const makeHelpersElsewhere = Effect.fn("HelpersElsewhere.make")(function*
     why: ((record: FollowedRecord) => Unheard | undefined) | undefined,
   ) {
     for (const record of openOn(line.computer)) {
-      const bound = yield* deps.bound(starterOf(record), record.access);
+      const bound = yield* deps.bound(record.starter, record.access);
       const sent = line.sent.get(record.helper);
       const unheard: Unheard | undefined =
         why === undefined
@@ -1092,7 +1084,7 @@ export const makeHelpersElsewhere = Effect.fn("HelpersElsewhere.make")(function*
   ) {
     if (cutOff) return;
     const inTree = (record: FollowedRecord) => {
-      const starter = starterOf(record);
+      const starter = record.starter;
       return sameConversation(starter.kind === "helper" ? starter.parent : starter, tree);
     };
     const stopping = records.filter(inTree);
@@ -1141,7 +1133,6 @@ export const makeHelpersElsewhere = Effect.fn("HelpersElsewhere.make")(function*
     endAll,
     forget,
     addressOf,
-    starterOf,
     boundOf,
     begin,
     /** The index was read, or can't be: what keeps it may go on. */

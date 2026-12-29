@@ -133,11 +133,7 @@ test("a page on another device is refused every entry the server would act on th
 test("a page on another device may ask a restart into the update ready, but never take an update as Matter's window does", async () => {
   const { door, fromDevice } = dispatching();
   const ran: string[] = [];
-  for (const path of [
-    "matter.updates.restart",
-    "matter.updates.apply",
-    "matter.updates.applyReviewed",
-  ] as const)
+  for (const path of ["matter.updates.restart", "matter.updates.applyReviewed"] as const)
     door.answer(path, () => Effect.sync(() => void ran.push(path)) as never);
   expect(await fromDevice("matter.updates.restart", "2026.12.10.15")).toEqual({
     ok: true,
@@ -148,10 +144,14 @@ test("a page on another device may ask a restart into the update ready, but neve
   expect(
     failure(await fromDevice("matter.updates.restart", "2026.12.10.15", { how: "install" })),
   ).toEqual(REFUSED);
-  for (const path of ["matter.updates.apply", "matter.updates.applyReviewed"] as const)
-    expect(failure(await fromDevice(path, { version: "2026.12.10.15", how: "restart" }))).toEqual(
-      expect.objectContaining(ON_THE_COMPUTER),
-    );
+  expect(
+    failure(
+      await fromDevice("matter.updates.applyReviewed", {
+        version: "2026.12.10.15",
+        how: "restart",
+      }),
+    ),
+  ).toEqual(expect.objectContaining(ON_THE_COMPUTER));
   expect(ran).toEqual(["matter.updates.restart"]);
 });
 

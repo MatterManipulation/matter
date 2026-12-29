@@ -302,13 +302,10 @@ export function ended(turns: AgyTurns, end: TurnEnd): Step {
 }
 
 /** Drops held background commands (leaving `schedule` calls) when `agy` drops
- * their terminal update, or drops all outliving calls on explicit Stop. */
-export function clearOutliving(turns: AgyTurns, kind: "commands" | "all"): Step {
+ * their terminal update. */
+export function clearOutliving(turns: AgyTurns): Step {
   if (turns.outliving.size === 0 && !turns.background) return NOTHING(turns);
-  const outliving =
-    kind === "all"
-      ? new Map<string, Outliving>()
-      : new Map([...turns.outliving].filter(([, entry]) => entry.kind !== "command"));
+  const outliving = new Map([...turns.outliving].filter(([, entry]) => entry.kind !== "command"));
   const bgNow = outliving.size > 0;
   const events: EngineEvent[] = [];
   if (turns.background && !bgNow) events.push({ kind: "background", running: false });
@@ -562,12 +559,6 @@ export function turnEnd(
     case "max_tokens":
     case "max_turn_requests":
       return { outcome: "completed", limit: "length", ...used };
-    case "refusal":
-      return {
-        outcome: "failed",
-        cause: "usageLimit",
-        report: "Antigravity stopped with refusal (quota exhausted)",
-      };
     default:
       return { outcome: "completed", ...used, ...(declined === null ? {} : { declined }) };
   }

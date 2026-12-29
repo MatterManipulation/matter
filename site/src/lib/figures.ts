@@ -2,7 +2,7 @@
 // reader's theme. A page asks for one as an image, `![what it shows](figure:<name>)`,
 // which reads as plain Markdown too; markdown.ts draws it in its place.
 
-import { joined } from "./figure-shapes.ts";
+import { joined, xmlText } from "./figure-shapes.ts";
 import { FIGURES as CONNECT } from "./figures/connect.ts";
 import { FIGURES as MAKE } from "./figures/make.ts";
 import { FIGURES as START } from "./figures/start.ts";
@@ -18,9 +18,6 @@ interface Box {
   /** Matter's own part, drawn in the accent. */
   matter?: boolean;
 }
-
-const xmlText = (text: string) =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 function box({ x, y, w, h, title, lines = [], matter = false }: Box): string {
   const words = lines
@@ -44,12 +41,12 @@ function link(points: readonly [number, number][], { both = false, label = "" } 
   return `<path class="fig-link" d="${d}"${start}${end}/>${text}`;
 }
 
-function svg(width: number, height: number, body: string, title: string): string {
-  return `<svg class="fig" viewBox="0 0 ${width} ${height}" role="img" aria-label="${xmlText(title)}"><defs><marker id="fig-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="fig-head"/></marker></defs>${body}</svg>`;
+function svg(width: number, height: number, body: string): string {
+  return `<svg class="fig" viewBox="0 0 ${width} ${height}"><defs><marker id="fig-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="fig-head"/></marker></defs>${body}</svg>`;
 }
 
 /** Tiled windows share their top headers with the mark; there is no title bar above. */
-function desktop(alt: string, narrow = false): string {
+function desktop(narrow = false): string {
   const width = narrow ? 340 : 700;
   const first = narrow ? 320 : 360;
   const headers = [
@@ -89,13 +86,12 @@ function desktop(alt: string, narrow = false): string {
       `<text class="fig-line" x="10" y="362">Floating, or a header that won't fit:</text>`,
       `<text class="fig-line" x="10" y="384">a plain strip above the windows.</text>`,
     ].join(""),
-    alt,
   );
 }
 
 /** Matter's processes: what runs where, and what talks to what. Every agent,
  * Matter's own included, reaches Matter through its endpoint. */
-function processes(alt: string): string {
+function processes(): string {
   return svg(
     760,
     560,
@@ -188,11 +184,9 @@ function processes(alt: string): string {
         [430, 412],
       ]),
     ].join(""),
-    alt,
   );
 }
 
-/** A quark's folder, and where each of its parts goes once Matter runs it. */
 /** A quark's parts, and where each goes once Matter runs it. */
 const ANATOMY: readonly [string, string][] = [
   ["quark.json", "who it is and what it may do"],
@@ -203,7 +197,7 @@ const ANATOMY: readonly [string, string][] = [
   ["public/", "its contract, for other quarks"],
 ];
 
-function anatomy(alt: string): string {
+function anatomy(): string {
   const rows = ANATOMY.map(([file, where], index) => {
     const y = 96 + index * 50;
     return [
@@ -222,12 +216,11 @@ function anatomy(alt: string): string {
       `<g class="fig-box"><rect x="20" y="20" width="200" height="360" rx="12"/><text class="fig-title" x="40" y="52">your-quark/</text></g>`,
       rows,
     ].join(""),
-    alt,
   );
 }
 
 /** Matter's processes on a narrow screen: the same parts, one under another. */
-function processesNarrow(alt: string): string {
+function processesNarrow(): string {
   const half = 158;
   return svg(
     340,
@@ -286,12 +279,11 @@ function processesNarrow(alt: string): string {
         [251, 338],
       ]),
     ].join(""),
-    alt,
   );
 }
 
 /** Any agent outside Matter, through its endpoint, to every quark's tools. */
-function connect(alt: string): string {
+function connect(): string {
   return svg(
     740,
     230,
@@ -340,12 +332,11 @@ function connect(alt: string): string {
         { both: true },
       ),
     ].join(""),
-    alt,
   );
 }
 
 /** The same, one under another, for a narrow screen. */
-function connectNarrow(alt: string): string {
+function connectNarrow(): string {
   return svg(
     340,
     420,
@@ -394,7 +385,6 @@ function connectNarrow(alt: string): string {
         { both: true },
       ),
     ].join(""),
-    alt,
   );
 }
 
@@ -406,13 +396,13 @@ function anatomyNarrow(): string {
 }
 
 interface Figure {
-  wide(alt: string): string;
+  wide(): string;
   /** For a narrow screen, where the wide drawing would shrink past reading. */
-  narrow?(alt: string): string;
+  narrow(): string;
 }
 
 const DRAWN: Record<string, Figure> = {
-  "desktop-parts": { wide: desktop, narrow: (alt) => desktop(alt, true) },
+  "desktop-parts": { wide: () => desktop(), narrow: () => desktop(true) },
   "matter-processes": { wide: processes, narrow: processesNarrow },
   "quark-anatomy": { wide: anatomy, narrow: anatomyNarrow },
   "agents-connect": { wide: connect, narrow: connectNarrow },
@@ -422,14 +412,12 @@ const DRAWN: Record<string, Figure> = {
  * of the docs. A name used twice fails the build. */
 const SHAPED = joined([START, USE, MAKE, CONNECT], Object.keys(DRAWN));
 
-/** A figure as the page draws it: the wide drawing, and the narrow one where it
- * has one, each arrowhead named for its figure so two on one page stay apart. */
-export function drawFigure(name: string, alt: string): string | undefined {
+/** A figure as the page draws it: the wide drawing and the narrow one,
+ * each arrowhead named for its figure so two on one page stay apart. */
+export function drawFigure(name: string): string | undefined {
   const figure = DRAWN[name];
   if (!figure) return SHAPED[name];
   const named = (drawn: string, variant: string) =>
     drawn.replaceAll("fig-arrow", `fig-arrow-${name}-${variant}`);
-  const wide = named(figure.wide(alt), "wide");
-  if (!figure.narrow) return wide;
-  return `<div class="fig-wide">${wide}</div><div class="fig-narrow">${named(figure.narrow(alt), "narrow")}</div>`;
+  return `<div class="fig-wide">${named(figure.wide(), "wide")}</div><div class="fig-narrow">${named(figure.narrow(), "narrow")}</div>`;
 }

@@ -1,7 +1,3 @@
-:root {
-  --app-status-height: 24px;
-}
-
 .matter-stage {
   position: fixed;
   inset: 0;

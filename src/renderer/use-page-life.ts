@@ -14,7 +14,7 @@ import { waitingBackAtom } from "./shell/waiting-back.ts";
  * What Matter's page keeps going for its life and says once as it opens:
  * each held computer's gluon hubs, the shell's atoms that hold its
  * connections, its look and its name, and the toasts for what didn't come
- * back. Its effects keep the order they had in `MatterWorkspace`.
+ * back.
  */
 export function usePageLife({
   registry,

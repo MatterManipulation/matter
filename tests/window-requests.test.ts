@@ -6,31 +6,19 @@ import {
   planOpen,
   planReusing,
 } from "../src/renderer/window-requests.ts";
-import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
-import { quarkWindow, reached } from "./window-fixture.ts";
+import { quarkOf, quarkWindow, reached, WITH_WINDOW } from "./window-fixture.ts";
 
 /** A quark with a UI whose windows show `views`. */
-const quark = (id: string, views: string[] = ["place"]): QuarkDescriptor => ({
-  manifest: {
+const quark = (id: string, views: string[] = ["place"]) =>
+  quarkOf(
     id,
-    title: id.toUpperCase(),
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    icon: "icon.svg",
-    renderer: "ui.js",
-    window: { width: 600, height: 400 },
-    views: Object.fromEntries(views.map((view) => [view, { title: view, params: {} }])),
-    description: id,
-    operations: [],
-  },
-  installation: id,
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: "none",
-  source: { kind: "folder", path: `/quarks/${id}` },
-  rendererUrl: `app://matter/quarks/${id}/ui.js`,
-});
+    {
+      ...WITH_WINDOW,
+      title: id.toUpperCase(),
+      views: Object.fromEntries(views.map((view) => [view, { title: view, params: {} }])),
+    },
+    { rendererUrl: `app://matter/quarks/${id}/ui.js` },
+  );
 const atlas = quark("atlas");
 const notes = quark("notes");
 const quarks = reached([atlas, notes]);

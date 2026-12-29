@@ -1,4 +1,4 @@
-import { readdir, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -6,8 +6,7 @@ import { helperOriginSchema, helperToldSchema } from "../contract/computer-agent
 import { AgentEngine } from "../sdk/agents.ts";
 import type { ComputerTree } from "../sdk/conversations.ts";
 import { computerTreeSchema } from "../sdk/conversations-schema.ts";
-import { missingFile } from "../sdk/files.ts";
-import { checked, text } from "./file.ts";
+import { checked, namesIn, text } from "./file.ts";
 import { HELPER_ACCESS } from "./helpers.ts";
 import { HomeFiles } from "./home-files.ts";
 import { deviceFolder, LINKED_FOLDER, treeFolder } from "./linked-folder.ts";
@@ -84,13 +83,7 @@ export const saveTree = Effect.fn("saveTree")(function* (
  * started none. A folder that isn't a tree's ID is not one. */
 export const devicesTrees = Effect.fn("devicesTrees")(function* (home: string, device: string) {
   const folder = yield* checked(() => deviceFolder(home, device));
-  const names = yield* Effect.tryPromise(() => readdir(folder)).pipe(
-    Effect.catchIf(
-      (failure) => missingFile(failure.cause),
-      () => Effect.succeed([] as string[]),
-    ),
-    Effect.orDie,
-  );
+  const names = yield* namesIn(folder).pipe(Effect.catch(({ cause }) => Effect.die(cause)));
   return names.flatMap((name): ComputerTree[] =>
     Schema.is(computerTreeSchema.fields.tree)(name)
       ? [{ kind: "computer", device, tree: name }]
@@ -100,12 +93,8 @@ export const devicesTrees = Effect.fn("devicesTrees")(function* (home: string, d
 
 /** Every device that started a tree here. */
 export const linkedDevices = Effect.fn("linkedDevices")(function* (home: string) {
-  const names = yield* Effect.tryPromise(() => readdir(join(home, LINKED_FOLDER))).pipe(
-    Effect.catchIf(
-      (failure) => missingFile(failure.cause),
-      () => Effect.succeed([] as string[]),
-    ),
-    Effect.orDie,
+  const names = yield* namesIn(join(home, LINKED_FOLDER)).pipe(
+    Effect.catch(({ cause }) => Effect.die(cause)),
   );
   return names.filter((name) => Schema.is(computerTreeSchema.fields.device)(name));
 });

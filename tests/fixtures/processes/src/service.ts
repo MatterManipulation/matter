@@ -21,12 +21,6 @@ export const Probe = defineService("probe", {
   missing: {},
   /** Starts a file that is there and can't be executed. */
   unexecutable: {},
-  /** The process ID its command says, and the one its program prints. */
-  pid: { output: Schema.Struct({ told: Schema.Finite, own: Schema.Finite }) },
-  stop: {
-    input: { mode: Schema.Literals(["running", "reading", "exited", "twice"]) },
-    output: Schema.Struct({ pid: Schema.Finite, alive: Schema.Boolean }),
-  },
   held: Schema.Struct({ pid: Schema.Finite }),
   hold: { input: { pty: Schema.Boolean } },
   inherited: { output: Schema.String },

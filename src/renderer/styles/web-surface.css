@@ -59,9 +59,6 @@
 .matter-web-page-cover {
   outline: none;
 }
-.matter-web-page-cover[hidden] {
-  display: none;
-}
 /* What a place draws over the page takes the pointer; the rest of the box
    leaves it to the page, or its cover. */
 .matter-web-page-over,

@@ -10,9 +10,8 @@
 // a line, a target, a mutation, a navigation, a state's change.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { request } from "node:http";
-import { createRequire } from "node:module";
 import { connect, createServer, type Socket } from "node:net";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
@@ -23,37 +22,39 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { expect, onTestFinished, test } from "vitest";
-import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
 import { UNPAIRED, UNPAIRED_CLOSE } from "../src/contract/start.ts";
 import { Connections } from "../src/door/connections.ts";
 import { Devices } from "../src/door/devices.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
-import { groupLeader, groupOf } from "../src/process-group.ts";
+import { groupLeader } from "../src/process-group.ts";
 import { programEnv } from "../src/program-path.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
-import { DRAWN, devtools } from "./devtools.ts";
+import { DRAWN, pageOf } from "./devtools.ts";
+import { drawable, electron, sandbox } from "./electron-page.ts";
 import { fixture } from "./fixture.ts";
 import { owners } from "./main-owners.ts";
 import { answered } from "./pairing-fixture.ts";
+import { tailscaleIn } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
 
-const electron = createRequire(import.meta.url)("electron") as string;
-const sandbox = process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
 /** Matter's page as `pnpm build` leaves it. */
 const uiRoot = resolve("dist/renderer");
-/** A fixture's tailnet name: no test reads a real tailnet's. */
-const NAME = "computer.example.ts.net";
-
-/** A blank window with no preload, which the test navigates. */
+/** A blank window with no preload, which the test navigates. It is the page
+ * on screen whatever covers it: on a Mac the app the person was in takes the
+ * front back about a second after the window shows, and a covered window is
+ * hidden to its page, whose comeback then waits for it to show
+ * (`src/renderer/come-back.ts`). */
 const WINDOW = `const { app, BrowserWindow } = require("electron");
 app.setPath("userData", require("node:path").join(__dirname, "profile"));
 app.whenReady().then(() =>
-  new BrowserWindow({ show: true, webPreferences: { contextIsolation: true, sandbox: true } })
-    .loadURL("about:blank"),
+  new BrowserWindow({
+    show: true,
+    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false },
+  }).loadURL("about:blank"),
 );`;
 
 /** Each socket's close code the page sees, recorded from its first script
@@ -145,13 +146,7 @@ async function pairedPage() {
   expect(existsSync(join(uiRoot, "index.html")), "Matter is built: pnpm build").toBe(true);
   const { home } = await fixture(await tempFolder("page-start"), { id: "asks", thisRuntime: true });
   // A `tailscale` in the home's `bin`, which Matter's PATH puts first.
-  await mkdir(join(home, "bin"), { recursive: true });
-  const status = JSON.stringify({
-    BackendState: "Running",
-    Self: { DNSName: `${NAME}.`, CapMap: { https: null } },
-  });
-  await writeFile(join(home, "bin", "tailscale"), `#!/bin/sh\necho '${status}'\n`);
-  await chmod(join(home, "bin", "tailscale"), 0o755);
+  await tailscaleIn(home);
   const { server } = await owners(home, { page: uiRoot });
   const runtime = ManagedRuntime.make(server);
   onTestFinished(() => runtime.dispose());
@@ -180,44 +175,7 @@ async function pairedPage() {
       env: programEnv(process.env, {}),
     },
   );
-  const group = groupOf(child);
-  onTestFinished(async () => {
-    if (child.exitCode === null && child.signalCode === null) await group.kill();
-  });
-  let said = "";
-  const browser = await new Promise<string>((found, failed) => {
-    child.stderr?.on("data", (chunk) => {
-      said += chunk;
-      const url = /DevTools listening on (ws:\/\/\S+)/.exec(said)?.[1];
-      if (url) found(url);
-    });
-    child.once("exit", (code) => failed(new Error(`Electron ended (${code}): ${said}`)));
-  });
-  const cdp = await devtools(browser);
-  onTestFinished(() => cdp.close());
-
-  type Target = { targetInfo: { targetId: string; type: string; url: string } };
-  const ours = ({ targetInfo }: Target) =>
-    targetInfo.type === "page" && targetInfo.url === "about:blank";
-  const shown = Promise.race([
-    cdp.until<Target>("Target.targetInfoChanged", ours),
-    cdp.until<Target>("Target.targetCreated", ours),
-  ]);
-  await cdp.send("Target.setDiscoverTargets", { discover: true });
-  const { targetInfo } = await shown;
-  const { sessionId } = (await cdp.send("Target.attachToTarget", {
-    targetId: targetInfo.targetId,
-    flatten: true,
-  })) as { sessionId: string };
-  const evaluate = async (expression: string) => {
-    const { result, exceptionDetails } = (await cdp.send(
-      "Runtime.evaluate",
-      { expression, awaitPromise: true, returnByValue: true },
-      sessionId,
-    )) as { result: { value: unknown }; exceptionDetails?: unknown };
-    if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
-    return result.value;
-  };
+  const { cdp, sessionId, evaluate } = await pageOf(child, "about:blank");
   await cdp.send("Page.enable", {}, sessionId);
   await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: CLOSES }, sessionId);
   // Each look follows the navigation it waits for.
@@ -271,7 +229,7 @@ async function pairedPage() {
   return { runtime, ask, front, evaluate, navigated, pairWith, token, cookies, port };
 }
 
-test.skipIf(process.platform === "win32" || (process.platform === "linux" && !process.env.DISPLAY))(
+test.skipIf(process.platform === "win32" || !drawable)(
   "a paired page with no preload starts on its own over HTTP, draws from the snapshot, and comes back by itself once its socket is lost",
   async () => {
     const { front, evaluate, navigated } = await pairedPage();
@@ -300,7 +258,7 @@ test.skipIf(process.platform === "win32" || (process.platform === "linux" && !pr
   },
 );
 
-test.skipIf(process.platform === "win32" || (process.platform === "linux" && !process.env.DISPLAY))(
+test.skipIf(process.platform === "win32" || !drawable)(
   "a device paired by its link answers a quark's card; unpaired, its page says so and gets nothing more; its link and its cookie elsewhere are refused",
   async () => {
     const { runtime, ask, front, evaluate, pairWith, token, cookies, port } = await pairedPage();

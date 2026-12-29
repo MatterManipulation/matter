@@ -16,7 +16,6 @@ allowBuilds:
   esbuild: true
   # Its prebuilt binary for each platform loads first; the build would compile one.
   better-sqlite3: false
-  protobufjs: false
   # electron-builder's Squirrel installer; Matter's Windows installer is NSIS.
   electron-winstaller: false
   # Its prebuilt package for each platform carries the binary; the script would build one.
@@ -84,16 +83,3 @@ patchedDependencies:
   # ASCII strings by their char codes, to the same bytes.
   cbor2@2.4.1: patches/cbor2@2.4.1.patch
   node-pty@1.2.0-beta.18: patches/node-pty@1.2.0-beta.18.patch
-minimumReleaseAgeExclude:
-  - "@anthropic-ai/claude-agent-sdk-darwin-arm64@0.3.336"
-  - "@anthropic-ai/claude-agent-sdk-darwin-x64@0.3.336"
-  - "@anthropic-ai/claude-agent-sdk-linux-arm64-musl@0.3.336"
-  - "@anthropic-ai/claude-agent-sdk-linux-arm64@0.3.336"
-  - "@anthropic-ai/claude-agent-sdk-linux-x64-musl@0.3.336"
-  - "@anthropic-ai/claude-agent-sdk-linux-x64@0.3.336"
-  - "@anthropic-ai/claude-agent-sdk-win32-arm64@0.3.336"
-  - "@anthropic-ai/claude-agent-sdk-win32-x64@0.3.336"
-  - "@anthropic-ai/claude-agent-sdk@0.3.336"
-  - "@openai/codex@0.174.0-darwin-arm64 || 0.174.0-darwin-x64 || 0.174.0-linux-arm64 || 0.174.0-linux-x64 || 0.174.0-win32-arm64 || 0.174.0-win32-x64 || 0.174.0"
-  - "tar@8.1.3"
-  - minimatch@11.0.20

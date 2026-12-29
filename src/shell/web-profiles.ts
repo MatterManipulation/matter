@@ -7,6 +7,7 @@ import type { Session } from "electron";
 import type { QuarkIdentity } from "../contract/desk-web.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { WEB_LIMITS, type WebProfile } from "../sdk/web.ts";
+import { withoutKey } from "../without-key.ts";
 import { partitionOf } from "./web-rules.ts";
 import { type Profile, profileKey, type Surface, WebTooMany } from "./web-surface.ts";
 
@@ -82,11 +83,7 @@ const retire = (
     );
     const entry = (yield* Ref.get(entries)).get(profile.key);
     if (used || entry?.profile !== profile || entry.shut) return;
-    yield* Ref.update(entries, (all) => {
-      const rest = new Map(all);
-      rest.delete(profile.key);
-      return rest;
-    });
+    yield* Ref.update(entries, (all) => withoutKey(all, profile.key));
   });
 
 /** Clears a profile's browsing data, its pages closed first (`closeOf`). The
