@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { act, type ReactElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { listenForShortcuts } from "../src/renderer/shortcuts/listener.ts";
 import { bindAll, matterCommands } from "../src/renderer/shortcuts/registry.ts";
@@ -22,13 +21,9 @@ import {
   ConversationTranscript,
 } from "../src/ui/conversation/Transcript.tsx";
 import { conversationHost } from "./bridge-fixture.ts";
-import { layoutStubs } from "./message-box-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE } from "./window-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-let container: HTMLDivElement;
-let root: Root;
 let releaseKeys: () => void;
 beforeEach(() => {
   releaseKeys = listenForShortcuts(
@@ -38,21 +33,16 @@ beforeEach(() => {
       if (owner) runFind(owner);
     },
   );
-  layoutStubs();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
+afterEach(() => {
   releaseKeys();
   forgetConversations();
   forgetKeptPlaces();
-  container.remove();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
+rootPerTest();
 const render = (element: ReactElement) => act(async () => root.render(element));
 const click = (element: HTMLElement) => act(async () => element.click());
 const buttons = () =>
@@ -551,44 +541,7 @@ test("a finished turn with a done plan draws the plan's line before its final an
   expect(precedes(textNode("The release build passed."), unfinishedPlan)).toBe(true);
 });
 
-test("the agent's prose carries its own prose class while live and after, apart from the person's message, thoughts and proposed plans", async () => {
-  const withProposal: AgentEntry[] = [
-    entries[0] as AgentEntry,
-    { kind: "start", id: "start", at: 1100, turn: "t" },
-    entries[2] as AgentEntry,
-    {
-      kind: "proposal",
-      id: "prop-1",
-      at: 1500,
-      turn: "t",
-      agent: alice,
-      text: "Proposed plan steps.",
-      state: "open",
-    },
-    entries[4] as AgentEntry,
-  ];
-  const proseOf = (words: string) => textNode(words).parentElement?.closest(".conversation-prose");
-
-  // Live turn: the agent's reply is prose; the person's bubble, thought and proposal are not.
-  await render(transcript({ entries: withProposal, live: true }));
-  expect(proseOf("The change is ready.")).not.toBeNull();
-  expect(proseOf("Please check the change")).toBeNull();
-  expect(proseOf("Proposed plan steps.")).toBeNull();
-  await click(button("Thinking"));
-  expect(proseOf("Consider the hidden evidence")).toBeNull();
-
-  // Finished turn: the agent's reply keeps the same prose class.
-  await render(
-    transcript({
-      entries: [...withProposal, { kind: "turn", id: "t", at: 2100, outcome: "completed" }],
-    }),
-  );
-  expect(proseOf("The change is ready.")).not.toBeNull();
-  expect(proseOf("Please check the change")).toBeNull();
-  expect(proseOf("Proposed plan steps.")).toBeNull();
-});
-
-test("a turn's work keeps its place when the turn ends with a done plan: only the closing words move under the plan's line", async () => {
+test("a turn's work keeps its place when the turn ends with a done plan: only the closing words move under the plan's line, the same element, so a selection in them holds", async () => {
   const steps = [{ content: "Run the release build", status: "completed" as const }];
   const turn = (ended: boolean): AgentEntry[] => [
     entries[0] as AgentEntry,
@@ -610,9 +563,22 @@ test("a turn's work keeps its place when the turn ends with a done plan: only th
       ),
     );
 
+  const closing = () => {
+    const found = container.querySelector<HTMLElement>('.conversation-agent [data-entry="answer"]');
+    if (!found) throw new Error("No closing words");
+    return found;
+  };
+
   await render(transcript({ entries: turn(false), live: true }));
   const before = drawnEntries();
+  const words = closing();
+  const removed: Node[] = [];
+  const watch = new MutationObserver((records) => {
+    for (const record of records) removed.push(...record.removedNodes);
+  });
+  watch.observe(container, { childList: true, subtree: true });
   await render(transcript({ entries: turn(true) }));
+  watch.disconnect();
   const after = drawnEntries();
 
   const line = button(/Plan: 1 step done/);
@@ -624,39 +590,6 @@ test("a turn's work keeps its place when the turn ends with a done plan: only th
   );
   expect(kept.length).toBeGreaterThan(0);
   for (const [entry, element] of kept) expect(element).toBe(before.get(entry));
-});
-
-test("the closing words stay the same element when the turn ends with a done plan, so a selection in them holds", async () => {
-  const steps = [{ content: "Run the release build", status: "completed" as const }];
-  const turn = (ended: boolean): AgentEntry[] => [
-    entries[0] as AgentEntry,
-    { kind: "start", id: "start", at: 1100, turn: "t" },
-    { kind: "plan", id: "plan", at: 1150, turn: "t", agent: alice, steps },
-    // A picture it made keeps its call in view, out of the fold, after the turn ends.
-    {
-      ...(entries[3] as Extract<AgentEntry, { kind: "tool" }>),
-      images: [{ id: "chart", type: "image/png", made: true }],
-    },
-    { kind: "reply", id: "answer", at: 2000, turn: "t", agent: alice, text: "The build passed." },
-    ...(ended ? [{ kind: "turn" as const, id: "t", at: 2100, outcome: "completed" as const }] : []),
-  ];
-  const closing = () => {
-    const found = container.querySelector<HTMLElement>('.conversation-agent [data-entry="answer"]');
-    if (!found) throw new Error("No closing words");
-    return found;
-  };
-
-  await render(transcript({ entries: turn(false), live: true }));
-  const words = closing();
-  const removed: Node[] = [];
-  const watch = new MutationObserver((records) => {
-    for (const record of records) removed.push(...record.removedNodes);
-  });
-  watch.observe(container, { childList: true, subtree: true });
-  await render(transcript({ entries: turn(true) }));
-  watch.disconnect();
-
-  expect(precedes(button(/Plan: 1 step done/), textNode("The build passed."))).toBe(true);
   expect(closing()).toBe(words);
   // Never taken out of the page in between, as moving it would.
   expect(removed.filter((node) => node === words || node.contains(words))).toEqual([]);

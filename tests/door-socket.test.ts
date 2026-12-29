@@ -3,15 +3,18 @@
 // bridge built over it as its page builds it. It waits on events alone: a
 // reply, a close.
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 import { createConnection } from "node:net";
+import { WebSocket as NodeWebSocket } from "@effect/platform-node/NodeWS";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { doorClient } from "../src/contract/door-client.ts";
-import { written } from "../src/contract/frames.ts";
+import { readToClient, written } from "../src/contract/frames.ts";
 import {
   BUILD_CLOSE,
   browserStart,
+  PRESENCE_PACE_MS,
   QUITTING_CLOSE,
   type Start,
   WINDOW_REQUEST,
@@ -92,35 +95,25 @@ test("a client calls the door over a socket, carries bytes and undefined, cancel
     asked.push([path, ...args]);
     return "/Users/someone/picked";
   });
-  const matter = {
-    pickFile: (...args: unknown[]) => client.call("matter.pickFile", args),
-    pickDirectory: (...args: unknown[]) => client.call("matter.pickDirectory", args),
-    readImage: (...args: unknown[]) => client.call("matter.readImage", args),
-    state: () => client.call("matter.state", []),
-    onShowWaiting: (listener: (...args: unknown[]) => void) =>
-      client.listen("matter.onShowWaiting", listener),
-    dictation: { preview: (...args: unknown[]) => client.call("matter.dictation.preview", args) },
-    quarks: { discard: (...args: unknown[]) => client.call("matter.quarks.discard", args) },
-  };
   await client.snapshot;
 
   // A call and its reply; `undefined` crosses as itself, which the schema takes.
-  expect(await matter.pickFile(undefined)).toBe("nothing asked");
-  expect(await matter.pickFile({ title: "Open" })).toBe("asked: Open");
+  expect(await client.call("matter.pickFile", [undefined])).toBe("nothing asked");
+  expect(await client.call("matter.pickFile", [{ title: "Open" }])).toBe("asked: Open");
   // Bytes both ways: the PCM arrives as a real Float32Array, which its schema checks with `instanceof`.
   const pcm = new Float32Array([0.5, -0.25, 1]);
-  await matter.dictation.preview(TAKE, pcm);
+  await client.call("matter.dictation.preview", [TAKE, pcm]);
   expect(previews).toEqual([pcm]);
   expect(previews[0]).toBeInstanceOf(Float32Array);
-  const image = await matter.readImage({ src: "picture.png" });
+  const image = await client.call("matter.readImage", [{ src: "picture.png" }]);
   const { bytes } = image as { bytes: Uint8Array };
   expect(bytes).toBeInstanceOf(Uint8Array);
   expect([...bytes]).toEqual([137, 80, 78, 71]);
-  expect(await matter.readImage({ src: "none" })).toBeUndefined();
+  expect(await client.call("matter.readImage", [{ src: "none" }])).toBeUndefined();
   // A push, to the connection that asked.
   const pushed: unknown[] = [];
-  matter.onShowWaiting((waits) => pushed.push(waits));
-  await matter.state();
+  client.listen("matter.onShowWaiting", (waits) => pushed.push(waits));
+  await client.call("matter.state", []);
   expect(pushed).toEqual([null]);
   // A cancel: the handler is interrupted, and the call answers ABORTED.
   const abort = new AbortController();
@@ -139,10 +132,14 @@ test("a client calls the door over a socket, carries bytes and undefined, cancel
     added.mock.calls.map(([, listener]) => listener),
   );
   // The server calls the client, and replies with the client's answer.
-  expect(await matter.pickDirectory("Choose a folder")).toBe("/Users/someone/picked");
+  expect(await client.call("matter.pickDirectory", ["Choose a folder"])).toBe(
+    "/Users/someone/picked",
+  );
   expect(asked).toEqual([["desk.pickDirectory", "Choose a folder"]]);
   // The connection's end interrupts what it asked.
-  const discarding = expect(matter.quarks.discard("greeter")).rejects.toMatchObject({
+  const discarding = expect(
+    client.call("matter.quarks.discard", ["greeter"]),
+  ).rejects.toMatchObject({
     message: "Matter's connection closed",
   });
   await ended.started();
@@ -466,4 +463,73 @@ test("a device that closes while a large frame is on its way to it is let go of 
   await new Promise((resolve) => setTimeout(resolve, 300));
   tcp.write(frame(8, new Uint8Array()));
   expect((await lines(2))[1]).toMatch(/^iPhone, Safari disconnected: closed/);
+});
+
+test("a message coming in slowly holds its device's connection past every silence limit, its page told so meanwhile; once it is whole, a page that says nothing more is ended, though its client pinged and still answers pings", async () => {
+  vi.useFakeTimers({ toFake: ["performance", "setInterval", "clearInterval"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const door = makeDoor<never>(() => {});
+  door.answer("matter.presence", (presence) =>
+    Connection.use((connection) => Effect.sync(() => connection.report(presence))),
+  );
+  const { port, adjust } = await served(door, undefined, undefined, false, {
+    clock: true,
+    device: {
+      kind: "device",
+      device: "d",
+      name: () => "iPhone, Safari",
+      leaves: Effect.sync(() => Deferred.makeUnsafe<Leaving>()),
+    },
+  });
+  // A pong waits behind the message, as on a slow uplink.
+  const page = new NodeWebSocket(`ws://127.0.0.1:${port}/?renderer=this-build`, {
+    autoPong: false,
+  });
+  onTestFinished(() => page.terminate());
+  const closed = once(page, "close");
+  const heard: string[] = [];
+  page.on("message", (data: Buffer) => heard.push(readToClient(new Uint8Array(data)).type));
+  const count = (type: string) => heard.filter((each) => each === type).length;
+  const pass = async () => {
+    vi.advanceTimersByTime(PRESENCE_PACE_MS);
+    await adjust(PRESENCE_PACE_MS);
+  };
+  const shows = written({
+    type: "call",
+    id: 0,
+    path: "matter.presence",
+    args: [{ visible: true, focused: true }],
+  });
+  await once(page, "open");
+  page.send(shows);
+  await vi.waitUntil(() => count("reply") === 1);
+
+  let sent = 0;
+  for (let step = 0; step < 4; step++) {
+    await pass();
+    const told = count("cancel");
+    await vi.waitUntil(() => {
+      page.send(shows.subarray(sent, ++sent), { fin: false });
+      vi.advanceTimersByTime(2_000);
+      return count("cancel") > told;
+    });
+  }
+  page.send(shows.subarray(sent));
+  await vi.waitUntil(() => count("reply") === 2);
+
+  const before = heard.length;
+  page.ping();
+  await once(page, "pong");
+  page.on("ping", () => page.pong());
+  // The page pings no more, so each pong from here on is one the door read.
+  const read = vi.spyOn(NodeWebSocket.prototype, "emit");
+  onTestFinished(() => read.mockRestore());
+  for (let step = 1; step <= 2; step++) {
+    await pass();
+    await vi.waitUntil(() => read.mock.calls.filter(([type]) => type === "pong").length === step);
+  }
+  await pass();
+  const [code, reason] = await closed;
+  expect([code, String(reason)]).toEqual([1008, "CLIENT_SILENT"]);
+  expect(heard.length).toBe(before);
 });

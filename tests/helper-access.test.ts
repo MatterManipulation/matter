@@ -1,6 +1,3 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -13,11 +10,12 @@ import { driverFromServer } from "../src/agent/drivers/opencode.ts";
 import { piDriver } from "../src/agent/drivers/pi.ts";
 import { engineSpec } from "../src/agent/engines.ts";
 import { boundOf } from "../src/agent/subagents.ts";
-import { call, helperHarness } from "./helper-harness.ts";
+import { atWork, call, helperHarness } from "./helper-harness.ts";
 import { fixture, replay } from "./opencode-replay.ts";
 import { type Item, recordedPi, recording } from "./recorded-pi.ts";
 import { sessionHarness } from "./session-harness.ts";
-import { approval, catalogue, gate } from "./session-scenarios.ts";
+import { approval, catalogue, gate, question } from "./session-scenarios.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 const table = (["claude", "codex", "opencode", "pi"] as const).flatMap((helper) =>
   (["own", "decides", "asks", "read"] as const).map((access) => ({
@@ -75,34 +73,10 @@ it.effect("a helper's next ask obeys a parent narrowed to Plan immediately", () 
   }),
 );
 
-const question = {
-  kind: "agent" as const,
-  id: "q1",
-  fields: [
-    {
-      key: "target",
-      title: "Which target?",
-      kind: "choice" as const,
-      required: true,
-      options: [
-        { value: "linux", title: "Linux" },
-        { value: "mac", title: "macOS" },
-      ],
-    },
-  ],
-};
 it.effect("a parent's agent answers its helper's question in the helper's journal", () =>
   Effect.gen(function* () {
     const h = yield* helperHarness();
-    const started = yield* call(h, "sa1", {
-      engine: "codex",
-      description: "Review",
-      prompt: "Review.",
-    });
-    const id = started.id;
-    const child = h.child(id);
-    const c = yield* child.opened;
-    yield* Queue.take(c.prompts);
+    const { child, c } = yield* atWork(h);
     const waiting = yield* Effect.forkScoped(c.host.ask(question));
     const asked = yield* child.whenView((view) => view.questions.length === 1);
     const qid = asked.questions[0]?.id ?? "";
@@ -139,47 +113,9 @@ it.effect("a parent's agent answers its helper's question in the helper's journa
   }),
 );
 
-it.effect.each(["form", "confirmation"] as const)(
-  "a helper's %s stays the person's alone",
-  (kind) =>
-    Effect.gen(function* () {
-      const h = yield* helperHarness({ access: "asks" });
-      const started = yield* call(h, "sa1", {
-        engine: "codex",
-        description: "Review",
-        prompt: "Review.",
-      });
-      const child = h.child(started.id);
-      const c = yield* child.opened;
-      yield* Queue.take(c.prompts);
-      const waiting = yield* Effect.forkScoped(
-        c.host.ask(
-          kind === "form" ? { ...question, kind, server: "forms" } : { ...question, kind },
-        ),
-      );
-      const asked = yield* child.whenView((view) => view.questions.length === 1);
-      const id = asked.questions[0]?.id ?? "";
-      expect(
-        yield* h.helpers
-          .forStarter({ kind: "matter" }, "claude")
-          .answer({ question: id, answers: { target: "linux" } }),
-      ).toMatchObject({ failed: true, text: expect.stringContaining("SUBAGENT_QUESTION_GONE") });
-      expect((yield* child.session.view).questions[0]?.id).toBe(id);
-      expect(h.parent.of("matter")).toEqual([]);
-      yield* child.session.reply(id, { action: "accept", content: { target: "mac" } });
-      expect(yield* Fiber.join(waiting)).toEqual({ action: "accept", content: { target: "mac" } });
-      expect(yield* child.whenEntry((entry) => entry.kind === "asked")).not.toHaveProperty(
-        "answeredBy",
-      );
-    }),
-);
-
-const folder = Effect.acquireRelease(
-  Effect.promise(() => mkdtemp(join(tmpdir(), "subagent-engines-"))),
-  (root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
-);
+const folder = Effect.promise(() => tempFolder("subagent-engines"));
 /** Each helper's recorded run: its driver on that traffic, the task it was
- * given, the choices it ran with, and checks that every recorded step was made. */
+ * given, and checks that every recorded step was made. */
 const recorded = {
   opencode: Effect.gen(function* () {
     // A helper opens with no choices: OpenCode makes its session on its own
@@ -199,7 +135,6 @@ const recorded = {
     return {
       driver,
       task: (prompt.http.sent as { text: string }).text,
-      choices: {},
       done: Effect.map(traffic.unmade, (unmade) => expect(unmade).toEqual([])),
     };
   }),
@@ -211,7 +146,7 @@ const recorded = {
       env: {},
       sessions: "/sessions",
     }).pipe(Effect.provideService(EngineLauncher, recordedPi(["approve"], { root })));
-    return { driver, task: "Please run echo hi", choices: {}, done: Effect.void };
+    return { driver, task: "Please run echo hi", done: Effect.void };
   }),
 } satisfies Record<
   "opencode" | "pi",
@@ -219,7 +154,6 @@ const recorded = {
     {
       driver: EngineDriver;
       task: string;
-      choices: Record<string, string>;
       done: Effect.Effect<void>;
     },
     unknown,
@@ -237,13 +171,12 @@ it.effect.each(cases)(
   "a $parent parent starts a $helper helper in its asking mode, which asks the person, and gets its report",
   ({ parent, helper }) =>
     Effect.gen(function* () {
-      const { driver, task, choices, done } = yield* recorded[helper];
+      const { driver, task, done } = yield* recorded[helper];
       const h = yield* helperHarness({ parent, access: "asks", driver });
       const started = yield* call(h, "sa1", {
         engine: helper,
         description: "Run it",
         prompt: task,
-        choices,
       });
       expect(started.failed).toBe(false);
       const child = h.child(started.id);

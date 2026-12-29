@@ -25,8 +25,6 @@ export interface Lanes {
   readonly inLane: <A, E, R>(key: string, work: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
   /** Settles once everything asked so far, of every key, has settled. */
   readonly settled: Effect.Effect<void>;
-  /** Keys currently held or waited on. */
-  readonly size: Effect.Effect<number>;
 }
 export const makeLanes: Effect.Effect<Lanes, never, Scope.Scope> = Effect.gen(function* () {
   // A lane lives while work holds or waits for it.
@@ -48,11 +46,7 @@ export const makeLanes: Effect.Effect<Lanes, never, Scope.Scope> = Effect.gen(fu
     ),
   );
   yield* Effect.addFinalizer(() => settled);
-  return {
-    inLane,
-    settled,
-    size: Effect.map(RcMap.keys(lanes), (keys) => Array.from(keys).length),
-  };
+  return { inLane, settled };
 });
 
 /**
@@ -98,8 +92,6 @@ export class HomeFiles extends Context.Service<
       missing: NoInfer<T>,
       change: (now: T) => Effect.Effect<T, E>,
     ) => Effect.Effect<T, HomeFileUnreadable | Unsaved | E>;
-    /** Settles once every write to `file` asked so far has settled. */
-    readonly writtenFile: (file: string) => Effect.Effect<void>;
   }
 >()("@matter/HomeFiles") {
   static readonly layer = Layer.effect(
@@ -128,7 +120,6 @@ export class HomeFiles extends Context.Service<
               return next;
             }),
           ),
-        writtenFile: (file) => inLane(laneOf(file), Effect.void),
       };
     }),
   );

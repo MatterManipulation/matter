@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { QuestionField } from "../src/sdk/agent-questions.ts";
 import type { AnswerBox, AnswerSlot } from "../src/ui/conversation/answer-box.ts";
@@ -9,21 +8,15 @@ import {
   QuestionForm,
   type QuestionReply,
 } from "../src/ui/conversation/QuestionForm.tsx";
+import { pressKey as key, typeInto as type } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-let container: HTMLDivElement;
-let root: Root;
+rootPerTest();
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  container = document.createElement("div");
   container.className = "conversation";
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   vi.useRealTimers();
 });
 
@@ -41,22 +34,15 @@ const quark: QuestionField = {
   own: true,
 };
 
-/** A message box as a conversation lends it: what the card offers it, and
- * where the keys went. */
-function lentBox(answers = true) {
-  const box = {
-    slot: undefined as AnswerSlot | undefined,
-    focused: 0,
-    port: {} as AnswerBox,
-  };
+/** A message box as a conversation lends it, and what the card offers it. */
+function lentBox() {
+  const box = { slot: undefined as AnswerSlot | undefined, port: {} as AnswerBox };
   box.port = {
-    answers,
+    answers: true,
     offer: (slot) => {
       box.slot = slot;
     },
-    focus: () => {
-      box.focused += 1;
-    },
+    focus: () => {},
   };
   return box;
 }
@@ -64,20 +50,10 @@ function lentBox(answers = true) {
 /** Each card drawn is a new one. */
 let drawn = 0;
 
-/** Draws the card and keeps each reply it sends; `reaches` false is a reply
- * that didn't reach the agent, and "never" one still on its way. */
+/** Draws the card and keeps each reply it sends. */
 async function draw(
   fields: QuestionField[],
-  {
-    armed = true,
-    reaches = true as boolean | "never",
-    message = undefined as string | undefined,
-    box = undefined as AnswerBox | undefined,
-    settled = false,
-    takesFocus = false,
-    whose = undefined as string | undefined,
-    count = 1,
-  } = {},
+  { armed = true, box = undefined as AnswerBox | undefined } = {},
 ) {
   const sent: QuestionReply[] = [];
   drawn += 1;
@@ -85,16 +61,12 @@ async function draw(
     root.render(
       <QuestionForm
         key={drawn}
-        question={{ id: "q", askedAt: 1, fields, ...(message ? { message } : {}) }}
+        question={{ id: "q", askedAt: 1, fields }}
         armed={armed}
         box={box}
-        settled={settled}
-        takesFocus={takesFocus}
-        whose={whose}
-        count={count}
         reply={(reply) => {
           sent.push(reply);
-          return reaches === "never" ? new Promise<boolean>(() => {}) : Promise.resolve(reaches);
+          return Promise.resolve(true);
         }}
       />,
     ),
@@ -121,21 +93,11 @@ const pressed = () =>
     .map((each) => each.querySelector(".question-row-name")?.textContent);
 const click = (element: HTMLElement) => act(async () => element.click());
 const beat = () => act(async () => vi.advanceTimersByTime(PRESS_BEAT_MS));
-/** A key pressed where the focus is, as a keyboard sends it. */
-const key = (name: string, at: Element | null = document.activeElement) =>
-  act(async () => {
-    at?.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
-  });
 const field = (label: string) => {
   const found = container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
   if (!found) throw new Error(`No field ${label}`);
   return found;
 };
-const type = (input: HTMLInputElement, text: string) =>
-  act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, text);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
 
 test("a card that just appeared holds its rows, its keys, × and Enter, so a press meant for what was there answers nothing", async () => {
   const sent = await draw([quark], { armed: false });

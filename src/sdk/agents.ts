@@ -6,6 +6,7 @@ import { contextItemSchema, writtenContextItemSchema } from "./context-items-sch
 import { carriedGluonsSchema } from "./gluons-schema.ts";
 import { QUARK_LIMITS } from "./limits.ts";
 import { NAME_MAX } from "./naming.ts";
+import { saysSomething } from "./says-something.ts";
 
 /** How freely an agent works, as the person chooses it in the first open,
  * or the message box’s picker: on its own, deciding when to ask, or
@@ -27,8 +28,6 @@ export const AGENT_ENGINES = ["claude", "codex", "opencode", "pi", "antigravity"
 
 export const AgentEngine = Schema.Literals(AGENT_ENGINES);
 export type AgentEngine = typeof AgentEngine.Type;
-
-export const agentEngineSchema = Schema.make<typeof AgentEngine>(AgentEngine.ast);
 
 /** Picker data, including limits where the person meets an engine. */
 export const AgentEngineChoice = Schema.Struct({
@@ -126,7 +125,7 @@ export type AgentKey = typeof agentKeySchema.Type;
 export const agentDescriptorSchema = Schema.Struct({
   name: Schema.Trim.check(Schema.isMinCodePoints(1)).check(Schema.isMaxCodePoints(NAME_MAX)),
   /** Where a new agent starts, saved on creation only: `switchEngine` moves it. */
-  engine: agentEngineSchema,
+  engine: AgentEngine,
   /** Initial option values, saved on creation only; without them a new agent
    * starts on the person's last pick for its engine. Reopening an existing agent
    * with different choices never overrides its saved choices. Mode is person-only. */
@@ -200,19 +199,6 @@ const messageFields = {
    * a record Matter's store made, sent as it was made. */
   attachments: Schema.optional(attachmentsSchema),
 };
-const saysSomething = Schema.makeFilter(
-  (message: {
-    readonly text: string;
-    readonly context?: readonly unknown[] | undefined;
-    readonly gluons?: readonly unknown[] | undefined;
-    readonly attachments?: readonly unknown[] | undefined;
-  }) =>
-    message.text.trim() !== "" ||
-    (message.context?.length ?? 0) > 0 ||
-    (message.gluons?.length ?? 0) > 0 ||
-    (message.attachments?.length ?? 0) > 0,
-  { message: "A message has words, items, gluons or attachments" },
-);
 
 /** What the person wrote, as a quark's method takes it and its state keeps
  * it, to hand to an agent as theirs (`QuarkAgent.send`): its id makes a

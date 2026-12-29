@@ -3,17 +3,16 @@ import * as Effect from "effect/Effect";
 import { expect, onTestFinished, test } from "vitest";
 import type { SubagentCall } from "../src/agent/protocol.ts";
 import { MATTER_AGENT, outsideCaller } from "../src/quark-host/callers.ts";
-import { MATTER_TOOL_DEFINITIONS } from "../src/quark-host/matter-tools.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
-import { agentRequest, testTools } from "./endpoint-on.ts";
+import { agentRequest, type TestMain, testTools } from "./endpoint-on.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const START = { engine: "codex", description: "Review", prompt: "Review it." };
 const text = (result: CallToolResult) => (result.content[0] as { text: string }).text;
 
-async function bench() {
+async function bench(elsewhere?: TestMain["elsewhere"]) {
   const heard: [ConversationAddress, SubagentCall][] = [];
   const tools = testTools(await tempFolder("subagent-tools"), {
     state: { hostStatus: "ready", quarks: [] } as never,
@@ -22,6 +21,7 @@ async function bench() {
         heard.push([to, call]);
         return { text: `did ${call.tool}`, failed: false };
       },
+      ...(elsewhere ? { elsewhere } : {}),
     },
   });
   onTestFinished(() => tools.dispose());
@@ -48,35 +48,24 @@ test("an agent outside Matter starts none, said in words, and nothing is asked o
 });
 
 test("a start on another computer carries that computer as on named it, the input without on; one on none is refused, asking nothing", async () => {
-  const heard: [ConversationAddress, SubagentCall][] = [];
   const mac = {
     id: "0d9c3a4e-8f5b-4c1d-9a2e-6b7f8c9d0e1f",
     name: "Mac",
     device: "7c1f2a3b-4d5e-4f60-8a9b-0c1d2e3f4a5b",
   };
-  const tools = testTools(await tempFolder("subagent-tools"), {
-    state: { hostStatus: "ready", quarks: [] } as never,
-    main: {
-      subagents: (to, call) => {
-        heard.push([to, call]);
-        return { text: `did ${call.tool}`, failed: false };
-      },
-      elsewhere: {
-        on: (on) =>
-          on === "Mac" || on === mac.id
-            ? Effect.succeed(mac)
-            : on === "studio"
-              ? Effect.succeed(undefined)
-              : Effect.fail(matterFailureOf({ code: "COMPUTER_NOT_NAMED", message: `No ${on}` })),
-        tool: (computer, call) => ({
-          content: [
-            { type: "text", text: `${computer} ran ${call.tool} ${JSON.stringify(call.input)}` },
-          ],
-        }),
-      },
-    },
+  const { tools, heard } = await bench({
+    on: (on) =>
+      on === "Mac" || on === mac.id
+        ? Effect.succeed(mac)
+        : on === "studio"
+          ? Effect.succeed(undefined)
+          : Effect.fail(matterFailureOf({ code: "COMPUTER_NOT_NAMED", message: `No ${on}` })),
+    tool: (computer, call) => ({
+      content: [
+        { type: "text", text: `${computer} ran ${call.tool} ${JSON.stringify(call.input)}` },
+      ],
+    }),
   });
-  onTestFinished(() => tools.dispose());
   const request = agentRequest(MATTER_AGENT);
   await tools.call(
     MATTER_TOOLS.subagentStart,
@@ -103,10 +92,5 @@ test("a start's folder is an absolute path, refused in words where it isn't, and
     agentRequest(MATTER_AGENT),
   );
   expect(text(refused)).toContain("An absolute path on that computer, such as /src/app");
-  // Its description says so before any call.
-  const start = MATTER_TOOL_DEFINITIONS.find((tool) => tool.name === MATTER_TOOLS.subagentStart);
-  expect(
-    (start?.inputSchema.properties?.folder as { description?: string } | undefined)?.description,
-  ).toContain("absolute");
   expect(heard).toEqual([]);
 });

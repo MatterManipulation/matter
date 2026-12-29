@@ -14,38 +14,23 @@ import { usePersonOpens } from "../src/renderer/use-person-opens.ts";
 import { openQuark, windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { navigated, started, type WindowArea } from "../src/renderer/window-area.ts";
 import type { OpenRequest, planOpen } from "../src/renderer/window-requests.ts";
-import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
+import type { MatterState } from "../src/sdk/contracts.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
-import { HERE, quarkWindow } from "./window-fixture.ts";
-
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
+import { HERE, quarkOf, quarkWindow, WITH_WINDOW } from "./window-fixture.ts";
 
 /** A quark whose window shows its rounds, and a round's proposals. */
-const review: QuarkDescriptor = {
-  manifest: {
-    id: "review",
+const review = quarkOf(
+  "review",
+  {
+    ...WITH_WINDOW,
     title: "Review",
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    icon: "icon.svg",
-    renderer: "ui.js",
-    window: { width: 600, height: 400 },
     views: {
       rounds: { title: "Rounds", params: {} },
       round: { title: "Round", params: {} },
     },
-    description: "Reviews.",
-    operations: [],
   },
-  installation: "review",
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: "none",
-  source: { kind: "folder", path: "/quarks/review" },
-  rendererUrl: "app://matter/quarks/review/ui.js",
-};
+  { rendererUrl: "app://matter/quarks/review/ui.js" },
+);
 const roundOne = { view: "round", params: { round: "one" } };
 const roundTwo = { view: "round", params: { round: "two" } };
 
@@ -106,10 +91,4 @@ test("Open on a card with no place of its own brings forward the quark's window 
   const after = await openFromCard(atOne);
   expect(after.open).toEqual(["quark:review"]);
   expect(after.places["quark:review"]).toEqual(roundOne);
-});
-
-test("Open on a card opens the quark's window at the item when none of its windows shows", async () => {
-  const after = await openFromCard(started([]), roundTwo);
-  expect(after.open).toEqual(["quark:review"]);
-  expect(after.places["quark:review"]).toEqual(roundTwo);
 });

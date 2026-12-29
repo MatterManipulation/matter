@@ -11,6 +11,7 @@ import { expect } from "vitest";
 import { OpenCodeServer, serverLayer } from "../src/agent/drivers/opencode-server.ts";
 import { EnginePorts } from "../src/agent/engine-ports.ts";
 import { engineLauncherLayer } from "../src/agent/engine-process.ts";
+import { alive } from "./pids.ts";
 
 const serve = {
   command: process.execPath,
@@ -33,15 +34,6 @@ const serverWith = (env: NodeJS.ProcessEnv) => {
     ),
   );
   return { layer, recorded };
-};
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
 };
 
 it.live(

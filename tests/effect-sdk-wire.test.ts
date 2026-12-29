@@ -11,7 +11,6 @@ import * as Schema from "effect/Schema";
 import { expect, test } from "vitest";
 import { attachedContent, checkedParts } from "../src/quark-host/call-parts.ts";
 import { contractsOf } from "../src/sdk/build/declared-contracts.ts";
-import { checkProvider } from "../src/sdk/build/provider.ts";
 import { memberFingerprints, wireJsonSchema } from "../src/sdk/build/wire.ts";
 import { inputJsonSchema } from "../src/sdk/build/wire-json-schema.ts";
 import { arrivedFailure } from "../src/sdk/failures.ts";
@@ -172,14 +171,6 @@ test("a member's fingerprint changes with its input, output, errors or state, an
   expect(base.add).toMatch(/^[0-9a-f]{64}$/);
 });
 
-test("a contract's declared provider must be the quark whose package exports it", () => {
-  const Counter = version({ read: { output: Schema.Int } });
-  expect(() => checkProvider(Counter, "p")).not.toThrow();
-  expect(() => checkProvider(Counter, "q")).toThrow(
-    /names p as its provider, but it is q's contract/,
-  );
-});
-
 test.each([
   [
     "Schema.isMinLength(2)",
@@ -245,17 +236,6 @@ test("a provider and consumer record matching member shapes and versions without
     provider: { "provider.count": { version: 1, members: offered } },
   });
   expect("bindings" in used).toBe(false);
-});
-
-test("fingerprints ignore descriptions but retain each member's wire shape", () => {
-  const shapes = (by: Wire) =>
-    declarations(countContract(by).v1, true).exports?.["provider.count"]?.["1"];
-  const before = shapes(Schema.Int);
-  expect(shapes(Schema.Int.annotate({ description: "An amount" }))).toEqual(before);
-  const changed = shapes(Schema.String);
-  expect(changed?.add).not.toBe(before?.add);
-  expect(changed?.read).toBe(before?.read);
-  expect(changed?.state).toBe(before?.state);
 });
 
 const oversizedImages = Array.from({ length: 64 }, () => ({

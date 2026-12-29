@@ -2,16 +2,9 @@ import { CodedError, defineService } from "@matter/sdk";
 import { Agents, Call, Copies, defineQuark, Forks, implement } from "@matter/sdk/backend";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 
 const Probe = defineService("probe", {
   tell: { input: { text: Schema.String }, output: Schema.String },
-  spoof: { output: Schema.String },
-  methods: { output: Schema.Unknown },
-  failedNews: { output: Schema.Unknown },
-  reopenedNews: { output: Schema.Unknown },
-  news: { output: Schema.Unknown },
-  page: { output: Schema.Unknown },
   failure: { output: Schema.Struct({ code: Schema.String, message: Schema.String }) },
 });
 class ChatClosing extends CodedError<ChatClosing>()("CHAT_CLOSING", {
@@ -36,67 +29,6 @@ export default defineQuark({
           yield* agent.tell(text);
           return agent.key;
         }),
-        spoof: () =>
-          Agents.open({
-            key: "chat",
-            name: "Chat",
-            folder: "/chosen/folder",
-            ...{ installation: "another-installation" },
-          }).pipe(
-            Effect.match({ onSuccess: () => "accepted", onFailure: (failure) => failure.code }),
-          ),
-        methods: Effect.fn(function* () {
-          const full = yield* Agents.open({
-            key: "other",
-            name: "Other",
-            folder: "/other",
-            engine: "codex",
-            choices: { model: "chosen" },
-            place: "Work",
-            access: "read",
-          });
-          const list = yield* Agents.list;
-          const engines = yield* Agents.engines;
-          const options = yield* Agents.options("codex");
-          yield* full.tell({
-            id: "same-message",
-            text: "With context",
-            context: [{ kind: "text", title: "Context", text: "Chosen context" }],
-            gluons: [],
-          });
-          yield* full.stop();
-          yield* full.retry();
-          yield* full.setOption("model", "chosen");
-          yield* full.switchEngine("claude", "opus");
-          yield* full.switchEngine("codex");
-          yield* full.delete();
-          return { list, engines, options };
-        }),
-        news: () =>
-          agent.changes.pipe(
-            Stream.filter(({ value }) => value.state.engine === "codex" || !!value.failure),
-            Stream.take(1),
-            Stream.runHead,
-            Effect.map((value) => (value._tag === "Some" ? value.value : null)),
-          ),
-        failedNews: () =>
-          agent.changes.pipe(
-            Stream.filter(({ value }) => !!value.failure),
-            Stream.take(1),
-            Stream.runHead,
-            Effect.map((value) => (value._tag === "Some" ? value.value : null)),
-          ),
-        reopenedNews: () =>
-          agent.changes.pipe(
-            Stream.filter(
-              ({ value, news }) =>
-                "reset" in news && !value.failure && value.state.engine === "codex",
-            ),
-            Stream.take(1),
-            Stream.runHead,
-            Effect.map((value) => (value._tag === "Some" ? value.value : null)),
-          ),
-        page: () => agent.read(0),
         failure: () =>
           agent.tell("refuse").pipe(
             Effect.match({

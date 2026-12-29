@@ -8,7 +8,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { MATTER_SERVER, MATTER_TOOLS } from "../../sdk/matter-names.ts";
+import { MATTER_SERVER } from "../../sdk/matter-names.ts";
 import { TOOLS_FOLLOW_HEADER } from "../../sdk/tool-names.ts";
 import { codexApps } from "./codex-apps.ts";
 import { commandIn, mentionedSkills, type Skill, skillsOf } from "./codex-commands.ts";
@@ -55,7 +55,9 @@ import {
   endedReport,
   type ForkStart,
   type InputPart,
+  inOwnScope,
   type MatterTools,
+  noHost,
   OptionRefused,
   type SessionStart,
   SubagentNotStoppable,
@@ -64,8 +66,6 @@ import { type JsonRpcPeer, jsonRpcPeer } from "./json-rpc.ts";
 
 export interface CodexConfig {
   readonly binary: string;
-  /** The version of the program it runs, as that program said it. */
-  readonly version: string;
   readonly env: Readonly<Record<string, string>>;
 }
 /** Matter's tools by how Codex's startup of its `matter` server went: a
@@ -97,12 +97,6 @@ const inputOf = (parts: readonly InputPart[]) =>
       : { type: "image", url: `data:${part.mimeType};base64,${part.data}` },
   );
 const stringify = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
-const RETIRED_TOOLS = `This thread's own subagent tools are gone. Start a subagent with ${MATTER_TOOLS.subagentStart}, and send to, stop, answer or read one with ${MATTER_TOOLS.subagentSend}, ${MATTER_TOOLS.subagentStop}, ${MATTER_TOOLS.subagentAnswer} or ${MATTER_TOOLS.subagentRead}.`;
-const UNHEARD: DriverHost = {
-  approve: () => Effect.succeed({ cancelled: true }),
-  ask: () => Effect.succeed({ action: "cancel" }),
-  askAsync: () => Effect.void,
-};
 interface Running {
   turn: string;
   stop: boolean;
@@ -203,6 +197,13 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
         if (event.kind === "tool" || event.kind === "turn-ended") yield* launched.track;
         if (event.kind === "turn-ended" && running?.turn === event.turn) yield* ran();
       }
+      // A compaction's turn begins with no event: a Stop that came before it goes now.
+      if (running?.stop && !running.starting && table?.compactionTurn()) {
+        running.stop = false;
+        yield* background(
+          interrupt.pipe(Effect.catch((error) => Effect.logWarning(error.message))),
+        );
+      }
       if (compacted && compacting) {
         if (compacted.outcome === "done") yield* Deferred.succeed(compacting, undefined);
         else
@@ -257,13 +258,6 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
     ) {
       if (!table)
         return yield* Effect.fail(new EngineRefused({ message: "Codex's session isn't open" }));
-      // A thread started before keeps the subagent tools Matter gave it then,
-      // which are gone: it is told what replaced them, and nothing runs.
-      if (method === "item/tool/call")
-        return {
-          contentItems: [{ type: "inputText", text: RETIRED_TOOLS }],
-          success: false,
-        };
       const asked = askedOf(method, params, key, table);
       if (!asked)
         return yield* Effect.fail(
@@ -394,7 +388,9 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
     const interrupt = Effect.gen(function* () {
       for (const wait of held) yield* Deferred.succeed(wait, true);
       if (!running) return;
-      const turnId = table?.codexTurnOf(running.turn);
+      const turnId =
+        table?.codexTurnOf(running.turn) ??
+        (running.starting ? undefined : table?.compactionTurn());
       if (!turnId) running.stop = true;
       else yield* peer.request("turn/interrupt", { threadId: id, turnId }, codex.done);
     });
@@ -802,18 +798,9 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
     yield* connection.begin(start);
     return connection.session;
   });
-  const open = Effect.fn("Codex.open")(function* (
-    start: SessionStart | ForkStart,
-    host: DriverHost,
-  ) {
-    // A failed or interrupted start ends its child scope before returning,
-    // even when its caller keeps the conversation scope open.
-    const scope = yield* Scope.fork(yield* Effect.scope);
-    return yield* acquire(start, host).pipe(
-      Scope.provide(scope),
-      Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void)),
-    );
-  });
+  const open = Effect.fn("Codex.open")((start: SessionStart | ForkStart, host: DriverHost) =>
+    inOwnScope(acquire(start, host)),
+  );
   const driver: EngineDriver = {
     engine: "codex",
     generate: codexGenerate(config, launcher),
@@ -825,7 +812,7 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
     open,
     fork: open,
     setIntegration: (folder, action) =>
-      connect(folder, UNHEARD, true).pipe(
+      connect(folder, noHost, true).pipe(
         Effect.flatMap(({ peer }) =>
           "marketplace" in action
             ? setCodexPlugin(peer, action)
@@ -840,7 +827,7 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
         ),
       ),
     integrations: (folder, directory, plugins) =>
-      connect(folder, UNHEARD, true).pipe(
+      connect(folder, noHost, true).pipe(
         Effect.flatMap(({ peer }) =>
           plugins
             ? codexPlugins(peer, !!directory)
@@ -859,11 +846,11 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
         ),
       ),
     connectors: (folder) =>
-      connect(folder, UNHEARD, true).pipe(
+      connect(folder, noHost, true).pipe(
         Effect.flatMap(({ peer }) => codexConnectors(peer, folder)),
       ),
     integrationLogos: (folder, ids) =>
-      connect(folder, UNHEARD, true).pipe(
+      connect(folder, noHost, true).pipe(
         Effect.flatMap(({ peer }) => codexLogos(peer, ids)),
         Effect.mapError(
           (cause) => new EngineUnreadable({ message: "Codex couldn’t load these logos.", cause }),
@@ -871,7 +858,7 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
       ),
     identity: Effect.scoped(
       Effect.gen(function* () {
-        const connection = yield* connect(tmpdir(), UNHEARD);
+        const connection = yield* connect(tmpdir(), noHost);
         return yield* connection.identify();
       }),
     ),
@@ -879,7 +866,7 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
       Effect.scoped(
         Effect.gen(function* () {
           yield* requireMode(start.mode);
-          const connection = yield* connect(start.folder, UNHEARD);
+          const connection = yield* connect(start.folder, noHost);
           if (!(yield* connection.identify()).signedIn)
             return yield* Effect.fail(
               new EngineSignedOut({ message: "Nobody is signed in to Codex" }),

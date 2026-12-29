@@ -78,13 +78,7 @@ export class WindowRecorder extends Context.Service<
         const recorders = yield* Recorders;
         const own = yield* Effect.scope;
         const current = yield* Ref.make<Recording | undefined>(undefined);
-        const bounds = {
-          ms: WEB_RECORDING_LIMITS.ms,
-          bytes: WEB_RECORDING_LIMITS.bytes,
-          fps: WEB_RECORDING_LIMITS.fps,
-          width: WEB_RECORDING_LIMITS.width,
-          height: WEB_RECORDING_LIMITS.height,
-        };
+        const bounds = WEB_RECORDING_LIMITS;
         /** Its encoder's end: its file written where it is kept, or none. */
         const finishing = (recording: Recording) =>
           Effect.gen(function* () {

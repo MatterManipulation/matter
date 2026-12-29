@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test } from "vitest";
-import { addressOf } from "../src/quark-host/agent-address.ts";
+import { addressOf } from "../src/quark-host/agent-address-format.ts";
 import { MATTER_AGENT, outsideCaller, quarkCaller } from "../src/quark-host/callers.ts";
 import { fixture } from "./fixture.ts";
 import { loadInstalledQuarks } from "./home.ts";

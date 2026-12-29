@@ -12,7 +12,7 @@ import type { NotificationsView, UnseenNotification } from "../../sdk/notificati
 import type { UpdatesView } from "../../sdk/updates.ts";
 import { type WaitingItem, waitingItems } from "../waiting.ts";
 import { agentReportedAtom, agentViewOfAtom } from "./agent.ts";
-import { latest, type Pushes, pushed, refusal, said, valueOr } from "./main.ts";
+import { latest, type Pushes, pushed, refusal, SILENT, said, valueOr } from "./main.ts";
 import { agentBridgeAtom, connectionsAtom, hereOf, matterOn } from "./registry.tsx";
 
 /** What each computer's Matter pushes, one atom per fact and computer
@@ -21,9 +21,6 @@ import { agentBridgeAtom, connectionsAtom, hereOf, matterOn } from "./registry.t
  * `matter-state.ts`'s. A fact with nowhere to say its read was refused reads
  * as nothing until a push (`valueOr`); one of a computer the page holds no
  * connection to, as nothing at all. */
-
-/** A computer the page holds no connection to says nothing. */
-const SILENT: Pushes<never> = { snapshot: () => new Promise(() => {}), subscribe: () => () => {} };
 
 /** A channel of `computer`'s Matter, silent while the page holds no connection to it. */
 const onComputer =

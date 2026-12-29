@@ -21,6 +21,7 @@ import type {
 import { agentWords, capitalized, quarkWords } from "../../sdk/agent-stamp.ts";
 import type { Attachment } from "../../sdk/attachments.ts";
 import type { ToolImage } from "../../sdk/images.ts";
+import { withoutKey } from "../../without-key.ts";
 import { contextText } from "../context-text.ts";
 import type {
   CallFailure,
@@ -30,7 +31,6 @@ import type {
   SteerOutcome,
 } from "../drivers/engine.ts";
 
-/** What a turn may do to its engine's session; it never sees more of it. */
 /** A schedule's run is the person's, sent for them; Matter's own message, or a
  * quark's or another agent's, never is. */
 export const speakerOf = (message: MessageEntry): Speaker =>
@@ -44,6 +44,7 @@ export interface PromptSend {
   readonly live: Effect.Effect<boolean>;
 }
 
+/** What a turn may do to its engine's session; it never sees more of it. */
 export interface TurnPort {
   /** Makes ready what the message needs, then hands the engine Matter's
    * message to run as the turn `turn`; resolves once that turn has started.
@@ -437,10 +438,4 @@ export function withData(text: string, data: string | undefined): string {
   if (data === undefined) return text;
   // The data can't close its frame: what it says stays data.
   return `${text}\n\n<result>\n${data.replaceAll("</result>", "<\\/result>")}\n</result>`;
-}
-
-export function withoutKey<K, V>(map: ReadonlyMap<K, V>, key: K): Map<K, V> {
-  const next = new Map(map);
-  next.delete(key);
-  return next;
 }

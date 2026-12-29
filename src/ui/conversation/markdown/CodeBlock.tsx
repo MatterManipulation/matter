@@ -120,7 +120,7 @@ export function CodeFrame({
                 aria-pressed={wrapped}
                 onClick={() => setWrapped(!wrapped)}
               >
-                <ActionIcon kind="wrap" />
+                <ActionIcon name="wrap" />
               </button>
             </Tooltip>
           )}
@@ -192,7 +192,7 @@ function Run({
             .finally(() => setRunning(false));
         }}
       >
-        <ActionIcon kind="run" />
+        <ActionIcon name="run" />
       </button>
     </Tooltip>
   );

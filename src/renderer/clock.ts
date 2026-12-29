@@ -74,11 +74,14 @@ export function onFrames(fps: number, listener: () => void): () => void {
     const due = painted + 1000 / fps - SLACK_MS - performance.now();
     timer = window.setTimeout(ask, Math.max(0, due));
   };
-  const paint = (time: number) => {
+  const paint = () => {
     frame = undefined;
-    painted = time;
-    listener();
+    // Not the refresh's own time: asked for late in a refresh, a frame comes at once with
+    // the time that refresh began, and counting from it would paint twice as often.
+    painted = performance.now();
+    // The next frame's timer is set first, so `listener` can stop it.
     wait();
+    listener();
   };
   const halt = () => {
     window.clearTimeout(timer);

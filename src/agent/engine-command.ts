@@ -5,12 +5,11 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import { startTime } from "../home/processes.ts";
 import { ownProcess, ProcessLedger } from "../owned-process.ts";
-import { groupOf } from "../process-group.ts";
 import { homeShown } from "../program-path.ts";
 // biome-ignore lint/correctness/noUnusedImports: the kit's declarations name runEngineCommand's failures by it (`tests/kit-declarations.ts`)
 import type { Coded } from "../sdk/coded-error.ts";
+import { recordedLedger } from "./engine-process.ts";
 import { endTree, type ProcessIdentity } from "./process-tree.ts";
 
 /** A command of an engine's (its sign-in, its update) or its installer's,
@@ -46,21 +45,16 @@ export interface EngineCommandLaunch {
 export const runEngineCommand = Effect.fn("EngineCommand.run")(function* (
   launch: EngineCommandLaunch,
 ) {
-  const identity = yield* Ref.make<ProcessIdentity | undefined>(undefined);
+  let identity: ProcessIdentity | undefined;
   /** Whether it still runs under Matter: once it ended by itself, the
    * browser it may have opened is the person's and nothing is stopped. */
   const ours = yield* Ref.make(true);
-  const ledger = ProcessLedger.of({
-    track: (pid) =>
-      Effect.gen(function* () {
-        const started = yield* Effect.promise(() => startTime(pid));
-        const found = started ? { pid, started } : undefined;
-        yield* Ref.set(identity, found);
-        if (found) launch.owned(found);
-        return Effect.sync(() => {
-          if (found) launch.released([found]);
-        });
-      }),
+  const ledger = recordedLedger({
+    owned: (found) => {
+      identity = found;
+      launch.owned(found);
+    },
+    released: (gone) => launch.released(gone),
   });
   // Only its last line and a sign-in's link are read: a flood keeps its
   // latest reads of the pipes, the oldest going first.
@@ -84,11 +78,10 @@ export const runEngineCommand = Effect.fn("EngineCommand.run")(function* (
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {
       if (!(yield* Ref.getAndSet(ours, false))) return;
-      const found = yield* Ref.get(identity);
+      const found = identity;
       // Cancelling asks first and includes descendants that escaped the group.
       // Windows keeps them in the owner's job and ends it outright.
-      if (found && process.platform !== "win32")
-        yield* Effect.promise(() => endTree(groupOf(child), found, []));
+      if (found && process.platform !== "win32") yield* Effect.promise(() => endTree(found, []));
       // A process Matter started and can't end is a bug, never the person's to fix.
       yield* Effect.orDie(owned.kill);
     }),

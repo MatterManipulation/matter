@@ -137,6 +137,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     private var wantsScanner = false
     private var pairTask: Task<Void, Never>?
     private var pairingAttempt: UUID?
+    private var pairingFromCamera = false
     private var refreshTask: Task<Void, Never>?
     private var refreshReplies: [Reply] = []
     private var nextRefreshReplies: [Reply] = []
@@ -651,6 +652,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
               page != nil || refreshTask == nil, let client else { return }
         let attempt = UUID()
         pairingAttempt = attempt
+        pairingFromCamera = fromCamera
         let code = String(format: "%04d", Int.random(in: 0..<10_000))
         let phone = UIDevice.current.name
         pairing?.endEditing(true)
@@ -687,7 +689,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         pairingAttempt = nil
         pairTask?.cancel()
         pairTask = nil
-        present(.paste())
+        present(pairingFromCamera ? .pair() : .paste())
     }
 
     private func startScan() {

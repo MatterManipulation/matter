@@ -530,13 +530,7 @@ const find = (repositories: Repositories["Service"], marketplace: Marketplace) =
     return {
       header,
       read: { state: "read", commit: snapshot.commit, quarks: entries.map(({ view }) => view) },
-      files: new Map(
-        entries.flatMap(({ view, files }) => {
-          if (!files) return [];
-          const { url, path } = listedSource(marketplace, view);
-          return [[placeKey(url, path), files] as const];
-        }),
-      ),
+      files: filesOf(marketplace, entries),
     } satisfies Found;
   }).pipe(
     Effect.catchCause(
@@ -680,6 +674,16 @@ const within = (at: Snapshot, path: string): Snapshot => {
   };
 };
 
+/** Each tile's files, by its place. */
+const filesOf = (marketplace: Marketplace, entries: readonly Entry[]) =>
+  new Map(
+    entries.flatMap(({ view, files }) => {
+      if (!files) return [];
+      const { url, path } = listedSource(marketplace, view);
+      return [[placeKey(url, path), files] as const];
+    }),
+  );
+
 /** The official marketplace, from its listing alone: each tile as the
  * listing says it, its page read from its archive when it is opened. */
 const fromListing = (marketplace: Marketplace, official: OfficialListing) =>
@@ -697,13 +701,7 @@ const fromListing = (marketplace: Marketplace, official: OfficialListing) =>
         ...(listing.description === undefined ? {} : { description: listing.description }),
       },
       read: { state: "read", commit: listing.commit, quarks: entries.map(({ view }) => view) },
-      files: new Map(
-        entries.flatMap(({ view, files }) => {
-          if (!files) return [];
-          const { url, path } = listedSource(marketplace, view);
-          return [[placeKey(url, path), files] as const];
-        }),
-      ),
+      files: filesOf(marketplace, entries),
     } satisfies Found;
   });
 

@@ -71,7 +71,6 @@ async function drawChipControls(card: boolean) {
   return readChipControls();
 }
 const readChipControls = () => ({
-  trusted: clicked,
   shown: !!document.querySelector('[role="dialog"]'),
   position: document.querySelector(".waiting-position")?.textContent?.trim(),
 });
@@ -97,7 +96,6 @@ export function chipPoint(label: string) {
     y,
     hit: button.contains(document.elementFromPoint(x, y)),
     region: getComputedStyle(button).getPropertyValue("-webkit-app-region"),
-    height: r.height,
   };
 }
 export async function chipPressed(label: string) {
@@ -114,5 +112,4 @@ Object.assign(window, {
   clearChipControls,
   chipPoint,
   chipPressed,
-  readChipControls,
 });

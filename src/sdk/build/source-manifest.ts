@@ -9,6 +9,7 @@ import {
   manifestObject,
   settingsPage,
   settingsPagesOf,
+  windowSize,
 } from "./manifest.ts";
 
 // What a quark's source folder holds, read from text alone: no file system
@@ -54,16 +55,7 @@ const sourceSchema = Schema.Struct({
   files: shape.files,
   backgrounds: shape.backgrounds,
   /** How a UI's windows open; a quark with no window, or no UI, leaves it out. */
-  window: Schema.optional(
-    Schema.Struct({
-      width: Schema.Int.check(Schema.isGreaterThanOrEqualTo(300)).check(
-        Schema.isLessThanOrEqualTo(2400),
-      ),
-      height: Schema.Int.check(Schema.isGreaterThanOrEqualTo(200)).check(
-        Schema.isLessThanOrEqualTo(1600),
-      ),
-    }).mapFields(Struct.map(Schema.mutableKey)),
-  ),
+  window: Schema.optional(windowSize),
   /** Packages left out of the bundle besides those that load a compiled
    * addon, which the build finds: one the quark runs as a program from its
    * folder, or that reads its own files. Each is one of the quark's
@@ -153,7 +145,7 @@ export function parseSourceManifest(raw: unknown): SourceManifest {
  * settings pages, backgrounds, cards, gluons and Controller. */
 export function partsProblems(
   parts: { backend: boolean; renderer: boolean; themes: boolean; skills: boolean },
-  declares: { window: boolean; backgrounds: boolean; settingsPages: boolean; secrets: boolean },
+  fields: { window?: unknown; backgrounds?: unknown; settingsPages?: unknown; secrets?: unknown },
 ): string[] {
   return [
     ...(!parts.backend && !parts.renderer && !parts.themes && !parts.skills
@@ -161,16 +153,16 @@ export function partsProblems(
           `a quark has a backend (${QUARK_SOURCE.backend}), a UI (${QUARK_SOURCE.renderer}), themes (${QUARK_SOURCE.themes}/) or skills (${QUARK_SOURCE.skills}/)`,
         ]
       : []),
-    ...(!parts.renderer && declares.window
+    ...(!parts.renderer && fields.window !== undefined
       ? [`window is for a UI, and there is no ${QUARK_SOURCE.renderer}`]
       : []),
-    ...(!parts.renderer && declares.backgrounds
+    ...(!parts.renderer && fields.backgrounds !== undefined
       ? [`backgrounds are drawn by a UI, and there is no ${QUARK_SOURCE.renderer}`]
       : []),
-    ...(!parts.renderer && declares.settingsPages
+    ...(!parts.renderer && fields.settingsPages !== undefined
       ? [`settingsPages are a UI's, and there is no ${QUARK_SOURCE.renderer}`]
       : []),
-    ...(!parts.backend && declares.secrets
+    ...(!parts.backend && fields.secrets !== undefined
       ? [`secrets are kept by a backend, and there is no ${QUARK_SOURCE.backend}`]
       : []),
   ];

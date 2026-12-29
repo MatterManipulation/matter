@@ -240,26 +240,25 @@ export function useWindowArea() {
     },
     [registry, change],
   );
-  /** Takes the person to a quark's window as `plan` decides, planOpen unless
-   * the caller has its own rule: the window goes to the place the request
-   * names, then comes forward, or opens. Every way into a quark's window (a
-   * menu tile, a view's `open`, a notification, an agent) comes through here,
-   * so each brings the same window forward. Answers the plan, a refusal
-   * saying why nothing changed. */
   const openQuarkWindow = useCallback(
     (request: OpenRequest, plan = planOpen) => openQuark(registry, request, plan),
     [registry],
   );
-  // Another of the quark's windows at a place, as a link would bring the
-  // person there: one already there comes forward, otherwise a new one opens.
-  const openPlace = useCallback(
-    (id: WindowId, next: WindowLocation, options?: { readonly mini?: boolean }) => {
+  // Another of the quark's windows at a place on `computer`, as a link would
+  // bring the person there: one already there comes forward, otherwise a new one opens.
+  const openOn = useCallback(
+    (
+      id: WindowId,
+      computer: string,
+      next: WindowLocation,
+      options?: { readonly mini?: boolean },
+    ) => {
       const quark = ownerOf(registry.get(windowAreaAtom), id, registry.get(windowedAtom));
       if (!quark) return;
       const plan = openQuarkWindow({
         action: "open",
         quark: quark.manifest.id,
-        computer: quark.computer,
+        computer,
         view: next.view,
         params: next.params,
       });
@@ -267,6 +266,14 @@ export function useWindowArea() {
       if (options?.mini) change((current) => minied(current, plan.id));
     },
     [registry, openQuarkWindow, change],
+  );
+  // The same on the quark's own computer.
+  const openPlace = useCallback(
+    (id: WindowId, next: WindowLocation, options?: { readonly mini?: boolean }) => {
+      const quark = ownerOf(registry.get(windowAreaAtom), id, registry.get(windowedAtom));
+      if (quark) openOn(id, quark.computer, next, options);
+    },
+    [registry, openOn],
   );
   /**
    * The one rule for showing a place of the quark on another computer, as a
@@ -305,29 +312,6 @@ export function useWindowArea() {
     },
     [registry, navigate, change],
   );
-  /** Another of the quark's windows at a place on `computer`, as `openPlace` opens one on its own. */
-  const openOn = useCallback(
-    (
-      id: WindowId,
-      computer: string,
-      next: WindowLocation,
-      options?: { readonly mini?: boolean },
-    ) => {
-      const quark = ownerOf(registry.get(windowAreaAtom), id, registry.get(windowedAtom));
-      if (!quark) return;
-      const plan = openQuarkWindow({
-        action: "open",
-        quark: quark.manifest.id,
-        computer,
-        view: next.view,
-        params: next.params,
-      });
-      if (!plan.ok) throw refusedPlace(plan.failure);
-      if (options?.mini) change((current) => minied(current, plan.id));
-    },
-    [registry, openQuarkWindow, change],
-  );
-
   return {
     area,
     windowed,

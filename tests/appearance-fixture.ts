@@ -8,7 +8,6 @@ import {
   type Themes,
 } from "../src/sdk/appearance.ts";
 
-/** Two real built-in themes, one dark and one light. */
 /** A theme's palette file: Matter's own, or a fixture's, which tests use as the themes quarks bring. */
 const themeFile = (id: string) =>
   resolve(id === "tokyo-night" ? "src/themes" : "tests/fixtures/themes", id, "colors.toml");

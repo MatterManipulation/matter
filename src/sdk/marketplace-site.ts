@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { stripObject } from "./build/strip-object.ts";
 import { DATE_VERSION } from "./date-version.ts";
 import { issuesText } from "./errors.ts";
-import { MARKETPLACE_LIMITS, officialRepositoryUrl } from "./marketplace.ts";
+import { MARKETPLACE_LIMITS, officialRepository } from "./marketplace.ts";
 
 // Matter's own marketplace as Matter's site serves it: the listing, which
 // the `quarks` repository's CI signs and publishes, and one archive of each
@@ -29,9 +29,6 @@ export const ARCHIVE_MAX_BYTES = 128 * 1024 * 1024;
 const LISTED_MAX = 1000;
 
 const ARCHIVES = "/marketplace/archives/";
-/** A repository's name as GitHub takes one: at most 100 ASCII letters,
- * digits, `.`, `-` and `_` (GitHub Docs, "Creating a new repository"). */
-const REPOSITORY = /^[A-Za-z0-9._-]{1,100}$/;
 /** A Git object's ID: SHA-1's 40 hex digits, or SHA-256's 64. */
 const OBJECT_ID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const ARCHIVE = /^([\w.-]+)\/([0-9a-f]{40}(?:[0-9a-f]{24})?)\.tar\.gz$/;
@@ -67,7 +64,7 @@ const hex = (pattern: RegExp) => Schema.String.check(Schema.isPattern(pattern));
 const listedPinSchema = stripObject(
   Schema.Struct({
     url: text(2048),
-    repository: hex(REPOSITORY),
+    repository: Schema.String,
     commit: hex(OBJECT_ID),
     tree: hex(OBJECT_ID),
     kit: hex(DATE_VERSION),
@@ -127,11 +124,11 @@ export interface Listing {
   quarks: ListingEntry[];
 }
 
-/** Why a listing isn't read: no key is set to check it with, its
- * signatures don't check, it is of a later version, or its fields don't fit. */
+/** Why a listing isn't read: its signatures don't check, it is of a later
+ * version, or its fields don't fit. */
 export type ListingRefusal = {
   ok: false;
-  kind: "keyless" | "untrusted" | "newer" | "invalid";
+  kind: "untrusted" | "newer" | "invalid";
   report: string;
 };
 
@@ -146,10 +143,8 @@ const entryOf =
     const decoded = Schema.decodeUnknownResult(listedPinSchema)(raw);
     if (Result.isSuccess(decoded)) {
       const pin = decoded.success;
-      const named = pin.repository !== "." && pin.repository !== "..";
       if (
-        named &&
-        pin.url === officialRepositoryUrl(pin.repository) &&
+        officialRepository(pin.url) === pin.repository &&
         pin.archive.url === `${address}${marketplaceArchivePath(pin.repository, pin.commit)}`
       )
         return { ok: true, pin };

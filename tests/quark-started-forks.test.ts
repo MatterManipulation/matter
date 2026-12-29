@@ -1,4 +1,4 @@
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -10,7 +10,11 @@ import { checkFork } from "../src/agent/quark-fork-check.ts";
 import { loadSession } from "../src/home/agent-sessions.ts";
 import { openJournal } from "../src/home/conversation-files.ts";
 import { agentFiles } from "../src/home/quark-agents.ts";
+import { agentsRequestSchema } from "../src/quark-host/agents-broker.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
+import { Agent } from "../src/server/agent.ts";
+import { ForksInProgress } from "../src/server/forks-in-progress.ts";
+import { answerAgentsRequest } from "../src/server/quark-agents.ts";
 import { endpointAccessOf } from "./endpoint-access-of.ts";
 import { wholeFiles } from "./home.ts";
 import { owner, setup } from "./quark-session-harness.ts";
@@ -187,7 +191,6 @@ it.effect(
       const bytes =
         '{"origin":{"kind":"fork","session":"original","at":"engine-turn"},"choices":{},"seen":"turn"}\n';
       yield* Effect.promise(() => writeFile(path, bytes));
-      expect(yield* Effect.promise(() => readFile(path, "utf8"))).toBe(bytes);
       expect(yield* loadSession(path)).toMatchObject({
         origin: { kind: "fork", session: "original", at: "engine-turn" },
       });
@@ -205,12 +208,6 @@ it.effect(
 
 it.effect("the fork broker uses channel identity and refuses an installation in the request", () =>
   Effect.gen(function* () {
-    const { answerAgentsRequest } = yield* Effect.promise(
-      () => import("../src/server/quark-agents.ts"),
-    );
-    const { agentsRequestSchema } = yield* Effect.promise(
-      () => import("../src/quark-host/agents-broker.ts"),
-    );
     const request = {
       op: "fork" as const,
       key: "original",
@@ -226,14 +223,10 @@ it.effect("the fork broker uses channel identity and refuses an installation in 
       ),
     ).toBe(false);
     const received: unknown[] = [];
-    const { Agent } = yield* Effect.promise(() => import("../src/server/agent.ts"));
-    const { ForksInProgress } = yield* Effect.promise(
-      () => import("../src/server/forks-in-progress.ts"),
-    );
     const agent = {
       quarkAgent: (owner: unknown, request: unknown) =>
         Effect.sync(() => void received.push({ owner, request })),
-    } as unknown as (typeof Agent)["Service"];
+    } as unknown as Agent["Service"];
     yield* answerAgentsRequest(
       { id: "quark", installation: "channel-owner", revision: "r" },
       "Quark",

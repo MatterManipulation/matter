@@ -17,7 +17,7 @@ import type { EngineSession } from "./engine-session.ts";
 import { type EngineId, engineSpec } from "./engines.ts";
 
 /** What a conversation runs on, and moves between engines. */
-type Movable = Pick<
+export type Movable = Pick<
   EngineSession,
   "view" | "load" | "leave" | "close" | "release" | "continueCutOff"
 >;

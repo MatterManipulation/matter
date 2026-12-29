@@ -6,33 +6,23 @@
 .waiting-card {
   --waiting-step: 12px;
   --waiting-inset: 16px;
+  --card-width: min(440px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(100dvh - var(--waiting-top) - 16px - var(--safe-top) - var(--safe-bottom));
+  overflow: hidden;
+}
+/* A note a quark sent while Matter was in front hangs in the same place, a
+   few seconds, unless something waits there already. */
+.notification-card {
+  --card-width: min(380px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
+  gap: 8px;
+  padding: 14px 16px;
+}
+:is(.waiting-card, .notification-card) {
   position: fixed;
   z-index: 405;
   /* Clear of the system's bars and cut-outs where it has them (nothing on a
      desktop), whether it hangs in the page or over it (a confirmation's portal). */
   top: calc(var(--waiting-top) + var(--safe-top));
-  --card-width: min(440px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
-  left: clamp(
-    calc(12px + var(--safe-left)),
-    var(--mark-hang-left, calc((100vw - var(--card-width)) / 2)),
-    calc(100vw - 12px - var(--safe-right) - var(--card-width))
-  );
-  width: var(--card-width);
-  max-height: calc(100dvh - var(--waiting-top) - 16px - var(--safe-top) - var(--safe-bottom));
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  color: var(--matter-text);
-  animation: waiting-drop var(--matter-motion-arrive) var(--matter-ease-out);
-}
-
-/* A note a quark sent while Matter was in front hangs in the same place, a
-   few seconds, unless something waits there already. */
-.notification-card {
-  position: fixed;
-  z-index: 405;
-  top: calc(var(--waiting-top) + var(--safe-top));
-  --card-width: min(380px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
   left: clamp(
     calc(12px + var(--safe-left)),
     var(--mark-hang-left, calc((100vw - var(--card-width)) / 2)),
@@ -41,8 +31,6 @@
   width: var(--card-width);
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px;
   color: var(--matter-text);
   animation: waiting-drop var(--matter-motion-arrive) var(--matter-ease-out);
 }
@@ -111,8 +99,7 @@
   outline: 1px solid var(--matter-accent);
   outline-offset: 1px;
 }
-.install-notice[data-reports]:not(:focus-within) > .install-card,
-.install-notice[data-reports][data-held] > .install-card {
+.install-notice[data-reports]:not(:focus-within) > .install-card {
   display: none;
 }
 /* Its title, and Update all beside it when several rows offer their update. */
@@ -283,13 +270,6 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .install-notice {
     transform: translateY(-6px) scale(0.97);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .waiting-card,
-  .notification-card {
-    animation: none;
-  }
-}
-
 /* Inside the card, a request takes its steps: the question, what it says
    and its rows, the note, and the answers each stand apart, the answers a
    step and a half. A conversation draws the same forms closer; a question
@@ -320,21 +300,17 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .install-notice {
   /* One chip placed by the mark's box, wherever the mark sits: centred
      under it, kept 12 px inside the window. */
   position-anchor: --matter-mark;
-  right: auto;
   left: clamp(
     calc(12px + var(--safe-left)),
     calc(anchor(center, 50vw) - var(--waiting-line-width) / 2),
     calc(100vw - 12px - var(--safe-right) - var(--waiting-line-width))
   );
-  margin-inline: 0;
 }
 .waiting-line-ask code {
   font: inherit;
   font-family: var(--matter-font-mono);
 }
-.waiting-line > .conversation-matter-sign,
-.waiting-line > .matter-quark-icon,
-.waiting-line > .waiting-glyph {
+.waiting-line > .matter-quark-icon {
   flex: none;
 }
 .waiting-line-text {
@@ -383,9 +359,6 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .install-notice {
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.4;
-}
-.waiting-line > .waiting-steps {
-  flex: none;
 }
 
 /* In the row a waiting conversation is a chip; Open is its sign and words. */

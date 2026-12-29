@@ -7,6 +7,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { diskFull } from "../home/file.ts";
 import { keptData } from "../home/quark-data.ts";
 import {
+  gitFormat,
   type InstalledQuark,
   type InstallTarget,
   identityConflict,
@@ -23,7 +24,7 @@ import type { QuarkManifest } from "../sdk/contracts.ts";
 import { removeTree } from "../sdk/files.ts";
 import { tryPromiseToEnd } from "../settled-promise.ts";
 import { buildKeys } from "./build-queue.ts";
-import { gitPart, sourceDigest } from "./changed-quarks.ts";
+import { sourceDigest } from "./changed-quarks.ts";
 import {
   type InstallFailure,
   isNotSelfContained,
@@ -94,7 +95,7 @@ const broughtIn = (
       return yield* Effect.fail(new NotTheOfferedUpdate());
     const { tree, version, title } = offered.upstream;
     return {
-      ...gitPart(changedFrom),
+      ...gitFormat(changedFrom),
       commit,
       tree,
       version,
@@ -149,6 +150,39 @@ const copied = (
     return { copy, read, digest };
   });
 
+/** Builds a folder over `current`, what holds its ID now, if anything. */
+const buildOver = (
+  ctx: Installing,
+  current: InstalledQuark | undefined,
+  build: {
+    folder: string;
+    source: Extract<QuarkSource, { kind: "folder" }>;
+    target: InstallTarget;
+    read: { text: string; manifest: SourceManifest };
+    by: By;
+  },
+  brought: Upstream | undefined,
+) =>
+  Effect.gen(function* () {
+    // Installed again from its folder, a changed quark is still changed from
+    // the same original, whose update still waits, unless it brings that in.
+    const upstream =
+      brought ?? (current?.source.kind === "folder" ? current.source.upstream : undefined);
+    const { manifest, startFailure } = yield* buildAndStore(ctx, {
+      ...build,
+      source: upstream ? { ...build.source, upstream } : build.source,
+      replacing: false,
+    });
+    const offered = (yield* SubscriptionRef.get(ctx.status)).offers.get(manifest.id);
+    if (
+      !upstream ||
+      (brought && offered && "upstream" in offered && offered.upstream.commit === brought.commit)
+    )
+      yield* dropOffer(ctx, manifest.id);
+    if (startFailure) return yield* Effect.fail(startFailure);
+    return manifest;
+  });
+
 /** Builds a reviewed folder snapshot (`copy`), refusing before building if
  * what holds the ID or the folder's own source files drifted since review. */
 const installReviewedFolder = (
@@ -159,7 +193,7 @@ const installReviewedFolder = (
   source: Extract<QuarkSource, { kind: "folder" }>,
   target: InstallTarget,
   read: { text: string; manifest: SourceManifest },
-  { by, replacing, brought }: { by: By; replacing: boolean; brought?: Upstream },
+  { by, brought }: { by: By; brought?: Upstream },
 ) =>
   Effect.gen(function* () {
     yield* stillOver(ctx, target, read.manifest.title);
@@ -169,26 +203,7 @@ const installReviewedFolder = (
     if (now !== digest)
       return yield* Effect.fail(new QuarkChangedError({ title: read.manifest.title }));
     const current = yield* installedAs(ctx, target.id);
-    const changedFrom =
-      brought ??
-      (!replacing && current?.source.kind === "folder" ? current.source.upstream : undefined);
-    const { manifest, startFailure } = yield* buildAndStore(ctx, {
-      folder: copy,
-      source: changedFrom ? { ...source, upstream: changedFrom } : source,
-      target,
-      read,
-      replacing,
-      by,
-    });
-    const offered = (yield* SubscriptionRef.get(ctx.status)).offers.get(manifest.id);
-    if (
-      replacing ||
-      !changedFrom ||
-      (brought && offered && "upstream" in offered && offered.upstream.commit === brought.commit)
-    )
-      yield* dropOffer(ctx, manifest.id);
-    if (startFailure) return yield* Effect.fail(startFailure);
-    return manifest;
+    return yield* buildOver(ctx, current, { folder: copy, source, target, read, by }, brought);
   });
 
 /** Builds a folder as it is in its turn, as asked (`asked`); with `brought`,
@@ -201,7 +216,7 @@ const installSource = (
   { by, brought }: { by: By; brought?: Upstream },
 ) =>
   Effect.gen(function* () {
-    const source: QuarkSource = { kind: "folder", path: folder };
+    const source = { kind: "folder", path: folder } as const;
     const read = yield* readSourceText(folder);
     if (read.manifest.id !== asked.id)
       return yield* Effect.fail(
@@ -221,27 +236,32 @@ const installSource = (
     };
     if (!stillHeld(current, target.over))
       return yield* Effect.fail(new QuarkChangedError({ title: read.manifest.title }));
-    // Installed again from its folder, a changed quark is still changed from
-    // the same original, whose update still waits, unless it brings that in.
-    const changedFrom =
-      brought ?? (current?.source.kind === "folder" ? current.source.upstream : undefined);
-    const { manifest, startFailure } = yield* buildAndStore(ctx, {
-      folder,
-      source: changedFrom ? { ...source, upstream: changedFrom } : source,
-      target,
-      read,
-      replacing: false,
-      by,
-    });
-    const offered = (yield* SubscriptionRef.get(ctx.status)).offers.get(manifest.id);
-    if (
-      !changedFrom ||
-      (brought && offered && "upstream" in offered && offered.upstream.commit === brought.commit)
-    )
-      yield* dropOffer(ctx, manifest.id);
-    if (startFailure) return yield* Effect.fail(startFailure);
-    return manifest;
+    return yield* buildOver(ctx, current, { folder, source, target, read, by }, brought);
   });
+
+/** One install in its turn (`buildKeys`), as the owner of its failure (`attempt`). */
+const queued = <A, E, R>(
+  ctx: Installing,
+  {
+    manifest,
+    kind,
+    source,
+    by,
+    folder,
+  }: {
+    manifest: SourceManifest;
+    kind: "install" | "update";
+    source: QuarkSource;
+    by: By;
+    folder?: string;
+  },
+  install: Effect.Effect<A, E, R>,
+) =>
+  Effect.flatMap(buildKeys(manifest.id, folder), (keys) =>
+    ctx.queue.inTurn(keys)(
+      attempt(ctx, { quark: manifest.id, title: manifest.title, kind, source }, by, install),
+    ),
+  );
 
 /**
  * Reads a folder asked to install, for the person to accept first when it
@@ -267,7 +287,7 @@ export const prepareFolder = (
     const folder = yield* sourceFolder(ctx, path);
     const { manifest } = yield* readSourceText(folder);
     const current = yield* installedAs(ctx, manifest.id);
-    const source: QuarkSource = { kind: "folder", path: folder };
+    const source = { kind: "folder", path: folder } as const;
     const brought =
       upstream === undefined ? undefined : yield* broughtIn(ctx, current, folder, upstream);
     // Without `replace`, an ID installed from elsewhere is refused before
@@ -286,30 +306,18 @@ export const prepareFolder = (
           id: read.manifest.id,
           over: current ? { installation: current.installation, revision: current.revision } : null,
         };
-        const what = {
-          quark: read.manifest.id,
-          title: read.manifest.title,
-          kind: current ? "update" : "install",
-          source,
-        } as const;
         return {
           folder,
           quark: read.manifest,
           ...(current ? { updating: true as const } : {}),
           ...(kept ? { kept } : {}),
-          install: Effect.flatMap(buildKeys(read.manifest.id, folder), (keys) =>
-            ctx.queue.inTurn(keys)(
-              attempt(
-                ctx,
-                what,
-                by,
-                installReviewedFolder(ctx, folder, copy, digest, source, target, read, {
-                  by,
-                  replacing: false,
-                  ...(brought ? { brought } : {}),
-                }),
-              ),
-            ),
+          install: queued(
+            ctx,
+            { manifest: read.manifest, kind: current ? "update" : "install", source, by, folder },
+            installReviewedFolder(ctx, folder, copy, digest, source, target, read, {
+              by,
+              ...(brought ? { brought } : {}),
+            }),
           ),
         } satisfies PreparedFolder;
       }
@@ -325,26 +333,15 @@ export const prepareFolder = (
             }
           : null,
       };
-      const what = {
-        quark: manifest.id,
-        title: manifest.title,
-        kind: current ? "update" : "install",
-        source,
-      } as const;
       return {
         folder,
         quark: manifest,
         ...(current ? { updating: true as const } : {}),
         ...(kept ? { kept } : {}),
-        install: Effect.flatMap(buildKeys(manifest.id, folder), (keys) =>
-          ctx.queue.inTurn(keys)(
-            attempt(
-              ctx,
-              what,
-              by,
-              installSource(ctx, folder, target, { by, ...(brought ? { brought } : {}) }),
-            ),
-          ),
+        install: queued(
+          ctx,
+          { manifest, kind: current ? "update" : "install", source, by, folder },
+          installSource(ctx, folder, target, { by, ...(brought ? { brought } : {}) }),
         ),
       } satisfies PreparedFolder;
     }
@@ -358,7 +355,7 @@ export const prepareFolder = (
         ? {
             ...source,
             upstream: {
-              ...gitPart(current.source),
+              ...gitFormat(current.source),
               version: current.manifest.version,
               title: current.manifest.title,
             },
@@ -382,12 +379,6 @@ export const prepareFolder = (
           .filter(({ id, title }) => on[id] === true && allowed.get(id) === title)
           .map(({ id, title }) => ({ id, title }))
       : undefined;
-    const what = {
-      quark: read.manifest.id,
-      title: read.manifest.title,
-      kind: "update",
-      source: replacing,
-    } as const;
     return {
       folder,
       quark: read.manifest,
@@ -398,29 +389,24 @@ export const prepareFolder = (
       },
       // Builds the copy over the quark from another source the person was
       // shown it replace, or refuses before it builds once another holds the ID.
-      install: Effect.flatMap(buildKeys(read.manifest.id), (keys) =>
-        ctx.queue.inTurn(keys)(
-          attempt(
-            ctx,
-            what,
-            "agent",
-            Effect.gen(function* () {
-              yield* stillOver(ctx, target, read.manifest.title);
-              const { manifest, startFailure } = yield* buildAndStore(ctx, {
-                folder: copy,
-                source: replacing,
-                target,
-                read,
-                replacing: true,
-                ...(keeps ? { keeps: keeps.map(({ id }) => id) } : {}),
-                by: "agent",
-              });
-              yield* dropOffer(ctx, manifest.id);
-              if (startFailure) return yield* Effect.fail(startFailure);
-              return manifest;
-            }),
-          ),
-        ),
+      install: queued(
+        ctx,
+        { manifest: read.manifest, kind: "update", source: replacing, by: "agent" },
+        Effect.gen(function* () {
+          yield* stillOver(ctx, target, read.manifest.title);
+          const { manifest, startFailure } = yield* buildAndStore(ctx, {
+            folder: copy,
+            source: replacing,
+            target,
+            read,
+            replacing: true,
+            ...(keeps ? { keeps: keeps.map(({ id }) => id) } : {}),
+            by: "agent",
+          });
+          yield* dropOffer(ctx, manifest.id);
+          if (startFailure) return yield* Effect.fail(startFailure);
+          return manifest;
+        }),
       ),
     } satisfies PreparedFolder;
   });

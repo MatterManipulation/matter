@@ -153,7 +153,7 @@ export function resolveFont(id: string): { font: FontChoice; missing: boolean } 
 /** What each kind of family falls back to: faces every system has, which a
  * page an agent shows (`src/shell/page-rules.ts`) uses as Matter's, since
  * the families Matter ships load only in its own page. */
-export const FONT_FALLBACKS = {
+const FONT_FALLBACKS = {
   sans: '-apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif',
   // A shell prompt's icons are Nerd Font glyphs, which no font Matter carries
   // draws: the symbols font draws them where the person has installed it.

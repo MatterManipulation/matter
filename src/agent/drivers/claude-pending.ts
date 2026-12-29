@@ -2,6 +2,7 @@ import type { PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
+import { withoutKey } from "../../without-key.ts";
 import type { CallFailure, SteerOutcome, TurnEnd } from "./engine.ts";
 import { EngineEnded } from "./engine.ts";
 
@@ -50,11 +51,7 @@ export const claudePending = Effect.fn("Claude.pending")(function* () {
     result: Effect.Effect<A, E>,
   ) =>
     Effect.gen(function* () {
-      const done = yield* Ref.modify(ref, (entries) => {
-        const next = new Map(entries);
-        next.delete(id);
-        return [entries.get(id), next];
-      });
+      const done = yield* Ref.modify(ref, (entries) => [entries.get(id), withoutKey(entries, id)]);
       if (done) yield* Deferred.complete(done, result);
     });
   const close = Effect.fn("Claude.pending.close")(function* (reason: string) {
